@@ -13,9 +13,8 @@ none, so a page that lists no look is drawn in the browser's own defaults.
 Leaf reads each package once, into one value that composition, every check, a copy into a
 page and an install all take (`package.read_package`). So the files a page keeps or an
 install publishes are the ones Leaf checked, whatever an editor writes meanwhile. A page
-server reads every package its Leaf ships as it starts, so an update that replaces that
-Leaf in place changes nothing the server answers, in a version that selected other
-packages either.
+server reads every package its Leaf ships as it starts, so it keeps answering from those
+bytes when an update replaces that Leaf, for every version of the page.
 
 A revision captures the page's content, its own declarations and modules, and the
 selection. So an approved revision keeps what the user wrote and decided, and its look

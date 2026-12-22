@@ -119,8 +119,8 @@ REACHED = {"lf-playground", "lf-options", "lf-suggestion"}
 
 
 def _example_pages(package):
-    composition = compose_layer(package_layer(read_package(package)))
-    tags = own_tags(read_package(package))
+    composition = compose_layer(package_layer(package))
+    tags = own_tags(package)
     pages = [
         (layout, SourceDocument(html))
         for layout, html in example_pages(composition.vocabulary.registry, tags)
@@ -250,6 +250,7 @@ def test_a_pressed_control_keeps_its_face_and_takes_the_next_press(browser, pack
     where the same control stands there, a second press does what it then says rather
     than being swallowed. A control whose press sends nothing, such as one opening a
     menu, makes no claim."""
+    package = read_package(package)
     tags, pages = _example_pages(package)
     failures, pressed, reached = [], set(), set()
     for _, url, _ in served_examples(package, pages):

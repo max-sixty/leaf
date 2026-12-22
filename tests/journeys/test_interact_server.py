@@ -1577,7 +1577,9 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     # Replace the copied package before the preview's first request. Its live
     # reader moves on; the frozen check still loads exactly what it captured.
     sheet.write_text("p { color: blue; }")
-    read_package(package).write(page / "package-copies/custom")
+    copy = page / "package-copies/custom"
+    shutil.rmtree(copy)
+    read_package(package).write(copy)
     assert execution_identity(original) != identity
     assert executing(original).resources["/theme.css"].data != frozen_sheet
     with hosting_model.TemporaryPageServer(

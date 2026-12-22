@@ -9,7 +9,10 @@ import sys
 import pytest
 from interact_support import STATED_TIMEOUT, install_payload, leaf
 
+from leaf.base.refusals import Refused
 from leaf.pages import vendoring
+from leaf.source import layer as layer_model
+from leaf.source import runtime_selection
 
 # A page whose first version selected other packages than its second, served by a Leaf
 # whose tree an update then replaces before anyone opens the first.
@@ -105,3 +108,18 @@ def test_page_init_copies_the_bytes_it_composed(tmp_path, monkeypatch):
     assert made.exit_code == 0, made.output
     copy = tmp_path / "page/package-copies/project/defaults.css"
     assert copy.read_text() == ".checked { color: red; }\n"
+
+
+def test_a_server_starts_beside_a_misshapen_package_its_page_doesnt_select(
+    tmp_path, monkeypatch
+):
+    """An editor's lock file, a link to nowhere, in one shipped package stops only the
+    pages that select it."""
+    shipped = tmp_path / "packages"
+    package = shipped / "draft"
+    (package / "widgets").mkdir(parents=True)
+    (package / "widgets/.#helper.js").symlink_to("nobody@host")
+    monkeypatch.setattr(runtime_selection, "BUNDLED_PACKAGES", shipped)
+    assert runtime_selection.read_runtime().identity
+    with pytest.raises(Refused, match="must be a file or real directory"):
+        layer_model.layer_inputs(("./packages/draft",), tmp_path)

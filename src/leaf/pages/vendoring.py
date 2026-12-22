@@ -573,18 +573,10 @@ def _plan_page(
     dropped = [package for package in held if package not in record["packages"]]
     copied = {package.name: package for package in copies.values()}
     changed = record != previous or any(
-        not _holds(page_dir / PACKAGES_DIR / name, package)
+        read_package(page_dir / PACKAGES_DIR / name).files != package.files
         for name, package in copied.items()
     )
     return _PagePlan(record, copied, changed, dropped, advice)
-
-
-def _holds(copy: Path, package: Package) -> bool:
-    """Whether the page's `copy` is `package` as read, which a damaged copy isn't."""
-    try:
-        return read_package(copy).files == package.files
-    except Refused:
-        return False
 
 
 def _copies(

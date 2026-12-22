@@ -33,6 +33,8 @@ class Package:
 
     root: Path
     files: Mapping[str, bytes]
+    # What stands there in a shape the package contract refuses, each as a refusal says it.
+    faults: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -54,9 +56,18 @@ class Package:
             path: data for path, data in self.files.items() if path not in instructions
         }
 
+    def sound(self) -> "Package":
+        """This package, refused where its directory held anything misshapen. A reader
+        that composes none of it, such as a server reading each package Leaf ships,
+        takes it as it is."""
+        if self.faults:
+            raise Refused(self.faults[0])
+        return self
+
     def with_files(self, files: Mapping[str, bytes]) -> "Package":
         """This package as it would stand with `files` written into it."""
-        return Package(self.root, MappingProxyType({**self.files, **files}))
+        merged = MappingProxyType({**self.files, **files})
+        return Package(self.root, merged, self.faults)
 
     def text(self, path: str) -> str:
         try:
@@ -145,42 +156,41 @@ def read_package(
 ) -> Package:
     """Read what a layer takes of the package at `root`: each file of `names`, every
     file in `directories`, and every sheet one of its sheets imports, wherever in the
-    package that stands. It is empty where nothing stands at `root`, and refused where
-    something stands in the wrong shape. An import composition would refuse is left
-    out, since composing reports it (`Package.sheet`).
+    package that stands. It is empty where nothing stands at `root`. An import that
+    names no file of the package is left out, since composing reports it
+    (`Package.sheet`), and so is anything in the wrong shape, which `Package.sound`
+    refuses.
 
     A TypeScript module is a maintainer's source for the JavaScript the build compiles
     beside it (`build/typescript.mjs`), so no layer reads it."""
     files: dict[str, bytes] = {}
-    if not _stands(root):
-        return Package(root, MappingProxyType(files))
-    if not root.is_dir():
-        raise Refused(f"{root} must be a directory")
+    faults: list[str] = []
+    if _stands(root) and not root.is_dir():
+        faults.append(f"{root} must be a directory")
+        names = directories = ()
     for name in names:
         path = root / name
-        if _stands(path):
-            if not path.is_file():
-                raise Refused(f"{path} must be a file")
+        if path.is_file():
             files[name] = path.read_bytes()
+        elif _stands(path):
+            faults.append(f"{path} must be a file")
     for name in directories:
         directory = root / name
-        if not _stands(directory):
+        if _stands(directory) and not directory.is_dir():
+            faults.append(f"{directory} must be a directory")
             continue
-        if not directory.is_dir():
-            raise Refused(f"{directory} must be a directory")
-        for path in sorted(directory.rglob("*")):
-            relative = path.relative_to(root).as_posix()
-            if name == INSTRUCTIONS_DIR:
-                if not path.is_file():
-                    raise Refused(f"{path} must be a file")
-                if not INSTRUCTIONS_FILE.fullmatch(path.name):
-                    raise Refused(f"{path} must be named <audience>.md")
-            elif path.is_dir() and not path.is_symlink():
+        flat = name == INSTRUCTIONS_DIR
+        for path in sorted(directory.glob("*" if flat else "**/*")):
+            if not path.is_file():
+                if flat:
+                    faults.append(f"{path} must be a file")
+                elif path.is_symlink() or not path.is_dir():
+                    faults.append(f"{path} must be a file or real directory")
                 continue
-            elif not path.is_file():
-                raise Refused(f"{path} must be a file or real directory")
+            if flat and not INSTRUCTIONS_FILE.fullmatch(path.name):
+                faults.append(f"{path} must be named <audience>.md")
             if path.suffix != ".ts":
-                files[relative] = path.read_bytes()
+                files[path.relative_to(root).as_posix()] = path.read_bytes()
     pending = [path for path in files if path.endswith(".css")]
     followed = set()
     within = root.resolve()
@@ -196,7 +206,7 @@ def read_package(
                     continue
                 files[target] = path.read_bytes()
             pending.append(target)
-    return Package(root, MappingProxyType(files))
+    return Package(root, MappingProxyType(files), tuple(faults))
 
 
 _shared: dict = {}
@@ -230,10 +240,11 @@ def _stands(path: Path) -> bool:
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
 _CSS_SURROGATES = dict.fromkeys(range(0xD800, 0xE000), 0xFFFD)
 
-# An `@import` and the file it names. This finds what to read, and `_import` decides what a
-# sheet may ask for, so an import in a comment only brings a file along, and one spelled
-# past this pattern is refused by name as composition misses its file. Parsing here would
-# load a CSS parser into every hook.
+# An `@import` and the file it names, once comments are gone. This finds what to read, and
+# `_import` decides what a sheet may ask for, so one spelled past this pattern, with an
+# escape, is refused as composition misses its file. Parsing here would load a CSS parser
+# into every hook.
+_COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 _IMPORTS = re.compile(
     r"""@import\s*(?:url\(\s*)?(?:"([^"\n]+)"|'([^'\n]+)'|(?<=\()\s*([^"')\s]+))""",
     re.IGNORECASE,
@@ -242,10 +253,8 @@ _IMPORTS = re.compile(
 
 def _imports(css: bytes, path: str, root: Path) -> list[str]:
     """The path in the package each `@import` of the sheet at `path` names."""
-    return [
-        _beside(path, "".join(named), root)
-        for named in _IMPORTS.findall(css.decode("utf-8", errors="replace"))
-    ]
+    rules = _COMMENT.sub("", css.decode("utf-8", errors="replace"))
+    return [_beside(path, "".join(named), root) for named in _IMPORTS.findall(rules)]
 
 
 @lru_cache(maxsize=512)

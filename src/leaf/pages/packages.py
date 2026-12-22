@@ -283,7 +283,7 @@ def existing_package(path: Path) -> Package:
     root = path.expanduser().resolve()
     if not root.is_dir():
         raise Refused(f"{root} is not a package directory")
-    return read_package(root)
+    return read_package(root).sound()
 
 
 @lru_cache(maxsize=1)
@@ -387,7 +387,7 @@ def init_starter_widgets(
 def cmd_package_init(path: Path, widgets: tuple[str, ...] = ()) -> dict:
     root = path.expanduser().resolve()
     with package_write_lock(root):
-        package = read_package(root)
+        package = read_package(root).sound()
         composition = check_package(package)
         if widgets:
             # A tag named twice means it once.

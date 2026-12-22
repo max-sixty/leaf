@@ -110,7 +110,8 @@ def lint_package(package: Package) -> list[Finding]:
 def local_packages(page_dir: Path) -> list[Package]:
     """The copies `page_dir` holds of the packages it selects by path.
 
-    Returns `[]` when the layer record names an unavailable package, so callers
+    Returns `[]` when the layer record names a package that is gone or whose registry
+    can't be read, so callers
     outside `check_page` (such as eval graders) can inspect unvalidated pages safely."""
     record = layer_record(page_dir)
     if record is None:

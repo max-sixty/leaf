@@ -15,8 +15,8 @@ of the renderer that drew them.
 `serving_runtime` reads the whole runtime, and every package Leaf ships, once per
 process, which a page server does as it binds (`http.page_app`), and holds their bytes
 rather than their paths: a plugin update replaces the installed tree under a running
-server, and a server must keep answering a document's later imports, and an earlier
-version that selected other packages, with the bytes its first answers came from.
+server, and a server must keep answering a document's later imports with the bytes its
+first ones came from.
 
 `identity` is a digest of every runtime input, so a restart of the same build keeps
 it and any runtime change moves it. A served document and every answer name it, so a

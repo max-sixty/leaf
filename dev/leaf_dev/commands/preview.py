@@ -947,7 +947,7 @@ def serve_preview(
                 if not reported & watched.paths:
                     try:
                         current = watch_paths(source, runtime, roots)
-                    except (Refused, ValueError, OSError) as error:
+                    except (ValueError, OSError) as error:
                         refused(error)
                         continue
                     if not reported & current.paths:
@@ -971,7 +971,7 @@ def serve_preview(
             roots = source_roots(source, runtime)
             try:
                 rebuilt = watch_paths(source, runtime, roots)
-            except (Refused, ValueError, OSError) as error:
+            except (ValueError, OSError) as error:
                 # A companion being edited can be temporarily unreadable. Keep
                 # its previous subscription so its repair reaches this preview.
                 refused(error)

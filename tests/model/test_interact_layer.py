@@ -2830,6 +2830,8 @@ def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
 
     part.write_text('@import "old.css";\n')
     assert held() == {"styles/old.css"}
+    part.write_text('/* @import "new.css"; */ @import/**/"old.css";\n')
+    assert held() == {"styles/old.css"}
     part.write_text("@IMPORT url( new.css ) layer(extra);\n")
     assert held() == {"styles/new.css"}
     part.write_text('p { broken; } @import "new.css";')
@@ -3764,7 +3766,7 @@ def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
     assert (installed / "overrides.css").read_text() == ".good { color: red; }\n"
 
 
-def test_package_init_widget_stages_only_the_package_contract(tmp_path, monkeypatch):
+def test_package_init_widget_reads_only_the_package_contract(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     unrelated = tmp_path / "unrelated"
     unrelated.mkdir()

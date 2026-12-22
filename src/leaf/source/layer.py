@@ -132,11 +132,12 @@ def layer_roots(selected: tuple[str, ...] = (), base: Path | None = None) -> lis
 
 
 def read_layer(roots: Sequence[Path]) -> tuple[Package, ...]:
-    """The package at each of `roots` (`layer_roots`), read once: for this process where
-    nothing writes to it, which holds for Leaf's own, those it ships and the installed
-    ones (`package.shared_package`), and otherwise now."""
+    """The package at each of `roots` (`layer_roots`), read once and refused where one is
+    misshapen: read for this process where nothing writes to it, which holds for Leaf's
+    own, those it ships and the installed ones (`package.shared_package`), and otherwise
+    now."""
     snapshots = (package_store() / "snapshots").resolve()
-    return tuple(
+    packages = (
         kernel_package()
         if root == ASSETS
         else shared_package(root)
@@ -144,6 +145,7 @@ def read_layer(roots: Sequence[Path]) -> tuple[Package, ...]:
         else read_package(root)
         for root in roots
     )
+    return tuple(package.sound() for package in packages)
 
 
 def layer_inputs(
@@ -173,10 +175,13 @@ def runtime_packages(
 def package_layer(package: Package) -> tuple[Package, ...]:
     """The layer a page selecting this package alone composes: the mandatory layer,
     then this package, once."""
-    others = [
-        each for each in layer_inputs() if not paths_same(each.root, package.root)
-    ]
-    return (*others, package)
+    layer = layer_inputs()
+    if package.root == ASSETS:
+        return layer
+    return (
+        *(each for each in layer if not paths_same(each.root, package.root)),
+        package,
+    )
 
 
 def refuse_overlap(packages: Sequence[Package]) -> None:

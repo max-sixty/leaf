@@ -114,12 +114,6 @@ WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package
 # drops out of every sweep silently.
-def composed_sheet(path: Path, root: Path) -> str:
-    """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
-    name = path.relative_to(root).as_posix()
-    return read_package(root, (name,), ()).sheet(name)
-
-
 SHIPPED_PACKAGES = [
     schema_model.ASSETS,
     schema_model.DEFAULT_PACKAGE,
@@ -152,6 +146,12 @@ import sys
 
 from leaf.commands import cli as cli_model
 """
+
+
+def composed_sheet(path: Path, root: Path) -> str:
+    """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
+    name = path.relative_to(root).as_posix()
+    return read_package(root, (name,), ()).sheet(name)
 
 
 def leaf(*args: object, **options) -> Result:

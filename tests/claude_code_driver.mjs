@@ -26,7 +26,9 @@
 // with the input it reached, and prints `{"event", "result"}` once they resolve. An
 // `e` that is a list runs the event for each side by side, as Claude Code runs the
 // calls of one response, and `result` lists theirs; one with `after`, a path, starts once
-// that file exists. A
+// that file exists. With `behind`, a prompt's id, the session goes on to that prompt as
+// soon as the event's hooks have begun, and `prompt.submit` runs beside them, as Claude
+// Code submits a prompt queued behind a turn that ends. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
 // it does without waiting on anything outside. A line `{"cancel": true}`, read even
 // while an event runs, cancels the events running, as Escape cancels a prompt's
@@ -405,6 +407,7 @@ for await (const line of lines) {
   const {
     emit,
     e,
+    behind,
     flush,
     press,
     conversation: rows,
@@ -428,16 +431,18 @@ for await (const line of lines) {
   // A streaming event's hook is an async generator over the stream beneath, here
   // one that yields nothing and returns the input it reached.
   const streams = STREAMING.has(emit);
-  const chain = (hooks.get(emit) ?? []).reduceRight(
-    (next, hook) => (input) =>
-      hook($, input, Object.assign(next, { signal: cancelling.signal })),
-    streams
-      ? async function* (input) {
-          yield* [];
-          return input;
-        }
-      : async (input) => input,
-  );
+  const chainOf = (event) =>
+    (hooks.get(event) ?? []).reduceRight(
+      (next, hook) => (input) =>
+        hook($, input, Object.assign(next, { signal: cancelling.signal })),
+      STREAMING.has(event)
+        ? async function* (input) {
+            yield* [];
+            return input;
+          }
+        : async (input) => input,
+    );
+  const chain = chainOf(emit);
   const started = async ({ after, ...input }) => {
     while (
       after &&
@@ -450,6 +455,10 @@ for await (const line of lines) {
     return chain(input);
   };
   let result = Array.isArray(e) ? Promise.all(e.map(started)) : chain(e);
+  if (behind) {
+    options.promptId = behind;
+    await chainOf("prompt.submit")({ text: "queued" });
+  }
   if (streams) {
     let step;
     do step = await result.next();

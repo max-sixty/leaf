@@ -296,12 +296,13 @@ const listing = new Set<string>();
 // Whether the user has the session's name carry how much is On them (the plugin
 // option `on_me_in_title`); the name the follower last listed for the session to
 // take, none where its name needs no change; the name the module last renamed the
-// session to, which the follower lists again until Claude Code holds it; and whether
-// a main-loop turn runs, during which the module asks for no name.
+// session to, which the follower lists again until Claude Code holds it; and, while a
+// main-loop turn runs, during which the module asks for no name, the session as it
+// stood when the turn started, whose prompt is the turn's.
 let onMeInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
-let turning = false;
+let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 // Whether something waits for the turn's next step: as the follower last listed, and
@@ -449,10 +450,10 @@ async function hook(
   }
 }
 
-/** What Leaf's hook for `event` reads of the turn the session is on, in the fields
- * Claude Code gives a command hook. */
-async function payloadOf($: EngineInterface, event: string) {
-  const info = await $.session.info();
+/** What Leaf's hook for `event` reads of the turn the session is on, or was on as
+ * `during` was read, in the fields Claude Code gives a command hook. */
+async function payloadOf($: EngineInterface, event: string, during = $.session.info()) {
+  const info = await during;
   return {
     hook_event_name: event,
     session_id: await sessionOf($),
@@ -463,7 +464,9 @@ async function payloadOf($: EngineInterface, event: string) {
 }
 
 // The last handover begun. They run one at a time, since Leaf reads what waits before
-// it records what it handed over, so two at once would hand over the same input.
+// it records what it handed over, so two at once would hand over the same input, and
+// in the order of their events, since a turn's Stop run after the next turn's prompt
+// would close that next turn.
 let handing: Promise<unknown> = Promise.resolve();
 
 /** Run Leaf's hook for `event` in a session holding a page, and `carried`, the event's
@@ -474,10 +477,10 @@ async function deliver(
   event: "UserPromptSubmit" | "PostToolBatch" | "Stop",
   signal: AbortSignal | undefined,
   carried: readonly string[] = [],
+  during?: typeof turning,
 ) {
   if (paused) return;
-  const payload = await payloadOf($, event);
-  const run = handing.then(() =>
+  const run = Promise.all([payloadOf($, event, during), handing]).then(([payload]) =>
     hook($, ["hook", "--harness", "claude-code", "--if-claimed"], payload, signal),
   );
   handing = run.catch(() => {});
@@ -1070,7 +1073,7 @@ export const register: Register = (on, options) => {
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
-    turning = true;
+    turning = $.session.info();
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1078,8 +1081,8 @@ export const register: Register = (on, options) => {
   // A main-loop turn ending; a subagent's ends with nothing for Leaf to do but the
   // answer of a spawn fork the module started (`spawnFork`).
   on("turn.complete", async ($, e, next) => {
-    const completed = await next(e);
     if (e.agentId !== undefined) {
+      const completed = await next(e);
       spawned.get(e.agentId)?.({
         ...(e.reason === "answer" ? { answer: e.answer } : { failed: e.reason }),
         ...(e.usage === undefined ? {} : { usage: e.usage }),
@@ -1087,12 +1090,18 @@ export const register: Register = (on, options) => {
       spawned.delete(e.agentId);
       return completed;
     }
-    turning = false;
+    const during = turning;
+    turning = undefined;
+    // The Stop hook takes its place before anything is awaited, since Claude Code goes
+    // on at once to a prompt queued behind the turn. What a turn the user interrupted
+    // left waits for their next prompt, so Leaf takes that ending from Claude Code's
+    // session record (`Harness.live_turn`) instead.
+    const stopped =
+      e.reason === "aborted" ? undefined : deliver($, "Stop", undefined, [], during);
+    const completed = await next(e);
     rename($);
     const session = await sessionOf($);
-    // What a turn the user interrupted left waits for their next prompt, so Leaf takes
-    // that ending from Claude Code's session record (`Harness.live_turn`) instead.
-    if (e.reason !== "aborted") await deliver($, "Stop", undefined);
+    await stopped;
     follow($, session);
     // Only a turn the model answered: an interrupted one has no reply to read.
     // Leaf, not the band, says whether the session holds a page: the band may not

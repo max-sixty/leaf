@@ -707,6 +707,26 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     driven.quit()
 
 
+def test_a_turn_ends_under_its_own_prompt_before_the_prompt_queued_behind_it(
+    spawn, sessionless, tmp_path
+):
+    """Claude Code goes on to a prompt queued behind a turn while the module still hears
+    the turn end. The turn's Stop hook names the turn's own prompt and runs first, so
+    Leaf doesn't close the turn the queued prompt opens."""
+    recording_launcher(tmp_path)
+    driven = ClaudeCode(
+        spawn, "cc-queued", {"pluginRoot": str(tmp_path), "promptId": "p1"}
+    )
+    driven.emit("turn.start")
+    driven.send({"emit": "turn.complete", "e": {"reason": "error"}, "behind": "p2"})
+    driven.read()
+    assert [
+        (payload["hook_event_name"], payload["prompt_id"])
+        for _, payload in launches(tmp_path)
+    ] == [("Stop", "p1"), ("UserPromptSubmit", "p2")]
+    driven.quit()
+
+
 def test_what_waits_goes_with_the_last_of_the_calls_running_together(
     spawn, sessionless, tmp_path
 ):

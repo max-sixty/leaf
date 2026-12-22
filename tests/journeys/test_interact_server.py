@@ -1599,6 +1599,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert fetch(preview.origin + root + "/theme.css") == (200, frozen_sheet)
         status, registry = fetch(preview.origin + root + "/registry.json")
         assert status == 200
+        assert snapshot.context.registry is not None
         assert json.loads(registry) == browser_registry(snapshot.context.registry)
 
         status, raw = fetch(

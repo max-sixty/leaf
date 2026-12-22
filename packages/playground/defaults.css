@@ -186,7 +186,9 @@ lf-playground[controls] {
       flex-direction: column;
       flex-wrap: nowrap;
       top: calc(var(--lf-playground-top) + var(--lf-sp-4));
-      max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
+      max-block-size: calc(
+        100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
+      );
       border: 1px solid var(--lf-rule);
       border-radius: var(--lf-r);
     }
@@ -251,7 +253,7 @@ lf-playground[controls] {
     padding: 0;
     border: 0;
   }
-  :where(output) {
+  :where(output:not(lf-playground-output *)) {
     color: var(--lf-muted);
     font: var(--lf-font-code);
     font-variant-numeric: tabular-nums;
@@ -317,18 +319,17 @@ lf-playground[controls] {
   }
   :where(lf-playground-output[data-lf-playground-lead]) {
     flex: 999 1 22rem;
-    max-block-size: clamp(4lh, 100dvh - 33rem, 12lh);
-    overflow-y: auto;
-    --lf-holds-height: 1;
     background-color: var(--lf-card);
     color: var(--lf-ink-2);
     font: var(--lf-font-widget);
   }
-  :where([data-lf-playground-submit]) {
+  /* Both buttons fill a line of their own, and keep to their words beside the sentence. */
+  :where(footer > button) {
     flex: 1 0 auto;
     justify-content: center;
     text-align: center;
   }
+  /* The one press that sends is filled while there is something to send. */
   :where(
     [data-lf-playground-submit]:not(
       [data-lf-playground-submit="chosen"],
@@ -338,6 +339,15 @@ lf-playground[controls] {
     border-color: var(--lf-accent);
     background-color: var(--lf-accent);
     color: var(--lf-card);
+  }
+  /* A long sentence leaves the settings their room, and scrolls to the words that one
+   * just changed (`showIn`, lf-playground.ts). */
+  @media screen {
+    :where(lf-playground-output[data-lf-playground-lead]) {
+      max-block-size: clamp(4lh, 100dvh - 33rem, 12lh);
+      overflow-y: auto;
+      --lf-holds-height: 1;
+    }
   }
 }
 @container (width >= 44rem) {

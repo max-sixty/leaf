@@ -1006,6 +1006,16 @@ const outputElementOf = (host             )                     =>
     belongsTo(host, el),
   ) ?? null;
 
+// A long sentence scrolls in Leaf's layout: brings the words a setting just changed into
+// its view, with a line clear past them, and moves nothing else.
+function showIn(sentence         , slot         ) {
+  const [line, view] = [slot.getBoundingClientRect(), sentence.getBoundingClientRect()];
+  const above = Math.min(0, line.top - line.height - view.top);
+  const below = Math.max(0, line.bottom + line.height - view.bottom);
+  if (above || below)
+    sentence.scrollBy({ top: above || below, behavior: "instant" });
+}
+
 function previewLocation(host             , focusedSample         ) {
   let at                 = document.activeElement;
   if (!at || !inPreview(host, at)) return null;
@@ -1311,7 +1321,10 @@ const showing = (
           if (!Object.hasOwn(next.values, name)) continue;
           // An <output> is a live region, and the control that changed it says its value.
           keeps(slot, "aria-live", "off");
+          const said = slot.textContent;
           sayIn(slot, shown(next.values[name]));
+          const sentence = slot.closest("lf-playground-output");
+          if (sentence && said && said !== slot.textContent) showIn(sentence, slot);
           const was = next.sent?.[name];
           const moved = was !== undefined && !same(was, next.values[name]);
           keeps(slot, "data-lf-playground-was", moved ? shown(was) || "nothing" : null);

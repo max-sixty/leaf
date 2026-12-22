@@ -11,6 +11,7 @@ import pytest
 from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
+    append_event,
     claim_page,
     read_record,
     record_claim,
@@ -510,7 +511,7 @@ def test_a_stale_stop_cannot_plan_or_continue_a_newer_turn(claimed, capsys):
         {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "turn_id": "new"},
     )
     capsys.readouterr()
-    events_model.append_event(
+    append_event(
         claimed, {"kind": "comment", "author": "user", "text": "for the new turn"}
     )
     before = events_model.read_events(claimed)

@@ -46,6 +46,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    append_event,
     claim_page,
     declare,
     declare_data_input,
@@ -3843,9 +3844,7 @@ def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
     """The writer is told its records didn't land, so none stands for a retry to
     repeat, though the disk took every byte. Another process that read them before they
     were taken back reads the log as it then stands, however long the next event is."""
-    event_model.append_event(
-        page_dir, {"kind": "comment", "author": "user", "text": "first"}
-    )
+    append_event(page_dir, {"kind": "comment", "author": "user", "text": "first"})
     log = page_dir / "events.jsonl"
     before = log.read_bytes()
     reader = event_reader_model.Tail(log)
@@ -3875,9 +3874,7 @@ def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
                 )
         assert len(page.events) == 1
     assert log.read_bytes() == before
-    event_model.append_event(
-        page_dir, {"kind": "comment", "author": "user", "text": "next " * 99}
-    )
+    append_event(page_dir, {"kind": "comment", "author": "user", "text": "next " * 99})
     with pytest.raises(FileNotFoundError):
         reader.read_on()
 

@@ -66,7 +66,7 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
-from leaf.base.event_reader import read_events
+from leaf.base.event_reader import parse_events, read_events
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -201,7 +201,7 @@ def append_command(page_dir, command):
     """Seed a widget command through the real append door.
 
     A test of raw storage or retired vocabulary passes an explicitly admitted
-    event, including meaning and attention, to event_log.append_event instead.
+    event, including meaning and attention, to `append_event` instead.
     """
     with transaction_model.PageTransaction(page_dir) as page:
         return event_contracts_model.append_admitted(
@@ -218,6 +218,24 @@ def response_reference(page_dir, event):
         captured = next(item for item in page.events if item["id"] == event_id)
         batch = batch_data(page_dir, page, [captured])
     return freeze_delivery([batch])["batches"][0]["events"][0]["answer"]["ref"]
+
+
+def append_event(page_dir: Path, event: dict) -> dict:
+    """Append `event` unadmitted, starting the page's log where it has none."""
+    log = page_dir / cleanup_model.EVENTS_FILE
+    log.touch()
+    with cleanup_model.flocked(log) as f:
+        f.seek(0)
+        events = parse_events(f.read())
+        event.setdefault("id", events_model.new_event_id(events))
+        event.setdefault("ts", cleanup_model.now_iso())
+        [record] = events_model.append_records_unlocked(
+            f,
+            [event],
+            events,
+            lambda e: events_model.session_context(e.get("session")),
+        )
+        return record
 
 
 def append_carried_log_record(page_dir, event):
@@ -241,7 +259,7 @@ def append_carried_log_record(page_dir, event):
     if "verb_writer" in contract:
         record.setdefault("facts", {"says": {}, "names": {}})
     record = over_current_words(read_events(page_dir), record)
-    return events_model.append_event(page_dir, record)
+    return append_event(page_dir, record)
 
 
 def revision_root(page_dir: Path, revision: int) -> str:
@@ -269,7 +287,7 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
     artifact = capture_artifact(page_dir, reading.document, candidate.registry)
     name = artifact_name(revision, artifact)
     store_artifact(page_dir, name, artifact)
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "activation",

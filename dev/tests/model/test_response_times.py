@@ -3,9 +3,9 @@
 import json
 
 from click.testing import CliRunner
+from interact_support import append_event
 
 from leaf.log import event_log
-from leaf.log.event_log import append_event
 from leaf.log.observation_log import append_observations, client_records
 from leaf_dev.cli import cli
 

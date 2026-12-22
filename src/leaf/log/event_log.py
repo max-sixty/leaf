@@ -14,12 +14,12 @@ from collections.abc import Callable, Iterator
 from copy import deepcopy
 from pathlib import Path
 
-from leaf.base.event_reader import Tail, parse_events, read_events
+from leaf.base.event_reader import Tail, read_events
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, Rejected
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
-from leaf.base.state import EVENTS_FILE, flocked, now_iso, replace_bytes
+from leaf.base.state import EVENTS_FILE, replace_bytes
 from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
@@ -253,23 +253,6 @@ def session_context(session: str | None, claim: dict | None = None) -> dict | No
         "turn": lifecycle["turn"] if lifecycle else None,
         "provider": lifecycle["provider"] if lifecycle else None,
     }
-
-
-def append_event(page_dir: Path, event: dict) -> dict:
-    # This low-level fixture seam can start a log in an existing directory.
-    log = page_dir / EVENTS_FILE
-    with open(log, "a", encoding="utf-8"):
-        pass
-    with flocked(log) as f:
-        f.seek(0)
-        events = parse_events(f.read())
-        if "id" not in event:
-            event["id"] = new_event_id(events)
-        event.setdefault("ts", now_iso())
-        [record] = append_records_unlocked(
-            f, [event], events, lambda e: session_context(e.get("session"))
-        )
-        return record
 
 
 def follow_events(page_dir: Path, after: int) -> Iterator[dict]:

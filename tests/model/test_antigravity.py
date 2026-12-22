@@ -17,6 +17,7 @@ import pytest
 from interact_support import (
     activity_reading,
     append_carried_log_record,
+    append_event,
     follow_in_process,
     record_claim,
     serving,
@@ -1364,7 +1365,6 @@ def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
 
     from leaf.agents import agent_queue as agent_queue_model
     from leaf.base import leases as leases_model
-    from leaf.log import event_log as event_log_model
 
     page_dir, sid = agy_claimed
     # The fixture's fake server lease has no process watching `service.json`, so
@@ -1389,7 +1389,7 @@ def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
         },
     )
     sessions_model.record_hook_seen(sid)
-    event_log_model.append_event(
+    append_event(
         page_dir,
         {"kind": "unknown_past_kind", "author": "page", "attention": False},
     )

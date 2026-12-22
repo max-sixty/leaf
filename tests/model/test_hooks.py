@@ -26,6 +26,7 @@ from interact_support import (
     activity_reading,
     append_carried_log_record,
     append_command,
+    append_event,
     available_loopback_port,
     claim_page,
     continued,
@@ -3022,7 +3023,7 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "reply",
@@ -3051,7 +3052,7 @@ def holding_a_readable_sibling(tmp_path: Path) -> tuple[Path, dict]:
 def handover_logged_without_its_ts(page_dir: Path) -> None:
     """Leave `page_dir`'s log holding a `handover` event with no `ts`, which the
     page's presence reads before any fold of its work does."""
-    events_model.append_event(
+    append_event(
         page_dir,
         {"kind": "handover", "author": "agent", "attention": False},
     )
@@ -3064,9 +3065,7 @@ def handover_logged_without_its_ts(page_dir: Path) -> None:
 def ack_logged_without_its_through(page_dir: Path) -> None:
     """Leave `page_dir`'s log holding an `ack` with no `through`, which the
     page's cursor reads, as every hook's first look at the page does."""
-    events_model.append_event(
-        page_dir, {"kind": "ack", "author": "page", "attention": False}
-    )
+    append_event(page_dir, {"kind": "ack", "author": "page", "attention": False})
 
 
 def replaced_logged_without_its_ranks(page_dir: Path) -> None:
@@ -3075,7 +3074,7 @@ def replaced_logged_without_its_ranks(page_dir: Path) -> None:
     `ranks`. Every fold of the log reads them, the one renewal takes to check the
     page's source under the new layer included."""
     stamp_version(page_dir)
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "activation",
@@ -3093,7 +3092,7 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
     the older protocol: its log holding a `todo_status`, the type 76 renamed
     `task_status`. Every reading skips a type it doesn't know, so the task that
     status finished would read as open again."""
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "todo_status",
@@ -3110,7 +3109,7 @@ def said_on_a_version_the_log_lacks(page_dir: Path) -> None:
     """Leave `page_dir` as protocol 91's bump left a page whose one version an earlier
     Leaf put live with no event: the user's comment names version 1, a number the
     source as it stands now would otherwise take, whatever has been saved since."""
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "comment",

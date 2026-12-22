@@ -1,5 +1,6 @@
 """A thread's reply box through a send still under way."""
 
+from interact_support import append_event
 from playwright.sync_api import expect
 from render_harness import (
     hold_routes,
@@ -11,7 +12,6 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 
 
@@ -20,7 +20,7 @@ def test_a_draft_typed_during_a_reply_s_send_outlives_its_admission(browser, ser
     that send is still held are a new draft: the earlier reply's admission leaves them
     in the box rather than clearing or replacing them."""
     url = serve(leaf_page("Reply drafts", "<h1>Review the release</h1>"))
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {
             "id": "root",

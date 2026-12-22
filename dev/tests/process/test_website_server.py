@@ -1104,8 +1104,9 @@ def test_a_title_written_after_the_reply_is_still_timed(tmp_path):
     after the reply that ended the turn's wait; the journey reads on for it rather
     than reporting the title as never written. The log it reads is the one a page
     server serves, since the journey reads titles from it."""
+    from interact_support import append_event
+
     from leaf.agents.thread import title_event
-    from leaf.log.event_log import append_event
     from leaf_dev.review_scenario import prepare
     from leaf_dev.serving import PageClient, serving
 

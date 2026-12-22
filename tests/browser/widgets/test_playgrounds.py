@@ -625,7 +625,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         == '"Ridge note; alert"'
     )
     expect(page.locator("#card-instruction")).to_have_text(
-        "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
+        "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
         "and the title Ridge note; alert."
     )
     # Chromium quotes a family name with a space in it, Firefox serializes it bare.
@@ -648,7 +648,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
             "tone": "bold",
         },
         "instruction": (
-            "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
+            "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
             "and the title Ridge note; alert."
         ),
     }
@@ -1494,6 +1494,160 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     page.get_by_role("button", name="Start again").click()
     expect(total).to_have_text("£24")
     expect(playground).to_have_attribute("data-lf-playground-field-email", "")
+
+
+TICKET_PAGE = leaf_page(
+    "One ticket",
+    """<h1>One ticket</h1><lf-playground id="ticket" label="What about the ferry times?">
+<form id="ticket-form">
+  <label>This week <input type="radio" name="when" value="now"></label>
+  <label>Never <input type="radio" name="when" value="never"></label>
+  <label>Pounds <input type="number" name="pounds" min="500" max="5000"></label>
+  <label>Note <textarea name="note"></textarea></label>
+  <lf-playground-output>Do it <output for="when"></output> for
+    <output for="pounds"></output>: <output for="note"></output></lf-playground-output>
+  <button>Send it</button>
+  <button type="reset">Start again</button>
+</form></lf-playground>""",
+)
+# What stands above the words the agent gets, and each value struck beside them.
+SENTENCE = """output => ({
+  lead: getComputedStyle(output, '::before').content.replaceAll('"', ''),
+  struck: [...output.querySelectorAll('[data-lf-playground-was]')].map(node =>
+    [getComputedStyle(node, '::before').textDecorationLine,
+     node.getAttribute('data-lf-playground-was'), node.textContent]),
+})"""
+
+
+def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
+    """Beside the form's own buttons, the words follow each setting, turn to the sent look
+    once the agent has them, and strike what was sent beside what has changed since. The
+    one reset button undoes the changes, then resets, then undoes that."""
+    page = open_page(browser, serve(TICKET_PAGE))
+    words = page.locator("#ticket lf-playground-output")
+    note = page.get_by_label("Note")
+
+    def says(lead, *struck):
+        read = words.evaluate(SENTENCE)
+        assert (read["lead"].split(" to ")[0], read["struck"]) == (lead, list(struck))
+
+    says("Not sent")
+    page.get_by_label("This week").check()
+    note.fill("Before the clocks change")
+    expect(words).to_contain_text("Do it now for : Before the clocks change")
+    with sending(page, "the first answer"):
+        page.get_by_role("button", name="Send it").click()
+    expect(words).to_have_attribute("data-lf-playground-sent", "")
+    says("✓ Sent")
+    expect(page.get_by_role("button", name="Start again")).to_be_visible()
+
+    # A changed setting: both buttons say so, and one press goes back to what was sent.
+    page.get_by_label("Never").check()
+    says("Changes not sent", ["line-through", "now", "never"])
+    page.get_by_role("button", name="Undo changes").click()
+    says("✓ Sent")
+    expect(page.get_by_label("This week")).to_be_checked()
+
+    # A reset clears what the user typed, so its own button gives the words back.
+    page.get_by_role("button", name="Start again").click()
+    expect(note).to_have_value("")
+    says(
+        "Changes not sent",
+        ["line-through", "now", ""],
+        ["line-through", "Before the clocks change", ""],
+    )
+    page.get_by_role("button", name="Undo reset").click()
+    expect(note).to_have_value("Before the clocks change")
+    says("✓ Sent")
+
+    # Undoing a second answer leaves the first standing and the newer words in their box,
+    # marked as not what the agent has.
+    note.fill("Before the ferry changes over")
+    with sending(page, "the second answer"):
+        page.get_by_role("button", name="Send changes").click()
+    with sending(page, "the withdrawal"):
+        page.get_by_role("button", name="Undo send").click()
+    expect(note).to_have_value("Before the ferry changes over")
+    expect(note).to_have_attribute("data-lf-playground-changed", "")
+    says(
+        "Changes not sent",
+        [
+            "line-through",
+            "Before the clocks change",
+            "Before the ferry changes over",
+        ],
+    )
+
+
+def test_a_number_box_records_what_it_shows(browser, serve):
+    """The digits on the way to a number stay in its box while they are below its
+    minimum, which the browser holds back only when the form is sent, and a box the user
+    empties records that it is empty."""
+    page = open_page(browser, serve(TICKET_PAGE))
+    pounds = page.get_by_label("Pounds")
+
+    def recorded(verb):
+        return [
+            e["detail"]["values"] for e in actions(serve.page_dir) if e["verb"] == verb
+        ]
+
+    pounds.press_sequentially("35")
+    with sending(page, "the digits so far"):
+        page.keyboard.press("Tab")
+    expect(pounds).to_have_value("35")
+    assert recorded("tune")[-1]["pounds"] == 35
+    page.get_by_role("button", name="Send it").click()
+    expect(pounds).to_be_focused()
+    page.keyboard.press("End")
+    pounds.press_sequentially("90")
+    with sending(page, "the answer"):
+        page.get_by_role("button", name="Send it").click()
+    assert recorded("choose")[-1]["pounds"] == 3590
+    pounds.fill("")
+    with sending(page, "the emptied box"):
+        page.keyboard.press("Tab")
+    assert recorded("tune")[-1]["pounds"] is None
+    page.reload()
+    wait_until_ready(page)
+    expect(pounds).to_have_value("")
+
+
+def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
+    """`requestSubmit()` on `change` records each answer as the user gives it, with the
+    newest standing, and one the user took back stays taken back."""
+    page = open_page(
+        browser,
+        serve(
+            TICKET_PAGE.replace(
+                "</body>",
+                """<script>
+  const form = document.getElementById("ticket-form");
+  form.addEventListener("change", () => form.requestSubmit());
+</script></body>""",
+            )
+        ),
+    )
+
+    def chosen():
+        return [
+            event["detail"]["values"]
+            for event in actions(serve.page_dir)
+            if event["verb"] == "choose"
+        ]
+
+    with sending(page, "the pick"):
+        page.get_by_label("Never").check()
+    page.get_by_label("Note").fill("Nobody uses it")
+    with sending(page, "the note"):
+        page.keyboard.press("Tab")
+    assert [values["note"] for values in chosen()] == ["", "Nobody uses it"]
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_role("button", name="Undo send")).to_be_visible()
+    with sending(page, "the withdrawal"):
+        page.get_by_role("button", name="Undo send").click()
+    expect(page.get_by_role("button", name="Send changes")).to_be_visible()
+    assert len(chosen()) == 2
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):

@@ -313,6 +313,10 @@ test("a playground its author got wrong says what to change", async () => {
       '<form><input type="file" name="plan"><button>A</button></form>',
       "field plan is a file, which a choice can't hold",
     ],
+    [
+      '<form><textarea id="why"></textarea><button>A</button></form>',
+      'textarea#why has no name, so what the user sets there would never be sent; name it, or leave it out of the form with form=""',
+    ],
     ["<p>Preview</p>", "playground needs a <form> holding its fields"],
     [
       "<form><button>A</button></form><form><button>B</button></form>",

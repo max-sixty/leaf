@@ -31,8 +31,6 @@ what an earlier message about the preview was about.
 
 A message as its thread held it at an earlier place in the log (`message_at`) is
 read here too, for a reader that reports what a rewrite replaced.
-
-`_DELIVERED_EVENT` in `delivery.py` declares each field.
 """
 
 from functools import cached_property

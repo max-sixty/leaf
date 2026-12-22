@@ -664,7 +664,7 @@ def test_a_delivered_update_waits_for_the_turn_it_opened_to_end():
     idle instead read the idle an Escape wrote before the delivery's turn started,
     and found the page's claim holding that running turn open."""
     delivery = {
-        "format": "leaf-delivery/15",
+        "id": "0" * 16,
         "batches": [{"events": [{"kind": "resolve", "id": "f4a21046"}]}],
     }
     records = [

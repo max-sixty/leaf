@@ -666,16 +666,15 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     the user presses Done.
                   </p>
                   <p id="delivery-envelope">
-                    A delivery is one JSON document, whose
-                    <code>format</code> field names its version. Its envelope contains
-                    one or more page batches, preserving the captured event order,
-                    thread context, and handling instructions. A delivery id supplied by
-                    the harness names this whole envelope; an event’s
+                    A delivery is one JSON document. It contains one or more page
+                    batches, each with its events in log order, their threads, and
+                    handling instructions. Leaf keeps only which events a delivery
+                    named, so reading it again gives them as the page then stands. A
+                    delivery id supplied by the harness names the whole document; an
+                    event’s
                     <code>id</code> names one recorded event.
                     <a href="#wait-ack">Harness connections and acks</a>
                     describes how to read and confirm a delivery pointer.
-                    <a href="/data-structures/#record-delivery">Data structures</a>
-                    lists every field.
                   </p>
                   <table id="delivery-fields">
                     <thead>
@@ -690,14 +689,13 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                         <td>
                           <code>ack</code> is <code>confirmed</code> when Leaf records
                           the ack itself (<code>acknowledge</code> is
-                          <code>null</code>), <code>pending_parts</code> while more
-                          parts remain, or <code>required</code> when the agent must run
+                          <code>null</code>), or <code>required</code> when the agent must run
                           <code>acknowledge</code>.
                         </td>
                       </tr>
                       <tr>
-                        <td><code>page</code>, <code>through_seq</code></td>
-                        <td>The batch's page and captured log position.</td>
+                        <td><code>page</code>, <code>claim</code></td>
+                        <td>The batch's page and the session that held it.</td>
                       </tr>
                       <tr>
                         <td>
@@ -712,7 +710,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                       <tr>
                         <td><code>answer</code></td>
                         <td>
-                          The response owed at capture, with its address and
+                          The response still owed, with its address and
                           <code>ref</code>: a thread <code>reply</code>, or the
                           <code>status</code> that settles a press on a page widget.
                         </td>
@@ -733,7 +731,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>$events.answering</code>. Leaf combines the applicable clauses
                     in the batch's <code>handling</code> object. The agent follows those
                     clauses and reads current state before answering: a newer update may
-                    already have settled the response the captured batch requested. The
+                    already have settled the response the batch requested. The
                     excerpt below is illustrative, with the batch's other fields
                     omitted.
                   </p>
@@ -1249,8 +1247,7 @@ flowchart TD
                   A delivery over the harness’s
                   <a href="#harness-row-context-cap">context cap</a>, or one the hook
                   can’t record within ten seconds, arrives as an id; the agent reads it
-                  with <code>leaf delivery read &lt;delivery-id&gt;</code>, following
-                  each part’s <code>next</code> command, and reading the last part
+                  with <code>leaf delivery read &lt;delivery-id&gt;</code>, which
                   acknowledges it.
                 </li>
                 <li>
@@ -1321,7 +1318,7 @@ flowchart TD
                 </tbody>
               </table>
               <p id="route-instructions">
-                Reading a pointer’s last part with
+                Reading a pointer with
                 <code>leaf delivery read</code> confirms the delivery.
                 <code>leaf wait</code> puts <code>leaf delivery ack</code> in the
                 <code>acknowledge</code> field instead. On every route the agent answers

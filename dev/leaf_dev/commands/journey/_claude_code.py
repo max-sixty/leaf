@@ -400,8 +400,8 @@ class ClaudeCode(Terminal):
     ) -> list[str]:
         """What holds between steps (`Terminal.between`), and on Claude Code besides:
         no Stop hook has continued a turn with input, which would have put the reply
-        to it in place of the turn's own answer; Claude Code printed no delivery,
-        whose envelope names its format; and Leaf put no empty wake or notice in the
+        to it in place of the turn's own answer; Claude Code printed no delivery;
+        and Leaf put no empty wake or notice in the
         conversation since the last step (`leaf_rows`), whose rows the step's line
         prints and its record keeps (`passed`). The step's screen joins the
         evidence."""

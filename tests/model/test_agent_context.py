@@ -662,7 +662,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                     "kind": "reply",
                     "parent": "c1",
                     "responds": "c1",
-                    "ref": "<delivery>:0:c1",
+                    "ref": "/pages/plan:c1:5f2c9ab1",
                 },
                 "started_by": [],
             }
@@ -686,7 +686,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 "kind": "reply",
                 "parent": "u1",
                 "responds": "u1",
-                "ref": "<delivery>:0:u1",
+                "ref": "/pages/plan:u1:5f2c9ab1",
             },
         }
     ]
@@ -730,7 +730,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     )
     owed_update = {
         "input": asked["id"],
-        "answer": {"kind": "reply", "ref": "<delivery>:0:c1"},
+        "answer": {"kind": "reply", "ref": "/pages/plan:c1:5f2c9ab1"},
     }
     active_todo = {"id": "t1", "prompt": {"text": "Rebuild the banner"}}
     with transaction_model.PageTransaction(page) as txn:

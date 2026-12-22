@@ -423,7 +423,7 @@ def _read_page(
 
 def _hook_offers(pages: list[dict]) -> dict:
     """Actual hook offers, counting an attempt mirrored to several pages once.
-    Several offers of the same frozen envelope are separate attempts."""
+    Several offers of the same delivery are separate attempts."""
     by_harness = defaultdict(list)
     for row in distinct_observations(
         row for page in pages for row in page["hook_offers"]

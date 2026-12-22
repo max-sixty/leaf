@@ -408,8 +408,9 @@ def handled(batch: dict, registry: dict | None) -> dict:
             for clause in clauses
         ]
         events.append({**event, **({"handling": refs} if refs else {})})
+    # The clauses stand before the events that name them, so output cut short keeps them.
     return {
-        **batch,
+        **{key: value for key, value in batch.items() if key != "events"},
         "handling": {identity: text for text, identity in clause_ids.items()},
         "events": events,
     }

@@ -140,10 +140,10 @@ In the state home:
   when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
   reading above so that drawing one never marks a revision as checked.
 
-- `<state-home>/deliveries/<id>.json` — one delivery of the user's input to an agent,
-  frozen when it was made (`delivery.py`). It is outside pages because one can carry
-  input from several. It never changes. Each input in it that is owed an answer has a
-  reference (`answer.ref`), which the agent answers with and Leaf looks up here.
+- `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
+  (`delivery.py`). It is outside pages because one can carry input from several. It never
+  changes. `leaf delivery read` reads the events themselves, with their threads and the
+  answers they owe, from each page's log as it stands.
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files

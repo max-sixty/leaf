@@ -58,7 +58,7 @@ and adds nothing to the conversation.
 
 ### Commands and files the agent reads
 
-- **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.delivery_reading`).
+- **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.presented`).
 - **Any other command's result**, the largest being `leaf page state`
   (`agent_state.py`), `leaf page check` with its screens (`screens.py`),
   `leaf page events` and `leaf page observations`.
@@ -77,13 +77,12 @@ and adds nothing to the conversation.
 
 A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, which Pi leaves
 unset, or when its time is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a
-delivery shows `thread_context.SHOWN` messages, and up to as many more that hold a widget. A delivery past
-`delivery.READ_BYTES` is read in parts. The turn-end check gets
-`turn_end_check.PAGE_TEXT_CHARS` characters of each page.
+delivery shows `thread_context.SHOWN` messages, and up to as many more that hold a
+widget. The turn-end check gets `turn_end_check.PAGE_TEXT_CHARS` characters of each page.
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
-or beside a pointer, a delivery that starts a turn on Codex, a thread in a fork's
-prompt, the user's `instructions` or a whole page's state.
+or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a
+thread in a fork's prompt, the user's `instructions` or a whole page's state.
 
 ## Budget and wording review
 

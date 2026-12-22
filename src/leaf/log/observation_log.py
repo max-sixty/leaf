@@ -12,8 +12,8 @@ uncaught exception, its refusal and finding codes where refused, and the byte
 count where the CLI wrote the JSON result or stream. A command acts on the pages it names: an
 initialized page as a `PAGE` argument (`cli.resolve_dir`; `page init`, which
 creates or re-initializes one, records nothing), an answer reference's page
-(`delivery.answer_address`), or the pages a delivery it reads or acknowledges
-carries (`delivery.acting_on_delivery`); each notes its page (`acting_on`). A
+(`thread.answer_address`), or the pages a delivery it reads or acknowledges
+carries (`delivery.recorded_delivery`); each notes its page (`acting_on`). A
 command that names none, as `leaf wait` watching every page a session owns,
 records nothing: its time is the agent waiting, not Leaf answering. One that
 names a page and then waits, as `leaf wait PAGE` does, records its own work as it

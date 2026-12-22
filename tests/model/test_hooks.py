@@ -2734,7 +2734,8 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
     )
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]
-    assert re.findall(r'<leaf-delivery id="(\w+)"', context) == [captured["id"]]
+    [reminder] = re.findall(r'<leaf-delivery id="(\w+)"', context)
+    assert answer_refs(delivery_model.read_delivery(reminder)) == answer_refs(captured)
     handed = inlined(context)
     [batch] = delivery_model.read_delivery(handed["id"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]

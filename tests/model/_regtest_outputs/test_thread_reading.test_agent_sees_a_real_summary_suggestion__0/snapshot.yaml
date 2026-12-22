@@ -1,19 +1,16 @@
 # The summary hint from real thread events and the delivery an explicit wait prints.
 
 delivery:
-  format: leaf-delivery/82
   id: <delivery>
-  created_at: <time>
   ack: required
   acknowledge: >-
-    If the output was cut off, reread it with `leaf delivery read <delivery>` and
-    follow any `next` commands. Then, before any other work, run `leaf delivery
+    If the output was cut off, read it again with `leaf delivery read <delivery>
+    > <file>` and read the file. Then, before any other work, run `leaf delivery
     ack <delivery>` to acknowledge it. Once the batch is handled, start `leaf wait`
     as the next background task.
   batches:
     - page: <page>
       claim: <claim-session>
-      through_seq: 9
       threads:
         - id: event-2
           title: null
@@ -124,5 +121,5 @@ delivery:
             kind: reply
             parent: event-9
             responds: event-9
-            ref: <delivery>:0:event-9
+            ref: <page>:event-9:ea62efa9
           handling: [h1, h2, h3, h4]

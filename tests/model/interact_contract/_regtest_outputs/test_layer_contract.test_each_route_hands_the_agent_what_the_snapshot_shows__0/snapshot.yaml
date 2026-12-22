@@ -78,19 +78,16 @@
 
 leaf wait:
   output:
-    format: leaf-delivery/82
     id: '11111111'
-    created_at: 1790046750.29
     ack: required
     acknowledge: >-
-      If the output was cut off, reread it with `leaf delivery read 11111111` and
-      follow any `next` commands. Then, before any other work, run `leaf delivery
+      If the output was cut off, read it again with `leaf delivery read 11111111
+      > <file>` and read the file. Then, before any other work, run `leaf delivery
       ack 11111111` to acknowledge it. Once the batch is handled, start `leaf wait
       /path/to/page` as the next background task.
     batches:
       - page: /path/to/page
         claim: null
-        through_seq: 2
         threads:
           - id: 1946b466
             title: null
@@ -165,7 +162,7 @@ leaf wait:
               kind: reply
               parent: 1946b466
               responds: 1946b466
-              ref: 11111111:0:1946b466
+              ref: /path/to/page:1946b466:e3b0c442
             handling: [h1, h2]
 
 Claude Code hook:
@@ -175,15 +172,12 @@ Claude Code hook:
     instruction: >-
       Leaf has new input for your turn. Read this complete delivery before answering.
     delivery:
-      format: leaf-delivery/82
       id: '44444444'
-      created_at: 1790046750.29
       ack: confirmed
       acknowledge: null
       batches:
         - page: /path/to/page
           claim: claude-session
-          through_seq: 2
           threads:
             - id: 1946b466
               title: null
@@ -259,7 +253,7 @@ Claude Code hook:
                 kind: reply
                 parent: 1946b466
                 responds: 1946b466
-                ref: 44444444:0:1946b466
+                ref: /path/to/page:1946b466:ea62efa9
               handling: [h1, h2]
     attention: ""
 
@@ -269,15 +263,12 @@ Codex queue:
     <leaf-delivery id="22222222" operation="delivery read" />
     ```
   leaf delivery read 22222222:
-    format: leaf-delivery/82
     id: '22222222'
-    created_at: 1790046750.29
     ack: confirmed
     acknowledge: null
     batches:
       - page: /path/to/page
         claim: null
-        through_seq: 2
         threads:
           - id: 1946b466
             title: null
@@ -352,7 +343,7 @@ Codex queue:
               kind: reply
               parent: 1946b466
               responds: 1946b466
-              ref: 22222222:0:1946b466
+              ref: /path/to/page:1946b466:e3b0c442
             handling: [h1, h2]
 
 Codex App Server:
@@ -366,15 +357,12 @@ Codex App Server:
         instruction: >-
           Leaf has new input for your turn. Read this complete delivery before answering.
         delivery:
-          format: leaf-delivery/82
           id: '33333333'
-          created_at: 1790046750.29
           ack: confirmed
           acknowledge: null
           batches:
             - page: /path/to/page
               claim: codex-thread
-              through_seq: 2
               threads:
                 - id: 1946b466
                   title: null
@@ -452,6 +440,6 @@ Codex App Server:
                     kind: reply
                     parent: 1946b466
                     responds: 1946b466
-                    ref: 33333333:0:1946b466
+                    ref: /path/to/page:1946b466:0ce4f56c
                   handling: [h1, h2]
     turnTrigger: leaf

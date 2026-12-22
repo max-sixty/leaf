@@ -121,7 +121,7 @@ While a turn runs, the harness's hooks hand new input into it between its steps,
 Claude Code and Codex at the next tool boundary (`commands/hook_transport.py`). Between
 turns, something has to notice the input and open a turn for it. A session has at most
 one watcher, which covers all its pages and runs apart from their servers. Whatever
-carries the input hands over the same envelope
+carries the input hands over the same delivery
 (`../../skills/leaf/references/conversation-loop.md`, "Delivered event batches"),
 holding what `delivery.deliverable` says the session may take. That includes updates
 that the session holding the page before took and left unanswered.
@@ -196,7 +196,7 @@ cursor move past it. Pi and Antigravity have the context once the hook returns, 
 hook records both. Claude Code and Codex can still drop a hook's output when the user
 interrupts, so their ack waits until the session's transcript shows the input, and input
 that never appears there becomes deliverable again. A hook that can't show the model a
-whole delivery hands over a pointer, and reading it to the end with `leaf delivery read`
+whole delivery hands over a pointer, and reading it with `leaf delivery read`
 acknowledges it (`agents/delivery.py`).
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a

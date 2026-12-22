@@ -78,12 +78,11 @@ Recorded by Leaf itself, as author `page`:
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
   or the website's host did, and they wait there for a turn to read them,
   `opened` that they were handed into the context of the turn it names, and `failed`
-  that the harness gave up on them. `refs` holds, for each input owed an answer, the
-  reference the delivery gave it (`answer.ref`), under which the agent answers it. An
-  `opened` pickup that names owed work without a ref for it is a reminder of that work,
-  which may be a task of the agent's own (`delivery.reminded`). Recording the same phase
-  again for the same event, session and turn appends nothing, except a reminder or a ref
-  the input lacked, so recovery may repeat a pickup. A pickup never means that work has
+  that the harness gave up on them. An
+  `opened` pickup with `reminder` reminds the session of work it owes, which may be a
+  task of the agent's own (`delivery.reminded`). Recording an event's newest pickup of a
+  phase again for the same session and turn appends nothing, except a reminder, so
+  recovery may repeat a pickup. A pickup never means that work has
   begun.
 - <a id="kind-ack"></a>**`ack`** confirms that the agent's side has everything in the
   log through seq `through`. The greatest `through` is the acknowledgement cursor, which

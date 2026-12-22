@@ -52,6 +52,10 @@ from leaf.source.registry.storage import layer_record
 from leaf.source.vocabulary import load_registry, page_layer
 
 
+# All a copy's first command says beside its output, as it installs its environment.
+FIRST_RUN = "Leaf's first run downloads its environment, which can take minutes on a slow line\n"
+
+
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
     commit = "4cb17dc60870"
     installed = install_payload(
@@ -87,7 +91,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert help_result.returncode == 0, help_result.stderr
-    assert help_result.stderr == ""
+    assert help_result.stderr == FIRST_RUN
     assert (
         "Build and run interactive pages a session shares with its user."
         in help_result.stdout
@@ -107,6 +111,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert init_result.returncode == 0, init_result.stderr
+    assert init_result.stderr == ""
     reference = subprocess.run(
         [launcher, "page", "reference", page],
         cwd=elsewhere,
@@ -142,7 +147,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
 
 
 @pytest.mark.network
-def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
+def test_the_launcher_says_only_that_it_is_installing_with_an_empty_cache(tmp_path):
     """First-time installation really downloads the payload's dependencies.
 
     An empty cache exercises uv's install summary, which `bin/leaf` must silence
@@ -159,7 +164,7 @@ def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
         check=False,
     )
     assert cold.returncode == 0, cold.stderr
-    assert cold.stderr == ""
+    assert cold.stderr == FIRST_RUN
     assert (
         "Build and run interactive pages a session shares with its user." in cold.stdout
     )

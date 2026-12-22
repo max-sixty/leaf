@@ -537,19 +537,20 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     is read with its relative imports (`stylesheet`).
 
     The document reads every tier from theme.css, whose first rule orders them
-    (`DOCUMENT_LAYER_ORDER`). The kernel supplies both halves: the faces of the
-    author's own elements (styles/page-control-face.css, styles/markup.css) and
-    base.css in lf-theme, and the faces of what Leaf draws (styles/control-face.css,
-    styles/parts.css) and elements.css in lf-base, which opens with markup's reading
-    face scoped to the text Leaf draws (`DRAWN_TEXT`). There the face's own layer
+    (`DOCUMENT_LAYER_ORDER`). The kernel's sheets stand in both lf-theme and lf-base. In
+    lf-theme are the faces of the author's own elements (styles/markup.css) and
+    base.css. In lf-base are the faces of what Leaf draws (styles/control-face.css,
+    styles/parts.css) and elements.css, after markup's reading face and the page
+    controls' faces (styles/page-control-face.css, styles/vendor/page-controls.css),
+    which are scoped to the text Leaf draws (`DRAWN_TEXT`). The reading face's own layer
     makes it the lowest of lf-base, as it is the lowest of lf-theme. A shadow tree reads
     the shared halves together (shadow.css), with markup's reading face and the page
     controls' faces (styles/vendor/page-controls.css) only within `DRAWN_TEXT`, since a
-    tree's own elements are the widget's rather than the page's markup, and what it
-    slots wears the document's sheets. Its native controls' default face
+    tree's own elements are the widget's rather than the page's markup, and what it slots
+    wears the document's sheets. Its native controls' default face
     (styles/control-face.css) stands in lf-reset there, below the rules a widget adopts,
-    as that sheet's header explains. The kernel's Layouts and semantic state retain
-    their own tiers. Page CSS remains unlayered.
+    as that sheet's header explains. The kernel's Layouts and semantic state retain their
+    own tiers. Page CSS remains unlayered.
     """
     kernel, *packages = inputs
     if not (kernel / "base.css").is_file():

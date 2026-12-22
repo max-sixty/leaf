@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4232
-      handling_bytes: 2730
+      total_bytes: 4388
+      handling_bytes: 2886
       threads_bytes: 454
       events_bytes: 520
     reply_with_dead_progress_and_summary:
-      total_bytes: 4980
-      handling_bytes: 2849
+      total_bytes: 5136
+      handling_bytes: 3005
       threads_bytes: 1033
       events_bytes: 489
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 12445
+  delivery_clauses_distinct_total_chars: 12601
   typical_event_clause_chars:
-    comment_untitled: 2677
-    reply_titled: 2785
-    reaction_on_reply: 3388
+    comment_untitled: 2833
+    reply_titled: 2941
+    reaction_on_reply: 3544
     action_page_question: 864
-    action_in_thread: 2836
+    action_in_thread: 2992
     resolve: 476
-    edit_rewrite: 3082
+    edit_rewrite: 3238
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 235
@@ -248,7 +248,7 @@ delivery_clauses_index:
       - {"required": ["discussed"]}
     opening: The user's decisions in `discussed` are what their
   c30:
-    chars: 398
+    chars: 554
     applies_to: [answering.reply]
     when: [always]
     opening: Replies render as Markdown in a narrow card; keep points

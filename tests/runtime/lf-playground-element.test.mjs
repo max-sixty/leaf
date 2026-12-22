@@ -299,6 +299,20 @@ test("a preset sets a control and a hidden field together, and reads pressed whi
   }
 });
 
+test("an author hears of a field its form would leave out, and of none kept out on purpose", async (t) => {
+  const { mock } = t.mock.method(console, "warn", () => {});
+  const heard = async (markup) => {
+    mock.resetCalls();
+    (await playground("heard", `<form>${markup}<button>Send</button></form>`)).close();
+    return mock.calls.map(({ arguments: [words] }) => words).join();
+  };
+  assert.match(
+    await heard('<input name="plan"><textarea id="why"></textarea>'),
+    /doesn't send <textarea id="why">, which has no name/,
+  );
+  assert.equal(await heard('<input name="plan"><input form="" type="search">'), "");
+});
+
 test("a playground its author got wrong says what to change", async () => {
   const output = "<lf-playground-output>Use it.</lf-playground-output>";
   const field = '<input type="range" name="gap" min="0" max="10" step="5" value="5">';
@@ -312,10 +326,6 @@ test("a playground its author got wrong says what to change", async () => {
     [
       '<form><input type="file" name="plan"><button>A</button></form>',
       "field plan is a file, which a choice can't hold",
-    ],
-    [
-      '<form><textarea id="why"></textarea><button>A</button></form>',
-      'textarea#why has no name, so what the user sets there would never be sent; name it, or leave it out of the form with form=""',
     ],
     ["<p>Preview</p>", "playground needs a <form> holding its fields"],
     [

@@ -441,6 +441,8 @@ type ParsedForms = Readonly<{
   resets: ReadonlyMap<SourceElement, readonly string[]>;
   presets: ReadonlyMap<SourceElement, ParsedPreset>;
   output: SourceElement | undefined;
+  /** The fields of the form that is sent which have no name, so it leaves them out. */
+  nameless: readonly SourceElement[];
 }>;
 
 const NO_CHILDREN: readonly SourceNode[] = [];
@@ -571,10 +573,6 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
   }
   for (const { node, form } of owned) {
     const name = node.attrs.name!;
-    if (form === sent && !name && holdsValue(node))
-      throw new Error(
-        `${node.tag}${node.attrs.id ? `#${node.attrs.id}` : ""} has no name, so what the user sets there would never be sent; name it, or leave it out of the form with form=""`,
-      );
     if (form === sent && name && attrOf(node, "type") === "file")
       throw new Error(`field ${name} is a file, which a choice can't hold`);
     if (!isField(node) || (form !== sent && names.has(name))) continue;
@@ -618,6 +616,9 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
       tagged("lf-playground-preset").map((node) => [node, parsePreset(node, fields)]),
     ),
     output,
+    nameless: owned.flatMap(({ node, form }) =>
+      form === sent && holdsValue(node) && !node.attrs.name ? [node] : [],
+    ),
   };
 }
 
@@ -1543,7 +1544,12 @@ export const Playground = Html.component({
   reads: { agent: AgentName },
 }).make({
   init: ({ props }) => {
-    const { fields } = parseForms(props);
+    const { fields, nameless } = parseForms(props);
+    // The author reads a console warning as advice (`leaf page check`).
+    if (nameless.length && !props.exhibit)
+      console.warn(
+        `<lf-playground${props.id ? ` id="${props.id}"` : ""}> doesn't send ${nameless.map(({ tag, attrs }) => `<${tag}${attrs.id ? ` id="${attrs.id}"` : attrs.type ? ` type="${attrs.type}"` : ""}>`).join(", ")}, which has no name. Give a field a name to send it, or form="" to leave it out of the form.`,
+      );
     const defaults = fieldDefaults(fields);
     const initial: Model = {
       values: defaults,

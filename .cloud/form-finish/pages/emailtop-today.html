@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Set the booking email’s style</title>
+    <style>
+      #mail-pg .mail {
+        box-sizing: border-box;
+        margin-inline: auto;
+        padding: 1.5rem;
+        background: #fff;
+        color: #222;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        max-inline-size: calc(var(--lf-playground-field-width) * 1px);
+        font-size: calc(var(--lf-playground-field-body) * 1px);
+        line-height: var(--lf-playground-field-leading);
+      }
+      #mail-pg .mail h3 {
+        margin: 0 0 0.5rem;
+        font-size: calc(var(--lf-playground-field-heading) * 1px);
+        line-height: 1.2;
+        color: inherit;
+      }
+      #mail-pg[data-lf-playground-field-face="serif"] .mail h3 {
+        font-family: Georgia, serif;
+      }
+      #mail-pg .mail .go {
+        display: inline-block;
+        padding: 0.5em 1em;
+        color: #fff;
+        background: var(--lf-playground-field-accent);
+        border-radius: 4px;
+      }
+      #mail-pg[data-lf-playground-field-button="pill"] .mail .go {
+        border-radius: 99px;
+      }
+      #mail-pg[data-lf-playground-field-button="square"] .mail .go {
+        border-radius: 0;
+      }
+      #mail-pg[data-lf-playground-field-map="false"] .mail .map {
+        display: none;
+      }
+      #mail-pg .mail .map {
+        block-size: 7rem;
+        margin-block: 1rem;
+        background: repeating-linear-gradient(45deg, #dfe7dd 0 14px, #e9efe7 14px 28px);
+        border-radius: 4px;
+      }
+      #mail-stage {
+        min-block-size: 30rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Booking confirmation</h1>
+      <lf-group id="mail-ask" label="How should the booking email look?">
+        <h2>How should the booking email look?</h2>
+        <lf-playground id="mail-pg" submit-label="Use this style">
+          <aside>
+            <fieldset id="face">
+              <legend>Heading type</legend>
+              <label id="f-sans"
+                ><input type="radio" name="face" value="sans" checked /> Sans</label
+              ><label id="f-serif"
+                ><input type="radio" name="face" value="serif" /> Serif</label
+              >
+            </fieldset>
+            <label id="heading"
+              >Heading size
+              <input type="range" name="heading" min="18" max="36" value="24"
+            /></label>
+            <label id="body"
+              >Body size <input type="range" name="body" min="13" max="19" value="15"
+            /></label>
+            <label id="leading"
+              >Line height
+              <select name="leading">
+                <option value="1.4">Tight</option>
+                <option value="1.6" selected>Normal</option>
+                <option value="1.8">Loose</option>
+              </select>
+            </label>
+            <label id="width"
+              >Width
+              <input
+                type="range"
+                name="width"
+                min="320"
+                max="640"
+                step="20"
+                value="520"
+            /></label>
+            <label id="accent"
+              >Accent <input type="color" name="accent" value="#2f6f5e"
+            /></label>
+            <fieldset id="button">
+              <legend>Button</legend>
+              <label id="b-round"
+                ><input type="radio" name="button" value="round" checked /> Round</label
+              ><label id="b-pill"
+                ><input type="radio" name="button" value="pill" /> Pill</label
+              ><label id="b-square"
+                ><input type="radio" name="button" value="square" /> Square</label
+              >
+            </fieldset>
+            <label id="map"
+              ><input type="checkbox" name="map" checked /> Show the map</label
+            >
+          </aside>
+          <div id="mail-stage">
+            <div class="mail">
+              <h3>Your table is booked</h3>
+              <p>
+                Four people on Saturday 14 June at 19:30. We hold a table for fifteen
+                minutes; call us if you are running late.
+              </p>
+              <div class="map"></div>
+              <span class="go">Change the booking</span>
+            </div>
+          </div>
+          <lf-playground-output>
+            <p>
+              Restyle the booking confirmation email in
+              <code>emails/booking.mjml</code>:
+            </p>
+            <ul>
+              <li>
+                <output for="face"></output> heading at
+                <output for="heading"></output> px
+              </li>
+              <li>
+                body at <output for="body"></output> px, line height
+                <output for="leading"></output>
+              </li>
+              <li><output for="width"></output> px wide</li>
+              <li>
+                <output for="accent"></output> accent on a
+                <output for="button"></output> button
+              </li>
+              <li>map shown: <output for="map"></output></li>
+            </ul>
+            <p>Send me a test copy before it goes live.</p>
+          </lf-playground-output>
+        </lf-playground>
+      </lf-group>
+    </main>
+  </body>
+</html>

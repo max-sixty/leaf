@@ -26,9 +26,9 @@ needn't be told, and one on another address opens only where the network reaches
 When the user will read the page where its URL doesn't open, as on their phone, ask
 once, as you give them the URL, whether to open it to their network. Say that the link
 opens every Leaf page on this computer, not only this one, so anyone on that network who
-gets it can read them all and act on them as the user. On a yes, run `leaf server start
-<page> --host <name>`, with this computer's name on that network, and give them the new
-URL. Until then, give them a copy to read once the page is ready.
+gets it can read them all and act on them as the user. On a yes, run
+`leaf server start <page> --host <name>`, with this computer's name on that network, and
+give them the new URL. Until then, give them a copy to read once the page is ready.
 
 Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report,
 make it at the first handoff. Otherwise offer one, and when the user wants to send it,

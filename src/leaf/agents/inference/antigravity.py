@@ -84,12 +84,18 @@ def antigravity_generate(
             AGENT_HEAD + base.answering(instructions, schema), encoding="utf-8"
         )
         try:
-            said = agy("--version").stdout.strip()
+            asked = agy("--version")
+            said = asked.stdout.strip()
             version = re.match(r"(\d+)\.(\d+)\.(\d+)", said)
-            if version is None or tuple(map(int, version.groups())) < AGENT_SINCE:
+            if (
+                asked.returncode != 0
+                or version is None
+                or tuple(map(int, version.groups())) < AGENT_SINCE
+            ):
                 needed = ".".join(map(str, AGENT_SINCE))
                 raise RuntimeError(
-                    f"needs agy {needed} or later; `agy --version` said {said[:80]!r}"
+                    f"needs agy {needed} or later; `agy --version` exited"
+                    f" {asked.returncode} saying {said[:80]!r}"
                 )
             completed = agy(
                 "--agent",

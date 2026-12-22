@@ -1,4 +1,4 @@
-"""Shared contract and helpers for tool-free, schema-constrained inference.
+"""Shared contract and helpers for schema-constrained inference.
 
 None of the providers loads the agent's conversation. Antigravity still offers its
 model one tool, which has nothing to act on (`antigravity.AGENT_HEAD`). The host

@@ -60,7 +60,7 @@ arrives within 5 s of a slot freeing, and the cap spans two of those minutes. On
 every harness the record counts the refusals and how long they held the title up. A
 refusal for any other reason, or past the cap, fails and falls back to `fallback_title`.
 
-Titles share every harness's tool-free JSON transport with widgets (`inference`).
+Titles share every harness's JSON transport with widgets (`inference`).
 The title wrappers own their prompt, schema and rate-limit retry policy.
 
 Every harness is sent the same request (`title_request`): a system prompt saying to

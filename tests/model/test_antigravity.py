@@ -826,17 +826,27 @@ def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
     )
     assert gen is not None
 
-    def failing(stderr, version="1.5.25"):
+    def failing(stderr, version="1.5.25", exited=0):
         def run(cmd, **kwargs):
             if "--version" in cmd:
-                return SimpleNamespace(returncode=0, stdout=f"{version}\n", stderr="")
+                return SimpleNamespace(
+                    returncode=exited, stdout=f"{version}\n", stderr=""
+                )
             return SimpleNamespace(returncode=1, stdout="", stderr=stderr)
 
         return run
 
     # An `agy` too old for the agent, or whose version can't be read, gets no request.
-    for version in ("1.3.3", "1.2.30-rc1", "", "command failed"):
-        monkeypatch.setattr(subprocess, "run", failing("asked anyway", version=version))
+    for version, exited in (
+        ("1.3.3", 0),
+        ("1.2.30-rc1", 0),
+        ("", 0),
+        ("command failed", 0),
+        ("1.5.25", 1),
+    ):
+        monkeypatch.setattr(
+            subprocess, "run", failing("asked anyway", version=version, exited=exited)
+        )
         with pytest.raises(RuntimeError, match=r"needs agy 1\.3\.4 or later"):
             antigravity_inference.antigravity_generate(
                 "Comment", tmp_path, schema=schema, instructions=""

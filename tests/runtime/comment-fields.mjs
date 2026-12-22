@@ -13,7 +13,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { mountChrome, withKeys } from "./chrome-root.mjs";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import {
   CommentField,
   CommentFieldProps,
@@ -54,7 +54,7 @@ const FieldOwner = Html.component({
 
 let fields = 0;
 // The field `given` describes, as its owner draws it, telling `hear` what the user asked
-// of it: a view drawn with no props, which a keyboard can stand beside (`withKeys`).
+// of it: a view drawn with no props, which a keyboard can stand beside (`withKeyboard`).
 export const fieldRoot = (given, hear) => {
   const Given = UiAtom.share(given.atom, { name: "FieldProps" });
   const Hear = Command.make(
@@ -94,7 +94,7 @@ export function mountField(t, props, keys = false) {
     heard.push(event);
     if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
   });
-  const view = mountChrome(keys ? withKeys(root) : root, box, Atom.make({}));
+  const view = mountChrome(keys ? withKeyboard(root) : root, box, Atom.make({}));
   let standing = true;
   const remove = () => {
     if (!standing) return;

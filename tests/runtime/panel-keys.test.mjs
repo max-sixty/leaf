@@ -10,7 +10,7 @@ import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { mountChrome, withKeys } from "./chrome-root.mjs";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { versionPicker } from "/runtime/features/version-picker.js";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
 import { settled } from "./keyboard-host.mjs";
@@ -80,7 +80,7 @@ async function panel(props) {
     Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
   );
   // The panel's view beside the keyboard, as the document's root draws both.
-  const root = mountChrome(withKeys(view), host, Atom.make({}));
+  const root = mountChrome(withKeyboard(view), host, Atom.make({}));
   await settled();
   // The keys an element of the view says it takes, `<leaf-floating-panel>` where
   // `selector` is null.

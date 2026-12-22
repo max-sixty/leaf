@@ -3,7 +3,7 @@
    own, driven by a props atom. The root hosts the keys the document's root hosts for
    the views it draws (dom/keyboard/keyboard.js, `keyboardProviders`; dom/tooltip-keys.js,
    `TooltipDismissal`), so a view in it reports its keys as it does on a page, and a view
-   drawn `withKeys` hears them, as the document's root draws the keyboard's listener. A
+   drawn `withKeyboard` hears them, as the document's root draws the keyboard's listener. A
    root that fails, or an owner's handling of its events that throws, is reported. */
 import {
   Cause,
@@ -30,7 +30,7 @@ export const afterDraw = (then) => Promise.resolve().then(then);
  *  document's root draws it (dom/keyboard/keyboard.js, `Keys`): the keys the view reports
  *  run on a key pressed while it stands.
  * @param {any} view */
-export const withKeys = (view) =>
+export const withKeyboard = (view) =>
   Html.component({
     name: "WithKeys",
     model: Schema.Null,

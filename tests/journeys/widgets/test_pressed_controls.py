@@ -20,7 +20,8 @@ from leaf.pages.render_check.widget_quality import (
     own_tags,
     served_examples,
 )
-from leaf.source.layer import checked_layer_inputs, compose_layer, package_layer_inputs
+from leaf.source.layer import compose_layer, package_layer
+from leaf.source.package import read_package
 from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     rendered,
@@ -118,8 +119,8 @@ REACHED = {"lf-playground", "lf-options", "lf-suggestion"}
 
 
 def _example_pages(package):
-    composition = compose_layer(checked_layer_inputs(package_layer_inputs(package)))
-    tags = own_tags(package)
+    composition = compose_layer(package_layer(read_package(package)))
+    tags = own_tags(read_package(package))
     pages = [
         (layout, SourceDocument(html))
         for layout, html in example_pages(composition.vocabulary.registry, tags)

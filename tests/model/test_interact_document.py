@@ -95,6 +95,7 @@ from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import (
     DECLARED_WORDS,
     RANK,
@@ -1835,7 +1836,7 @@ def test_every_declared_attribute_and_enum_stands_in_an_example():
     here, which is how it followed lf-diagram and lf-diff into their own packages.
     Widening it that way brought pr-review's two widgets under the floor for the
     first time and found one uncovered attribute, exempted below."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     used = {}
 
     def read(document):

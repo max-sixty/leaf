@@ -4,6 +4,7 @@ vocabulary's layer facts and the declarations beside its elements."""
 
 import hashlib
 import json
+from collections.abc import Sequence
 
 import jmespath
 from jmespath.exceptions import JMESPathError
@@ -11,6 +12,7 @@ from jsonschema.exceptions import SchemaError
 
 from leaf.base.findings import Finding
 from leaf.base.schema import LAYER_FACTS
+from leaf.source.package import Package
 from leaf.source.registry.contract import (
     RegistryError,
     element_declarations,
@@ -63,7 +65,7 @@ def validate_registry(registry: dict, source) -> dict:
     return registry
 
 
-def incoming_registry(packages: list) -> dict:
+def incoming_registry(packages: Sequence[Package]) -> dict:
     """The merged registry (`registry.layer.merged_registry`) every reader composes
     from `packages`, validated and stamped."""
     merged, source = merged_registry(packages)

@@ -94,6 +94,7 @@ from leaf.source import layer as layer_model
 from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import structure as structure_model
+from leaf.source.package import read_package
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.revision_artifact import active_enclosing, read_artifact
@@ -107,10 +108,18 @@ PLUGIN_ROOT = ROOT
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
 # Widget modules a test serves in a package of its own making.
 WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
+
+
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package
 # drops out of every sweep silently.
+def composed_sheet(path: Path, root: Path) -> str:
+    """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
+    name = path.relative_to(root).as_posix()
+    return read_package(root, (name,), ()).sheet(name)
+
+
 SHIPPED_PACKAGES = [
     schema_model.ASSETS,
     schema_model.DEFAULT_PACKAGE,

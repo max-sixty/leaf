@@ -20,6 +20,7 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.screens import ScreenFailed, save_opening, save_screens
 from leaf.pages.render_check.version import RenderReading, render_revision
 from leaf.serving.reader import read_reader
+from leaf.source.package import Package
 from leaf.source.render_probes import RENDER_VIEWPORT
 
 # Set to `fixed` by a caller whose verdicts must not depend on who viewed the page: the
@@ -353,7 +354,7 @@ class WidgetQuality:
         return reading
 
 
-def widget_quality(package: Path) -> WidgetQuality:
+def widget_quality(package: Package) -> WidgetQuality:
     """Read the widget quality checks (`widget_quality`) of the package's own
     widgets in the host's browser, then save the screens of them its author reads."""
     from playwright.sync_api import Error as PlaywrightError

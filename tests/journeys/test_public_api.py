@@ -12,6 +12,7 @@ from render_harness import open_page, resized, scroll_settled
 
 from leaf.pages.render_check.version import _render_page
 from leaf.pages.render_check.widget_quality import widget_findings
+from leaf.source.package import read_package
 from leaf.source.render_probes import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
 from leaf.source.revision_artifact import read_artifact
 
@@ -75,7 +76,9 @@ def test_package_render_checks_every_exercised_output_before_withdrawal(
     package = tmp_path / "output-package"
     output_package(package, value)
     failures = [
-        f for f in widget_findings(browser.unwatched, package) if f.severity == "error"
+        f
+        for f in widget_findings(browser.unwatched, read_package(package))
+        if f.severity == "error"
     ]
     if isinstance(value["count"], int):
         assert failures == []

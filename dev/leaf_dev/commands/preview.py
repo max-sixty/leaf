@@ -89,13 +89,14 @@ import click
 from leaf.base.harness import scrubbed_environment
 from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
-from leaf.base.schema import LAYER_FILE, PACKAGES_DIR
+from leaf.base.schema import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf.log.file_changes import FileChanges
 from leaf.records.stamping import (
     authored_digest,
     authored_files,
     write_authored_files,
 )
+from leaf.source.package import read_package
 from leaf.source.runtime_selection import forget_tree, read_runtime
 from leaf_dev import ROOT, TYPESCRIPT_BUILD, compile_typescript, typescript_modules
 from leaf_dev.arms import arm_python, base_option
@@ -488,9 +489,9 @@ class PreviewService:
 def source_roots(source: Path, runtime: Path) -> list[Path]:
     """The package roots the source's selection names, where `page init` runs from
     (`leaf`), whose edits reach the page as copies at its next init."""
-    from leaf.source.layer import layer_inputs
+    from leaf.source.layer import layer_roots
 
-    return layer_inputs(tuple(source_packages(source, runtime)), runtime)
+    return layer_roots(tuple(source_packages(source, runtime)), runtime)
 
 
 def refresh_preview(
@@ -630,10 +631,11 @@ class Watched(NamedTuple):
 def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
     """The inputs one preview follows (`paths`).
 
-    Every path is resolved: `input_paths` answers in resolved paths, so a package
-    root reached through a symlink or `..` would otherwise match nothing.
+    Every path is resolved, since a package root reached through a symlink or `..`
+    would otherwise match nothing. The packages are read here rather than shared with
+    the page's server, which goes on serving the bytes it started with.
     """
-    from leaf.source.layer import input_paths, payload_server_inputs
+    from leaf.source.layer import kernel_package, payload_server_inputs
 
     runtime = runtime.resolve()
     scripts = runtime / "src"
@@ -641,9 +643,12 @@ def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
     # The layer reading follows a link inside a package as well as one at its root,
     # so a layer file can resolve outside every package root.
     package = [
-        path
-        for path in input_paths(roots)
-        if path not in resolved_roots and not path.is_dir()
+        (package.root / path).resolve()
+        for package in (
+            kernel_package(read_package),
+            *(read_package(root) for root in roots if root != ASSETS),
+        )
+        for path in package.files
     ]
     # Watch `.ts` sources instead of their compiled `.js` siblings, so compiling on a
     # `.ts` edit does not re-trigger the watcher for the `.js` write it just made.
@@ -942,7 +947,7 @@ def serve_preview(
                 if not reported & watched.paths:
                     try:
                         current = watch_paths(source, runtime, roots)
-                    except (ValueError, OSError) as error:
+                    except (Refused, ValueError, OSError) as error:
                         refused(error)
                         continue
                     if not reported & current.paths:
@@ -966,7 +971,7 @@ def serve_preview(
             roots = source_roots(source, runtime)
             try:
                 rebuilt = watch_paths(source, runtime, roots)
-            except (ValueError, OSError) as error:
+            except (Refused, ValueError, OSError) as error:
                 # A companion being edited can be temporarily unreadable. Keep
                 # its previous subscription so its repair reaches this preview.
                 refused(error)

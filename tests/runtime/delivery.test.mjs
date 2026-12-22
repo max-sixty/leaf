@@ -305,7 +305,10 @@ test("a send on a closed page waits without an error", async (t) => {
 });
 
 test("on a closed page a notice says what waits, where no message draws its receipt", (t) => {
-  setupDelivery(t);
+  const { delivery } = setupDelivery(t);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
   const held = servedState({ taken: ++seq, reading: `held-${seq}` });
   held.activity.presence = "gone";
   held.browser.views[1].thread.threads = [
@@ -317,7 +320,7 @@ test("on a closed page a notice says what waits, where no message draws its rece
     applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
   );
   const dispatch = createCommandDispatch();
-  dispatch.mount({ afterEnqueue() {}, named() {}, withdraw: () => null });
+  dispatch.mount({ afterEnqueue: delivery.drain, named() {}, withdraw: () => null });
   const notices = (event) => {
     const before = readAtom(noticeReadingAtom);
     void dispatch.post({ revision: 1, attempt: `closed-${++attempts}`, ...event });

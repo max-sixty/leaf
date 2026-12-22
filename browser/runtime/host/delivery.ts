@@ -20,7 +20,8 @@ import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { isClosed } from "../state/page-closed.js";
 import { readApplication } from "../state/semantic-state.js";
-import { isReaction } from "../state/thread/model.js";
+import { PENDING } from "../state/thread/identity.js";
+import { isReaction, turns } from "../state/thread/model.js";
 import {
   ServerClient,
   type CompletedState,
@@ -29,6 +30,7 @@ import {
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
+import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 import type { Command, Event } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
@@ -93,7 +95,7 @@ export type DeliveryOptions = Readonly<{
 }>;
 
 export type DeliveryService = Readonly<{
-  drain: () => void;
+  drain: (sent?: Entry) => void;
   drainEffect: Effect.Effect<void>;
   deliverBookkeeping: (
     event: BrowserCommand,
@@ -101,14 +103,29 @@ export type DeliveryService = Readonly<{
   ) => Promise<"accepted" | "refused" | "unreached">;
 }>;
 
+// Whether a message on the page draws the receipt of the send under `attempt`, which says
+// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
+// thread draws.
+const drawsReceipt = (
+  { effective }: ReturnType<typeof readApplication>,
+  attempt: string,
+) => {
+  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
+  return effective.thread.collection.threads.some((thread) =>
+    turns(thread).some(({ id }) => id === send?.message),
+  );
+};
+
 function createDelivery({
   ledger,
   applyAcceptedState,
   settleRejected,
+  closed,
   serverClient,
   errors,
   runDrain,
 }: DeliveryOptions & {
+  closed: () => boolean;
   serverClient: ServerClientService;
   errors: ErrorsService;
   runDrain: (
@@ -137,7 +154,7 @@ function createDelivery({
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${through}`
-                : isClosed(readApplication())
+                : closed()
                   ? null
                   : `Lost the connection — keep this tab open so ${through}`,
             );
@@ -296,9 +313,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       Effect.gen(function* () {
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
+        const notifications = yield* Notifications;
+        const closed = () => isClosed(readApplication());
         const runDrain = yield* FiberHandle.makeRuntime<never, never, void>();
         const { drain, drainEffect } = createDelivery({
           ...options,
+          closed,
           serverClient,
           errors,
           runDrain,
@@ -317,7 +337,15 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
         );
         return {
-          drain,
+          drain: (sent) => {
+            if (
+              sent &&
+              closed() &&
+              !drawsReceipt(readApplication(), sent.event.attempt)
+            )
+              notifications.notice("Kept in this tab until the page reopens");
+            drain();
+          },
           drainEffect,
           deliverBookkeeping: (event, applyState) =>
             deliverBookkeeping(event, applyState, serverClient),

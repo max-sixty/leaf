@@ -7,11 +7,8 @@
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
-import { PENDING } from "../../state/thread/identity.js";
-import { turns } from "../../state/thread/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
-import { isClosed } from "../../state/page-closed.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
@@ -19,7 +16,6 @@ import { ServerClock } from "../../state/clock.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
-import { Notifications } from "../../transport/notifications.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../questions/answer.js";
 import type { Event, PendingCommand } from "../../../types/domain.js";
@@ -56,19 +52,6 @@ type DispatchDependencies = {
   named: (entry: DeliveryHandle, says: string) => void;
   withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
 };
-// Whether a message on the page draws the receipt of the send under `attempt`, which says
-// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
-// thread draws.
-const drawsReceipt = (
-  { effective }: ReturnType<typeof readApplication>,
-  attempt: string,
-) => {
-  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
-  return effective.thread.collection.threads.some((thread) =>
-    turns(thread).some(({ id }) => id === send?.message),
-  );
-};
-
 export function createCommandDispatch() {
   const submitted = new Set();
   const ledger = createPendingLedger({
@@ -108,9 +91,6 @@ export function createCommandDispatch() {
       return null;
     }
     afterEnqueue(entry);
-    const root = readApplication();
-    if (isClosed(root) && !drawsReceipt(root, entry.event.attempt))
-      getService(Notifications).notice("Kept in this tab until the page reopens");
     return entry;
   };
   const post = (event: PendingCommand) =>

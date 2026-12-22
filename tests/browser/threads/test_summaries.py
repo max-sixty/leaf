@@ -708,9 +708,7 @@ def test_a_root_summary_keeps_thread_actions_outside_its_fold(
     assert alignment["actionsLeft"] < alignment["regionWidth"], alignment
     assert alignment["pressLines"] <= 1.1, alignment
     assert alignment["pressRight"] <= alignment["regionRight"], alignment
-    expect(
-        card.get_by_role("button", name="Close thread card", exact=True)
-    ).to_have_count(0)
+    expect(card.get_by_role("button", name="Close thread", exact=True)).to_have_count(0)
     root_message = card.locator(
         f'.lf-msg[data-lf-event="{root}"][data-lf-summary="{summary["id"]}"]'
     )

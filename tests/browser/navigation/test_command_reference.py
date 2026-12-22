@@ -108,7 +108,7 @@ def test_an_option_that_runs_from_nowhere_still_says_its_keys_and_why(browser, s
         ("browser.caret", r"^Caret browsing F7.*Select text with the keyboard caret"),
         (
             "browser.history.back",
-            r"^Back (Command\+\[|Alt\+ArrowLeft) Return to the place the last walk",
+            r"^Back (Command\+\[|Alt\+ArrowLeft) Return to where I was before",
         ),
     ]:
         option = page.locator(

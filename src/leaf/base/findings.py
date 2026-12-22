@@ -1624,8 +1624,10 @@ _TEXT = {
     "layer-unavailable": _refuses(
         _SELECTED,
         lambda at, v: (
-            f"this Leaf cannot compose the page's layer: {v['error']}; choose its"
-            " packages again with `leaf page init --package`"
+            f"this Leaf cannot compose the page's layer: {v['error']}; repair that"
+            " package at its source, then select the page's packages again with `leaf"
+            " page init --package`, or install one selected by name again with `leaf"
+            " package install`"
         ),
     ),
     "no-layer": _refuses(

@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, cached_property, lru_cache
@@ -59,7 +60,13 @@ def named_package(name: str) -> Path | None:
     """
     installed = package_store() / "names" / name
     if installed.is_symlink():
-        return installed.resolve(strict=True)
+        snapshot = installed.resolve()
+        if not snapshot.is_dir():
+            raise Refused(
+                f"installed package {name!r} has lost {snapshot}; install it again"
+                " with `leaf package install`"
+            )
+        return snapshot
     bundled = BUNDLED_PACKAGES / name
     return bundled if bundled.is_dir() else None
 
@@ -67,16 +74,17 @@ def named_package(name: str) -> Path | None:
 def selectable_packages() -> dict[str, Path]:
     """Each package a bare name selects, in name order, resolved as
     `named_package` resolves it: an installed package in place of a bundled one of
-    its name."""
+    its name. One whose files are gone is left out, and selecting it says why."""
     names = {path.name for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()}
     installed = package_store() / "names"
     if installed.is_dir():
         names |= {path.name for path in installed.iterdir()}
-    return {
-        name: root
-        for name in sorted(names)
-        if (root := named_package(name)) is not None
-    }
+    packages = {}
+    for name in sorted(names):
+        with suppress(Refused):
+            if (root := named_package(name)) is not None:
+                packages[name] = root
+    return packages
 
 
 def resolve_packages(selected: tuple[str, ...], base: Path) -> list[Path]:

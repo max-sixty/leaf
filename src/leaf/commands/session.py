@@ -38,7 +38,7 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import CopyReplaced, LoadedCopy
 from leaf.base.locations import path_location, paths_same
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.server import read_service, running_server
 from leaf.base.sessions import (
     SESSION,
@@ -52,7 +52,7 @@ from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.observation_log import record_command, record_watch
 from leaf.records.event_contracts import hand_over, write_refusal
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
@@ -330,7 +330,7 @@ class Watch:
             # SessionEnd can win after page selection, and _read must then decline
             # every stale act.
             try:
-                with reading_page(), PageTransaction(page_dir) as page:
+                with reading_page(page_dir), PageTransaction(page_dir) as page:
                     reading, revive = self._read(page)
                     if not revive:
                         yield reading

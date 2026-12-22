@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 from interact_support import (
+    COMMAND_HUB_PACKAGE,
     PAGE,
     PAGE_GROUP,
     STATED_TIMEOUT,
@@ -24,6 +25,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
+    append_command,
     claim_page,
     continued,
     declare_work,
@@ -32,11 +34,13 @@ from interact_support import (
     drop_claim,
     entered_contexts,
     freeze_events,
+    fresh_process,
     handed_over,
     heard_next,
     inlined,
     last_deliverable_seq,
     owed_answers,
+    package_path,
     page_state,
     receive_through,
     record_claim,
@@ -49,6 +53,7 @@ from interact_support import (
     yaml_document,
 )
 from interact_support import declare as declare_status
+from model_folds import leaf_page
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import completions as completions_model
@@ -76,9 +81,11 @@ from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
+from leaf.records import work_state as work_state_model
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
@@ -2964,6 +2971,117 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     assert str(claimed) not in capsys.readouterr().out
+
+
+VERDICT = COMMAND_HUB_PACKAGE.parent / "verdict"
+
+
+def verdict_removed(copy: Path) -> None:
+    shutil.rmtree(copy)
+
+
+def verdict_asks_by_no_verb_it_has(copy: Path) -> None:
+    """Leave a registry that merges, and fails whatever reads the widget's question."""
+    path = copy / "registry.json"
+    declared = json.loads(path.read_text())
+    declared["lf-verdict"]["awaits"] = {"value": "nope"}
+    path.write_text(json.dumps(declared))
+
+
+def verdict_clause_malformed(copy: Path) -> None:
+    """Leave a registry that merges, and fails only the reading of a comment's
+    handling."""
+    path = copy / "registry.json"
+    declared = json.loads(path.read_text())
+    declared["$events"] = {"handling": {"comment": 3}}
+    path.write_text(json.dumps(declared))
+
+
+def ask_verdict(page_dir: Path, verdict: str) -> dict:
+    """A held page that asks the `verdict` package's question, and what the user said
+    there."""
+    vendoring_model.cmd_init(page_dir, ("reading", verdict))
+    asks = (
+        '<lf-group id="g" label="Ship?"><lf-verdict id="call"></lf-verdict></lf-group>'
+    )
+    (page_dir / "index.html").write_text(leaf_page("Release", asks))
+    stamp_version(page_dir)
+    claim_page(page_dir)
+    comment = {"author": "user", "revision": 1, "kind": "comment", "text": "Why?"}
+    return append_command(page_dir, comment)
+
+
+def prompted(capsys) -> str:
+    """What the prompt hook, in a process of its own, adds to the turn it opens."""
+    with fresh_process():
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+        )
+    output = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    return output["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    ("damage", "installed", "named"),
+    [
+        (verdict_removed, False, "verdict' is not a directory"),
+        (verdict_asks_by_no_verb_it_has, False, "<lf-verdict>"),
+        (verdict_clause_malformed, False, "handling"),
+        (verdict_removed, True, "installed package 'verdict' has lost"),
+    ],
+)
+def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
+    claimed, printing, tmp_path, capsys, damage, installed, named
+):
+    """A package a page selects can go missing or break after `page init` checked it.
+    The prompt then says which page it broke and how to repair it, and hands over what
+    the user said on the session's other pages. Repaired as that says, the page's own
+    messages arrive at the next prompt."""
+    broken = tmp_path / "broken"
+    if installed:
+        packages_model.cmd_package_install(VERDICT)
+        copy = (machine_model.package_store() / "names" / "verdict").resolve()
+        sent = ask_verdict(broken, "verdict")
+    else:
+        copy = broken / schema_model.PACKAGES_DIR / "verdict"
+        sent = ask_verdict(broken, package_path(VERDICT))
+    elsewhere = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "And this one?"}
+    )
+    damage(copy)
+
+    context = prompted(capsys)
+    [line] = [line for line in context.splitlines() if f"- {broken}: " in line]
+    assert "Leaf can't read the page" in line
+    assert named in line
+    assert "leaf page init --package" in line and "leaf package install" in line
+    assert handed(claimed, elsewhere["id"])
+    assert not handed(broken, sent["id"])
+
+    if installed:
+        packages_model.cmd_package_install(VERDICT)
+    else:
+        with fresh_process():
+            vendoring_model.cmd_init(broken, ("reading", package_path(VERDICT)))
+    assert "Leaf can't read the page" not in prompted(capsys)
+    assert handed(broken, sent["id"])
+
+
+def test_a_fault_of_leafs_reads_as_one_on_a_page_whose_packages_hold(
+    claimed, printing, tmp_path, capsys, monkeypatch
+):
+    """A reading that fails for a reason of Leaf's own is named as that, rather than
+    sending the agent to repair a package that has nothing wrong with it."""
+    page = tmp_path / "sound"
+    ask_verdict(page, package_path(VERDICT))
+
+    def faulty(*_args):
+        raise ValueError("a fault of Leaf's")
+
+    monkeypatch.setattr(work_state_model, "work_state", faulty)
+    context = prompted(capsys)
+    assert f"{page}: Leaf can't read the page: ValueError: a fault of Leaf's" in context
+    assert "leaf page init --package" not in context
 
 
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(

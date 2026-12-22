@@ -73,7 +73,7 @@ from xml.etree import ElementTree
 
 from leaf.base.findings import Finding
 from leaf.base.json_block import json_block, read_json_block
-from leaf.base.refusals import Refused, reading_page
+from leaf.base.refusals import Refused
 from leaf.base.service import may_receive
 from leaf.base.sessions import session_lock_path, session_record, turn_closed
 from leaf.base.state import (
@@ -91,6 +91,7 @@ from leaf.log.observation_log import acting_on
 from leaf.records.transaction import (
     PageTransaction,
     held_pages,
+    reading_page,
     requires_agent_attention,
     unacknowledged,
 )
@@ -580,10 +581,11 @@ def batch_data(
     work: "WorkState | None" = None,
     whole: bool = False,
 ) -> dict:
-    """Capture one complete ordered page batch, less what `freeze_delivery` writes
-    for its transport: the address of a thread reply, and the `handling` that follows
-    from it, by the page's work (`presence.read_work`), `work` where the caller has
-    already read it. `whole` carries each thread whole
+    """Capture one complete ordered page batch, less the address of each answer it
+    owes, which `freeze_delivery` writes, by the page's work (`presence.read_work`),
+    `work` where the caller has already read it. Everything a delivery reads of the
+    page is read here, in the guard its caller holds around that page
+    (`transaction.reading_page`). `whole` carries each thread whole
     (`thread_context.batch_threads`). The batch lists the page's tasks that wait
     on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
@@ -598,6 +600,7 @@ def batch_data(
     )
     from leaf.log.thread_context import batch_threads
     from leaf.records.event_facts import EventFacts
+    from leaf.source.vocabulary import active_registry
 
     events = transaction.events
     if work is None:
@@ -696,14 +699,17 @@ def batch_data(
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):
             digest["about"] = about
-    return {
-        "page": str(page_dir),
-        "claim": transaction.delivery_owner,
-        "through_seq": max(event["seq"] for event in batch),
-        **({"on_hold": on_hold} if on_hold else {}),
-        "threads": digests,
-        "events": captured,
-    }
+    return handled(
+        {
+            "page": str(page_dir),
+            "claim": transaction.delivery_owner,
+            "through_seq": max(event["seq"] for event in batch),
+            **({"on_hold": on_hold} if on_hold else {}),
+            "threads": digests,
+            "events": captured,
+        },
+        active_registry(page_dir),
+    )
 
 
 def answer_addresses(payload: dict) -> Iterator[dict]:
@@ -752,14 +758,9 @@ def answer_address(reference: str) -> dict:
     raise Refused(f"unknown answer reference {reference!r}")
 
 
-def handled(
-    batch: dict,
-    registry: dict | None,
-    delivery_id: str,
-    batch_index: int,
-) -> dict:
-    """One captured batch with exact references and handling, the clauses its
-    page's `registry` declares.
+def handled(batch: dict, registry: dict | None) -> dict:
+    """One captured batch with its handling, the clauses its page's `registry`
+    declares.
 
     A clause's `when` reads the event, the answer it owes, its thread's digest
     and the batch's `on_hold`, so each event is told only its own case and the answer
@@ -779,16 +780,7 @@ def handled(
             for key, value in event.items()
             if key not in {"handling", "answer"}
         }
-        owed = (
-            {
-                "answer": {
-                    **event["answer"],
-                    "ref": f"{delivery_id}:{batch_index}:{event['id']}",
-                }
-            }
-            if "answer" in event
-            else {}
-        )
+        owed = {"answer": event["answer"]} if "answer" in event else {}
         digest = next((digests[c] for c in event["threads"] if c in digests), None)
         read = {
             **entry,
@@ -810,6 +802,25 @@ def handled(
     }
 
 
+def addressed(batch: dict, delivery_id: str, batch_index: int) -> dict:
+    """One captured batch with the exact reference of each answer it owes."""
+    return {
+        **batch,
+        "events": [
+            {
+                **event,
+                "answer": {
+                    **event["answer"],
+                    "ref": f"{delivery_id}:{batch_index}:{event['id']}",
+                },
+            }
+            if "answer" in event
+            else event
+            for event in batch["events"]
+        ],
+    }
+
+
 def envelope(
     delivery_id: str,
     created_at: float,
@@ -817,7 +828,7 @@ def envelope(
     *,
     acknowledge: str | None = None,
 ) -> dict:
-    """The envelope `freeze_delivery` stores, around `batches` as `handled` left
+    """The envelope `freeze_delivery` stores, around `batches` as `addressed` left
     them, each kept to the fields a delivered batch declares."""
     return {
         "id": delivery_id,
@@ -852,12 +863,7 @@ def freeze_delivery(
         delivery_id,
         created_at if created_at is not None else time.time(),
         [
-            handled(
-                batch,
-                _registry(Path(batch["page"])),
-                delivery_id,
-                index,
-            )
+            addressed(batch, delivery_id, index)
             for index, batch in enumerate(batches)
         ],
         acknowledge=acknowledge(delivery_id) if acknowledge else None,
@@ -1443,7 +1449,7 @@ def confirm_entered(harness, payload: dict) -> None:
     for page_dir in held_pages(harness.session):
         try:
             with (
-                reading_page(),
+                reading_page(page_dir),
                 PageTransaction(page_dir) as page,
                 flocked(session_lock_path(harness.session), deadline=page.deadline),
             ):

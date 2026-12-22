@@ -44,7 +44,7 @@ from leaf.base.leases import page_locked, serving_locked
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
 from leaf.base.machine import user_instructions
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import (
     HTML_NAME,
     PACKAGES_DIR,
@@ -66,7 +66,7 @@ from leaf.pages.hosting import (
     restarting_server,
     serving_incarnation,
 )
-from leaf.records.transaction import PageTransaction
+from leaf.records.transaction import PageTransaction, reading_page
 from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
     checked_layer_inputs,

@@ -37,7 +37,6 @@ its own copy: the kernel is chosen only while it was compiled from the modules t
 tree holds and no layer file replaces one it compiled in.
 """
 
-import hashlib
 import json
 import weakref
 from collections.abc import Callable, Mapping
@@ -47,12 +46,12 @@ from types import MappingProxyType
 
 from leaf.base.schema import (
     BUNDLED_PACKAGES,
-    KERNEL,
     MEDIA_DIR,
     RUNTIME_DIRS,
     RUNTIME_ENTRY,
 )
 from leaf.base.state import json_bytes
+from leaf.source.joined_runtime import join_runtime
 from leaf.source.layer import (
     LayerComposition,
     files_identity,
@@ -184,7 +183,7 @@ class ServingRuntime:
 
 def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
     """This tree's runtime, and what it ships for a layer, as they stand on disk now."""
-    modules, compiled = runtime_packages(read)
+    modules, _ = runtime_packages(read)
     source = _served(modules)
     kernel_layer = kernel_package(read)
     layered = (
@@ -192,28 +191,12 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         *(read(root) for root in sorted(BUNDLED_PACKAGES.iterdir()) if root.is_dir()),
     )
     probes = {logical: path.read_bytes() for logical, path in PROBE_SOURCES.items()}
+    joined = join_runtime(modules, layered)
     kernel = None
     replaces = frozenset()
-    record = KERNEL / "kernel.json"
-    if record.is_file():
-        built = json.loads(record.read_text())
-        # A prepared installation's build records the SHA-256 of each file it read:
-        # `leaf.js`, each `.js` under the kernel's browser directories, and each file
-        # it compiled in as values, such as the kernel registry
-        # (`build/runtime-bundle.mjs`, `kernelOutputs`). A tree whose files differ
-        # runs its source modules, so an install never runs a runtime other than the
-        # one its tree holds.
-        read_by_build = {
-            path: hashlib.sha256(data).hexdigest()
-            for path, data in {
-                **{path.removeprefix("/"): file.data for path, file in source.items()},
-                **kernel_layer.under("widgets"),
-            }.items()
-            if path.endswith(".js") or path in built["inputs"]
-        }
-        if read_by_build == built["inputs"]:
-            kernel = _served(compiled)
-            replaces = frozenset("/" + path for path in built["replaces"])
+    if joined is not None:
+        compiled, replaces = joined
+        kernel = _served(compiled)
     return ServingRuntime(
         MappingProxyType(source),
         MappingProxyType(kernel) if kernel is not None else None,

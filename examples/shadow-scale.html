@@ -543,10 +543,8 @@
             scale.colour,
           );
           if (key !== level) continue;
-          byId("level-name").textContent =
-            button.querySelector(".ws-level-name").textContent;
-          byId("level-role").textContent =
-            button.querySelector(".ws-level-role").textContent;
+          say(byId("level-name"), button.querySelector(".ws-level-name").textContent);
+          say(byId("level-role"), button.querySelector(".ws-level-role").textContent);
         }
         say(byId("layer-count"), `${layers.length} of ${MAX_LAYERS}`);
         mark(byId("add-layer"), "aria-disabled", String(layers.length >= MAX_LAYERS));

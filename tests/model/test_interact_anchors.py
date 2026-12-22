@@ -1307,7 +1307,7 @@ def test_a_thread_placed_from_an_earlier_version_names_its_removed_element(page_
         },
     )
 
-    assert root["element"] == FLAG_FIRST
+    assert root["facts"]["element"] == FLAG_FIRST
     [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
     assert thread["gone_element"] == FLAG_FIRST
 

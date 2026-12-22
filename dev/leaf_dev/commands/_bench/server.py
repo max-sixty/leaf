@@ -146,8 +146,8 @@ def write_log(page: Path, commands: list[dict]) -> None:
     first. A copy renames only the ids and words its command names, so a field
     admission derives from the document, such as the authored cards a move lies
     among, has to be the same for every command of a shape. The one exception is
-    the element a message's section names, which a copy derives again as admission
-    does (`placed_element`), since commands of one shape name different sections.
+    what the document said of the elements it names, which a copy derives again as
+    admission does (`recorded_facts`), since commands of one shape name different ones.
     The last one is checked against its copy, and a collection that breaks this
     fails here.
 
@@ -161,8 +161,9 @@ def write_log(page: Path, commands: list[dict]) -> None:
     from leaf.records.event_contracts import (
         admitting_registry,
         append_admitted,
-        placed_element,
+        recorded_facts,
     )
+    from leaf.records.event_meaning import AdmissionReadings
     from leaf.records.page_view import PageView
     from leaf.records.transaction import PageTransaction
 
@@ -192,9 +193,9 @@ def write_log(page: Path, commands: list[dict]) -> None:
         template, record = admitted[key]
         copy = renamed(record, names(template, command))
         copy.pop("seq")
-        if "element" in copy:
-            copy.pop("element")
-            copy = placed_element(view, copy, admitting_registry(view, copy))
+        if "facts" in copy:
+            readings = AdmissionReadings(view, [], admitting_registry(view, copy))
+            copy["facts"] = recorded_facts(copy, readings)
         if index == last[key]:
             made = admit(command)
             if _unstamped(made) != _unstamped(copy):

@@ -266,8 +266,7 @@ describe("product-site delivery", () => {
       env,
       ctx,
     );
-    // The edge passes on the release a container names, which this one leaves out.
-    expect(allocation.headers.get("Leaf-Release")).toBeNull();
+    expect(allocation.headers.get("Leaf-Release")).toBe(RELEASE);
     // The page showing the sample stays the published one.
     expect(allocation.headers.get("Leaf-Session")).toBeNull();
     expect(allocation.headers.get("Set-Cookie")).toBeNull();
@@ -3586,27 +3585,30 @@ describe("a deploy's first two minutes", () => {
   );
 
   it("opens a live sample in a reader's page without moving the tab on", async () => {
-    const env = uploadEnvironment();
     const sample = `/examples/triage-board/api/samples/${"04".repeat(16)}`;
     const fetch = vi.fn(async (_request: Request) =>
       Response.json(
         { url: `${sample}/`, page: "/api/samples" },
-        { headers: { "Leaf-Release": RELEASE, "Leaf-Session": "active" } },
+        { headers: { "Leaf-Release": "c".repeat(64), "Leaf-Layer": "layer-c" } },
       ),
     );
     getByName.mockReturnValue({ fetch } as never);
-    env.PAGES = {
-      ...env.PAGES,
-      idFromName: () => ({ toString: () => "06".repeat(32) }),
-    } as never;
-    const open = (release: string) =>
-      worker.fetch(
+    // On the version an upload brings, and on one the upload hasn't reached yet, whose
+    // visitors' containers are on a release it doesn't hold.
+    for (const [env, release, layer] of [
+      [uploadEnvironment(), REPLACED, "layer-b"],
+      [environment(), RELEASE, LAYER],
+    ] as const) {
+      env.PAGES = {
+        ...env.PAGES,
+        idFromName: () => ({ toString: () => "06".repeat(32) }),
+      } as never;
+      const answer = await worker.fetch(
         new Request(`${board}/api/samples`, {
           method: "POST",
           headers: {
             Cookie: session,
             "Leaf-Release": release,
-            "Leaf-Layer": `layer-${release[0]}`,
             "Leaf-View-Revision": "2",
           },
           body: JSON.stringify({ template: "try" }),
@@ -3614,17 +3616,13 @@ describe("a deploy's first two minutes", () => {
         env,
         executionContext(),
       );
-    for (const seconds of [0, 3600]) {
-      afterUpload(seconds);
-      const reader = await open(REPLACED);
-      expect(await reader.json()).toMatchObject({
+      expect(await answer.json()).toMatchObject({
         url: `${sample}~${"06".repeat(32)}/`,
       });
-      expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
-      expect(reader.headers.get("Leaf-Layer")).toBe("layer-b");
-      // The container holds a request to its own layer and revisions.
+      expect(answer.headers.get("Leaf-Release")).toBe(release);
+      expect(answer.headers.get("Leaf-Layer")).toBe(layer);
+      // The container's copy of the page needn't hold the tab's revision.
       const asked = fetch.mock.lastCall![0];
-      expect(asked.headers.get("Leaf-Layer")).toBe("layer-a");
       expect(asked.headers.get("Leaf-View-Revision")).toBeNull();
       expect(await asked.json()).toEqual({ template: "try" });
     }

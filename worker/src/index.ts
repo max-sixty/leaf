@@ -1130,13 +1130,13 @@ export default {
         return response;
       }
     }
-    // A page opens its live sample in a container, which runs this version's release. For
-    // a tab reading the release it replaces, the sample is asked for and answered as that
-    // release's own, so that opening a page with one doesn't reload it.
-    const borrowed = !active && manifest !== own && route.inside === "api/samples";
-    if (borrowed) {
+    // A published page opens its live sample in a container, which can be on a later
+    // release than the tab around an upload. The sample is of the container's own copy of
+    // the page, and its answer is the tab's release's, so opening a page with one doesn't
+    // reload it.
+    const showing = !active && route.inside === "api/samples";
+    if (showing) {
       request = new Request(request);
-      request.headers.set("Leaf-Layer", own.pages[route.root]?.layer);
       request.headers.delete("Leaf-View-Revision");
     }
     const answered = env.PAGES.getByName(privateContainer).fetch(request);
@@ -1194,7 +1194,7 @@ export default {
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (borrowed) stampDelivery(answer.headers, route, manifest);
+    if (showing) stampDelivery(answer.headers, route, manifest);
     // Showing a page's live samples writes nothing on it, so a published page stays one,
     // whose open tab asks no container for news. The same goes for a sample's release.
     if (request.method === "POST" && route.inside === "api/samples")

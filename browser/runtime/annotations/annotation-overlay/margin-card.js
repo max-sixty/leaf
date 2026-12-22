@@ -169,7 +169,6 @@ import {
   Layer,
   ListNavigation,
   Mount,
-  PubSub,
   Queue,
   Schema,
   Stream,
@@ -186,7 +185,6 @@ import {
   readAtom,
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { tweenMotion } from "../../dom/motion.js";
 import { motionEasing, motionTime } from "../../lib/motion-timing.js";
@@ -547,40 +545,47 @@ export function createMarginCard({
   const landing = createStateAtom               (null);
   // Where the card's placement last stood it, for the thread it draws, and on which
   // side, which its thread asks as it decides whether news at its end waits
-  // (`endNewsMoves`), and a route waits on to say the card stands for its thread
-  // (`landed`).
+  // (`endNewsMoves`).
   const standsAt = createStateAtom                                    (null, {
     equals: sameFields,
   });
-  // A route waiting for the card to stand for the thread `key`: told once it stands
-  // there, or once the reading puts another thread or none in the card.
-  const landed = (key        ) =>
-    new Promise         ((resolve) => {
-      const verdict = Atom.make((get) =>
-        get(standsAt.atom)?.key === key ? true : get(placedKey) !== key ? false : null,
-      );
-      const stop = documentRuntime.registry.subscribe(verdict, (stood) => {
-        if (stood === null) return;
-        stop();
-        resolve(stood);
-      });
-      const now = documentRuntime.registry.get(verdict);
-      if (now !== null) {
-        stop();
-        resolve(now);
-      }
-    });
+  // The route waiting for the card to stand for a thread (`landed`), told once it
+  // stands there or once the reading puts another thread or none in the card.
+  let pending                                                           = null;
+  const settle = (key               , stood         ) => {
+    if (!pending || (stood ? pending.key !== key : pending.key === key)) return;
+    pending.resolve(stood);
+    pending = null;
+  };
+  const landed = (key        ) => {
+    if (pending?.key === key) return pending.promise;
+    settle(key, false);
+    pending = { ...Promise.withResolvers         (), key };
+    return pending.promise;
+  };
   // Whether a route's show is under way, which the margin's pass leaves alone.
   const preparing = createStateAtom(false);
   // The margin or the page asks the card to place again: now, as the margin's layout
   // moved its rows or its pass kept the card's place on a row it drew anew, or in the
-  // next frame, as the room the chrome leaves it changed (`CardMount`); and the card
-  // tells its thread each time a placement of it lands (card.ts, `FloatingThread`,
-  // `placements`). Each is a request that comes again while the card's state stands.
-  const placeAsks = Effect.runSync(PubSub.unbounded         ());
-  const ask = (now         ) => PubSub.publishUnsafe(placeAsks, now);
-  const landings = Effect.runSync(PubSub.unbounded      ());
-  const placements = Stream.fromPubSub(landings);
+  // next frame, as the room the chrome leaves it changed (`CardMount`).
+  let asked                                  = null;
+  const ask = (now         ) => asked?.(now);
+  // Tells the open card's thread that a placement of the card has landed (card.ts,
+  // `FloatingThread`, `placements`).
+  let stood                      = null;
+  const placements = Stream.callback      ((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const tell = () => Queue.offerUnsafe(queue, undefined);
+        stood = tell;
+        return tell;
+      }),
+      (tell) =>
+        Effect.sync(() => {
+          if (stood === tell) stood = null;
+        }),
+    ).pipe(Effect.asVoid),
+  );
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
@@ -740,6 +745,8 @@ export function createMarginCard({
     "MarginCard.card",
     { args: PlaceArgs.fields },
     (card             , _args, changes                          ) =>
+      Stream.unwrap(
+        Effect.map(AtomRegistry.AtomRegistry, (registry) =>
       Stream.callback                               ((queue) =>
         Effect.gen(function* () {
           // Whether focus stands on the card's first stop, which its keys read
@@ -1255,7 +1262,7 @@ export function createMarginCard({
                 // The card's thread fits its answer to where it now stands, every
                 // placement, since the card's content may have changed with the draw
                 // before it.
-                PubSub.publishUnsafe(landings, undefined);
+                stood?.();
                 const { scale } = active.side.landed(position);
                 const anew = !active.followed;
                 if (anew) active.followed = true;
@@ -1282,6 +1289,7 @@ export function createMarginCard({
                 active.withheldFocus = null;
                 cardAway.set(box.bottom <= boundary.top || box.top >= boundary.bottom);
                 standsAt.set({ key: active.threadKey, side });
+                settle(active.threadKey, true);
               })
               .catch((error) => {
                 if (stillCurrent()) close();
@@ -1305,7 +1313,10 @@ export function createMarginCard({
             }
             const intent = ownPlace();
             if (!intent) return;
-            if (session?.threadKey !== thread) start(thread, intent);
+            if (session?.threadKey !== thread) {
+              settle(thread, false);
+              start(thread, intent);
+            }
             const active = session ;
             // A margin move that lands on the card puts the user on its thread once the
             // card draws it (`setIntent`, `land`); one the card draws another thread
@@ -1396,6 +1407,7 @@ export function createMarginCard({
                 card.removeEventListener("input", typed);
                 faceSizes.disconnect();
                 carry.stop();
+                settle(null, false);
                 retire();
                 clearMotion();
                 driver.stop();
@@ -1403,19 +1415,35 @@ export function createMarginCard({
             }),
             (stop) => Effect.sync(stop),
           );
-          yield* Stream.runForEach(Stream.fromPubSub(placeAsks), (now) =>
+          yield* Effect.acquireRelease(
             Effect.sync(() => {
-              if (!now) schedule();
-              else if (session) placeNow(session);
+              const ask = (now         ) => {
+                if (!now) return schedule();
+                if (session) placeNow(session);
+              };
+              asked = ask;
+              return ask;
             }),
-          ).pipe(Effect.forkScoped({ startImmediately: true }));
+            (ask) =>
+              Effect.sync(() => {
+                if (asked === ask) asked = null;
+              }),
+          );
           yield* Stream.runForEach(changes, (args) =>
             Effect.sync(() => {
               fadeOut(args.fading);
               follow(args);
             }),
           ).pipe(Effect.forkScoped);
+          // A route waiting for the card to stand for a thread the reading no longer puts
+          // in the card is told it never will (`landed`).
+          yield* Stream.runForEach(
+            AtomRegistry.toStream(registry, placedKey),
+            (key) => Effect.sync(() => settle(key, false)),
+          ).pipe(Effect.forkScoped);
         }),
+      ),
+        ),
       ),
   );
 

@@ -27,6 +27,7 @@ from render_harness import (
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
+    hold_routes,
     hold_selection,
     holding,
     http_error_console,
@@ -2290,6 +2291,39 @@ def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
     wait_for_revision(page, 3)
     expect(page.locator("h1")).to_have_text("Notice to tenants")
     expect(shown).to_have_text("Rent stays as it is.")
+
+
+def test_a_save_the_agents_rewrite_overtakes_keeps_the_users_words(browser, serve):
+    """The user saves a draft as a rewrite of it, marked `restated`, goes live: their
+    words come back in the open editor, and Retry saves them over the rewrite."""
+    source = lambda mark, words: leaf_page(
+        "Notice",
+        f'<h1>Notice</h1><lf-draft id="note"{mark}><pre>{words}</pre></lf-draft>',
+    )
+    page = open_page(browser, live_url(serve(source("", "Rent rises."))))
+    draft_control(page, "edit", "note").click()
+    editor = page.locator("#note leaf-text")
+    write(editor, "Rent stays as it is.")
+    with (
+        page.expect_response(
+            lambda response: "/api/event" in response.url and response.status == 400
+        ) as refused,
+        hold_routes(page, "**/api/event") as held,
+    ):
+        press_draft_control(page, "save", "note")
+        holding(page, held, 1, "the save")
+        stamp_page(serve.page_dir, source(" restated", "Rent rises by ten."), "Rewrite")
+    assert refused.value.json()["error"] == (
+        "The agent has rewritten this; try again on the latest version"
+    )
+    wait_for_revision(page, 2)
+    expect(editor).to_have_js_property("value", "Rent stays as it is.")
+    consume_browser_errors(page, http_error_console(400))
+
+    draft_control(page, "retry", "note").click()
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    expect(page.locator("#note .lf-draft-body")).to_have_text("Rent stays as it is.")
 
 
 def test_a_letter_composed_over_a_selection_is_one_undo_step_in_firefox(

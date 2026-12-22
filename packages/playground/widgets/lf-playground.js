@@ -518,7 +518,7 @@ function parseFormFromSource(props       )             {
           child.attrs.name
         ) {
           const type = (child.attrs.type ?? "text").toLowerCase();
-          if (child.tag !== "input" || !unheld(type, child.attrs.autocomplete)) {
+          if (child.tag === "select" || !unheld(type, child.attrs.autocomplete)) {
             const name = child.attrs.name;
             if (options.owned || !controls.has(name))
               options.target.set(name, [...(options.target.get(name) ?? []), child]);
@@ -1167,7 +1167,7 @@ function fieldControls(host             , member = memberOf(host), name         
     if (isGenerated(host, control)) continue;
     if (!member(control)) continue;
     if (
-      control instanceof HTMLInputElement &&
+      !(control instanceof HTMLSelectElement) &&
       unheld(control.type, control.getAttribute("autocomplete"))
     )
       continue;

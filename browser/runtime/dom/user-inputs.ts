@@ -228,7 +228,7 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
       const secrets: WeakSet<Element> = new WeakSet();
       const secret = (node: EventTarget | null | undefined) => {
-        if (node instanceof HTMLInputElement) {
+        if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
           const { type, autocomplete } = drawnFrom(node)?.attrs ?? {};
           const now = node.getAttribute("autocomplete") ?? "";
           if (holdsSecret(node.type, now) || holdsSecret(type, autocomplete))

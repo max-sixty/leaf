@@ -54,9 +54,9 @@
  * the option, or else in the message or the page. That place names it only where the
  * holder is drawn from the same words: a message, whose words are the log's, or the page
  * in the revision the key was read in. A revision's handoff of page elements takes no
- * such place, since it names nothing the arriving revision must hold; the floating
- * panel's and the margin's handoffs of a thread view take a thread key whole
- * (panel/panel.js, margin-projection.js, `captureCurrentLocation`).
+ * such place, since it names nothing the arriving revision must hold; a move of the
+ * open thread from one reader to another takes a thread key whole
+ * (features/thread-routes.js, `carry`).
  *
  * A control the margin draws for a page element is named by its row's key
  * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one
@@ -127,14 +127,13 @@ const holdsValue = (node         )                                          =>
   (node.matches(TEXT_BOX) ||
     (node instanceof HTMLInputElement &&
       node.type !== "file" &&
-      !userInputs().secret(node) &&
       !holdsTick(node)));
 const controlState = (node         )                      => {
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)
     return { chosen: [...node.selectedOptions].map((option) => option.value) };
   if (holdsTick(node)) return { checked: node.checked };
-  if (holdsValue(node)) return { value: node.value };
+  if (holdsValue(node) && !userInputs().secret(node)) return { value: node.value };
   return null;
 };
 
@@ -265,7 +264,8 @@ export function focusKey(active                )                  {
 // else the message, else the drawing; a margin control as the margin shows it; a page
 // element by its id or its owner's key, else at its place in its holder while the page
 // shows the key's revision, else that holder.
-function focusedBy(
+/** The element `key` names, in the thread `drawing` gives for its thread, or null. */
+export function focusedBy(
   key          ,
   drawing                                    ,
 )                 {
@@ -422,9 +422,6 @@ export function captureCarry(root            , authored            ) {
   return { records, held };
 }
 
-// Whether an editor takes the user's words: one that takes typing and has never held a
-// secret.
-const takesWords = (node         ) => typesText(node) && !userInputs().secret(node);
 // The words an editor holds as the user reads them: a field's value, or a box's words,
 // line by line, whether or not it is drawn now, as in a disclosure the user has closed.
 const said = (node         ) =>
@@ -492,7 +489,7 @@ export const fieldFor = (
       : (elementById(widget, page)?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ??
         []);
   const found = [...controls].find(
-    (node) => node && takesWords(node) && sameField(record, identity(node)),
+    (node) => node && typesText(node) && sameField(record, identity(node)),
   );
   return found && !letGo(root, record) ? found : null;
 };
@@ -502,7 +499,8 @@ export const fieldFor = (
 // there. A widget keeps the words typed in the fields its own view draws.
 export const captureTyped = ()                          =>
   [...userInputs().changed].flatMap((node) => {
-    if (!takesWords(node) || !inPage(node) || !authorWrote(node)) return [];
+    if (!typesText(node) || userInputs().secret(node)) return [];
+    if (!inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
     const label = accessibleName(node) || node.getAttribute("name");
     return words.trim()
@@ -526,11 +524,15 @@ export const pageState = (
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it
 // stood then), holds them as an editor; they stay the user's there, and the editor they
-// were typed in is theirs no longer (the header).
+// were typed in is theirs no longer (the header). A field that holds a secret now, as
+// one a revision marked so, lets none of them out.
 export const keepTyped = (words        , now                , from          ) => {
+  const { changed, secret } = userInputs();
   const held =
-    now !== null && now.isConnected && takesWords(now) && said(now) === words;
-  const { changed } = userInputs();
+    now !== null &&
+    now.isConnected &&
+    typesText(now) &&
+    (secret(now) || said(now) === words);
   if (from && (!held || from !== now)) changed.delete(from);
   if (held) changed.add(now);
   return held;

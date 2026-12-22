@@ -1495,6 +1495,33 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
     ), errors
 
 
+@pytest.mark.parametrize("arrives", ["live", "on a reload"])
+@pytest.mark.parametrize("moved", [False, True], ids=["in place", "moved"])
+def test_words_in_a_field_a_revision_makes_secret_stay_there(
+    browser, serve, moved, arrives
+):
+    """A revision, live or met by the user's reload, that says a field takes a card number
+    leaves what the user had typed there in that field, wherever it now stands, and none
+    of it in Leaf's box or a file of the page's."""
+    source = leaf_page("Restarted", f'<h1>Trip</h1>{PLAN}<p id="after">After.</p>')
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").fill("4000-0000")
+    page.evaluate("document.activeElement.blur()")
+    secret = PLAN.replace('autocomplete="off"', 'autocomplete="cc-number"')
+    revised = source.replace(PLAN, f"<div>{secret}</div>" if moved else secret)
+    if arrives == "live":
+        revise(page, serve, revised)
+    else:
+        held_back(page, serve, revised)
+        page.reload()
+        wait_until_ready(page)
+    expect(page.locator("[autocomplete=cc-number]")).to_have_value("4000-0000")
+    expect(panel_field(page)).to_have_js_property("value", "")
+    stored_drafts(page)
+    for path in serve.page_dir.rglob("*"):
+        assert not path.is_file() or b"4000-0000" not in path.read_bytes(), path
+
+
 @pytest.mark.parametrize(
     "shown", ["before they type", "while they type", "before they press in it"]
 )
@@ -1556,11 +1583,14 @@ def test_a_card_or_one_time_code_typed_in_a_page_goes_nowhere(browser, serve, le
         f'<label>Secret {n} <input autocomplete="{kind}"></label>'
         for n, kind in enumerate(kinds)
     )
+    fields += (
+        '<label>Secret 3 <textarea autocomplete="one-time-code"></textarea></label>'
+    )
     source = leaf_page(
         "Pay", f'<h1>Pay</h1><p id="pay">{fields}<label>Note <input></label></p>'
     )
     page = open_page(browser, live_url(serve(source)))
-    typed = [f"hunter-{n}" for n in range(len(kinds))]
+    typed = [f"hunter-{n}" for n in range(4)]
     for n, words in enumerate(typed):
         page.get_by_label(f"Secret {n}").press_sequentially(words)
     page.get_by_label("Note").press_sequentially("Leave it here")
@@ -1568,7 +1598,7 @@ def test_a_card_or_one_time_code_typed_in_a_page_goes_nowhere(browser, serve, le
     if leaves == "reload":
         page.reload()
         wait_until_ready(page)
-        for n in range(len(kinds)):
+        for n in range(len(typed)):
             expect(page.get_by_label(f"Secret {n}")).to_have_value("")
     else:
         revise(page, serve, leaf_page("Pay", "<h1>Pay</h1><p>Paid.</p>"))

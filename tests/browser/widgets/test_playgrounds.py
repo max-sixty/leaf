@@ -757,6 +757,7 @@ def test_a_secret_typed_in_a_playground_stays_in_its_field(browser, serve):
         "otp": 'inputmode="numeric" autocomplete="one-time-code"',
         "pin": 'type="password"',
     }
+    codes = '<textarea name="codes" autocomplete="one-time-code"></textarea>'
 
     def secret(name):
         return f'<label>{name} <input {kinds[name]} name="{name}"></label>'
@@ -765,16 +766,17 @@ def test_a_secret_typed_in_a_playground_stays_in_its_field(browser, serve):
         "account",
         f'<form method="dialog">{secret("scene-key")}</form>',
         '<label>Name <input name="who" autocomplete="cc-name"></label>'
-        + "".join(map(secret, ("key", "card", "csc", "otp"))),
+        + "".join(map(secret, ("key", "card", "csc", "otp")))
+        + f"<label>codes {codes}</label>",
     )
     source = leaf_page(
         "Sign in", f"<h1>Sign in</h1>{account}{ask('token', '', secret('pin'))}"
     )
     page = open_page(browser, live_url(serve(source)))
-    typed = {name: f"hunter-{name}" for name in kinds}
+    typed = {name: f"hunter-{name}" for name in (*kinds, "codes")}
 
     def shown():
-        fields = page.locator("lf-playground input")
+        fields = page.locator("lf-playground :is(input, textarea)")
         return dict(fields.evaluate_all("all => all.map((f) => [f.name, f.value])"))
 
     def only_in_their_fields(*said):

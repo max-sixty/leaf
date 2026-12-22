@@ -3802,13 +3802,8 @@ def test_providers_surface_cost_and_cached_tokens(tmp_path, monkeypatch):
 
     monkeypatch.setattr(arrangement_eval, "author", fake_author)
     monkeypatch.setattr(arrangement_eval, "capture", lambda _run: {})
-    monkeypatch.setitem(
-        arrangement_eval.CASES,
-        "document",
-        arrangement_eval.Scenario(),
-    )
     arr = arrangement_eval.execute_scenario(
-        "document",
+        "sidebar-page-at-900px",
         ROOT,
         tmp_path / "arr-work",
         shots=tmp_path / "arr-shots",

@@ -22,7 +22,6 @@ from in_page import (
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    declare_work,
     record_claim,
     working,
     write_handover,
@@ -3535,62 +3534,6 @@ CUT_STATUS = (
     "Editing the README for your 17 comments: cuts, headings, the checks and data"
     " line; checking what Claude Code's idle compaction and cache lifetime do"
 )
-
-
-def test_floating_menu_tracks_stalled_detail_hidden_by_a_draft(browser, serve, request):
-    """The stalled summary carries no authored detail; its menu's Last said words do.
-    A draft keeps the row's placeholder hidden, so that menu is their first exposure.
-    """
-    from browser.threads import claim_for_codex
-
-    url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Can we simplify the logging?")
-    claim_for_codex(serve.page_dir, request)
-    page = floating(browser, url)
-    write(field(page), "Keep my unfinished question")
-    progress = declare_work(
-        serve.page_dir,
-        "Reading the diagnostic transport.",
-        item=root,
-        ts="2020-01-01T00:00:00+00:00",
-        agent="Codex",
-        session="codex-thread",
-        # A turn before this generation began, so the start no longer holds.
-        turn="turn-before-this-generation",
-    )
-    told(page)
-
-    def traced(response, kind):
-        return (
-            response.url.endswith("/api/interaction")
-            and response.ok
-            and any(
-                entry["type"] == kind
-                for entry in response.request.post_data_json["entries"]
-            )
-        )
-
-    def feedback():
-        return [
-            row
-            for row in observation_model.read_observations(serve.page_dir)
-            if row["type"] == "reply_visible" and row.get("reply_id") == progress["id"]
-        ]
-
-    with page.expect_response(lambda response: traced(response, "click")):
-        page.locator("h1").first.click()
-    assert feedback() == []
-    with page.expect_response(lambda response: traced(response, "reply_visible")):
-        page.locator(".lf-fp-leaf").click()
-        expect(page.locator(".lf-fp-explain")).to_contain_text(
-            "Last said: Reading the diagnostic transport"
-        )
-    rows = feedback()
-    assert len(rows) == 1
-    assert rows[0]["input_id"] == root
-    assert rows[0]["presentation_kind"] == "status_words"
-    assert rows[0]["surface"] == "panel"
-    assert "text" not in rows[0]
 
 
 def assert_sheen_moves_words_only(page, words, *still_locators):

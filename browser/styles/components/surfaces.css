@@ -6,11 +6,10 @@
  * above the page's `base` layer. A rule belongs here when a declared tree has to
  * see it too. The marks and band Leaf draws on any element are element-marks.css's. */
 /* An age never breaks across two lines (runtime/age.ts). The rule stands on the age's host,
- * and its words inherit it, because the age's own shadow tree must hold no sheet. Chromium
- * before 161.0.8208 lays a row out in its old place, or ends the tab, when `moveBefore`
- * moves the row while a shadow tree inside it that has a sheet of its own is still owed a
- * style update. A folded row holding an age, whose words a reading has just rewritten, is
- * such a row. */
+ * and its words inherit it, so that the age's own shadow tree holds no sheet. Chromium
+ * before 161.0.8208 lays a moved row out in its old place, or ends the tab, when the row
+ * holds a shadow tree with a sheet of its own (browser/browser-support.md,
+ * "State-preserving content reordering"). */
 lf-age {
   white-space: nowrap;
 }

@@ -2810,10 +2810,6 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     browser, serve
 ):

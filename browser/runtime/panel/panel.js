@@ -28,8 +28,8 @@
  *   and the Leaf icon's count badge holds the row's top-right. It folds itself where focus
  *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
  *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
- *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it
- *   (and opens On Me in the same press when `opens` (leaf-press.js) points to On Me), and either
+ *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it,
+ *   or opens On Me over the fold when `opens` (leaf-press.js) points there, and either
  *   stays as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being

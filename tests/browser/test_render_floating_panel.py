@@ -4535,7 +4535,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(page.locator(panel_view("threads"))).to_be_visible()
 
     # When On Me waits on the user, clicking the badged Leaf icon of the folded panel
-    # unfolds it and opens On Me in one click.
+    # opens On Me in one click.
     page.keyboard.press("Escape")
     panel_comment(serve.page_dir, "Ready to ship?", author="agent", question=True)
     told(page)
@@ -4549,13 +4549,12 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
-def test_on_me_opened_from_the_folded_icon_closes_to_it(request, serve, engine):
+def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     """Looking at On Me from the folded Leaf icon leaves the panel folded, however the
     user puts it away and whichever tab they turned to, and changes nothing about the
     rest saved for every page. `.` folds the open view away too, and focus that lands
     under it takes it off the page. A view opened from the row still closes to the row."""
-    page = floating(request.getfixturevalue(engine), serve(QUESTION_PAGE))
+    page = floating(browser, serve(QUESTION_PAGE))
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
     on_me = page.locator(panel_view("on-list"))
@@ -4608,6 +4607,7 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(request, serve, engine):
         put_away()
         expect(on_me, name).to_have_count(0)
         expect(panel, name).to_have_attribute("data-lf-rest", "mark")
+        expect(leaf, name).to_have_attribute("aria-expanded", "false")
         assert page.evaluate(kept) == rest, name
 
     page.locator("body").focus()

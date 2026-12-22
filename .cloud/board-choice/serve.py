@@ -60,7 +60,7 @@ signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
 for name, runtime in {"today": built.read_text(), "new": str(ROOT)}.items():
     run(name, "uv", "run", "--frozen", "leaf-dev", "preview", "--source", str(HERE / "board.html"),
-        "--runtime", runtime, "--slot", f"board-choice-{name}", *(["--user"] if user else []))
+        "--runtime", runtime, "--slot", *([f"board-choice-{name}-user", "--user"] if user else [f"board-choice-{name}"]))
 wait_for("today", "new")
 
 if not (target / "index.html").exists():

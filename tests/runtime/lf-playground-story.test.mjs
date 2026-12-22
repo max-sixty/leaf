@@ -132,6 +132,28 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     assert.equal(command(s, "leaf/RecordAction").args.verb, "tune");
   }));
 
+test("Reset while no tune can be recorded holds only what the record has to let go of", () => {
+  const tune = { title: "Ridge note" };
+  return story(verbs({ tune, available: false }), (s) => {
+    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    settleKept(s);
+    s.send(Message.Reset());
+    assert.deepEqual(command(s, "leaf/Kept.set").args.value, { title: "Field note" });
+    settleKept(s);
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune }),
+      children: parseChildren(`
+        <aside><input name="title" value="Field note"><input name="tone" value="calm"></aside>
+        <lf-playground-output>Build it.</lf-playground-output>`),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.values, { title: "Field note", tone: "calm" });
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, { values: {} });
+  });
+});
+
 test("a preset pressed while no tune can be recorded is recorded once one can", () =>
   Effect.gen(function* () {
     const presetChildren = parseChildren(`

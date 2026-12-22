@@ -953,12 +953,7 @@ function restore(model       , fields                  , props       ) {
 
 function commit(props       , model       ) {
   const stop = Command.interrupt(Pause);
-  const explore = isExplore(props);
-  if (!explore && !props.state?.tune?.available)
-    return {
-      retained: model.retained,
-      commands: [stop, ...keepUnsent(props, model)],
-    };
+  const records = !isExplore(props) && props.state?.tune?.available;
   const values = { ...model.pending, ...model.values };
   const tuned = tuneValues(props.state) ?? {};
   const recorded = { ...model.defaults, ...tuned };
@@ -971,7 +966,7 @@ function commit(props       , model       ) {
         (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
     ),
   );
-  if (explore || same(set, tuned)) {
+  if (!records || same(set, tuned)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
     const retained = Object.fromEntries(
@@ -1888,8 +1883,13 @@ export const Playground = Html.component({
         ...$.model,
         values: defaults,
         pending: {},
-        // Every field, since one the author now writes the same follows them again too.
-        retained: Object.fromEntries(Object.keys(defaults).map((name) => [name, true])),
+        // What the record holds goes too, so a field the author now writes the same
+        // follows them again.
+        retained: Object.fromEntries(
+          Object.keys({ ...tuneValues($.props.state), ...$.model.retained }).map(
+            (name) => [name, true],
+          ),
+        ),
       };
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands);

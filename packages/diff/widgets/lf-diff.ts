@@ -3224,19 +3224,17 @@ const heldByUser = (path: string) => {
 // Colours replace the nodes that hold a line's words, which would cut short a selection
 // ending in them, so a file the user has one in keeps its plain ink until it goes.
 const userLeaves = (path: string) =>
-  Effect.suspend(() =>
-    Stream.mergeAll(
-      ["selectionchange", "pointerup", "pointercancel"].map((type) =>
-        Stream.fromEventListener(document, type),
-      ),
-      { concurrency: "unbounded" },
-    ).pipe(
-      // A line is `:active` until its `pointerup` has been handled.
-      Stream.tap(() => Effect.yieldNow),
-      Stream.merge(Stream.succeed(null)),
-      Stream.takeUntil(() => !heldByUser(path)),
-      Stream.runDrain,
+  Stream.mergeAll(
+    ["selectionchange", "pointerup", "pointercancel"].map((type) =>
+      Stream.fromEventListener(document, type),
     ),
+    { concurrency: "unbounded" },
+  ).pipe(
+    // A line is `:active` until its `pointerup` has been handled.
+    Stream.tap(() => Effect.yieldNow),
+    Stream.merge(Stream.succeed(null)),
+    Stream.takeUntil(() => !heldByUser(path)),
+    Stream.runDrain,
   );
 
 const highlightFile = ({ file }: ParsedSource) =>
@@ -3248,34 +3246,40 @@ const highlightFile = ({ file }: ParsedSource) =>
 // text and expansion state are missing, in a Subscription named by that text
 // (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
 // it lands. Another draws rows that stand in plain ink again in colour. Rows that
-// replace coloured ones come coloured.
+// replace coloured ones come coloured, so those of a new text wait for its highlight.
 const renderOne = (
-  { expanded, expandedKey, current, inked }: Entry,
+  { expanded, expandedKey, current, inked, rendering }: Entry,
   source: ParsedSource,
-  first: Effect.Effect<void>,
 ) => {
   const { fileKey, path } = source;
   return Subscription.make(
     `${current ? "colour" : "render"}:${fileKey}:${expandedKey}`,
-    Stream.fromEffect(
-      first.pipe(
-        Effect.andThen(
-          Effect.tryPromise({
-            try: () => renderFile(source, expanded, inked),
-            catch: (error) => error,
+    Stream.suspend(() => {
+      const first = current
+        ? userLeaves(path)
+        : inked && rendering?.fileKey !== fileKey
+          ? highlightFile(source)
+          : Effect.void;
+      return Stream.fromEffect(
+        first.pipe(
+          Effect.andThen(
+            Effect.tryPromise({
+              try: () => renderFile(source, expanded, inked),
+              catch: (error) => error,
+            }),
+          ),
+          Effect.match({
+            onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
+            onFailure: (error) =>
+              DiffMessage.FailedRenderFile({
+                path,
+                fileKey,
+                message: describeFailure(error),
+              }),
           }),
         ),
-        Effect.match({
-          onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
-          onFailure: (error) =>
-            DiffMessage.FailedRenderFile({
-              path,
-              fileKey,
-              message: describeFailure(error),
-            }),
-        }),
-      ),
-    ),
+      );
+    }),
   );
 };
 
@@ -3283,9 +3287,11 @@ const renderOne = (
 const highlightOne = (source: ParsedSource) =>
   Subscription.make(
     `highlight:${source.fileKey}`,
-    Stream.fromEffect(
-      highlightFile(source).pipe(
-        Effect.as(DiffMessage.Highlighted({ fileKey: source.fileKey })),
+    Stream.suspend(() =>
+      Stream.fromEffect(
+        highlightFile(source).pipe(
+          Effect.as(DiffMessage.Highlighted({ fileKey: source.fileKey })),
+        ),
       ),
     ),
   );
@@ -3518,24 +3524,14 @@ export const Diff = Html.component({
     const derived = derive($.props, $.model);
     return [
       ...derived.entries.flatMap((entry) => {
-        const { source, wanted, current, inked } = entry;
+        const { source, wanted, current, rendering, inked } = entry;
         if (!("file" in source) || !wanted) return [];
-        const { fileKey, path } = source;
-        const drawn = $.model.rendered[path];
-        const revised = drawn?.fileKey !== fileKey;
-        const highlights = revised || inked ? [] : [highlightOne(source)];
-        if (!current)
-          return [
-            renderOne(
-              entry,
-              source,
-              revised && inked ? highlightFile(source) : Effect.void,
-            ),
-            ...highlights,
-          ];
-        return !drawn?.coloured && derived.landing.has(fileKey)
-          ? [renderOne(entry, source, userLeaves(path))]
-          : highlights;
+        const { fileKey } = source;
+        const lands = !rendering?.coloured && derived.landing.has(fileKey);
+        return [
+          ...(!current || lands ? [renderOne(entry, source)] : []),
+          ...(rendering?.fileKey === fileKey && !inked ? [highlightOne(source)] : []),
+        ];
       }),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),
       ...stepSubscriptions("press", pressReady($.model.pressed, derived)),

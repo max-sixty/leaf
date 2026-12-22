@@ -27,7 +27,7 @@ const SHIFT_THRESHOLD_PX = 1;
 const MAX_ACTIONS_PER_BAR = 10;
 const MAX_ACTIONS_TOTAL = 40;
 const EXCLUDED = "dialog, .lf-chrome, [data-lf-runtime], [data-lf-exhibit]";
-const STAGE_SKIP = 'form[method="dialog" i], aside, script, style, template';
+const STAGE_SKIP = 'form[method="dialog" i], script, style, template';
 const NON_SWITCH_BUTTON = ".lf-answer, .lf-commit";
 const GROUP_SELECTOR =
   'fieldset, [role="group"]:not([data-lf-reading-role="group"]), [role="radiogroup"], [role="toolbar"]';
@@ -83,16 +83,6 @@ function tuningHost(el) {
 function dialogFormOf(el) {
   const form = el.closest('form[method="dialog" i]');
   return form && inLivePage(form) ? form : null;
-}
-
-/** @param {Element} el */
-function inAuthoredSubmissionForm(el) {
-  const form = el.closest("form");
-  return Boolean(
-    form &&
-    authorWrote(form) &&
-    form.getAttribute("method")?.toLowerCase() !== "dialog",
-  );
 }
 
 /** Whether `el` belongs to the page or a non-chrome stage widget inside `host`.
@@ -155,16 +145,6 @@ const eligibleToggleButton = (btn, host) =>
   controlVisible(btn) &&
   isSwitchButton(btn, host);
 
-/** Authored `<aside>` grouping controls inside a tuning host.
- * @param {Element} el @param {Element | null} host */
-function tuningAside(el, host) {
-  if (!host) return null;
-  const aside = el.closest("aside");
-  return aside && host.contains(aside) && inLivePage(aside) && authorWrote(aside)
-    ? aside
-    : null;
-}
-
 /** Bar grouping one or more native inputs inside a dialog form or tuning host.
  * @param {Element[]} controls @param {Element | null} host */
 function controlsBar(controls, host) {
@@ -174,9 +154,7 @@ function controlsBar(controls, host) {
   const holdsAll = (box) => controls.every((el) => box.contains(el));
   const dialogForm = dialogFormOf(first);
   if (dialogForm && holdsAll(dialogForm)) return dialogForm;
-  if (!host || !holdsAll(host) || inAuthoredSubmissionForm(first)) return null;
-  const aside = tuningAside(first, host);
-  if (aside && holdsAll(aside)) return aside;
+  if (!host || !holdsAll(host)) return null;
   const fieldset = first.closest('fieldset, [role="radiogroup"]');
   if (fieldset && host.contains(fieldset) && inLivePage(fieldset) && holdsAll(fieldset))
     return fieldset;
@@ -200,8 +178,6 @@ function buttonGroupHost(btn) {
 function buttonBar(btn, groupHost, host) {
   const dialogForm = dialogFormOf(btn);
   if (dialogForm) return dialogForm;
-  const aside = tuningAside(btn, host);
-  if (aside) return aside;
   const group = groupHost.closest(GROUP_SELECTOR);
   if (group && inLivePage(group) && (!host || host.contains(group))) return group;
   return btn.parentElement;
@@ -233,7 +209,7 @@ function discoverActions(page) {
     if (!(node instanceof HTMLInputElement) || !node.name || !eligibleNative(node))
       continue;
     const host = tuningHost(node);
-    if (!dialogFormOf(node) && (!host || inAuthoredSubmissionForm(node))) continue;
+    if (!dialogFormOf(node) && !host) continue;
     const ownerKey = node.form ? placeKey(node.form) : "root";
     const groupKey = `${ownerKey}\0${node.name}`;
     const group = radioGroups.get(groupKey) ?? [];

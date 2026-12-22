@@ -566,8 +566,8 @@ def test_a_message_refuses_a_playground_preset_without_an_id(
 
     def playground(preset):
         return (
-            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a">'
-            '<aside><input type="range" name="size" max="4" value="2" /></aside>'
+            '<lf-group id="ask" label="Which?"><h2 id="ask-h">Which?</h2><lf-playground id="a" controls="top">'
+            '<form><input type="range" name="size" max="4" value="2" /><button>Use these settings</button></form>'
             f"{preset}"
             "<lf-playground-output>Use it.</lf-playground-output>"
             "</lf-playground></lf-group>"

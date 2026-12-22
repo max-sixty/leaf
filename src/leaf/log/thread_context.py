@@ -1,6 +1,7 @@
 """Thread identity, the widgets thread messages send, and bounded delivery context."""
 
 from collections.abc import Callable
+from functools import partial
 from itertools import groupby
 from pathlib import Path
 
@@ -128,8 +129,9 @@ def id_subject(
     A thread is named by its own id, any message in it, a widget in its
     markup, or any other event whose history it is part of
     (`thread_memberships`). An event on a page widget, an action or a worker's report,
-    names that widget, and an undo names what the event it withdraws named. A
-    question's id (`widget:<id>`, `message:<id>`) names the widget or message it asks in.
+    names that widget, an undo names what the event it withdraws named, and a task
+    names what it stands on. A question's id (`widget:<id>`, `message:<id>`) names the
+    widget or message it asks in.
     Revisions and message markup refuse an id the log already gives an event
     (`ids-taken-by-events`), and each other's ids, but the log mints a new event's id
     clear only of other events' (`event_log.new_event_id`). So an id minted equal to
@@ -139,18 +141,17 @@ def id_subject(
     names = thread_names(events)
     thread = names.get(name) or thread_by_widget.get(name)
     if thread is None:
+        subject_of = partial(id_subject, events, page_widgets, thread_by_widget, within)
         event = next((event for event in events if event["id"] == name), None)
         if event is None:
             kind, _, asking = name.partition(":")
-            if kind not in {"widget", "message"}:
-                return None
-            return id_subject(events, page_widgets, thread_by_widget, within, asking)
+            return subject_of(asking) if kind in {"widget", "message"} else None
         if event.get("widget") in page_widgets:
             return {"kind": "widget", "id": event["widget"]}
         if event["kind"] == "undo":
-            return id_subject(
-                events, page_widgets, thread_by_widget, within, event["undoes"]
-            )
+            return subject_of(event["undoes"])
+        if event["kind"] == "task" and "id" in event["subject"]:
+            return subject_of(event["subject"]["id"])
         memberships = thread_memberships(events, names, thread_by_widget, within)
         thread = next(iter(memberships[name]), None)
     return {"kind": "thread", "id": thread} if thread is not None else None

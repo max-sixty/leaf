@@ -2488,8 +2488,8 @@ def test_check_advises_on_an_id_containing_whitespace(page_dir):
 def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
-    and the thread commands alike, and so does a question's id for the widget or
-    message that asks it. Narrowed to a widget, the reading holds what
+    and the thread commands alike, as do a question's id, for the widget or message
+    that asks it, and a task's, for what it stands on. Narrowed to a widget, the reading holds what
     stands inside it: the question carries the pick on its choice."""
     live = OPTIONS.format(a="", b="", shim="Keep the old API.", stage="Two.")
     (page_dir / "index.html").write_text(
@@ -2581,6 +2581,14 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         json.loads(tasked.output)["id"],
         {"kind": "thread", "id": opened["id"]},
     )
+    # A task names what it stands on, whichever command opened it.
+    for subject in ("g1", opened["id"]):
+        made = run("task", "create", subject, "--title", "Compare them")
+        assert made.exit_code == 0, made.output
+        read = run("page", "state", json.loads(made.output)["id"])
+        assert read.exit_code == 0, read.output
+        [standing] = json.loads(read.output).keys() & {"widget", "thread"}
+        assert json.loads(read.output)[standing]["id"] == subject
 
     not_a_thread = run("thread", "resolve", "g1")
     assert not_a_thread.exit_code != 0

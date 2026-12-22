@@ -22,9 +22,10 @@ Tell the user what they can do on the page. From the first handoff on, every tur
 response includes the exact page URL (progress messages omit it; exports give their file
 URL; harnesses with an embedded panel use their handoff link).
 
-Once the page is handed over, end your turn and do not run `leaf wait` unless
-`leaf server start` noted `hooks-silent`. Your harness watches every page this session
-holds and delivers input mid-turn or by waking an idle session. When finished with the page, call `leaf page close <page>`
+Once the page is handed over, end your turn and do not run `leaf wait`: your harness
+watches every page this session holds and delivers input mid-turn or by waking an idle
+session. The one time to run it is when serving or claiming the page noted
+`hooks-silent`, which says how. When finished with the page, call `leaf page close <page>`
 (`page-checkpoints.md`, "Ending").
 
 ## Harness steps

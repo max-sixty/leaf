@@ -40,11 +40,6 @@
 // their parent. A line `{"press": <key>}` presses the Button of that key in the
 // terminal's band last drawn; what a press copies prints as `{"copied": <text>}`,
 // and a toast as `{"toast": <text>}`.
-//
-// The driver is the Claude Code of a managed machine or a Team or Enterprise login,
-// where a hook on an event the built-in guard keeps from a person's plugins never runs
-// (`GUARDED`). The module registering one fails here, since it would work for its
-// author and for no such user.
 import { spawn } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -348,18 +343,7 @@ const matches = (matcher, e) =>
   Object.entries(matcher).every(([field, value]) =>
     value instanceof RegExp ? value.test(e[field] ?? "") : e[field] === value,
   );
-// The events Claude Code's `cc-plugin-sec-default` sends past the plugins a person
-// installed (https://code.claude.com/docs/en/plugins/mods/admin, "Know which hooks of
-// a user's mod don't run"), `session.append` by the doors it holds.
-const GUARDED =
-  /^(classic\..*|prompt\.(compose|section|context|attachment)|skill\.prompt|attribution\.text|telemetry\.log|session\.compact|settings\.read)$/;
-const HELD_DOORS = ["attachment", "hook-context", "compaction"];
 await register((event, ...rest) => {
-  const doors = event === "session.append" && rest.length > 1 ? [rest[0].door] : [];
-  if (GUARDED.test(event) || doors.flat().some((door) => HELD_DOORS.includes(door)))
-    throw new Error(
-      `the module hooks ${event}, which never runs where an organization manages Claude Code`,
-    );
   const key = event === "ui.render" ? `${event}:${rest[0].component}` : event;
   const hook = rest.at(-1);
   const matcher = event !== "ui.render" && rest.length > 1 ? rest[0] : undefined;

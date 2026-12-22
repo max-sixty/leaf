@@ -20,7 +20,6 @@ from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
 from leaf.base.sessions import (
     advance_turn,
-    hooks_ran,
     session_live,
     session_lock_path,
     session_record,
@@ -240,9 +239,11 @@ class ClaudeCodeHarness(EnvironmentHarness):
         (`disableAllHooks`, `allowManagedHooksOnly`), as `claude --safe-mode` does.
         Otherwise the PreToolUse hook (`hooks/hooks.json`) has run before this command,
         unless a script ran it, which Claude Code can't see."""
-        return not hooks_ran(self.session)
+        return not self.hooks_carry()
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
+        if self.hooks_silent():
+            return "Run `leaf wait`, which prints them, since no Leaf hook runs here."
         return "Leaf's hook puts them in your context at your next turn."
 
     def live_turn(self) -> dict | None:

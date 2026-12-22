@@ -212,7 +212,7 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
 
-    def run(env):
+    def run(env, command=command):
         return subprocess.run(
             ["sh", "-c", command],
             input=json.dumps({"hook_event_name": "Stop", "session_id": "s1"}),
@@ -245,13 +245,14 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert failed.stderr.startswith("Leaf can't wake this session"), failed.stderr
     assert "pyproject.toml" in failed.stderr
     # Claude Code shows it at the next prompt, so a watch that keeps failing says so
-    # once, and a copy whose first hook has yet to build its Python says nothing.
-    again = run(unbuilt)
-    assert (again.returncode, again.stdout, again.stderr) == (0, "", "")
+    # once, and so does the hook at the same event, whose launcher fails alike.
+    hook = registered_hook_command("claude-code", "Stop")
+    for quiet in (command, hook):
+        again = run(unbuilt, quiet)
+        assert (again.returncode, again.stdout, again.stderr) == (0, "", "")
+    # A copy whose first hook has yet to build its Python says nothing.
     (broken / ".venv" / "bin" / "python").unlink()
-    (tmp_path / "leaf-failing-s1" / "watch").unlink()
-    (tmp_path / "leaf-failing-s1").rmdir()
-    fresh = run(unbuilt)
+    fresh = run(unbuilt | {"CLAUDE_CODE_SESSION_ID": "s1", "TMPDIR": str(broken)})
     assert (fresh.returncode, fresh.stdout, fresh.stderr) == (0, "", "")
 
     # An install Claude Code deleted under a running session wakes nothing.
@@ -285,7 +286,7 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     ready = tmp_path / "ready"
     watching = spawn(
         [sys.executable, str(supervisor), str(ready)],
-        env=os.environ | {"LEAF_FAILING": str(tmp_path / "failing")},
+        env=os.environ | {"LEAF_SHOWN": str(tmp_path / "shown")},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -315,7 +316,8 @@ def test_claude_code_hooks_report_a_failure_once_and_try_every_event(failure, tm
     """Claude Code shows a failed hook's stderr in the conversation, so a launcher that
     fails at every event reports once, not at each prompt, tool batch and Stop. Each
     event still tries it, so the first one after the launcher works delivers, with
-    nothing asked of the user, and a later failure is reported again. In a session that
+    nothing asked of the user. An error the session hasn't shown is shown, whatever
+    failed before it, as a compaction's hook that never runs again. In a session that
     holds no page only the hook before a `leaf` command starts Leaf, so the others cost
     the user's turn a shell."""
     plugin = tmp_path / "plugin"
@@ -356,12 +358,14 @@ def test_claude_code_hooks_report_a_failure_once_and_try_every_event(failure, tm
         launches(body)
     [reported, *quiet] = [fire(event).stderr for event in turn * 2]
     [said, *_rest] = reported.splitlines()
-    assert said.startswith("Leaf could not run"), reported
+    assert said.startswith("Leaf failed, and tries again"), reported
     assert ("KeyError: 1" if failure == "one-event" else "bin/leaf") in said
     assert not any(quiet), quiet
 
     launches("echo delivered")
     assert [fire(event).stdout for event in turn] == ["delivered\n"] * len(turn)
+    launches("echo broken at a compaction >&2; exit 1")
+    assert "broken at a compaction" in fire("SessionStart").stderr
     launches("echo broken again >&2; exit 2")
     assert "broken again" in fire("Stop").stderr
 
@@ -395,7 +399,9 @@ def test_a_claude_code_session_runs_the_whole_hook_once_it_claims(
             check=False,
         )
         removed.mkdir()
-        assert (done.returncode, done.stderr) == (0, "")
+        # The shell itself may complain of the directory, which Claude Code keeps out
+        # of the conversation where the hook succeeds.
+        assert done.returncode == 0, done.stderr
 
     for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
         fire(event)
@@ -414,7 +420,7 @@ def test_a_claude_code_session_runs_the_whole_hook_once_it_claims(
     assert closed is not None and closed["turn_closed"] is not None
 
 
-def test_taking_a_page_says_where_none_of_leafs_hooks_run(page_dir, monkeypatch):
+def test_taking_a_page_says_where_no_leaf_hook_runs(page_dir, monkeypatch):
     """Settings can turn off every hook of a plugin the user installed, and then only a
     `leaf wait` the agent runs brings it a comment, so taking a page says so. Claude
     Code runs Leaf's hook before each `leaf` command, so where that hook ran the
@@ -426,8 +432,11 @@ def test_taking_a_page_says_where_none_of_leafs_hooks_run(page_dir, monkeypatch)
         return [note.code for note in command_notes("page", "claim", str(page_dir))]
 
     assert noted() == ["hooks-silent"]
+    harness = harness_model.session_harness()
+    assert "leaf wait" in harness.input_unpicked(page_dir, listening=False)
     sessions_model.record_hook_seen("cc-silent")
     assert noted() == []
+    assert "leaf wait" not in harness.input_unpicked(page_dir, listening=False)
 
 
 @pytest.mark.parametrize("harness", ["codex", "antigravity"])
@@ -474,7 +483,8 @@ def without_uv(tmp_path):
 def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     tmp_path, without_uv
 ):
-    """A command and Claude Code's pages follower refuse, naming uv's installer. The
+    """A command, and Claude Code's hooks and pages follower, refuse, naming uv's
+    installer. The
     same process's next launch finds what that installer puts in `~/.local/bin`,
     which no PATH set before the install names, so a retry needs no restart."""
 
@@ -489,8 +499,9 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
             check=False,
         )
 
-    follower = ("hook", "--harness", "claude-code", "--if-claimed", "--pages")
-    for refused in (leaf("--version"), leaf(*follower)):
+    cleanup_model.state_home()  # Leaf has run here, so no hook skips uv.
+    hook = ("hook", "--harness", "claude-code", "--if-claimed")
+    for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
         assert (refused.returncode, refused.stdout) == (127, "")
         assert refused.stderr.count("\n") == 1 and INSTALL_UV in refused.stderr
     uv = tmp_path / "home/.local/bin/uv"
@@ -630,6 +641,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
             "PYTHON_CALLED": str(python_called),
             "UV_CALLED": str(called),
             "UV_INPUT": str(received),
+            "CLAUDE_CODE_SESSION_ID": "hook-harness",
         },
         capture_output=True,
         text=True,

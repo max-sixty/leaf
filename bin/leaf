@@ -50,8 +50,9 @@
 # Every hook of a harness fails without uv, and Codex shows each failure as "hook
 # exited with code 1" and never why. So a hook says why once, as the session starts,
 # in the field Codex shows its user (`systemMessage`), and otherwise says nothing.
-# Claude Code's pages follower fails instead, which its hooks module shows above the
-# prompt until a follower starts.
+# Claude Code shows a failed hook's reason, so its hooks fail instead, each error shown
+# once a session (`hooks/scripts/claude-hook`), and its pages follower's stays above the
+# prompt until one starts.
 #
 # Leaf's first run downloads some 60 MB, and a Python too where the host's is too old,
 # which takes longer than a hook's 20 s on a line slower than about 25 Mbit/s. A hook
@@ -89,7 +90,7 @@ uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
     why="Leaf runs on uv, which isn't installed here. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
     case "$*" in
-    "hook "*" --pages") ;;
+    "hook "*" --pages" | "hook --harness claude-code"*) ;;
     "hook "*)
         case "$(cat)" in
         *'"SessionStart"'*) printf '{"systemMessage": "%s"}\n' "$why" ;;

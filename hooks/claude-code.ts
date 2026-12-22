@@ -26,7 +26,7 @@
  * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default), never runs
  * for those users, though it works for everyone else; the events registered below do
  * run there. An organization can also refuse the module whole (`allowManagedModsOnly`),
- * which costs its users the band and the forks alone.
+ * which costs its users what this module adds and none of the delivery.
  *
  * Every process the module starts runs in the root of its copy of Leaf rather than
  * in the session's directory, where Claude Code would start it. The agent can remove
@@ -328,7 +328,9 @@ function failed($: EngineInterface, error: string) {
   $.ui.log(`Leaf: the pages follower failed: ${error}`, { to: "debug" });
   const lines = error.trim().split("\n");
   failing = lines.at(error.includes("Traceback (most recent call last)") ? -1 : 0);
-  show($, []);
+  // The session may hold its pages still, so its step limit stays (`limitSteps`).
+  leaves = [];
+  $.ui.invalidate("ui.render");
 }
 
 /** The diagnostic of a launch that exited with `code`, ending in its `stderr`. */
@@ -946,7 +948,7 @@ export const register: Register = (on, options) => {
         h(
           Text,
           { color: "warning" },
-          `Leaf isn't running, and tries again at your next prompt. ${failing}`,
+          `Leaf can't show its pages here, and tries again at your next prompt. ${failing}`,
         ),
         beneath,
       ) as RenderElement;

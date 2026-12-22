@@ -11,13 +11,13 @@
 #
 # A hook that fails costs Leaf that one event: Claude Code shows its stderr in the
 # conversation and goes on, and the next event's hook tries again. A launcher that
-# can't start fails at every prompt, tool batch and Stop, so a failure is shown only
-# where none of the session's hooks was already failing. `$failing` is a directory
-# holding a file for each event whose last hook failed, which that event's next working
-# hook removes, so a traceback in the prompt hook alone shows once too, however well the
-# hooks between prompts run.
+# can't start fails the same way at every prompt, tool batch and Stop, so each error is
+# shown once a session: a directory in the temporary one, named by the error's digest,
+# says it was. `background-watch.py` names its own errors' the same way.
 event=$1
 shift
+
+digest() { printf %.32s "$(printf %s "$1" | sha256sum 2>/dev/null)"; }
 
 # The agent can remove the directory the session runs in, as merging a worktree from
 # inside it does, and uv refuses to start in a directory that is gone. Leaf reads the
@@ -26,40 +26,32 @@ cd "$CLAUDE_PLUGIN_ROOT" || exit 0
 
 case " $* " in
     *" --if-claimed "*)
-        digest=$(printf %s "$CLAUDE_CODE_SESSION_ID" | sha256sum 2>/dev/null)
+        key=$(digest "$CLAUDE_CODE_SESSION_ID")
         claims=${XDG_STATE_HOME:-$HOME/.local/state}/leaf/claims
-        [ -z "$digest" ] || [ -d "$claims/$(printf %.32s "$digest")" ] || exit 0 ;;
+        [ -z "$key" ] || [ -d "$claims/$key" ] || exit 0 ;;
 esac
 
-failing=${TMPDIR:-/tmp}/leaf-failing-$CLAUDE_CODE_SESSION_ID
+shown=${TMPDIR:-/tmp}/leaf-shown-$CLAUDE_CODE_SESSION_ID
 if [ "$event" = watch ]; then
     # A copy that no hook has run yet has no Python. The hook beside this watch builds
     # it, and the next event's watch runs.
     [ -x .venv/bin/python ] || exit 0
-    LEAF_FAILING=$failing exec .venv/bin/python hooks/scripts/background-watch.py "$@"
+    LEAF_SHOWN=$shown exec .venv/bin/python hooks/scripts/background-watch.py "$@"
 fi
 
 # The hook's stdout, its output to the turn, goes straight to Claude Code.
 exec 3>&1
-if error=$(bin/leaf "$@" 2>&1 >&3 3>&-); then
-    if [ -e "$failing/$event" ]; then
-        rm "$failing/$event"
-        rmdir "$failing" 2>/dev/null
-    fi
-    exit 0
-fi
+error=$(bin/leaf "$@" 2>&1 >&3 3>&-) && exit 0
 
 # Where no directory can be kept, each failure shows.
-if mkdir "$failing" 2>/dev/null || [ ! -d "$failing" ]; then
-    # A traceback ends with its error; uv and `bin/leaf` start with theirs.
-    case "$error" in
-        *"Traceback (most recent call last)"*)
-            error="$(printf '%s\n' "$error" | tail -n 1)
+shown=$shown-$(digest "$error")
+mkdir "$shown" 2>/dev/null || [ ! -d "$shown" ] || exit 0
+# A traceback ends with its error; uv and `bin/leaf` start with theirs.
+case "$error" in
+    *"Traceback (most recent call last)"*)
+        error="$(printf '%s\n' "$error" | tail -n 1)
 $error" ;;
-    esac
-    printf 'Leaf could not run, so a comment on its page may wait. It tries again at the next step. %s\n' \
-        "$error" >&2
-    code=1
-fi
-touch "$failing/$event" 2>/dev/null
-exit "${code:-0}"
+esac
+# Claude Code shows about 160 characters, which `bin/leaf`'s way to install uv needs.
+printf 'Leaf failed, and tries again at the next step. %s\n' "$error" >&2
+exit 1

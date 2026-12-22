@@ -539,7 +539,8 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
 
 
 def failing_band(error: str) -> list[tuple[str, ...]]:
-    return [(f"Leaf isn't running, and tries again at your next prompt. {error}",)]
+    said = "Leaf can't show its pages here, and tries again at your next prompt."
+    return [(f"{said} {error}",)]
 
 
 @pytest.mark.parametrize("failure", ["exit", "startup", "spawn"])

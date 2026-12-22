@@ -4,19 +4,17 @@ This supervisor calls `bin/leaf` with its own arguments, which the registration
 states (`hook --harness claude-code --if-claimed --watch`). Claude's asyncRewake registration
 wakes on exit 2, a status uv can also use for startup failures, so only a clean
 Leaf return with a nonempty result becomes stderr and exit 2 here. A failure exits 1
-with its diagnostic, which Claude Code shows at the next prompt (measured at 2.1.354),
-and only where none of the session's hooks was already failing (`failed`); cancellation
-stays quiet.
+with its error, which Claude Code shows at the next prompt (measured at 2.1.354), once
+a session (`failed`); cancellation stays quiet.
 The harness's timeout signal is forwarded to the child, allowing the watch to
 release its lease. Only Claude Code's registrations run it: Codex
 ignores asyncRewake and would wait on this long-running command.
 
-They run it on the Python of Leaf's own environment, so it needs none on the host,
-where Claude Code would show nothing of its failure and the session would never wake.
+They run it on the Python of Leaf's own environment, so it needs none on the host.
 Until that environment stands no Leaf has run from this copy, and nothing is watched.
 """
 
-import contextlib
+import hashlib
 import os
 import signal
 import subprocess
@@ -24,27 +22,19 @@ import sys
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[2]
-# The directory that says which of the session's hooks are failing, which `claude-hook`
-# names and describes, and this watch's file in it.
-FAILING = Path(os.environ["LEAF_FAILING"])
-MARK = FAILING / "watch"
 
 
-def failed(diagnostic: str) -> None:
-    """Exit with `diagnostic`, or quietly where another failure has been shown."""
-    shown = FAILING.is_dir()
-    FAILING.mkdir(exist_ok=True)
-    MARK.touch()
-    sys.exit(
-        0 if shown else f"Leaf can't wake this session for a comment. {diagnostic}"
-    )
-
-
-def works() -> None:
-    """Take back this watch's failure, so that a later one shows."""
-    MARK.unlink(missing_ok=True)
-    with contextlib.suppress(OSError):
-        FAILING.rmdir()
+def failed(said: str, error: str) -> None:
+    """Exit with `error` where the session hasn't shown it or can't keep that it has,
+    and quietly otherwise (`claude-hook`)."""
+    named = hashlib.sha256(error.encode()).hexdigest()[:32]
+    try:
+        Path(f"{os.environ['LEAF_SHOWN']}-{named}").mkdir()
+    except FileExistsError:
+        sys.exit(0)
+    except OSError:
+        pass
+    sys.exit(f"Leaf can't wake this session for a comment. {said}{error}")
 
 
 def watch(args: list[str], payload: str) -> None:
@@ -69,7 +59,10 @@ def watch(args: list[str], payload: str) -> None:
     try:
         children.append(
             subprocess.Popen(
-                [str(PROJECT / "bin" / "leaf"), *args],
+                # Relative, as `claude-hook` runs it, so one broken launcher gives
+                # both the same error.
+                ["bin/leaf", *args],
+                cwd=PROJECT,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -77,7 +70,7 @@ def watch(args: list[str], payload: str) -> None:
             )
         )
     except OSError as error:
-        failed(f"Its watch could not start: {error}")
+        failed("", str(error))
     [child] = children
     woke, errors = child.communicate(payload)
     if cancelled or child.returncode in (
@@ -88,8 +81,7 @@ def watch(args: list[str], payload: str) -> None:
     ):
         return
     if child.returncode != 0:
-        failed(f"Its watch exited with code {child.returncode}: {errors}".rstrip())
-    works()
+        failed(f"Its watch exited with code {child.returncode}: ", errors.rstrip("\n"))
     if woke.strip():
         sys.stderr.write(woke)
         sys.exit(2)

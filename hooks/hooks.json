@@ -1,7 +1,5 @@
 {
-  "modules": [
-    "./claude-code.ts"
-  ],
+  "modules": ["./claude-code.ts"],
   "hooks": {
     "PreToolUse": [
       {

@@ -315,8 +315,8 @@ install timestamp (`layer.payload_provenance`).
 
 In Claude Code, a hook that fails costs Leaf that one event. The next event's hook
 tries again, so delivery comes back with whatever broke it, and nothing the user does
-or forgets to do keeps it stopped. The conversation shows the first failure of a run of
-them (`hooks/scripts/claude-hook`), and the line above the prompt shows the pages
+or forgets to do keeps it stopped. The conversation shows each error once a session
+(`hooks/scripts/claude-hook`), and the line above the prompt shows the pages
 follower's until one works (`hooks/claude-code.ts`). A page whose log
 this Leaf can't read fails none of them: the hooks, the watch and the follower skip it,
 and the prompt hook names it to the agent (`refusals.PageUnreadable`).

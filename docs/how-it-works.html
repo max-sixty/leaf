@@ -1415,9 +1415,8 @@ flowchart TD
                   or
                   <code>/reload-plugins</code>, which it also needs if Claude Code
                   removes the old cache directory. Its hooks run that copy's
-                  <code>bin/leaf</code>,
-                  and bare <code>leaf</code> on <code>PATH</code> resolves to the same
-                  launcher.
+                  <code>bin/leaf</code>, and bare <code>leaf</code> on
+                  <code>PATH</code> resolves to the same launcher.
                 </p>
                 <p>
                   Codex, Pi, and Antigravity update one copy in place, so the next hook
@@ -1870,10 +1869,10 @@ flowchart TD
                 <summary>Per-harness sandbox bridge and command-cap mechanics</summary>
                 <ul>
                   <li>
-                    <strong>Claude Code:</strong> a <code>PreToolUse</code> hook starts a
-                    localhost bridge outside the sandbox before <code>leaf</code> runs (tunneled
-                    through Claude Code’s HTTP proxy once <code>127.0.0.1</code> is
-                    allowed), and the hooks module sets
+                    <strong>Claude Code:</strong> a <code>PreToolUse</code> hook starts
+                    a localhost bridge outside the sandbox before <code>leaf</code> runs
+                    (tunneled through Claude Code’s HTTP proxy once
+                    <code>127.0.0.1</code> is allowed), and the hooks module sets
                     <code>CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS</code> to 90 s while
                     the session holds a page.
                   </li>

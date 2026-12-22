@@ -14,6 +14,10 @@ after its prepaint, so no module carries a fallback for a document Leaf didn't c
 A copy of a page that has to open without Leaf's runtime is exported without it
 (`leaf page export`).
 
+What a scroll changes that CSS can't follow is read again when the scroll
+ends (`watchScrollEnds`), unless the reader would see it wrong until then; a reading
+taken at each scroll writes only where its answer changes.
+
 On the largest page `leaf-dev bench` generates, a keystroke and a wheel step each fit in
 12 ms of main-thread time once the move onto idiomatic Effect is done (root `AGENTS.md`,
 "Responsiveness"). Avoid a step that walks one of the page's collections once for each
@@ -59,12 +63,17 @@ reading and this tab's unresolved gestures into one immutable state, holding no 
 nodes, promises or DOM attributes, which components read through selectors and never
 write (root `AGENTS.md`, "The document starts state; the log changes it"). Add no second
 cache, pending map, replay list or DOM attribute as another source for a fact; a
-rendering may expose state for CSS and render checks, but no code reads it back.
+rendering may expose state for CSS and render checks, but no code reads it back. Before
+writing state, find the fact's authority in `owners.md`.
 
-An unresolved gesture adds only what it decides by itself: a thread opened, the user's
-reply and its wait, a widget's own `awaits`, a refused send's words. It never changes
-where a workflow stands, even as time passes, apart from that `awaits` until the
-server's reading arrives, and on a refusal the browser returns to the server's state.
+Widgets draw the complete state, unset and undecided values included, and undo never
+rebuilds a widget or replays authored actions into the DOM. A page widget draws on the
+actions logged up to the version shown, as `restated` leaves them; a widget in a thread
+message draws on its whole thread. An unresolved gesture adds only what it decides by
+itself: a thread opened, the user's reply and its wait, a widget's own `awaits`, a
+refused send's words. It never changes where a workflow stands, even as time passes,
+apart from that `awaits` until the server's reading arrives, and on a refusal the
+browser returns to the server's state.
 
 A value only one component reads and writes lives in that component's `model`, drawn
 under a key that changes when the value should reset, as the menu's head keeps the line
@@ -84,7 +93,8 @@ node carries them to its replacement by the key the replacement uses.
 A question the runtime asks in many places has one owner, which every caller asks, since
 a second copy drifts from it at the edges, such as under a stuck header or in a shadow
 tree. Before writing or approving a predicate or measurement, look for its question in
-`../AGENTS.md`, "The browser answers first", then for its owner in the module headers.
+`../AGENTS.md`, "The browser answers first", then find its owner in `owners.md`. A
+change that creates an owner adds its row.
 
 ### Facts both runtimes know
 

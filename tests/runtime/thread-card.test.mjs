@@ -9,7 +9,7 @@ import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
 
 // A task later, the draws queued now have committed.

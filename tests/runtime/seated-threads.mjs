@@ -6,7 +6,7 @@ import { Atom, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";

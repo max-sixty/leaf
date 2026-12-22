@@ -29,34 +29,35 @@ const { focusDestination } = await import("/runtime/dom/focus.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
-const { hostKeyboard } = await import("./keyboard-host.mjs");
+const { keyReading } = await import("/runtime/dom/keyboard/shown-keys.js");
 const { mountField, type } = await import("./comment-fields.mjs");
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// The keyboard the document's root hosts, which a box's frame reports its keys to from
-// its own root (dom/keyboard/outside-keys.js, `relayedKeyboard`), and the keys that run
-// `command` where the user is now.
-async function keyboard(t) {
-  const reading = await hostKeyboard(t);
-  return (command) =>
-    (reading()?.bindings ?? [])
-      .filter(({ to }) => to.command === command)
-      .map(({ binding }) => binding);
-}
+// The keys that run `command` where the user is now, as the keyboard drawn beside a box
+// reads them (`keyed`).
+const keysOf = (command) =>
+  (keyReading(readAtom)?.reading.bindings ?? [])
+    .filter(({ to }) => to.command === command)
+    .map(({ binding }) => binding);
 
-// A box writing `draft`, holding `words`, as an owner draws it.
-function box(t, draft, words = "", props = {}) {
+// A box writing `draft`, holding `words`, as an owner draws it, beside the keyboard where
+// its keys are to run (`keys`).
+function box(t, draft, words = "", props = {}, keys = false) {
   if (words) saveDraft(draft, words);
   t.after(() => clearDraft(draft));
-  return mountField(t, {
-    draft,
-    name: "comment",
-    label: "Comment",
-    hint: "Comment",
-    sends: "send",
-    ...props,
-  });
+  return mountField(
+    t,
+    {
+      draft,
+      name: "comment",
+      label: "Comment",
+      hint: "Comment",
+      sends: "send",
+      ...props,
+    },
+    keys,
+  );
 }
 
 // A browser that offers speech recognition, as `Recognizer` does, until the test ends.
@@ -195,9 +196,8 @@ test("dictation and send trade the same field seat as its draft changes", async 
 
 test("the microphone's keys run it while the empty box shows it, as its press does", async (t) => {
   offerDictation(t);
-  const keysOf = await keyboard(t);
   const draft = "field-mic-keys";
-  const field = box(t, draft, "Kept words");
+  const field = box(t, draft, "Kept words", {}, true);
   await drawn();
   const microphone = field.box.querySelector(".lf-compose-dictate");
   assert.equal(holdsDraft(readAtom, draft), true);
@@ -245,9 +245,8 @@ test("a press of the microphone, by pointer or by key, starts one dictation, and
   const hear = (event) => heard.push(event.detail);
   document.addEventListener("lf-command-invoked", hear);
   t.after(() => document.removeEventListener("lf-command-invoked", hear));
-  await keyboard(t);
   const draft = "field-mic-press";
-  const field = box(t, draft);
+  const field = box(t, draft, "", {}, true);
   await drawn();
   const microphone = field.box.querySelector(".lf-compose-dictate");
   assert.equal(microphone.hidden, false);

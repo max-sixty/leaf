@@ -17,6 +17,7 @@ from render_cases_widgets import (
     PART_DIAGRAM_PAGE,
 )
 from render_harness import (
+    ROW_STANDS,
     available_commands,
     expect_panel_says,
     leaf_page,
@@ -87,6 +88,7 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
                 '<p id="code">Compare <code>x</code> with <code>id</code>.</p>',
             )
         ),
+        init_script=ROW_STANDS,
     )
 
     for term in ("x", "id"):
@@ -828,7 +830,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
 <p id="second">The second copper needle is here.</p>
 """,
     )
-    page = open_page(browser, serve(html))
+    page = open_page(browser, serve(html), init_script=ROW_STANDS)
     page.set_viewport_size({"width": 1200, "height": 900})
     page.keyboard.press("/")
     page.keyboard.type("needle")
@@ -957,7 +959,7 @@ def test_touch_search_keeps_its_match_position_and_comment_route(browser, serve)
     context = browser.new_context(
         has_touch=True, viewport={"width": 390, "height": 844}
     )
-    page = open_page(browser, serve(html), context=context)
+    page = open_page(browser, serve(html), context=context, init_script=ROW_STANDS)
     panel_control(page, "command:page.search.open", at="navigate").tap()
     search = page.get_by_role("searchbox", name="Search page text")
     search.fill("needle")
@@ -1187,6 +1189,7 @@ def test_a_target_behind_a_page_sheet_is_offered_no_letter(browser, serve):
 </style>""",
             )
         ),
+        init_script=ROW_STANDS,
     )
     page.keyboard.press("s")
     hints = page.locator(".lf-select-mode-hint")

@@ -458,8 +458,8 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
 
         raw_state, headers = get(f"{root}/examples/decision/api/state")
         state = json.loads(raw_state)
-        assert state["publication"] == {"agent": "Agent"}
-        assert state["agent"] == "Agent"
+        assert state["publication"] == {"agent": website_server.WEBSITE_AGENT}
+        assert state["agent"] == website_server.WEBSITE_AGENT
         assert headers["Leaf-Layer"] == state["layer"]["identity"]
         assert headers["Leaf-Session"] == "active"
         assert headers["Cache-Control"] == "no-cache"
@@ -530,7 +530,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
                 {"Leaf-Layer": state["layer"]["identity"]},
             )
         assert forged.value.code == 400
-        monkeypatch.setenv("LEAF_AGENT", "Agent")
+        monkeypatch.setenv("LEAF_AGENT", website_server.WEBSITE_AGENT)
         monkeypatch.setenv("LEAF_SESSION_ID", "leaf-website-agent")
         monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
         appended, _ = post(
@@ -542,7 +542,7 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         assert reply == {
             "kind": "reply",
             "author": "agent",
-            "agent": "Agent",
+            "agent": website_server.WEBSITE_AGENT,
             "session": "leaf-website-agent",
             "parent": comment["id"],
             "responds": comment["id"],
@@ -782,7 +782,7 @@ def test_a_product_route_uses_the_same_real_page_server(
         served = revision_root(published, 1)
         assert f'data-lf-entry="{page_root}{served}/leaf.js"'.encode() in document
         state = json.loads(get(f"{root}{page_root}/api/state")[0])
-        assert state["publication"] == {"agent": "Agent"}
+        assert state["publication"] == {"agent": website_server.WEBSITE_AGENT}
         posted = {
             "kind": "comment",
             "revision": state["active"]["revision"],

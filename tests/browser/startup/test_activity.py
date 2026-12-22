@@ -16,6 +16,7 @@ from playwright.sync_api import expect
 from render_cases_navigation import TAB_AND_DOT, TAB_TONE, live_watcher
 from render_harness import (
     LONG_PAGE,
+    ROW_STANDS,
     CutOff,
     nudge,
     open_page,
@@ -40,24 +41,20 @@ LEAF = ".lf-fp-leaf"
 
 
 def expect_status_says(page, words):
-    """Fold the panel to its Leaf icon, the one seat that says the status's whole
-    sentence when pointed at, read it in the Leaf icon's tooltip, and unfold the
-    panel again. Folding puts away what stands open in the panel, and the pointer
-    leaves, so the next reading is a new one."""
+    """Read the status's whole sentence in the tooltip of the folded panel's Leaf icon,
+    the one seat that says it. What stands open in the panel is put away first, and the
+    pointer leaves, so the next reading is a new one."""
     close = page.locator(".lf-fp-close")
     if close.is_visible():
         close.click()
         panel_settled(page, open=False)
     page.evaluate("() => document.activeElement?.blur()")
-    page.keyboard.press(".")
     leaf = page.locator(LEAF)
     expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel"))
     leaf.hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
-    page.keyboard.press(".")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu"))
 
 
 def workflow_of(scope, message):
@@ -193,7 +190,7 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
     and labels unpicked updates `No agent; saved` once the user sends an update.
     Claiming the page switches the receipt to `Queued for Claude` and clears the unheld
     request."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE), init_script=ROW_STANDS)
     d = serve.page_dir
     panel = page.locator("leaf-floating-panel")
     leaf = page.locator(LEAF)

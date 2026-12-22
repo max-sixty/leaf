@@ -11,6 +11,7 @@ from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_harness import (
     PANEL,
     ROOT,
+    ROW_STANDS,
     leaf_page,
     open_page,
     panel_settled,
@@ -372,8 +373,8 @@ def sweep_motion(before, after):
     return [(JUMPS, round(row, 1), round(card, 1))] if moved else []
 
 
-# The panel's row at the window's foot, which the room stops above.
-SWEEP_CHROME = 72
+# The panel's tab near the window's foot, which the room stops above.
+SWEEP_CHROME = 100
 
 
 # Where to turn the wheel, and by how much, to stand a row where `where` names, or to
@@ -866,7 +867,11 @@ def test_the_rail_tab_stop_follows_a_carried_row_back_into_view(browser, serve):
         f"{filler}"
     )
     events = [_comment_on("first"), _comment_on("second")]
-    page = open_page(browser, serve(leaf_page("Carried rows", body), events=events))
+    page = open_page(
+        browser,
+        serve(leaf_page("Carried rows", body), events=events),
+        init_script=ROW_STANDS,
+    )
     resized(page, 1440, 900)
     rendered(page)
     first = page.locator('[data-lf-margin-for="first"] .lf-margin-marker')

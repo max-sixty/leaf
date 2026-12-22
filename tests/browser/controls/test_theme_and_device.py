@@ -8,6 +8,7 @@ from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
 from render_harness import (
     LONG_PAGE,
+    ROW_STANDS,
     held_frames,
     leaf_page,
     open_page,
@@ -232,7 +233,7 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     context = browser.new_context(reduced_motion="no-preference")
     page = open_page(browser, serve(source), context=context)
     css = page.evaluate("""() => {
-      const chrome = document.querySelector('.lf-chrome');
+      const chrome = document.querySelector('.lf-chrome:not(.lf-intro)');
       const arrival = document.createElement('button');
       arrival.className = 'lf-margin-face';
       arrival.dataset.lfAgentArrival = '1';
@@ -253,7 +254,7 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     # delays such as `[aria-busy="true"]`'s 200ms grace period.
     page.emulate_media(reduced_motion="reduce")
     reduced = page.evaluate("""() => {
-      const chrome = document.querySelector('.lf-chrome');
+      const chrome = document.querySelector('.lf-chrome:not(.lf-intro)');
       const style = document.createElement('style');
       style.textContent = '.lf-chrome details::details-content { transition: block-size 1s ease; }';
       document.head.append(style);
@@ -562,7 +563,7 @@ def test_dynamic_chrome_offsets_keep_the_safe_area_in_their_arithmetic(browser, 
     window's foot by the bottom inset, and inside the side insets, with a view open as
     with none. The insets are stated on the root, where the panel's own offsets read
     them."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE), init_script=ROW_STANDS)
     insets = {"left": 17, "right": 31, "bottom": 23}
     page.evaluate(
         """insets => {
@@ -854,6 +855,7 @@ def test_body_padding_reset_preserves_safe_area_head_room_without_overflow(
             ),
             reading=False,
         ),
+        init_script=ROW_STANDS,
     )
     resized(page, 1000, 600)
     read = page.evaluate("""() => {
@@ -896,6 +898,7 @@ def test_body_padding_reset_preserves_safe_area_head_room_without_overflow(
             ),
             reading=False,
         ),
+        init_script=ROW_STANDS,
     )
     resized(sticky_page, 1000, 600)
     sticky_page.evaluate("window.scrollTo(0, 400)")

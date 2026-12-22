@@ -34,6 +34,7 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
+    ROW_STANDS,
     SETTLED_PAGE,
     CutOff,
     _traffic,
@@ -300,7 +301,7 @@ def test_undo_names_what_it_takes_and_how_long_ago_in_a_fresh_tab(browser, serve
             "ts": weeks_ago.isoformat(),
         },
     )
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     # The row says the age at its end.
     row = panel_control(page, "command:history.undo")
     expect(row.locator(".lf-fp-label")).to_have_text("Undo: resolved “Rollout safety”")

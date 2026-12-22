@@ -15,6 +15,7 @@ from render_cases_interaction import PANEL_PAGE, THREAD_DIFF_PAGE, panel_comment
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
+    ROW_STANDS,
     consume_browser_errors,
     example_media,
     expect_panel_says,
@@ -1794,7 +1795,7 @@ def test_a_card_at_the_windows_foot_grows_back_to_how_it_stood(
         )["id"]
         for anchor, text in (("p30", held), ("p40", long))
     }
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     # Check where the card rests once it has moved, without container transitions.
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1512, 860)

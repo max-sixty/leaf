@@ -19,6 +19,7 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     PASTE_PNG,
+    ROW_STANDS,
     allow_clipboard,
     available_commands,
     draft_control,
@@ -937,7 +938,7 @@ def test_markdown_decoration_keeps_source_editable(browser, serve):
 def test_a_long_draft_reopens_where_the_user_was_in_it(browser, serve):
     """The user puts a long draft away with the caret in view and comes back to it: the
     field shows the same lines, with the caret and the history they left."""
-    page = open_page(browser, serve(LONG_PAGE, comments=True))
+    page = open_page(browser, serve(LONG_PAGE, comments=True), init_script=ROW_STANDS)
     resized(page, 1280, 700)
     select_words(page, "#p0")
     field = page.locator(".lf-anchored-comment-box .lf-response-control")

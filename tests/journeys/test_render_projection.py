@@ -46,6 +46,7 @@ from render_harness import (
     IMPORTER_CARD,
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
+    ROW_STANDS,
     TOKEN,
     expect_on_me,
     expect_questions_answered,
@@ -766,7 +767,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     url = serve(REPLY_HOST_PAGE)
     for event in THREAD_QUESTIONS:
         append_carried_log_record(serve.page_dir, event)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     expect_questions_answered(page, "0/2")
 
     page.keyboard.press("m")
@@ -853,7 +854,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     # decision — replay is what puts it there, and the one representation is what replay
     # writes, so there is nothing for a version or a markup copy to fall behind. A
     # message's widgets draw where its thread is open, so the tab opens it to look.
-    other = open_page(browser, url)
+    other = open_page(browser, url, init_script=ROW_STANDS)
     expect_questions_answered(other, "2/2")
     open_panel_thread(other, "c-any")
     expect(other.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
@@ -1220,7 +1221,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
             ]
         },
     )
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     widget = page.locator("#request-calls")
     lines = widget.locator(".lf-call-line")
 

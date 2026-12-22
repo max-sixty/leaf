@@ -26,6 +26,7 @@ from render_harness import (
     EDITOR_ROOTS,
     LONG_PAGE,
     PREVIEW,
+    ROW_STANDS,
     expect_preview_words,
     latest_press,
     open_page,
@@ -237,7 +238,7 @@ def test_a_phone_gives_a_long_draft_its_room_without_a_press(browser, serve):
     """On a phone the panel already spans the window, so it offers no wider one, and a
     long draft grows to the height More room gives on a wider window."""
     context = browser.new_context(viewport={"width": 390, "height": 800})
-    page = open_page(browser, serve(LONG_PAGE), context=context)
+    page = open_page(browser, serve(LONG_PAGE), context=context, init_script=ROW_STANDS)
     field(page).click()
     page.keyboard.type(
         "A line of words long enough to wrap in the panel's field, " * 16
@@ -512,7 +513,7 @@ def test_the_row_s_marks_and_presses_share_the_words_line(browser, serve):
     holds. Send floats in the field's end corner, as an anchored comment box's does,
     and under a mouse the words take its column (drafts/test_send_corner.py follows
     Send out of their way)."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS + ROW_STANDS)
     settled(page)
     seats = page.evaluate(ROW_CENTRES)
     assert abs(seats["leaf"] - seats["line"]) < 0.5, seats
@@ -695,7 +696,7 @@ def test_more_room_over_a_scrolled_draft_animates_height_and_backspace_lands_at_
     motion lands, and pasting an image mid-motion completes cleanly. Less room keeps the
     draft's end in view as the card shrinks. Removing lines below the cap by Backspace
     lands in one frame with no tween, so active editing never drifts."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS + ROW_STANDS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
     page.keyboard.type("Line 1")

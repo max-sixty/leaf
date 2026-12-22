@@ -236,6 +236,10 @@ export function watchSwaps({ followReading }) {
     ask();
     reading?.observe(element);
   };
+  // A positioned child, such as a tooltip over its control, takes no room in the row it
+  // stands in, so it is no occupant of it.
+  const outOfLine = (element) =>
+    /^(absolute|fixed)$/.test(getComputedStyle(element).position);
   const watchArrival = (element) => {
     // Leaf has not presented its first arrangement yet. Its widgets may still
     // hide panels, so observing their descendants now can force premature style.
@@ -254,6 +258,7 @@ export function watchSwaps({ followReading }) {
     }
     const direct = up(element);
     if (flexRows.has(direct)) {
+      if (outOfLine(element)) return false;
       observeOnce(element);
       return true;
     }
@@ -266,7 +271,9 @@ export function watchSwaps({ followReading }) {
     flexRows.add(row);
     observeOnce(row);
     observeOnce(holder(up(row)));
-    if (element !== row) observeOnce(element);
+    if (element === row) return true;
+    if (outOfLine(element)) return false;
+    observeOnce(element);
     return true;
   };
   const letGo = (element) => {

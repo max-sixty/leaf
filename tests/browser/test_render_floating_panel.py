@@ -34,7 +34,7 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_cases_layout import page_at_rest, solid_png
-from render_cases_navigation import UNDO_PAGE
+from render_cases_navigation import UNDO_PAGE, pending_text
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
     EDITOR_ROOTS,
@@ -42,6 +42,7 @@ from render_harness import (
     LONG_PAGE,
     PASTE_PNG,
     PREVIEW,
+    ROW_STANDS,
     accessible_tree,
     allow_clipboard,
     clocked,
@@ -68,6 +69,7 @@ from render_harness import (
     round_trip,
     scroll_settled,
     select_words,
+    selection_field,
     sending,
     show_done,
     show_resolved,
@@ -117,7 +119,8 @@ QUESTION_PAGE = leaf_page(
 
 
 def floating(browser, url):
-    page = open_page(browser, url)
+    """A page whose reader has chosen to keep the panel's row standing."""
+    page = open_page(browser, url, init_script=ROW_STANDS)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     return page
 
@@ -1474,7 +1477,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url, context=context, init_script=ROW_STANDS)
     page.locator(".lf-fp-leaf").tap()
     strip = page.locator(".lf-fp-controls .lf-fp-filters")
     close = page.locator(".lf-fp-controls .lf-fp-close")
@@ -1874,7 +1877,7 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     context = browser.new_context(
         viewport={"width": 1280, "height": 800}, has_touch=touch
     )
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url, context=context, init_script=ROW_STANDS)
     row = page.locator(".lf-fp-row")
     line = page.evaluate("""() => {
       const room = document.createElement('div');
@@ -3648,7 +3651,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     url = serve(LONG_PAGE)
     record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
-    page = open_page(browser, url, init_script=EDITOR_ROOTS)
+    page = open_page(browser, url, init_script=EDITOR_ROOTS + ROW_STANDS)
     status = re.compile(r"Drafting the rollout")
     expect(field(page)).to_have_attribute("placeholder", status)
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
@@ -3726,6 +3729,39 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     sheen(False)
 
 
+def test_only_a_choice_of_the_row_keeps_it_standing(browser, serve):
+    """`c` and the Leaf icon's press stand the row for now, so Escape and a reload fold
+    it. `.` chooses it for every page, and a first comment leaves that choice alone."""
+    page = open_page(browser, serve(LONG_PAGE))
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("c")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(".lf-fp-leaf").click()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(".lf-fp-leaf").click()
+    page.reload()
+    wait_until_ready(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    page.keyboard.press("c")
+    page.keyboard.type("Why four stages?")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("thread"))).to_have_count(0)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+
 def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     browser, serve
 ):
@@ -3735,7 +3771,7 @@ def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
     working(serve.page_dir, "Drafting the rollout")
-    page = open_page(browser, url, init_script=EDITOR_ROOTS)
+    page = open_page(browser, url, init_script=EDITOR_ROOTS + ROW_STANDS)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     press = page.locator(".lf-fp-field .lf-compose-press")
@@ -4457,7 +4493,9 @@ def test_on_a_touchscreen_hiding_annotations_keeps_show_annotations_clickable(
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, serve(LONG_PAGE, comments=1), context=context)
+    page = open_page(
+        browser, serve(LONG_PAGE, comments=1), context=context, init_script=ROW_STANDS
+    )
     page.locator(".lf-fp-leaf").tap()
     panel_tab(page, "Menu").tap()
     page.locator(".lf-fp-item", has_text="Annotations").first.tap()
@@ -4533,8 +4571,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     leaf = page.locator(".lf-fp-leaf").bounding_box()
     window = page.viewport_size
     right = window["width"] - (leaf["x"] + leaf["width"])
-    foot = window["height"] - (leaf["y"] + leaf["height"])
-    assert right == pytest.approx(foot, abs=0.5), (right, foot)
+    assert right == pytest.approx(0, abs=0.5)
 
     page.reload()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -4638,12 +4675,22 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
+def test_pressing_the_tab_leaves_an_error_the_field_can_t_say_marked(browser, serve):
+    """The row a press on the tab stands says the newest error, so an older one stays
+    marked on the Leaf icon until the user has seen it in the menu."""
+    page = open_page(browser, serve(LONG_PAGE))
+    raised_errors.raise_all(page, ["Not saved", "Not sent"])
+    dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
+    expect(dot).to_be_visible()
+    page.locator(".lf-fp-leaf").click()
+    expect(field(page)).to_have_attribute("data-lf-says", "error")
+    expect(dot).to_be_visible()
+
+
 def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
     """The menu's Fold row folds as `.` does, and the Leaf icon's dot is written once:
     the menu's put-away stands the empty field in the row, which says an error about
-    nothing in the dot's place, and the fold then gives the dot back, so a press that
-    drew the row's posture at each step would take the dot away and put it back. The
-    browser fixture fails the test on that restated write (write_watch.js)."""
+    nothing in the dot's place, and the folded icon then says it beside itself."""
     page = floating(browser, serve(LONG_PAGE))
     raised_errors.raise_all(page, ["Link not copied"])
     expect(field(page)).to_have_attribute("data-lf-says", "error")
@@ -4653,16 +4700,17 @@ def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
     expect(dot).to_be_visible()
     panel_menu(page).locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
-    expect(dot).to_be_visible()
+    expect(page.locator(".lf-fp-peek[data-lf-shown]")).to_have_text("Link not copied")
+    expect(dot).to_be_hidden()
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     browser, serve, scheme
 ):
-    """The mark rides the box into its corner and back, while the row's words come out
-    of the box's leading edge clear of it; its button receives focus at once. Reversing starts from where it
-    is drawn, and reduced motion takes the endpoint."""
+    """The mark rides the box to the window's edge as it folds, and the row stands again
+    in one frame, since the user may already be typing in it; the mark's button receives
+    focus at once. Reduced motion takes the endpoint."""
     from io import BytesIO
 
     from PIL import Image
@@ -4727,34 +4775,27 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     folded = seek(1)
     target = leaf.bounding_box()
     assert row["x"] < middle["x"] < folded["x"]
+    assert row["y"] > middle["y"] > folded["y"]
     assert middle["opacity"] == folded["opacity"] == 1
     assert folded["x"] == pytest.approx(target["x"] + target["width"] / 2, abs=0.5)
 
     leaf.focus()
     page.keyboard.press("Enter")
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    assert seek(0) == pytest.approx(folded, abs=1)
-    paints()
-    mid_open = seek(0.3)
-    assert row["x"] < mid_open["x"] < folded["x"]
-    assert seek(1) == pytest.approx(row, abs=1)
+    one_frame(page)
+    assert reading() == pytest.approx(row, abs=1)
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    # Turn back before arrival. Native CSS transition retargets smoothly from the
-    # current mid-flight position while focus takes its new target.
-    middle = seek(0.3)
+    # Turn back before arrival: the row stands at once, and focus takes its target.
+    seek(0.3)
     leaf.focus()
     page.keyboard.press("Enter")
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    assert seek(0) == pytest.approx(middle, abs=1)
+    one_frame(page)
+    assert reading() == pytest.approx(row, abs=1)
     paints()
     expect(leaf).to_be_focused()
-    back = seek(0.3)
-    paints()
-    assert row["x"] < back["x"] < middle["x"]
-    assert back["opacity"] == 1
-    assert seek(1) == pytest.approx(row, abs=1)
 
     settled(page)
     expect(shelf).to_be_visible()
@@ -4819,7 +4860,8 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
         return page.locator(".lf-fp-badge").evaluate("""badge => {
           const mark = document.querySelector('.lf-fp-leaf').getBoundingClientRect();
           const count = badge.getBoundingClientRect();
-          return {x: count.right - mark.right, y: count.top - mark.top};
+          const middle = box => box.left + box.width / 2;
+          return {x: middle(count) - middle(mark), y: count.top - mark.top};
         }""")
 
     _held = hold_page_motion(page)
@@ -4843,7 +4885,9 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
     assert attachment() == pytest.approx(offset, abs=0.25)
     seek(1 - 1e-4)
     assert attachment() == pytest.approx(offset, abs=0.25)
-    clip = leaf.bounding_box()
+    box = leaf.bounding_box()
+    # The tab's own edge still travels its last fraction of a pixel.
+    clip = {"x": box["x"] + 2, "y": box["y"] + 2, "width": 12, "height": 68}
     before = Image.open(BytesIO(page.screenshot(clip=clip))).convert("RGB")
     page.evaluate(
         "() => document.querySelector('.lf-floating-panel')"
@@ -5667,6 +5711,71 @@ def test_menu_comment_on_the_page_taps_into_field_without_key_badge(browser, ser
     expect(field(touch_page)).to_be_focused()
 
 
+def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
+    """A page with no Layout starts folded, and the panel's field is a finger's only way
+    to comment on selected words, so the panel unfolds to offer them and folds again
+    once they go: let go on the page, let go by folding the panel by hand, or taken by
+    the comment box, which sends on them. Nothing on the page moves meanwhile."""
+    html = leaf_page(
+        "ferry",
+        '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>',
+        layout=None,
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(html), context=context)
+    panel = page.locator(".lf-floating-panel")
+    passage = page.locator("#passage")
+    selected = "() => getSelection().toString()"
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    passage.evaluate(
+        """node => node.addEventListener('click', () =>
+          getSelection().setBaseAndExtent(node.firstChild, 4, node.firstChild, 16))"""
+    )
+
+    def select():
+        passage.tap()
+        expect(panel).to_have_attribute("data-lf-rest", "row")
+        expect(selection_field(page)).to_have_attribute(
+            "placeholder", "Comment on “ferry leaves”"
+        )
+        assert page.evaluate(selected) == "ferry leaves"
+
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    stood = passage.bounding_box()
+    select()
+    assert passage.bounding_box() == stood
+
+    page.locator("#title").tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    select()
+    panel_menu(page, touch=True).locator(
+        '[data-lf-row="command:panel.floating.fold"]'
+    ).tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate(selected) == ""
+
+    select()
+    selection_field(page).tap()
+    box = page.locator(".lf-response-control")
+    expect(box).to_be_focused()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert pending_text(page) == "ferry leaves"
+    write(box, "Is this still right?")
+    with sending(page, "comment"):
+        page.locator(".lf-anchored-comment-box").get_by_role(
+            "button", name="Comment", exact=True
+        ).tap()
+    [comment] = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert comment["anchor"]["quote"] == "ferry leaves"
+
+
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     """A menu row that opens a list opens it as a view over the menu, with its way back
     to Menu, a ‹ before its name, where every view's way back stands; it
@@ -6181,7 +6290,9 @@ def test_stop_stands_while_its_dictation_runs(browser, serve):
     """A dictation running in the field is writing there, wherever focus goes on to:
     its Stop keeps the corner, and the field keeps saying where the words go rather
     than offering a press at its end beside Stop."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=FAKE_RECOGNITION)
+    page = open_page(
+        browser, serve(LONG_PAGE), init_script=FAKE_RECOGNITION + ROW_STANDS
+    )
     dictate = page.locator(".lf-fp-field .lf-compose-dictate")
     field(page).click()
     page.keyboard.press("Tab")
@@ -6356,7 +6467,7 @@ def test_the_panel_s_foot_room_is_as_tall_as_the_row_stands_up(browser, serve, t
     context = browser.new_context(
         viewport={"width": 1280, "height": 800}, has_touch=touch
     )
-    page = open_page(browser, serve(LONG_PAGE), context=context)
+    page = open_page(browser, serve(LONG_PAGE), context=context, init_script=ROW_STANDS)
     assert page.evaluate("() => matchMedia('(pointer: coarse)').matches") == touch
     at = page.evaluate("""() => {
       const room = document.createElement('div');
@@ -6559,6 +6670,7 @@ def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
     held = []
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     watched(page)
+    page.add_init_script(ROW_STANDS)
     page.route("**/api/state*", lambda route: held.append(route))
     page.route("**/api/event", lambda route: held.append(route))
     page.goto(serve(LONG_PAGE), wait_until="load")
@@ -6736,7 +6848,9 @@ def test_a_comment_on_words_where_the_page_draws_no_margin_is_written_in_the_row
     while it is open, holding the caret. Its
     comment sent, the panel opens the thread it started, which the page draws
     nowhere, and the field is back in the row."""
-    page = open_page(browser, serve(PAGE_ANNOTATED), init_script=FAKE_RECOGNITION)
+    page = open_page(
+        browser, serve(PAGE_ANNOTATED), init_script=FAKE_RECOGNITION + ROW_STANDS
+    )
     response = page.locator(".lf-fp-response")
     row = page.locator(".lf-fp-row")
     rest = row.bounding_box()["height"]
@@ -6933,7 +7047,7 @@ def dictating_under_a_thread(browser, serve):
     thread, whose view takes the field's place while the dictation goes on."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
-    page = open_page(browser, url, init_script=FAKE_RECOGNITION)
+    page = open_page(browser, url, init_script=FAKE_RECOGNITION + ROW_STANDS)
     field(page).click()
     page.locator(".lf-fp-field .lf-compose-dictate").click()
     page.wait_for_function("() => window.lfRecognizers.length === 1")
@@ -7036,7 +7150,7 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
     first frame draws the edge, attachment and words where they stood, and midway both
     keep their distance from the edge. Removing a line by typing lands in one frame with
     no tween, keeping that same gap."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS + ROW_STANDS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
     page.keyboard.type("A first line")
@@ -7256,7 +7370,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     transition. Narrowing the page menu by typing in its search lands in one frame too.
     The more-room mark fades in with the fourth line and hides at once when the offer
     ends."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS + ROW_STANDS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
     page.keyboard.type("The first line of a draft")
@@ -7323,7 +7437,7 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     """Opening More room over a draft shorter than its 6-line min-height keeps every
     line inside the editor's overflow box on frame 1, and sending from More room hides
     the expand mark at once with no exit transition."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS + ROW_STANDS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
     page.keyboard.type("Line 1")
@@ -7374,7 +7488,7 @@ def test_less_room_keeps_the_end_of_a_long_draft_in_view(browser, serve):
     end in view in every frame, from the first, so the words never drop and jump back. The
     bounds the motion lifts end with it, before the field is laid out at the height of the
     whole draft, which would scroll it to its top."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE), init_script=ROW_STANDS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
     page.keyboard.type("Line 1")
@@ -7481,7 +7595,7 @@ def test_a_draft_draws_a_list_as_the_message_will(browser, serve):
     only where the draft left a blank line and a code block's fences keeping their
     room. An item's source marker shows instead while the caret touches it, and its
     words stay where they stood."""
-    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS + ROW_STANDS)
     field(page).click()
     # The first item wraps to two lines both in the field and in the sent message's
     # wider column, so the two hold the same lines.
@@ -7775,7 +7889,9 @@ def test_the_comment_box_seated_in_the_row_keeps_its_line(browser, serve):
     context = browser.new_context(
         viewport={"width": 1280, "height": 800}, has_touch=True
     )
-    page = open_page(browser, serve(PAGE_ANNOTATED), context=context)
+    page = open_page(
+        browser, serve(PAGE_ANNOTATED), context=context, init_script=ROW_STANDS
+    )
     row = page.locator(".lf-fp-row")
     rest = row.bounding_box()["height"]
     select_words(page, "#p3")
@@ -7914,6 +8030,7 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
         browser,
         url,
         context=browser.new_context(viewport={"width": 1280, "height": 800}),
+        init_script=ROW_STANDS,
     )
     page.emulate_media(reduced_motion="no-preference")
 

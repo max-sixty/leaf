@@ -19,6 +19,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
+    ROW_STANDS,
     TOKEN,
     compare_with,
     expect_panel_says,
@@ -575,7 +576,6 @@ def test_a_folded_panel_says_a_newer_page_waits_while_the_user_writes(browser, s
     page. The panel folded to its Leaf icon says so there, and a press on the icon takes
     it, keeping the words."""
     page = open_page(browser, live_url(serve(executable_revision(LIVE_V1, "one"))))
-    page.keyboard.press(".")
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     select_words(page, "#live-reading")
     page.keyboard.press("c")
@@ -723,7 +723,7 @@ def test_a_latest_press_whose_revision_failed_to_load_leaves_it_waiting_on_a_com
         "Waiting first",
         '<h1>Waiting</h1>\n<p id="wt-line">The cutover has not started yet.</p>',
     )
-    page = open_page(browser, live_url(serve(first)))
+    page = open_page(browser, live_url(serve(first)), init_script=ROW_STANDS)
     failed, loaded = [], []
 
     def fail(route):

@@ -11,6 +11,7 @@ from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
 from render_harness import (
     LONG_PAGE,
+    ROW_STANDS,
     draft_control,
     expect_panel_says,
     heard_draft,
@@ -122,6 +123,7 @@ def test_observed_selection_offers_comment_without_replacing_the_editor(
             )
         ),
         context=context,
+        init_script=ROW_STANDS,
     )
     page.locator("#earlier").click(modifiers=["Alt"])
     field = page.locator(".lf-response-control")
@@ -445,7 +447,11 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
     a press on the Leaf icon opens Threads, where Drafts lists it. A draft whose box
     stands open, a comment's or a reply's, is not put away, so writing in it dots
     nothing."""
-    page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
+    page = open_page(
+        browser,
+        serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]),
+        init_script=ROW_STANDS,
+    )
     field = page.locator(".lf-response-control")
     mark = page.locator(".lf-fp-leaf")
     dot = mark.locator(".lf-fp-news-dot")

@@ -34,6 +34,7 @@ from leaf_dev.browser import (
     PANEL,
     WINDOWS,
     Window,
+    fold_row,
     go_to_threads,
     load,
     open_menu,
@@ -365,6 +366,7 @@ def drawing_photo_comment(page: Page) -> None:
 
 def page_comment_photo(page: Page) -> None:
     """The floating panel's field with a pasted screenshot hanging above the panel."""
+    unfold_row(page)
     field = page.locator(".lf-fp-field leaf-text")
     field.click()
     page.keyboard.insert_text("Is this screenshot right?")
@@ -374,6 +376,7 @@ def page_comment_photo(page: Page) -> None:
 def thread_reply_photo(page: Page) -> None:
     """An open thread in the floating panel with a screenshot pasted into its reply,
     standing in the band the panel opens between the thread and the box."""
+    unfold_row(page)
     floating_thread(page)
     field = page.locator(".lf-fp-field leaf-text")
     field.click()
@@ -384,6 +387,7 @@ def thread_reply_photo(page: Page) -> None:
 def page_comment_photo_hover(page: Page) -> None:
     """The panel's attached screenshot under a resting pointer, which shows its removal
     and the preview naming the press that views it."""
+    unfold_row(page)
     page_comment_photo(page)
     page.locator(".lf-fp-field .lf-compose-media-open").hover()
     rest_past_dwell(page)
@@ -391,6 +395,7 @@ def page_comment_photo_hover(page: Page) -> None:
 
 def panel_corner_hover(page: Page) -> None:
     """The pointer at the panel's bottom-left corner, which shows its fold."""
+    unfold_row(page)
     box = page.locator(".lf-fp-card").bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + 24, box["y"] + box["height"] - 8)
@@ -520,6 +525,7 @@ def panel_status_cut(page: Page) -> None:
     """The panel's field cutting the agent's long status short under a resting pointer,
     which reads the status whole (panel/field.ts, `face`). A runtime that
     reads nothing there shows the row as it stands."""
+    unfold_row(page)
     client = PageClient(served_page.get().address)
     asked = client.post(
         {
@@ -545,6 +551,7 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
+    unfold_row(page)
     raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
@@ -581,6 +588,7 @@ def panel_unreachable(page: Page) -> None:
 
 def panel_unsent(page: Page) -> None:
     """A comment sent while the server doesn't answer, which waits in this tab."""
+    unfold_row(page)
     panel_unreachable(page)
     page.locator(".lf-fp-field leaf-text").click()
     page.keyboard.insert_text("Could the second phase start in March?")
@@ -592,6 +600,7 @@ def panel_unsent(page: Page) -> None:
 def panel_refused(page: Page) -> None:
     """The panel's status once the server refuses this tab's key, which asks the user
     to open the page's link again."""
+    unfold_row(page)
     without_news(page)
     wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route(
@@ -685,6 +694,7 @@ def floating_thread_unread(page: Page) -> None:
 def panel_new_reply(page: Page) -> None:
     """The same thread after the user's own turn, with the agent's answer to it too long
     for the view, arrived below the fold behind New reply."""
+    unfold_row(page)
     floating_thread(page)
     view = page.locator(panel_view("thread"))
     messages = view.locator(".lf-msg")
@@ -1294,6 +1304,7 @@ def card_rewrite_empty(page: Page) -> None:
 def panel_reply_empty(page: Page) -> None:
     """The last open thread, opened from Threads in the floating panel by a user who
     chose the panel for threads, with the caret in its empty reply."""
+    unfold_row(page)
     threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(".lf-fp-thread:not([data-lf-resolved])").last.click()
@@ -1305,6 +1316,7 @@ def panel_reply_empty(page: Page) -> None:
 def panel_rewrite_grown(page: Page) -> None:
     """The user's own turn in the panel's thread view, opened for a rewrite by ↑ from the
     empty reply and grown by lines typed after its last word, past the view's foot."""
+    unfold_row(page)
     panel_reply_empty(page)
     messages = page.locator(".lf-fp-view .lf-msg")
     sent = messages.count() + 1
@@ -1328,6 +1340,7 @@ def panel_dictating(page: Page) -> None:
     the button takes the state a listening dictation renders on it. Firefox has no
     speech recognition, so its fields offer no Dictate (records/comment-field.js,
     `offersDictation`), and the state says so there at once."""
+    unfold_row(page)
     if not page.evaluate(
         "() => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)"
     ):
@@ -1765,6 +1778,7 @@ def seat_comment_box(page: Page) -> None:
 def option_picked(page: Page) -> None:
     """The panel's row just after the plan's shared-notebooks option is picked and admitted,
     which the live region alone announces."""
+    unfold_row(page)
     option = page.locator("#plan-hand-over")
     option.scroll_into_view_if_needed()
     option.click()
@@ -1774,6 +1788,7 @@ def option_picked(page: Page) -> None:
 def option_answered(page: Page) -> None:
     """The panel's row once the server has read a pick that leaves more On Me, where the
     field's end offers the next item On Me lists."""
+    unfold_row(page)
     page.locator("#off-release-hold").click()
     expect(page.locator(".lf-fp-row .lf-fp-badge")).to_have_text("2")
 
@@ -1782,6 +1797,7 @@ def panel_resolved(page: Page) -> None:
     """The panel's row just after Resolve in its view of a thread moves the user on to
     the next one, the field saying which thread was resolved and, at its end, the press
     the moment offers."""
+    unfold_row(page)
     floating_thread(page)
     page.locator(panel_view("thread")).focus()
     page.keyboard.press("r")
@@ -1812,6 +1828,7 @@ def panel_resolved_thread(page: Page) -> None:
 def panel_draft_kept(page: Page) -> None:
     """The panel's row while a comment the user put away waits unsent and no thread
     has news, so the row's end wears the dot for a kept draft."""
+    unfold_row(page)
     field = page.locator(".lf-response-control")
     page.locator("#race-lede").click(modifiers=["Alt"])
     expect(field).to_be_focused()
@@ -1838,9 +1855,7 @@ def leaf_draft_kept(page: Page) -> None:
     """The panel folded to the Leaf icon while a comment the user put away waits unsent
     and no thread has news, so the Leaf icon wears the dot for a kept draft."""
     panel_draft_kept(page)
-    page.locator("body").focus()
-    page.keyboard.press(".")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    fold_row(page)
     expect(
         page.locator(".lf-fp-news-dot[data-lf-drafts][data-lf-shown]")
     ).to_be_visible()
@@ -1850,9 +1865,7 @@ def leaf_draft_kept(page: Page) -> None:
 def leaf_folded(page: Page) -> None:
     """The panel folded to the Leaf icon while something waits on the user and a thread
     has news, so the Leaf icon wears its count and its news dot."""
-    page.locator("body").focus()
-    page.keyboard.press(".")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    fold_row(page)
     expect(page.locator(".lf-fp-badge[data-lf-shown]")).to_be_visible()
     expect(page.locator(".lf-fp-news-dot[data-lf-shown]")).to_be_visible()
     settle(page)
@@ -1860,6 +1873,7 @@ def leaf_folded(page: Page) -> None:
 
 def panel_draw_mode(page: Page) -> None:
     """The panel's row in Draw mode, its mode chip naming the mode beside its way out."""
+    unfold_row(page)
     page.keyboard.press("w")
     expect(page.locator(".lf-fp-mode")).to_have_text("Draw")
 
@@ -1867,6 +1881,7 @@ def panel_draw_mode(page: Page) -> None:
 def panel_selection(page: Page) -> None:
     """The panel's row quoting words a script selected on the page, which a press on the
     field comments on."""
+    unfold_row(page)
     page.locator("#plan-status").evaluate(
         """p => {
           const text = [...p.childNodes].find(
@@ -2541,12 +2556,14 @@ def anchored_comment_box(page: Page) -> None:
 def page_comment_empty(page: Page) -> None:
     """The floating panel's empty field, focused by `c` for a page comment, and its
     trailing action."""
+    unfold_row(page)
     page.keyboard.press("c")
     expect(page.locator(".lf-fp-field leaf-text")).to_be_focused()
 
 
 def page_comment_resting(page: Page) -> None:
     """The panel field's resting frame and the status it says after tabbing out."""
+    unfold_row(page)
     page_comment_empty(page)
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
@@ -2676,6 +2693,7 @@ def panel_reply_long(page: Page) -> None:
     """The last open thread, opened from Threads in the floating panel by a user who
     chose the panel for threads, with a reply of two wrapped paragraphs in the panel's
     field, its reply box."""
+    unfold_row(page)
     threads_in_panel.choose(page)
     go_to_threads(page)
     page.locator(".lf-fp-thread:not([data-lf-resolved])").last.click()
@@ -2686,6 +2704,7 @@ def panel_reply_long(page: Page) -> None:
 
 def page_comment_long(page: Page) -> None:
     """The floating panel's field with a page comment of two wrapped paragraphs."""
+    unfold_row(page)
     page.locator(".lf-fp-field leaf-text").click()
     page.keyboard.insert_text(LONG_DRAFT)
 
@@ -2693,6 +2712,7 @@ def page_comment_long(page: Page) -> None:
 def page_comment_send_shown(page: Page) -> None:
     """The floating panel's field with a page comment whose last line runs under Send's
     corner, and the pointer resting on Send, which stands over the words."""
+    unfold_row(page)
     field = page.locator(".lf-fp-field leaf-text")
     field.click()
     for word in LONG_DRAFT.split():
@@ -2728,6 +2748,7 @@ def error_about(page: Page, box: str) -> None:
 def page_comment_error(page: Page) -> None:
     """The floating panel's field holding the caret, with an error about it standing
     over its words."""
+    unfold_row(page)
     page_comment_long(page)
     error_about(page, ".lf-fp-field")
 

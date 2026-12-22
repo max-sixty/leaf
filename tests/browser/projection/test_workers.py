@@ -20,6 +20,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import source_revision
 from render_harness import (
+    ROW_STANDS,
     compare_with,
     comparison_view,
     draft_control,
@@ -58,7 +59,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     same status."""
     url = serve(REPORT_PAGE)
     d = serve.page_dir
-    page = open_page(browser, live_url(url))
+    page = open_page(browser, live_url(url), init_script=ROW_STANDS)
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile(r"^Menu · ")

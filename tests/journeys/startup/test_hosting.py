@@ -537,11 +537,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         instruction = "Apply mode canary."
         if clipboard_allowed:
             page.keyboard.press("Enter")
-            expect(
-                child.get_by_role("region", name="Leaf").get_by_text(
-                    "Instruction copied", exact=True
-                )
-            ).to_be_visible()
+            expect(child.locator(".lf-fp-peek")).to_have_text("Instruction copied")
             assert page.evaluate("navigator.clipboard.readText()") == instruction
         else:
             copy.click()

@@ -133,7 +133,7 @@
      below the head room and any sticky header under it. Ordinary content never sees
      either; the document already keeps clear of the head room (html[data-lf-live],
      base.css). The floating panel takes no room: it stands over the page. */
-  --lf-view-height: calc(100dvh - var(--lf-head-room));
+  --lf-view-height: calc(100dvh - var(--lf-head-room) - var(--lf-intro-room, 0px));
   --lf-top: var(--lf-head-room);
   /* A scroller's landing band, which its `scroll-padding-top` states (the root's
      `--lf-landing-top`, base.css), in two parts: how much of the sticky-header slot it

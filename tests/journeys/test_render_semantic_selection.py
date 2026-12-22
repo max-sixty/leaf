@@ -12,6 +12,7 @@ from render_cases_navigation import (
 from render_harness import (
     DESIGN_LEGEND,
     PANEL,
+    ROW_STANDS,
     expect_design_mode,
     expect_panel_offers,
     leaf_page,
@@ -44,7 +45,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, serve(UNDO_PAGE), context=context)
+    page = open_page(browser, serve(UNDO_PAGE), context=context, init_script=ROW_STANDS)
     host = page.locator(PANEL)
     row = page.locator(".lf-fp-row")
     leaf = page.locator(".lf-fp-leaf")
@@ -228,7 +229,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
         '<p id="first">The first passage holds its words.</p>'
         '<p id="second">A second passage comes after it.</p>',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source), init_script=ROW_STANDS)
     field = panel_field(page)
     offered = selection_field(page)
     anchored_comment_box = page.locator(".lf-response-control")
@@ -264,6 +265,7 @@ def test_the_panel_field_offers_selected_words_to_a_press_alone(browser, serve):
     page = open_page(
         browser,
         serve(source.replace("<body>", '<body data-annotations="page">', 1)),
+        init_script=ROW_STANDS,
     )
     offered = selection_field(page)
     anchored_comment_box = page.locator(".lf-response-control")

@@ -29,6 +29,7 @@ from render_cases_navigation import (
 from render_harness import (
     BOARD_PAGE,
     LONG_PAGE,
+    ROW_STANDS,
     allow_clipboard,
     copied_text,
     held_frames,
@@ -273,6 +274,7 @@ def test_generated_hints_fit_the_visible_screen(browser, serve):
 </style>""",
             )
         ),
+        init_script=ROW_STANDS,
     )
     over_top = page.locator("#over-top")
     over_top.evaluate(
@@ -913,6 +915,7 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
                 "Links", '<h1>Links</h1><p><a id="one" href="#one">One link</a></p>'
             )
         ),
+        init_script=ROW_STANDS,
     )
     field = page.locator(".lf-fp-field leaf-text")
     name = page.locator(".lf-fp-mode")
@@ -1438,6 +1441,7 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
                 </style>""",
             )
         ),
+        init_script=ROW_STANDS,
     )
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
@@ -1581,7 +1585,7 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     accepts typing immediately."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why forty?", {"element": "how-cap"})
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
 
     # On a focused margin card, `c` (the card's reply box, via `comment.create`'s
     # non-gating `target`) and `C` (the floating panel's page comment box) coexist on `g`.
@@ -1766,6 +1770,7 @@ def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser,
 """,
             )
         ),
+        init_script=ROW_STANDS,
     )
     page.keyboard.press("g")
     # The two links, the floating panel's comment field (`C`), and its Leaf icon (`o`).
@@ -1848,6 +1853,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
                 f'<h1>Hint confirm</h1>{links}<div style="height: 1600px"></div>',
             )
         ),
+        init_script=ROW_STANDS,
     )
 
     # Observe `.lf-hint-confirm` synchronously as it mounts so the test never races the
@@ -2008,7 +2014,6 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     )
     page.keyboard.press("Escape")
 
-    page.keyboard.press(".")
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     page.keyboard.press("g")
     page.keyboard.press("Shift+Z")

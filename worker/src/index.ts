@@ -126,7 +126,6 @@ const MODEL_HOST = "api.openai.com";
 // Cloudflare's HTTPS interception signs with.
 const CONTAINER_PORT = 8080;
 const CONTAINER_ENV = {
-  LEAF_AGENT: "Agent",
   OPENAI_API_KEY: "leaf-outbound-proxy",
   CODEX_CA_CERTIFICATE: "/etc/cloudflare/certs/cloudflare-containers-ca.crt",
   LEAF_PAGE_STORE_URL: `https://${PAGE_STORE_HOST}`,

@@ -5,6 +5,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_cases_navigation import pending_text
 from render_harness import (
+    ROW_STANDS,
     leaf_page,
     open_page,
     panel_field,
@@ -34,7 +35,9 @@ def test_response_picker_keeps_the_comment_in_place(
             if seat == "panel"
             else PANEL_PAGE
         )
-        page = open_page(browser, serve(source), context=context)
+        page = open_page(
+            browser, serve(source), context=context, init_script=ROW_STANDS
+        )
         select_paragraph(page, "#how-cap")
         if touch:
             selection_field(page).tap()
@@ -59,6 +62,7 @@ def test_response_picker_keeps_the_comment_in_place(
             browser,
             url,
             context=context,
+            init_script=ROW_STANDS,
         )
         control = page.locator("#patch .lf-diff-line-comment").first
         control.tap() if touch else control.click()
@@ -158,7 +162,7 @@ def test_words_a_finger_selects_are_offered_before_it_lifts(iphone, serve):
         None,
         serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
         context=iphone,
-        init_script=HELD_RELEASE,
+        init_script=HELD_RELEASE + ROW_STANDS,
     )
     page.evaluate("window.__dragging = true")
     page.locator("#passage").tap()
@@ -178,7 +182,7 @@ def test_a_tap_comments_on_the_offered_words_without_the_fingers_release(iphone,
         None,
         serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
         context=iphone,
-        init_script=HELD_RELEASE,
+        init_script=HELD_RELEASE + ROW_STANDS,
     )
     page.evaluate("""() => {
       const words = document.querySelector("#passage").firstChild;
@@ -200,7 +204,7 @@ def test_a_tap_whose_release_comes_late_keeps_the_box_it_opened(iphone, serve):
         None,
         serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
         context=iphone,
-        init_script=HELD_RELEASE,
+        init_script=HELD_RELEASE + ROW_STANDS,
     )
     page.evaluate("""() => {
       const words = document.querySelector("#passage").firstChild;
@@ -224,6 +228,7 @@ def test_a_press_let_go_off_the_field_leaves_no_words_for_a_later_click(browser,
         serve(
             PANEL_PAGE.replace("<body>", '<body data-annotations="page">', 1),
         ),
+        init_script=ROW_STANDS,
     )
     select_paragraph(page, "#how-cap")
     expect(selection_field(page)).to_be_visible()

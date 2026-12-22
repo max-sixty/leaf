@@ -8,6 +8,7 @@ from in_page import native_document_layout
 from playwright.sync_api import expect
 from render_cases_layout import SHOT_SRC, SHOTS
 from render_harness import (
+    ROW_STANDS,
     displayed,
     leaf_page,
     open_page,
@@ -370,7 +371,7 @@ def test_column_centres_its_wide_band_with_start_floor_and_isolates_nested_and_p
         '<p id="nested-prose">Nested column.</p>'
         '<div id="nested-wide" data-width="wide">Nested wide.</div></div></div>',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source), init_script=ROW_STANDS)
     read = """() => {
       const box = (sel) => {
         const r = document.querySelector(sel).getBoundingClientRect();

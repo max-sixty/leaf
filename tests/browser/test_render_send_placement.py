@@ -46,6 +46,7 @@ from render_cases_interaction import HOLD_MOTION
 from render_cases_widgets import chart_markup
 from render_harness import (
     FOLLOWER_MARK,
+    ROW_STANDS,
     SUBJECT_MARK,
     WORDS_RANGE,
     assert_follows_in_every_frame,
@@ -2747,6 +2748,7 @@ def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
             has_touch=True,
             is_mobile=True,
         ),
+        init_script=ROW_STANDS,
     )
     panel = page.locator(".lf-fp-card")
     for name, words in (

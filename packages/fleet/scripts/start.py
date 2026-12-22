@@ -51,7 +51,7 @@ STUB_HTML = """\
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
-        block-size: 100dvh;
+        block-size: var(--lf-view-height);
         padding: 0;
         overflow: hidden;
       }

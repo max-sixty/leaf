@@ -29,6 +29,7 @@ from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
     PANEL,
+    ROW_STANDS,
     expect_design_mode,
     expect_panel_says,
     hold_routes,
@@ -644,7 +645,9 @@ def test_writing_in_a_comment_box_over_the_window_foot_moves_no_words(
     )
     assert deep_band != LONG_PAGE
     page = open_page(
-        request.getfixturevalue(engine), serve(deep_band), init_script=KEEP_ROOTS
+        request.getfixturevalue(engine),
+        serve(deep_band),
+        init_script=KEEP_ROOTS + ROW_STANDS,
     )
     resized(page, 1512, 860)
     words = page.locator("#p40")
@@ -1647,7 +1650,7 @@ def test_a_gesture_s_frame_unsettles_the_rendering_until_it_lands(browser, serve
     — chained work, observer deliveries, cancellation — is
     tests/runtime/rendering.test.mjs."""
     url = serve(leaf_page("Settled", '<h1 id="h">Settled</h1><p id="p">Words.</p>'))
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     toggle = page.locator(".lf-fp-leaf")
     toggle.hover()
     rendered(page)
@@ -1714,7 +1717,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
         source = source.replace(
             "<head>", f'<head><meta name="viewport" content="{viewport}">'
         )
-    page = open_page(None, serve(source), context=iphone)
+    page = open_page(None, serve(source), context=iphone, init_script=ROW_STANDS)
     assert page.evaluate("innerWidth") == page.viewport_size["width"]
     metas = page.locator('meta[name="viewport"]')
     expect(metas).to_have_count(1)
@@ -1776,7 +1779,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
         "<section id='low'><h2>Lower</h2><p>Target line.</p></section>"
         "<div style='height: 900px'></div>",
     )
-    page = open_page(None, serve(source), context=iphone)
+    page = open_page(None, serve(source), context=iphone, init_script=ROW_STANDS)
     page.set_viewport_size({"width": 402, "height": 714})
 
     def open_anchored(section):

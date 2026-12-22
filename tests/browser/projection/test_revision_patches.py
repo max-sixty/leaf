@@ -10,6 +10,7 @@ from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
+    ROW_STANDS,
     consume_browser_errors,
     expect_questions_answered,
     leaf_page,
@@ -271,7 +272,9 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     page.keyboard.press("Tab")
     expect(page.locator("#name")).to_be_focused()
     page.locator("#name").fill("Maximilian")
-    page.evaluate("window.heldChrome = document.querySelector('body > div.lf-chrome')")
+    page.evaluate(
+        "window.heldChrome = document.querySelector('body > div.lf-chrome:not(.lf-intro)')"
+    )
     origin = page.evaluate("performance.timeOrigin")
     second = (
         first.replace("Sibling first", "Sibling second")
@@ -292,7 +295,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     assert page.evaluate("performance.timeOrigin") == origin
     assert page.evaluate(
-        "window.heldChrome === document.querySelector('body > div.lf-chrome')"
+        "window.heldChrome === document.querySelector('body > div.lf-chrome:not(.lf-intro)')"
     )
     # Removal and insertion at the shared body boundary must leave the runtime intact.
     third = second.replace(
@@ -305,7 +308,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     expect(page.locator("#site-footer")).to_have_count(0)
     expect(page.locator("#next")).to_have_text("Next release")
     assert page.evaluate(
-        "window.heldChrome === document.querySelector('body > div.lf-chrome')"
+        "window.heldChrome === document.querySelector('body > div.lf-chrome:not(.lf-intro)')"
     )
 
 
@@ -1494,7 +1497,9 @@ def test_a_live_revision_updates_the_closed_on_me_door(browser, serve, subject):
         for i in range(3)
     )
     second = first.replace(reading, questions + reading)
-    page = open_page(browser, live_url(serve(first, packages=("diff",))))
+    page = open_page(
+        browser, live_url(serve(first, packages=("diff",))), init_script=ROW_STANDS
+    )
     door = page.locator(".lf-fp-leaf")
     expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
     target = (
@@ -1558,7 +1563,9 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     )
     context = browser.new_context()
     context.clock.install()
-    page = open_page(browser, live_url(serve(first)), context=context)
+    page = open_page(
+        browser, live_url(serve(first)), context=context, init_script=ROW_STANDS
+    )
     page.locator("#subject p").click(click_count=3)
     editor = page.locator(".lf-response-control")
     write(editor, "This occurrence matters.")

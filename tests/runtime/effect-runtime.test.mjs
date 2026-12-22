@@ -270,20 +270,6 @@ const keepCookie = (key, value) => {
 // What the browser fires as the reader comes back to the tab.
 const comeBack = () => window.dispatchEvent(new window.Event("visibilitychange"));
 
-const withLayoutRest = (t, layout) => {
-  const prior = document.documentElement.getAttribute("data-lf-layout");
-  const set = (next) => {
-    keepCookie("lf-chrome-rest", undefined);
-    if (next === null) document.documentElement.removeAttribute("data-lf-layout");
-    else document.documentElement.setAttribute("data-lf-layout", next);
-    comeBack();
-    return readAtom(chromeRest);
-  };
-  t.after(() => void set(prior));
-  if (layout !== undefined) set(layout);
-  return set;
-};
-
 // A floating panel over a page with no thread, list or search of its own,
 // registering as the page's primary thread presentation through `register`, which
 // returns what unregisters it.
@@ -344,7 +330,8 @@ const panelRoot = (panel) =>
     );
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
-  withLayoutRest(t, "column");
+  documentRuntime.registry.set(chromeRest, "row");
+  t.after(() => documentRuntime.registry.set(chromeRest, "mark"));
   const liveCount = createStateAtom("initial-row-value");
   registerPageControl({
     key: "test:dynamic-atom-row",
@@ -521,15 +508,6 @@ test("a write shows at once to a reader in the same batch", (t) => {
     assert.equal(readAtom(choice), "summary");
   });
   assert.equal(keptCookie(key), JSON.stringify("summary"));
-});
-
-test("chromeRest defaults to row only for column-only layouts and mark otherwise", (t) => {
-  const readDefault = withLayoutRest(t);
-  assert.equal(readDefault("column"), "row");
-  assert.equal(readDefault("workspace"), "mark");
-  assert.equal(readDefault("column workspace"), "mark");
-  assert.equal(readDefault("workspace column"), "mark");
-  assert.equal(readDefault(null), "mark");
 });
 
 test("background service layers use MixedScheduler('async') while mountRoot keeps MixedScheduler('sync')", async (t) => {

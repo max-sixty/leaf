@@ -5,7 +5,7 @@ records/field-frame.js, `data-lf-send-pointed` and `data-lf-send-armed`)."""
 import pytest
 from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from playwright.sync_api import expect
-from render_harness import open_page, sending
+from render_harness import ROW_STANDS, open_page, sending
 
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
@@ -122,7 +122,7 @@ def test_send_leaves_the_corner_to_the_words_and_takes_a_press_after_a_rest(
     page = open_page(
         request.getfixturevalue(engine),
         serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
-        init_script=KEEP_ROOTS,
+        init_script=KEEP_ROOTS + ROW_STANDS,
     )
     field = (_open_card_reply if comment_box == "card" else _open_panel_field)(page)
     page.keyboard.type("Short")
@@ -256,7 +256,7 @@ def test_send_follows_the_corner_when_an_edit_adds_or_removes_a_line(
     page = open_page(
         request.getfixturevalue(engine),
         serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
-        init_script=KEEP_ROOTS,
+        init_script=KEEP_ROOTS + ROW_STANDS,
     )
     field = _open_panel_field(page)
     page.keyboard.type(f"{marker}A line above.")

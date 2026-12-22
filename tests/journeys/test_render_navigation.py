@@ -52,6 +52,7 @@ from render_harness import (
     scroll_settled,
     sending,
     told,
+    unfold_row,
 )
 
 from journeys import expect_showing
@@ -722,6 +723,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     # chosen survives its Reset.
     frame = page.frame_locator("#bg-panel-sample iframe")
     shown = frame.locator(panel_view("thread"))
+    unfold_row(frame)
     expect(shown).to_have_count(0)
     page.locator('#bg-panel-presets [data-view="overview"]').click()
     expect(shown).to_have_attribute(

@@ -81,6 +81,15 @@ const offered = createStateAtom<Quoted | null>(null);
 /** The words selected on the page that a press on the floating panel's field comments on
  *  (panel/field.js), or null. */
 export const offeredWords: StateReading<Quoted | null> = offered;
+/** Whether the panel's field offers words to a finger, which has no other way to comment
+ *  on them, so a folded panel unfolds while it does (panel/panel-state.js, `panelRow`). */
+export const offersToFinger = (get: AtomRead) =>
+  get(offeredWords.atom) !== null && coarsePointer.matches;
+/** Lets go of the selected words and their offer. */
+export const letGoOfOffer = () => {
+  clearSelection(pageSelection());
+  offered.set(null);
+};
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */

@@ -27,6 +27,7 @@ from render_cases_widgets import (
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    ROW_STANDS,
     SHOW_AS,
     consume_browser_errors,
     expect_panel_offers,
@@ -100,7 +101,7 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the Leaf icon and stays folded as the reader comes back to the tab.
+    panel keeps its row standing, and still does as the reader comes back to the tab.
     """
     page = open_page(
         browser,
@@ -128,12 +129,12 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
         "after": 1,
         "where": {"store": "session", "key": f"{scope}refused"},
     }
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     page.locator("body").focus()
     page.keyboard.press(".")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     hide_and_show(page)
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 
 def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
@@ -196,7 +197,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
             posts.append(request.url) if "/api/event" in request.url else None
         ),
     )
-    page.add_init_script(FIRST_PRESENTATION)
+    page.add_init_script(FIRST_PRESENTATION + ROW_STANDS)
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(url, wait_until="load")
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
@@ -2509,7 +2510,11 @@ def test_words_typed_as_the_server_restarts_go_with_the_reload_unasked(browser, 
     restarts wait in the tab while the reload defers until focus leaves the anchored comment box.
     Once focus leaves, the reload carries the draft unasked, with no leave prompt in
     front of the user (records/drafts.js, `beforeunload`)."""
-    page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
+    page = open_page(
+        browser,
+        serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")),
+        init_script=ROW_STANDS,
+    )
     # A user who meets the prompt for a reload they never asked for stays, and the
     # tab is left on the server it can no longer read.
     prompts = []
@@ -2543,7 +2548,11 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     """Leaf's reload asks nothing, but a page's own leave prompt can keep the document,
     as when the user stays there. The next departure is the user's, so Leaf asks before
     it drops the words the restarted server refused (records/drafts.js, `beforeunload`)."""
-    page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
+    page = open_page(
+        browser,
+        serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")),
+        init_script=ROW_STANDS,
+    )
     prompts = []
     page.on("dialog", lambda dialog: (prompts.append(dialog.type), dialog.dismiss()))
     page.evaluate(

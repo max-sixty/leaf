@@ -1682,7 +1682,6 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     expect(comment).not_to_be_focused()
 
     # From a folded panel.
-    page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     go_page_comment()
     expect(panel).not_to_have_attribute("data-lf-rest", "mark")

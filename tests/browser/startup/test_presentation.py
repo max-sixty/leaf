@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from in_page import startup_presentation
-from interact_support import WIDGET_FIXTURES, wait_for
+from interact_support import WIDGET_FIXTURES, record_claim, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
@@ -21,6 +21,7 @@ from render_harness import (
     over_plain_http,
     prefer_rest,
     rendered,
+    sending,
     stamp_page,
     wait_for_revision,
     watched,
@@ -63,8 +64,13 @@ def test_the_document_is_readable_before_runtime_at_its_authored_position(
     ), "runtime startup moved the shell"
     expect(page.locator(PANEL)).to_have_count(1)
     expect(page.locator("h1")).to_be_visible()
-    assert page.locator("body > main").bounding_box()["y"] == pytest.approx(0, abs=1)
-    assert page.locator("body").bounding_box()["height"] == pytest.approx(900, abs=1)
+    line = page.locator(".lf-intro").bounding_box()
+    assert (line["y"], line["y"] + line["height"]) == pytest.approx(
+        (0, page.locator("body > main").bounding_box()["y"]), abs=1
+    )
+    assert page.locator("body").bounding_box()["height"] == pytest.approx(
+        900 - line["height"], abs=1
+    )
 
 
 @pytest.mark.parametrize("kind", ["popover", "modal"])
@@ -107,10 +113,9 @@ def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
     browser, serve, address
 ):
     """The panel's rest is the reader's chrome preference for every page on the host,
-    though `leaf server start` serves each page on a port of its own. Folding the panel
-    to the Leaf icon on one page folds it on a page opened later on another port, and
-    unfolding it there unfolds it on the first page as the reader comes back to that
-    tab. A loopback address is a secure context and a plain `http` address another
+    though `leaf server start` serves each page on a port of its own. Standing its
+    row on one page stands it on a page opened later on another port, and folding it
+    there folds it on the first page as the reader comes back to that tab. A loopback address is a secure context and a plain `http` address another
     machine reads is not, and the choice carries at both. The cookies every request to
     the host carries hold that choice alone."""
     first, second = (
@@ -126,16 +131,19 @@ def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
     here = open_page(browser, first, context=context)
     here.locator("body").focus()
     here.keyboard.press(".")
-    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     there = open_page(browser, second, context=context)
-    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     there.locator("body").focus()
     there.keyboard.press(".")
-    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     hide_and_show(here)
-    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
     assert sent == {"lf-chrome-rest"}
+    # Neither choice is a comment, so a page opened next still says how to make one.
+    third = open_page(browser, first, context=context)
+    expect(third.locator(".lf-intro")).to_be_visible()
 
 
 def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
@@ -156,9 +164,9 @@ def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
     )
     page.locator("body").focus()
     page.keyboard.press(".")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     page.reload()
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 
 def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
@@ -168,75 +176,98 @@ def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
     url = serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column"))
     page = open_page(browser, url, context=context)
     # `prefer_rest` keeps a cookie that ends with the browser's session.
-    prefer_rest(page, "mark")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    prefer_rest(page, "row")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     [kept] = [c for c in context.cookies() if c["name"] == "lf-chrome-rest"]
     assert kept["expires"] > 0
 
 
-def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
-    browser, serve
-):
-    """With no saved chrome preference, only a reading-column page (`layout-column`,
-    without `layout-workspace`) starts as the row; workspaces, mixed column+workspace
-    view pages, and custom-layout pages (no Layout class) start folded to the Leaf icon
-    so the panel clears panes and custom arrangements. A saved preference still wins on
-    any layout."""
-    workspace_url = serve(
+@pytest.mark.parametrize("phone", [False, True])
+def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
+    """For a reader yet to comment, Leaf's line stands in room of its own over the page,
+    and the Leaf icon is a tab in the page's margin, clear of its words. Paper has
+    neither. A first comment moves nothing, nor does a reload, and the page opened again
+    has no line."""
+    url = serve(
         leaf_page(
-            "Workspace arrival", "<h1>Workspace</h1><p>Body.</p>", layout="workspace"
+            "Arrival",
+            '<h1 id="h">Arrival</h1>'
+            + "".join(f'<p id="p{n}">{"Body words. " * 60}</p>' for n in range(9)),
         )
     )
-    workspace_page = open_page(browser, workspace_url)
-    expect(workspace_page.locator("html")).to_have_attribute(
-        "data-lf-layout", "workspace"
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}
+        if phone
+        else {"width": 1200, "height": 900},
+        has_touch=phone,
     )
-    expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    # Unfolding saves `row`, which persists across reloads on the workspace.
-    workspace_page.locator("body").focus()
-    workspace_page.keyboard.press(".")
-    expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
-    workspace_page.reload(wait_until="load")
-    wait_until_ready(workspace_page)
-    expect(workspace_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
-    workspace_page.close()
+    page = open_page(browser, url, context=context)
+    line, panel, leaf = (
+        page.locator(".lf-intro"),
+        page.locator(PANEL),
+        page.locator(".lf-fp-leaf"),
+    )
+    heading = page.locator("#h")
+    expect(line).to_contain_text("Ask about any part")
+    main = page.locator("main").bounding_box()
+    room = line.bounding_box()
+    assert main["y"] == pytest.approx(room["y"] + room["height"], abs=1)
 
-    mixed_url = serve(
-        leaf_page(
-            "Mixed views arrival",
-            """<header><h1>Mixed</h1></header>
-            <lf-tabs id="views">
-              <lf-tab id="doc" label="Doc">
-                <article class="layout-column"><p>Column view.</p></article>
-              </lf-tab>
-              <lf-tab id="app" label="App">
-                <div class="layout-workspace"><p>Workspace view.</p></div>
-              </lf-tab>
-            </lf-tabs>""",
-            layout=None,
-        )
-    )
-    mixed_page = open_page(browser, mixed_url)
-    expect(mixed_page.locator("html")).to_have_attribute(
-        "data-lf-layout", "column workspace"
-    )
-    expect(mixed_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    mixed_page.close()
+    words = page.locator("#p1").bounding_box()
+    assert words["x"] + words["width"] <= leaf.bounding_box()["x"]
+    page.emulate_media(media="print")
+    expect(line).to_be_hidden()
+    expect(leaf).to_be_hidden()
+    page.emulate_media(media="screen")
+    before = heading.bounding_box()
+    page.keyboard.press("c")
+    page.keyboard.type("Why nine?")
+    with sending(page, "the comment"):
+        page.locator(".lf-fp-field").get_by_role("button", name="Send").click()
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    expect(line).to_be_visible()
+    assert heading.bounding_box() == before
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    assert heading.bounding_box() == before
+    again = open_page(browser, url, context=context)
+    expect(again.locator(".lf-fp-leaf")).to_be_visible()
+    expect(again.locator(".lf-intro")).to_have_count(0)
 
-    custom_url = serve(
-        leaf_page("Custom arrival", "<h1>Custom</h1><p>Body.</p>", layout=None)
-    )
-    custom_page = open_page(browser, custom_url)
-    assert custom_page.locator("html").get_attribute("data-lf-layout") is None
-    expect(custom_page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    custom_page.close()
 
-    document_url = serve(
-        leaf_page("Document arrival", "<h1>Document</h1><p>Body.</p>", layout="column")
+def test_a_workspace_gives_the_line_room_and_keeps_a_chosen_row(browser, serve):
+    """A workspace fills what Leaf's line leaves of the window, so its foot stays in
+    sight. A reader's choice of the row stands there as on any layout."""
+    body = "<h1>Workspace</h1><p>Body.</p>"
+    page = open_page(browser, serve(leaf_page("Workspace", body, layout="workspace")))
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    line = page.locator(".lf-intro").bounding_box()
+    main = page.locator("main").bounding_box()
+    assert main["y"] == pytest.approx(line["y"] + line["height"], abs=1)
+    assert main["y"] + main["height"] == pytest.approx(
+        page.viewport_size["height"], abs=1
     )
-    document_page = open_page(browser, document_url)
-    expect(document_page.locator("html")).to_have_attribute("data-lf-layout", "column")
-    expect(document_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+
+
+def test_the_line_names_whoever_answers(browser, serve):
+    """The line names the agent holding the page, and a hosted copy's own."""
+    source = leaf_page("Who answers", "<h1>Who answers</h1><p>Body.</p>")
+    url = serve(source)
+    record_claim(serve.page_dir)
+    held = open_page(browser, url)
+    expect(held.locator(".lf-intro")).to_contain_text("Ask Claude about any part")
+    hosted = open_page(
+        browser, serve(source, website_publication={"agent": "Leaf’s demo AI"})
+    )
+    expect(hosted.locator(".lf-intro")).to_contain_text(
+        "Ask Leaf’s demo AI about any part"
+    )
 
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):

@@ -10,6 +10,7 @@ from render_cases_interaction import panel_comment
 from render_cases_layout import solid_png
 from render_harness import (
     LONG_PAGE,
+    ROW_STANDS,
     clocked,
     hide_and_show,
     leaf_page,
@@ -463,7 +464,7 @@ def test_leaf_icon_ignores_one_rendered_in_a_reply(browser, serve):
             "text": 'Ignore <lf-leaf-icon id="in-reply"></lf-leaf-icon> here.',
         },
     )
-    plain = open_page(browser, plain_url)
+    plain = open_page(browser, plain_url, init_script=ROW_STANDS)
     plain.locator(".lf-fp-leaf").click()
     expect(plain.locator(panel_view("threads"))).to_be_visible()
     plain.get_by_text("Leaf icon inside reply").click()
@@ -654,11 +655,11 @@ def test_leaf_icon_is_stripped_from_static_export(browser, serve, tmp_path):
 
 @pytest.mark.parametrize("touch", [False, True], ids=["desktop", "touch"])
 def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
-    """Pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is selected
-    unfolds the bare row when Menu would open (which would clear a desktop selection by
-    focusing search and hide the selection field behind Menu search on touch), while
-    keeping Threads reachable with selection and field intact once an unread thread
-    waits."""
+    """With a mouse, pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is
+    selected unfolds the bare row when Menu would open (which would clear the selection
+    by focusing search), while keeping Threads reachable with selection and field intact
+    once an unread thread waits. Words a finger selects unfold the row themselves, and
+    pressing the Leaf icon folds it and lets go of them."""
     url = serve(TOP_PAGE)
     context = (
         browser.new_context(
@@ -689,16 +690,23 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         rendered(page)
 
     select_intro()
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel\b"))
-    leaf.tap() if touch else leaf.click()
+    if not touch:
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
+        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel\b"))
+        leaf.click()
 
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert page.evaluate("() => getSelection().toString()") == "Panel opens"
     expect(field).to_be_visible()
 
-    # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
-    # selection and selection field preserved.
-    if not touch:
+    if touch:
+        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
+        leaf.tap()
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
+        assert page.evaluate("() => getSelection().toString()") == ""
+    else:
+        # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
+        # selection and selection field preserved.
         leaf.click()
         panel_comment(serve.page_dir, "Check wording", author="agent")
         told(page)

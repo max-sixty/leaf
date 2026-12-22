@@ -13,6 +13,7 @@ from render_cases_navigation import patch_value
 from render_harness import (
     FAKE_RECOGNITION,
     LONG_PAGE,
+    ROW_STANDS,
     holding,
     leaf_page,
     margins_laid_out,
@@ -887,7 +888,7 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
             },
         },
     )["id"]
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     reply = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"] leaf-text')
     words = "Keep this draft while I inspect the test."
     write(reply, words)

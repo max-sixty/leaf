@@ -154,7 +154,7 @@ function environment(overrides: Partial<Env> = {}): Env {
           sources: { notes: { contract: "text", value: "Published" } },
         },
         layer: { identity: LAYER },
-        publication: { agent: "Agent" },
+        publication: { agent: "Leaf’s demo AI" },
         release: RELEASE,
         now: "2000-01-01T00:00:00Z",
         taken: 0,
@@ -2094,7 +2094,6 @@ describe("website page agent", () => {
         instance: { vcpu: 1, memoryMib: 3072, diskMb: 4000 },
         enableInternet: false,
         env: {
-          LEAF_AGENT: "Agent",
           OPENAI_API_KEY: "leaf-outbound-proxy",
           CODEX_CA_CERTIFICATE: "/etc/cloudflare/certs/cloudflare-containers-ca.crt",
           LEAF_PAGE_STORE_URL: "https://leaf-state.internal",

@@ -67,6 +67,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
+    ROW_STANDS,
     SAID_PAGE,
     WORD_AT,
     _traffic,
@@ -92,7 +93,6 @@ from render_harness import (
     resized,
     scroll_settled,
     select,
-    selection_field,
     sending,
     stamp_page,
     suggestion_control,
@@ -163,10 +163,8 @@ def stranded_quotes(page):
 
 
 def open_selected_comment(page):
-    """Press the panel's field, which offers the completed selection."""
-    field = selection_field(page)
-    expect(field).to_be_visible()
-    field.click()
+    """Comment on the completed selection by its key, however the panel rests."""
+    page.keyboard.press("c")
 
 
 def selected_comment_marks_chosen_start(page, chosen):
@@ -955,7 +953,7 @@ def test_the_floating_anchored_comment_box_has_one_compact_face(browser, serve):
     The field is longer because it accepts words, but its type, border, colour, and
     elevation belong to the same compact family as the presses beneath it. Its radius
     stays finite so it can grow into a multiline field without becoming a capsule."""
-    page = open_page(browser, serve(SUGGESTION_PAGE))
+    page = open_page(browser, serve(SUGGESTION_PAGE), init_script=ROW_STANDS)
     box = page.locator("#replace").bounding_box()
     select(
         page,
@@ -3974,6 +3972,7 @@ def clearance_page(browser, serve, rail=True):
     page = open_page(
         browser,
         serve(source, anchored=(("destination", "The passage remains readable"),)),
+        init_script=ROW_STANDS,
     )
     resized(page, 1000, 700)
 

@@ -87,6 +87,28 @@ def test_an_occupant_that_grows_its_place_fails(browser, swap):
     )
 
 
+def test_a_tooltip_over_a_row_is_no_occupant_of_it(browser):
+    """A positioned box takes no room in the row it stands in, so one that goes as the
+    row changes size for another reason sized nothing."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0"><div>'
+            '<div id="row" style="display:flex;height:72px">'
+            '<button id="keep">Keep</button>'
+            '<div id="tip" style="position:fixed;height:80px;width:80px"></div>'
+            '<button id="first" hidden style="height:20px">First</button></div></div>'
+            '<button id="swap">Swap</button><script>swap.onclick = () => {'
+            " tip.remove(); first.hidden = false; row.style.height = '44px'; };"
+            "</script>"
+        )
+    )
+    one_frame(page)
+    page.locator("#swap").click()
+    judge_watches()
+
+
 def test_a_frame_watches_its_initial_row_and_subsequent_writes(browser, serve):
     """A frame can replace about:blank without Playwright running its scripts again."""
     page = open_page(

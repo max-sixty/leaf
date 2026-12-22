@@ -23,6 +23,7 @@ from render_cases_interaction import (
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    ROW_STANDS,
     expect_open_threads,
     holding,
     leaf_page,
@@ -288,7 +289,7 @@ def card_surface(browser, serve, gesture):
     """A margin card beside the thread's passage. No card draws a resolved thread holding
     no draft, so only a Resolve is made there."""
     url, root = anchored_long_page(serve, gesture)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     resized(page, 1440, 900)
     card = page.locator(f'.lf-margin-thread .lf-page-thread[data-lf-thread="{root}"]')
     passage = page.locator("#p55")
@@ -325,7 +326,7 @@ def panel_surface(browser, serve, gesture):
     panel for threads (`open_panel_thread`). A Reopen there lands in the panel's field,
     which keeps the notice out of sight while the caret stands in it."""
     url, root = anchored_long_page(serve, gesture)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     resized(page, 1440, 900)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
 
@@ -374,7 +375,7 @@ def seat_surface(browser, serve, gesture):
         append_carried_log_record(
             serve.page_dir, {"kind": "resolve", "author": "user", "thread": root}
         )
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     resized(page, 1920, 900)
     seat = page.locator(f"#jobs {SEAT}")
     seated = seat.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
@@ -431,7 +432,7 @@ def reader_surface(browser, serve, gesture):
         append_carried_log_record(
             serve.page_dir, {"kind": "resolve", "author": "user", "thread": "opening"}
         )
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     resized(page, 1440, 900)
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()

@@ -287,13 +287,13 @@ export function createField({
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
   // error about the editor covers it instead, as at any box
-  // (records/comment-field.js). A folded panel, or a view with no editor in the
-  // field, can say none. The editor is the one this paint stands in the field, whether
-  // or not it stands there yet: the paint that closes a thread's view reads before it
-  // moves the page's editor in, and read from the DOM, the error would go unsaid for
-  // that paint, and the Leaf icon's dot would be set and cleared in one task.
+  // (records/comment-field.js). A view with no editor in the field can say none, and a
+  // folded panel says it beside the Leaf icon (`asks`). The editor is the one this paint
+  // stands in the field, whether or not it stands there yet: the paint that closes a
+  // thread's view reads before it moves the page's editor in, and read from the DOM, the
+  // error would go unsaid for that paint, and the Leaf icon's dot would be set and cleared
+  // in one task.
   function sayable(get           = readAtom) {
-    if (panelRow(get).folded) return [];
     if (hasFieldDraft(get) || panelSearch(get) || standingDraft(get) === null)
       return [];
     return get(errorsAtom).filter(
@@ -867,8 +867,17 @@ export function createField({
     const { end } = readAtom(reading);
     if (isPress(end) && "run" in end) end.run();
   }
+  // The words that wait for the user to act, an error, news with a press or a newer page,
+  // which the folded Leaf icon's peek says until they do or have seen it in the menu.
+  const asks = (get          ) => {
+    const { says, words, end } = get(reading);
+    return (says === "error" && !fieldError(get)?.seen) ||
+      (says === "notice" && isPress(end) && get(noticeReadingAtom).news)
+      ? words
+      : pageWaits(get);
+  };
   return {
-    pageWaits,
+    asks,
     reading,
     said,
     face,

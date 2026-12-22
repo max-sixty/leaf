@@ -483,7 +483,7 @@ Leaf's own surfaces take the role tokens, the colour scheme and the text directi
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |
-| `panel`       | the floating panel at the window's foot             |
+| `panel`       | the floating panel                                  |
 | `card`        | a thread card                                       |
 | `comment-box` | the comment box, and the choices a selection offers |
 

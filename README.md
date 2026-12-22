@@ -14,8 +14,8 @@ with Claude Code, Codex and Antigravity.
 
 <p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/e57e0ffbe55d9299e34c4cb665576c2d36ee3e34/demo/demo.gif"></p>
 
-[Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
-demo agent revises your own copy in about half a minute.
+[Try it on the home page](https://leaf.page/): comment on a sentence there, and Leaf’s
+demo AI revises your own copy in about half a minute.
 
 - **It runs on your machine**, with no account, hosted service or telemetry. When you
   quit the agent, a page's link stops loading, and the page stays on disk.

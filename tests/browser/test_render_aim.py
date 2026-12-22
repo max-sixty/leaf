@@ -62,6 +62,7 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     REPLAYED_PAGE,
+    ROW_STANDS,
     SUBJECT_MARK,
     assert_follows_in_every_frame,
     expect_comment_notes,
@@ -1032,6 +1033,7 @@ def test_a_long_comment_stays_in_view_when_its_target_fills_the_viewport(
                 "A tall paragraph occupies all the available reading space.</p>",
             )
         ),
+        init_script=ROW_STANDS,
     )
     resized(page, 700, 360)
     page.evaluate("() => scrollBy({top: 80, behavior: 'instant'})")
@@ -1865,7 +1867,7 @@ def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
 def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, subtests):
     """Holding ⌥ arms the page, and what it shows answers for the next press wherever
     the pointer and the page now stand, while the chrome keeps its own presses."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE), init_script=ROW_STANDS)
 
     # A press can be the first pointer event, and capture still reads its position. Aim
     # claims pointerdown during capture and stops the gesture before it reaches the page,
@@ -4458,7 +4460,9 @@ def _open_attachment_draft(browser, url, target):
 
 
 def test_quote_attachment_can_hide_while_its_paragraph_remains(browser, serve):
-    page = open_page(browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE))
+    page = open_page(
+        browser, serve(ANCHORED_COMMENT_BOX_ATTACHMENT_PAGE), init_script=ROW_STANDS
+    )
     rendered(page)
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
         "data-lf-says", "notice"

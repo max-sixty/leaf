@@ -53,9 +53,13 @@ they are in and the secondary controls named below.
   anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
   code scrolls to put the reader back, except to place a fold before it closes
   (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
-- **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
-  narrows or re-wraps the page's blocks. The page lays out in the whole window. The
-  floating panel may cover text, and the user folds it where it does.
+- **Nothing Leaf draws moves the page's content, or stands over its words at rest.** No pin,
+  mark, control or panel pads, narrows or re-wraps the page's blocks. One line says how
+  to comment to a user yet to do so, in room the root keeps over the page from its first
+  paint for as long as the tab is open (`document-root.ts`, `opensWithIntro`). At rest
+  the floating panel is a tab as wide as the side margin a page's words keep, so it
+  covers only what a page runs out to the window's edge. Open, it may cover text until
+  the user folds it.
 - **A box floating over the page grows inside the window**, toward the side with room.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target.

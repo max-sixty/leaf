@@ -11,9 +11,10 @@ Choose by what the user should be able to do:
 | uses a page of a fixed height that scrolls inside its frame            | the same with `window`                                      |
 
 What the user does in a whole-page sample never reaches this page's log or On Me, and
-is gone on Reset or reload. It has a comment bar of its own at its foot, which is the
-simplest way to write there. This page's bar looks the same, so tell the user that a
-comment outside the sample is a real one, and that nobody answers inside.
+is gone on Reset or reload. It has a Leaf icon of its own at its right edge, and a
+comment starts there as on any page: select words, or <kbd>Alt</kbd>-click a part. This
+page's looks the same, so tell the user that a comment outside the sample is a real one,
+and that nobody answers inside.
 
 ```html
 <script id="service-history" type="application/json">

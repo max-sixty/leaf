@@ -18,6 +18,7 @@ from render_cases_layout import (
     page_at_rest,
 )
 from render_harness import (
+    ROW_STANDS,
     consume_browser_errors,
     expect_open_threads,
     http_error_console,
@@ -140,7 +141,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
     html = SUGGESTION_PAGE
     url = serve(html, comments=9)
     d = serve.page_dir
-    page = open_page(browser, url, pin=True)
+    page = open_page(browser, url, pin=True, init_script=ROW_STANDS)
     leaf = "document.querySelector('.lf-fp-leaf')"
     # What the Leaf icon counts on its badge.
     owing = f"{leaf}.querySelector('.lf-fp-badge').textContent"

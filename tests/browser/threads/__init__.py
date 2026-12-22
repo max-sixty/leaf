@@ -19,6 +19,7 @@ from render_cases_interaction import (
 from render_cases_navigation import patch_value
 from render_harness import (
     PASTE_PNG,
+    ROW_STANDS,
     allow_clipboard,
     leaf_page,
     open_page,
@@ -635,6 +636,7 @@ def capture_page(browser, serve, *, touch=False):
             layer_widgets={"lf-capture-art.js": module},
         ),
         context=context,
+        init_script=ROW_STANDS,
     )
     page.locator("#capture-target").scroll_into_view_if_needed()
     scroll_settled(page)

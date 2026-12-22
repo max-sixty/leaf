@@ -8,6 +8,7 @@ from in_page import revealing
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    ROW_STANDS,
     consume_browser_errors,
     leaf_page,
     open_page,
@@ -268,7 +269,7 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
     resized while the part is hidden rewraps everything above that passage, and the part
     still reopens with the passage where the user left it."""
     url = serve(ROOT_PARTS_PAGE)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     resized(page, 1280, 720)
     tabs = page.locator("#root-parts")
     plan = tabs.get_by_role("tab", name="Plan", exact=True)
@@ -575,7 +576,9 @@ def test_a_side_list_longer_than_the_window_keeps_its_tab_and_open_item_in_view(
         f'</lf-tabs><lf-tabs id="brief" list="side">{items("brief", 4)}</lf-tabs>'
         + "".join(f"<p>What follows, paragraph {n}.</p>" for n in range(20)),
     )
-    page = open_page(request.getfixturevalue(engine), serve(source))
+    page = open_page(
+        request.getfixturevalue(engine), serve(source), init_script=ROW_STANDS
+    )
     resized(page, 1200, 500)
     tabs = page.locator("#queue").get_by_role("tab")
     item_starts_in_view = """id => {

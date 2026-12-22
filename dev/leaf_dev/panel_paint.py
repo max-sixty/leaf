@@ -30,7 +30,7 @@ from PIL import Image, ImageChops
 from playwright.sync_api import expect
 
 from leaf.source.render_probes import one_frame, rendered, wait_for_probe
-from leaf_dev.browser import PANEL
+from leaf_dev.browser import PANEL, unfold_row
 
 ROUTES = (
     ("pointer", ".lf-fp-minimize"),
@@ -95,6 +95,7 @@ def run(page):
     from leaf_dev.arms import load_average
 
     before = load_average()
+    unfold_row(page)
     # Authored ink can share the mark's or the ring's colour. The chrome stands beside
     # the body, so a transparent body leaves only Leaf's chrome painted.
     page.evaluate("() => { document.body.style.opacity = '0'; }")

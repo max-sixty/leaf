@@ -25,6 +25,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     PANEL,
+    ROW_STANDS,
     available_commands,
     back_gesture,
     consume_browser_errors,
@@ -675,7 +676,7 @@ def test_escape_passes_a_manual_popover_the_user_is_not_in(browser, serve):
     down under one would leave every press dead until the card closed. Focus inside the
     card makes it the user's layer again, and the page beneath stays out of Escape's
     reach."""
-    page = open_page(browser, serve(HOVER_CARD_PAGE))
+    page = open_page(browser, serve(HOVER_CARD_PAGE), init_script=ROW_STANDS)
     card = page.locator("#card")
     link = page.locator("#link")
     show = "() => document.getElementById('card').showPopover()"
@@ -1080,7 +1081,7 @@ def test_a_chrome_handler_that_prevents_a_key_keeps_it_from_page_commands(
       control.id = 'chrome-key-target';
       control.type = 'button';
       control.textContent = 'Chrome control';
-      document.querySelector('.lf-chrome').append(control);
+      document.querySelector('.lf-chrome:not(.lf-intro)').append(control);
     }""")
     control = page.locator("#chrome-key-target")
     navigation_key_scopes.answer_keys(control, ["d", "Escape"])

@@ -265,7 +265,8 @@ page's own boxes.
 |---|---|---|---|
 | **Chrome** | What Leaf draws outside authored content | `.lf-chrome` | |
 | **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` | |
-| **Floating panel** | The box floating at the foot of the window: its **row** holds the comment field and the Leaf icon, and **folded** it is the Leaf icon alone | `panel/panel.ts` | *Leaf panel* |
+| **Opening line** | The line over a page that says how to comment, until the user's first comment | `intro` in identifiers | *intro* in prose, *banner*, *tip* |
+| **Floating panel** | The box over the page that holds Leaf's controls: its **row**, at the foot of the window, holds the comment field and the Leaf icon, and **folded**, as it rests, it is the Leaf icon alone, a **tab** at the window's right edge | `panel/panel.ts` | *Leaf panel* |
 | **Leaf icon** | The control that opens the panel's views and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *trigger* |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the Leaf icon and the **tab icon** (the favicon) wear | | |
 | **Leaf's icons** | The glyphs controls draw | `lib/icon-paths.ts` | |

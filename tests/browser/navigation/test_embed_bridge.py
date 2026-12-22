@@ -85,20 +85,20 @@ def _parent_host_server(leaf_url: str):
 
 def test_the_panel_s_rest_carries_between_pages_in_another_site_s_frame(browser, serve):
     """A harness's pane frames a page from another site, `localhost` beside the page's
-    `127.0.0.1`, where a browser keeps only a cookie marked for that. A fold there
+    `127.0.0.1`, where a browser keeps only a cookie marked for that. A row kept there
     stands on the next page the pane frames, on another port."""
     context = browser.new_context(viewport={"width": 1200, "height": 900})
-    for title, stands in (("First", "row"), ("Second", "mark")):
+    for title, stands in (("First", "mark"), ("Second", "row")):
         url = serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
         with running_http_server(_parent_host_server(url)) as host:
             page = context.new_page()
             page.goto(f"http://localhost:{host.server_port}/")
             framed = page.frame_locator("#leaf")
             expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", stands)
-            if stands == "row":
+            if stands == "mark":
                 framed.get_by_role("heading", name=title).click()
                 page.keyboard.press(".")
-                expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+                expect(framed.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
             if browser.browser_type.name == "firefox":
                 # Firefox logs each cookie it refuses, here the store's unmarked test.
                 consume_browser_errors(page, "Cookie “lf-cookie-kept-")

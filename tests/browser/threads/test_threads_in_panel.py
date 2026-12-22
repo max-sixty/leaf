@@ -12,6 +12,7 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
+    ROW_STANDS,
     comment_note,
     leaf_page,
     open_page,
@@ -289,7 +290,7 @@ def test_a_click_on_either_switch_offers_its_way_back(browser, serve):
     That press moves the thread the notice was raised for, though pressing it takes the
     user out of the thread, and makes the choice either way."""
     url, roots = threads_page(serve)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     resized(page, 1440, 900)
     cards = page.locator(".lf-margin-preview")
     card = cards.locator(f'.lf-page-thread[data-lf-thread="{roots["near"]}"]')

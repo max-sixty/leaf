@@ -15,6 +15,7 @@ from render_cases_layout import solid_png
 from render_cases_navigation import CHIPS
 from render_harness import (
     PREVIEW,
+    ROW_STANDS,
     back_gesture,
     band_over,
     clocked,
@@ -219,7 +220,7 @@ def test_a_row_cut_short_says_its_words_whole(browser, serve):
         f"the {n} region's sign-off" for n in ("first", "second", "third", "fourth")
     )
     panel_comment(serve.page_dir, f"{words}?", {"element": "lede"})
-    page = open_page(clocked(browser), url)
+    page = open_page(clocked(browser), url, init_script=ROW_STANDS)
     page.locator(".lf-fp-leaf").click()
     page.locator(".lf-fp-tab[data-lf-tab=agent]").click()
     page.locator(".lf-fp-on-line").hover()

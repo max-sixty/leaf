@@ -241,9 +241,12 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
 
   const readParts = () => {
     const row = host.querySelector<HTMLElement>(".lf-fp-row");
+    const leaf = host.querySelector(".lf-fp-leaf");
+    const size = leaf && getComputedStyle(leaf);
     const text = field.querySelector("leaf-text");
     return {
       box: readBox(),
+      leaf: size && { width: size.width, height: size.height },
       row: (row && elementBorderFrame(row).height) || null,
       pad: (row && getComputedStyle(row).padding) || null,
       scroll: text?.scrollTop ?? 0,
@@ -315,7 +318,9 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       kind === "fold" ? "--lf-motion-panel-fold-ease" : "--lf-motion-ease";
     const playedHeight = heightMotion.play({ durationToken, easingToken });
     const restCard =
-      !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
+      !playedHeight && (kind === "expand" || kind === "fold")
+        ? elementBorderFrame(card).height
+        : 0;
     const to = readParts();
     const widthChanged = Boolean(
       from?.box &&
@@ -365,15 +370,15 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
         const width = `${to.box.width}px`;
         hold(host.querySelector(".lf-fp-opened"), [{ width }, { width }]);
       }
+      // Hold an equal-height move, as a wrapped draft matching `6lh` expanding or two lines
+      // under a finger folding, at the card's resting height while what it holds changes.
+      if (restCard > 0) {
+        hold(card, [
+          { height: `${restCard}px`, maxHeight: "none" },
+          { height: `${restCard}px`, maxHeight: "none" },
+        ]);
+      }
       if (kind === "expand") {
-        // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
-        // resting card height while `[data-lf-expand-motion="row"]` lifts field bounds.
-        if (!playedHeight && restCard > 0) {
-          hold(card, [
-            { height: `${restCard}px`, maxHeight: "none" },
-            { height: `${restCard}px`, maxHeight: "none" },
-          ]);
-        }
         host.dataset.lfExpandMotion = "row";
       } else if (kind === "open-expand") {
         if (from?.row && to.row && Math.abs(to.row - from.row) >= 1) {
@@ -392,6 +397,8 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
           { padding: to.pad },
         ]);
       }
+      if (kind === "fold" && from?.leaf && to.leaf)
+        hold(host.querySelector(".lf-fp-leaf"), [from.leaf, to.leaf]);
       if ((kind === "expand" || kind === "open-expand") && from?.scroll) {
         const text = field.querySelector("leaf-text");
         if (text) setScroll(text, { top: from.scroll });
@@ -533,12 +540,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   }
 
   // The box's cover changed (`declareCover` above), which no scroll or resize tells
-  // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
-  // one line moves only the box's left edge and width, since the Leaf icon is as tall as
-  // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
-  // to rest as its motion starts, and comes again as the motion ends, since a reading
-  // of where the box is drawn now, such as what a message under the closing panel
-  // shows (records/thread/read.js), changes then too.
+  // the readings of what the user sees (dom/geometry.js, `watchRoom`). The news names
+  // where the box comes to rest as its motion starts, and comes again as the motion ends,
+  // since a reading of where the box is drawn now, such as what a message under the
+  // closing panel shows (records/thread/read.js), changes then too.
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
     const moving = heightMotion.active() || boxAnimation !== null;
@@ -750,7 +755,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       if (shape.opening === was.opening)
         refits ||= shape.list !== was.list || shape.query !== was.query;
       const kind = motionBetween(was, shape);
-      if (kind) capture(kind, was.opening);
+      // A folded panel stands in one frame: the user may already be typing in its row,
+      // and a reload that brings an open view back is no move of theirs.
+      if (was.folded && !shape.folded) cancelMotion();
+      else if (kind) capture(kind, was.opening);
     },
     // Once a draw has committed: the list takes its room, the box plays the motion it
     // owes, and the press in the view is judged. `fresh` says whether the draw drew a new

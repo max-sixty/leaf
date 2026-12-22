@@ -13,6 +13,7 @@ from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    ROW_STANDS,
     leaf_page,
     open_page,
     panel_control,
@@ -816,7 +817,11 @@ def test_a_trip_that_puts_a_thread_away_leaves_an_entry_naming_none(browser, ser
                 "text": f"Reply {n}. " + "More of the explanation. " * 30,
             },
         )
-    page = open_page(browser, f"{url}{'&' if '?' in url else '?'}thread={root}")
+    page = open_page(
+        browser,
+        f"{url}{'&' if '?' in url else '?'}thread={root}",
+        init_script=ROW_STANDS,
+    )
     thread = page.locator(f'{panel_view("thread")}[data-lf-thread="{root}"]')
     expect(thread).to_be_focused()
     # A key, not a press: a press on the page would put the view away before the trip.
@@ -1995,7 +2000,7 @@ def test_a_nearest_landing_asks_whether_its_box_is_already_shown(
         '<button style="display:block;width:100%">Second row</button></div>'
         '<div style="height:1600px"></div>',
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source), init_script=ROW_STANDS)
     page.set_viewport_size({"width": 1280, "height": 900})
 
     with subtests.test(case="a fixed box"):
@@ -2359,7 +2364,9 @@ def test_restore_selection_has_touch_route_and_does_not_carry_draft(browser, ser
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
     )
-    page = open_page(browser, serve(RESTORE_SELECTION_PAGE), context=context)
+    page = open_page(
+        browser, serve(RESTORE_SELECTION_PAGE), context=context, init_script=ROW_STANDS
+    )
     point = word_point(page.locator("#remembered"), "amber")
     page.mouse.dblclick(point["x"], point["y"])
     expect(selection_field(page)).to_be_visible()
@@ -2586,7 +2593,9 @@ def test_restore_selection_tracks_late_native_adjustment_and_retires_write_prove
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, has_touch=True
     )
-    page = open_page(browser, serve(RESTORE_SELECTION_PAGE), context=context)
+    page = open_page(
+        browser, serve(RESTORE_SELECTION_PAGE), context=context, init_script=ROW_STANDS
+    )
     point = word_point(page.locator("#remembered"), "identity")
     page.mouse.dblclick(point["x"], point["y"])
     expect(selection_field(page)).to_be_visible()

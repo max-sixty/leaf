@@ -31,8 +31,7 @@
        (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
-    /* The Leaf icon's tile: square, and as tall as a row of one line, so folding and
-       unfolding that row move the box's left edge and width and never its top. */
+    /* As tall as a row of one line. */
     --lf-fp-folded: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
     /* The narrowest the Leaf icon or the row's ✕ stands, larger under a finger. */
     --lf-fp-aim: 32px;
@@ -311,7 +310,7 @@
   }
   /* The Leaf icon's badges (`.lf-badges`, controls.css): its count of what waits on the
      user, a dot for news, faint grey for a put-away draft where nothing has news, and a
-     dot for an error. Folded, they stand on the corners of the Leaf icon's tile (below). In
+     dot for an error. Folded, they stand in the tab (below). In
      the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
      line past the Leaf icon's top edge and the count over its mark: the panel's card clips
      what crosses its edge, which an open view's corners rely on. A fold or an unfold
@@ -1095,12 +1094,11 @@
   }
 
   /* ---------- folded to the Leaf icon, in the window's corner ---------- */
+  /* A tab on the window's edge, no wider than the margin a phone's page keeps beside its
+     words. The edge is the right one whichever way the page reads. */
   .lf-floating-panel[data-lf-rest="mark"] {
-    --lf-fp-fold-pad-inline: calc((var(--lf-fp-folded) - var(--lf-fp-aim)) / 2);
-    --lf-fp-width: var(--lf-fp-folded);
-    --lf-fp-left: calc(
-      100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right)
-    );
+    --lf-fp-width: 16px;
+    --lf-fp-left: calc(100% - var(--lf-fp-width) - var(--lf-safe-right));
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
@@ -1117,18 +1115,34 @@
       transition:
         background-color var(--lf-motion-disclosure),
         box-shadow var(--lf-motion-disclosure);
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
     }
-    /* The card is the Leaf icon's tile, and its badges stand on the tile's corners, as on an
-       icon's (`.lf-badges`, controls.css). */
+    /* The marks stand in the tab rather than out over the page, the count and news over
+       the leaf and an error under it, each in a row of its own, so one that comes moves
+       no other. */
     .lf-fp-leaf > .lf-badges {
-      --lf-badge-corner: var(--lf-r-l);
-      inset: calc(-1 * (var(--lf-thread-pad) + var(--lf-badge-seat) + 1px))
-        calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px)) auto;
-    }
-    /* An error and news together: the dot beside the corner's stands centred on the
-       tile's top edge. */
-    .lf-fp-leaf > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
-      margin-block-start: calc(-1 * var(--lf-badge-arc));
+      --lf-badge-reach: 0px;
+      --lf-badge-count: 15px;
+      inset: 4px 0;
+      display: grid;
+      grid-template: var(--lf-badge-count) var(--lf-badge-dot) 1fr / 100%;
+      row-gap: 2px;
+      justify-items: center;
+      &::after {
+        content: none;
+      }
+      > .lf-fp-badge {
+        grid-row: 1;
+        padding: 0;
+      }
+      > .lf-fp-news-dot {
+        grid-row: 2;
+      }
+      > .lf-fp-error-dot {
+        grid-row: 3;
+        align-self: end;
+      }
     }
     /* When folded, the card itself is the Leaf icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
@@ -1137,14 +1151,46 @@
       --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
-      min-height: 0;
-      padding-inline: var(--lf-fp-fold-pad-inline);
+      padding: 0;
     }
     .lf-fp-leaf {
-      margin-inline-start: auto;
+      width: 16px;
+      min-width: 0;
+      height: 72px;
+      margin: 0;
+      padding: 0;
+      --lf-ring-at: var(--lf-focus-ring-inset);
     }
+    /* A finger's press reaches across the margin a phone's page keeps, and no further. */
     .lf-fp-leaf::after {
-      inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
+      inset: 0;
+      @media (pointer: coarse) {
+        left: -8px;
+      }
+    }
+    .lf-fp-leaf > svg[data-lf-icon="leaf"] {
+      inline-size: 15px;
+      block-size: 15px;
+    }
+  }
+  /* How to comment, in the room the root keeps over the page (base.css), scrolling away
+     with it. It takes the page's own ground and ink, set off by a hairline. What a page
+     fixes at the window's top stands over it and takes the presses there. */
+  &.lf-chrome.lf-intro {
+    inset: var(--lf-head-room) 0 auto;
+    z-index: auto;
+    pointer-events: none;
+    width: auto;
+    height: var(--lf-intro-room);
+    box-shadow: 0 1px color-mix(in srgb, currentcolor 20%, transparent);
+    color: inherit;
+    font: var(--lf-font-compact);
+    align-content: center;
+    text-align: center;
+    > svg {
+      margin-inline-start: 8px;
+      vertical-align: middle;
+      color: inherit;
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
@@ -2269,7 +2315,6 @@
       var(--lf-raise-1);
     color: var(--lf-muted);
     font: var(--lf-font-small);
-    pointer-events: none;
     display: none;
     transition: opacity var(--lf-motion-disclosure);
   }
@@ -2277,6 +2322,7 @@
      under nobody's input. */
   .lf-fp-peek[data-lf-shown] {
     display: block;
+    pointer-events: auto;
     opacity: 1;
     @starting-style {
       opacity: 0;
@@ -2286,9 +2332,6 @@
   @media screen and (width <= 30rem) {
     .lf-floating-panel {
       --lf-fp-gutter: 20px;
-    }
-    .lf-floating-panel[data-lf-rest="mark"] {
-      --lf-fp-left: calc(100% - var(--lf-fp-folded) - 16px - var(--lf-safe-right));
     }
   }
   @media (pointer: coarse) {

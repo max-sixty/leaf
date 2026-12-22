@@ -20,6 +20,7 @@ from in_page import focus
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    ROW_STANDS,
     compare_with,
     expect_panel_says,
     open_page,
@@ -82,7 +83,7 @@ def test_on_a_touchscreen_the_news_offers_no_press(browser, serve):
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url, context=context, init_script=ROW_STANDS)
     visibility(page, "hidden")
     wait_for_seen(d, [1], "leaving the page named no revision it showed")
     stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
@@ -106,7 +107,7 @@ def test_news_s_press_goes_with_its_words_under_a_resting_pointer(browser, serve
     why the end changed, so the panel holds no notice's press still."""
     url = live_url(serve(PAGE))
     d = serve.page_dir
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     visibility(page, "hidden")
     wait_for_seen(d, [1], "leaving the page named no revision it showed")
     stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
@@ -132,7 +133,7 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
     compares whichever version the user is on."""
     url = live_url(serve(PAGE))
     d = serve.page_dir
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     marked = page.locator("main [data-lf-ins-block]")
     visibility(page, "hidden")
     wait_for_seen(d, [1], "leaving the page named no revision it showed")

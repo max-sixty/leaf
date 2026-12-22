@@ -28,6 +28,7 @@ from render_cases_navigation import (
 from render_harness import (
     INLINE_PAGE,
     PASSAGE_SOURCES,
+    ROW_STANDS,
     WORDS_RANGE,
     allow_clipboard,
     command_reference_rows,
@@ -528,7 +529,9 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     url = serve(INLINE_PAGE)
     for n in range(2, 11):
         _publish(serve.page_dir, n, INLINE_PAGE, f"cut {n}")
-    page = open_page(browser, url.replace("v1.html", "v10.html"))
+    page = open_page(
+        browser, url.replace("v1.html", "v10.html"), init_script=ROW_STANDS
+    )
 
     # Versions lists them newest first.
     versions = panel_menu(page, "versions")
@@ -554,7 +557,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
 
     # Pinned to the oldest, the row naming the newest is the runtime's one place that
     # spells a version out in a sentence.
-    page = open_page(browser, url, pin=True)
+    page = open_page(browser, url, pin=True, init_script=ROW_STANDS)
     expect(panel_menu(page).locator('.lf-fp-item[data-lf-row="latest"]')).to_have_text(
         "Open latest · v10"
     )

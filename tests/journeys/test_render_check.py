@@ -71,6 +71,7 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     INLINE_PAGE,
     LONG_PAGE,
+    ROW_STANDS,
     at_rest,
     leaf_page,
     margins_laid_out,
@@ -631,7 +632,8 @@ def test_page_fixture_renders(browser, serve, source):
             RESIZE_PATH[::-1],
         ),
         "narrowed untouched": untouched_resize_findings(
-            still_page(browser, url, width=RESIZE_PATH[0])
+            # Without the opening line, so the words at the landing edge are the page's.
+            still_page(browser, url, width=RESIZE_PATH[0], init_script=ROW_STANDS)
         ),
     }
     failed = {journey: found for journey, found in findings.items() if found}
@@ -1543,7 +1545,7 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     in turn, so another remembered surface is covered the day it starts remembering.
     """
     url = serve(CHANGE_SHAPES_PAGE)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     # A ResizeObserver notice is the render check's to adjudicate over two attempts on
     # one document; one heard on these loads is the platform under load and says
     # nothing, so the harness hands them here rather than to the fixture.

@@ -14,6 +14,7 @@ from render_cases_widgets import SCROLLED
 from render_harness import (
     LONG_PAGE,
     REPLY_HOST_PAGE,
+    ROW_STANDS,
     held_frames,
     holding,
     leaf_page,
@@ -107,6 +108,7 @@ def test_tab_from_the_pages_last_control_reaches_the_panel_s_row(
     page = open_page(
         request.getfixturevalue(engine),
         serve(leaf_page("Tab order", '<p>Words <button id="last">Last</button></p>')),
+        init_script=ROW_STANDS,
     )
     focus.release_focus(page)
     page.keyboard.press("Tab")
@@ -136,6 +138,7 @@ def test_a_tab_before_the_frame_goes_on_from_a_control_under_the_panel_s_row(
     page = open_page(
         browser,
         serve(leaf_page("Calls", f'<h1 id="t">Calls</h1>{spacer}{calls}{spacer}')),
+        init_script=ROW_STANDS,
     )
     covered = """id => {
       const box = document.getElementById(id).getBoundingClientRect();

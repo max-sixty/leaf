@@ -1,7 +1,7 @@
 /* The Leaf icon as the floating panel reads and presses it (panel.js): the marks it
    carries, the view they point at, which a press opens, and what it says of itself. */
 import { openDoor, putPanelAway, setPanelRest } from "./panel-nav.js";
-import { hasFieldDraft, panelRow, restPanel } from "./panel-state.js";
+import { hasFieldDraft, panelRow, restForNow } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -53,10 +53,9 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     return onUser ? "user" : news || kept ? "threads" : "menu";
   }
   // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead of
-  // opening Menu, unless unseen errors wait. Menu focuses its search input and clears a
-  // desktop selection; on touch it hides the selection field — the finger's only route to
-  // comment on selected words (`field-readings.ts`). On Me and Threads already keep both
-  // the selection and the field.
+  // opening Menu, unless unseen errors wait, since Menu focuses its search input and
+  // clears the selection. On Me and Threads already keep both the selection and the
+  // field. Words a finger selects unfold the row themselves (`panelRow`).
   const unfolds = (get: AtomRead) =>
     opens(get) === "menu" &&
     get(field.reading).says === "selection" &&
@@ -76,7 +75,7 @@ export function createLeaf(field: ReturnType<typeof createField>) {
       if (leafCloses) setPanelRest("mark");
       else if (folded && unfolds(readAtom)) setPanelRest("row");
       else openDoor(door);
-    } else if (folded && door !== "user") restPanel("row");
+    } else if (folded && door !== "user") restForNow("row");
     else if (leafCloses) putPanelAway();
     else openDoor(door);
   }

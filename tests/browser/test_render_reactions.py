@@ -33,6 +33,7 @@ from render_harness import (
     PANEL,
     PREVIEW,
     ROOT,
+    ROW_STANDS,
     accessible_details,
     available_commands,
     expect_on_me,
@@ -2228,7 +2229,7 @@ def test_a_selection_change_offers_a_visual_target_without_replacing_an_open_anc
     driver spends making the next call. The passage is offered whether or not the
     handoff has landed.
     """
-    page = open_page(browser, serve(PART_DIAGRAM_PAGE))
+    page = open_page(browser, serve(PART_DIAGRAM_PAGE), init_script=ROW_STANDS)
     control = page.get_by_role("button", name="Respond to Start request")
     start = page.locator('#flow g[data-id="S"]')
     with held_frames(page):

@@ -245,17 +245,18 @@ export const tabValue = Atom.family(
   },
 );
 
-// The floating panel's resting size (`row` or `mark`). Only reading-column pages
-// (`layout-column`, without `layout-workspace`) start as the row; workspaces and
-// custom-layout pages start folded to the Leaf icon so the panel clears full-viewport panes
-// and custom arrangements.
-const CHROME_RESTS = ["row", "mark"]         ;
+// The floating panel's resting size: folded to the Leaf icon (`mark`), clear of the
+// page's words, until the user chooses the `row`.
 
 export const chromeRest = preference({
   key: "lf-chrome-rest",
-  schema: Schema.Literals(CHROME_RESTS),
-  defaultValue: ()             =>
-    document.documentElement.getAttribute("data-lf-layout")?.trim() === "column"
-      ? "row"
-      : "mark",
+  schema: Schema.Literals(["row", "mark"]),
+  defaultValue: ()             => "mark",
+});
+/** Whether the user has sent a comment from this browser. Until then, a page opens with
+ *  Leaf's line on how to (document-root.ts, `opensWithIntro`). */
+export const commented = preference({
+  key: "lf-commented",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
 });

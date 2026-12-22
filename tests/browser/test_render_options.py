@@ -41,6 +41,7 @@ from render_harness import (
     EXAMPLE_PACKAGES,
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
+    ROW_STANDS,
     SAMPLE_MARKUP,
     SAMPLE_PAGE,
     SAMPLE_TEXT,
@@ -1319,7 +1320,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
             },
         )
     assert refused_on(refused.value).code == "quoted-widget"
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     assert page.locator(".lf-error").count() == 0
 
     # The exhibit rendered: the frame's note, the theme's "quoted", and cards with real

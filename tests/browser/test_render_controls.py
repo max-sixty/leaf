@@ -5,6 +5,7 @@ from in_page import render_controls
 from playwright.sync_api import expect
 from render_cases_layout import token_colour
 from render_harness import (
+    ROW_STANDS,
     leaf_page,
     open_page,
     panel_settled,
@@ -82,7 +83,11 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
         )
     ]
     answers = [{**answer, "text": f"Answer {n}."} for n in range(12)]
-    page = open_page(browser, serve(source, events=[*answers, *questions]))
+    page = open_page(
+        browser,
+        serve(source, events=[*answers, *questions]),
+        init_script=ROW_STANDS,
+    )
     entry = page.locator('[data-lf-margin-for="answered"]')
     for width, place in ((1440, "rail"), (700, "pin")):
         resized(page, width, 900)
@@ -114,44 +119,28 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
         for mark in marks:
             expect(mark).to_be_visible()
         assert _whole_and_apart(*marks)
-        stands = page.evaluate(_BADGE_STANDING, [m.element_handle() for m in marks])
+        clears = page.evaluate(_BADGE_CLEARS, [m.element_handle() for m in marks])
         if rest == "row":
             # In the row the panel's card clips what crosses its edge, so each badge
             # stands clear inside it, whichever end of the row the Leaf icon stands at.
-            assert all(clear >= 4 - 0.5 for clear in stands["clear"]), stands
+            assert all(clear >= 4 - 0.5 for clear in clears), clears
         else:
-            # Folded, each badge is centred on the tile's outline: one at a corner on
-            # its curve, one beside it on the straight edge.
-            assert all(abs(off) <= 1 for off in stands["outline"]), stands
+            # Folded, each badge stands in the tab, rather than out over the page.
+            assert all(clear >= -0.5 for clear in clears), clears
 
 
-# How each of the Leaf icon's badges stands against the panel's card: how far its box
-# stands inside the card's edges (`clear`), and how far the centre of its end, a
-# circle the badge's height across, stands from the card's outline, a rectangle
-# with rounded corners (`outline`, positive outside).
-_BADGE_STANDING = """marks => {
-  const card = document.querySelector('.lf-fp-card');
-  const k = card.getBoundingClientRect();
-  const r = parseFloat(getComputedStyle(card).borderTopLeftRadius);
-  const outline = (x, y) => {
-    const qx = Math.abs(x - (k.left + k.right) / 2) - (k.width / 2 - r);
-    const qy = Math.abs(y - (k.top + k.bottom) / 2) - (k.height / 2 - r);
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-  };
-  const clear = [], centres = [];
-  for (const mark of marks) {
+# How far each of the Leaf icon's badges stands inside the edges of the panel's card.
+_BADGE_CLEARS = """marks => {
+  const k = document.querySelector('.lf-fp-card').getBoundingClientRect();
+  return marks.map(mark => {
     const b = mark.getBoundingClientRect();
-    clear.push(Math.min(b.left - k.left, k.right - b.right, b.top - k.top, k.bottom - b.bottom));
-    const cap = b.height / 2;
-    const x = b.right - cap < (k.left + k.right) / 2 ? b.left + cap : b.right - cap;
-    centres.push(outline(x, b.top + cap));
-  }
-  return { clear, outline: centres };
+    return Math.min(b.left - k.left, k.right - b.right, b.top - k.top, k.bottom - b.bottom);
+  });
 }"""
 
 
 def _dot_places(browser, serve, events, counted):
-    """How far each control's dot stands from the left end of its badges' row, on a
+    """How far each control's dot stands from the top left of its badges, on a
     page whose controls show a count or none: the margin entry for `answered` in the
     rail and as a pin, and the Leaf icon of the folded panel. Each reading finds the row
     and its dot in one call, since the runtime redraws an entry's badges."""
@@ -161,8 +150,9 @@ def _dot_places(browser, serve, events, counted):
     page = open_page(browser, serve(source, events=events))
     offset = """([row, dot]) => {
       const badges = document.querySelector(row);
-      const left = badges.querySelector(dot).getBoundingClientRect().left;
-      return Math.round(left - badges.getBoundingClientRect().left);
+      const at = badges.querySelector(dot).getBoundingClientRect();
+      const from = badges.getBoundingClientRect();
+      return [Math.round(at.left - from.left), Math.round(at.top - from.top)];
     }"""
     entry = page.locator('[data-lf-margin-for="answered"]')
     row = '[data-lf-margin-for="answered"] .lf-margin-marker > .lf-badges'
@@ -174,7 +164,6 @@ def _dot_places(browser, serve, events, counted):
         places[place] = page.evaluate(offset, [row, ".lf-unread-dot"])
 
     resized(page, 1440, 900)
-    page.keyboard.press(".")
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     panel_settled(page, open=False)
     expect(page.locator(".lf-fp-leaf .lf-fp-badge:visible")).to_have_count(int(counted))
@@ -230,9 +219,9 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
 ):
     """A margin entry's count badge wears accent blue for threads and agent workflows,
     user green (`--lf-ok-ink`, matching the Leaf icon's On Me count) when any item
-    awaits the user, and neutral ink otherwise. It stands on the top-right corner across
-    rail, pin, and Leaf icon, keeping clear of the window's edge on a flush 390px
-    block."""
+    awaits the user, and neutral ink otherwise. It stands on the top-right corner in the
+    rail and on a pin, keeping clear of the window's edge on a flush 390px block, and
+    over the news dot in the Leaf icon's tab."""
     source = leaf_page(
         "Count colours and corner",
         '<p id="fyi">Two non-question threads.</p>'
@@ -314,9 +303,9 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     expect(leaf_dot).to_be_visible()
     expect(custom_count).to_have_text("2")
 
-    # Geometry: count sits right of dot across Leaf icon, rail, and pin, and stays clear
-    # of the 390px right edge including its 2px paper ring.
-    assert leaf_count.bounding_box()["x"] > leaf_dot.bounding_box()["x"]
+    # Geometry: count sits over the dot in the Leaf icon's tab, and right of it in the
+    # rail and on a pin, clear of the 390px right edge including its 2px paper ring.
+    assert leaf_count.bounding_box()["y"] < leaf_dot.bounding_box()["y"]
     for width, place in ((1440, "rail"), (700, "pin")):
         resized(page, width, 900)
         for target_id in ("fyi", "owed"):

@@ -670,14 +670,25 @@ def unfold(page: Page | FrameLocator, press=mouse_press):
 def unfold_row(page: Page | FrameLocator, press=mouse_press):
     """Stand the floating panel at its resting row with no view open above it. Closing
     a view (such as a thread left open by an earlier send) can fold the panel, so the
-    view closes first, and `.` then stands the bare row."""
+    view closes first, and `.` then stands the bare row. In a frame the key goes to the
+    Leaf icon, since pressing it on `body` leaves focus outside the frame."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-open") is not None:
         press(page.locator(".lf-fp-close"))
         expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     if host.get_attribute("data-lf-rest") == "mark":
-        page.locator("body").press(".")
+        key = LEAF if isinstance(page, FrameLocator) else "body"
+        page.locator(key).press(".")
         expect(host).to_have_attribute("data-lf-rest", "row")
+
+
+def fold_row(page: Page) -> None:
+    """Fold the floating panel to the Leaf icon, as it rests, by `.` where its row
+    stands."""
+    host = page.locator(PANEL)
+    if host.get_attribute("data-lf-rest") != "mark":
+        page.locator("body").press(".")
+        expect(host).to_have_attribute("data-lf-rest", "mark")
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):

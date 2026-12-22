@@ -7,6 +7,7 @@ from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    ROW_STANDS,
     leaf_page,
     open_page,
     resized,
@@ -644,7 +645,9 @@ def test_single_heading_views_keep_their_contents_in_the_window(request, serve, 
         '<div style="height: 1200px"></div></details></div></lf-tab></lf-tabs>',
         layout=None,
     )
-    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source)), init_script=ROW_STANDS
+    )
     resized(page, 1440, 900)
 
     def read_spine(toc_id):

@@ -312,7 +312,7 @@ body {
      * the page (browser/AGENTS.md, "The page holds still under the user's aim") and folds
      * where it covers what the user reads. */
     box-sizing: border-box;
-    padding-top: var(--lf-head-room);
+    padding-top: calc(var(--lf-head-room) + var(--lf-intro-room, 0px));
     overflow-y: scroll;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
@@ -345,6 +345,9 @@ body {
   }
   html[data-lf-live][data-lf-layout~="workspace"] {
     overflow-y: auto;
+  }
+  html[data-lf-intro] {
+    --lf-intro-room: 32px;
   }
   /* A block sample stands in its containing page, and its frame takes the body's
    * height (runtime/host/sample.js). So the body keeps to its content rather than filling the

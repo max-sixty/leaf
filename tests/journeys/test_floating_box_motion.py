@@ -26,6 +26,7 @@ from hypothesis import HealthCheck, Phase, example, given, settings
 from hypothesis import strategies as st
 from render_cases_interaction import HOLD_MOTION
 from render_harness import (
+    ROW_STANDS,
     open_page,
     open_threads,
     resized,
@@ -238,7 +239,7 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
     )
     def moves_one_way(comment_box, gap, draft, edits, quick):
         url = serve(LOW_PASSAGE_PAGE, events=[LONG_THREAD_ROOT])
-        page = open_page(browser, url, init_script=MOTION_FRAMES)
+        page = open_page(browser, url, init_script=MOTION_FRAMES + ROW_STANDS)
         page.emulate_media(reduced_motion="no-preference")
         resized(page, 1440, 900)
         field = open_comment_box(page, comment_box)
@@ -304,7 +305,7 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     page = open_page(
         request.getfixturevalue(engine),
         serve(LOW_PASSAGE_PAGE, events=[LONG_THREAD_ROOT]),
-        init_script=MOTION_FRAMES,
+        init_script=MOTION_FRAMES + ROW_STANDS,
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -880,7 +881,7 @@ def test_widening_and_narrowing_the_panel_moves_edges_and_controls_in_one_motion
     page = open_page(
         browser,
         serve(LOW_PASSAGE_PAGE, events=_tall_panel_events()),
-        init_script=MOTION_FRAMES,
+        init_script=MOTION_FRAMES + ROW_STANDS,
         context=browser.new_context(viewport={"width": 1280, "height": 800}),
     )
     _verify_panel_expand_motion(page)
@@ -895,7 +896,7 @@ def test_widening_and_narrowing_the_panel_moves_edges_and_controls_in_one_motion
     page = open_page(
         scaled_firefox,
         serve(LOW_PASSAGE_PAGE, events=_tall_panel_events()),
-        init_script=MOTION_FRAMES,
+        init_script=MOTION_FRAMES + ROW_STANDS,
         context=scaled_firefox.new_context(viewport={"width": 1280, "height": 800}),
     )
     _verify_panel_expand_motion(page)

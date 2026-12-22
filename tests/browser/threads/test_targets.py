@@ -12,6 +12,7 @@ from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
 from render_harness import (
     EXAMPLE_PACKAGES,
+    ROW_STANDS,
     clocked,
     cursor_at,
     expect_design_mode,
@@ -545,7 +546,7 @@ def test_original_quoted_words_remain_readable_after_the_page_rewrites_them(
         has_touch=touch,
         is_mobile=touch,
     )
-    page = open_page(browser, live_url(url), context=context)
+    page = open_page(browser, live_url(url), context=context, init_script=ROW_STANDS)
     select_words(page, "#passage")
     if touch:
         selection_field(page).tap()

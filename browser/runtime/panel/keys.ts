@@ -14,6 +14,7 @@
 import {
   panelAtom,
   panelRow,
+  restForNow,
   panelSearch,
   panelShows,
   panelThread,
@@ -95,13 +96,12 @@ export function createPanelKeys(
       run();
     };
     const top = panelTop(get);
-    const { anchored, folded, canClose } = panelRow(get);
     if (!top)
-      return anchored && !folded && canClose
+      return panelRow(get).passing
         ? step(
             "panel.popover.close",
             "close comment field",
-            leaving(() => setPanelRest("mark")),
+            leaving(() => restForNow("mark")),
           )
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
@@ -344,7 +344,8 @@ export function createPanelKeys(
     if (panelRow().folded) return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
-    setPanelRest("mark");
+    if (panelRow().passing) restForNow("mark");
+    else setPanelRest("mark");
     announce(FOLDED);
   }
   const giveWayAt = () =>

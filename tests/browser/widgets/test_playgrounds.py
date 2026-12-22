@@ -19,6 +19,7 @@ from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
+    ROW_STANDS,
     allow_clipboard,
     clocked,
     consume_browser_errors,
@@ -147,7 +148,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
         '<lf-query-editor id="query-editor" multiline>',
     )
     url = _serve_contributor(serve, source)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     playground = page.locator("#query-config")
     field = page.get_by_role("textbox", name="Region filter")
 
@@ -457,7 +458,7 @@ def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, se
         <pre>mode: stable
   </pre>""",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, serve(source), init_script=ROW_STANDS)
     playground = page.locator("#query-config")
     playground.get_by_role("button", name="Show instruction").click()
     instruction = (

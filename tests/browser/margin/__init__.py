@@ -6,6 +6,7 @@ from in_page import margin_card
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
+    ROW_STANDS,
     leaf_page,
     open_page,
     regions_side_by_side,
@@ -424,7 +425,11 @@ def drafting_in_a_short_card(browser, serve, width, height):
     """A one-comment thread's card at this window, a word typed into its open reply.
     The page keeps no room below its end, so a window too short for the card under
     its words stands it over them."""
-    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
+    page = open_page(
+        browser,
+        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
+        init_script=ROW_STANDS,
+    )
     page.emulate_media(reduced_motion="reduce")
     resized(page, width, height)
     page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()

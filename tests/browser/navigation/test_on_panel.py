@@ -13,6 +13,7 @@ from render_cases_layout import token_colour
 from render_harness import (
     PANEL,
     PREVIEW,
+    ROW_STANDS,
     clocked,
     expect_on_me,
     expect_panel_says,
@@ -407,7 +408,7 @@ def test_the_field_s_end_offers_a_walk_s_press_while_it_would_move_the_user(
             "question": True,
         },
     )
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     expect_on_me(page, 2)
     press = field_press(page)
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
@@ -970,7 +971,7 @@ def test_the_page_s_press_holds_under_a_resting_pointer_until_a_key(browser, ser
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     )
     url = serve(source)
-    page = open_page(browser, live_url(url))
+    page = open_page(browser, live_url(url), init_script=ROW_STANDS)
     press = field_press(page)
     expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
     box = page.locator(".lf-fp-field").bounding_box()

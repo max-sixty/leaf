@@ -890,6 +890,8 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     page.locator("#on-you-sample").evaluate(
         "sample => sample.scrollIntoView({block: 'start', behavior: 'instant'})"
     )
+    # The tab counts what waits, so a press opens On Me, with the field under it.
+    views["you"].locator(".lf-fp-leaf").click()
     child_field = views["you"].locator(".lf-fp-field leaf-text")
     child_field.click()
     expect(child_field).to_be_focused()

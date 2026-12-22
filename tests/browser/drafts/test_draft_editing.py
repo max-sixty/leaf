@@ -15,6 +15,7 @@ from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
     DRAFT_BOXES,
+    ROW_STANDS,
     allow_clipboard,
     available_commands,
     caret_truthful_probe,
@@ -2101,7 +2102,7 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
             '<lf-draft id="other"><pre>Other words.</pre></lf-draft>',
         )
     )
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     editor = page.locator("#note leaf-text")
     edit = draft_control(page, "edit", "note")
     typed = "Words typed, then thrown away."

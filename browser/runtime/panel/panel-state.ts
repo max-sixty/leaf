@@ -30,6 +30,7 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
+import { offersToFinger } from "../annotations/composing/page-selection.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
@@ -530,27 +531,29 @@ export function createPanelStore(
 
 export type SearchMode = "" | "menu" | "threads" | "page";
 
-// Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
-// `chromeRest` preference untouched while anchored. Pages without a seat never write
-// `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
+// The row standing on this page for now, as `c` or the Leaf icon's press stands it over
+// a folded panel, which keeps the shared `chromeRest` preference untouched. It is the
+// panel's only rest while `<lf-leaf-icon>` seats it, and on a page with a seat,
 // an open row carries across fallback (and `onCurrentLocation` below carries an active
 // editor back onto the seat and clears an empty blurred row).
-const anchoredRest = createStateAtom<ChromeRest>("mark");
+const passingRest = createStateAtom<ChromeRest>("mark");
 const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
   (get) =>
-    get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
-      ? get(anchoredRest.atom)
-      : get(chromeRest),
+    get(passingRest.atom) === "row" ||
+    (!get(panelAnchoredAtom) && get(chromeRest) === "row")
+      ? "row"
+      : "mark",
   (ctx, next) => {
-    if (hasAuthoredLeafIcon()) anchoredRest.set(next);
+    passingRest.set(hasAuthoredLeafIcon() ? next : "mark");
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
 /** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest: ChromeRest) =>
   documentRuntime.registry.set(restAtom, rest);
-/** The same for a panel seated in the page, now or once its seat returns. */
-export const restSeated = (rest: ChromeRest) => anchoredRest.set(rest);
+/** Folds the row on this page or stands it for now, until Escape, a press on the page or a
+ *  reload, leaving the user's choice for every page as it is. */
+export const restForNow = (rest: ChromeRest) => passingRest.set(rest);
 
 // The panel's view of a thread is the thread the reading of where the open thread is
 // drawn puts in the primary, while the panel is the primary, or one the reading has
@@ -647,13 +650,17 @@ export const panelRow = (get: AtomRead = readAtom) => {
   // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
   // disturbs nothing, leaves a fold as it stands.
   const held = pageModesStand(get);
-  const folded = get(restAtom) === "mark" && bare && !held;
-  const bareAnchored =
-    anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
+  const offers = offersToFinger(get);
+  const folded = get(restAtom) === "mark" && bare && !held && !offers;
+  const passing =
+    get(passingRest.atom) === "row" &&
+    (anchored || get(chromeRest) !== "row") &&
+    !panelTop(get) &&
+    canClose;
   const leafCloses = anchored
-    ? !folded && (Boolean(panelTop(get)) || bareAnchored || response)
+    ? !folded && (Boolean(panelTop(get)) || passing || response || offers)
     : onViewStands(get);
-  return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
+  return { anchored, response, held, canClose, folded, offers, passing, leafCloses };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

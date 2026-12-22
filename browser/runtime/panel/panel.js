@@ -16,21 +16,20 @@
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
  * setting chooses it:
- * - **Folded**, the Leaf icon alone in the window's corner, coloured by the agent's state,
- *   with its count of what waits on the user as a badge over its corner and a dot for
- *   threads with news, the row gathered into it where it stands at the row's end. The
- *   user folds it from the Leaf menu or with `.`, or by a pointer with the small round
- *   button that rides the box's bottom-left corner while the pointer is near it, on the
- *   row and on an open view alike. The maintainer accepted the bottom-left corner as a
- *   stopgap and wants a better place for it: desktop windows keep minimize in a top
- *   corner, so the bottom-left is un-idiomatic. Both top corners are taken. An open
- *   view's head line holds its back press at the top-left and its Close at the top-right,
- *   and the Leaf icon's count badge holds the row's top-right. It folds itself where focus
- *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
- *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
- *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it,
- *   or opens On Me over the fold when `opens` (leaf-press.js) points there, and either
- *   stays as it was left across pages (`rest`).
+ * - **Folded**, as it starts: the Leaf icon alone, in a tab in the page's margin at
+ *   the window's edge, coloured by the agent's state, with a count over it of what
+ *   waits on the user and a dot for threads with news. The user folds the row to it
+ *   from the Leaf menu or with `.`, or by a pointer with the small round button
+ *   that rides the box's bottom-left corner while the pointer is near it, on the
+ *   row and on an open view alike. The maintainer accepted the bottom-left corner
+ *   as a stopgap and wants a better place for it: desktop windows keep minimize in
+ *   a top corner, so the bottom-left is un-idiomatic. Both top corners are taken.
+ *   An open view's head line holds its back press at the top-left and its Close at
+ *   the top-right, and the Leaf icon's count badge holds the row's top-right. It
+ *   folds itself where focus lands on a place the row alone would hide (`giveWay`).
+ *   A press on the tab stands the row for now, or opens On Me over the fold when
+ *   `opens` (leaf-press.js) points there; `.` and the menu choose how the panel
+ *   rests on every page (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
@@ -310,7 +309,6 @@ import {
   listPlace,
   openPanel,
   putPanelAway,
-  setPanelRest,
   turnPanelTab,
   viewIsQuiet,
   viewTitle,
@@ -326,7 +324,7 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  restSeated,
+  restForNow,
   selectOnListTab,
 
 } from "./panel-state.js";
@@ -689,11 +687,12 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // Folded, the Leaf icon's peek carries passing notices, and between them the newer page
-  // that waits for the user, since there is no field to show either.
+  // Folded, the Leaf icon's peek carries passing notices and what waits for the user to
+  // act, since there is no field to show them. A press on it is one on the icon, whose
+  // row or list shows the field with the words and their press.
   function peekProps(folded         , get           = readAtom) {
     if (!folded) return null;
-    const notice = passing(get) ?? field.pageWaits(get);
+    const notice = passing(get) ?? field.asks(get);
     if (!notice) return null;
     const words = noticeWords(notice);
     return { kind: "notice"         , words: Array.isArray(words) ? words : [words] };
@@ -720,9 +719,9 @@ function panelCore({
       if (hasAuthoredLeafIcon() && !isPanelAnchored() && !panelTrail().length) {
         if (inside && node !== drawnPanelLeaf()) {
           const row = panelRow();
-          if (!row.folded && row.canClose) restSeated("row");
+          if (!row.folded && row.canClose) restForNow("row");
         } else if (!inside && !hasFieldDraft()) {
-          restSeated("mark");
+          restForNow("mark");
         }
       }
     });
@@ -731,10 +730,10 @@ function panelCore({
   const putAwayFrom = (host             ) =>
     onPressAway(
       (path) =>
-        (panelTrail().length > 0 || panelRow().bareAnchored) &&
+        (panelTrail().length > 0 || panelRow().passing) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panelTrail().length > 0 ? closePanel() : setPanelRest("mark")),
+      () => (panelTrail().length > 0 ? closePanel() : restForNow("mark")),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
@@ -743,7 +742,7 @@ function panelCore({
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.
   function yieldToMode() {
-    if (isPanelAnchored()) restSeated("mark");
+    if (isPanelAnchored()) restForNow("mark");
     if (panelTrail().length) putPanelAway();
   }
   // The panel's work on its box, while the box stands: the box's Mount binds it as the

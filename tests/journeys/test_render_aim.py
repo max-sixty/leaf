@@ -25,6 +25,7 @@ from render_cases_widgets import (
     TYPED_PARTS_V2,
 )
 from render_harness import (
+    ROW_STANDS,
     expect_comment_notes,
     leaf_page,
     open_page,
@@ -62,7 +63,9 @@ def test_typing_moves_the_comment_box_and_leaves_the_page_still(
     the user's keys as it grew."""
     words = "The reviewer weighs each claim against the evidence offered so far. " * 3
     paragraphs = "".join(f'<p id="p{n}">{words}</p>' for n in range(30))
-    page = open_page(browser, serve(leaf_page("Typing room", paragraphs)))
+    page = open_page(
+        browser, serve(leaf_page("Typing room", paragraphs)), init_script=ROW_STANDS
+    )
     resized(page, 900, 700)
     passage = page.locator("#p12")
     passage.evaluate(

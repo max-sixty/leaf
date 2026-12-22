@@ -53,6 +53,7 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     REPLY_HOST_PAGE,
+    ROW_STANDS,
     TOKEN,
     consume_browser_errors,
     expect_open_threads,
@@ -2886,7 +2887,7 @@ def test_the_document_holds_no_room_for_the_chrome_on_screen_or_paper(browser, s
     """The floating panel stands over the foot of the document, which keeps no room
     for it, so the document ends where its own content does, under a mouse, under a
     finger and on paper, which prints no chrome."""
-    page = open_page(browser, serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE), init_script=ROW_STANDS)
     for width in (1440, 390):
         resized(page, width, 844)
         room = page.evaluate(CHROME_ROOM)

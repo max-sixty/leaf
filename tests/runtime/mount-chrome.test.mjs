@@ -639,8 +639,9 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
 
   assert.equal(document.body, body);
   assert.equal(body.getAttribute("data-page-body"), "live");
-  const [drawn, chrome, ...rest] = body.childNodes;
+  const [drawn, intro, chrome, ...rest] = body.childNodes;
   assert.equal(drawn?.textContent, "Rendered body");
+  assert.ok(intro instanceof Element && intro.matches("div.lf-intro"));
   assert.ok(chrome instanceof Element && chrome.matches("div.lf-chrome"));
   assert.deepEqual(rest, []);
 

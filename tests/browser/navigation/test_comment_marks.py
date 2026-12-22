@@ -28,6 +28,7 @@ from render_cases_navigation import (
 from render_harness import (
     INLINE_PAGE,
     PANEL,
+    ROW_STANDS,
     accessible_details,
     comment_note,
     expect_comment_notes,
@@ -386,7 +387,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     And because the mark says which passage the box is on, the box doesn't say it too:
     the quote inside it stays out of sight while the page is marking the passage."""
     url = serve(INLINE_PAGE)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
 
     page.locator("#p").click(
         click_count=3

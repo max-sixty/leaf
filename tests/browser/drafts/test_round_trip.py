@@ -20,6 +20,7 @@ from render_cases_navigation import (
     painted,
 )
 from render_harness import (
+    ROW_STANDS,
     close_panel_menu,
     comment_note,
     expect_comment_notes,
@@ -49,7 +50,7 @@ def test_page_round_trip(browser, serve):
     (relocated) passage and the draft still wearing the user's words. The
     final assertion is the event log — the trail Claude reads — down to the
     anchor's quote, the move's placement, and the edit's text."""
-    page = open_page(browser, live_url(serve(JOURNEY_V1)))
+    page = open_page(browser, live_url(serve(JOURNEY_V1)), init_script=ROW_STANDS)
     # The browser selects the exact passage; Comment explicitly enters its field.
     page.locator("#intro").evaluate("""p => {
         const range = document.createRange();

@@ -90,7 +90,7 @@ def test_a_selection_that_reaches_the_layer_stops_at_the_page(browser, serve):
             }
             return 'auto';
           };
-          return [...document.querySelector('.lf-chrome').querySelectorAll('*')]
+          return [...document.querySelector('.lf-chrome:not(.lf-intro)').querySelectorAll('*')]
             .filter((el) => used(el) !== 'none')
             .filter((el) => !el.closest(said))
             .map((el) => (el.className || el.tagName).toString().trim().split(/\\s+/)[0]);

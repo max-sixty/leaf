@@ -23,6 +23,7 @@ from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_layout import overlapped_words
 from render_harness import (
     NO_ANSWER_CONSOLE,
+    ROW_STANDS,
     SHOW_AS,
     CutOff,
     _traffic,
@@ -396,7 +397,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "The earlier user thread.")
     root = panel_comment(serve.page_dir, "An answer for the user.", author="agent")
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
 
     mark = _leaf(page)
     expect(mark).to_have_attribute(

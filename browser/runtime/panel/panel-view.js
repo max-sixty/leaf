@@ -2374,6 +2374,7 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
+            .on("click", () => FloatingPanelMessage.PressedLeaf())
             .children(peek === null ? [] : statusNodes(h, peek.words)),
           actionPress(
             h,

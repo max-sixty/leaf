@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
 from render_harness import (
+    ROW_STANDS,
     displayed,
     expect_questions_answered,
     fills_the_window,
@@ -402,6 +403,7 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
                 layout="workspace",
             )
         ),
+        init_script=ROW_STANDS,
     )
     resized(page, 390, 844)
     # The body starts at the header's foot, so the queue's bar starts where it sticks,

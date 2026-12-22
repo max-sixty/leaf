@@ -1227,7 +1227,9 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
             assert page.locator("lf-toc a").count() > 0, (
                 f"{name}: the table of contents has no links"
             )
-        assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
+        assert site_page.served_claim(page)["publication"] == {
+            "agent": "Leaf’s demo AI"
+        }
         if name == "internals.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
@@ -1347,7 +1349,7 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
         newest = len(example_versions(source))
         expect_showing(page, newest)
         expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-            "aria-label", re.compile(r" · Agent awaits$")
+            "aria-label", re.compile(r" · Leaf’s demo AI awaits$")
         )
         if source == FEATURE_GALLERY:
             samples = page.locator("#bg-interactions lf-sample")
@@ -1420,7 +1422,7 @@ def test_a_published_example_has_no_agent_claim(served_example, browser):
     # Unclaimed, the copy's agent is still on call: a comment starts it.
     assert page.locator(".lf-fp-leaf").get_attribute("data-lf-tone") == "ready"
     assert site_page.served_claim(page) == {
-        "publication": {"agent": "Agent"},
+        "publication": {"agent": "Leaf’s demo AI"},
         "ownTask": False,
         "sessionAlive": None,
         "listening": False,

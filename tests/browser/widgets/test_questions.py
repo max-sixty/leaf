@@ -25,6 +25,7 @@ from render_cases_interaction import (
 from render_cases_layout import SHOT_SRC, SHOTS, solid_png
 from render_cases_navigation import BINDING_BADGE_PAGE, actions
 from render_harness import (
+    ROW_STANDS,
     active_digit_bindings,
     available_commands,
     expect_comment_notes,
@@ -1037,7 +1038,7 @@ def test_question_action_binding_badges_use_the_available_card_action_seats(
 def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
     """A question's digit that reaches the floating panel's row stands beneath it, so the
     row's words and controls stay whole over the page."""
-    page = open_page(browser, serve(BINDING_BADGE_PAGE))
+    page = open_page(browser, serve(BINDING_BADGE_PAGE), init_script=ROW_STANDS)
     # Narrow enough that the panel's row, which stands centred at the window's foot,
     # spans the leading edge the digits stand at.
     resized(page, 480, 520)

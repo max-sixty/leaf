@@ -12,6 +12,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import call_diff, call_node, patch_value, source_revision
 from render_harness import (
+    ROW_STANDS,
     leaf_page,
     open_page,
     panel_field,
@@ -169,7 +170,7 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
         "checks": {"Browser contract": "running", "Unit suite": "passed"},
     }
     page_data_model.cmd_data_set(serve.page_dir, "pr-1842", record)
-    page = open_page(browser, url)
+    page = open_page(browser, url, init_script=ROW_STANDS)
     widget = page.locator("#reviewed-pr")
     card = widget.locator("article.pr-brief")
 

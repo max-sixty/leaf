@@ -87,7 +87,6 @@ from selenium.webdriver.remote.webdriver import WebDriver
 
 from leaf.base.schema import DEFAULT_PACKAGE
 from leaf.source.render_probes import open_render_context, open_render_page
-from leaf.source.revision_artifact import resource_type
 from leaf.source.runtime_selection import read_runtime
 from leaf_dev import ROOT, gallery, geometry
 from leaf_dev.arms import (
@@ -407,7 +406,7 @@ def differences(out: Path, browser):
         elif path.startswith("/vendor/") and package.is_file():
             route.fulfill(path=package)
         elif path in runtime:
-            route.fulfill(body=runtime[path], content_type=resource_type(path))
+            route.fulfill(body=runtime[path].data, content_type=runtime[path].mime)
         elif path.endswith(".png"):
             route.fulfill(path=out / path.lstrip("/"))
         else:

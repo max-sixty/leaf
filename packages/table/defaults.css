@@ -91,7 +91,8 @@ th.lf-table-answer {
   padding: 20px var(--lf-sp-1) 8px;
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
-  font: var(--lf-font-name);
+  font: var(--lf-font-compact);
+  font-weight: 600;
 }
 /* The header's one word on the marks, in the room over the names, before the columns it
  * speaks for. */

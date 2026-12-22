@@ -63,6 +63,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
       --lf-tabstrip-pad: 8px;
+      --lf-tab-corner: var(--lf-r-in);
       --lf-tab-ring-out: 0px;
       --lf-tab-list-gap: var(--lf-landing-room);
     }
@@ -121,8 +122,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       block-size: var(--lf-tabstrip-h);
       padding: 8px var(--lf-tabstrip-pad) 0;
       border-bottom: 1px solid var(--lf-border);
-      border-start-start-radius: inherit;
-      border-start-end-radius: inherit;
+      border-start-start-radius: var(--lf-tab-corner);
+      border-start-end-radius: var(--lf-tab-corner);
       overflow: auto hidden;
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       scroll-padding-inline: var(--lf-tabstrip-press);
@@ -336,8 +337,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         min-block-size: 0;
         background: var(--lf-field);
         border-inline-end: 1px solid var(--lf-border);
-        border-start-start-radius: inherit;
-        border-end-start-radius: inherit;
+        border-start-start-radius: var(--lf-tab-corner);
+        border-end-start-radius: var(--lf-tab-corner);
       }
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:not(:popover-open) {
@@ -369,8 +370,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         --lf-ground: var(--lf-field);
         background: var(--lf-ground);
         border-block-end: 1px solid var(--lf-border);
-        border-start-start-radius: inherit;
-        border-start-end-radius: inherit;
+        border-start-start-radius: var(--lf-tab-corner);
+        border-start-end-radius: var(--lf-tab-corner);
       }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-area: 2 / 1 / 3 / -1;
@@ -492,6 +493,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     }
     body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views] {
       --lf-tabstrip-pad: var(--lf-sp-4);
+      --lf-tab-corner: 0px;
       --lf-tab-list-gap: 0px;
       & > lf-tab {
         padding: var(--lf-page-pad-start) var(--lf-col-pad) var(--lf-sp-5);
@@ -502,6 +504,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     }
     lf-tabs[flow="page"][data-lf-views] {
       --lf-tabstrip-pad: 0px;
+      --lf-tab-corner: 0px;
       --lf-tab-ring-out: var(--lf-focus-region-room);
       & > lf-tab {
         padding: var(--lf-sp-4) 0 0;

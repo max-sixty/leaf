@@ -311,9 +311,12 @@ label.retry-line {
   background: var(--slip);
   color: var(--lf-ink);
   font: 0.78125rem / 1.5 var(--lf-mono);
-  /* Torn along the foot, as a slip leaves its pad. */
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% /
-    calc(2 * var(--tear)) 100%;
+  /* Torn along the foot, as a slip leaves its pad. The teeth repeat in the foot alone,
+   * since Firefox shows a seam between the repeats on the tilted slip. */
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom /
+      calc(2 * var(--tear)) calc(2 * var(--tear)) repeat-x;
 
   & > dl {
     display: grid;

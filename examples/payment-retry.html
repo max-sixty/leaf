@@ -4,7 +4,7 @@
     <title>Payment retry review</title>
     <meta
       name="description"
-      content="One small pull request, followed all the way down: stop the server at any line of the new payment code, retry, and see how often the card is charged."
+      content="A pull request that makes payment retries safe, or tries to. Choose where a payment fails, and see how often the retry charges the card."
     />
     <style>
       @import url("/page/payment-retry.css");
@@ -43,7 +43,7 @@
           </p>
           <p class="retry-example" id="retry-example">
             The service and pull request are an example, written for this page. Every
-            result is a recorded run of their code.
+            result comes from running the code.
           </p>
           <p id="retry-facts">
             <span class="lf-tag">3 files, +68 −4</span>
@@ -1012,23 +1012,23 @@
       <p id="retry-map-reading">
         The pull request does fix the last two steps: once the transaction commits, a
         lost reply no longer costs a second charge. A failure between the charge and the
-        commit still does, and the pull request adds two statements there.
+        commit still does, and the pull request adds two more statements between them.
       </p>
 
       <section id="retry-key">
         <h2>Why the key disappears</h2>
         <p id="retry-key-body">
-          The comment on the new block is right: the key and the payment are saved
-          together or not at all. But Postgres can’t take back the charge. The timeout
-          raises an exception, the block rolls back, and only the processor still knows
-          that the card was charged. For the late reply, the <code>ROLLBACK</code> is at
-          5.009 s in the log above.
+          The comment on line 18 of the pull request is right: the key and the payment
+          are saved together or not at all. But Postgres can’t take back the charge. The
+          timeout raises an exception, the block rolls back, and only the processor
+          still knows that the card was charged. In the pull request’s log for the late
+          reply, the <code>ROLLBACK</code> is at 5.009 s.
         </p>
         <p id="retry-key-processor">
           The processor could have caught the repeat.
           <code>processor.charge()</code> already takes an <code>idempotency_key</code>,
           and the processor runs each key once, but nothing passes one. The diff doesn’t
-          show this, because the pull request never opens
+          show this, because the pull request doesn’t change
           <code>shop/processor.py</code>.
         </p>
       </section>
@@ -1036,10 +1036,11 @@
       <section id="retry-together">
         <h2>Two requests at the same time</h2>
         <p id="retry-together-body">
-          A double tap sends the payment twice, 0.3 s apart. The table’s primary key
-          makes the second request wait for the first, which normally works. Here the
-          first one times out and its rollback frees the key. The second one saves it
-          and charges the card again, though nobody retried.
+          A double tap sends the payment twice, here 0.3 s apart. Postgres makes the
+          second request wait until the first is done with the key, so it normally gets
+          the first one’s answer. In this run the first one times out, and its rollback
+          frees the key. The second one then saves the key and charges the card again,
+          though nobody retried.
         </p>
         <lf-timeline
           id="retry-race"
@@ -1233,7 +1234,7 @@ With fix 2:
         <h2>Connections held during a charge</h2>
         <p id="retry-connections-body">
           The new block also holds a database connection while it waits for the
-          processor, and the pool has ten. I had ten customers pay, one for each
+          processor, and the pool has ten. I had ten customers pay at once, one for each
           connection, while the processor took 3 seconds to answer, and loaded an order
           page ten times a second. The page usually takes 3 ms. With the pull request,
           and with fix 1, it took up to 3.0 s, waiting for a payment to give a
@@ -1292,8 +1293,9 @@ index 6285503..c7bf323 100644
           payment in a second transaction. It sends the key on too, so a retry that
           finds a key with no response can ask the processor again. The cost is that the
           processor, not our database, now stops a double tap. In one run of twenty
-          copies at once, 15 reached it, and it charged once. In a run where it refused
-          a key still in use, as Stripe does, 19 of the twenty got a 500.
+          copies at once, 15 reached the processor, and it charged once. In another run
+          the processor refused a key still in use, as Stripe does, and 19 of the twenty
+          got a 500.
         </p>
         <details id="retry-fix-save-details">
           <summary>Fix 2 as a patch on the pull request, +27 −22</summary>
@@ -1459,10 +1461,10 @@ index 8c50c26..962de2d 100644
             </tr>
             <tr id="retry-tried-customer">
               <th scope="row">The same key from another customer</th>
-              <td>own charge</td>
-              <td>own charge</td>
-              <td>own charge</td>
-              <td>own charge</td>
+              <td>1 charge each</td>
+              <td>1 charge each</td>
+              <td>1 charge each</td>
+              <td>1 charge each</td>
             </tr>
             <tr id="retry-tried-nokey">
               <th scope="row">An app that sends no key yet</th>
@@ -1499,16 +1501,16 @@ index 8c50c26..962de2d 100644
         <h3 id="retry-open-heading">Still open with either fix</h3>
         <ul id="retry-open">
           <li>
-            An app that sends no key yet gets a 500. The app has to ship first, or the
-            key has to be optional for a while.
+            An app that sends no key yet gets a 500. The app has to start sending keys
+            before this ships, or the key has to be optional for a while.
           </li>
           <li>
             A processor that refuses a key still in use answers a quick retry with an
             error, and the app gets a 500.
           </li>
           <li>
-            An app that makes a new key for each attempt still pays twice. Nothing
-            checks whether the order is already paid.
+            If the app makes a new key for each attempt, the customer still pays twice.
+            Nothing checks whether the order is already paid.
           </li>
           <li>
             A customer who gives up after a timeout may have been charged, and their
@@ -1738,6 +1740,10 @@ index 76c83e8..08f4f73 100644
         </details>
         <details id="retry-service">
           <summary>The rest of the service</summary>
+          <p id="retry-service-auth">
+            One file isn’t shown: <code>shop/auth.py</code>, which reads the customer’s
+            id from the request’s <code>X-Customer-Id</code> header.
+          </p>
           <h3 id="retry-service-migration"><code>migrations/001_payments.sql</code></h3>
           <lf-code id="retry-service-migration-code">
             <pre><code class="language-sql">

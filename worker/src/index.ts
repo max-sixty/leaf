@@ -1031,6 +1031,10 @@ export default {
       const fetched = await env.PAGES.get(id).fetch(forwarded);
       const response = new Response(fetched.body, fetched);
       response.headers.delete("Set-Cookie");
+      // The page showing the sample can be on another release (`showing`, below), and
+      // would reload at an answer that names the container's.
+      response.headers.delete("Leaf-Release");
+      response.headers.delete("Leaf-Layer");
       if (route.inside.endsWith("/api/release"))
         response.headers.delete("Leaf-Session");
       // Every answer reaches the opaque frame readable, including one the session

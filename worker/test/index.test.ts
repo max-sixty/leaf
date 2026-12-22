@@ -244,6 +244,8 @@ describe("product-site delivery", () => {
           headers: {
             "Access-Control-Allow-Origin": "*",
             "Leaf-Session": "active",
+            "Leaf-Release": "c".repeat(64),
+            "Leaf-Layer": "container-layer",
             "Set-Cookie": "parent-cookie-must-not-reach-the-child=1",
           },
         },
@@ -302,8 +304,9 @@ describe("product-site delivery", () => {
         expect(response.status).toBe(method === "OPTIONS" ? 204 : 200);
         expect(response.headers.get("Set-Cookie")).toBeNull();
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-        // The container names no release, and the edge adds none of its own.
+        // The container's release needn't be the one of the page round the sample.
         expect(response.headers.get("Leaf-Release")).toBeNull();
+        expect(response.headers.get("Leaf-Layer")).toBeNull();
         // The sample's own page is private; its release says nothing of the page round it.
         if (method === "GET")
           expect(response.headers.get("Leaf-Session")).toBe("active");

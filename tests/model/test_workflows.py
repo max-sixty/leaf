@@ -12,6 +12,7 @@ from interact_support import (
     PAGE_GROUP,
     ModelPage,
     _start,
+    activity_reading,
     append_carried_log_record,
     append_command,
     claim_page,
@@ -984,14 +985,10 @@ def test_quiet_exact_workflow_reads_blocked_quiet(claimed):
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "new input"}
     )
-    declare_work(
-        claimed,
-        "reading it",
-        item=comment["id"],
-        ts=(datetime.now().astimezone() - timedelta(minutes=20)).isoformat(),
-    )
+    declare_work(claimed, "reading it", item=comment["id"], session="s2")
 
-    [workflow] = page_state(claimed)["workflows"]
+    later = datetime.now().astimezone() + timedelta(minutes=20)
+    [workflow] = activity_reading(claimed, later.isoformat())["workflows"]
     assert (workflow["state"], workflow["reason"]) == ("stalled", "quiet")
 
 

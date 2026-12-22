@@ -3396,7 +3396,8 @@ flowchart TD
                     <th scope="row"><em>Stopped</em></th>
                     <td>
                       The turn that received the update ended before answering, or the
-                      session that started it ended.
+                      session that started it ended or gave way to another that took the
+                      page.
                     </td>
                   </tr>
                   <tr id="stages-stale">
@@ -3457,10 +3458,10 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page is not on this page right now, active work is working, stale input is stopped or last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page is not on this page right now, active work is working, a silent turn is last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: Not on this page right now"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Stale["Takes input, start stale&lt;br/&gt;Status: Stopped /&lt;br/&gt;Last checked in"]
-  Stale --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
+  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
+  Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Nudge in the terminal"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
@@ -3489,7 +3490,7 @@ flowchart TD
                   <li id="updates-fact-status">
                     <strong>The start.</strong> Stands until the agent answers or
                     settles the item, or its session ends; another session's expires
-                    after 15 minutes.
+                    after 15 minutes, or as soon as a session takes the page.
                   </li>
                 </ul>
                 <p id="updates-believed">
@@ -3534,23 +3535,11 @@ flowchart TD
                       >
                     </td>
                   </tr>
-                  <tr id="updates-reading-ended">
-                    <th scope="row">Stopped 3m ago</th>
-                    <td>
-                      The session that wrote a start ended, or a turn ended over an
-                      update it hadn't started; integration still takes updates
-                      <lf-gloss class="note-cue"
-                        >Hover<span popover
-                          >Pointing at the status shows the start’s line.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
                   <tr id="updates-reading-quiet">
                     <th scope="row">Last checked in 20m ago</th>
                     <td>
-                      Nothing renewed for 15 minutes, as another session's start or a
-                      turn with none; integration still takes updates.
+                      The turn that received an update has said nothing for 15 minutes;
+                      integration still takes updates.
                     </td>
                   </tr>
                   <tr id="updates-reading-away">

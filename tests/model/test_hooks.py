@@ -1510,6 +1510,7 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
         )
         return capsys.readouterr().out
 
+    stood = datetime.now().astimezone() - timedelta(minutes=3)
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
     cleanup_model.write_json(
@@ -1518,10 +1519,9 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
             "pid": os.getpid(),
             "sessionId": "s1",
             "status": "busy",
-            "statusUpdatedAt": int(time.time() * 1000),
+            "statusUpdatedAt": int(stood.timestamp() * 1000),
         },
     )
-    stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
         sessions_model.SESSION_RUNTIME.write(

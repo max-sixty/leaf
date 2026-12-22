@@ -3204,7 +3204,7 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
     """
     now = datetime.now().astimezone().replace(microsecond=0)
     stamp = (now - activity_model.WORKING_GRACE + timedelta(seconds=1)).isoformat()
-    record_claim(page_dir, turn_opened=stamp)
+    record_claim(page_dir, ts=stamp, turn_opened=stamp)
     declare(page_dir, ts=stamp)
     declare_work(page_dir, "measuring", ts=stamp)
     lease_path = leases_model.waiter_lease_path(page_dir, "s1")
@@ -3243,7 +3243,7 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
             aged["activity"]["presence"],
             aged["activity"]["state"],
             aged["activity"]["reason"],
-        ) == ("here", "stalled", "quiet")
+        ) == ("here", "waiting", None)
         assert aged["activity"]["next_transition_at"] is None
         row.unlink()
         publisher.refresh()

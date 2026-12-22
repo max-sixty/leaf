@@ -49,8 +49,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The agent's word**: a `start` event says it has an item in hand, and a `handover`
   that it has put everything down ("Workflows and tasks").
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
-  start or handover, since an interrupt runs no hook to close it. Past that, Leaf reads
-  the turn as not running but doesn't say it ended.
+  handover or start of the session's own, since an interrupt runs no hook to close it.
+  Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`Harness.live_turn`), which adds what no hook
   sees: an interrupt, a dialog open in the agent's terminal, and a session still busy
   after its turn closed. No harness says which input a step was for, so its word that
@@ -85,13 +85,17 @@ A `start` is the agent's word that it has an item in hand. It ends when:
 - the item is answered or ended, or a `task_status` moves it;
 - a `handover` follows it, or a newer start on the item replaces it;
 - the generation of the session that wrote it ends. A later generation under the same
-  session id doesn't revive it.
+  session id doesn't revive it;
+- another session takes the page. The start counts again if the session that wrote it
+  takes the page back in the same generation. A session that publishes its claim again
+  takes nothing, so other sessions' starts stand.
 
 The end of a turn doesn't end a start, and neither does a harness's report that
 background work finished: such a report doesn't say which item the work was for, and
-some never arrive (`skills/leaf/SOUL.md`, "Let the agent decide"). A start by a session
-other than the one holding the page counts only for 15 minutes, unless a newer start on
-the item renews it, since nothing tells the page what became of that session.
+some never arrive (`skills/leaf/SOUL.md`, "Let the agent decide"). A start that a
+session other than the one holding the page writes while it is held counts only for 15
+minutes, unless a newer start on the item renews it, since nothing tells the page what
+became of that session.
 
 So that a forgotten start doesn't show as "On it" for ever, each prompt lists the items
 the agent has marked running, with their ages. The first time a turn closes on such an

@@ -67,9 +67,9 @@ any progress message of the agent's (`work_state.lined`, which `activity` reads
 as a waiting update `running`, so every surface showing whether the agent is at work
 agrees), as the user chose. That word is all the line changes: as an `OwedOnly`
 writer's progress it takes nothing in hand (`thread.OwedOnly`), so every reader that
-ages, nudges or holds a turn reads the message's delivery. A start would read as the session's turn, renewing
-it after an interrupt and holding the message as started before the session had taken
-it in, which would hide it from the nudge.
+ages, nudges or holds a turn reads the message's delivery. A start would hold the
+message as started before the session had taken it in, which would hide it from the
+nudge.
 
 The session's pages follower (`hooks.cmd_pages`) lists a report for each round that
 awaited a line as its newest turn arrived (`look`, `listed`) while it holds the

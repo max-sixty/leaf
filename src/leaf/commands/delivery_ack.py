@@ -30,14 +30,14 @@ from leaf.agents.delivery import (
 from leaf.base.findings import Finding, note
 from leaf.base.harness import session_harness
 from leaf.base.refusals import Refused
-from leaf.base.sessions import open_session_turn, session_record
+from leaf.base.sessions import open_session_turn
 
 
 def receive_delivery(payload: dict) -> list[Path]:
     """Confirm a reader's complete input and record its entry into that turn."""
     harness = session_harness()
     if harness:
-        harness.reconcile_turn({}, session_record(harness.session))
+        harness.reconcile_turn({}, None)
         open_session_turn(harness.session)
         if payload["acknowledge"] is None and harness.delivery_ack == "record":
             # The Codex transport registers its App Server's exit handler as it

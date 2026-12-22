@@ -36,7 +36,6 @@ from interact_support import (
     declare_work,
     delivered,
     delivered_ref,
-    freeze_events,
     fresh_imports,
     inlined,
     last_deliverable_seq,
@@ -2338,18 +2337,15 @@ def test_a_wait_is_acknowledged_in_a_turn_no_hook_has_recorded(
 ):
     """A task whose hooks aren't running reads its input with `leaf wait`, in a turn
     only the transcript names. Its acknowledgement records the input as read in that
-    turn, so the page shows it delivered and nothing hands it over again."""
-    [comment] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "comment"
-    ]
-    waited = freeze_events(page_dir, [comment])
+    turn, so the page shows it delivered and the next wait has nothing to return."""
+    waited = leaf("wait", page_dir)
+    assert waited.exit_code == 0, waited.output
+    delivery = json.loads(waited.stdout)["id"]
     with pytest.raises(Refused, match="receiving provider turn has ended"):
-        delivery_ack_model.cmd_delivery_ack(waited["id"])
+        delivery_ack_model.cmd_delivery_ack(delivery)
 
     idle_desktop_chat.transcript("event_msg", type="task_started", turn_id="resumed")
-    delivery_ack_model.cmd_delivery_ack(waited["id"])
+    delivery_ack_model.cmd_delivery_ack(delivery)
     assert desktop_pickups(page_dir)[-1] == ("opened", "resumed", None)
     with transaction_model.PageTransaction(page_dir) as page:
         assert delivery_model.deliverable(page) == []

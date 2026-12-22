@@ -63,6 +63,7 @@ from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
 from leaf.base import schema as schema_model
+from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model

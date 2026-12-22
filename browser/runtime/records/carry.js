@@ -346,12 +346,17 @@ function keyedFocus(
   );
 }
 
-// What says which field a control is (`fieldFor`): its id, or in a widget that records
-// what the user does, the `name` the widget records it under, as `field`.
+// What says which field a control is (`fieldFor`): its id; and in a widget that records
+// what the user does, that widget's id, the `name` it records the field under, as
+// `field`, and whether the page asks its question again.
+
+
+
+
+
 
 // The words in an editor the user wrote in, after its label, and whether the agent has
 // them (`captureTyped`).
-
 
 
 
@@ -378,12 +383,17 @@ const widgetsOver = (node         ) => {
     if (at.id && declarationFor(at)?.verbs) over.push(at);
   return over;
 };
+const asksAgain = (node         ) => closestAcross(node, "[restated]") !== null;
 const identity = (node         )                => {
   const [widget] = widgetsOver(node);
   const field = node.getAttribute("name");
   return {
     ...(node.id && { id: node.id }),
-    ...(widget && { widget: widget.id, ...(field && { field }) }),
+    ...(widget && {
+      widget: widget.id,
+      ...(field && { field }),
+      restated: asksAgain(node),
+    }),
   };
 };
 // Whether `detail` holds one of `values` under `name`, at any depth.
@@ -433,7 +443,7 @@ export function captureCarry(root            , authored            ) {
       Object.assign(record, focus, { focus: true });
     const state = controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      Object.assign(record, { state, ...identity(node) });
+      Object.assign(record, { state, of: identity(node) });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -474,17 +484,27 @@ export const captureTyped = ()                          =>
     return [[node, record]];
   });
 
-/** The control that is the field `identity` names now, or null. In a widget that is the
- *  one of its name, where several share it the one of its id too: the same id under
- *  another name, or in another widget, is a field that asks something else. */
-export const fieldFor = ({ id, field, widget }               )                 => {
+/** The control that is the field `record` was captured from, now, or null: `was`, the
+ *  control itself, while it still goes by that identity, or else the one that does. In a
+ *  widget that is the one of its name, or where several share it, of its id too. So the
+ *  same id under another name, in another widget, or in a question the page now asks
+ *  again (`restated`) is a field that asks something else. */
+export const fieldFor = (record               , was          )                 => {
+  const { id, field, widget, restated } = record;
+  if (was?.isConnected) {
+    const now = identity(was);
+    const same = now.id === id && now.field === field && now.widget === widget;
+    if (same && !now.restated === !restated) return was;
+  }
   const page = pageDocument();
   const within = widget === undefined ? page : elementById(widget, page);
-  if (field === undefined) return id === undefined ? null : elementById(id, within);
-  const named = within?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ?? [];
-  return named.length === 1
-    ? named[0]
-    : ([...named].find((each) => each.id === id) ?? null);
+  const named =
+    field === undefined
+      ? [elementById(id, within)]
+      : [...(within?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ?? [])];
+  const found =
+    (named.length > 1 ? named.find((each) => each?.id === id) : named[0]) ?? null;
+  return found && widget !== undefined && !restated && asksAgain(found) ? null : found;
 };
 
 /** Lets go, once a revision's state is adopted, of the fields whose words the agent has
@@ -505,9 +525,8 @@ export const pageState = (
   root         ,
   authored            ,
 )                               => [
-  ...captureCarry(root, authored).records.flatMap(
-    ({ id, name, state, widget, field }) =>
-      state ? [{ id, name, state, ...(widget && { widget, ...(field && { field }) }) }] : [],
+  ...captureCarry(root, authored).records.flatMap(({ id, name, state, of }) =>
+    state && of ? [{ id, name, state, of }] : [],
   ),
   ...captureTyped().map(([, words]) => words),
 ];
@@ -548,8 +567,9 @@ export function restoreCarry(
     const kept = arrived === held.get(record.id);
     if (
       record.state &&
+      record.of &&
       (!kept || arrived instanceof HTMLSelectElement) &&
-      fieldFor(record) === arrived
+      fieldFor(record.of) === arrived
     )
       putControlState(arrived, record.state);
     // A dialog drawn open from markup stands open but not modal, so it closes first.

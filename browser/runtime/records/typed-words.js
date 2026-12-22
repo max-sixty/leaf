@@ -10,7 +10,6 @@
  *
  * What a page's own script takes out is the page's doing, and stays out. */
 import { typesText } from "../dom/focus-targets.js";
-import { closestAcross } from "../lib/shadow-tree.js";
 
 import { captureTyped, fieldFor, keepTyped, putControlState } from "./carry.js";
 import { keepOnPage } from "./draft-resume.js";
@@ -29,16 +28,10 @@ export function createTypedWordsHook()            {
     after() {
       const displaced = typed.flatMap(([node, record]) => {
         if (node.isConnected && !revises) return [];
-        const stands =
-          node.isConnected &&
-          (record.field === undefined || node.getAttribute("name") === record.field);
-        const named = stands ? node : fieldFor(record);
-        // A control of another kind, or one that now takes no typing, is a different one,
-        // and so is one of a question the revision asks again.
-        const same =
-          named?.localName === node.localName &&
-          typesText(named) &&
-          !(revises && closestAcross(named, "[restated]"));
+        // A revision asks again each question it marks, though the last one marked it too.
+        const named = fieldFor(revises ? { ...record, restated: false } : record, node);
+        // A control of another kind, or one that now takes no typing, is a different one.
+        const same = named?.localName === node.localName && typesText(named);
         const now = same ? named : null;
         if (now && now !== node) putControlState(now, { value: record.words });
         return keepTyped(record.words, now, node) ? [] : [record];

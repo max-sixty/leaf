@@ -811,7 +811,7 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         if ask == "withdrawn":
             with sending(page, "the withdrawal"):
                 submit.click()
-        if not ask.endswith("sent") or ask == "unsent":
+        if ask not in ("sent", "restated-sent"):
             unsent += [f"{ask} by id: {words}", f"{ask} by name: {words}"]
     page.get_by_role("heading", name="Dinners").click()
     round_trip(page)

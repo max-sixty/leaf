@@ -24,7 +24,7 @@ exit: 0
 
 $ leaf thread reply /page user-1 --text Follow-up --done
 exit: 2
-{"error": "use an answer reference with --done; use `leaf thread reply <answer.ref>`", "findings": [], "usage": "leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]"}
+{"error": "leave out --done: a reply at PAGE MESSAGE answers no update, so it has nothing to declare. To answer an update the thread still owes, give its `answer.ref` in place of PAGE MESSAGE", "findings": [], "usage": "leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]"}
 
 $ leaf thread reply /page user-1 --text Follow-up --question
 exit: 0

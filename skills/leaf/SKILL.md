@@ -66,8 +66,9 @@ $ARGUMENTS
    `id`: a link or a comment lands there. Where a tab or a script hides one, use
    `hidden="until-found"` and show it on `beforematch`.
 
-   Take the user's choice with a plain `<form>`, written in the HTML rather than by a
-   script. One element round it sends it to you, and no button outside it does:
+   Take the user's choice with a plain `<form>` in the page's own design, written in the
+   HTML rather than by a script. One element round it sends it to you, and no button outside
+   it does:
 
    ```html
    <lf-playground id="store-ask" label="Which retry store should we build?">
@@ -106,10 +107,10 @@ then on the page, so end the turn in chat with a line.
 
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs
-no copy, check or reading first. Where they answered a question in chat, take it out before
-you start the work. A save that leaves the script as it was doesn't run it again, so what a
-script draws from the page it draws again on the document's `lf-page-interface` event,
-looking each element up anew.
+no copy, check or reading first. Look at the page again where it could upset the layout.
+Where they answered a question in chat, take it out before you start the work. A save that
+leaves the script as it was doesn't run it again, so what a script draws from the page it
+draws again on the document's `lf-page-interface` event, looking each element up anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when someone who will read

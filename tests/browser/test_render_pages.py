@@ -1886,6 +1886,44 @@ def test_a_scrolling_breakout_table_keeps_its_caption_in_its_scrollport(
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_scrolling_table_keeps_a_minus_with_its_money_on_a_phone(
+    request, serve, engine
+):
+    cells = ["-$2,345,678", "−£1,111,111", "+$1,234,567", "-€9,876,543"]
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Money",
+                '<h1>Money</h1><table id="money"><caption>'
+                "Average takings a day in each quarter, before and since 12 October"
+                '</caption><tbody><tr><th scope="row">Quarter</th>'
+                + "".join(f'<td align="right">{cell}</td>' for cell in cells)
+                + "</tr></tbody></table>",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    expect(page.locator("#money")).to_have_attribute("data-lf-more-after", "")
+    read = page.evaluate("""() => {
+      const table = document.getElementById("money");
+      const lines = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()];
+      };
+      return {
+        lines: [...table.querySelectorAll("td")].map((cell) => lines(cell).length),
+        spare: table.getBoundingClientRect().right -
+          Math.max(...lines(table.caption).map(
+            (line) => line.right)),
+      };
+    }""")
+    assert read["lines"] == [1] * 4
+    assert read["spare"] >= 24
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells

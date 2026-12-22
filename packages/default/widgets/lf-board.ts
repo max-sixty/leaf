@@ -280,6 +280,15 @@ const columnFor = (columns: readonly ParsedColumn[], value: string) =>
   columns.find((column) => column.value === "") ??
   null;
 
+// A drop, until Leaf sets another reading, and each card's rank with it.
+const pendingOf = (props: Props, landed: Model["landed"]) =>
+  landed && landed.reading === props.state ? landed.move : null;
+const ranksOf = (props: Props, landed: Model["landed"]) => {
+  const pending = pendingOf(props, landed);
+  const { ranks } = position(props);
+  return pending ? { ...ranks, [pending.unit]: pending.rank } : ranks;
+};
+
 /** Each column's cards by rank. Start from Leaf's reading, apply the drop while that
  *  reading stands, and place each card showing a choice in the column it names.
  *  With no reading, as for a quoted board, the markup stands. */
@@ -287,11 +296,11 @@ function placementOf(
   props: Props,
   columns: readonly ParsedColumn[],
   cards: readonly CardView[],
-  landed?: Model["landed"],
+  landed: Model["landed"],
 ): Placement | null {
   if (props.state === undefined) return null;
-  const { value, ranks } = position(props);
-  const pending = landed && landed.reading === props.state ? landed.move : null;
+  const { value } = position(props);
+  const pending = pendingOf(props, landed);
   const placed = new Map<string, string>();
   if (pending) placed.set(pending.unit, pending.value);
   for (const card of cards) {
@@ -302,7 +311,7 @@ function placementOf(
     Object.entries(value).map(([id, list]) => [id, list.filter((c) => !placed.has(c))]),
   );
   for (const [card, column] of placed) byColumn[column]!.push(card);
-  const order = byRank(pending ? { ...ranks, [pending.unit]: pending.rank } : ranks);
+  const order = byRank(ranksOf(props, landed));
   for (const list of Object.values(byColumn)) list.sort(order);
   return byColumn;
 }
@@ -573,16 +582,17 @@ function cancel($: Step) {
 // can't move.
 function taken(
   props: Props,
+  landed: Model["landed"],
   columns: readonly ParsedColumn[],
   cards: readonly CardView[],
   card: string,
 ) {
-  const placement = placementOf(props, columns, cards);
+  const placement = placementOf(props, columns, cards, landed);
   const shown = cardOf(cards, card);
   const from = placement && slotOf(placement, card);
   if (!placement || !shown || !from || !movable(props, columns, shown, from.column))
     return null;
-  return { card, from, to: from, placement, ranks: position(props).ranks };
+  return { card, from, to: from, placement, ranks: ranksOf(props, landed) };
 }
 
 function buildFaces(
@@ -682,7 +692,7 @@ export const Board = Html.component({
     PressedGrab: ($, { card }) => {
       const { props, model } = $;
       const { columns, cards } = parseBoard(props.children, model.choices);
-      const grab = !model.drag && taken(props, columns, cards, card);
+      const grab = !model.drag && taken(props, model.landed, columns, cards, card);
       if (!grab) return model;
       return $.evolve({ drag: { ...grab, pointer: false } }).run(
         Announce.make({
@@ -736,7 +746,7 @@ export const Board = Html.component({
         const held =
           drag?.card === event.id
             ? { ...drag, placement: drawn(drag) }
-            : taken($.props, columns, cards, event.id);
+            : taken($.props, $.model.landed, columns, cards, event.id);
         return held ? $.evolve({ drag: { ...held, pointer: true } }) : $.model;
       }
       const card = drag?.pointer && cardOf(cards, drag.card);
@@ -754,7 +764,7 @@ export const Board = Html.component({
       const { props, model } = $;
       const { columns, cards } = parseBoard(props.children, model.choices);
       const target = columns.find((c) => c.id === column);
-      const held = !model.drag && taken(props, columns, cards, card);
+      const held = !model.drag && taken(props, model.landed, columns, cards, card);
       if (!held || !target || held.from.column === column) return model;
       if (!takesCard(cardOf(cards, card)!, target)) return model;
       const { length: index } = others(held.placement, column, card);

@@ -268,10 +268,13 @@ lf-card:is(.lf-lands-before, .lf-lands-after)::after {
   border-radius: var(--lf-r);
   background: var(--lf-accent);
 }
+/* On the card's edge rather than under it, since a line past the last card's foot would
+   give the board something to scroll to. */
 lf-card.lf-lands-after::after {
-  inset-block: auto calc(-1px - var(--lf-sp-2) / 2 - 1.5px);
+  inset-block: auto -1px;
 }
-/* The card's name under the pointer that drags it. `Sortable` writes how far the pointer
+/* The card's name under the pointer that drags it, no wider than its words, so the line
+   beside it shows. `Sortable` writes how far the pointer
    has gone from the press, plus what the page has scrolled, which the anchor makes up
    for. */
 lf-column:has(> lf-card.lf-inhand),
@@ -290,9 +293,9 @@ lf-card.lf-inhand::after {
   content: attr(label);
   position: fixed;
   position-anchor: --lf-inhand;
-  inset: anchor(top) auto auto anchor(left);
+  inset: anchor(top) anchor(right) auto auto;
   translate: var(--sortable-drag-x, 0px) var(--sortable-drag-y, 0px);
-  inline-size: anchor-size(width);
+  max-inline-size: 75%;
   box-sizing: border-box;
   padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);

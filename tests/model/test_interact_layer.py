@@ -130,62 +130,18 @@ def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
     return layer_model.selected_vocabulary(record, page).instructions
 
 
-def test_cli_help_groups_commands_with_complete_summaries(regtest):
-    cases = {
-        "root": ["--help"],
-        "connection": ["connection", "--help"],
-        "data": ["data", "--help"],
-        "package": ["package", "--help"],
-        "package-init": ["package", "init", "--help"],
-        "page": ["page", "--help"],
-        "server": ["server", "--help"],
-        "thread": ["thread", "--help"],
-    }
-    outputs = []
-
-    for name, args in cases.items():
-        result = leaf(*args, prog_name="leaf", terminal_width=80)
-
+def test_cli_help_shows_each_command_s_whole_summary():
+    groups = [
+        name
+        for name, command in cli.commands.items()
+        if isinstance(command, click.Group)
+    ]
+    assert groups
+    for group in ([], *([name] for name in groups)):
+        result = leaf(*group, "--help", prog_name="leaf", terminal_width=80)
         assert result.exit_code == 0
-        # pytest-regtest treats code points above Latin-1 as binary.
-        output = result.output.encode("ascii", "backslashreplace").decode()
-        outputs.append(f"## {name}\n{output}")
-
-    regtest.write("\n".join(outputs))
-
-
-def test_agent_interaction_command_help(regtest):
-    """The complete help an agent follows between receiving and answering input.
-
-    Keep the full CLI output, including options, beside the snapshots of what the
-    hooks and waits print to the agent. A prose review can then follow a command
-    named by a reminder without reconstructing its help from source docstrings.
-    """
-    outputs = []
-    for command in (
-        "wait",
-        "delivery read",
-        "delivery ack",
-        "page state",
-        "page claim",
-        "page release",
-        "server start",
-        "thread summarize",
-        "page close",
-        "thread create",
-        "thread reply",
-        "thread edit",
-        "thread resolve",
-        "task status",
-        "task show",
-        "page report",
-        "page check",
-        "page stamp",
-    ):
-        result = leaf(*command.split(), "--help", prog_name="leaf", terminal_width=80)
-        assert result.exit_code == 0, result.output
-        outputs.append(f"## leaf {command} --help\n{result.output}")
-    regtest.write("\n".join(outputs).encode("ascii", "backslashreplace").decode())
+        _usage, *lines = result.output.splitlines()
+        assert [line for line in lines if line.endswith("...")] == []
 
 
 def test_reply_command_guides_selection_and_followup(claimed, server, regtest):

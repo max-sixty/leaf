@@ -1,11 +1,5 @@
 # Interactive and external evidence
 
-## Measured facts
-
-Keep current numbers aligned with their latest measurement. For values you will remeasure
-while the page is open, bind them through a widget taking the `measured-scalar` contract
-so `page check` flags stale runs automatically.
-
 ## Interactive and visual evidence
 
 Capture an existing interface with enough surrounding background to keep its shadow,

@@ -256,18 +256,7 @@ def send_button(page, surface, thread):
 
 
 @pytest.mark.parametrize(
-    "surface, answer",
-    [
-        pytest.param(
-            "panel",
-            "refused",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-            ),
-        ),
-        ("margin", "accepted"),
-    ],
+    "surface, answer", [("panel", "refused"), ("margin", "accepted")]
 )
 def test_reply_admission_finishes_or_restores_its_native_session(
     browser, serve, one_user, surface, answer
@@ -935,10 +924,6 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
     expect(resumed).to_have_js_property("selectionStart", caret)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
     browser, serve
 ):

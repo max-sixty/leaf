@@ -58,7 +58,7 @@
                 "type": "integer"
               },
               "url": {
-                "description": "The version's address.",
+                "description": "The version's address below the page's root, as `/versions/v2.html`.",
                 "type": "string"
               }
             },
@@ -346,7 +346,10 @@
           "description": "The version that stamped it, or null for a draft.",
           "type": ["integer", "null"]
         },
-        "url": { "description": "The revision's address.", "type": "string" },
+        "url": {
+          "description": "The revision's address below the page's root, as `/revisions/r2-<digest>.html`.",
+          "type": "string"
+        },
         "label": {
           "description": "Its name, `vN` or a draft's (`files.revision_labels`).",
           "type": "string"
@@ -404,7 +407,7 @@
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
       "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {

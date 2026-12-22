@@ -48,7 +48,6 @@ from leaf.serving.http_assets import (
     document_delivery,
     execution_for_revision,
     revision_resource_response,
-    scope_page_urls,
 )
 from leaf.serving.http_routes import (
     POST_ROUTES,
@@ -323,15 +322,10 @@ class PageEndpoint:
         return self.state_service().page_state(view_revision)
 
     def sent(self, state: dict) -> dict:
-        """What a tab is sent of `state`, addressed at this page's root
-        (`scope_page_urls`), so the readings this names and compares are the ones the
-        tab holds: only what changed since the reading it names by `Leaf-Held-Basis`,
-        where this process still remembers that reading, else the whole of it
-        (`served_state.tail`). Without this every update's answer would carry back
-        every record and past event the tab already holds. The answer goes out as
-        it stands (`json_body`), since addressing it again would address its
-        revisions and versions twice. The log travels apart from the reading, and its
-        events hold no address.
+        """What a tab is sent of `state`: only what changed since the reading it names
+        by `Leaf-Held-Basis`, where this process still remembers that reading, else the
+        whole of it (`served_state.tail`). Without this every update's answer would
+        carry back every record and past event the tab already holds.
 
         A whole answer to a tab that names, in `Leaf-Data-Version`, the data version
         it still holds leaves out its sources for the tab to restore (`completeState`
@@ -344,12 +338,10 @@ class PageEndpoint:
         leaf.page saves them as a published page's responses, one for each revision,
         and none is a reading a tab goes on to extend from this process, so
         remembering them would only push out the readings the tabs hold."""
-        reading = {key: value for key, value in state.items() if key != "events"}
-        scoped = {**scope_page_urls(reading, self.page_root), "events": state["events"]}
         answer = (
-            scoped
+            state
             if self.page_snapshot is not None
-            else tail_answer(scoped, self.headers.get("Leaf-Held-Basis"), self.page_dir)
+            else tail_answer(state, self.headers.get("Leaf-Held-Basis"), self.page_dir)
         )
         if "since" not in answer and (
             self.headers.get("Leaf-Data-Version") == answer["data"]["version"]
@@ -395,10 +387,6 @@ class PageEndpoint:
         return Response(body, status_code=status, headers={"Content-Type": ctype})
 
     def json(self, obj, status: int = 200) -> Response:
-        return self.json_body(scope_page_urls(obj, self.page_root), status)
-
-    def json_body(self, obj, status: int = 200) -> Response:
-        """`obj`, already addressed at this page's root, as a JSON answer."""
         if (
             status >= 400
             and isinstance(obj, dict)
@@ -439,7 +427,9 @@ class PageEndpoint:
         if self._post_route is None:
             return {}, None
         route, _ = self._post_route
-        return route.decode(self.read_body(MAX_POSTED_BYTES))
+        return route.decode(
+            self.read_body(MAX_POSTED_BYTES), self.headers.get("Content-Type", "")
+        )
 
     def _speaks_events(self) -> bool:
         """Whether this request's route answers in the event door's shape."""

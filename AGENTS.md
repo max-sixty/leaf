@@ -239,6 +239,9 @@ it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 
+The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
+is, something to look at, and how to install it. Leaving a fact out of them needs no
+reason, and one that some readers will look for goes in the other site pages.
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
 `notes/` holds research the work draws on and plans for designs under way. Work being
 built on a branch keeps its contract in its own code rather than in a note, and a
@@ -401,6 +404,7 @@ adds another branch or flag, ask first whether the approach is wrong.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has
-  approved its current head and CI passes. A failure that `main` also shows doesn't
+  approved its current head and CI passes. Code written by anyone but the maintainer or
+  Tend waits for the maintainer to merge it. A failure that `main` also shows doesn't
   block the merge. A Tend review that comments instead of approving holds the merge
   until its finding is fixed or, for a change the maintainer decides, they approve.

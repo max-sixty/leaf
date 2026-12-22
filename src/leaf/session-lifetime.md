@@ -51,13 +51,15 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
   handover or start of the session's own, since an interrupt runs no hook to close it.
   Past that, Leaf reads the turn as not running but doesn't say it ended.
-- **The harness's own record**, read live (`Harness.live_turn`), which adds what no hook
+- **The harness's own record**, read live (`Harness.live_turn`; a Codex terminal's
+  dialog is what the task's adapter last heard, `codex_dialog.py`), which adds what no hook
   sees: an interrupt, a dialog open in the agent's terminal, and a session still busy
   after its turn closed. No harness says which input a step was for, so its word that
   the session is busy counts for the page and never for a message. An interrupt or a
   dialog does reach messages: an unanswered update that the interrupted turn took in and
   hadn't started reads `stopped`, and work the turn has in hand reads as waiting on the
-  dialog.
+  dialog, as does each update the agent hasn't started, since nothing reaches the agent
+  before the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing (`leases.py`). A watch counts only where
   the Leaf running it speaks this page protocol, since another can't read the page.

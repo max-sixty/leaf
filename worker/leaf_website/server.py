@@ -34,7 +34,7 @@ answer (`_continue_page`), because no other code looks for it.
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
 container writes `startup_failed` for a next update it could not start and
 `turn_failed` for a turn it followed. `worker/README.md`, "Hosted turns", lists the
-codes and the records an operator reads.
+records an operator reads.
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
-from leaf.serving.http_assets import execution_for_revision, scope_page_urls
+from leaf.serving.http_assets import execution_for_revision
 from leaf.serving.http_routes import PostRoute, body_gate
 from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageSource, PageStateService
@@ -262,14 +262,14 @@ def fault_fields(error: BaseException) -> dict:
     """Record what went wrong, not only which class said so.
 
     A boundary this adapter does not own — App Server, the container runtime — says
-    why it refused in the exception's message, and the class alone cannot carry that.
-    Every `detail` a record carries passes through `bounded_detail`, whichever of the
-    two boundaries wrote it, so the size the contract states is the size it holds.
-    `AppServerRequestRejected: thread/resume` and `AppServerRequestRejected: unknown
-    thread` are one record without it, so a rejection is diagnosable down to the class
-    and no further. The message is the provider's own sentence about the call, and the
-    calls this adapter makes carry no page content, so recording it keeps the
-    execution path readable without putting a user's words in the log.
+    why it refused in the exception's message, and the class alone cannot carry that:
+    without the message, `AppServerRequestRejected: thread/resume` and
+    `AppServerRequestRejected: unknown thread` are one record. `bounded_detail` cuts a
+    long message short.
+
+    The message can quote the user. `turn/start` carries the delivery, which holds the
+    user's words, so its refusal may quote them, and a `page_fault` records any
+    exception that answered 500 (`record_fault`).
     """
     message = bounded_detail(str(error))
     return {"error": type(error).__name__, **({"detail": message} if message else {})}
@@ -1657,7 +1657,6 @@ def site_endpoint(
 
 def initial_state(
     page_dir: Path,
-    page_root: str,
     release: str,
     view_revision: int | None = None,
 ) -> dict:
@@ -1684,7 +1683,7 @@ def initial_state(
     # A capture binds no files, but a first visit shows this state until the visitor's
     # container answers, so it names the page's files as a live page's state does.
     state["files"] = bound_files(page_dir)
-    return scope_page_urls(state, page_root)
+    return state
 
 
 def close_on_signal(

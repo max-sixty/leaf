@@ -357,8 +357,9 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
     the agent's claim, everything the directory holds that can answer for it, and
     where that agent is working.
 
-    `read_served_page` spreads it into the page's own state answer, so the runtime's one
-    claim-against-proof judgment reads these fields. The server's page-listing
+    `read_served_page` spreads it into the page's own state answer, and the activity
+    fold reads these fields to say whether the claimant's turn is running
+    (`activity.claimant_turn`). The server's page-listing
     publication carries only the compact presentation fields derived from these facts.
     A captured host publication without a process keeps durable acknowledgement and
     pending input, while omitting claimant, watcher and turn facts, and the

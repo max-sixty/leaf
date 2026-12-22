@@ -119,6 +119,12 @@ leaf-text.lf-response-control,
 .lf-msg:where([data-lf-author="user"]) .lf-msg-text :is(p, h1, h2, h3, h4, h5, h6) {
   text-wrap-style: auto;
 }
+/* A code span in a list item or a quote shows every space typed in it, as its editor
+   does. The item's own words don't (`showsSpaces`,
+   annotations/composing/field-editor-reading.js). */
+.lf-msg:where([data-lf-author="user"]) .lf-msg-text code {
+  white-space: pre-wrap;
+}
 /* Prose here breaks anywhere, because the thing a reply overflows on is a URL
      no wrap can help. A table is the one block in a reply with somewhere else to
      put the width — the reading face makes it scroll inside itself — so breaking its

@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works:
-  the mechanism. Extending: whoever builds pages and packages.
+  Each guide has one reader. Using: the person working on a page. How it works: someone
+  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
+  Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -75,9 +76,9 @@
         <p id="using-scope">
           This guide is for the person working on a page: the floating panel, On Me,
           threads, and the keys and touch routes.
-          <a href="/how-it-works/">How it works</a> explains the mechanism behind it,
-          and <a href="/extending/">Extending</a> covers writing pages and packages.
-          Leaf is experimental software.
+          <a href="/how-it-works/">How it works</a> follows a comment to the agent and
+          back, and <a href="/extending/">Extending</a> covers writing pages and
+          packages. Leaf is experimental software.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/browser/browser-support.md"
             >Browser support gaps</a
@@ -94,6 +95,7 @@
               <ul>
                 <li><a href="#chrome">Panel, rail and thread cards</a></li>
                 <li><a href="#panel-line">What the panel's line says</a></li>
+                <li><a href="#status">Page status</a></li>
                 <li><a href="#on-me">On Me</a></li>
                 <li><a href="#updates-notices">Notices</a></li>
               </ul>
@@ -415,7 +417,11 @@
                   </tr>
                   <tr id="panel-line-selection">
                     <th scope="row">Selected words ready to comment (<kbd>c</kbd>)</th>
-                    <td><em>“the queue fills”</em></td>
+                    <td>
+                      <em>“the queue fills”</em>, or on a touch screen or in an
+                      unfocused window
+                      <em>Comment on “the queue fills”</em>
+                    </td>
                   </tr>
                   <tr id="panel-line-notice">
                     <th scope="row">
@@ -433,8 +439,7 @@
                   <tr id="panel-line-status">
                     <th scope="row">
                       Page
-                      <a href="/how-it-works/#updates-silence">status</a> (and version
-                      when not on latest)
+                      <a href="#status">status</a> (and version when not on latest)
                     </th>
                     <td>
                       <em>running the browser suite</em>,
@@ -502,6 +507,69 @@
                 </p>
               </details>
             </section>
+            <section id="status">
+              <h2>Page status</h2>
+              <p id="status-lede">
+                The panel’s line says what the agent is doing on this page, here for an
+                agent named Claude.
+                <a href="/internals/#updates-silence">Status readings</a>
+                in Leaf’s internals says how Leaf decides which one to show, and when.
+              </p>
+              <table id="status-table" class="site-compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Status</th>
+                    <th scope="col">Meaning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><em>Drafting the rollback steps</em></th>
+                    <td>The agent’s own words for what it is doing.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Working</em></th>
+                    <td>It is running and hasn’t said on what.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Waiting in the terminal</em></th>
+                    <td>
+                      It has a question or a permission prompt open in its own window.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Claude awaits</em></th>
+                    <td>It is idle and takes your next comment.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      <em>Stopped 3m ago</em>, <em>Last checked in 20m ago</em>
+                    </th>
+                    <td>
+                      Its work stopped, or Leaf hasn’t heard from it for a while. It
+                      still takes comments.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Away</em></th>
+                    <td>Nothing takes comments now. They wait for its next turn.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Not answering — nudge the terminal</em></th>
+                    <td>
+                      A comment has waited too long. Send the agent any message in its
+                      own window.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Not on this page right now</em></th>
+                    <td>
+                      No session holds the page. Ask an agent session to claim it.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
             <section id="on-me">
               <h2>On Me</h2>
               <p id="on-me-what" class="gist">
@@ -519,8 +587,8 @@
                 control of its own to end one. The tab named for the agent holds what it
                 still owes: answers to your updates, and its own open tasks. Done holds
                 each list's finished items.
-                <a href="/how-it-works/#progress-on-lists">The On lists</a> in How it
-                works says exactly what belongs on each.
+                <a href="/internals/#progress-on-lists">The On lists</a> in Leaf’s
+                internals says exactly what belongs on each.
               </p>
             </section>
             <section id="updates-notices">
@@ -602,6 +670,7 @@
                 <li><a href="#comments">Comments and replies</a></li>
                 <li><a href="#practice">Try a thread</a></li>
                 <li><a href="#thread-readings">What a thread shows</a></li>
+                <li><a href="#stages">Delivery labels</a></li>
                 <li><a href="#ending">How a thread ends</a></li>
               </ul>
             </nav>
@@ -735,7 +804,7 @@
                   </tr>
                   <tr id="reading-workflow">
                     <th scope="row">
-                      <a href="/how-it-works/#stages">Delivery stage</a>
+                      <a href="#stages">Delivery label</a>
                       <lf-gloss class="note-cue"
                         >Stages<span popover
                           ><em>Queued for Claude</em>, <em>Delivered</em>,
@@ -764,6 +833,64 @@
                   <tr id="reading-draft">
                     <th scope="row">Unsent draft</th>
                     <td>Its reply or comment box, wherever the thread is open</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+            <section id="stages">
+              <h2>Delivery labels</h2>
+              <p id="stages-lede">
+                Each comment, and each choice the agent has to act on, carries a label
+                until it is answered. The labels in italics are what Leaf observed; the
+                agent only says <strong>On it</strong>.
+                <a href="/internals/#stages">Stages of an update</a> in Leaf’s internals
+                gives the evidence behind each.
+              </p>
+              <table id="stages-table" class="site-compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Label</th>
+                    <th scope="col">Meaning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><em>Queued for Claude</em></th>
+                    <td>
+                      Leaf has saved it and the agent hasn’t got it yet. After a wait it
+                      reads <em>Still queued for Claude</em>.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Delivered</em></th>
+                    <td>The agent has it.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">On it</th>
+                    <td>The agent has said what it is doing about it.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Waiting in the terminal</em></th>
+                    <td>
+                      The agent stopped at a question or a permission prompt in its own
+                      window.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Stopped</em></th>
+                    <td>The agent’s turn ended before it answered.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Gone quiet</em></th>
+                    <td>Leaf hasn’t heard about it for a while.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>No session holding page</em></th>
+                    <td>No agent session is attached. It stays saved until one is.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><em>Not answered</em></th>
+                    <td>Leaf couldn’t get it answered. Send it again.</td>
                   </tr>
                 </tbody>
               </table>
@@ -906,7 +1033,7 @@
                   <td>Choose a destination</td>
                   <td>
                     <kbd>g</kbd> opens hints and the
-                    <a href="/how-it-works/#navigation-go-to">Go-to map</a>.
+                    <a href="/internals/#navigation-go-to">Go-to map</a>.
                   </td>
                 </tr>
                 <tr>
@@ -932,6 +1059,15 @@
                   </td>
                 </tr>
                 <tr>
+                  <td>See what changed</td>
+                  <td>
+                    <kbd>g</kbd> <kbd>V</kbd> opens Versions on the one you last saw,
+                    and <kbd>v</kbd> there, or Compare, marks what changed since.
+                    <kbd>h</kbd> steps through the changes; <kbd>Escape</kbd> clears the
+                    marks.
+                  </td>
+                </tr>
+                <tr>
                   <td>Read further</td>
                   <td>
                     <kbd>j</kbd> / <kbd>k</kbd> scroll a little; <kbd>d</kbd> /
@@ -954,7 +1090,7 @@
               none while you type in the menu’s search. On touch screens, use thread
               titles, markers, Page Map and the <a href="#phone-scope">Leaf menu</a>.
               The
-              <a href="/how-it-works/#navigation-tab-rule">movement rules</a>
+              <a href="/internals/#navigation-tab-rule">movement rules</a>
               distinguish walks that wrap from lists that stop.
             </p>
           </section>

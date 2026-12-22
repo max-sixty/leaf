@@ -128,7 +128,7 @@ BUNDLED_PACKAGE_ROOTS = [
     *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
 COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" on="goal"><strong>Worker</strong>'
+    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
     '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
     "</lf-test-worker>"
 )
@@ -626,10 +626,8 @@ PAGE = f"""<!doctype html>
 # question (`question_sources.widget_groups`); a test opening the section matches
 # this.
 PLAN_OPENING = '<section id="plan">'
-# PAGE places no widget whose module only a browser can judge, so `page check` on it
-# and on the versions built from it never starts one (`needs_browser`). A test about a
-# data widget's body, its visual parts, or the section one supplies starts from
-# FLOW_PAGE, which closes the Plan section with a diagram.
+# A test about a data widget's body, its visual parts, or the section one supplies
+# starts from FLOW_PAGE, which closes the Plan section with a diagram.
 FLOW_PAGE = PAGE.replace(
     "</section>",
     """  <lf-diagram id="flow"><pre>
@@ -644,7 +642,7 @@ def bound_twice(source: str) -> str:
     """Markup binding the data source `source` under two contracts, which no document
     may do (`contract-conflict`)."""
     return (
-        f'<p><lf-num source="{source}" run="r1">3</lf-num></p>'
+        f'<lf-diff id="{source}-diff" source="{source}"></lf-diff>'
         f'<lf-text-document id="{source}-text" source="{source}"></lf-text-document>'
     )
 
@@ -1673,7 +1671,8 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
     """A request arriving the way a user's does: the key in the query, and a
     cookie jar to carry it onward. The live root and the runtime's later query-less
     requests are authorized by the cookie that first keyed arrival set. Pass token=None
-    for the user who never had the link; headers carry route-specific metadata."""
+    for the user who never had the link; headers carry route-specific metadata, and a
+    body says it is JSON, as the runtime's do, unless they give it another type."""
     if token:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode({"t": token})
     opener = urllib.request.build_opener(
@@ -1681,6 +1680,8 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
     )
     try:
         request_headers = dict(headers or {})
+        if data is not None:
+            request_headers.setdefault("Content-Type", "application/json")
         if data is not None and (
             token or urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("t")
         ):

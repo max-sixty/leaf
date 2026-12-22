@@ -716,7 +716,7 @@ def test_a_rewrite_keeps_the_message_as_it_stood(browser, serve, surface):
 LISTED = (
     "Ready?  Three checks before the bracket goes up:\n\n"
     "- the wall  takes a plug\n"
-    "- the level reads true\n"
+    "- the level `reads  0` true\n"
     "- both bolts are to hand\n\n"
     "Then fit   the north one first."
 )
@@ -730,8 +730,8 @@ def test_a_rewrite_keeps_its_words_where_a_scaled_screen_drew_them(
     screen of two device pixels to one, opening a rewrite moves none of its lines. It
     snaps a border to whole device pixels, so a field framed by one would move every
     line by the fraction, and a bullet that grew its item's line by a fraction would
-    move each item under it. Paragraphs keep the spaces between words, while
-    list items collapse them."""
+    move each item under it. Paragraphs and code spans keep the spaces between
+    words, while a list item's own words collapse them."""
     page, _, message = _rewrite_surface(
         scaled_firefox, serve, "panel", text=LISTED, init_script=MARGIN_EDITOR_ROOTS
     )
@@ -1973,10 +1973,6 @@ def test_saving_one_of_two_open_rewrites_leaves_no_gap(browser, serve):
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serve):
     """Saving a rewrite reopens its thread, which would drop the user's focus on the list
     the thread was read from. The save leaves them on the open thread, as a send does,
@@ -2005,10 +2001,6 @@ def test_a_rewrite_saved_in_a_resolved_thread_goes_with_its_thread(browser, serv
 
 
 @pytest.mark.watch_shifts
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_refused_rewrite_puts_the_resolved_thread_back(browser, serve):
     """A refused rewrite saved in a resolved thread puts the thread back as it was,
     resolved, with the user on it, and its words wait on the message. The refusal lands

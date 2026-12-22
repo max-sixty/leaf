@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
-  Each guide has one reader. Using: the person working on a page. How it works:
-  the mechanism. Extending: whoever builds pages and packages.
+  Each guide has one reader. Using: the person working on a page. How it works: someone
+  deciding whether to use Leaf. Internals: whoever wants the mechanism in full.
+  Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -403,11 +404,11 @@
           This guide is for whoever builds on Leaf: what a page can hold, how it takes a
           theme and how it is laid out, then who owns what, how packages share data, a
           package tutorial, CSS contracts and the registry keys.
-          <a href="/how-it-works/">How it works</a> introduces Leaf's core concepts and
+          <a href="/internals/">Leaf’s internals</a> introduces Leaf's core concepts and
           how they fit together, and its
-          <a href="/how-it-works/#package-interface">Package interface</a> topic
-          explains what a package leans on Leaf for and why.
-          <a href="/using/">Using</a> covers working on a page.
+          <a href="/internals/#package-interface">Package interface</a> topic explains
+          what a package leans on Leaf for and why. <a href="/using/">Using</a> covers
+          working on a page.
         </p>
       </header>
 
@@ -603,7 +604,7 @@
             </p>
             <p id="asking-lists">
               Each ask joins the user's On Me list until the widget or thread that asks
-              it is answered (<a href="/how-it-works/#progress-on-lists"
+              it is answered (<a href="/internals/#progress-on-lists"
                 >On Me and the agent’s list</a
               >).
             </p>
@@ -621,10 +622,7 @@
             <p id="data-sources-live">
               A source replacement updates the open page without creating a revision;
               each publication holds its latest value. A later page revision may bind
-              the source to another contract, which its next write takes. An
-              <code>lf-num</code> instead freezes a number into authored text. It
-              retains that number when the source changes, and
-              <code>leaf page check</code> reports when its source has changed.
+              the source to another contract, which its next write takes.
             </p>
           </section>
           <section id="styles-overrides">
@@ -1339,8 +1337,7 @@ flowchart TD
             <p id="region-in-view-examples">
               Examples:
               <a href="/examples/live-progress/">Live progress</a>,
-              <a href="/examples/triage-board/">Triage board</a>,
-              <a href="/examples/command-hub/">Command hub</a>.
+              <a href="/examples/triage-board/">Triage board</a>.
             </p>
           </section>
           <section id="workspace">
@@ -1808,7 +1805,7 @@ flowchart TD
                     <td>
                       Registry declarations, browser modules, scoped styles, and author
                       instructions. Each leans on Leaf through the
-                      <a href="/how-it-works/#package-interface">package interface</a>.
+                      <a href="/internals/#package-interface">package interface</a>.
                     </td>
                   </tr>
                   <tr>
@@ -1866,7 +1863,7 @@ flowchart TD
             <h2>Data between packages</h2>
             <p id="package-interface-link">
               A package meets Leaf through the package interface:
-              <a href="/how-it-works/#package-interface">How it works</a> draws it,
+              <a href="/internals/#package-interface">Leaf’s internals</a> draws it,
               walks through a whole widget that records a choice, and gives the form
               each kind of need takes with the reasons for that design.
             </p>
@@ -2002,7 +1999,7 @@ packages/callout/
                 Leaf scaffolds a working yes-or-no choice (declaration, Effect UI
                 component passed to <code>defineWidget</code>, and styles) that records
                 each press with <code>RecordAction</code>.
-                <a href="/how-it-works/#example-widget">How it works</a> walks through
+                <a href="/internals/#example-widget">Leaf’s internals</a> walks through
                 that form line by line.
               </p>
             </details>
@@ -2097,7 +2094,7 @@ $ leaf page check PAGE --render</code></pre>
                 The generated reference for declarations such as
                 <code>inputs</code> and <code>verbs</code>.
               </dd>
-              <dt><a href="/how-it-works/#event-log">Event log</a></dt>
+              <dt><a href="/internals/#event-log">Event log</a></dt>
               <dd>
                 How a widget's <code>verbs</code> become logged events and folded state.
               </dd>

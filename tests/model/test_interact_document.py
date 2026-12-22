@@ -514,19 +514,19 @@ def test_an_interrupted_capture_never_publishes_a_partial_revision(
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
     )
-    link = artifact_model.os.link
+    replace = artifact_model.os.replace
 
     def interrupt_commit(source, destination):
         raise OSError("interrupted before the activation marker")
 
-    monkeypatch.setattr(artifact_model.os, "link", interrupt_commit)
+    monkeypatch.setattr(artifact_model.os, "replace", interrupt_commit)
     with pytest.raises(OSError, match="activation marker"):
         revisioning_model.activate_source(page_dir)
     assert files_model.latest_revision(page_dir) == previous
     assert previous is not None
     assert artifact_model.read_artifact(page_dir, previous).html == PAGE.encode()
 
-    monkeypatch.setattr(artifact_model.os, "link", link)
+    monkeypatch.setattr(artifact_model.os, "replace", replace)
     recovered = revisioning_model.activate_source(page_dir)
     assert recovered.error is None and recovered.revision == previous + 1
     assert recovered.revision is not None
@@ -2488,8 +2488,9 @@ def test_check_advises_on_an_id_containing_whitespace(page_dir):
 def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
-    and the thread commands alike. Narrowed to a widget, the reading holds what
-    stands inside it: the question carries the pick on its choice."""
+    and the thread commands alike, and a task names what it stands on. Narrowed to a
+    widget, the reading holds what stands inside it: the question carries the pick on
+    its choice."""
     live = OPTIONS.format(a="", b="", shim="Keep the old API.", stage="Two.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live)
@@ -2571,6 +2572,14 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         json.loads(tasked.output)["id"],
         {"kind": "thread", "id": opened["id"]},
     )
+    # A task names what it stands on, whichever command opened it.
+    for subject in ("g1", opened["id"]):
+        made = run("task", "create", subject, "--title", "Compare them")
+        assert made.exit_code == 0, made.output
+        read = run("page", "state", json.loads(made.output)["id"])
+        assert read.exit_code == 0, read.output
+        [standing] = json.loads(read.output).keys() & {"widget", "thread"}
+        assert json.loads(read.output)[standing]["id"] == subject
 
     not_a_thread = run("thread", "resolve", "g1")
     assert not_a_thread.exit_code != 0
@@ -3024,6 +3033,17 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     broken = read_page_data(page_dir)["sources"]["deployments"]
     assert broken["error"] == error and "value" not in broken
 
+    # Each write is news, one of the same value too, and a copy of the page holds it.
+    rewritten = leaf("data", "set", page_dir, "deployments", input='["api", "worker"]')
+    assert rewritten.exit_code == 0, rewritten.output
+    again = read_page_data(page_dir)
+    receipts = [reading["sources"]["deployments"] for reading in (first, again)]
+    assert receipts[0]["revision"] == receipts[1]["revision"]
+    assert receipts[0]["run"] != receipts[1]["run"]
+    copied = page_dir.with_name("copied-page")
+    shutil.copytree(page_dir, copied)
+    assert read_page_data(copied) == again
+
     cleared = leaf("data", "clear", page_dir, "deployments")
     assert cleared.exit_code == 0, cleared.output
     assert not stored.exists()
@@ -3042,61 +3062,42 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
 
 
 def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(page_dir):
-    """`--contract` publishes a source before markup binds it (giving `<lf-num>` its
-    `run` receipt on the first HTML write) and refuses a mismatch once bound."""
+    """`--contract` publishes a source before markup binds it, and refuses a mismatch
+    once bound."""
+    declare_data_input(
+        page_dir, "deployments", {"type": "array"}, contract="rows", activate=False
+    )
 
     def set_data(source, *args):
         return leaf("data", "set", page_dir, source, *args)
 
-    published_num = set_data(
-        "import-latency", "--contract", "measured-scalar", "--text", "184"
-    )
-    assert published_num.exit_code == 0, published_num.output
-    receipt = json.loads(published_num.stdout)
-    assert receipt["contract"] == "measured-scalar"
-    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 184
+    published = set_data("builds", "--contract", "rows", "--text", '["api"]')
+    assert published.exit_code == 0, published.output
+    assert json.loads(published.stdout)["contract"] == "rows"
+    assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["api"]
 
-    # Writing `<lf-num>` once with the returned `run` passes `page check` with no lag.
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "</main>",
-            f'<p><lf-num source="import-latency" run="{receipt["run"]}">'
-            "184 ms</lf-num></p></main>",
-        )
+    authored = page_dir / "index.html"
+    authored.write_text(
+        authored.read_text().replace('source="deployments"', 'source="builds"')
     )
-    status, findings = check_findings(page_dir)
-    assert status == 0, findings
-    assert not found(findings, "measurement-lag")
-
-    matched = set_data(
-        "import-latency", "--contract", "measured-scalar", "--text", "190"
-    )
+    matched = set_data("builds", "--contract", "rows", "--text", '["worker"]')
     assert matched.exit_code == 0, matched.output
-    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+    assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["worker"]
 
-    mismatch = set_data(
-        "import-latency", "--contract", "text-document", "--text", '"nope"'
-    )
+    mismatch = set_data("builds", "--contract", "text-document", "--text", '"nope"')
     assert mismatch.exit_code != 0
-    assert (
-        "already bound to contract 'measured-scalar', not 'text-document'"
-        in mismatch.output
-    )
-    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+    assert "already bound to contract 'rows', not 'text-document'" in mismatch.output
+    assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["worker"]
 
-    undeclared = set_data(
-        "other-metric", "--contract", "no-such-contract", "--text", "1"
-    )
+    undeclared = set_data("other", "--contract", "no-such-contract", "--text", "1")
     assert undeclared.exit_code != 0
     assert "undeclared contract 'no-such-contract'" in undeclared.output
-    assert "other-metric" not in read_page_data(page_dir)["sources"]
+    assert "other" not in read_page_data(page_dir)["sources"]
 
-    invalid_payload = set_data(
-        "other-metric", "--contract", "measured-scalar", "--text", "[]"
-    )
+    invalid_payload = set_data("other", "--contract", "rows", "--text", "1")
     assert invalid_payload.exit_code != 0
-    assert "source 'other-metric' value is invalid" in invalid_payload.output
-    assert "other-metric" not in read_page_data(page_dir)["sources"]
+    assert "source 'other' value is invalid" in invalid_payload.output
+    assert "other" not in read_page_data(page_dir)["sources"]
 
 
 def test_data_set_raw_stores_utf8_text_without_json_encoding(page_dir, tmp_path):
@@ -3234,8 +3235,7 @@ def test_data_set_reads_a_structured_value_from_a_file(page_dir, tmp_path):
 
     assert result.exit_code == 0, result.output
     source = read_page_data(page_dir)["sources"]["builds"]
-    # The printed run receipt is the one an author pins, so it is the stored one;
-    # the value is the writer's own, so it does not come back.
+    # The value is the writer's own, so it does not come back.
     assert json.loads(result.output) == {
         "source": "builds",
         **{key: source[key] for key in ("contract", "revision", "run", "updated")},

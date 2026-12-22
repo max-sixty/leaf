@@ -257,8 +257,11 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     assert len(batch["events"]) == 2
     reference = batch["events"][0]["answer"]["ref"]
     references.append(reference)
-    # Delivered, the note names the delivery's exact reference.
     record(["thread", "reply", str(page), "--text", "Answer", "--done"], 1)
+    # `--done` would leave the owed message unanswered beside words that say it is
+    # answered, so its refusal names the delivery's exact reference, as the note
+    # beside a plain message does.
+    record(["thread", "reply", str(page), ids[0], "--text", "Answer", "--done"], 1)
     record(["thread", "reply", str(page), ids[0], "--text", "Answer"], 0)
 
     def response_args(*extra):
@@ -268,20 +271,10 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     answered_events = events_model.read_events(page)
     record(response_args(), 0)
     assert events_model.read_events(page) == answered_events
-    for addressed_option in (["--done"],):
-        record(
-            [
-                "thread",
-                "reply",
-                str(page),
-                ids[0],
-                "--text",
-                "Follow-up",
-                *addressed_option,
-            ],
-            2,
-        )
+    # Answered, the thread owes nothing, so a follow-up there may say so.
+    record(["thread", "reply", str(page), ids[0], "--no-reply"], 1)
     assert events_model.read_events(page) == answered_events
+    record(["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--done"], 0)
     record(
         ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--question"],
         0,
@@ -335,6 +328,35 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
     [elsewhere] = advised(own, path=page_dir.parent / "another-checkout")
     assert "another-checkout" in elsewhere["text"]
     assert advised("0123456789ab", enabled=False) == []
+
+
+def test_a_page_kept_in_a_project_stays_out_of_its_git(tmp_path):
+    """Codex's sandbox lets the agent write only the project, so the skill keeps its
+    pages in the project's `.leaf/`. The project's status then lists nothing new,
+    whether Leaf or the agent made the page's folder or the agent moved the page there,
+    and lists the files the user keeps beside the pages as before."""
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    pages = tmp_path / ".leaf"
+
+    def status() -> str:
+        return subprocess.run(
+            ["git", "-C", tmp_path, "status", "--porcelain", "-uall"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    vendoring_model.cmd_init(pages / "plan")
+    (pages / "review").mkdir()
+    (pages / "review" / "index.html").write_text("<h1>Review</h1>")
+    vendoring_model.cmd_init(pages / "review")
+    assert status() == ""
+    vendoring_model.cmd_init(tmp_path / "moved")
+    (tmp_path / "moved").rename(pages / "moved")
+    hosting_model.handoff_page(pages / "moved")
+    assert status() == ""
+    (pages / "notes.md").write_text("The user's own\n")
+    assert status() == "?? .leaf/notes.md\n"
 
 
 def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claimed):
@@ -526,9 +548,38 @@ def test_hook_options_use_click_order_and_help():
     assert "--harness" in help_result.output
 
 
+def test_a_page_command_takes_the_pages_index_html(tmp_path):
+    """An agent that has just edited `PAGE/index.html` names the page by it, to `page
+    init` as to a command on a page that stands."""
+    page_dir = tmp_path / "page"
+    created = leaf("page", "init", page_dir / "index.html")
+    assert created.exit_code == 0, created.output
+    assert json.loads(created.stdout)["page"] == str(page_dir.resolve())
+    (page_dir / "index.html").write_text(PAGE)
+    read = leaf("page", "state", page_dir / "index.html")
+    assert read.exit_code == 0, read.output
+    assert json.loads(read.stdout)["page"] == str(page_dir.resolve())
+
+
+@pytest.mark.parametrize(
+    ("guess", "named"),
+    [
+        (("thread", "show"), "`leaf page state PAGE MESSAGE`"),
+        (("task", "list"), "`leaf page state PAGE`"),
+        (("server", "status"), "`leaf page list`"),
+        (("media",), "`leaf page media`"),
+    ],
+)
+def test_a_command_leaf_lacks_names_the_one_that_does_its_job(guess, named):
+    """An agent that guesses at a command is told the one that gives what it wanted."""
+    refused = leaf(*guess, prog_name="leaf")
+    assert refused.exit_code == 2
+    assert named in json.loads(refused.stdout)["error"]
+
+
 def test_a_page_command_names_what_its_path_holds_instead(tmp_path, regtest):
-    """A page command given the page's `index.html`, or a page source elsewhere, is
-    told it was handed a file, and a directory with no log is offered `page init`."""
+    """A page command given a file that is no page's `index.html` is told so, and a
+    directory with no log is offered `page init`."""
     source = tmp_path / "page.html"
     source.write_text(PAGE)
     for path in (source, tmp_path / "missing"):
@@ -1083,9 +1134,9 @@ def test_the_selected_layer_holds_its_packages_but_not_the_runtime(page_dir):
         "events.jsonl",
         "index.html",
         "layer.json",
-        "packages",
+        "package-copies",
     ]
-    assert [path.name for path in (page_dir / "packages").iterdir()] == [
+    assert [path.name for path in (page_dir / "package-copies").iterdir()] == [
         COMMAND_HUB_PACKAGE.name
     ]
     files = layer_files(page_dir)
@@ -2780,7 +2831,7 @@ def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkey
     page = tmp_path / "page"
     result = leaf("page", "init", "--package", "./split", page)
     assert result.exit_code == 0, result.output
-    for copy in (staged, page / "packages" / "split"):
+    for copy in (staged, page / "package-copies" / "split"):
         assert layer_model.composed_sheets([schema_model.ASSETS, copy]) == source
 
 
@@ -3204,6 +3255,30 @@ def test_init_advises_on_invalid_ids_in_a_registry_example(
     assert advice.values["finding"]["code"] == code
 
 
+def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
+    """A page's directory can be a project's own, which keeps packages under
+    `packages/`. A page selecting another package of one's name, and taking each later
+    edit of it, changes no file of the project's."""
+    monkeypatch.chdir(tmp_path)
+    own = {
+        "packages/notes/registry.json": "{}\n",
+        "packages/notes/README.md": "Two months of work.\n",
+        "packages/notes/src/index.ts": "export const mine = 1;\n",
+    }
+    for path, text in own.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    sheet = tmp_path / "shared" / "notes" / "theme.css"
+    sheet.parent.mkdir(parents=True)
+    for color in ("red", "blue"):
+        sheet.write_text(f"p {{ color: {color}; }}\n")
+        made = leaf("page", "init", "--package", "./shared/notes", tmp_path)
+        assert made.exit_code == 0, made.output
+        assert f"color: {color}" in layer_files(tmp_path)["/theme.css"].decode()
+
+    assert {path: (tmp_path / path).read_text() for path in own} == own
+
+
 def test_explicit_package_order_is_registry_file_and_theme_precedence(
     tmp_path, monkeypatch
 ):
@@ -3222,7 +3297,10 @@ def test_explicit_package_order_is_registry_file_and_theme_precedence(
 
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.load_registry(page)
-    assert registry["$layer"]["packages"] == ["./packages/first", "./packages/second"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/first",
+        "./package-copies/second",
+    ]
     assert registry["lf-shared"]["description"] == "second"
     assert layer_files(page)["/widgets/shared.js"] == b"// second\n"
     theme = layer_files(page)["/theme.css"].decode()
@@ -3255,10 +3333,10 @@ def test_a_page_wears_the_themes_it_lists_in_that_order(tmp_path, monkeypatch):
     selected, theme = worn("none")
     assert selected == [] and paper not in theme
     selected, theme = worn("built-on", "reading", "./dense")
-    assert selected == ["reading", "./packages/dense"]
+    assert selected == ["reading", "./package-copies/dense"]
     assert theme.index(paper) < theme.index(accent)
     selected, theme = worn("in-its-place", "./dense")
-    assert selected == ["./packages/dense"]
+    assert selected == ["./package-copies/dense"]
     assert accent in theme and paper not in theme
 
 
@@ -3983,7 +4061,10 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
 
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
-    assert registry["$layer"]["packages"] == ["./packages/solo", "./packages/night"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/solo",
+        "./package-copies/night",
+    ]
     assert "lf-solo" in registry
     assert "/widgets/lf-solo.js" in layer_files(page)
     assert "/widgets/ready.js" in layer_files(page)
@@ -4016,8 +4097,8 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     revendored = leaf("page", "init", page)
     assert revendored.exit_code == 0, revendored.output
     assert vocabulary_model.load_registry(page)["$layer"]["packages"] == [
-        "./packages/solo",
-        "./packages/night",
+        "./package-copies/solo",
+        "./package-copies/night",
     ]
 
 
@@ -4034,7 +4115,7 @@ def test_page_owned_pr_brief_composes_its_data_contract(tmp_path, monkeypatch):
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
     widget = registry["lf-pr-brief"]
-    assert registry["$layer"]["packages"] == ["./packages/pr-walkthrough.page"]
+    assert registry["$layer"]["packages"] == ["./package-copies/pr-walkthrough.page"]
     assert widget["inputs"] == {
         "request": {
             "contract": "pull-request",
@@ -4116,7 +4197,7 @@ def test_a_bundled_name_wins_over_a_same_named_project_path(tmp_path, monkeypatc
     assert bundled_registry["$layer"]["packages"] == ["diagram"]
     assert "lf-diagram" not in local_registry
     assert "lf-local" in local_registry
-    assert local_registry["$layer"]["packages"] == ["./packages/diagram"]
+    assert local_registry["$layer"]["packages"] == ["./package-copies/diagram"]
 
 
 def layer_files_of_revision(page: Path, revision: int) -> dict[str, bytes]:
@@ -4190,7 +4271,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     while a surface standing over it claims every key, as Go-to does. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
-    modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
+    modifier observer (lib/keys.js, `watchModifier`), which the aim uses, is not a
     binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
     what a modified click would take, and its keyup half has no place in a table of
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint

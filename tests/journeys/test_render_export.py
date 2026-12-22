@@ -236,7 +236,7 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         live.locator('.query-row[data-filter-id="filter-2"] input').fill("80")
         submit = playground.get_by_role("button", name="Build query")
     else:
-        width = playground.get_by_role("slider", name="Comparison viewport")
+        width = playground.get_by_role("slider", name="Width, px")
         for _ in range(5):
             width.press("ArrowLeft")
         playground.get_by_role("radio", name="B", exact=True).click()
@@ -288,7 +288,7 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)
     else:
-        width = offline.get_by_role("slider", name="Comparison viewport")
+        width = offline.get_by_role("slider", name="Width, px")
         width.press("Home")
         for _ in range(7):
             width.press("ArrowRight")

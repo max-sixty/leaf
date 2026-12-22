@@ -13,7 +13,8 @@ same fields, and no surface reads another vocabulary for them:
   externally; `ended` once it has ended. The page, which never ends, reads `idle` while
   no current work is owed (including pages with only `later` own tasks, `activity`).
 - `reason`: what the state alone leaves out. Under `running`: `terminal`, the agent's
-  turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness
+  turn waits on the user in its own window. Under `waiting`: `terminal`, an update that
+  turn has not started waits behind the same window; `handed_back`, the harness
   gave up on it and handed it back. Under `stalled`: `stopped`, the turn that had it
   was seen to end before answering; `quiet`, nothing has renewed it within the working
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in

@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import resource
 import shutil
 import socket
 import stat
@@ -53,6 +54,7 @@ from interact_support import (
     entered_wait,
     fetch,
     fresh_process,
+    leaf,
     live_versions,
     neighbour_page,
     news,
@@ -101,6 +103,7 @@ from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
+from leaf.pages.render_check.command import browser_check
 from leaf.records import activity as activity_model
 from leaf.records import document_reading as document_reading_model
 from leaf.records import page_data as page_data_model
@@ -110,6 +113,7 @@ from leaf.records import transaction as transaction_model
 from leaf.records import work_state as work_model
 from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
+from leaf.serving import http_routes as http_routes_model
 from leaf.serving import http_security as http_security_model
 from leaf.serving import media as media_model
 from leaf.serving import news as news_model
@@ -1817,6 +1821,33 @@ def test_revisions_that_change_only_their_document_share_their_resources(
     assert fetch(server + second + "/page/app.js")[1] == b'document.title = "Second";'
     with fresh_process():
         assert fetch(server + first + "/page/app.js")[1] == b'document.title = "First";'
+
+
+def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
+    server, page_dir
+):
+    """A page names its files as `/page/…`, and a script that fetches one asks the
+    server for that path as written. The document at the page root follows the active
+    revision, and one opened at a revision's or a version's own address, which the
+    browser names as the referrer, stays with the files that revision captured."""
+    data = page_dir / "page" / "data.json"
+    data.parent.mkdir(exist_ok=True)
+    data.write_text('"first"')
+    (data.parent / ".notes").write_text("hidden")
+    stamp_version(page_dir)
+    data.write_text('"second"')
+    assert fetch(server + "/")[0] == 200
+
+    def read(document, path="/page/data.json"):
+        return fetch(server + path, headers={"Referer": server + document})
+
+    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    assert files_model.latest_revision(page_dir) == 2
+    assert read("/") == (200, b'"second"')
+    assert read("/versions/v1.html") == (200, b'"first"')
+    assert read(revision) == (200, b'"first"')
+    for unshipped in ("/page/.notes", "/page/missing.json", "/page/../events.jsonl"):
+        assert read("/", unshipped)[0] == 404, unshipped
 
 
 def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
@@ -3587,6 +3618,41 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
     ]
 
 
+def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
+    """A full disk takes part of an append and refuses the rest. The page still opens
+    while the disk is full, since reading it writes nothing, and the same words sent
+    again once there is room land once. A limit on the file's size stands for the
+    disk: it cuts a write short the same way."""
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
+    )
+    log = page_dir / "events.jsonl"
+    sent = {"kind": "comment", "author": "user", "text": "words " * 40}
+
+    def send():
+        with transaction_model.PageTransaction(page_dir) as page:
+            page._append_record(dict(sent))
+
+    def texts():
+        with transaction_model.PageTransaction(page_dir) as page:
+            return [event["text"] for event in page.events]
+
+    unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
+    full = log.stat().st_size + 50
+    resource.setrlimit(resource.RLIMIT_FSIZE, (full, unlimited[1]))
+    try:
+        with pytest.raises(OSError):
+            send()
+        torn = log.read_bytes()
+        assert len(torn) == full, "the disk took part of the append"
+        assert texts() == ["before"]
+        assert log.read_bytes() == torn
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
+    send()
+    assert texts() == ["before", sent["text"]]
+
+
 def test_a_record_torn_before_its_newline_still_answers_its_retry(page_dir):
     """A crash can tear an append after its record and before its newline. The
     sender saw its send fail and sends the same attempt again, which must find the
@@ -3921,14 +3987,14 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
         assert fetch(state_url, token=None) == (200, before)
         return RenderReading([], [])
 
+    monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
         "run_in_browser",
         lambda read, engine: (read(None), "held browser"),
     )
-    monkeypatch.setattr(browser_command, "run_page_code", lambda *args: [])
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args: None)
+    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:
@@ -4307,7 +4373,9 @@ def test_a_snapshot_holds_declared_data_media_with_the_current_value(
     with hosting_model.TemporaryPageServer(
         page_dir, token=TOKEN, page_options={"page_snapshot": snapshot}
     ) as preview:
-        assert fetch(preview.origin + urls[1])[1] == second.read_bytes()
+        with urllib.request.urlopen(f"{preview.origin}{urls[1]}?t={TOKEN}") as answer:
+            assert answer.read() == second.read_bytes()
+            assert answer.headers["Content-Security-Policy"] == "sandbox"
         state = json.loads(fetch(preview.origin + "/api/state")[1])
         assert (
             state["data"]["sources"]["images"]["value"]["images"][0]["url"] == urls[1]
@@ -4384,6 +4452,45 @@ def test_a_preview_uses_the_validated_module_graph_after_a_later_edit(page_dir):
             assert fetch(preview.origin + path)[0] == 404
 
 
+def test_a_page_reads_json_only_from_a_body_that_says_so(server, subtests):
+    """Every route that reads JSON refuses a form's types, which a browser lets a page of
+    another origin send without asking this server first."""
+    for pattern, route in http_routes_model.POST_ROUTES.items():
+        if route.decode is not http_security_model.parse_posted_json:
+            continue
+        path = re.sub(r"\(\?P<\w+>[^)]*\)", "any", pattern)
+        for form in (
+            "text/plain;charset=UTF-8",
+            "application/x-www-form-urlencoded",
+            "multipart/form-data; boundary=application/json",
+        ):
+            with subtests.test(path=path, form=form):
+                status, answer = fetch(
+                    server + path, data=b"{}", headers={"Content-Type": form}
+                )
+                assert status == 400
+                assert http_security_model.NOT_JSON in json.loads(answer)["error"]
+
+
+def test_a_media_drawing_opens_as_a_picture_and_a_recording_plays(
+    server, page_dir, tmp_path
+):
+    """The image viewer opens a picture in a tab of its own, where an SVG is a document. A
+    recording's tab holds the browser's player, which fetches the file itself, so it
+    answers under no policy."""
+    drawing, recording = tmp_path / "logo.svg", tmp_path / "clip.webm"
+    drawing.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><rect width="9"/></svg>'
+    )
+    recording.write_bytes(b"\x1a\x45\xdf\xa3")
+    policies = []
+    for added in media_model.cmd_media(page_dir, [drawing, recording]):
+        with urllib.request.urlopen(f"{server}{added['path']}?t={TOKEN}") as answer:
+            assert answer.read() == Path(added["source"]).read_bytes()
+            policies.append(answer.headers["Content-Security-Policy"])
+    assert policies == ["sandbox", None]
+
+
 def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     """What makes the key invisible: it is in the link once, and the cookie carries
     it from there. The runtime's own fetches are relative and hold no query, and a
@@ -4458,6 +4565,36 @@ def test_a_local_session_is_served_on_loopback(page_dir, monkeypatch):
     assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
 
 
+def test_a_session_whose_sshd_names_no_address_is_served_on_loopback(
+    page_dir, monkeypatch
+):
+    """An sshd run over a pipe, as container tools run one, calls both ends UNKNOWN."""
+    monkeypatch.setenv("SSH_CONNECTION", "UNKNOWN 65535 UNKNOWN 65535")
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
+
+
+@pytest.mark.parametrize(
+    "stated,bind",
+    [
+        ("127.0.0.1", "127.0.0.1"),
+        ("localhost", "127.0.0.1"),
+        ("::1", "::1"),
+        ("::ffff:127.0.0.1", "::ffff:127.0.0.1"),
+        ("0.0.0.0", "::"),
+        ("10.20.30.40", "::"),
+    ],
+)
+def test_a_host_stated_as_this_machine_is_open_to_no_network(
+    page_dir, monkeypatch, stated, bind
+):
+    """A user who states loopback, such as one on a tunnel, wants a port no network
+    reaches, whatever address their session came in on."""
+    monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
+    access = server_model.page_access(page_dir, stated)
+    assert (access["host"], access["bind"]) == (stated, bind)
+
+
 def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch):
     """The `host` setting names the host a user reaches every page by, so a page
     with no record takes it as `--host` would give it, over what SSH_CONNECTION
@@ -4482,6 +4619,9 @@ def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch)
     with pytest.raises(Refused, match=r"config\.toml: host box:8443: not a hostname"):
         server_model.page_access(page_dir)
 
+    config.write_text('host = "localhost"\n')
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("localhost", "127.0.0.1")
     config.write_text('host = "box.tailnet.example"\nfuture_list = ["a"]\n')
     assert machine_model.settings() == {"host": "box.tailnet.example"}
     access = server_model.page_access(page_dir)
@@ -4710,7 +4850,12 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     and `X-Forwarded-Prefix` so one page server answers both direct `:port` traffic
     and proxied HTTPS path-mounted URLs; HTTPS issues a distinct `__Secure-` cookie
     so direct `http://host:port` pages on the same host keep working, and
-    non-loopback peers are ignored."""
+    non-loopback peers are ignored. The page's data arrives as its author wrote it,
+    beneath the prefix too, though a field holds what reads as an address of Leaf's."""
+    declare_data_input(page_dir, "links", {"type": "array"})
+    links = [{"name": "First version", "url": "/versions/v1.html"}]
+    written = leaf("data", "set", page_dir, "links", input=json.dumps(links))
+    assert written.exit_code == 0, written.output
     stamp_version(page_dir, PAGE)
 
     bind = "::" if socket.has_dualstack_ipv6() else "127.0.0.1"
@@ -4750,17 +4895,14 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         assert "HttpOnly; SameSite=Lax; Secure" in https_cookie
         assert "SameSite=None" not in https_cookie
 
-        # The `__Secure-` cookie authorizes proxied requests without `?t=`, and
-        # state responses scope version URLs under the forwarded prefix.
+        # The `__Secure-` cookie authorizes proxied requests without `?t=`.
         status, _, state_body = request(
             "GET",
             "/api/state",
             headers={**proxied, "Cookie": f"{secure_name}={TOKEN}"},
         )
         assert status == 200
-        assert (
-            json.loads(state_body)["versions"][0]["url"] == "/triage/versions/v1.html"
-        )
+        assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.
@@ -4776,23 +4918,6 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
             "GET", "/api/state", headers={"Cookie": f"{base_name}={TOKEN}"}
         )
         assert status == 200
-
-        # Same-origin gate compares against the forwarded scheme + host.
-        status_ok, _, _ = request(
-            "POST",
-            f"/api/llm?t={TOKEN}",
-            headers={**proxied, "Origin": "https://leaf.maxroos.com"},
-            body=b"not-json",
-        )
-        assert status_ok == 400
-        status_bad, _, bad_origin_body = request(
-            "POST",
-            f"/api/llm?t={TOKEN}",
-            headers={**proxied, "Origin": f"http://127.0.0.1:{port}"},
-            body=b"not-json",
-        )
-        assert status_bad == 403
-        assert b"this page's origin" in bad_origin_body
 
         # Protocol-relative prefix is ignored rather than emitting `href="//evil.com/"`.
         status, _, proto_rel_body = request(

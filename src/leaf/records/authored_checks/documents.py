@@ -21,12 +21,14 @@ state store: subsequent updates use the ordinary log.
 """
 
 import json
+import re
 from collections.abc import Callable, Iterable, Iterator
 from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from pathlib import Path
 
 import turbohtml
+from turbohtml.clean import Policy, sanitize_report_node
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.schema import MEDIA_DIR
@@ -66,6 +68,7 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     is_plain_text_script_attrs,
+    script_kind,
 )
 
 
@@ -201,6 +204,56 @@ def message_script_bodies(frag: SourceDocument, registry: dict) -> list[Finding]
     return findings
 
 
+def message_markup_removed(frag: SourceDocument) -> list[Finding]:
+    """Refuse markup turbohtml's sanitizer removes under every policy. A message often
+    quotes markup, which Markdown draws rather than shows as words.
+
+    The policy here allows every element, attribute and address scheme the message holds,
+    so what the sanitizer still removes is its fixed baseline, which none relaxes. It
+    reads the markup as the browser parses it, in a template
+    (`browser/runtime/records/thread/messages.ts`), less a live sample's template, whose
+    child has a frame of its own, and a script of data."""
+    tree = turbohtml.parse_fragment(frag.html, context="template", scripting=True)
+    for template in tree.find_all("template"):
+        if "data-sample" in template.attrs:
+            template.decompose()
+    for script in tree.find_all("script"):
+        if script_kind(element_attrs(script)) == "data":
+            script.decompose()
+    policy = Policy(
+        tags=frozenset(element.tag for element in tree.find_all(True)),
+        attributes={"*": frozenset({"*"})},
+        url_schemes=frozenset(re.findall(r"[a-z][a-z0-9+.-]*(?=:)", frag.html.lower())),
+    )
+    _, removed = sanitize_report_node(tree, policy)
+    return [
+        Finding(
+            "message-markup",
+            f"<{' '.join(filter(None, [item.tag, item.attribute]))}>",
+        )
+        for item in dict.fromkeys(removed)
+    ]
+
+
+def message_static_findings(
+    frag: SourceDocument,
+    registry: dict,
+    own: Callable[[], Iterable[Finding]] = tuple,
+) -> list[Finding]:
+    """What a message's markup says on its own, which `render_check.messages.message_check`
+    asks before it draws one, with the `own` checks `message_markup_findings` adds.
+
+    Where Markdown broke up HTML the author wrote, or drew HTML they were quoting, the
+    other checks would judge that drawing: a quoted `<title>` is also unclosed, and a
+    quoted id is taken. So that is reported alone, as what the parser repaired is
+    (`markup_findings`)."""
+    return [
+        *split_preformatted(frag),
+        *message_script_bodies(frag, registry),
+        *message_markup_removed(frag),
+    ] or markup_findings(frag, registry, own)
+
+
 def message_markup_findings(
     page_dir: Path,
     frag: SourceDocument,
@@ -217,102 +270,56 @@ def message_markup_findings(
 
     The fragment's structure, vocabulary, data bindings, presentation, media, ids,
     references and live sample children have one gate regardless of whether its page
-    has been allocated yet. `thread_id` is the thread the message joins, where known,
+    has been allocated yet, and it gives everything it finds at once, as a page's check
+    does. `thread_id` is the thread the message joins, where known,
     and `replacing` the message an edit rewrites: its markup leaves the page as this
     takes its place, and an id any of its wordings held is its own to keep
-    (`events.thread_structure`). Each stage reads only a fragment the stages
-    before it accept, so the gate gives the findings of the first stage that refuses
-    the fragment, or where none does, what every stage advises.
+    (`events.thread_structure`).
     """
-    advice = []
-    for found in _message_stages(
-        page_dir,
-        frag,
-        events,
-        registry,
-        page,
-        prior_ids,
-        contracts,
-        thread_id,
-        replacing,
-    ):
-        if any(finding.refuses for finding in found):
-            return found
-        advice += found
-    return advice
 
+    def own() -> Iterator[Finding]:
+        yield from message_settlement_advice(frag, registry)
+        yield from fragment_style_errors(frag)
+        yield from uncaptured_errors(frag, page_dir)
+        held = {
+            identity
+            for identity, message in thread_structure(events).holders.items()
+            if message != replacing
+        }
+        if clash := sorted(frag.ids & (prior_ids | page.ids | held)):
+            yield Finding("ids-taken", values={"ids": clash})
+        if logged := sorted(frag.ids & logged_ids(events)):
+            yield Finding("ids-taken-by-events", values={"ids": logged})
+        # A reference reads the message's own document and then the page
+        # (`runtime/readings/references.js`), so an id in another message would resolve
+        # to nothing.
+        ids = page.ids | frag.ids
+        yield from reference_errors(
+            frag.lf_elements,
+            registry,
+            ids,
+            {**page.by_id, **frag.by_id},
+            thread_ids=thread_ids(events),
+        )
+        yield from invoker_errors(frag, ids)
+        # A child selecting the thread this message joins would hold this sample again,
+        # and its child the same, without end.
+        looping = sorted(
+            sample["attrs"].get("id", "<unnamed>")
+            for sample in frag.samples
+            if thread_id in sample["attrs"].get("data-sample-threads", "").split()
+        )
+        if looping:
+            yield Finding(
+                "sample-loop", values={"samples": looping, "thread": thread_id}
+            )
+        # A live sample's child is a page of its own, built from this message once it is
+        # logged.
+        yield from sample_errors(page_dir, page, events, frag, registry, contracts)
+        yield from uncaptured_sample_errors(page_dir, frag)
+        yield from document_drops(frag)
 
-def message_static_stages(
-    frag: SourceDocument,
-    registry: dict,
-    own: Callable[[], Iterable[Finding]] = tuple,
-) -> Iterator[list[Finding]]:
-    """The lease-free static stages shared by `message_markup_findings` and
-    `render_check.messages.message_check`: Markdown-body traps first, then the shared
-    markup and vocabulary gate (`markup_findings`, which includes `repair_errors`)."""
-    yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
-    yield markup_findings(frag, registry, own)
-
-
-def _message_stages(
-    page_dir: Path,
-    frag: SourceDocument,
-    events: list,
-    registry: dict,
-    page: SourceDocument,
-    prior_ids: AbstractSet[str],
-    contracts: dict,
-    thread_id: str | None,
-    replacing: str | None,
-) -> Iterator[list[Finding]]:
-    """The findings of each stage of `message_markup_findings`, in order, each read
-    only once the gate asks for it."""
-    yield from message_static_stages(
-        frag,
-        registry,
-        lambda: [
-            *message_settlement_advice(frag, registry),
-            *fragment_style_errors(frag),
-            *uncaptured_errors(frag, page_dir),
-        ],
-    )
-    thread = thread_structure(events)
-    held = {
-        identity for identity, message in thread.holders.items() if message != replacing
-    }
-    clash = sorted(frag.ids & (prior_ids | page.ids | held))
-    yield [Finding("ids-taken", values={"ids": clash})] if clash else []
-    logged = sorted(frag.ids & logged_ids(events))
-    yield [Finding("ids-taken-by-events", values={"ids": logged})] if logged else []
-    # A reference reads the message's own document and then the page
-    # (`runtime/readings/references.js`), so an id in another message would resolve to nothing.
-    ids = page.ids | frag.ids
-    yield reference_errors(
-        frag.lf_elements,
-        registry,
-        ids,
-        {**page.by_id, **frag.by_id},
-        thread_ids=thread_ids(events),
-    ) + invoker_errors(frag, ids)
-    # A child selecting the thread this message joins would hold this sample again,
-    # and its child the same, without end.
-    looping = sorted(
-        sample["attrs"].get("id", "<unnamed>")
-        for sample in frag.samples
-        if thread_id in sample["attrs"].get("data-sample-threads", "").split()
-    )
-    yield (
-        [Finding("sample-loop", values={"samples": looping, "thread": thread_id})]
-        if looping
-        else []
-    )
-    # A live sample's child is a page of its own, built from this message once it is
-    # logged.
-    yield [
-        *sample_errors(page_dir, page, events, frag, registry, contracts),
-        *uncaptured_sample_errors(page_dir, frag),
-        *document_drops(frag),
-    ]
+    return message_static_findings(frag, registry, own)
 
 
 def sample_errors(

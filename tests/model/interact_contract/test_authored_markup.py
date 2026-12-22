@@ -13,6 +13,7 @@ from interact_support import (
     command_findings,
     command_notes,
     found,
+    leaf,
     stamped,
     styled,
 )
@@ -402,6 +403,59 @@ def test_a_message_sample_cannot_select_the_thread_holding_it(page_dir, poster):
     assert found(findings, "sample-loop", thread="aabb0011")
 
 
+def test_a_refused_message_names_every_independent_fault(page_dir):
+    """Each fault is the author's to fix whatever the others are, so one refusal names
+    them all, and the message that fixes them posts."""
+    stamped(page_dir)
+    message = (
+        '<div id="{id}">{style}<lf-options id="pick"{attr}>'
+        '<lf-option id="a" label="A">A</lf-option></lf-options>'
+        '<button commandfor="{target}" command="show-popover">More</button>'
+        "{sample}</div>"
+    )
+    wrong = message.format(
+        id="plan",
+        style="<style>p { color: red }</style>",
+        attr=' colour="red"',
+        target="nobody",
+        sample='<template id="child" data-sample><lf-unknown></lf-unknown></template>',
+    )
+    right = message.format(id="plan-note", style="", attr="", target="plan", sample="")
+
+    def post(markup):
+        return ("thread", "create", page_dir, "--title", "Ask", "--text", markup)
+
+    refused = command_findings(*post(wrong))
+    assert sorted(finding.code for finding in refused if finding.refuses) == [
+        "attribute-schema",
+        "ids-taken",
+        "message-style",
+        "unknown-reference",
+        "unknown-widget",
+    ]
+    posted = leaf(*post(right))
+    assert posted.exit_code == 0, posted.output
+
+
+def test_a_refusal_of_what_markdown_drew_names_no_fault_in_the_drawing(
+    page_dir, subtests
+):
+    """Markdown reads the lines after a blank one in a `<pre>` as its own, here a fence
+    that takes in the closing tags, and it draws the HTML a message quotes. The refusal
+    names that cause and not what follows from it: tags the author did close, and an id
+    the quote shares with the page it quotes."""
+    stamped(page_dir)
+    for text, code in {
+        '<lf-code id="split">\n<pre>one\n\n```\ntwo</pre>\n</lf-code>': "split-pre",
+        'They wrote <button id="plan" onclick="go()">Go</button>.': "message-markup",
+    }.items():
+        with subtests.test(code=code):
+            refused = command_findings(
+                "thread", "create", page_dir, "--title", "Quote", "--text", text
+            )
+            assert [finding.code for finding in refused] == [code]
+
+
 def sample_holder_findings(page_dir, holder, source) -> list[Finding]:
     """Declare `source`'s samples in the page and check it, or post them in a
     message: one gate checks a sample's child wherever its template is written."""
@@ -511,18 +565,18 @@ def test_a_url_of_two_values_is_advice_beside_the_sheets_drops(page_dir):
 
 @pytest.mark.parametrize("style", ["color: red; } }", "& { color: red; }"])
 @pytest.mark.parametrize(
-    "holder",
+    ("door", "holder"),
     [
-        "{}",
-        "<template>{}</template>",
-        '<div><template shadowrootmode="open">{}</template></div>',
-        '<div><template shadowrootmode="closed">{}</template></div>',
+        ("page", "{}"),
+        ("page", "<template>{}</template>"),
+        ("page", '<div><template shadowrootmode="open">{}</template></div>'),
+        ("page", '<div><template shadowrootmode="closed">{}</template></div>'),
+        ("message", "{}"),
     ],
-    ids=["document", "template", "shadow-root", "closed-shadow-root"],
+    ids=["page", "template", "shadow-root", "closed-shadow-root", "message"],
 )
-@pytest.mark.parametrize("door", ["page", "message"])
 def test_what_delivery_cannot_read_is_refused_at_each_door(
-    page_dir, style, holder, door
+    page_dir, style, door, holder
 ):
     """What a sheet must not hold is what delivery's reader can't read, so each door
     asks that reader of every sheet delivery rewrites, a template's and a shadow
@@ -583,6 +637,39 @@ def test_a_sheet_delivery_refuses_reports_nothing_dropped(page_dir, door):
     assert [
         (f.code, f.values["message"]) for f in findings if f.severity == "error"
     ] == [("css-syntax", "Unmatched ]")]
+
+
+def test_a_message_is_refused_what_the_sanitizer_takes_out(page_dir, subtests):
+    """An agent quotes markup in a message, and Markdown draws the tags in it. What the
+    sanitizer takes out is refused until the quote shows it as words. A live sample's
+    template has a frame of its own, and a script of data never runs."""
+    stamped(page_dir)
+    button = '<button onclick="go()">Go</button>'
+    for text, held in {
+        f"They wrote:\n\n> It has a {button} here": "<button onclick>",
+        "The page's <title> says it.": "<title>",
+        '<iframe src="https://example.com/"></iframe>': "<iframe>",
+        f'<div><template shadowrootmode="open">{button}</template></div>': "<template>",
+        "<div><script data-sample>go()</script></div>": "<script>",
+        '<svg role="img"><title>Load</title></svg>': "<title>",
+    }.items():
+        with subtests.test(text=text):
+            [finding] = command_findings(
+                "thread", "create", page_dir, "--title", "Quote", "--text", text
+            )
+            assert (finding.code, finding.at) == ("message-markup", held)
+    for text in (
+        f"They wrote `{button}`:\n\n```html\n{button}\n```",
+        '<a href="vscode://file/notes.md">Notes</a> <video src="/x.mp4" controls></video>',
+        '<svg role="img" aria-label="Load"><path d="M0 0h9"/></svg>',
+        f'<template id="practice" data-sample>{button}</template>',
+        '<script type="application/json" id="history">[]</script>',
+    ):
+        with subtests.test(text=text):
+            posted = leaf(
+                "thread", "create", page_dir, "--title", "Quote", "--text", text
+            )
+            assert posted.exit_code == 0, posted.output
 
 
 def test_a_message_takes_the_advice_its_markup_draws_on_a_page(page_dir):

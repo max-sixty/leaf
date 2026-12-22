@@ -1,8 +1,9 @@
-"""The screens `page check --render` and `package check --render` save for the author
-to read.
+"""The screens `page check` and `package check --render` save for the author to read.
 
 The gate's findings say what is broken; they cannot say whether the page reads well,
-which is the author's judgment of a picture. The page check captures a fresh desktop
+which is the author's judgment of a picture. Plain `page check` takes one, of the page
+its code ran in: the reader's window as the page opens (`save_opening`), so its author
+sees the page before serving it. With `--render`, the check captures a fresh desktop
 arrival, then resizes that desktop through selected expansion views: the widest
 window the sweep reaches, followed by the widths where the page's arrangement is
 at its tightest before it changes or its margin content changes. These are resized
@@ -54,12 +55,14 @@ screen's label names each of its regions that runs past what the screen shows
 
 import shutil
 import tempfile
+from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
 from leaf.base.findings import Finding
 from leaf.base.state import page_key, state_home
+from leaf.pages.render_check.page_code import says_again
 from leaf.pages.render_check.readings import SWEEP_WIDTHS, finish_at_top, settle_at
 from leaf.pages.render_check.scheme import (
     collect_page_errors,
@@ -102,13 +105,20 @@ class ScreenFailed(Exception):
 
 
 def _open(
-    browser, url: str, viewport: dict, scheme: str, which: str, phone: bool = False
+    browser,
+    url: str,
+    viewport: dict,
+    scheme: str,
+    which: str,
+    phone: bool = False,
+    known: Sequence[Finding] = (),
 ):
     """A context and its page, ready at `viewport` in `scheme`, opened as a phone
     where `phone`, for the screens `which` names. A page that is not ready there, or
     that reports an error on its way to ready, as a widget whose module fails only on
-    a phone does, raises `ScreenFailed`. The render reading found the page ready and
-    quiet at the desktop window, so its author needs to know where it was not."""
+    a phone does, raises `ScreenFailed`. The render reading found the page ready at the
+    desktop window, with only the errors `known`, so its author needs to know where it
+    was not, or what it reports here and not there."""
     context = open_render_context(
         browser,
         viewport=viewport,
@@ -134,6 +144,7 @@ def _open(
                 )
             ]
         ) from error
+    errors = [error for error in errors if not says_again(error, known)]
     if errors:
         context.close()
         raise ScreenFailed(
@@ -152,20 +163,29 @@ def _open(
     return context, page
 
 
-def _down_the_page(page, into: Path, stem: str) -> tuple[list[Path], int]:
-    """The page's first screens, and how many screens the whole page takes."""
+def _down_the_page(
+    page, into: Path, name: str, most: int = MOST_SCREENS
+) -> list[tuple[Path, str]]:
+    """The page's first screens, `most` of them at most, each with what they show: the
+    view's `name`, how many of the page's screens they are, and the regions that scroll
+    past them."""
     height = page.viewport_size["height"]
     tall = page.evaluate("document.documentElement.scrollHeight")
     step = int(height * 0.85)
     total = 1 + max(0, tall - height + step - 1) // step
     shots = []
-    for k in range(min(MOST_SCREENS, total)):
+    for k in range(min(most, total)):
         page.evaluate("top => window.scrollTo(0, top)", k * step)
         rendered(page)
-        shot = into / f"{stem}-{k + 1}.png"
+        shot = into / f"{name}-{page.viewport_size['width']}px-{k + 1}.png"
         page.screenshot(path=shot)
         shots.append(shot)
-    return shots, total
+    label = name
+    if total > len(shots):
+        first = "first" if len(shots) == 1 else f"first {len(shots)}"
+        label = f"{label}, the {first} of the page's {total} screens"
+    label = _with_overflowing(page, label)
+    return [(shot, label) for shot in shots]
 
 
 # Where a press of `m` left the user: the question they stand in, as the runtime marks it
@@ -268,29 +288,39 @@ def _selected_arrangements(
     ]
 
 
+def save_opening(page, page_dir: Path) -> tuple[Path, list[tuple[Path, str]]]:
+    """Save the window as the ready `page` opens, replacing the last check's screens;
+    return their directory and the file with what it shows."""
+    final = screens_dir(page_dir)
+    with _fresh_screens(final) as into:
+        finish_at_top(page)
+        saved = _down_the_page(page, into, "desktop", most=1)
+    return final, [(final / shot.name, label) for shot, label in saved]
+
+
 def save_screens(
-    browser, url: str, reading, page_dir: Path, desktop: dict, scheme: str
+    browser,
+    url: str,
+    reading,
+    page_dir: Path,
+    desktop: dict,
+    scheme: str,
+    known: Sequence[Finding] = (),
 ) -> tuple[Path, list[tuple[Path, str]]]:
     """Save the screens for `reading`'s page, replacing the last check's, in `scheme`,
     plus one desktop screen in the other scheme when the root declares both `light`
     and `dark`, with desktop and arrangement screens at the `desktop` window's height
     and the widest-window screen at least `WIDEST_MIN_HEIGHT` tall; return their
     directory and each file with what it shows. Raises `ScreenFailed` where the page
-    fails when opened for a screen (`_open`)."""
+    fails when opened for a screen (`_open`), other than in the ways `known` from the
+    desktop window."""
     final = screens_dir(page_dir)
     other = OTHER_SCHEME[scheme]
     saved = []
     with _fresh_screens(final) as into:
-
-        def whole(page, name, label):
-            width = page.viewport_size["width"]
-            shots, total = _down_the_page(page, into, f"{name}-{width}px")
-            if total > len(shots):
-                label = f"{label}, the first {len(shots)} of the page's {total} screens"
-            label = _with_overflowing(page, label)
-            saved.extend((shot, label) for shot in shots)
-
-        context, page = _open(browser, url, desktop, scheme, "desktop screens")
+        context, page = _open(
+            browser, url, desktop, scheme, "desktop screens", known=known
+        )
         other_shot = None
         other_label = (
             f"desktop, preferring the {other} scheme;"
@@ -317,7 +347,7 @@ def save_screens(
                 page.emulate_media(color_scheme=scheme)
                 rendered(page)
                 finish_at_top(page)
-            whole(page, "desktop", "desktop")
+            saved.extend(_down_the_page(page, into, "desktop"))
             after_desktop = len(saved)
             # A desktop already at or past the widest swept width needs no widest pass.
             if desktop["width"] < max(SWEEP_WIDTHS):
@@ -360,18 +390,19 @@ def save_screens(
         if other_shot is not None:
             saved.append(other_shot)
         elif both_schemes:
-            context, page = _open(
-                browser, url, desktop, other, f"{other} desktop screen"
-            )
+            which = f"{other} desktop screen"
+            context, page = _open(browser, url, desktop, other, which, known=known)
             try:
                 shot = into / f"{other}-{desktop['width']}px.png"
                 page.screenshot(path=shot)
                 saved.append((shot, other_label))
             finally:
                 context.close()
-        context, page = _open(browser, url, PHONE, scheme, "phone screens", phone=True)
+        context, page = _open(
+            browser, url, PHONE, scheme, "phone screens", phone=True, known=known
+        )
         try:
-            whole(page, "phone", "phone")
+            saved.extend(_down_the_page(page, into, "phone"))
         finally:
             context.close()
     return final, [(final / shot.name, label) for shot, label in saved]

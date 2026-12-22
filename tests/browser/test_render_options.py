@@ -3173,13 +3173,14 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
 
 
 def test_a_question_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk lights the digit a widget draws on its answer's control, touching that
-    control and covering no neighbouring button."""
+    """In the question's controls, the digit a widget draws on its answer's control
+    touches that control and covers no neighbouring button."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 1024, 768)
     digit = page.locator('[data-lf-key-for="playground.choose"]')
     expect(digit).to_be_hidden()
     page.keyboard.press("m")
+    page.keyboard.press("Tab")
     expect(digit).to_have_text("1")
     expect(digit).to_be_visible()
     reading = digit.evaluate(

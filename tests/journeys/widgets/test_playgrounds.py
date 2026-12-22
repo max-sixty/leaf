@@ -271,8 +271,8 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
 def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serve):
     """In a workspace too short for them, the preview and the controls scroll, and each
     shows over its own content that more is below. Focus within a region lifts
-    its cue, and reaching the end removes it. The notification playground's long list
-    also exercises the controls' continuation cue."""
+    its cue, and reaching the end removes it. The notification playground's long list,
+    without the footer that would stand at its lower edge, exercises the cue."""
 
     def cue(page, body):
         """How many pixels of the box's bottom band the mark changes. It puts the mark
@@ -288,7 +288,9 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
         delta = rgb_pixels(ImageChops.difference(marked, bare))
         return sum(1 for pixel in delta if max(pixel) > 24)
 
-    page = open_page(browser, serve(named_source("notification-playground")))
+    source = named_source("notification-playground").read_text()
+    source = source.replace("<footer>", "<div>").replace("</footer>", "</div>")
+    page = open_page(browser, serve(source))
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")

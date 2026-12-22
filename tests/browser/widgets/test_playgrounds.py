@@ -65,35 +65,30 @@ FILTERS_PAGE = leaf_page(
   <lf-playground-output><span id="task"></span></lf-playground-output>
 </lf-playground></lf-group>
 <script type="module">
-  const playground = () => document.getElementById("query-config");
-  const field = (name) => playground().getAttribute(`data-lf-playground-field-${name}`);
+  const form = document.querySelector("#query-config form");
+  const editor = document.getElementById("region-filter");
   const say = (node, words) => {
     if (node.textContent !== words) node.textContent = words;
   };
   function draw() {
-    if (!playground()) return;
-    const { region } = JSON.parse(field("filters"));
-    const editor = document.getElementById("region-filter");
+    const { region } = JSON.parse(form.elements.filters.value);
     if (editor.value !== region) editor.value = region;
-    const task = document.getElementById("task");
-    if (task)
-      say(task, `Implement ${field("stream") ?? "every"} alerts for region ${region}.`);
+    const stream = form.elements.stream?.value ?? "every";
+    say(
+      document.getElementById("task"),
+      `Implement ${stream} alerts for region ${region}.`,
+    );
     if (region === "broken-region")
       throw new Error("The query preview cannot draw broken-region");
   }
-  document.body.addEventListener("input", ({ target }) => {
-    if (target.id !== "region-filter") return;
-    const filters = playground().querySelector("[name=filters]");
-    filters.value = JSON.stringify({ region: target.value });
+  editor.addEventListener("input", () => {
+    const { filters } = form.elements;
+    filters.value = JSON.stringify({ region: editor.value });
     filters.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const observer = new MutationObserver(draw);
-  document.addEventListener("lf-page-interface", () => {
-    observer.disconnect();
-    if (!playground()) return;
-    observer.observe(playground(), { attributes: true });
-    draw();
-  });
+  // The editor's own event bubbles through the form ahead of the field's.
+  form.addEventListener("input", ({ target }) => target !== editor && draw());
+  draw();
 </script>
 """,
 )
@@ -1662,17 +1657,23 @@ def test_a_number_box_records_what_it_shows(browser, serve):
 def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
     """However the user sends the form, the browser stops a number outside its range at
     its box, whose own message says why, and nothing is sent."""
-    page = open_page(browser, serve(TICKET_PAGE))
+    page = open_page(
+        browser,
+        serve(
+            TICKET_PAGE.replace("<button>", '<button name="act" value="send">'),
+        ),
+    )
     pounds = page.get_by_label("Pounds")
     pounds.fill("35")
+    button = page.locator('#ticket [name="act"]')
 
     def send():
         if route == "mouse":
-            page.get_by_role("button", name="Send it").click()
+            button.click()
         elif route == "Enter":
             pounds.press("Enter")
         else:
-            page.get_by_label("Never").focus()
+            open_on_me(page).get_by_role("button", name="Send it").focus()
             page.keyboard.press("1")
 
     with sending(page, "the digits so far"):
@@ -1685,7 +1686,7 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
     pounds.fill("3500")
     with sending(page, "the answer"):
         send()
-    expect(page.get_by_role("button", name="Withdraw choice")).to_be_visible()
+    expect(button).to_have_attribute("aria-pressed", "true")
     assert actions(serve.page_dir)[-1]["detail"]["values"]["pounds"] == 3500
 
 
@@ -1787,17 +1788,27 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
     expect(card).to_have_count(4)
     assert (offered("budget").count(), offered("survey").count()) == (0, 0)
 
+    # A digit gives the answer the page's own button gives, and takes it back. A press on
+    # an answer gives it too, and the card then takes it back with its Undo.
+    third = page.locator('#ticket [value="escalate"]')
+
+    def give(press, detail):
+        with sending(page, "the third answer" if detail else "its withdrawal"):
+            press()
+        assert actions(serve.page_dir)[-1]["detail"] == detail
+        expect(third).to_have_attribute("aria-pressed", str(bool(detail)).lower())
+        assert len(on_lists.on_lists(page)["onUser"]) == (3 if detail else 4)
+
+    answer = {"values": {"note": "", "act": "escalate"}}
     offered("ticket").nth(0).focus()
-    with sending(page, "the third answer"):
-        page.keyboard.press("3")
-    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
-        "note": "",
-        "act": "escalate",
-    }
-    expect(page.locator('#ticket [value="escalate"]')).to_have_attribute(
-        "aria-pressed", "true"
-    )
-    expect(card).to_have_count(3)
+    give(lambda: page.keyboard.press("3"), answer)
+    expect(card.filter(has_text="The ticket?")).to_contain_text("act: escalate")
+    give(lambda: page.keyboard.press("3"), {})
+    give(lambda: offered("ticket").nth(2).click(), answer)
+    with sending(page, "the undo"):
+        card.filter(has_text="The ticket?").get_by_role("button", name="Undo").click()
+    expect(third).to_have_attribute("aria-pressed", "false")
+    expect(offered("ticket")).to_have_count(4)
 
     # On the page the digit gives the answer beside the settings it goes with.
     page.keyboard.press("Escape")
@@ -1838,13 +1849,66 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert not actions(serve.page_dir)
 
 
+def test_an_explorers_settings_outlast_a_change_to_the_pages_script(browser, serve):
+    """The settings of a form that sends nothing stand after the page's script changes and
+    after the reload that follows, whether or not a field has an id."""
+
+    def source(unit):
+        return leaf_page(
+            "Fares",
+            f"""<h1>Fares</h1><lf-playground id="fares" label="Fares"><form>
+<label>Riders <input type="range" name="riders" id="riders" min="0" max="9" value="2"></label>
+<label>Stops <input type="number" name="stops" value="3"></label>
+<label>Night <input type="checkbox" name="night"></label>
+<label>Line <input name="line" value="Harbour"></label></form>
+<p id="total"></p></lf-playground>
+<script type="module">
+  const form = document.querySelector("#fares form");
+  const draw = () => {{
+    const total = document.getElementById("total");
+    const words = `${{form.elements.riders.value * form.elements.stops.value}} {unit}`;
+    if (total.textContent !== words) total.textContent = words;
+  }};
+  form.addEventListener("input", draw);
+  draw();
+</script>""",
+        )
+
+    page = open_page(browser, live_url(serve(source("tickets"))))
+    riders, total = page.get_by_label("Riders"), page.locator("#total")
+    expect(total).to_have_text("6 tickets")
+    riders.press("ArrowRight")
+    page.get_by_label("Stops").fill("5")
+    page.get_by_label("Night").check()
+    page.get_by_label("Line").fill("Hill")
+    expect(total).to_have_text("15 tickets")
+
+    def kept():
+        wait_until_ready(page)
+        expect(total).to_have_text("15 fares")
+        expect(riders).to_have_value("3")
+        expect(page.get_by_label("Stops")).to_have_value("5")
+        expect(page.get_by_label("Night")).to_be_checked()
+        expect(page.get_by_label("Line")).to_have_value("Hill")
+
+    # The document reloads for a changed script once no words are being typed.
+    page.get_by_label("Night").focus()
+    stamp_page(serve.page_dir, source("fares"), "two")
+    wait_for_revision(page, 2)
+    kept()
+    page.reload()
+    kept()
+    assert not actions(serve.page_dir)
+
+
 @pytest.mark.parametrize("controls", ["top", "rail"])
 def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     browser, serve, controls
 ):
     """Beside or above a preview taller than the window, the form stays in view as the
     page scrolls. Its sentence and buttons stay in reach where its fields run past it,
-    clear of Leaf's panel, and a phone stacks the two without a sideways scroll."""
+    clear of Leaf's panel. A phone stands the preview above them, with no sideways
+    scroll."""
     source = leaf_page(
         "Tall preview",
         f"""<h1>Tall preview</h1><lf-group id="tall-q" label="Which settings?">
@@ -1862,6 +1926,7 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     )
     page = open_page(browser, serve(source))
     form = page.locator("#tall > form")
+    sentence = page.locator("#tall lf-playground-output")
     send = page.get_by_role("button", name="Use these settings")
     for width, height in ((1280, 800), (390, 844)):
         resized(page, width, height)
@@ -1870,11 +1935,16 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
         scroll_settled(page)
         box = form.bounding_box()
         assert 0 <= box["y"] and box["y"] + box["height"] <= height
-        for part in (send, page.locator("#tall lf-playground-output")):
+        # On a phone the sentence scrolls with the settings, and the send alone stays.
+        wide = width > 390
+        for part in (send, sentence) if wide else (send,):
             assert part.evaluate(IN_WINDOW)
             assert part.evaluate(UNCOVERED)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         # A setting the sentence holds past its fold is brought into view as it turns.
         page.get_by_label("Setting 23", exact=True).press("ArrowRight")
-        turned = page.locator("#tall lf-playground-output output").last
-        assert turned.evaluate(UNCOVERED)
+        if wide:
+            assert sentence.locator("output").last.evaluate(UNCOVERED)
+    # The preview stands above the settings there, which hold the window's lower half.
+    preview = page.locator("#tall > div").bounding_box()
+    assert preview["y"] < box["y"] and box["y"] >= height / 2 - 1

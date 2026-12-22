@@ -198,8 +198,11 @@ lf-playground[controls] {
     overflow-y: auto;
     --lf-top: 0px;
     --lf-holds-height: 1;
+
     /* The buttons stand at its lower edge, which a fade would thin. */
-    --lf-more-fade: 0px;
+    &:has(> footer) {
+      --lf-more-fade: 0px;
+    }
   }
 }
 
@@ -409,6 +412,7 @@ lf-playground[controls] {
         margin-block-end: calc(-1 * var(--lf-sp-3));
         border: 0 solid var(--lf-ground);
         border-block-end-width: var(--lf-foot-room);
+        --lf-more-fade: 0px;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow:
           0 -1px 0 var(--lf-border),
@@ -423,17 +427,27 @@ lf-playground[controls] {
         }
       }
     }
-    /* The buttons alone stay in reach, each on its own patch of the deck, and the
-     * sentence is the last thing read before them. */
+    /* The buttons alone stay in reach, on a strip of the deck, and the sentence is the
+     * last thing read before them. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
       :where(footer) {
         display: contents;
       }
       :where(footer > button) {
         position: sticky;
-        inset-block-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
+        inset-block-end: 0;
+        z-index: 2;
+      }
+      :where(:scope:has(> footer))::after {
+        --strip: calc(max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2));
+        content: "";
+        position: sticky;
+        inset-block-end: calc(-1 * var(--lf-sp-3));
         z-index: 1;
-        box-shadow: 0 0 0 var(--lf-sp-2) var(--lf-ground);
+        flex: 1 0 100%;
+        block-size: var(--strip);
+        margin-block: calc(-1 * var(--strip) - var(--lf-sp-4)) calc(-1 * var(--lf-sp-2));
+        background: var(--lf-ground);
       }
       :where(lf-playground-output[data-lf-playground-lead]) {
         flex-basis: 100%;

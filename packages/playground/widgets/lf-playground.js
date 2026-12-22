@@ -1056,6 +1056,7 @@ const outputElementOf = (host             )                     =>
 // A long sentence scrolls in Leaf's layout: brings the words a setting just changed to the
 // top of its view, a line clear of its edge, and moves nothing else.
 function showIn(sentence         , slot         ) {
+  if (sentence.scrollHeight <= sentence.clientHeight) return;
   const [line, view] = [slot.getBoundingClientRect(), sentence.getBoundingClientRect()];
   const above = line.top - 2 * line.height - view.top;
   if (above < 0 || line.bottom > view.bottom)
@@ -1195,9 +1196,7 @@ const hearing = (
             (event) => {
               const form = ownForm(event);
               if (!form || event.defaultPrevented) return;
-              const names = namesIn(host, form);
-              // The browser clears the form's controls once this event is over.
-              setTimeout(() => send(Message.WasReset({ names })));
+              send(Message.WasReset({ names: namesIn(host, form) }));
             },
             { signal },
           );
@@ -1878,7 +1877,9 @@ export const Playground = Html.component({
         .ref(PlaygroundRoot)
         .attrs({
           ...attributes,
-          "data-lf-playground-chosen": standing && JSON.stringify(standing.values),
+          "data-lf-playground-chosen": standing
+            ? JSON.stringify(standing.values)
+            : undefined,
           "data-lf-playground-edited": standing && !chosen ? "" : undefined,
         })
         .style({
@@ -1958,7 +1959,7 @@ export const Playground = Html.component({
                     ? h.span
                         .class("lf-playground-note")
                         .attr("data-lf-gen", "1")
-                        .style({ "position-anchor": note.at })
+                        .style({ positionAnchor: note.at })
                         .children(note.words)
                     : null,
                 ]),
@@ -1999,7 +2000,9 @@ export default defineWidget("lf-playground", Playground, {
     return typeof value.instruction === "string"
       ? value.instruction
       : Object.entries(value.values                 )
-          .map(([name, item]) => `${name}: ${words(item, ", ")}`)
+          .map(([name, item]) => [name, words(item, ", ")]         )
+          .filter(([, said]) => said)
+          .map(([name, said]) => `${name}: ${said}`)
           .join(", ");
   },
 });

@@ -4,7 +4,6 @@
  * in Leaf's own layout below. */
 lf-playground {
   display: contents;
-  anchor-scope: --lf-playground-submit, --lf-playground-buttons;
 }
 
 /* The words a reset button shows in place of its own, over the room of those it may show. */
@@ -78,24 +77,15 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* What a button's own words leave unsaid, within the window and below the last of the form's
- * buttons, so it moves nothing on the page, covers none of them, and the second click of a
- * double click never lands on Undo. */
 .lf-playground-note {
-  position: absolute;
-  position-anchor: --lf-playground-submit;
-  inset: max(anchor(bottom), anchor(--lf-playground-buttons bottom)) var(--lf-sp-2) auto;
-  justify-self: anchor-center;
-  margin-block-start: 3px;
-  position-visibility: anchors-valid;
-  z-index: 1;
-  max-inline-size: 22rem;
-  pointer-events: none;
-}
-.lf-playground-note > .lf-chrome {
   position: relative;
   display: flex;
   gap: 0.6em;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  grid-column: 1 / -1;
+  margin-block-start: 6px;
   padding: 1px 8px;
   border: 1px solid var(--lf-accent);
   border-radius: var(--lf-r);
@@ -103,27 +93,28 @@ lf-playground {
   color: var(--lf-ink);
   font: var(--lf-font-small);
 }
+/* The sentence's own line says it, so Undo stands alone. */
+.lf-playground-note[data-lf-playground-note="said"] {
+  & > span {
+    display: none;
+  }
+  &:not(:has(button)) {
+    display: none;
+  }
+}
 .lf-playground-undo {
   padding: 0;
   border: 0;
   color: var(--lf-accent);
   font: inherit;
   text-decoration: underline;
-  pointer-events: auto;
 
   &::after {
     content: "";
     position: absolute;
-    inset: 0 0 -10px auto;
+    inset: 0 0 -6px auto;
     inline-size: 5em;
   }
-}
-lf-playground
-  :where(form:has([data-lf-playground-submit]) :is(button, input[type="submit"])) {
-  anchor-name: --lf-playground-buttons;
-}
-lf-playground [data-lf-playground-submit]:not([data-lf-playground-submit=""]) {
-  anchor-name: --lf-playground-submit, --lf-playground-buttons;
 }
 
 lf-playground-preset {
@@ -176,7 +167,7 @@ lf-playground[controls] {
     box-sizing: border-box;
     min-inline-size: 0;
   }
-  & > :not(form, .lf-playground-note) {
+  & > :not(form) {
     margin: 0 var(--lf-sp-3);
     isolation: isolate;
     --lf-top: calc(
@@ -374,9 +365,40 @@ lf-playground[controls] {
     flex: 999 1 22rem;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  /* Both buttons fill a line of their own, and keep to their words beside the sentence. */
-  :where(footer > button) {
-    flex: 1 0 auto;
+  :where(.lf-playground-sends) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lf-sp-2);
+    min-inline-size: 0;
+  }
+  :where(footer > .lf-playground-sends) {
+    flex: 1 1 auto;
+  }
+  /* A line break before the note, which so moves no button as it comes. */
+  :where(.lf-playground-sends)::before {
+    content: "";
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .lf-playground-sends > .lf-playground-note {
+    order: 2;
+    margin-block: calc(-1 * var(--lf-sp-2)) 0;
+
+    &[data-lf-playground-note="none"],
+    &[data-lf-playground-note="said"]:not(:has(button)) {
+      display: flex;
+      visibility: hidden;
+
+      & > span {
+        display: inline;
+      }
+    }
+  }
+  /* The buttons fill a line of their own, and keep to their words beside the sentence. */
+  :where(footer > button, .lf-playground-sends > button) {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    white-space: normal;
     justify-content: center;
     text-align: center;
     background-color: var(--lf-ground);
@@ -449,7 +471,7 @@ lf-playground[controls] {
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
       }
-      & > :not(form, .lf-playground-note) {
+      & > :not(form) {
         --lf-top: var(--lf-playground-top);
 
         &,
@@ -458,30 +480,33 @@ lf-playground[controls] {
         }
       }
     }
-    /* The buttons alone stay in reach, on a strip of the deck, and the sentence is the
-     * last thing read before them. */
+    /* The buttons that send stay in reach on a strip of the deck, with the line that says
+     * where the choice stands. The sentence and the reset scroll with the settings. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
       :where(footer) {
         display: contents;
       }
-      :where(footer > button) {
-        position: sticky;
-        inset-block-end: 0;
-        z-index: 2;
-      }
-      :where(form:has(> footer):scope)::after {
-        --lf-playground-strip: calc(
-          max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2)
-        );
-        content: "";
+      :where(.lf-playground-sends) {
         position: sticky;
         inset-block-end: calc(-1 * var(--lf-sp-3));
-        z-index: 1;
+        z-index: 2;
+        order: 1;
         flex: 1 0 100%;
-        block-size: var(--lf-playground-strip);
-        margin-block: calc(-1 * var(--lf-playground-strip) - var(--lf-sp-4))
-          calc(-1 * var(--lf-sp-2));
+        box-sizing: border-box;
+        margin-inline: calc(-1 * var(--lf-sp-3));
+        padding: var(--lf-sp-2) var(--lf-sp-3);
         background: var(--lf-ground);
+      }
+      :where(.lf-playground-sends > button) {
+        flex-basis: 6.5rem;
+      }
+      /* The sentence scrolls away from the button just pressed. */
+      .lf-playground-sends > .lf-playground-note[data-lf-playground-note="said"] {
+        visibility: visible;
+
+        & > span {
+          display: inline;
+        }
       }
       :where(lf-playground-output[data-lf-playground-lead]) {
         flex-basis: 100%;

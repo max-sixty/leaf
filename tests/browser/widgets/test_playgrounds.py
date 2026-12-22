@@ -1626,7 +1626,9 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     with sending(page, "the first answer"):
         page.get_by_role("button", name="Send it").click()
     says("✓ Sent")
-    expect(page.locator(".lf-playground-note")).to_have_text("Undo")
+    expect(page.locator(".lf-playground-note")).to_have_text(
+        "Undo", use_inner_text=True
+    )
     expect(page.get_by_role("button", name="Start again")).to_be_visible()
 
     # A changed setting: one press of the reset button goes back to what was sent.
@@ -1771,39 +1773,96 @@ def test_a_double_press_sends_once_and_leaves_the_answer_standing(browser, serve
     assert [event["verb"] for event in actions(serve.page_dir)] == ["choose"]
 
 
-def test_what_is_sent_stands_under_the_answer_an_undo_returns_to(browser, serve):
+# The boxes of words the page shows under the line that says where a choice stands.
+UNDER_NOTES = """() => [...document.querySelectorAll('.lf-playground-note')].flatMap(note => {
+  const over = note.getBoundingClientRect(), found = [];
+  const texts = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode, range = document.createRange();
+    if (!text.data.trim() || text.parentElement.closest('.lf-chrome')) continue;
+    range.selectNodeContents(text);
+    for (const box of range.getClientRects())
+      if (box.left < over.right - 1 && over.left < box.right - 1
+          && box.top < over.bottom - 1 && over.top < box.bottom - 1)
+        found.push(text.data.trim());
+  }
+  return found;
+})"""
+
+
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (320, 568), (1440, 900)])
+def test_what_is_sent_covers_no_words_between_forms_in_a_row(
+    browser, serve, width, height
+):
+    rows = "".join(
+        f"""<h2>Day {n}, with one adult and two kids</h2><lf-playground id="day-{n}"
+ label="Swap day {n}?"><form><button name="act" value="swap">Swap it</button></form></lf-playground>"""
+        for n in range(4)
+    )
+    page = open_page(browser, serve(leaf_page("Days", f"<h1>Days</h1>{rows}")))
+    resized(page, width, height)
+    for n in range(4):
+        with sending(page, "the swap"):
+            page.locator(f"#day-{n} form button").first.click()
+    expect(page.locator(".lf-playground-note")).to_have_count(4)
+    assert page.evaluate(UNDER_NOTES) == []
+
+
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (320, 568)])
+@pytest.mark.parametrize("answers", [1, 4])
+def test_a_phone_keeps_each_button_that_sends_in_reach(
+    browser, serve, width, height, answers
+):
+    """However many there are and however far the settings are scrolled, each stands whole
+    and uncovered. A press moves none of them, so a double click sends, and says so there."""
+    words = (
+        "Approve it with the changes I described",
+        "Hold it until the spring term starts",
+        "Send it back to the person who wrote it",
+        "Close it without doing anything more",
+    )[:answers]
+    buttons = "".join(f'<button name="act" value="{w}">{w}</button>' for w in words)
+    settings = "".join(
+        f'<label>Setting {n} <input type="range" name="s{n}" max="9" value="5"></label>'
+        for n in range(9)
+    )
     page = open_page(
         browser,
         serve(
             leaf_page(
-                "Plan",
-                """<h1>Plan</h1><lf-playground id="plan" label="Go ahead?"><form>
-<button name="act" value="go">Approve the whole of the plan</button>
-<button name="act" value="hold">Hold it until the spring</button></form></lf-playground>""",
+                "Phone",
+                f"""<h1>Phone</h1><lf-playground id="phone" label="What now?" controls="rail">
+<form>{settings}<footer><lf-playground-output>Set <output for="s0"></output> and tell me which
+setting changed the look most.</lf-playground-output>{buttons}<button type="reset">Start
+again</button></footer></form><div>{"<p>The preview runs past the window.</p>" * 30}</div>
+</lf-playground>""",
             )
         ),
     )
-    go, hold = (page.get_by_role("button", name=name) for name in ("Approve", "Hold"))
+    resized(page, width, height)
+    form = page.locator("#phone > form")
+    sends = form.locator("[data-lf-playground-submit]")
+    page.locator("#phone > div").evaluate("node => node.scrollIntoView()")
+
+    def in_reach():
+        boxes = []
+        for at in (0, 0.5, 1):
+            form.evaluate("(form, at) => form.scrollTo(0, at * form.scrollHeight)", at)
+            scroll_settled(page)
+            for button in sends.all():
+                assert button.evaluate(IN_WINDOW)
+                assert button.evaluate(UNCOVERED)
+                boxes.append(button.bounding_box())
+        return boxes
+
+    before = in_reach()
+    with sending(page, "the answer"):
+        sends.first.dblclick()
+    expect(sends.first).to_have_attribute("aria-pressed", "true")
     note = page.locator(".lf-playground-note")
-
-    def under(answer):
-        expect(answer).to_have_attribute("aria-pressed", "true")
-        wait_for(
-            lambda: [
-                box["x"] + box["width"] / 2
-                for box in (note.bounding_box(), answer.bounding_box())
-            ],
-            lambda centres: abs(centres[0] - centres[1]) < 2,
-            failure="the note stands under another answer",
-        )
-
-    for answer in (go, hold):
-        with sending(page, "the answer"):
-            answer.click()
-        under(answer)
-    with sending(page, "the undo"):
-        note.get_by_role("button", name="Undo").click()
-    under(go)
+    expect(note).to_have_text(re.compile("✓ Sent to Claude.*Undo"), use_inner_text=True)
+    assert note.evaluate(IN_WINDOW)
+    assert in_reach() == before
 
 
 def test_a_pages_own_check_holds_the_form_back_as_the_browser_does(browser, serve):

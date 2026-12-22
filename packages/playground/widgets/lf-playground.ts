@@ -22,7 +22,7 @@
  *   reset straight after it cleared the form. Otherwise it resets.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
  *   the value sent beside each one that has changed since. Where the page shows no such
- *   words, a note on the button's edge says it.
+ *   words, a line after the form's buttons says it, beside Undo.
  *
  * - Fields, buttons and presets are read from Source, so the first draw is right.
  * - Each value stands on `<lf-playground>` (`data-lf-playground-field-*` and
@@ -446,6 +446,8 @@ type ParsedForms = Readonly<{
   fields: readonly Field[];
   /** The submit buttons of the form that is sent, in order: the first is its default. */
   submits: readonly SourceElement[];
+  /** The form's child holding the last of its buttons, or that button outside the form. */
+  finish: SourceElement | undefined;
   /** Each reset button, with the names of the fields its form holds. */
   resets: ReadonlyMap<SourceElement, readonly string[]>;
   presets: ReadonlyMap<SourceElement, ParsedPreset>;
@@ -532,12 +534,26 @@ function parseForms({ children = NO_CHILDREN }: Props): ParsedForms {
 }
 
 function readForms(children: readonly SourceNode[]): ParsedForms {
-  const found: { node: SourceElement; within: SourceElement | null }[] = [];
-  const visit = (nodes: readonly SourceNode[], within: SourceElement | null) => {
+  type Found = {
+    node: SourceElement;
+    within: SourceElement | null;
+    top: SourceElement;
+  };
+  const found: Found[] = [];
+  const visit = (
+    nodes: readonly SourceNode[],
+    within: SourceElement | null,
+    top?: SourceElement,
+  ) => {
     for (const node of nodes) {
       if (typeof node === "string" || isOutside(node)) continue;
-      found.push({ node, within });
-      visit(node.children, within ?? (node.tag === "form" ? node : null));
+      const child = within ? (top ?? node) : node;
+      found.push({ node, within, top: child });
+      visit(
+        node.children,
+        within ?? (node.tag === "form" ? node : null),
+        within ? child : undefined,
+      );
     }
   };
   visit(children, null);
@@ -550,11 +566,11 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
     throw new Error("playground takes at most one lf-playground-output");
 
   // Each control's form: the one its `form` names, or else the one around it.
-  const owned = found.flatMap(({ node, within }) => {
+  const owned = found.flatMap(({ node, within, top }) => {
     const form = Object.hasOwn(node.attrs, "form")
       ? forms.find((each) => each.attrs.id === node.attrs.form)
       : within;
-    return form ? [{ node, form }] : [];
+    return form ? [{ node, form, top }] : [];
   });
   const submitting = owned.filter(({ node, form }) => sends(node, form));
   const sent = submitting[0]?.form ?? null;
@@ -615,6 +631,10 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
   return {
     fields,
     submits: submitting.map(({ node }) => node),
+    finish: owned.findLast(
+      ({ node, form }) =>
+        form === sent && (sends(node, form) || attrOf(node, "type") === "reset"),
+    )?.top,
     resets: new Map(
       owned.flatMap(({ node, form }) =>
         ["button", "input"].includes(node.tag) && attrOf(node, "type") === "reset"
@@ -1577,6 +1597,7 @@ const drawWith = (
   own: ReadonlySet<SourceElement>,
   marks: ReadonlyMap<SourceNode, Record<string, string>>,
   draw: (node: SourceElement) => Drawn,
+  arrange: (nodes: readonly SourceNode[], drawn: Drawn[]) => Drawn[],
 ): Drawn[] => {
   const holds = (node: SourceNode): boolean =>
     typeof node !== "string" &&
@@ -1587,13 +1608,15 @@ const drawWith = (
     if (!holds(node)) return drawSource(h, node, { attrs });
     return drawSource(h, node, {
       attrs,
-      children: node.children.map((child) =>
-        typeof child === "string" ? child : walk(child),
+      children: arrange(
+        node.children,
+        node.children.map((child) => (typeof child === "string" ? child : walk(child))),
       ),
     });
   };
-  return nodes.map((node) =>
-    typeof node === "string" ? drawSource(h, node) : walk(node),
+  return arrange(
+    nodes,
+    nodes.map((node) => (typeof node === "string" ? drawSource(h, node) : walk(node))),
   );
 };
 
@@ -1844,11 +1867,7 @@ export const Playground = Html.component({
     const refused = first && choose?.unavailable;
     // A copy with nobody to send to says so here, where a finger reads it too.
     const note =
-      refused && !chosen
-        ? `Can’t send: ${refused}`
-        : standing && !model.showsOutput
-          ? stands
-          : null;
+      refused && !chosen ? `Can’t send: ${refused}` : standing ? stands : null;
     const undoable = chosen && ready && Boolean(choose?.undoable);
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
@@ -1929,6 +1948,55 @@ export const Playground = Html.component({
       marks.set(output, {
         "data-lf-playground-lead": chosen ? stands : `${stands}:`,
       });
+    // Leaf's layout holds the line's room from the start, since its buttons stand on it.
+    const line =
+      interactive && first && (note || laidOut)
+        ? h.span
+            .class("lf-chrome", "lf-playground-note")
+            .attrs({
+              "data-lf-gen": "1",
+              "data-lf-playground-note":
+                note === null
+                  ? "none"
+                  : note === stands && model.showsOutput
+                    ? "said"
+                    : "",
+            })
+            .children(
+              h.span.children(note ?? stands),
+              undoable &&
+                actionPress(
+                  h,
+                  "word",
+                  "lf-playground-undo",
+                  undefined,
+                  { key: "undo" },
+                  (press) => press.on("click", Message.PressedUndo()).children("Undo"),
+                ),
+            )
+        : null;
+    // Leaf's layout keeps the buttons that send together, with their line after them.
+    const arrange = (nodes: readonly SourceNode[], drawn: Drawn[]): Drawn[] => {
+      if (!interactive || !first) return drawn;
+      const sending = (node: SourceNode | undefined) =>
+        typeof node !== "string" && !!node && submits.includes(node);
+      if (laidOut && nodes.includes(first))
+        return drawn.flatMap((each, at) =>
+          nodes[at] === first
+            ? h.div
+                .class("lf-playground-sends")
+                .attr("data-lf-gen", "1")
+                .children(
+                  drawn.filter((_, index) => sending(nodes[index])),
+                  line,
+                )
+            : sending(nodes[at])
+              ? []
+              : each,
+        );
+      const at = laidOut ? -1 : nodes.indexOf(forms.finish!);
+      return at < 0 ? drawn : [...drawn.slice(0, at + 1), line, ...drawn.slice(at + 1)];
+    };
     return drawRoot(h, (root) =>
       root
         .ref(PlaygroundRoot)
@@ -2002,33 +2070,8 @@ export const Playground = Html.component({
                         },
                       });
                     },
+                    arrange,
                   ),
-                  interactive && (note || undoable)
-                    ? h.span
-                        .class("lf-playground-note")
-                        .attr("data-lf-gen", "1")
-                        .children(
-                          // Apart from the box above, whose place Chromium loses
-                          // to the reset that `lf-chrome` brings.
-                          h.span
-                            .class("lf-chrome")
-                            .children(
-                              note && h.span.children(note),
-                              undoable &&
-                                actionPress(
-                                  h,
-                                  "word",
-                                  "lf-playground-undo",
-                                  undefined,
-                                  { key: "undo" },
-                                  (press) =>
-                                    press
-                                      .on("click", Message.PressedUndo())
-                                      .children("Undo"),
-                                ),
-                            ),
-                        )
-                    : null,
                 ]),
             }),
           ),

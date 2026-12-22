@@ -858,7 +858,7 @@ def test_a_sampled_thread_stands_where_a_later_revision_left_it(page_dir, brough
         None,
         None,
     )
-    log = read_events(samples.get(child).directory)
+    log = read_events(samples.pages[child].directory)
     thread = build_threads(log, {})["aabb0011"]
     assert (thread["anchor"], thread["root"]["anchor"]) == ({"element": "rule"}, about)
     assert "Reworded" not in str(log) and "Elsewhere" not in str(log)

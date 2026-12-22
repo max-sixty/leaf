@@ -1775,7 +1775,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     # The panel's field quotes the selection, where the finger that made it finds it,
     # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
-    expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
+    expect(comment).to_have_attribute("placeholder", "Comment on “Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator(".lf-fp-leaf")).to_be_visible()
     box = comment.bounding_box()

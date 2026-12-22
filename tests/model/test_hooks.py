@@ -3032,7 +3032,7 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     ]
     assert f"{claimed}: Leaf can't read the page: {reason}" in context
     assert f"leaf page events {claimed}" in context
-    assert f"mv {claimed} {claimed}-old" in context
+    assert f"Move {claimed} to an unused name" in context
     assert handed(sibling, waiting["id"])
     hook_transport_model.new_input("s1")
     for event in ("PostToolBatch", "Stop"):

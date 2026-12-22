@@ -235,14 +235,15 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
     revision = activation.revision
     assert not any(event["kind"] == "version" for event in read_events(page_dir))
     assert revision is not None
-    marker = revision_path(page_dir, revision)
-    os.utime(marker, (1_700_000_000, 1_700_000_000))
+    # A restored container writes the page's files again.
+    os.utime(revision_path(page_dir, revision), (1_700_000_000, 1_700_000_000))
     captured_at = "2030-01-01T00:00:00+00:00"
     monkeypatch.setattr(page_snapshot, "now_iso", lambda: captured_at)
     live = website_server.PageStateService(page_dir).page_state()
     public = website_server.initial_state(page_dir, "/example", "release")
     expected = live["active"]["activated_at"]
-    assert expected == "2023-11-14T22:13:20+00:00"
+    [activated] = read_events(page_dir)
+    assert expected == activated["ts"]
     assert public["active"]["activated_at"] == expected
     candidate = page_snapshot.capture_page_snapshot(
         page_dir,

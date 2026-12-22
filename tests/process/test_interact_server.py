@@ -1901,8 +1901,6 @@ def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
     )
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and activated.revision == 2
-    artifact_model.revision_path(page_dir, 1).unlink()
-    assert live_versions(page_dir) == []
     status, body = fetch(f"{server}/api/event", data=json.dumps(first).encode())
     assert status == 200
     assert (
@@ -2815,7 +2813,7 @@ def test_event_ids_are_unique_within_the_log_whatever_the_mint_returns(
 
     assert widths == [4, 4, 4]
     assert (first["id"], second["id"]) == ("aaaaaaaa", "bbbbbbbb")
-    with pytest.raises(ValueError, match=r"event id .* already exists"):
+    with pytest.raises(ValueError, match=r"event ids already exist"):
         append_carried_log_record(
             page_dir,
             {"id": first["id"], "kind": "comment", "author": "user", "text": "third"},

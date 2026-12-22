@@ -20,6 +20,7 @@ from interact_support import (
     command_notes,
     delivered_ref,
     delivery_through,
+    fresh_process,
     heard_next,
     last_deliverable_seq,
     leaf,
@@ -575,7 +576,8 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     assert events_model.read_events(page_dir) == before
     fresh = response_reference(page_dir, corrected)
     (page_dir / "events.jsonl").write_text("")
-    revisioning_model.activate_source(page_dir)
+    with fresh_process():
+        revisioning_model.activate_source(page_dir)
     append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},

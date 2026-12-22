@@ -355,6 +355,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     with running_http_server(httpd):
         parent = origin + "/examples/decision/"
         state = json.loads(get(parent + "api/state")[0])
+        before = read_events(published)
         child, _ = post(
             parent + "api/samples",
             {"template": "practice"},
@@ -392,7 +393,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
             {"Leaf-Layer": state["layer"]["identity"]},
         )
         assert accepted["event"]["text"] == "Try this here"
-        assert read_events(published) == []
+        assert read_events(published) == before
         assert harness.attached == []
 
 

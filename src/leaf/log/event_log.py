@@ -249,7 +249,8 @@ def append_event(page_dir: Path, event: dict) -> dict:
     with flocked(log) as f:
         f.seek(0)
         events = _parse_events(f.read())
-        event.setdefault("id", new_event_id(events))
+        if "id" not in event:
+            event["id"] = new_event_id(events)
         event.setdefault("ts", now_iso())
         [record] = append_records_unlocked(
             f, [event], events, lambda e: session_context(e.get("session"))

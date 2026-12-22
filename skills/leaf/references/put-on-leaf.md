@@ -2,9 +2,9 @@
 
 The page keeps its layout, words, controls and script. Leaf already serves it, and the user
 may be reading it and commenting on any passage. What they press or type in it doesn't
-reach you yet. So change only what takes an answer from them. Copy the page's directory
-first, to compare with, and make the changes in one save, since each save redraws the page
-the user is reading.
+reach you yet, so change only what takes an answer from them. First copy `index.html` and
+`page/` to another directory, to compare with. Make the changes in one save, since each save
+redraws the page the user is reading.
 
 ## Take each answer
 
@@ -23,8 +23,8 @@ then takes the answer back. `required`, Enter and reset work as on any page.
 
 - **`label` is the question on the user's list, On Me**, read away from the page, so it names
   its subject: “ESC-4107, Northwind can't log in: what should happen?”
-- Give each question the user can answer by itself its own form and its own
-  `<lf-playground>`, with a different `id`.
+- Give each question the user can answer by itself its own form in its own
+  `<lf-playground>`, with a lowercase `id`.
 - Where one press decides, each choice is a submit button:
   `<button name="action" value="refund">Refund</button>`. A note beside them is a field of
   the same form.
@@ -41,7 +41,7 @@ What the page shows of a decision, such as its confirmation, a count or a table 
 stays too. Draw it from what Leaf holds, so that it is right after a reload and after Undo:
 
 ```js
-// The answer as sent, such as {action: "refund", note: "…"}, or null before and after Undo.
+// The answer as sent, such as {action: "refund", note: "…"}, or null before that and after Undo.
 const sent = (id) => JSON.parse(document.getElementById(id).getAttribute("data-lf-playground-sent"));
 draw();
 new MutationObserver(draw).observe(document.body, { subtree: true, attributeFilter: ["data-lf-playground-sent"] });
@@ -66,9 +66,15 @@ document.addEventListener("beforematch", (event) => show(event.target.id));
 weigh each `advice`. Then picture the copy and the new page at the user's window size, from
 top to bottom. Nothing should have moved or gone.
 
-Try each answer on a second copy, served with `leaf server start`, since a press on the
-user's page is recorded as theirs: answer, reload, undo, and read the page's own record each
-time. `"$(leaf --root)/.venv/bin/python"` has Playwright, and a served page never reaches
+A press on the user's page is recorded as theirs, so try the answers on a page of your own:
+
+```bash
+leaf page init --package playground <try> && cp -R <page>/index.html <page>/page <try>
+leaf server start --lifetime persistent <try>    # leaf server stop <try> when you're done
+```
+
+Answer, reload and undo, and read the page's own record each time.
+`"$(leaf --root)/.venv/bin/python"` has Playwright, and a served page never reaches
 `networkidle`, so wait for an element.
 
 End your turn with the page's URL and what you need from the user. Their input wakes you.

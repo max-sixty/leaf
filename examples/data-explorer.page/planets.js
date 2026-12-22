@@ -374,8 +374,10 @@ export function parse(spelling) {
       filters = { ...filters, facets: filters.facets.with(FACET.get(key), chosen) };
     } else if (RANGE.has(key)) {
       const range = RANGES[RANGE.get(key)];
-      const [low, high, more] = value.split("..");
-      if (high === undefined || more !== undefined) return null;
+      const ends = value.split("..");
+      if (ends.length !== 2) return null;
+      const [low, high] =
+        !ends.includes("") && Number(ends[0]) > Number(ends[1]) ? ends.reverse() : ends;
       const past = Number(high) + (range.whole ? 1 : 0);
       if (!(high === "" || Number(low) < past)) return null;
       const first = low === "" ? 0 : placeOf(range, Number(low));

@@ -13,7 +13,7 @@
         "dots": {
           "description": "How many times their usual size the chart’s dots are, from `0.1` to `9.9`, such as `2`.",
           "type": "string",
-          "pattern": "^([1-9]|[0-9][.][0-9]+)$"
+          "pattern": "^([1-9]([.][0-9]+)?|0[.][1-9][0-9]*)$"
         },
         "filters": {
           "description": "The filters the page opens with, as conditions joined by `&amp;`, such as `distance=..50&amp;star=red,orange`. `size` and `light` (× Earth’s), `distance` (light-years), `orbit` (days) and `found` (the year) take `low..high`: from the low number up to the high one, which is itself left out, except that `found` takes in both years. Either number may be left out. `star` takes any of `red,orange,yellow,white,blue`, and `how` any of `dimmed,tugged,timed,pictured,other`. `name` takes part of a name and comes last. The reader can change these filters, and what they set stays until a revision changes this attribute.",

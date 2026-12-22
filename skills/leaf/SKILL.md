@@ -173,16 +173,6 @@ use `../../bin/leaf` from the directory holding this `SKILL.md`. If the file is
 missing, report that the plugin payload is incomplete. Every command takes the page's
 directory explicitly.
 
-In its manual mode, Claude Code asks the user before each step nothing has approved, and a
-user new to Leaf can't judge those steps before they have seen a page, so take only the
-ones the page needs. Loading this skill approves `leaf` and `jq` commands for the turn,
-matched by their literal words: a shell variable, a loop, a redirect to a file or another
-program in the same call makes it ask. So give them calls of their own with each path
-written out, as in `leaf page check ~/.local/state/leaf/pages/plan`. Every script asks, and
-so does every read or write outside the project, this skill's files and the page included.
-So read the references you need in one command, write the page whole with your file-writing
-tool, and try everything you want to try on the user's project in one script.
-
 ## Follow the user's preferences
 
 Standing preferences that apply across every harness live under the `instructions`

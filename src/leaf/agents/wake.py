@@ -219,7 +219,6 @@ def left_line(page: PageTransaction, left: Left) -> str:
         )
         said.append(
             quoted_input(
-                page.page_dir,
                 page.events,
                 [event for event in page.events if event["id"] in inputs],
             )
@@ -242,7 +241,7 @@ def input_line(page: PageTransaction, inputs: list[dict]) -> str:
         if harness is None or harness.input_reaches()
         else f"which `leaf wait {page.page_dir}` hands you"
     )
-    quoted = quoted_input(page.page_dir, page.events, inputs)
+    quoted = quoted_input(page.events, inputs)
     return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
 
 

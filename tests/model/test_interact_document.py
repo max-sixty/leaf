@@ -4176,58 +4176,103 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
     assert walks == []
 
 
-def test_page_state_skips_historical_revision_reads_for_history(page_dir, monkeypatch):
-    """`leaf page state` drops `browser.history`, so cold reads do not parse
-    superseded revisions solely to word past actions for `browser.history`."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">')
+def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
+    """What an act names is recorded as it is admitted, so history, a delivery, `leaf
+    page state` and the undo offer describe it in the words the user acted on, whole,
+    without the version they acted on: taking its files away changes none of them."""
+    long = " ".join(f"reason{n}" for n in range(200))
+    asked = (
+        '<lf-group id="q" label="Which steps?"><h2>Which steps?</h2>'
+        '<lf-options id="steps" multiple>'
+        '<lf-option id="flag" label="Flag first">Ship dark.</lf-option>'
+        f'<lf-option id="long">{long}</lf-option></lf-options></lf-group>'
     )
+    source = page_dir / "index.html"
+    source.write_text(leaf_page("First", asked))
     first = revisioning_model.activate_source(page_dir)
     assert first.error is None and first.revision == 1
-    append_command(
+
+    def act(verb, detail, answered):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "widget": "steps",
+                "verb": verb,
+                "detail": detail,
+                "answered": answered,
+                "revision": 1,
+            },
+        )
+
+    act("add", {"option": "mine", "text": "My *own* step"}, False)
+    act("choose", {"value": ["flag", "long", "mine"]}, False)
+    comment = append_command(
         page_dir,
         {
-            "kind": "action",
+            "kind": "comment",
             "author": "user",
-            "widget": "plan-choice",
-            "verb": "choose",
-            "detail": {"value": ["flag-first"]},
-            "answered": True,
             "revision": 1,
+            "text": "Why this one?",
+            "anchor": {"element": "flag"},
         },
     )
-    # Revision 2 removes the widget, so the old action is no longer in force on
-    # the active document — only `browser.history` would need revision 1's words.
-    (page_dir / "index.html").write_text(
-        leaf_page("Updated", "<h1>Done</h1><p>Retired.</p>")
+    done = act("answer", {}, True)
+    source.write_text(
+        leaf_page(
+            "Second",
+            asked.replace("Flag first", "Reworded")
+            .replace("Ship dark.", "Changed.")
+            .replace(long, "Cut."),
+        )
     )
     second = revisioning_model.activate_source(page_dir)
     assert second.error is None and second.revision == 2
 
-    read_revs: list[int] = []
-    real_read_revision = artifact_model.read_revision
+    def readings():
+        with fresh_process():
+            with transaction_model.PageTransaction(page_dir) as page:
+                events = list(page.events)
+                batch = delivery_model.batch_data(
+                    page_dir, page, [e for e in events if e["author"] == "user"]
+                )
+            served = read_served_page(
+                read_page(page_dir, events), include_history=True
+            ).state
+            state = agent_state_model.page_state(page_dir, events)
+            thread = agent_state_model.page_state(
+                page_dir, events, target=comment["id"]
+            )
+        assert '"facts"' not in json.dumps(served)
+        browser = served["browser"]
+        return {
+            "history": browser["history"],
+            "undo": browser["views"]["2"]["undo"],
+            "delivered": batch,
+            "state": state["state"],
+            "thread": thread["thread"],
+        }
 
-    def tracking(directory, revision):
-        read_revs.append(revision)
-        return real_read_revision(directory, revision)
+    before = readings()
+    words = {"flag": "Ship dark.", "long": long, "mine": "My own step"}
+    [delivered] = [e for e in before["delivered"]["events"] if e["id"] == done["id"]]
+    assert delivered["says"] == words
+    assert delivered["names"] == {**words, "flag": "Flag first"}
+    answer = {"form": "answer", "chosen": ["Flag first", long, "My own step"]}
+    assert before["undo"][0]["action"] == answer
+    assert before["history"][0]["action"] == answer
+    assert {e["verb"]: e.get("says") for e in before["state"]} == {
+        "add": {"mine": "My own step"},
+        "choose": words,
+        "answer": words,
+    }
 
-    monkeypatch.setattr(artifact_model, "read_revision", tracking)
-    monkeypatch.setattr("leaf.serving.served_state.context.read_revision", tracking)
-    monkeypatch.setattr(agent_state_model, "read_revision", tracking)
-
-    events = events_model.read_events(page_dir)
-    with fresh_process():
-        state = agent_state_model.page_state(page_dir, events, include_finished=False)
-        assert state["active"]["revision"] == 2
-        assert 1 not in read_revs
-
-    read_revs.clear()
-    with fresh_process():
-        served = read_served_page(
-            read_page(page_dir, events), include_history=True
-        ).state
-        assert any(row["kind"] == "action" for row in served["browser"]["history"])
-        assert 1 in read_revs
+    kept = artifact_model.revision_path(page_dir, 2)
+    old = artifact_model.revision_path(page_dir, 1)
+    assert old != kept
+    old.unlink()
+    assert readings() == before
 
 
 def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):

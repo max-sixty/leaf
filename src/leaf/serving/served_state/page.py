@@ -24,6 +24,7 @@ from leaf.base.files import revision_labels, version_descriptors
 from leaf.records.read_state import seen_revision
 from leaf.serving.served_state.browser import BrowserReading, project_browser_state
 from leaf.serving.served_state.context import PageRead
+from leaf.serving.served_state.wire import served_event
 from leaf.source.registry.kernel import verb_writers
 
 
@@ -115,7 +116,7 @@ def tab_events(events: list[dict]) -> list[dict]:
     agent's replies carry an `attempt` as a retry key, which no tab's gesture names."""
     counted = verb_writers().keys() | {"undo"}
     return [
-        event
+        served_event(event)
         for event in events
         if event["kind"] in counted
         or ("attempt" in event and event["author"] != "agent")

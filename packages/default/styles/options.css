@@ -311,7 +311,8 @@ lf-options:has(> lf-option:where([label])) {
       )
       > [part~="another"] {
       padding-inline-start: var(--lf-sp-3);
-      padding-block: var(--lf-option-pad-block);
+      padding-block-start: var(--lf-option-pad-block);
+      padding-block-end: var(--lf-option-pad-block);
     }
   }
 }
@@ -461,7 +462,8 @@ lf-option > [part~="mark"]:focus-visible {
     }
     :where(:scope:not([settled]):not(:where([data-lf-exhibit]) *)) {
       & > *:where(:not([data-lf-gen])) {
-        padding-block: var(--lf-sp-2);
+        padding-block-start: var(--lf-sp-2);
+        padding-block-end: var(--lf-sp-2);
         padding-inline-end: var(--lf-sp-3);
       }
     }
@@ -471,7 +473,8 @@ lf-option > [part~="mark"]:focus-visible {
       padding-inline-start: var(--lf-key-badge-col);
     }
     :where(:scope:not([settled]):not(:where([data-lf-exhibit]) *)) > [part~="another"] {
-      padding-block: var(--lf-sp-2);
+      padding-block-start: var(--lf-sp-2);
+      padding-block-end: var(--lf-sp-2);
       padding-inline-end: var(--lf-sp-3);
     }
   }
@@ -824,7 +827,8 @@ lf-option > [part~="mark"]:focus-visible {
     lf-option[label] > .lf-tag:has(~ strong:first-of-type),
     lf-option[label][recommended]:has(> strong)::before {
       float: inline-start;
-      margin-block: calc((var(--lf-option-line) - 1lh) / 2);
+      margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+      margin-block-end: calc((var(--lf-option-line) - 1lh) / 2);
     }
     :where(lf-options):has(> lf-option[label][recommended])
       > lf-option
@@ -901,10 +905,10 @@ lf-option > [part~="mark"]:focus-visible {
     & > lf-option {
       position: relative;
       display: flow-root;
-      padding-block: var(--lf-option-pad-block);
       --lf-block-frame: 1;
       --lf-row-gap: var(--lf-sp-2);
-      padding-inline: calc(var(--lf-option-mark) + var(--lf-row-gap)) var(--lf-row-gap);
+      padding: var(--lf-option-pad-block) var(--lf-row-gap);
+      padding-inline-start: calc(var(--lf-option-mark) + var(--lf-row-gap));
     }
     &:not(:where([data-lf-exhibit]) *) {
       & > lf-option {
@@ -923,20 +927,18 @@ lf-option > [part~="mark"]:focus-visible {
 }
 @scope (lf-options) {
   :scope:where(lf-options):not(:has(> lf-option:where([label]))) {
+    /* The add field takes the option's vertical inset, so the draft and the option it
+     * becomes are one row. */
     & > [part~="another"] {
       --lf-row-gap: var(--lf-sp-2);
-      padding-inline: calc(var(--lf-option-mark) + var(--lf-row-gap)) var(--lf-row-gap);
+      gap: 0;
+      padding: var(--lf-option-pad-block) var(--lf-row-gap);
+      padding-inline-start: calc(var(--lf-option-mark) + var(--lf-row-gap));
     }
     &:not(:where([data-lf-exhibit]) *) > [part~="another"] {
       padding-inline-start: calc(
         var(--lf-key-badge-col) + var(--lf-option-mark) + var(--lf-row-gap)
       );
-    }
-    /* The add field takes the option's vertical inset, so the draft and the option it
-     * becomes are one row. */
-    & > [part~="another"] {
-      gap: 0;
-      padding-block: var(--lf-option-pad-block);
     }
     @container (width <= 20rem) {
       & > [part~="another"] {
@@ -1008,7 +1010,8 @@ lf-option > [part~="ref"] {
     & > lf-option > [part~="ref"] {
       float: inline-end;
       margin-inline-start: var(--lf-row-gap);
-      padding-block: calc((var(--lf-option-line) - 1lh) / 2);
+      padding-block-start: calc((var(--lf-option-line) - 1lh) / 2);
+      padding-block-end: calc((var(--lf-option-line) - 1lh) / 2);
     }
   }
 }

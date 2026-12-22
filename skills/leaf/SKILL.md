@@ -263,8 +263,8 @@ Read one of these before writing the part it names, and no others:
 - `references/page-layout.md`: a workspace's regions, or page views in tabs.
 - `references/page-behavior.md`: modules, custom elements, data that changes while the page
   is open.
-- `references/authoring-on-me.md`: a decision with several drawn or captured options, permission for
-  an action, retiring a question.
+- `references/authoring-on-me.md`: permission for an action, today's design beside a
+  proposed one, or retiring a question.
 - `references/authoring-evidence.md`: captures before and after, a file on disk shown live,
   recordings.
 - `references/page-margins-and-layers.md`: margin notes, a CSS framework or reset, a page modal,

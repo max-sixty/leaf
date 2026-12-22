@@ -1556,14 +1556,16 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     }
     assert read(asked["id"]) == {answered["id"]: [{key: sent[key] for key in fields}]}
 
-    # The version the user wrote on says what its verbs recorded, so a later one
-    # redeclaring the verb leaves what the earlier messages were about.
+    # The action records what its verb declared, so a later version redeclaring the verb
+    # leaves what the messages are about, one written on that version included.
     declare_on_page(
         page_dir,
         lambda registry: registry["lf-playground"]["verbs"]["tune"].pop("unsent"),
     )
     stamp_version(page_dir)
     assert shown([opened, reply, edit, aside]) == on_page
+    later = user({**comment, "revision": 2, "anchor": {"element": "other-card"}})
+    assert shown([later]) == {later["id"]: on_page[edit["id"]]}
 
 
 def test_delivered_action_strips_internal_meaning_state(page_dir):

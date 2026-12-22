@@ -197,10 +197,9 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
 }
 @media (forced-colors: active) {
   .lf-sample-exhibit[data-lf-holds-keys] > .lf-sample-frame {
+    forced-color-adjust: none;
     border-color: Highlight;
-    &:not([data-lf-shows-focus]) {
-      outline: 1px solid Highlight;
-    }
+    box-shadow: 0 0 0 1px Highlight;
   }
 }
 /* A window sample keeps its outer height rather than its page's, and scrolls inside.

@@ -38,21 +38,21 @@ leaf.page still stores it, with no end date, only because nothing deletes copies
 they can't delete it themselves. No other visitor can open it, but whoever runs leaf.page
 can read all of this.
 
-For any other comment, a question too, do these four in order:
+For any other comment, a question too, tell the visitor what you will change, in one
+short line written for them and sent as a message with your first command. Do these three
+in order:
 
-1. Before any other command, even a read, say in one line what you will change:
-   `leaf thread reply <the event's answer.ref> --ephemeral --text "<that line>"`.
-2. Read the page around their passage. Find its element's id in `index.html` with
+1. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search the page for whatever
    else your answer rests on. Don't print the whole file, since long output comes back
    with its middle missing.
-3. Change the page there, at their passage, or at the part their words are about where
+2. Change the page there, at their passage, or at the part their words are about where
    they chose none. Correct or extend what they asked about, or redo that part as they
    ask, and leave the rest of the page as it was. If the page already holds the whole
    answer, make it easier to find there. Edit `index.html` with `apply_patch`, which
    fails when a passage isn't there, where a script's replace changes nothing and says
    nothing.
-4. Answer in two or three sentences: first every question they asked, then what you
+3. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`. The line about the demo ends your first reply.
 

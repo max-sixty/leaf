@@ -1,4 +1,6 @@
 model_provider = "leaf-http"
+agents.enabled = false
+web_search = "disabled"
 
 [model_providers.leaf-http]
 name = "OpenAI"

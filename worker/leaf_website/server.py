@@ -595,6 +595,7 @@ class HostedTurn:
         self.started = time.monotonic()
         self.first_notification = False
         self.refusals = 0
+        self.announced = False
         self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
         self.tokens: TokenUsage = {
@@ -671,9 +672,13 @@ class HostedTurn:
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
-        each item it starts and completes, and how each of the plugin's hooks ran. The
-        second refusal in a row for the model's rate limit tells the visitor, since no
-        notification says how long Codex will wait."""
+        each item it starts and completes, and how each of the plugin's hooks ran.
+
+        The visitor reads two things from here, each as a progress line (`say`). The
+        second refusal in a row for the model's rate limit says so, since no
+        notification says how long Codex will wait. The agent's first message as it
+        works says what it is about to do. Codex marks that message `commentary` and a
+        turn's closing one `final_answer`, and one it can't tell apart isn't shown."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
@@ -683,7 +688,7 @@ class HostedTurn:
             if params["willRetry"] and rate_limited(params["error"]):
                 self.refusals += 1
                 if self.refusals == 2:
-                    self.say_crowded()
+                    self.say(CROWDED)
         elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
@@ -734,21 +739,29 @@ class HostedTurn:
                     else {}
                 ),
             )
+            if (
+                item["type"] == "agentMessage"
+                and item.get("phase") == "commentary"
+                and not self.announced
+            ):
+                self.announced = True
+                self.say(item["text"])
 
-    def say_crowded(self) -> None:
-        """Post `CROWDED` on each comment this turn holds, as the agent posts its own
-        progress, so the agent's next line or answer there replaces it."""
+    def say(self, line: str) -> None:
+        """Post `line` on each comment this turn holds and hasn't answered, as the agent
+        posts its own progress, so the next line or the answer there replaces it."""
         with PageTransaction(self.page_dir) as page:
             answers = read_work(self.page_dir, page.events).answers
         for item in answers:
             reference = item["answer"].get("ref")
             if reference is None or item["delivery_session"] != self.session_id:
                 continue
-            # The visitor can write in the thread again before the line goes in.
+            # The visitor can write in the thread again before the line goes in, and the
+            # agent's words can be ones Leaf doesn't post.
             with suppress(Refused):
                 post_answer(
                     reference,
-                    CROWDED,
+                    line,
                     ephemeral=True,
                     identity={"agent": WEBSITE_AGENT, "session": self.session_id},
                 )

@@ -487,12 +487,15 @@ function watchHeld(
 // A box standing on its foot beside a field that writes into it, as a thread's view in
 // the panel stands on its field, keeps what stands at its foot as the field takes room
 // from it or gives it back: the box gives way at its top, so the message the user is
-// answering stays beside their words. A reading in which what the box holds changed size
-// too keeps nothing, leaving that change to the code that places it, a reply drawn or a
-// send. Where the foot stood is read at each of the box's scrolls and readings, before
+// answering stays beside their words. `draft` reads the room the field's draft takes, its
+// words and the pictures it carries: room the box loses or gains while that stays the
+// same, as a line Leaf draws over the field or a resized window takes or gives, leaves
+// the box its scroll, so the reader keeps the line they read. A reading in which
+// what the box holds changed size too keeps nothing, leaving that change to the code that
+// places it, a reply drawn or a send. Where the foot stood is read at each of the box's scrolls and readings, before
 // the next change of its room. Read when that change is answered, by a keystroke's
 // handler, it was read too late wherever the room had already changed, which Firefox
-// showed for a draft from another tab or a resized window. The exception is the clamp a
+// showed for a draft from another tab. The exception is the clamp a
 // growth makes at the box's end, whose scroll can arrive before the reading that answers
 // the growth. While a scroll the reader's input asked of the box runs (arrivals.js,
 // `readerScrolls`), the box owes the move, and makes it from wherever that scroll took
@@ -501,13 +504,21 @@ function watchHeld(
 // Home takes it to its top, leaves the reader there, and a move Leaf starts in the box
 // meanwhile (`startScroll`), as `g g` does, takes it somewhere of its own: either
 // cancels the debt, which paid after it took the reader back down from the top.
-export function keepFoot(box             )             {
+export function keepFoot(box             , draft              )             {
   let foot                                       = null;
+  let drafted = draft();
   // The move the box owes, and how many moves Leaf had started in it when it began to.
   let owed                                        = null;
   const stopWatching = watchHeld(box, (entries) => {
     const room = box.clientHeight;
-    if (foot && room !== foot.room && entries.every(({ target }) => target === box)) {
+    const draftedBefore = drafted;
+    drafted = draft();
+    if (
+      foot &&
+      room !== foot.room &&
+      drafted !== draftedBefore &&
+      entries.every(({ target }) => target === box)
+    ) {
       const by = foot.top + foot.room - room - box.scrollTop;
       if (readerScrolls(box))
         owed = {

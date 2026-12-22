@@ -6312,10 +6312,13 @@ def test_a_wheel_as_the_thread_gives_up_room_moves_it_as_far_as_without(
     view = page.locator(panel_view("thread"))
     expect(view.locator(".lf-msg")).to_have_count(2)
     assert view.evaluate("v => v.clientHeight") == 300
-    # The room the view gives up stands in for a reply's new line, taken as the wheel
-    # is heard, before the browser applies its scroll.
+    # The field grows by the room the view gives up, standing in for a reply's new
+    # line, as the wheel is heard, before the browser applies its scroll.
     view.evaluate("""v => v.addEventListener('wheel', () => {
-      if (v.dataset.giving) v.style.maxHeight = `${v.clientHeight - 100}px`;
+      if (!v.dataset.giving) return;
+      const field = v.closest('.lf-fp-card').querySelector('.lf-fp-field');
+      field.style.minHeight = `${field.offsetHeight + 100}px`;
+      v.style.maxHeight = `${v.clientHeight - 100}px`;
     }, {passive: true})""")
     settled(page)
     view.hover()

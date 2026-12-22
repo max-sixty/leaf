@@ -732,12 +732,20 @@ const panelPressed =
     return undefined;
   };
 
+// The room the field's draft takes under a view: the field, grown by the user's words,
+// and the band its pictures stand in over the row (floating-panel.css).
+const draftRoom = (view: HTMLElement) => {
+  const row = view.closest(".lf-fp-card")?.querySelector<HTMLElement>(".lf-fp-row");
+  const field = row?.querySelector<HTMLElement>(":scope > .lf-fp-field");
+  if (!row || !field) return 0;
+  return field.offsetHeight + parseFloat(getComputedStyle(row).marginBlockStart);
+};
 // The open view standing, from its mount until it goes: it stands for the opening it
 // shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in
 // the draw that puts it up (`beforeCommit`), and declares the open thread's parts as its
 // own (thread.js, `declareView`). A thread's view stands on its foot, beside the field,
-// and keeps what stands there as the room the box gives it changes, read back or not
-// (dom/scrolling.js, `keepFoot`). Where the box reaches the window's top, a line the
+// and keeps what stands there as the field's draft changes the room the box gives it,
+// read back or not (dom/scrolling.js, `keepFoot`). Where the box reaches the window's top, a line the
 // field gains takes its room from the view rather than carrying the view up, so the view
 // gives way at its top and its words move up with the field, as they do while the box
 // has room. The user asked for this over the view keeping its scroll and giving way at
@@ -750,7 +758,8 @@ export const PresentView = Mount.make(
       Effect.sync(() => {
         const unstand = standView(opening, route);
         declareView(view);
-        const unkeep = route === "thread" ? keepFoot(view) : null;
+        const unkeep =
+          route === "thread" ? keepFoot(view, () => draftRoom(view)) : null;
         return () => {
           unkeep?.();
           unstand();

@@ -31,29 +31,27 @@ gives nothing beyond what the agent's next attempt would give.
 
 ## Stage
 
-Leaf is in alpha, and people outside this repository use it. They install a release,
-which the maintainer cuts from `main`, so what lands reaches them with the next one. Weigh
-what a change takes from one of them against what sparing them costs every later change:
+Leaf is in alpha, and people outside this repository use it. They install `main`, so what
+lands reaches them with their next update. Weigh what a change takes from one of them
+against what sparing them costs every later change:
 
 - **A page's log** holds what its user decided and wrote, and there is no other copy.
   The serving Leaf supplies a page's runtime, state and rendering, so most other
   changes cost its user nothing. A change to a logged event's schema, or to what a
   logged value means, can leave every older page unreadable. So make one for something
-  users gain and never for a tidier name, and land those that are ready before the same
-  release, so that a user's pages break once (`src/leaf/layer-registry.md`, "Page
-  protocol", also numbers the records Leaf keeps beside a page). A release opens the
-  pages the release before it wrote, or its notes say which it can't open. A Leaf that
-  can't read a log refuses it rather than reading it wrong, leaves its files as they
-  are, and the user's agent writes the page anew from what the log says.
+  users gain and never for a tidier name, and land several together where you can, so
+  that a user's pages break once (`src/leaf/layer-registry.md`, "Page protocol", also
+  numbers the records Leaf keeps beside a page). A Leaf that can't read a log refuses it
+  rather than reading it wrong, leaves its files as they are, and the user's agent writes
+  the page anew from what the log says.
 - **A page's HTML** names Leaf's packages, tags and attributes, and nothing rewrites it.
   When a bundled package is renamed or dropped, the next Leaf won't open a page that
   selects it, and when a tag is, the page opens without that widget. The user's agent can
-  repair either once they ask it to. So make such a change for something users gain, and
-  name it in the release's notes.
+  repair either once they ask it to. So make such a change for something users gain.
 - **Words a user typed and hasn't sent** still reach them after an update, and the
   **settings** they wrote still take effect.
 - **A package someone wrote** may break while Leaf is in alpha, since its author's agent
-  can repair it. Change the interface in one step, and say in the release's notes what
+  can repair it. Change the interface in one step, and say in the pull request what
   replaces what.
 - **Everything else** has no one to lose it: caches and records Leaf can rebuild, and
   commands and instructions, which an agent reads afresh each time. Take the simpler

@@ -846,6 +846,47 @@ lf-trace-bookmark {
   .lf-trace-capture-footer {
     gap: var(--lf-sp-2);
   }
+  /* The moments stand in the stage's fourth row, under the picture they change. */
+  .lf-trace-evidence {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.lf-trace-evidence, .lf-trace-controls, .lf-trace-bookmarks) > * {
+    grid-column: 1;
+  }
+  .lf-trace-stage[data-lf-ready] {
+    grid-row: 1 / span 5;
+    grid-template-rows: subgrid;
+    min-block-size: 0;
+  }
+  .lf-trace-image-tools {
+    grid-row: 5;
+  }
+  .lf-trace-controls,
+  .lf-trace-bookmarks {
+    display: contents;
+  }
+  .lf-trace-options .lf-rows-head {
+    display: none;
+  }
+  .lf-trace-options {
+    justify-content: end;
+  }
+  .lf-trace-bookmark-list {
+    grid-row: 4;
+    margin-block-start: var(--lf-sp-2);
+    max-block-size: 28svh;
+    overflow-y: auto;
+    --lf-holds-height: 1;
+  }
+  /* The picture and the moments together fit under the sticky heading. */
+  .lf-trace-stage .lf-trace-images {
+    contain: none;
+  }
+  .lf-trace-stage .lf-trace-image-viewport {
+    block-size: auto;
+    max-block-size: 36svh;
+  }
 }
 
 /* The image names the input its capture belongs to. */

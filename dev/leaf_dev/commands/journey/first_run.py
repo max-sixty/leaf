@@ -57,16 +57,10 @@ class Machine:
     def start(self, command: str, user: str = "new") -> subprocess.Popen[bytes]:
         self.last = f"$ {command}\n"
         environment = [f"--env={name}={is_}" for name, is_ in self.environment.items()]
+        shell = ["bash", "-o", "pipefail", "-c", f"cd ~{user}; {command}"]
         return subprocess.Popen(
             ["docker", "exec", "--interactive", f"--user={user}", *environment]
-            + [
-                self.container,
-                "bash",
-                "-o",
-                "pipefail",
-                "-c",
-                f"cd ~{user}; {command}",
-            ],
+            + [self.container, *shell],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

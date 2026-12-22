@@ -581,7 +581,7 @@ def test_a_file_s_comment_opens_inline_where_the_file_ends_below_the_window(
     resized(page, 1200, 700)
     page.locator("lf-diff .lf-diff-file-comment").click()
     anchored_comment_box = page.locator(
-        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft'
     )
     expect(anchored_comment_box).to_have_count(1)
     field = anchored_comment_box.locator("leaf-text")

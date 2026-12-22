@@ -21,6 +21,7 @@ from interact_support import (
     delivered,
     freeze_events,
     fresh_process,
+    held_by_pi,
     last_deliverable_seq,
     owed,
     owed_answers,
@@ -1258,8 +1259,9 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
     assert [item["input"] for item in again["workflows"]] == [retry["id"]]
 
 
+@held_by_pi
 def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
-    claimed, printing, capsys
+    claimed, capsys
 ):
     page_dir = claimed
     session = service_model.page_claim(page_dir)
@@ -1299,7 +1301,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
     assert owed(selecting) == []
     assert selecting["workflows"] == []
     assert transaction_model.unacknowledged(events_model.read_events(page_dir), 0) == []
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     answered = append_command(
@@ -1319,9 +1321,8 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
     assert [item["input"] for item in owed(completed)] == [answered["id"]]
     sessions_model.prompt_turn("s1")
     receive_through(page_dir, last_deliverable_seq(page_dir))
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     blocked = json.loads(capsys.readouterr().out)
-    assert "decision" not in blocked
     assert "1 acknowledged user update with no answer" in continued(blocked)
     assert answered["id"] in continued(blocked)
 

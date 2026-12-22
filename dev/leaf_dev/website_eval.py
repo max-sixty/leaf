@@ -33,6 +33,7 @@ from leaf_dev.sandbox import (
 )
 from leaf_dev.serving import build_source, serving, terminated
 from leaf_dev.sessions import TURN_LIMIT
+from leaf_website import HOSTED_PACKAGE
 
 CASES = {
     name: tuple(case["inputs"]["questions"])
@@ -56,7 +57,13 @@ def execute_scenario(
     """Run the arm's hosted adapter against the local login and a seeded page."""
     with scratch() as cwd:
         home, state, page = child_home(cwd), child_state(cwd), cwd / "page"
-        build_source(payload, state, ROOT / "evals/website-replies/page.html", page)
+        build_source(
+            payload,
+            state,
+            ROOT / "evals/website-replies/page.html",
+            page,
+            os.path.relpath(payload / HOSTED_PACKAGE, ROOT),
+        )
         config = codex_home(
             home / ".codex", (payload / "worker/codex-config.toml").read_text()
         )

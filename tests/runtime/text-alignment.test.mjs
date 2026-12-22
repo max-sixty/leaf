@@ -112,6 +112,21 @@ test("another writer's edits land beside the words the user changed and never on
   assert.equal(joined(`${was} Bye.`, `${was} Jo`), `${was} Jo Bye.`);
   assert.equal(joined(without, without), without);
   assert.equal(joined(`${was} Bye.`, `${was} Bye. Jo`), `${was} Bye. Jo`);
+  // The user deletes the line both added, which stays deleted.
+  const both = mergeEdits(was, `${was} Bye.`, `${was} Bye.`);
+  assert.equal(both.was, `${was} Bye.`);
+  // Words added to a sentence change it, and a new sentence beside it doesn't.
+  const but = was.replace("We put", "But We put");
+  assert.equal(joined(without, but), but);
+  assert.equal(
+    joined(without, was.replace("We put", "New line. We put")),
+    without.replace("See you", "New line. See you"),
+  );
+  assert.equal(
+    mergeEdits("See you soon", "Call me later", "See you soon at the desk").edits
+      .length,
+    0,
+  );
   const long = Array.from({ length: 1000 }, (_, i) => `Word${i}.`).join(" ");
   const ends = long.replace("Word1. ", "").replace("Word990. ", "");
   assert.equal(

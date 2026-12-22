@@ -170,8 +170,9 @@ export function alignInlineText(before: string, after: string) {
 
 export type TextEdit = { from: number; to: number; insert: string };
 
-// The most changed words a merge aligns. Past the display cap a comparison reads as one
-// replacement, which here would refuse every change to a long text.
+// The cap a merge aligns under, in words and spaces from the first change to the last. Past
+// the display cap a comparison reads as one replacement, which here would refuse every
+// change to a long text.
 const MAX_MERGE_LENGTH = 4_000;
 
 // The edits that turn `before` into `after`, each at its place in `before`.
@@ -198,34 +199,50 @@ export const withEdits = (text: string, edits: readonly TextEdit[]) =>
     text,
   );
 
+// Whether `before` and `after`, set side by side, still read as separate sentences.
+const apart = (before: string, after: string) =>
+  sentenceUnits.segment(before + after).containing(before.length)?.index ===
+  before.length;
+
 /** Merges into `own`, which began as `was`, what turned `was` into `now`: the `edits` to
- *  make, each at its place in `own`, and `was` with them made. An edit in a sentence `own`
- *  changed too, since words mixed from two rewrites of one sentence say what neither
- *  writer meant, or one adding words `own` added there, is left out of both. So merging
- *  again from the returned `was` makes it once `own` no longer changes that sentence. */
+ *  make, each at its place in `own`, and `was` with every change `own` now holds. An edit
+ *  in a sentence `own` changed too is refused and left out of both, since words mixed
+ *  from two rewrites of one sentence say what neither writer meant. So merging again from
+ *  the returned `was` makes it once `own` no longer changes that sentence. */
 export function mergeEdits(was: string, now: string, own: string) {
   const mine = textEdits(was, own);
-  const sentences = [...sentenceUnits.segment(was)].map(({ index, segment }) => ({
-    from: index,
-    to: index + segment.length,
-  }));
-  const changed = sentences.filter(({ from, to }) =>
-    mine.some((edit) => edit.from < to && from < edit.to),
-  );
-  const taken = textEdits(was, now).filter(
-    ({ from, to, insert }) =>
-      !changed.some((sentence) => sentence.from < to && from < sentence.to) &&
-      !mine.some(
-        (edit) => edit.from <= from && to <= edit.to && edit.insert.includes(insert),
+  const changed = [...sentenceUnits.segment(was)]
+    .map(({ index, segment }) => ({ from: index, to: index + segment.length, segment }))
+    .filter(({ from, to, segment }) =>
+      mine.some((edit) =>
+        edit.from < edit.to
+          ? edit.from < to && from < edit.to
+          : (from < edit.from && edit.from < to) ||
+            (edit.from === from && !apart(edit.insert, segment)) ||
+            (edit.from === to && !apart(segment, edit.insert)),
       ),
-  );
-  const edits = taken.map(({ from, to, insert }): TextEdit => {
-    const moved = mine
-      .filter((edit) => edit.to <= from)
-      .reduce((by, edit) => by + edit.insert.length - (edit.to - edit.from), 0);
-    return { from: from + moved, to: to + moved, insert };
-  });
-  return { edits, was: withEdits(was, taken) };
+    );
+  const held: TextEdit[] = [];
+  const edits: TextEdit[] = [];
+  for (const theirs of textEdits(was, now)) {
+    const { from, to, insert } = theirs;
+    const made = mine.some(
+      (edit) =>
+        edit.from === from &&
+        edit.to === to &&
+        (edit.insert === insert || (from === to && edit.insert.includes(insert))),
+    );
+    if (!made) {
+      if (changed.some((sentence) => sentence.from < to && from < sentence.to))
+        continue;
+      const moved = mine
+        .filter((edit) => edit.to <= from)
+        .reduce((by, edit) => by + edit.insert.length - (edit.to - edit.from), 0);
+      edits.push({ from: from + moved, to: to + moved, insert });
+    }
+    held.push(theirs);
+  }
+  return { edits, was: withEdits(was, held) };
 }
 
 /** The one edit that turns `was` into `put`, starting at `at` in the document: the run

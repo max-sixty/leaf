@@ -27,6 +27,7 @@ const rest = {
   opened: null,
   held: null,
   submitted: null,
+  base: null,
   failed: false,
   confirming: false,
   typing: false,
@@ -60,6 +61,7 @@ const opened = {
   text: "Old words",
   opened: "Old words",
   held: "Old words",
+  base: "Old words",
 };
 
 /** The user types `text`, which starts the rest timer. */
@@ -217,6 +219,7 @@ test("a refused save shows Retry on the reopened editor until the user types", (
       text: "New words",
       opened: "New words",
       held: "New words",
+      base: "Old words",
       failed: true,
     });
     type(s, "New words.");

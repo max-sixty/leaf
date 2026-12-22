@@ -2384,6 +2384,33 @@ def test_words_the_user_changed_stand_when_a_version_changes_them_too(browser, s
     expect(editor).to_have_js_property("value", revised)
 
 
+def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
+    """The agent takes out a sentence the user has begun to change. They undo that and
+    save at once, and the sentence stays out."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    draft_control(page, "edit", "email").click()
+    editor = page.locator("#email leaf-text")
+    expect(editor).to_be_focused()
+    at = PRICE_EMAIL.index("training board")
+    editor.evaluate("(el, at) => el.setSelectionRange(at, at)", at)
+    page.keyboard.type("x")
+    stamp_page(serve.page_dir, email_page(PRICE_EMAIL.replace(BOARD, "")), "Board out")
+    wait_for_revision(page, 2)
+    expect(editor).to_have_js_property(
+        "value", PRICE_EMAIL.replace("training", "xtraining")
+    )
+    page.keyboard.press("ControlOrMeta+z")
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+    round_trip(page)
+    expect(page.locator("#email .lf-draft-body")).not_to_contain_text("training board")
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ]
+
+
 def test_a_draft_opened_and_left_alone_keeps_a_version_s_words(browser, serve):
     """The user opens a draft and types nothing, a version changes its words, and a press
     away closes it. Nothing is saved over the new words."""

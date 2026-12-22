@@ -172,7 +172,7 @@
      (`--lf-icon-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. On Me's cards stand
-     their ring inside their edge, since the panel's rows meet edge to edge (base.css,
+     their ring inside their edge, since the panel's rows meet edge to edge (tokens.css,
      "Where it stands"). While the page stop is in sight, the walked card shows a calm
      interior wash rather than competing with the stop's Tier 1 ring; when the panel
      obscures the stop, `on-lists.ts` stamps `[data-lf-proxied]` so the card
@@ -700,8 +700,8 @@
      the word and key that enter the field after them keep their quiet face and stand
      still. Whose reading the words are is the
      editor's own `data-lf-says`, written in the paint that writes the words
-     (panel/field.ts, `saying`), so no face stands over another reading's words
-     for a frame, as the notice's weight would over the status, carrying it sideways.
+     (panel/field.ts), so no face stands over another reading's words for a frame, as the
+     notice's weight would over the status, carrying it sideways.
 
      Once the caret is in, the field's word stands dim with the key that sends them and
      the key for a new line, as in every box that holds lines (response.css).

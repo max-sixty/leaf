@@ -1,6 +1,6 @@
 # Production overrides for receipts-worker.
-# Each TODO(you) is a call the deploy waits on; the page beside this file
-# says what staging measured for each.
+# Check each TODO(you) before deploying. The notes beside this file say
+# what staging measured.
 
 # TODO(you): pods at the 09:00 peak of 130 receipts a minute. One pod
 # renders 46 a minute at concurrency 4, so 3 pods leave 6% headroom

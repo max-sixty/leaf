@@ -224,16 +224,16 @@ def test_a_save_leaf_refuses_is_told_to_the_agent_once_handed_over(
     pass_page, monkeypatch
 ):
     """The user still sees the page before such a save, while the agent may have told
-    them it changed, so the agent is woken with the reason, once."""
+    them it changed, so the agent is woken with the reason, once for each such save."""
     woken = []
     monkeypatch.setattr(handover_pass_model, "wake_page", woken.append)
     declare_data_input(pass_page.dir, "builds", {"type": "array"})
     source = pass_page.dir / "index.html"
-    source.write_text(
-        source.read_text().replace(
-            "</section>", '<p id="twice"></p><p id="twice"></p></section>', 1
-        )
+    whole = source.read_text()
+    refused = whole.replace(
+        "</section>", '<p id="twice"></p><p id="twice"></p></section>', 1
     )
+    source.write_text(refused)
 
     def told():
         return [e["text"] for e in events_of(pass_page.dir) if e["kind"] == "error"]
@@ -249,6 +249,11 @@ def test_a_save_leaf_refuses_is_told_to_the_agent_once_handed_over(
     [text] = told()
     assert "duplicate ids" in text
     assert len(woken) == 1 and pass_page.reads == []
+
+    for save in (whole, refused):
+        source.write_text(save)
+        pass_page.passes.look()
+    assert told() == [text, text]
 
 
 def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_page):

@@ -1328,10 +1328,10 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
         if text := event.get("text"):
-            verb, words = "wrote", [text]
+            verb, words = "wrote", [_one_line(text)]
         elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"
-            words = list(says.values())
+            words = [_one_line(said) for said in says.values()]
             if verb == "chose" and actions.sends_form(event):
                 sent = json.dumps(event["detail"], ensure_ascii=False)
                 verb, words = "sent", [f"{words[0]}: {sent}"]
@@ -1339,7 +1339,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
             continue
         if not clauses or clauses[-1][0] != verb:
             clauses.append((verb, []))
-        clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
+        clauses[-1][1].extend(f"“{said}”" for said in words)
     quoted = "; ".join(f"the user {verb} {_listed(said)}" for verb, said in clauses)
     return quoted[:1].upper() + quoted[1:]
 

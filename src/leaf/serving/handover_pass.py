@@ -75,7 +75,6 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
-from itertools import takewhile
 from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
@@ -87,6 +86,7 @@ from leaf.log.observation_log import note
 from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
+from leaf.records.reply_phases import instant
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, requires_agent_attention
 from leaf.source.page_inputs import source_readings
@@ -266,34 +266,15 @@ def _tell(
     return told
 
 
-def _tell_refused(page_dir: Path) -> bool:
-    """Tell the agent why Leaf refuses to show the save it handed over, whose user still
-    sees the revision before it. Whether it was refused."""
-    if not (page_dir / "index.html").is_file():
-        return False
-    with PageTransaction(page_dir) as page:
-        refused = activate_source(page_dir, transaction=page).error
-        if refused is None:
-            return False
-        text = f"Leaf can't show the last save of index.html: {refused}"
-        # Told once while it stands: a data write or a new server looks again.
-        since = takewhile(lambda e: e["kind"] != "activation", reversed(page.events))
-        if not any(e["kind"] == "error" and e["text"] == text for e in since):
-            append_admitted(page, {"kind": "error", "author": "page", "text": text})
-            wake_page(page)
-    return True
-
-
 def _has_read(reading: dict | None, digest: str) -> bool:
     """Whether the page's latest reading, `reading`, read the revision `digest`."""
     return reading is not None and reading["digest"] == digest
 
 
-def _live(page_dir: Path, transaction=None) -> tuple[int, str] | None:
+def _live(page_dir: Path, transaction: PageTransaction) -> tuple[int, str] | None:
     """The page's live revision as of now, with its artifact digest, a save since a
     check froze the source included, made live as a tab would make it; None where the
-    page has no valid revision. `transaction` is the caller's `PageTransaction`, where
-    it holds one."""
+    page has no valid revision."""
     revision = activate_source(page_dir, transaction=transaction).revision
     if revision is None:
         return None
@@ -301,11 +282,26 @@ def _live(page_dir: Path, transaction=None) -> tuple[int, str] | None:
 
 
 def _unread(page_dir: Path) -> str | None:
-    """The digest of the page's live revision, which this makes live where no tab has,
-    where no reading has read it."""
-    if (live := _live(page_dir)) is None:
+    """The digest of the revision the agent handed over, which this makes live where no
+    tab has, where no reading has read it. None where Leaf refuses to show the save: the
+    user still sees the revision before it, so this tells the agent why."""
+    if not (page_dir / "index.html").is_file():
         return None
-    return None if _has_read(read_reading(page_dir), live[1]) else live[1]
+    with PageTransaction(page_dir) as page:
+        made = activate_source(page_dir, transaction=page)
+        if made.error is None:
+            digest = read_revision(page_dir, made.revision).digest
+            return None if _has_read(read_reading(page_dir), digest) else digest
+        # Once for each save: a data write or a new server looks at the same one again.
+        text = f"Leaf can't show the last save of index.html: {made.error}"
+        saved = revision_written(page_dir) / 1e9
+        if not any(
+            event.get("text") == text and instant(event["ts"]) >= saved
+            for event in page.events
+        ):
+            append_admitted(page, {"kind": "error", "author": "page", "text": text})
+            wake_page(page)
+    return None
 
 
 class HandoverPass:
@@ -349,7 +345,7 @@ class HandoverPass:
                 or time.time() - saved / 1e9 < QUIET_S
             ):
                 return
-            if not _tell_refused(page_dir) and (digest := _unread(page_dir)):
+            if (digest := _unread(page_dir)) is not None:
                 self._read(digest)
         self.settled = source
 

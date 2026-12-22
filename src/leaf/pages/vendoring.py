@@ -21,9 +21,8 @@ composes the mandatory layer and then the listed packages in order
 selected apart from the packages, and over composing `reading` under every page. One
 list keeps a look an ordinary package, which a page builds on by listing it first and
 replaces by leaving it out; a look Leaf added would be one each such page had to
-decline. A page that lists no look draws in the browser's defaults, so the shipped
-instructions tell an author to list one (`skills/leaf/SKILL.md`, "What Leaf gives
-you"), and `page init` returns the selection it recorded.
+decline. A page that lists no look draws in the browser's defaults, and `page init`
+returns the selection it recorded.
 """
 
 from __future__ import annotations

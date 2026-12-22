@@ -805,7 +805,7 @@ def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
             "revision": 1,
             "widget": "week",
             "verb": "choose",
-            "detail": {"values": {"note": "Curry on Friday"}},
+            "detail": {"values": {"note": "Curry  on Friday"}},
             "answered": True,
         },
     )
@@ -815,7 +815,7 @@ def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
     _, _, shown = delivered(capsys)
     assert shown[0]["says"] == {"week": "Which dinners?"}
     assert delivery_model.quoted_input(page_dir, events, [sent]) == (
-        'The user sent “Which dinners?: {"values": {"note": "Curry on Friday"}}”'
+        'The user sent “Which dinners?: {"values": {"note": "Curry  on Friday"}}”'
     )
 
     taken_back = append_command(

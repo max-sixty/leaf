@@ -2258,8 +2258,9 @@ def mode_exit(page):
 
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
-    than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`)."""
-    return field_press(page).filter(has_text="Open latest")
+    than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`), or
+    the line over the row while the field is taken (`covered`)."""
+    return page.locator(".lf-fp-row .lf-compose-press").filter(has_text="Open latest")
 
 
 def open_latest(page):

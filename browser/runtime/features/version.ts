@@ -123,7 +123,11 @@ import {
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { pageFetch } from "../transport/http.js";
-import { ServerClient, type CompletedState } from "../transport/server-client.js";
+import {
+  reloadOwedAtom,
+  ServerClient,
+  type CompletedState,
+} from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -780,6 +784,8 @@ export function createVersionController({
   const goActive = () => {
     if (!runtime.active) return;
     if (LIVE_ROOT) {
+      // A reload onto a new Leaf that waits for the user brings the latest page with it.
+      if (readAtom(reloadOwedAtom)) return getService(ServerClient).takeReload();
       if (runtime.showsActive) return;
       forceActivation = true;
       readAndApply();

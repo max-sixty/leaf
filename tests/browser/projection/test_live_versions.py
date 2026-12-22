@@ -15,6 +15,7 @@ from render_cases_interaction import (
     LIVE_V3,
     executable_revision,
     live_url,
+    panel_comment,
 )
 from render_harness import (
     PANEL,
@@ -29,6 +30,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_control,
+    panel_field,
     panel_menu,
     panel_view,
     refuse,
@@ -42,6 +44,7 @@ from render_harness import (
     write,
 )
 
+from browser.threads import open_panel_thread
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
@@ -368,6 +371,59 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     expect(note).to_have_value("Author note")
     expect(page.locator("#done")).to_be_focused()
     expect(general).to_have_js_property("value", "Keep these words")
+
+
+@pytest.mark.parametrize(
+    "engine, where",
+    [
+        ("browser", "page"),
+        ("webkit_browser", "page"),
+        ("browser", "reply"),
+    ],
+)
+def test_a_version_ready_while_the_user_writes_in_the_panel_waits_beside_its_open_latest(
+    request, serve, engine, where
+):
+    """The user is writing in the panel's own box, a page comment or a thread's reply, as
+    versions whose script changed arrive, which wait for them. The panel says one is ready
+    on a line over the words, which moves nothing they are writing and stays as further
+    versions arrive, and a press on its Open latest draws the newest, its script running,
+    with the words and the caret in the box."""
+    url = live_url(serve(executable_revision(LIVE_V1, "one")))
+    root = panel_comment(serve.page_dir, "Which day?", author="agent", question=True)
+    page = open_page(request.getfixturevalue(engine), url)
+    if where == "reply":
+        open_panel_thread(page, root)
+        panel_field(page).click()
+    else:
+        page_comment(page)
+    box = panel_field(page)
+    page.keyboard.type("For the lesson I also want")
+    for _ in range(4):
+        page.keyboard.press("ArrowLeft")
+    stands = box.bounding_box()
+    ready = page.locator(".lf-fp-ready")
+    expect(ready).to_have_count(0)
+
+    source = serve.page_dir / "index.html"
+    source.write_text(executable_revision(LIVE_V2, "two"))
+    told(page)
+    expect(ready).to_contain_text("Draft is ready")
+    line = ready.element_handle()
+    source.write_text(executable_revision(LIVE_V3, "three"))
+    told(page)
+    assert line.evaluate("line => line.isConnected")
+    assert box.bounding_box() == stands
+    assert page.evaluate("window.__leafRevisionMark") == "one"
+
+    with page.expect_event("load"):
+        latest_press(page).click()
+    wait_until_ready(page)
+    assert page.evaluate("window.__leafRevisionMark") == "three"
+    expect(ready).to_have_count(0)
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "For the lesson I also want")
+    expect(box).to_have_js_property("selectionStart", 22)
 
 
 def test_a_stamped_url_stays_pinned_while_the_live_root_follows_a_draft(browser, serve):

@@ -1452,7 +1452,7 @@ const CommentFieldNoDeps = Html.component({
             ).onMount(StandsWhereTheUserIs({}))
           : null,
         BoxHint(h, { key: "hint", props: hint }),
-        rest ? restPress(h, rest) : null,
+        rest ? restPress(h, rest, FieldMessage.PressedRest()) : null,
       );
     return h.div
       .class("lf-compose-seat")
@@ -1582,7 +1582,11 @@ const StandsWhereTheUserIs = Mount.make(
       return Component.noop;
     }),
 );
-const restPress = (h             , { word, keys, hint, tone }           ) =>
+export const restPress =    (
+  h           ,
+  { word, keys, hint, tone }           ,
+  pressed   ,
+) =>
   h.span
     .key("rest")
     .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
@@ -1593,7 +1597,7 @@ const restPress = (h             , { word, keys, hint, tone }           ) =>
     .attr("tabindex", "-1")
     .attr(NOTICE_PRESS, "")
     .on("mousedown", () => undefined, { preventDefault: "always" })
-    .on("click", FieldMessage.PressedRest())
+    .on("click", pressed)
     .onMount(StandsWhereTheUserIs({}))
     .children(
       h.span.class("lf-compose-press-word").children(word),

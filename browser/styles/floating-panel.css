@@ -235,6 +235,30 @@
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
   }
+  /* What waits for the user while the field can't say it (panel/field.ts, `covered`), on a
+     line of its own over the words, on the side the row grows toward, so its coming and
+     going moves none of them. It wears the empty field's faces, and stands on the panel's
+     ground outside the box the caret makes of the field, whose edge meets it square. */
+  .lf-fp-row:has(> .lf-fp-ready) {
+    flex-wrap: wrap;
+    row-gap: var(--lf-thread-pad);
+  }
+  .lf-fp-ready {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    padding-inline-start: var(--lf-thread-text-inset);
+    color: var(--lf-quiet);
+    font: var(--lf-font-message);
+  }
+  .lf-floating-panel[data-lf-flipped] .lf-fp-ready {
+    order: 1;
+  }
+  .lf-floating-panel[data-lf-rest="mark"] .lf-fp-ready {
+    display: none;
+  }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
      (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
@@ -500,7 +524,8 @@
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus),
+  .lf-fp-row > .lf-fp-ready ~ .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {

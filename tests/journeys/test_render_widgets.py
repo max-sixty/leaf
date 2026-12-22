@@ -1555,7 +1555,7 @@ body { font-family: system-ui, sans-serif; }
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     browser, serve
 ):
-    source = named_source("data-explorer")
+    source = named_source("release-query")
     context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#release-query-playground")

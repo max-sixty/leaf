@@ -4662,7 +4662,7 @@ STATES = (
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
-        "playground-short-window", "data-explorer", page_end, window=Window((844, 390))
+        "playground-short-window", "release-query", page_end, window=Window((844, 390))
     ),
     State(
         "margin-gallery",
@@ -5225,7 +5225,7 @@ STATES = (
     State("hub-choice", "command-hub", on_me_choice),
     State("hub-choice-answered", "command-hub", on_me_choice_answered),
     State("hub-on-agent", "command-hub", on_agent),
-    State("explorer-answer-held", "data-explorer", on_me_long_answer_held),
+    State("explorer-answer-held", "release-query", on_me_long_answer_held),
     State("hub-workers", "command-hub", hub_workers),
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),

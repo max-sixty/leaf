@@ -488,11 +488,7 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
     explorer = manifest["pages"]["/examples/data-explorer"]
     explorer_revision = active_revision_directory(site / "examples" / "data-explorer")
     explorer_widget = (
-        explorer_root
-        / explorer_revision
-        / "page"
-        / "widgets"
-        / "lf-release-query-explorer.js"
+        explorer_root / explorer_revision / "page" / "widgets" / "lf-planet-explorer.js"
     ).read_text()
     assert (
         f'from "{explorer["assets"]}/{explorer_revision}/runtime/effect-widget.js"'
@@ -776,9 +772,10 @@ def test_published_examples_run_their_page_script_and_page_widget(
 
     _, url = served_example("data-explorer")
     page = open_page(browser, url)
-    expect(page.locator(".query-row")).to_have_count(2)
-    page.get_by_role("button", name="Add filter").click()
-    expect(page.locator(".query-row")).to_have_count(3)
+    showing = page.locator("#planets .count strong")
+    expect(showing).to_have_text("5,840")
+    page.locator("#lede").get_by_role("link", name="Twelve").click()
+    expect(showing).to_have_text("12")
 
 
 def test_published_typed_media_loads_from_its_page(served_example, browser):

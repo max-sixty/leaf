@@ -593,7 +593,9 @@ FILE_BINDINGS_FILE = "files.json"
 DATA_DIR = "data"
 # The page's copies of the packages it selects by path (`vendoring`), which every
 # Leaf reading the page composes in place of a directory only `page init` could see.
-PACKAGES_DIR = "packages"
+# `page init` replaces each whole, and a page's directory can be a project's own, so the
+# name is none a project gives its own packages, as `packages/` is.
+PACKAGES_DIR = "package-copies"
 # The diagnostic request and interaction trace (`observation_log.py`).
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"

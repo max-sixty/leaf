@@ -101,6 +101,7 @@ from leaf_dev.in_page import threads_in_panel
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_packages
 from leaf_dev.website import asset_site
+from leaf_website import HOSTED_PACKAGE
 from leaf_website import server as website_server
 
 ROOT = Path(__file__).parents[2]
@@ -318,7 +319,8 @@ def opened(page, url):
 
 
 def test_product_pages_select_the_sources_packages(site):
-    """Publication and local previews compose the product source's same layer."""
+    """A published page composes the layer its source selects, as a local preview does,
+    with the package that says how the site's agent answers."""
     for page in product_sources():
         target = site_build.product_page(site, page.name)
         source_markup = page.read_text()
@@ -328,7 +330,7 @@ def test_product_pages_select_the_sources_packages(site):
             value
             if re.fullmatch(schema_model.HTML_NAME, value)
             else f"./{schema_model.PACKAGES_DIR}/{Path(value).name}"
-            for value in source_packages(page)
+            for value in (*source_packages(page), HOSTED_PACKAGE)
         ], page.name
 
 

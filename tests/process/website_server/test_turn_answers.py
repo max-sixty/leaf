@@ -258,7 +258,10 @@ def saved_with(turn: str) -> str:
     <p id="{turn}-preview">Preview</p>
   </lf-playground>
 </lf-group>
-<lf-draft id="{turn}-draft"><pre>Cut the flag.</pre></lf-draft>
+<lf-group id="{turn}-words" label="How should it read?">
+  <h2 id="{turn}-words-h">How should it read?</h2>
+  <lf-draft id="{turn}-draft" required><pre>Cut the flag.</pre></lf-draft>
+</lf-group>
 <lf-suggestion id="{turn}-suggestion">
   <lf-old><p>Refill each morning.</p></lf-old>
   <lf-new><p>Refill when half-empty.</p></lf-new>
@@ -352,9 +355,7 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
                 instruction="Set the size to 7.",
             ),
             "draft": act(page, f"{turn}-draft", "edit", value="Keep the flag."),
-            "suggestion": act(
-                page, f"{turn}-suggestion", "decide", outcome="accept"
-            ),
+            "suggestion": act(page, f"{turn}-suggestion", "decide", outcome="accept"),
             "undo": append_command(
                 page,
                 {
@@ -378,9 +379,31 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
     provider.harness.attach(page, start["comment"]["id"])
     provider.settle()
     at_start = told(provider.started[-1], start)
-    import sys; print(json.dumps([in_turn, at_start], indent=1), file=sys.stderr)
 
     assert in_turn == at_start
+    answered = [clauses for name, clauses in in_turn.items() if name != "undo"]
+    assert all("“On leaf.page”" in clauses[-1] for clauses in answered)
+    assert set(in_turn["suggestion"]) < set(in_turn["option"])
+
+
+def test_the_site_changes_only_how_a_visitor_is_answered():
+    """A package restates a kind's clauses as one list, so the site's lists repeat those
+    of Leaf's it keeps: each one for a particular case but the one that has a decided
+    suggestion written into the page."""
+    leaf = kernel_registry()["$events"]
+    package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
+    site = package["$events"]
+
+    for shape, [own, *kept] in site["answering"].items():
+        assert "“On leaf.page”" in own["text"]
+        assert kept == [each for each in leaf["answering"][shape] if "when" in each]
+    decided = {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
+    assert site["handling"] == {
+        "action": [
+            each for each in leaf["handling"]["action"] if each.get("when") != decided
+        ]
+    }
+    assert site["handling"]["action"] != leaf["handling"]["action"]
 
 
 def failures(page_dir) -> list[str]:

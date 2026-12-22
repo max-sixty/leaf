@@ -564,7 +564,10 @@ packages/signoff/
                 </tr>
                 <tr>
                   <td>Read whether the user can act now</td>
-                  <td><code>h.props.state?.decide?.available</code></td>
+                  <td>
+                    <code>h.props.state?.decide?.available</code>, drawn as
+                    <code>aria-disabled</code>; Leaf records nothing while it is false
+                  </td>
                 </tr>
                 <tr>
                   <td>Record an answer, in <code>update</code></td>
@@ -596,11 +599,16 @@ packages/signoff/
               </tbody>
             </table>
             <p id="module-state">
-              Draw the answer from <code>state</code> rather than keeping your own copy.
-              Leaf updates it before the next frame after a press, and again when the
-              user undoes the press, acts in another tab, or gets a new version of the
-              page. What only this tab needs, such as an open menu, goes in the
-              component’s <code>model</code>. The
+              The Leaf names in this table come from
+              <code>/runtime/effect-widget.js</code>, and
+              <code>pressAttributes</code> from <code>/runtime/lib/controls.js</code>.
+              Build elements as <code>h.div</code> or <code>h.button</code>, with
+              <code>.attr</code>, <code>.class</code>, <code>.on</code> and
+              <code>.children</code>. Draw the answer from <code>state</code> rather
+              than keeping your own copy. Leaf updates it before the next frame after a
+              press, and again when the user undoes the press, acts in another tab, or
+              gets a new version of the page. What only this tab needs, such as an open
+              menu, goes in the component’s <code>model</code>. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
                 >component reference</a
@@ -679,7 +687,7 @@ packages/signoff/
       "move": { "record": { "kind": "position", "within": "lf-ranking" } }
     },
     "awaits": { "value": "move" },
-    "example": "&lt;lf-ranking id=\"order\"&gt;&lt;lf-ranked id=\"auth\"&gt;Auth&lt;/lf-ranked&gt;&lt;lf-ranked id=\"billing\"&gt;Billing&lt;/lf-ranked&gt;&lt;/lf-ranking&gt;"
+    "example": "&lt;lf-group id=\"first\" label=\"Which goes first?\"&gt;&lt;lf-ranking id=\"order\"&gt;\n&lt;lf-ranked id=\"auth\"&gt;Auth&lt;/lf-ranked&gt;\n&lt;lf-ranked id=\"billing\"&gt;Billing&lt;/lf-ranked&gt;\n&lt;/lf-ranking&gt;&lt;/lf-group&gt;"
   },
   "lf-ranked": {
     "description": "One item to put in order.",
@@ -692,38 +700,74 @@ packages/signoff/
 }</code></pre>
             <p>
               <code>state.move.value</code> maps the list’s id to its items’ ids in
-              their current order, so <code>view</code> draws the items in that order.
-              To move an item, record where it now stands:
+              their current order, which is the author’s until the user moves one. To
+              move an item, record its new place in the list:
             </p>
             <pre
-              id="ranking-move"
-            ><code class="language-js">import { rankAt } from "/runtime/lib/rank.js";
+              id="ranking-module"
+            ><code class="language-js">const Message = UiSchema.TaggedEnum({
+  Placed: { item: Schema.String, index: Schema.Number },
+});
 
-// in update: put `item` at `index`, counted without the item itself
-const { move } = $.props.state;
-const list = $.props.id;
-return $.run(
-  RecordAction.make({
-    verb: "move",
-    detail: { unit: item, value: list, rank: rankAt(move, list, index, item) },
-  }).pipe(Command.asNoop),
+// in update
+Placed: ($, { item, index }) =&gt; {
+  const { move } = $.props.state;
+  const list = $.props.id;
+  const rank = rankAt(move, list, index, item); // from "/runtime/lib/rank.js"
+  return $.run(
+    RecordAction.make({
+      verb: "move",
+      detail: { unit: item, value: list, rank },
+    }).pipe(Command.asNoop),
+  );
+},
+
+// in view
+const { move } = h.props.state;
+const items = h.props.children.filter((node) =&gt; typeof node !== "string");
+const order = move.value[h.props.id];
+const press = (item, index, label, available = move.available) =&gt;
+  h.button
+    .attrs(pressAttributes("word"))
+    .attr("aria-disabled", String(!available))
+    .on("click", Message.Placed({ item, index }))
+    .children(label);
+return drawRoot(h, (root) =&gt;
+  root.children(
+    order.map((id, at) =&gt;
+      h.div.key(id).children(
+        drawSource(h, items.find((node) =&gt; node.attrs.id === id)),
+        press(id, at - 1, "Up", move.available &amp;&amp; at &gt; 0),
+      ),
+    ),
+    press(order[0], 0, "Keep this order"),
+  ),
 );</code></pre>
+            <p id="ranking-notes">
+              <code>index</code> is the item’s place in the new order, from 0. The
+              author’s line breaks between items arrive in <code>children</code> as
+              strings, so the view leaves them out. Giving each row its id with
+              <code>.key(id)</code> keeps the user’s focus on a row as it moves. “Keep
+              this order” records the first item where it already is, which answers the
+              question for a user who agrees with the order as written.
+            </p>
             <p id="order-restated">
-              Each move stands on its own, and the agent’s later versions of the page
-              keep them. An agent that rewrites something the user already answered
-              marks it <code>restated</code> to ask again. On one item, that drops the
-              item’s own move and keeps the others; on the list, it drops every move. So
-              have the author mark the item, and declare <code>restated</code> on both
-              tags, as above, because Leaf adds it only to a widget whose verb records a
-              single answer.
+              The user’s moves carry over to later versions of the page. An agent that
+              changes an item and wants a fresh answer adds the attribute
+              <code>restated</code> to that item, which drops the item’s own move and
+              keeps the others. On the list itself, <code>restated</code> drops every
+              move. Declare the attribute on both tags, as above: Leaf adds it for you
+              only where a verb records one answer for the whole widget.
             </p>
           </section>
           <section id="theme">
             <h2>A theme</h2>
             <p>
-              A theme is a package whose rules are in <code>theme.css</code>. Three
-              colors are enough to recolor everything Leaf draws, since it mixes its
-              borders, muted text and surfaces from them:
+              A theme is a package whose rules are in <code>theme.css</code>. It needs
+              no other file, so make the directory yourself. Three colors recolor most
+              of what Leaf draws, since it mixes its borders, muted text and surfaces
+              from them. The green of the user’s own marks, such as what is On Me, is
+              <code>--lf-ok</code>:
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);
@@ -750,8 +794,9 @@ h3 {
           <section id="check">
             <h2>The package on a page</h2>
             <p>
-              <code>PAGE</code> is a directory for Leaf to create. The path to a package
-              is relative or starts with <code>~</code>.
+              <code>PAGE</code> is a directory for Leaf to create. Give the package’s
+              path relative to where you run the command, or starting with
+              <code>~</code>. An absolute path is refused.
             </p>
             <pre
               id="page-init-command"
@@ -776,8 +821,10 @@ h3 {
               id="page-check-command"
             ><code class="language-bash">$ leaf page check PAGE --render</code></pre>
             <p id="page-package-copy">
-              The page keeps a copy of a package selected by path. After changing the
-              package, run <code>page init</code> again to update the copy.
+              <code>--render</code> also saves screenshots of the page on a desktop and
+              a phone, in light and dark. The page keeps a copy of a package selected by
+              path. After changing the package, run <code>page init</code> again to
+              update the copy.
             </p>
           </section>
           <section id="share">
@@ -794,10 +841,11 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
             </p>
             <h3 id="layer">Several packages on one page</h3>
             <p>
-              List them in order, the theme first. Where two declare the same tag, the
-              later one’s declaration and module are used, and where two rules in the
-              same kind of stylesheet tie, the later package’s wins. An installed
-              package with the name of one that Leaf ships takes its place.
+              List them in order, the theme first. If two packages declare the same tag,
+              the page uses the later one, so give your tags distinctive names. The
+              later package’s stylesheets also come after the earlier one’s of the same
+              kind. An installed package with the name of one that Leaf ships takes its
+              place.
             </p>
             <h3 id="sharing">Sharing</h3>
             <p id="package-share">
@@ -1155,10 +1203,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-overrides</code> (<code>overrides.css</code>),
               <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>)
               and <code>lf-theme</code> (<code>theme.css</code>) to
-              <code>lf-reset</code>. A page’s own CSS goes in one of four places among
-              them. Its unlayered rules, and those in a layer of any name but
-              <code>base</code> or <code>reset</code>, beat everything Leaf draws in the
-              page.
+              <code>lf-reset</code>. A page’s own CSS beats all of them, except what it
+              puts in a layer named <code>base</code> or <code>reset</code>:
             </p>
             <figure id="cascade-figure" data-width="wide">
               <div class="lf-scroll" id="cascade-scroll">

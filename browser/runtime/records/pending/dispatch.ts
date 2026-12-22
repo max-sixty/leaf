@@ -7,7 +7,8 @@
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
-import { isReaction } from "../../state/thread/model.js";
+import { PENDING } from "../../state/thread/identity.js";
+import { turns } from "../../state/thread/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import { isClosed } from "../../state/page-closed.js";
@@ -55,6 +56,19 @@ type DispatchDependencies = {
   named: (entry: DeliveryHandle, says: string) => void;
   withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
 };
+// Whether a message on the page draws the receipt of the send under `attempt`, which says
+// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
+// thread draws.
+const drawsReceipt = (
+  { effective }: ReturnType<typeof readApplication>,
+  attempt: string,
+) => {
+  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
+  return effective.thread.collection.threads.some((thread) =>
+    turns(thread).some(({ id }) => id === send?.message),
+  );
+};
+
 export function createCommandDispatch() {
   const submitted = new Set();
   const ledger = createPendingLedger({
@@ -94,11 +108,8 @@ export function createCommandDispatch() {
       return null;
     }
     afterEnqueue(entry);
-    // A message's receipt says when it goes (records/thread/workflow.js), and a reaction
-    // draws none.
-    const sent = entry.event;
-    const receipted = isThreadEvent(sent) ? !isReaction(sent) : sent.kind === "edit";
-    if (isClosed(readApplication()) && !receipted)
+    const root = readApplication();
+    if (isClosed(root) && !drawsReceipt(root, entry.event.attempt))
       getService(Notifications).notice("Kept in this tab until the page reopens");
     return entry;
   };

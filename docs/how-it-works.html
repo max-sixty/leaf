@@ -195,7 +195,7 @@
               the page’s <strong>layer</strong>.
             </p>
             <figure id="arch" class="diagram-figure">
-              <lf-diagram id="agent-browser-architecture" data-height="410">
+              <lf-diagram id="agent-browser-architecture">
                 <pre>
 flowchart TD
   accTitle: How Leaf composes a page
@@ -307,7 +307,7 @@ flowchart TD
               >).
             </p>
             <figure id="browser-and-server-figure" class="diagram-figure">
-              <lf-diagram id="browser-and-server-sequence" data-height="424">
+              <lf-diagram id="browser-and-server-sequence">
                 <pre>
 sequenceDiagram
   accTitle: One pick, from the widget to the log and back
@@ -854,7 +854,7 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                     turn.
                   </p>
                   <figure id="turn-end-check" class="diagram-figure">
-                    <lf-diagram id="turn-end-decision" data-height="663">
+                    <lf-diagram id="turn-end-decision">
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
@@ -2249,7 +2249,7 @@ flowchart TD
                 and completion.
               </p>
               <figure id="ontology-graph" class="diagram-figure">
-                <lf-diagram id="ontology-records-diagram" data-height="596">
+                <lf-diagram id="ontology-records-diagram">
                   <pre>
 flowchart TD
   accTitle: Work records determine attention
@@ -2283,7 +2283,7 @@ flowchart TD
                 until something it read changes.
               </p>
               <figure id="derived-data-figure" class="diagram-figure gist">
-                <lf-diagram id="derived-data-diagram" data-height="560">
+                <lf-diagram id="derived-data-diagram">
                   <pre>
 flowchart LR
   accTitle: Sources, kept readings and views
@@ -2362,7 +2362,7 @@ flowchart LR
                 current state.
               </p>
               <figure id="data-flow" class="diagram-figure">
-                <lf-diagram id="page-stores-diagram" data-height="646">
+                <lf-diagram id="page-stores-diagram">
                   <pre>
 flowchart TD
   accTitle: Durable inputs become current state
@@ -2614,7 +2614,7 @@ flowchart TD
                 declare their own verbs; Leaf processes those declarations without
                 package-specific code.
               </p>
-              <lf-diagram id="layers-flow" data-height="515">
+              <lf-diagram id="layers-flow">
                 <pre>
 flowchart TD
   accTitle: Widget actions update widget state
@@ -3451,7 +3451,7 @@ flowchart TD
                 the same result.
               </p>
               <figure id="updates-decision" class="diagram-figure gist">
-                <lf-diagram id="updates-decision-diagram" data-height="763">
+                <lf-diagram id="updates-decision-diagram">
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
@@ -4592,7 +4592,7 @@ EOF</code></pre>
               <a href="#turn-end-fork">turn-end check</a>.
             </p>
             <figure id="forks-map" class="diagram-figure gist">
-              <lf-diagram id="forks-map-diagram" data-height="1092">
+              <lf-diagram id="forks-map-diagram">
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
@@ -4650,7 +4650,7 @@ flowchart TD
                 moving the message to <a href="#stages-working">On it</a>.
               </p>
               <figure id="states-figure" class="diagram-figure gist">
-                <lf-diagram id="states-diagram" data-height="350">
+                <lf-diagram id="states-diagram">
                   <pre>
 flowchart TD
   accTitle: What a waiting thread message reads until it is answered
@@ -4776,7 +4776,7 @@ flowchart TD
                     Sequence diagram: Leaf, hooks module, main thread, and fork
                   </summary>
                   <figure id="take-figure" class="diagram-figure">
-                    <lf-diagram id="take-sequence" data-height="1152">
+                    <lf-diagram id="take-sequence">
                       <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
@@ -4874,7 +4874,7 @@ sequenceDiagram
                 in different threads get a line fork each, side by side.
               </p>
               <figure id="follow-ups-figure" class="diagram-figure">
-                <lf-diagram id="follow-up-flow" data-height="369">
+                <lf-diagram id="follow-up-flow">
                   <pre>
 flowchart TD
   accTitle: Where a further message in a thread goes
@@ -5370,7 +5370,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                 </li>
               </ul>
               <figure id="turn-end-figure" class="diagram-figure">
-                <lf-diagram id="turn-end-sequence" data-height="780">
+                <lf-diagram id="turn-end-sequence">
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
@@ -6212,7 +6212,7 @@ sequenceDiagram
               one read-only state.
             </p>
             <figure id="browser-flow" class="diagram-figure">
-              <lf-diagram id="browser-flow-diagram" data-height="369">
+              <lf-diagram id="browser-flow-diagram">
                 <pre>
 flowchart TD
   accTitle: One state feeds every renderer
@@ -6244,7 +6244,7 @@ flowchart TD
               from the arrival of saved state.
             </p>
             <figure id="runtime-start-sequence" class="diagram-figure">
-              <lf-diagram id="runtime-start-sequence-diagram" data-height="440">
+              <lf-diagram id="runtime-start-sequence-diagram">
                 <pre>
 flowchart TD
   accTitle: Prepare the page before controls arrive
@@ -6277,7 +6277,7 @@ flowchart TD
                 received or started work.
               </p>
               <figure id="loading-stage-table" class="diagram-figure">
-                <lf-diagram id="loading-stage-table-diagram" data-height="419">
+                <lf-diagram id="loading-stage-table-diagram">
                   <pre>
 flowchart TD
   accTitle: The interface and saved state load together
@@ -6330,7 +6330,7 @@ flowchart TD
               accepted.
             </p>
             <figure id="runtime-delivery-flow" class="diagram-figure">
-              <lf-diagram id="runtime-delivery-flow-diagram" data-height="434">
+              <lf-diagram id="runtime-delivery-flow-diagram">
                 <pre>
 flowchart TD
   accTitle: A gesture reaches the shared record
@@ -6399,7 +6399,7 @@ flowchart TD
           <section id="browser-freshness">
             <h2>News and state reads</h2>
             <figure id="runtime-freshness-flow" class="diagram-figure">
-              <lf-diagram id="runtime-freshness-flow-diagram" data-height="222">
+              <lf-diagram id="runtime-freshness-flow-diagram">
                 <pre>
 flowchart TD
   accTitle: What brings each reading to the tab
@@ -6479,7 +6479,7 @@ flowchart TD
               facts.
             </p>
             <figure id="browser-drawing-order" class="diagram-figure">
-              <lf-diagram id="browser-drawing-order-diagram" data-height="326">
+              <lf-diagram id="browser-drawing-order-diagram">
                 <pre>
 flowchart TD
   accTitle: Presentation follows the DOM it needs
@@ -6567,7 +6567,7 @@ flowchart TD
                 its corresponding state.
               </p>
               <figure id="runtime-install-paths" class="diagram-figure">
-                <lf-diagram id="runtime-install-paths-diagram" data-height="204">
+                <lf-diagram id="runtime-install-paths-diagram">
                   <pre>
 flowchart LR
   accTitle: Executable identity chooses the revision path

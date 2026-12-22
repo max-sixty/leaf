@@ -164,18 +164,17 @@ export function sessionFromCookie(
   return null;
 }
 
-/** Activation selects a private record in one record scope (`recordScope` in
- * `index.ts`), like its Durable Object key. */
-export function activeFromCookie(
+/** The record scope (`recordScope` in `index.ts`) at which this visitor made the page
+ * their own, or null where they haven't. */
+export function activeScope(
   cookie: string | null,
   secure: boolean,
   pageRoot: string,
-  scope: string,
-): boolean {
-  if (cookie === null) return false;
+): string | null {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
-  const expected = pageCookieName(prefix, pageRoot);
-  return cookie.split(";").some((item) => item.trim() === `${expected}=${scope}`);
+  const marker = `${pageCookieName(prefix, pageRoot)}=`;
+  const item = cookie?.split(";").find((each) => each.trim().startsWith(marker));
+  return item?.trim().slice(marker.length) ?? null;
 }
 
 function pageCookieName(prefix: string, pageRoot: string): string {

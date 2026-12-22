@@ -46,7 +46,9 @@ def saved_tree(
 ) -> int | None:
     """The artifact holding `release`'s files. Any pull request's run can save an
     artifact of any name in this repository, and what this returns is served from
-    leaf.page, so only the runs that deploy it are asked for theirs."""
+    leaf.page, so only the runs that deploy it are asked for theirs. A push of a tag
+    named `main` would read as one of them; the repository's "Tag operations" ruleset
+    lets only administrators make one."""
     for run in runs:
         if (
             run["path"] == PUBLISH_SITE

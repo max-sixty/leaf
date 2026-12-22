@@ -3428,7 +3428,9 @@ describe("a deploy's first two minutes", () => {
         expect(await file.text()).toBe(`${release[0]} /examples/triage-board/leaf.js`);
         // A tab that couldn't start probes its own release's registry, and reloads once
         // the answer names another.
-        expect(file.headers.get("Leaf-Release")).toBe(seconds === 0 ? release : RELEASE);
+        expect(file.headers.get("Leaf-Release")).toBe(
+          seconds === 0 ? release : RELEASE,
+        );
       }
     }
     expect(await (await ask(env, "/media/replaced.png")).text()).toBe(
@@ -3456,21 +3458,24 @@ describe("a deploy's first two minutes", () => {
     expect(getByName).toHaveBeenCalledWith(containerId("1a".repeat(16)));
   });
 
-  it("moves a visitor's own page on at once where the protocol moved", async () => {
-    const env = uploadEnvironment({ protocol: PROTOCOL - 1 });
-    const earlier = activeMarker(
-      "/examples/triage-board",
-      `${PROTOCOL - 1}.${STORE_FORMAT}`,
-    );
-    const headers = { "Leaf-Release": REPLACED };
-    afterUpload(0);
-    const own = await ask(env, "/api/state", {
-      ...headers,
-      Cookie: `${session}; ${earlier}`,
-    });
-    expect(own.headers.get("Leaf-Release")).toBe(RELEASE);
-    const reader = await ask(env, "/api/state", { ...headers, Cookie: session });
-    expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
-    expect(getByName).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["protocol", PROTOCOL - 1, STORE_FORMAT],
+    ["store's format", PROTOCOL, STORE_FORMAT - 1],
+  ])(
+    "moves a visitor's own page on where the %s moved",
+    async (_, protocol, format) => {
+      const env = uploadEnvironment({ protocol });
+      const earlier = activeMarker("/examples/triage-board", `${protocol}.${format}`);
+      const headers = { "Leaf-Release": REPLACED };
+      afterUpload(0);
+      const own = await ask(env, "/api/state", {
+        ...headers,
+        Cookie: `${session}; ${earlier}`,
+      });
+      expect(own.headers.get("Leaf-Release")).toBe(RELEASE);
+      const reader = await ask(env, "/api/state", { ...headers, Cookie: session });
+      expect(reader.headers.get("Leaf-Release")).toBe(REPLACED);
+      expect(getByName).not.toHaveBeenCalled();
+    },
+  );
 });

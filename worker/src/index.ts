@@ -71,7 +71,7 @@ import {
 import { proxyModelRequest } from "./model-proxy";
 import {
   activeCookie,
-  activeFromCookie,
+  activeScope,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -960,19 +960,16 @@ export default {
       if (held !== null) return held;
       // A session object moves to a new release before this edge does, and holds the
       // files of the release whose document it gave the visitor.
-      if (existing !== null && activeFromCookie(cookie, secure, releasedRoot, scope))
+      if (existing !== null && activeScope(cookie, secure, releasedRoot) === scope)
         return env.PAGES.getByName(containerId(existing, scope)).fetch(request);
       return new Response("not found", { status: 404 });
     }
     let manifest = answeringRelease(request, env, releases);
     let route = pageRoute(pathname, manifest);
-    // An upload that moves the protocol leaves a visitor's own page behind, so their tab
-    // reloads onto the published one rather than reading a published state as its own.
-    if (
-      route !== null &&
-      recordScope(manifest) !== scope &&
-      activeFromCookie(cookie, secure, route.root, recordScope(manifest))
-    ) {
+    const marked = route && activeScope(cookie, secure, route.root);
+    // An upload that moves the record scope leaves a visitor's own page behind, so their
+    // tab reloads onto the published one rather than reading a published state as its own.
+    if (marked !== scope && marked?.startsWith(`${manifest.protocol}.`)) {
       [manifest] = releases;
       route = pageRoute(pathname, manifest);
     }
@@ -1035,7 +1032,7 @@ export default {
       return response;
     }
 
-    const active = activeFromCookie(cookie, secure, route.root, scope);
+    const active = marked === scope;
     const sessionId = existing ?? randomSessionId();
     const privateContainer = containerId(sessionId, scope);
     const reference = sessionReference(sessionId);

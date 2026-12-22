@@ -142,8 +142,9 @@ def _still_held(page_dir: Path, harness: Harness) -> bool:
 
 
 def move_servers(harness: Harness, started: float) -> None:
-    """Have this copy's `server _move` restart each server `to_move` names, within the deadline of the hook that began at `started`. One that doesn't start,
-    or that the deadline leaves no time for, is tried again at the next prompt."""
+    """Have this copy's `server _move` restart each server `to_move` names, within the
+    deadline of the hook that began at `started`. One that doesn't start, or that the
+    deadline leaves no time for, is tried again at the next prompt."""
     if moves := to_move(harness):
         from leaf.base.detached import starting_detached
 

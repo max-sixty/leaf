@@ -33,9 +33,7 @@ from leaf.agents.codex_adapter import (
 from leaf.agents.codex_dialog import CodexDialog
 from leaf.base.detached import Handshake, retry_delay
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import (
-    adapter_lease_path,
-)
+from leaf.base.leases import adapter_lease_path
 from leaf.base.loaded_copy import load_copy
 from leaf.base.sessions import note_dialog, session_record, turn_open
 from leaf.base.state import flocked
@@ -54,6 +52,8 @@ def run_adapter(
     its leases and its queue command answers, and exits if `leaf page claim` left
     without committing that start."""
     with ExitStack() as resources:
+        # Read before the load, whose check then covers it.
+        running = payload_provenance(include_path=True)
         load_copy()
         check_queue_command(codex_path)
         watch = Watch(harness)
@@ -61,7 +61,7 @@ def run_adapter(
         resources.callback(watch.release)
         lease = resources.enter_context(flocked(adapter_lease_path(harness.session)))
         lease.truncate(0)
-        lease.write(json.dumps(payload_provenance(include_path=True)).encode())
+        lease.write(json.dumps(running).encode())
         lease.flush()
         dialog = CodexDialog(harness.session)
         resources.callback(dialog.close)

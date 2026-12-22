@@ -54,7 +54,9 @@ _AT_START = _standing()
 
 def load_copy() -> None:
     """Import every module of `leaf` and of its environment that this process may use,
-    and refuse to go on where another copy took this one's place meanwhile."""
+    and refuse to go on where another copy took this one's place meanwhile. What the
+    process read of its copy before this call, such as which Leaf it is
+    (`layer.payload_provenance`), is then all of one copy."""
     import importlib
     import pkgutil
 

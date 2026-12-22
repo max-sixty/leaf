@@ -25,6 +25,7 @@ from click.testing import CliRunner
 from playwright.sync_api import Frame, Page, sync_playwright
 
 from leaf.base import harness as harness_model
+from leaf.base import loaded_copy as loaded_copy_model
 from leaf.base import machine as machine_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
@@ -561,6 +562,9 @@ def isolated_session(tmp_path_factory, monkeypatch):
     # --render` reads the fixed window unless a test unsets this.
     monkeypatch.setenv(render_command_model.PIN_VARIABLE, "fixed")
     monkeypatch.setenv(handover_pass_model.VARIABLE, "off")
+    # A test stands for a process of its own, so a commit made in this checkout since the
+    # worker began is no update of the Leaf it runs (`loaded_copy.load_copy`).
+    monkeypatch.setattr(loaded_copy_model, "_AT_START", loaded_copy_model._standing())
     # A Claude Code session whose harness runs Leaf's hooks and its module in this
     # worker's process, as the plugin installs them, supplying capability evidence
     # to hook transport and turn activity.

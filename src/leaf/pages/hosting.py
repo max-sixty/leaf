@@ -930,7 +930,6 @@ def cmd_serve(
                 endpoint = page_endpoint(page_dir, token)
                 lease = _take_server_lease(page_dir)
                 address = (access["bind"], access.get("port", 0))
-                load_copy()
                 try:
                     httpd = LeafHTTPServer(address, endpoint)
                 except OSError as error:
@@ -951,6 +950,7 @@ def cmd_serve(
                     claimed,
                     payload_provenance(include_path=True),
                 )
+                load_copy()
                 url = page_url(service["host"], service["port"], token)
 
             def commit() -> dict:

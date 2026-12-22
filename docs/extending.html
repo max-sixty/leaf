@@ -726,10 +726,9 @@ $ leaf package check packages/signoff --render</code></pre>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
               adds the attribute <code>restated</code> to the element it changed. Leaf
-              declares <code>restated</code> on every widget that records an answer,
-              except a list the user puts in order. Declare it yourself, as
-              <code>{"type": "boolean"}</code>, on the tag of the elements inside, and
-              on the tag of a list the user puts in order.
+              declares <code>restated</code> for you, except on the elements inside a
+              widget and on a list the user puts in order. Declare it there yourself, as
+              <code>{"type": "boolean"}</code>.
             </p>
           </section>
           <section id="theme">

@@ -230,7 +230,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     shown = written(leaf("task", "show", page_dir, own_task["id"]))
     assert (shown["outcome"], shown["end"]) == (ended["outcome"], ended["end"])
     missing = leaf("task", "show", page_dir, comment["id"])
-    assert missing.exit_code != 0 and "unknown task" in missing.output
+    assert missing.exit_code != 0 and "no task" in missing.output
     assert (page_dir / EVENTS_FILE).read_bytes() == before
 
 

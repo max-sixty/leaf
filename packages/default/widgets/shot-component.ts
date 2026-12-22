@@ -13,15 +13,19 @@
  * sits at its own size; how large to capture is the author's call. Actual size pans
  * their images together inside those same windows, keeping both labels and views
  * visible.
- * Both frames always share one source scale. The retained header belongs to the
+ * Captures at two widths, such as a laptop beside a phone or 1x beside 2x, share no
+ * coordinates to slide, flip, subtract or crop, so they show whole in Pair alone, each
+ * fitted to its own half. The views and options that need shared coordinates go, and an
+ * author's `view` and `focus` don't apply.
+ * Captures at one width share one source scale. The retained header belongs to the
  * allocated viewport, outside the image canvas. Controls stay in place when views
  * or scale change. Source labels are passive, and images never change modes.
  * In Slider, a plain image click alternates the divider's Before/After endpoints;
  * dragging and the divider's keyboard controls retain continuous adjustment.
  * Source labels retain their color while any of that image is visible; a fully
  * hidden source has a muted label, so endpoints identify the image being inspected.
- * A stacked pair labels each frame instead of the header, since left/right
- * bookends cannot identify vertically arranged images. Other views label the header.
+ * A stacked pair, and one at two widths, labels each frame instead of the header, whose
+ * two ends don't stand over those frames. Other views label the header.
  *
  * Pair chooses the orientation that gives both images the larger scale. A bounded
  * host supplies the height; stacked frames in flow fit the screen below the toolbar.
@@ -144,8 +148,8 @@ const Capture = Schema.Struct({
   sources: Sources,
   metadata: Metadata,
   urls: Sources,
-  width: Schema.Number,
   height: Schema.Number,
+  widths: Schema.Struct({ before: Schema.Number, after: Schema.Number }),
 });
 const Reading = Schema.Struct({
   width: Schema.Number,
@@ -260,12 +264,9 @@ function loadImage(source: string) {
 }
 function inspectCapture(sources: Sources, metadata: Metadata, images: Images): Capture {
   const [before, after] = images;
-  const width = before.naturalWidth;
-  if (width !== after.naturalWidth)
-    throw new Error(
-      `before is ${width}px wide and after is ${after.naturalWidth}px — a pair has to be shot at one viewport, or the flip moves everything`,
-    );
-  const { focus, pixelRatio = 1 } = metadata;
+  const widths = { before: before.naturalWidth, after: after.naturalWidth };
+  const { pixelRatio = 1 } = metadata;
+  const focus = widths.before === widths.after ? metadata.focus : undefined;
   if (
     focus &&
     images.some(
@@ -279,10 +280,10 @@ function inspectCapture(sources: Sources, metadata: Metadata, images: Images): C
     );
   return {
     sources,
-    metadata,
+    metadata: { ...metadata, focus },
     urls: { before: before.src, after: after.src },
-    width,
     height: Math.max(before.naturalHeight, after.naturalHeight),
+    widths,
   };
 }
 const reasonOf = (reason: unknown) =>
@@ -574,8 +575,9 @@ function metadataOf(shown: Evidence, props: Props) {
 }
 function sourceOf(shown: Evidence, props: Props) {
   const { focus, pixelRatio = 1 } = metadataOf(shown, props);
+  const { before, after } = shown.capture?.widths ?? { before: 0, after: 0 };
   return {
-    sourceWidth: (shown.capture?.width ?? 0) / pixelRatio,
+    sourceWidth: Math.max(before, after) / pixelRatio,
     sourceHeight: (shown.capture?.height ?? 0) / pixelRatio,
     focus,
   };
@@ -588,10 +590,13 @@ const valueOf = <A>(result: Result<A>) => Option.getOrNull(AsyncResult.value(res
 // A result its query holds for its current args, not one kept while newer args load.
 const fresh = <A>(result: Result<A>) =>
   AsyncResult.isSuccess(result) && !result.waiting ? result.value : null;
+// Whether a pair shares coordinates, as two captures at one width do.
+const alignedPair = (capture: Capture | null) =>
+  !capture || capture.widths.before === capture.widths.after;
 // A reading and a mask read the pixels of the pair whose frames are drawn.
 const drawnPair = (capture: Result<Capture>) => {
   const drawn = valueOf(capture);
-  return drawn ? { sources: drawn.sources } : undefined;
+  return drawn && alignedPair(drawn) ? { sources: drawn.sources } : undefined;
 };
 /** What the view draws from the queries' results: the frames the capture query
  *  holds, kept while a replacement loads; the reading and the mask only once read for
@@ -734,12 +739,17 @@ export const Shot = Html.component({
       );
     },
   },
-  view: (h, model) => {
+  view: (h, inspected) => {
     // The options popover, named by an id no other shot gives its own.
     const optionsId = h.id("options");
     const { alt, labels } = attributesOf(h.props);
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
+    const aligned = alignedPair(shown.capture);
+    // Two widths leave the reader's choices kept for a pair they suit.
+    const model: Model = aligned
+      ? inspected
+      : { ...inspected, view: "pair", scale: "fit", pixelsVisited: false };
     const source = sourceOf(shown, h.props);
     const geometry =
       model.room &&
@@ -750,10 +760,11 @@ export const Shot = Html.component({
         actual: model.scale === "actual",
         view: model.view,
       });
-    const stacked = model.view === "pair" && geometry?.layout === "stack";
+    // Each frame carries its own name where the header's two ends don't stand over them.
+    const named = !aligned || (model.view === "pair" && geometry?.layout === "stack");
     const frames = sides.map((side) =>
       h.children.frames(side, {
-        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, stacked) },
+        slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, named) },
       }),
     );
     // A refused pair draws no frames beside its refusal, nor a divider over none.
@@ -847,13 +858,13 @@ export const Shot = Html.component({
           "data-lf-scroll-host": "capture",
           "data-lf-shot-mode": model.view,
           "data-lf-shot-scale": model.scale,
-          "data-lf-shot-layout": geometry?.layout,
+          "data-lf-shot-layout": aligned ? geometry?.layout : "own",
           "data-lf-shot-crop": geometry ? String(geometry.crop) : undefined,
           "data-lf-shot-focus": geometry ? String(geometry.focus) : undefined,
         })
         .style(style)
         .children(
-          toolbar(h, model, shown, optionsId, geometry, h.props),
+          toolbar(h, model, shown, optionsId, geometry, named, h.props),
           // The stage's own mount measures it, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
@@ -951,7 +962,7 @@ function shotFrame(
   model: Model,
   shown: Evidence,
   alt: string,
-  stacked: boolean,
+  named: boolean,
 ) {
   const frame = h.div.class("lf-shotframe").attrs({
     ...generated,
@@ -970,7 +981,7 @@ function shotFrame(
     h.div
       .class("lf-shot-frame-label")
       .attrs({ ...generated, "data-lf-state": side })
-      .children(caption(h, side, label, stacked)),
+      .children(caption(h, side, label, named)),
     shotViewport(h, side, label, model, shown, alt),
   );
 }
@@ -1030,6 +1041,11 @@ function shotViewport(
   return h.div
     .pipe(asReadingRegion({ name: side }))
     .class("lf-shotviewport lf-media-frame")
+    .style({
+      "--lf-shot-own-width":
+        shown.capture &&
+        layoutPx(shown.capture.widths[side] / (shown.capture.metadata.pixelRatio ?? 1)),
+    })
     .attrs({
       ...generated,
       "data-lf-focus-face": "",
@@ -1054,10 +1070,11 @@ function toolbar(
   shown: Evidence,
   optionsId: string,
   geometry: ShotGeometry | null,
+  named: boolean,
   props: Props,
 ) {
   const metadata = metadataOf(shown, props);
-  const stacked = model.view === "pair" && geometry?.layout === "stack";
+  const aligned = alignedPair(shown.capture);
   const offer = offerAttributes;
   const scaleSays = (scale: typeof Scale.Type) =>
     scale === "actual"
@@ -1134,34 +1151,38 @@ function toolbar(
     model.view === "slider" && model.position === position;
   const { alt, labels } = attributesOf(props);
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", labels.before, !stacked, alt, end(0)),
+    caption(h, "before", labels.before, !named, alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
-      radioGroup(h, {
-        className: "lf-shot-views",
-        label: "Comparison view",
-        items: View.literals,
-        optionClass: "lf-shot-view",
-        value: (view) => view,
-        checked: (view) => model.view === view,
-        onPick: (view) => Message.ViewChosen({ view }),
-        render: (button, view) => button.children(views[view]),
-      }),
-      h.div.attrs(offer("div", "lf-shot-tools")).children(
-        !props.exhibit && props.surface !== "message"
-          ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
-          : null,
-        actionPress(
-          h,
-          "symbol",
-          "lf-shot-scale",
-          "Image options",
-          { key: "options", action: "more" },
-          (press) => press.ref(Trigger).attr("popovertarget", optionsId),
+      aligned &&
+        radioGroup(h, {
+          className: "lf-shot-views",
+          label: "Comparison view",
+          items: View.literals,
+          optionClass: "lf-shot-view",
+          value: (view) => view,
+          checked: (view) => model.view === view,
+          onPick: (view) => Message.ViewChosen({ view }),
+          render: (button, view) => button.children(views[view]),
+        }),
+      h.div
+        .attrs(offer("div", "lf-shot-tools"))
+        .children(
+          !props.exhibit && props.surface !== "message"
+            ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
+            : null,
+          aligned &&
+            actionPress(
+              h,
+              "symbol",
+              "lf-shot-scale",
+              "Image options",
+              { key: "options", action: "more" },
+              (press) => press.ref(Trigger).attr("popovertarget", optionsId),
+            ),
+          aligned && options,
         ),
-        options,
-      ),
     ),
-    caption(h, "after", labels.after, !stacked, alt, end(100)),
+    caption(h, "after", labels.after, !named, alt, end(100)),
   );
 }
 

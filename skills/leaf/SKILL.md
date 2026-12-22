@@ -131,9 +131,12 @@ few readers want waits in a `<details>`.
 ## What a claim rests on
 
 Let the reader check a claim on the spot: the decisive case or source lines beside it, in
-context, or a disclosure away when long. Quote sources faithfully, tell illustrative
-material from observations, check calculations and units against the inputs, and call out
-conflicts in the evidence. Say what you were not given rather than filling it in.
+context, or a disclosure away when long. Keep every fact you were given that bears on the
+decision, such as a limit, a past incident or a promise the code relies on, beside the part
+it bears on, and fold what doesn't fit rather than leave it out. Check calculations, units
+and each figure a heading repeats against the inputs. Quote sources faithfully, tell
+illustrative material from observations, and call out conflicts in the evidence. Say what
+you were not given rather than filling it in.
 
 Link each pull request, issue, commit and file with a known address wherever a section
 names it, since the user reaches each section on its own. A link to `#<id>` previews what

@@ -34,6 +34,7 @@ that isn't here may still differ.
   you to where you were reading, and Back doesn't close an open dialog. Tapping words
   someone commented on doesn't open their thread, which opens from its marker beside the
   words. A draft opens for editing with the caret at its end, not at the word you tapped.
+  A button that a page wires to a widget by `command` does nothing, as in Chrome before 135.
 - **Safari 26.0 to 26.3, on a Mac or an iPhone.** The words in a thread, a comment box or
   the box for another option stand against its left edge.
 - **Safari 18, on a Mac or an iPhone.** The same as before 26.2. The floating panel

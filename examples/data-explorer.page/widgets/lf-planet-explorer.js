@@ -893,8 +893,8 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
   const by = coloring(h.props);
   const byColor = FACETS[by].values.map(() => []);
   for (const planet of shown) byColor[planet.values[by]].push(planet);
-  const { label, dots: times = "1" } = h.props.attrs ?? {};
-  const wanted = label ? parse(label) : null;
+  const { labels, dots: times = "1" } = h.props.attrs ?? {};
+  const wanted = labels ? parse(labels) : null;
   const labelled = wanted ? read(shown, wanted).shown : NOTHING;
   const passing = new Set(shown);
   const rest =

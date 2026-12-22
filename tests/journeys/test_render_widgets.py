@@ -1656,7 +1656,7 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     explorer.get_by_role("button", name=re.compile("^Red")).click()
     expect(showing).to_have_text("570")
     [width] = {width for _, width in dots().values()}
-    revise('color="how" dots="2" label="size=0.8..1.25&amp;light=0.25..1.6"')
+    revise('color="how" dots="2" labels="size=0.8..1.25&amp;light=0.25..1.6"')
     expect(names).to_have_count(11)
     expect(showing).to_have_text("570")
     legend = explorer.locator(".facet-how .value").evaluate_all(

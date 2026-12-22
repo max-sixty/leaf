@@ -661,6 +661,37 @@ def test_a_card_lands_where_the_line_says_whatever_moved_under_the_pointer(
             expect(column.locator("lf-card").nth(now["line"])).to_have_id(card)
 
 
+def test_a_drag_past_an_edge_keeps_scrolling(browser, serve, subtests):
+    """A user pushes a card to the window's side, into the page's margin, or up over the
+    browser's own toolbar. What they push toward scrolls into reach, as it does while the
+    pointer is still just inside the edge."""
+
+    def hold(page, card, x, y, read):
+        page.mouse.move(*centre(page.locator(f"#{card} .lf-grip")))
+        page.mouse.down()
+        page.mouse.move(x, y, steps=8)
+        page.wait_for_function(read)
+        page.keyboard.press("Escape")
+        page.mouse.up()
+
+    left = "document.querySelector('#crowd').scrollLeft"
+    page = open_page(browser, serve(SQUEEZED_BOARD_PAGE))
+    board = page.locator("#crowd").bounding_box()
+    width = page.viewport_size["width"]
+    assert board["x"] + board["width"] < width - 1
+    y = centre(page.locator("#sq-card-0 .lf-grip"))[1]
+    with subtests.test("beside the board"):
+        hold(page, "sq-card-0", width - 1, y, f"{left} > 40")
+    page = open_page(browser, serve(TALL_BOARD_PAGE))
+    resized(page, 900, 400)
+    with subtests.test("above the window"):
+        page.locator("#sq-card-7").scroll_into_view_if_needed()
+        scroll_settled(page)
+        before = page.evaluate("scrollY")
+        assert before > 60
+        hold(page, "sq-card-7", 300, -30, f"scrollY < {before - 40}")
+
+
 def test_the_words_at_the_pointer_show_past_a_scrolling_board_s_side(browser, serve):
     """The words by the pointer stand beside it, so at a board's side they run past the
     board. A board that scrolls sideways fades at that side, and shows them whole."""

@@ -2773,7 +2773,6 @@ def test_a_comment_behind_a_codex_approval_says_where_it_waits(
         env=codex_env
         | {
             "CODEX_HOME": str(socket_dir),
-            "CODEX_THREAD_ID": "codex-thread",
             "FAKE_CODEX_LOG": str(log),
         },
     )

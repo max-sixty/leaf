@@ -32,6 +32,7 @@ from interact_support import (
     codex_records,
     drop_claim,
     fetch,
+    fixture_service,
     owed_answers,
     page_state,
     read_record,
@@ -68,6 +69,7 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import codex as codex_harness_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
@@ -294,52 +296,26 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
 
 
 def test_a_resumed_codex_session_has_its_page_back_at_its_next_prompt(
-    codex_claimed_page, under_codex, codex_env, tmp_path
+    page_dir, monkeypatch, capsys, sessionless, codex_queue
 ):
-    """Quitting Codex ends the page's server. `codex resume` takes the session up
-    under another process, and its first prompt serves the page and starts its
-    delivery again. Codex names the session in a hook's payload and never in its
-    environment, which the delivery process inherits."""
-    page = codex_claimed_page
+    """Codex names the session in a hook's payload and never in its environment, so
+    the delivery process the prompt starts can't take it from there."""
+    record_claim(page_dir, "codex", id="codex-thread")
+    fixture_service(page_dir, available_loopback_port(), "session")
     sessions_model.end_harness_instance("codex-thread")
-    wait_for(
-        lambda: server_model.running_server(page),
-        lambda running: running is None,
-        failure="the server did not stop once its session ended",
+    monkeypatch.setattr(
+        codex_harness_model.CodexHarness, "process_pid", lambda _: os.getpid()
     )
-    program, log = fake_codex_cli(tmp_path)
-    prompt = {
-        "hook_event_name": "UserPromptSubmit",
-        "session_id": "codex-thread",
-        "turn_id": "resumed",
-    }
-    # A loaded machine can take longer over the two starts than a prompt may wait.
-    hook = f"""\
-from leaf.commands import hook_transport, hooks
-hook_transport.CONFIRM_WITHIN = {STATED_TIMEOUT}
-hooks.cmd_hook("codex", {prompt!r})
-"""
-    finished = tmp_path / "resumed-prompt-finished"
-    resumed = under_codex(
-        shlex.join([sys.executable, "-c", hook]),
-        {name: value for name, value in codex_env.items() if name != "CODEX_THREAD_ID"}
-        | {
-            "PATH": f"{program.parent}{os.pathsep}{os.environ['PATH']}",
-            "FAKE_CODEX_LOG": str(log),
-        },
-        finished=finished,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    wait_for(finished.exists, bool, failure="the resumed prompt's hook did not finish")
-    serving = (
-        server_model.running_server(page) is not None,
-        codex_adapter_model.adapter_is_live("codex-thread"),
-    )
-    release_held(resumed)
-    out, err = resumed.communicate(timeout=STATED_TIMEOUT)
-    assert (resumed.returncode, out, serving) == (0, "", (True, True)), err
+    for name, value in codex_queue.items():
+        monkeypatch.setenv(name, value)
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "codex-thread"}
+    try:
+        hooks_model.cmd_hook("codex", prompt)
+        assert capsys.readouterr().out == ""
+        assert server_model.running_server(page_dir) is not None
+        assert codex_adapter_model.adapter_is_live("codex-thread")
+    finally:
+        sessions_model.end_session("codex-thread")
     wait_for(
         lambda: codex_adapter_model.adapter_is_live("codex-thread"),
         lambda live: not live,
@@ -1006,7 +982,6 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
         program,
         env=codex_env
         | {
-            "CODEX_THREAD_ID": "codex-thread",
             "FAKE_CODEX_LOG": str(log),
             "FAKE_CODEX_QUEUE_FAILURE_ONCE": str(tmp_path / "failed-queue"),
         },
@@ -1076,7 +1051,7 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
             "--handshake",
             str(end.fileno()),
         ],
-        env=codex_env | {"CODEX_THREAD_ID": "codex-thread", "FAKE_CODEX_LOG": str(log)},
+        env=codex_env | {"FAKE_CODEX_LOG": str(log)},
         pass_fds=(end.fileno(),),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

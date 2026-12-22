@@ -637,6 +637,8 @@ PAGE_OWNED_DIRS = (
     PACKAGES_DIR,
     OBSERVATIONS_ARCHIVE_DIR,
 )
+# The names in a page's directory that Leaf alone writes (`files.stray_link`).
+PAGE_WRITTEN = {*PAGE_STATE_FILES, *PAGE_OWNED_DIRS} - {"page"}
 # A revision's and a version's file name, without `.html`.
 REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
 VERSION_NAME = r"v(?P<version>[1-9][0-9]*)"

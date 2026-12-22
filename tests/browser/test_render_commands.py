@@ -911,12 +911,12 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     failed_view.focus()
     refuse(route_of(failing))
     refusal = failed.locator(".lf-error")
-    expect(refusal).to_contain_text("focus needs two decoded images")
-    consume_browser_errors(page, "focus needs two decoded images")
+    expect(refusal).to_contain_text("a screenshot didn't load")
+    consume_browser_errors(page, "a screenshot didn't load")
     expect(failed_view).to_be_focused()
     failed.get_by_role("radio", name="Pair", exact=True).click()
     expect(failed).to_have_attribute("data-lf-shot-mode", "pair")
-    expect(refusal).to_contain_text("focus needs two decoded images")
+    expect(refusal).to_contain_text("a screenshot didn't load")
     held_view = page.locator("#held-focus").get_by_role("radio").first
     held_view.focus()
     for route in images:

@@ -972,13 +972,36 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     retry = widget.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_be_visible()
     page.unroute("**/api/files/notes", fail_write)
-    with receipt("Baseline notes.\nDraft."):
+    # The save's own write moves the file's run, so the page reads the file back, which
+    # can be the save's follow-up. That read has to end before the next write: one that
+    # brought in the new text would make the words watch take Ctrl+S, whose work it is,
+    # as what put the saved words away.
+    answered = []
+
+    def read_back(response):
+        if not response.url.endswith("/api/files/notes"):
+            return False
+        if response.request.method == "POST":
+            answered.append(response)
+        return bool(answered) and response.request.method == "GET"
+
+    with page.expect_response(read_back), receipt("Baseline notes.\nDraft."):
         page.keyboard.press("ControlOrMeta+s")
+    expect(widget.locator(".lf-file-editor-retry")).not_to_have_attribute(
+        "aria-disabled", "true"
+    )
     expect(retry).to_be_hidden()
 
-    # A clean refresh replaces earlier acknowledged editing history too.
+    # A clean refresh replaces earlier acknowledged editing history too. The watch
+    # judges the saved words' going before the undo, a key it could take the same way.
     file.write_text("Latest file version.\n")
     expect(editor).to_contain_text("Latest file version.")
+    page.evaluate("lfWordsJudged()")
+    consume_browser_errors(
+        page,
+        NO_ANSWER_CONSOLE,
+        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
+    )
     page.keyboard.press("ControlOrMeta+z")
     rendered(page)
     expect(editor).to_have_text("Latest file version.")
@@ -992,12 +1015,6 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     with receipt("Latest file version.\nNew draft."):
         page.keyboard.press("ControlOrMeta+Shift+z")
         page.keyboard.press("ControlOrMeta+s")
-    page.evaluate("lfWordsJudged()")
-    consume_browser_errors(
-        page,
-        NO_ANSWER_CONSOLE,
-        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
-    )
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):

@@ -17,6 +17,7 @@ import pytest
 from interact_support import (
     activity_reading,
     append_carried_log_record,
+    follow_in_process,
     record_claim,
     serving,
     wait_for,
@@ -1364,7 +1365,6 @@ def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
     from leaf.agents import agent_queue as agent_queue_model
     from leaf.base import leases as leases_model
     from leaf.log import event_log as event_log_model
-    from leaf.pages import vendoring as vendoring_model
 
     page_dir, sid = agy_claimed
     # The fixture's fake server lease has no process watching `service.json`, so
@@ -1403,7 +1403,7 @@ def test_follow_copy_wakes_idle_antigravity_session_for_unreadable_page(
         return SimpleNamespace()
 
     monkeypatch.setattr(subprocess, "Popen", ok_popen)
-    vendoring_model.follow_copy(page_dir, "fixture-server")
+    follow_in_process(page_dir, "fixture-server")
 
     assert len(sent) == 1
     assert sent[0][1:6] == ["agentapi", "send-message", "--title", "Leaf: notice", sid]

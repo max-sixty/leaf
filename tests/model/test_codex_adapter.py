@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import psutil
 import pytest
 from conftest import CLAUDE_IDENTITY, HOOKED_SESSIONS, LEAF_COMMAND
 from interact_support import (
@@ -46,6 +47,7 @@ from interact_support import (
     record_claim,
     serving,
     stamp_version,
+    starting_sockets,
     unlisted_dependencies,
     wait_for,
 )
@@ -63,6 +65,7 @@ from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.detached import StillStarting
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import codex as codex_harness_model
 from leaf.base.refusals import Refused
@@ -1062,6 +1065,33 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     assert codex_run_model.run_adapter("codex") == 0
     launcher = (root / "bin" / "leaf").resolve()
     assert started == [(["codex", "run", "--codex-path", "codex"], launcher)] * 2
+
+
+def test_an_adapter_a_hook_left_is_the_only_one_starting(tmp_path):
+    """A hook out of time leaves the task's adapter to finish starting. The next hook
+    finds it on its way and starts no other."""
+    program, answering = tmp_path / "codex", tmp_path / "answering"
+    program.write_text(f"#!/bin/sh\nuntil [ -e '{answering}' ]; do sleep 0.05; done\n")
+    program.chmod(0o755)
+    harness = codex_harness_model.CodexHarness("codex-thread", "Codex")
+    lock_path = codex_adapter_model.adapter_start_lock_path(harness.session)
+    others = psutil.Process().children()
+
+    def begin():
+        with cleanup_model.flocked_for_start(lock_path, deadline=0) as lock:
+            codex_adapter_model.start_adapter(harness, str(program), None, lock, 0)
+
+    with pytest.raises(StillStarting):
+        begin()
+    for _ in range(2):
+        with pytest.raises(TimeoutError):
+            begin()
+    [left] = [p for p in psutil.Process().children() if p not in others]
+    answering.touch()
+    # It holds no page, so it retires once it has started.
+    left.wait(STATED_TIMEOUT)
+    with cleanup_model.flocked_for_start(lock_path, deadline=0):
+        pass
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
@@ -2822,7 +2852,7 @@ def test_a_comment_behind_a_codex_approval_says_where_it_waits(
 def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
     """Run `leaf codex run` as `leaf page claim` does, accepting its announcement,
     so the adapter returns holding its leases with its start committed."""
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     adapter = spawn(
         [
             *LEAF_COMMAND,
@@ -2830,7 +2860,7 @@ def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
             "run",
             "--codex-path",
             str(program),
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),

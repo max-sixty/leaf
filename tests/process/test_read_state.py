@@ -14,6 +14,7 @@ from interact_support import (
 from leaf.agents import thread as thread_model
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
 from leaf.log import event_log as event_log_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
@@ -154,6 +155,8 @@ def test_read_does_not_nudge_a_closed_agent_turn(page_dir, monkeypatch):
         turn="closed-turn",
         turn_closed=service_model.now_iso(),
     )
+    # Its hooks run, so the turn a nudge opens is handed the input.
+    sessions_model.record_hook_seen("one-user-session")
     nudges = []
 
     def nudge(self, line, **_kw):

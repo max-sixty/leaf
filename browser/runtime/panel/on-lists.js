@@ -27,6 +27,7 @@ import { pressLed } from "../dom/focus.js";
 
 import { inlineText, joinInline,             } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
+import { commentOnTarget } from "../annotations/composing/box-acts.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -261,10 +262,8 @@ export function createOnLists({
   onListActions,
   withdraw,
   onMe,
-  commentOnTarget,
   hasPrimaryReader,
 }
-
 
 
 

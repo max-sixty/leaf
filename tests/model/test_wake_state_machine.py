@@ -667,7 +667,7 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
     """`WatchGate` holds pre-existing input during startup grace, wakes on fresh
     arrival or turn close, suppresses wakes while a later turn runs, wakes at
     once on an Escape-interrupted later turn, and gives a dropped queued prompt
-    or closed later turn `HOOK_TIMEOUT_S` for a successor watch to take over."""
+    or closed later turn `SUCCESSOR_S` for a successor watch to take over."""
     gate = session_model.WatchGate(
         interrupted=False,
         at_prompt=False,
@@ -678,7 +678,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
     open_t1 = {"turn": "t1", "turn_opened": "2026-12-01T10:00:00Z", "turn_closed": None}
     closed_t1 = {**open_t1, "turn_closed": "2026-12-01T10:00:05Z"}
     open_t2 = {"turn": "t2", "turn_opened": "2026-12-01T10:01:00Z", "turn_closed": None}
-    closed_t2 = {**open_t2, "turn_closed": "2026-12-01T10:01:05Z"}
 
     assert (
         gate.should_wake(
@@ -744,40 +743,34 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
         gate.should_wake(
             open_t2,
             [105.0],
-            now_monotonic=200.0 + HOOK_TIMEOUT_S + 0.1,
+            now_monotonic=200.0 + session_model.SUCCESSOR_S + 0.1,
             live_turn=lambda: {"state": "idle"},
             prompt_dropped=lambda _t: True,
         )
         is True
     )
-    # Closed later turn (`t2`) waits `HOOK_TIMEOUT_S` for Stop's successor watch.
-    gate2 = session_model.WatchGate(
-        interrupted=False,
-        at_prompt=False,
-        followed="t1",
-        began_epoch=100.0,
-        settled_monotonic=100.0 + HOOK_TIMEOUT_S,
-    )
-    assert (
-        gate2.should_wake(
-            closed_t2,
-            [105.0],
-            now_monotonic=300.0,
-            live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
+    # A closed later turn waits `SUCCESSOR_S` from its close for Stop's successor
+    # watch, and input that arrives after that, as when an API error ended the turn
+    # and no watch followed, wakes the session at the first look.
+    for since_close, wakes in ((1.0, False), (session_model.SUCCESSOR_S + 1.0, True)):
+        closed = datetime.now(UTC) - timedelta(seconds=since_close)
+        gate2 = session_model.WatchGate(
+            interrupted=False,
+            at_prompt=True,
+            followed=None,
+            began_epoch=100.0,
+            settled_monotonic=100.0 + HOOK_TIMEOUT_S,
         )
-        is False
-    )
-    assert (
-        gate2.should_wake(
-            closed_t2,
-            [105.0],
-            now_monotonic=300.0 + HOOK_TIMEOUT_S + 0.1,
-            live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
+        assert (
+            gate2.should_wake(
+                {**open_t2, "turn_closed": closed.isoformat()},
+                [105.0],
+                now_monotonic=300.0,
+                live_turn=lambda: None,
+                prompt_dropped=lambda _t: False,
+            )
+            is wakes
         )
-        is True
-    )
 
 
 def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
@@ -874,6 +867,7 @@ def _fold_case():
         "cursor": 99,
         "listening": True,
         "turn_takes_input": True,
+        "input_reaches": True,
         "input_wakes": False,
     }
 

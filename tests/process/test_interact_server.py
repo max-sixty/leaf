@@ -71,6 +71,7 @@ from interact_support import (
     served_state_error,
     serving,
     stamp_version,
+    starting_sockets,
     state_json,
     stored_file,
     wait_for,
@@ -4769,7 +4770,7 @@ def test_a_private_lease_is_not_reported_as_a_serving_server(page_dir, monkeypat
 
 
 def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -4780,7 +4781,7 @@ def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
             "persistent",
             "--harness",
             "null",
-            "--handshake",
+            "--starter",
             str(end.fileno()),
         ],
         pass_fds=(end.fileno(),),

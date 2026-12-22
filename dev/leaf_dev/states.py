@@ -461,7 +461,7 @@ def diff_file_comment(page: Page) -> None:
     file.locator(".lf-diff-file-comment").click()
     expect(
         page.locator(
-            ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open] leaf-text"
+            ".lf-anchored-comment-box .lf-anchored-comment-box-draft leaf-text"
         )
     ).to_be_focused()
     settle(page)
@@ -3133,7 +3133,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/surface.js, `admits`).
+    # under it (annotations/composing/box-acts.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )

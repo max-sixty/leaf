@@ -3314,8 +3314,9 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
 ):
     """Authors write a card's consequence after its title as a plain sentence, as one
     holding an inline element, or as a paragraph, and each reads as one card: the
-    paragraph's own margin would set it further under the title, and the title's
-    margin would set the sentence with an element lower than a plain one."""
+    paragraph's own margin would set it further under the title, even where facts dock
+    beside it, and the title's margin would set the sentence with an element lower than a
+    plain one."""
     page = open_page(
         browser,
         serve(
@@ -3329,16 +3330,19 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
                 "<em>half</em> now.</lf-option>"
                 '<lf-option id="paragraph" label="Hold it"><strong>Hold it</strong> '
                 "<p>The cohort waits for the fix.</p></lf-option>"
+                '<lf-option id="facts" label="Drop it"><strong>Drop it</strong> '
+                '<dl class="lf-facts"><dt>Cost</dt><dd>Low</dd></dl>'
+                "<p>The cohort keeps what it has.</p></lf-option>"
                 "</lf-options></lf-group>",
             )
         ),
     )
     gaps = page.evaluate(
-        """() => Object.fromEntries(['sentence', 'element', 'paragraph'].map((id) => {
+        """() => Object.fromEntries(['sentence', 'element', 'paragraph', 'facts'].map((id) => {
           const option = document.getElementById(id);
           const title = option.querySelector('strong');
           const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
-          walk.currentNode = title.lastChild;
+          walk.currentNode = (option.querySelector('dd') ?? title).lastChild;
           let text = walk.nextNode();
           while (!text.data.trim()) text = walk.nextNode();
           const range = document.createRange();
@@ -3346,7 +3350,7 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
           return [id, range.getClientRects()[0].top - title.getBoundingClientRect().bottom];
         }))"""
     )
-    for shape in ("element", "paragraph"):
+    for shape in ("element", "paragraph", "facts"):
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
 
 

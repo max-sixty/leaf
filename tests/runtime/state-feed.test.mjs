@@ -15,7 +15,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Layer, Stream } = await import("/vendor/effect-ui.js");
+const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -40,7 +40,10 @@ const { Versions } = await import("/runtime/features/version.js");
 // No newer revision to admit, and none waiting to ask for a read.
 const noRevisions = Layer.succeed(
   Versions,
-  /** @type {any} */ ({ prepareActivation: async () => null, rereads: Stream.empty }),
+  /** @type {any} */ ({
+    prepareActivation: () => Effect.succeed(null),
+    rereads: Stream.empty,
+  }),
 );
 const startFeed = (t, options, initialRead) => {
   const core = coreServicesLayer;

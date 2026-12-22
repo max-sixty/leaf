@@ -3,11 +3,13 @@ wait for it, and the readable page a startup fault leaves."""
 
 import itertools
 import re
+from contextlib import suppress
 from urllib.parse import urlsplit
 
 import pytest
 from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -2394,10 +2396,12 @@ def reload_with_its_answers_held(page, serve, *, hold_script=False):
 
     def another(route):
         response = route.fetch()
-        route.fulfill(
-            response=response,
-            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
-        )
+        # The document that asked is gone once another of its answers has reloaded it.
+        with suppress(PlaywrightError):
+            route.fulfill(
+                response=response,
+                headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+            )
 
     def answer(route):
         url = route.request.url

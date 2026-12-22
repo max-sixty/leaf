@@ -2,7 +2,8 @@
 
 ## Pre-handover review
 
-`SKILL.md`, "Check and review", says when to review. Start with the browser check, which
+Review a page the user will rely on before its first handoff and at later checkpoints; one
+they react to once and then drop needs none. Start with the browser check, which
 includes the markup check:
 
 ```bash

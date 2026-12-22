@@ -73,6 +73,10 @@ there in words rather than linking back to it; keep threads anchored where their
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
+Link each pull request, issue, commit, URL, and file or source line with a known
+destination where a message names it, since the user reaches each message on its own and
+opens what it names from there to check it.
+
 A formula goes in a `math` fence, or in `<code class="language-math">` within a sentence.
 An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 

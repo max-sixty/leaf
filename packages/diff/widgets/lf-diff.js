@@ -1480,7 +1480,6 @@ function coordinateExpansions(
 // entry with it.
 const derivations = new WeakMap                                                   ();
 
-// The files the fold-all press opens or closes: those the filter leaves in view.
 const foldedFiles = (shown        , total        ) =>
   shown === total ? "all files" : "the files shown";
 

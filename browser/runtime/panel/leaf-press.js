@@ -81,8 +81,6 @@ export function createLeaf(field                                ) {
     else openDoor(door);
   }
 
-  // What a press does (`press`), as the list of keys says it, and the icon's name too
-  // unless its view stands open (`face`).
   function pressName(get          ) {
     const { anchored, folded, leafCloses } = panelRow(get);
     const door = opens(get);

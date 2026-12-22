@@ -549,13 +549,13 @@ const THREAD_EDGES = [
     command: "navigation.thread.top",
     key: "k",
     edge: "start",
-    title: "Scroll the focused thread to the top of its list",
+    title: "Scroll the focused thread to the top",
   },
   {
     command: "navigation.thread.bottom",
     key: "j",
     edge: "end",
-    title: "Scroll the focused thread to the bottom of its list",
+    title: "Scroll the focused thread to the bottom",
   },
 ]         ;
 

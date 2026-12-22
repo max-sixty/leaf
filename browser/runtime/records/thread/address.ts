@@ -160,8 +160,6 @@ export function createThreadAddress({
     );
   }
 
-  // The thread `id` names, or an error and undefined where the page shows none. Where the
-  // threads never loaded, the page can't say whether it holds this one.
   function threadOrError(id: string) {
     const state = readAtom(threadStateAtom);
     const thread = threadNamed(id, state);

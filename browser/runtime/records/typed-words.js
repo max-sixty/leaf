@@ -9,29 +9,35 @@
  * draws each frame without its document (host/widget-seat.ts, `unloaded`).
  *
  * What a page's own script takes out is the page's doing, and stays out. */
-
+import { flushSubscription } from "../readings/authored-tree.js";
+import { pageSourceAtom } from "../state/page-source.js";
+import { applicationState } from "../state/semantic-state.js";
 import { captureTyped, fieldFor, keepTyped, putControlState } from "./carry.js";
 import { keepOnPage } from "./draft-resume.js";
 
-/** Keeps the words across each draw of the page (`flushSubscription`). Only a revision
- *  rewrites a box the draw keeps: any other change in a box's words is a widget in it
- *  drawing itself. */
-export function createTypedWordsHook()            {
-  let typed                                  = [];
-  let revises = false;
-  return {
-    before(revising) {
-      typed = captureTyped();
-      revises = revising;
-    },
-    after() {
-      const displaced = typed.flatMap(([node, record]) => {
-        if (node.isConnected && !revises) return [];
-        const now = fieldFor(record, node);
-        if (now && now !== node) putControlState(now, { value: record.words });
-        return keepTyped(record.words, now, node) ? [] : [record];
-      });
-      keepOnPage(displaced);
-    },
-  };
-}
+/** Keeps the words across each draw of the page. Only a revision rewrites a box the draw
+ *  keeps: any other change in a box's words is a widget in it drawing itself. */
+export const TypedWords = flushSubscription(
+  "leaf/TypedWords",
+  (registry) => {
+    let typed                                  = [];
+    let revises = false;
+    return {
+      before(revising) {
+        typed = captureTyped();
+        revises = revising;
+      },
+      after() {
+        const root = registry.get(applicationState.atom);
+        const displaced = typed.flatMap(([node, record]) => {
+          if (node.isConnected && !revises) return [];
+          const now = fieldFor(root, record, node);
+          if (now && now !== node) putControlState(now, { value: record.words });
+          return keepTyped(record.words, now, node) ? [] : [record];
+        });
+        keepOnPage(root, displaced);
+      },
+    };
+  },
+  pageSourceAtom,
+);

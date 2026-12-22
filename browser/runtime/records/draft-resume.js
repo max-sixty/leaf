@@ -49,6 +49,7 @@ import { registered } from "../lib/effect-helpers.js";
 
 
 
+
 // The page's own draft with `words` after the words it already holds.
 const onPage = (words        ) =>
   [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
@@ -79,9 +80,9 @@ function moveToPage(ctx        ) {
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
 // they were kept (records/carry.js, `captureTyped`). Words the agent has stay with it.
-export function keepOnPage(records                       ) {
+export function keepOnPage(root              , records                       ) {
   const words = records
-    .filter((record) => !agentHas(record))
+    .filter((record) => !agentHas(root, record))
     .map(({ words, label }) => (label ? `${label}: ${words}` : words))
     .join("\n\n");
   if (!words) return;

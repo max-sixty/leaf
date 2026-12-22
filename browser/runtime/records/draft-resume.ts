@@ -47,6 +47,7 @@ import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
+import type { SemanticRoot } from "../state/semantic-application.js";
 import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors.js";
 
 // The page's own draft with `words` after the words it already holds.
@@ -79,9 +80,9 @@ function moveToPage(ctx: string) {
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
 // they were kept (records/carry.js, `captureTyped`). Words the agent has stay with it.
-export function keepOnPage(records: readonly TypedWords[]) {
+export function keepOnPage(root: SemanticRoot, records: readonly TypedWords[]) {
   const words = records
-    .filter((record) => !agentHas(record))
+    .filter((record) => !agentHas(root, record))
     .map(({ words, label }) => (label ? `${label}: ${words}` : words))
     .join("\n\n");
   if (!words) return;

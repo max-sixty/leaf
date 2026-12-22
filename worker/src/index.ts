@@ -91,6 +91,7 @@ export interface Env {
   PAGES: DurableObjectNamespace<LeafSession>;
   WEBSITE_EVENTS: AnalyticsEngineDataset;
   SOURCE_AGENT_RATE_LIMITER: RateLimit;
+  MODEL_RATE_LIMITER: RateLimit;
   OPENAI_API_KEY: string;
 }
 

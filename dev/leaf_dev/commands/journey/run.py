@@ -66,7 +66,7 @@ def website_session(
         release = state.get("release")
         if not isinstance(release, str):
             raise RuntimeError(f"{state_url} returned no release")
-    # The comment is posted under the layer its own container holds, not the edge's.
+    # Each state read names the release and the layer the page opened on.
     headers = {"Leaf-Layer": state["layer"]["identity"], "Leaf-Release": release}
     after_post = (
         (lambda comment: start_direct_agent(context, url, comment))

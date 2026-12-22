@@ -45,14 +45,6 @@ lf-file-tree {
     flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
     min-block-size: 0;
   }
-  .lf-file-tree-rows {
-    flex: 1;
-    min-block-size: 0;
-  }
-  /* Overrides the inline display: flex Pierre Trees sets on the host container. */
-  .lf-file-tree-rows[hidden] {
-    display: none !important;
-  }
   .lf-file-tree-empty {
     margin: 0;
     padding: 0.75rem 1rem;
@@ -63,6 +55,16 @@ lf-file-tree {
     place-items: center;
     pointer-events: none;
   }
+}
+/* Outside the scope, which Safari 26 stops at an element with a shadow root, as Trees
+ * gives this one. */
+lf-file-tree .lf-file-tree-rows {
+  flex: 1;
+  min-block-size: 0;
+}
+/* Overrides the inline display: flex Pierre Trees sets on the host container. */
+lf-file-tree .lf-file-tree-rows[hidden] {
+  display: none !important;
 }
 /* As a pane's body, the navigator wears the pane's frame rather than a second one
  * inside it, with no inset or margin of its own. */

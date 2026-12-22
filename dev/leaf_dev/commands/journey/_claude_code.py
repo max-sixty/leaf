@@ -144,11 +144,12 @@ import click
 import psutil
 
 from leaf.agents.delivery import (
-    DELIVERY,
     DELIVERY_ID,
+    INLINE_OPENING,
     delivery_pointer_xml,
     inline_delivery,
 )
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.harnesses.claude_code import (
     ClaudeCodeHarness,
@@ -159,7 +160,6 @@ from leaf.base.server import running_server
 from leaf.base.service import page_claim
 from leaf.base.sessions import turn_open
 from leaf.commands.hook_transport import ATTENTION_OPENING
-from leaf.log.event_log import read_events
 from leaf.records.reply_phases import (
     LEAF_WAKE,
     claude_code_debug_records,
@@ -400,8 +400,8 @@ class ClaudeCode(Terminal):
     ) -> list[str]:
         """What holds between steps (`Terminal.between`), and on Claude Code besides:
         no Stop hook has continued a turn with input, which would have put the reply
-        to it in place of the turn's own answer; Claude Code printed no delivery,
-        whose envelope names its format; and Leaf put no empty wake or notice in the
+        to it in place of the turn's own answer; Claude Code printed no delivery;
+        and Leaf put no empty wake or notice in the
         conversation since the last step (`leaf_rows`), whose rows the step's line
         prints and its record keeps (`passed`). The step's screen joins the
         evidence."""
@@ -412,7 +412,7 @@ class ClaudeCode(Terminal):
             f"{name}: a Stop hook continued a turn with input",
         )
         require(
-            DELIVERY.format not in self.shown(),
+            INLINE_OPENING not in self.shown(),
             f"{name}: a delivery was printed in the terminal",
         )
         self.rows = leaf_rows(records[self.read :])

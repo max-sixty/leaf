@@ -524,7 +524,6 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
           items: [
             {
               key: "goal:0",
-              item: false,
               title: "Ship migration",
               done: 1,
               total: 2,

@@ -8,10 +8,8 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from leaf.agents.delivery import DELIVERY, READ_BYTES, reader_envelope
 from leaf.base.claims import CLAIM
 from leaf.base.harnesses.antigravity import AntigravityHarness
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.harnesses.pi import PiHarness
 from leaf.base.schema import PREVIEW_FILE
@@ -19,7 +17,6 @@ from leaf.base.service import PREVIEW
 from leaf.base.state import state_home
 from leaf.commands.cli import cli
 from leaf.commands.session_review import review_sessions
-from leaf.log.event_log import jsonl_line
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -40,7 +37,6 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
 ):
     state_dir = state_home().resolve()
     pages_dir = state_dir / "pages"
-    deliveries_dir = state_dir / "deliveries"
     claude_cfg = tmp_path / "claude"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_cfg))
 
@@ -149,10 +145,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "id": "re1",
                 "seq": 7,
                 "ts": "2026-12-01T10:02:20+00:00",
-                "kind": "reanchor",
+                "kind": "activation",
                 "author": "page",
-                "thread": "m1",
-                "anchor": None,
+                "revision": 2,
+                "activation": "r2-0123456789abcdef",
+                "moved": {"m1": None},
             },
             {
                 "id": "err1",
@@ -296,97 +293,12 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         },
     )
 
-    deliveries_dir.mkdir(parents=True, exist_ok=True)
-    assert ClaudeCodeHarness.hook_context_bytes is not None
-    big_text = "x" * (ClaudeCodeHarness.hook_context_bytes + 500)
-    in_window_ts = datetime(2026, 12, 1, 10, 1, tzinfo=UTC).timestamp()
-    after_until_ts = datetime(2026, 12, 3, 10, 0, tzinfo=UTC).timestamp()
-    real_delivery = {
-        "id": "d100000000000001",
-        "created_at": in_window_ts,
-        "acknowledge": None,
-        "batches": [
-            {
-                "page": str(engaged.resolve()),
-                "claim": sid,
-                "through_seq": 3,
-                "events": [
-                    {
-                        "id": "m1",
-                        "seq": 3,
-                        "ts": "2026-12-01T10:00:00+00:00",
-                        "kind": "comment",
-                        "author": "user",
-                        "revision": 1,
-                        "attention": True,
-                        "anchor": {"element": "intro"},
-                        "text": big_text,
-                        "subject": {"kind": "thread", "id": "m1"},
-                        "threads": ["m1"],
-                        "handling": [],
-                    }
-                ],
-                "threads": [
-                    {
-                        "id": "m1",
-                        "title": None,
-                        "anchor": None,
-                        "resolved": None,
-                        "elided": {"messages": 3, "actions": 0},
-                        "messages": [],
-                        "summaries": [],
-                        "actions": [],
-                    }
-                ],
-                "handling": {},
-            }
-        ],
-    }
-    DELIVERY.write(deliveries_dir / "d100000000000001.json", real_delivery)
-    DELIVERY.write(
-        deliveries_dir / "d200000000000002.json",
-        {
-            "id": "d200000000000002",
-            "created_at": in_window_ts,
-            "acknowledge": None,
-            "batches": [
-                {
-                    "page": str(preview.resolve()),
-                    "claim": sid,
-                    "through_seq": 1,
-                    "events": [],
-                    "threads": [],
-                    "handling": {},
-                }
-            ],
-        },
-    )
-    DELIVERY.write(
-        deliveries_dir / "d300000000000003.json",
-        {
-            "id": "d300000000000003",
-            "created_at": after_until_ts,
-            "acknowledge": None,
-            "batches": [
-                {
-                    "page": str(engaged.resolve()),
-                    "claim": sid,
-                    "through_seq": 3,
-                    "events": [],
-                    "threads": [],
-                    "handling": {},
-                }
-            ],
-        },
-    )
-
     since = datetime(2026, 12, 1, 0, 0, tzinfo=UTC)
     until = datetime(2026, 12, 2, 0, 0, tzinfo=UTC)
     report = review_sessions(since=since, until=until)
 
     assert report["exclusions"]["preview_pages"] == 1
     assert report["exclusions"]["headless_browser_tabs"] == 1
-    assert report["exclusions"]["excluded_deliveries"] == 1
     assert report["pages"]["active"] == 3
     assert (
         report["pages"]["engaged"],
@@ -396,7 +308,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["pages"]["totals"]["undos"] == 1
     assert report["pages"]["totals"]["design_comments"] == 1
     assert report["pages"]["totals"]["drawings"] == 1
-    assert report["pages"]["totals"]["detached_reanchors"] == 1
+    assert report["pages"]["totals"]["detached_threads"] == 1
     assert report["pages"]["totals"]["page_errors"] == 1
     # A trace without `full_trace` counts a notice and holds none of its words.
     assert report["pages"]["browser_errors"] == [{"message": None, "count": 1}]
@@ -437,11 +349,6 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         {"page": str(engaged), "records": 3}
     ]
 
-    expected_bytes = len(jsonl_line(reader_envelope(real_delivery)).encode()) + 1
-    assert report["deliveries"]["count"] == 1
-    assert report["deliveries"]["current_read_bytes_limit"] == READ_BYTES
-    assert report["deliveries"]["current_reader_bytes"]["max"] == expected_bytes
-    assert report["deliveries"]["above_current_read_bytes"] == 0
     [harness] = report["deliveries"]["hook_offers"]
     offers = report["deliveries"]["hook_offers"][harness]
     assert (harness, offers["offers"]) == ("claude-code", 2)
@@ -449,7 +356,6 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert offers["pointer_reasons"] == {"deadline": 1}
     assert offers["candidate_bytes"]["max"] == 500
     assert offers["context_bytes"]["max"] == 500
-    assert report["deliveries"]["elided_threads"] == 1
 
     assert len(report["sessions"]) == 1
     sess = report["sessions"][0]
@@ -464,7 +370,6 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert filtered["pages"]["active"] == 0
     assert filtered["pages"]["watch_endings"] == {}
     assert filtered["automation"]["turn_end_check"]["counts"] == {}
-    assert filtered["deliveries"]["count"] == 0
     assert filtered["deliveries"]["hook_offers"] == {}
     assert filtered["exclusions"]["headless_browser_tabs"] == 0
     assert filtered["sessions"] == []
@@ -814,11 +719,9 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
     """Pages claimed outside `<state-home>/pages/` are surveyed with their
     deliveries, previews excluded, and gone claims left untouched."""
     state_dir = state_home().resolve()
-    claims_dir, deliveries_dir = state_dir / "claims", state_dir / "deliveries"
+    claims_dir = state_dir / "claims"
     claims_dir.mkdir(parents=True, exist_ok=True)
-    deliveries_dir.mkdir(parents=True, exist_ok=True)
     ts = "2026-12-01T10:00:00+00:00"
-    in_window_ts = datetime(2026, 12, 1, 10, 1, tzinfo=UTC).timestamp()
 
     def claim(name: str, page: Path) -> Path:
         path = claims_dir / f"{name}.json"
@@ -870,35 +773,10 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
     claim("preview", ext_preview)
     gone_claim = claim("gone", tmp_path / "deleted-page")
 
-    for did, target in (
-        ("d100000000000001", external),
-        ("d200000000000002", ext_preview),
-    ):
-        DELIVERY.write(
-            deliveries_dir / f"{did}.json",
-            {
-                "id": did,
-                "created_at": in_window_ts,
-                "acknowledge": None,
-                "batches": [
-                    {
-                        "page": str(target.resolve()),
-                        "claim": "sess-1",
-                        "through_seq": 1,
-                        "events": [],
-                        "threads": [],
-                        "handling": {},
-                    }
-                ],
-            },
-        )
-
     report = review_sessions(
         since=datetime(2026, 12, 1, 0, 0, tzinfo=UTC),
         until=datetime(2026, 12, 2, 0, 0, tzinfo=UTC),
     )
     assert [p["page"] for p in report["pages"]["list"]] == [str(external.resolve())]
     assert report["exclusions"]["preview_pages"] == 1
-    assert report["deliveries"]["count"] == 1
-    assert report["exclusions"]["excluded_deliveries"] == 1
     assert gone_claim.exists()

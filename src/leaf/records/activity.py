@@ -37,7 +37,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
-from leaf.records.tasks import answer_address, last_start
+from leaf.records.goals import goal_leads, waits_on_step
+from leaf.records.tasks import answer_address, answer_ref, last_start
 
 if TYPE_CHECKING:
     from leaf.records.work_reading import WorkReading
@@ -72,22 +73,6 @@ def _quiet(ts: str | None, now: datetime, grace: timedelta) -> bool:
     return bool(written and now - written >= grace)
 
 
-def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
-    """Take each workflow's `pickup_refs` off it, and return, by input, the `ref`
-    recorded under the page's current claim (`workflows`, `pickup_refs`) where there
-    is one.
-
-    A reference authorizes only the claim its delivery was captured under, and
-    `post_reply` refuses it once another session claims the page, so a ref
-    captured under an earlier owner is withheld. The update is then deliverable to
-    the new owner again (`delivery.deliverable`), whose pickup records its ref."""
-    bindings = {}
-    for item in workflows:
-        usable = item.pop("pickup_refs", {}).get(present.get("claim_session"))
-        bindings[item["input"]] = {"ref": usable} if usable is not None else {}
-    return bindings
-
-
 def answer_command(answer: dict, page_dir: Path) -> str:
     """The one operation that settles an update's task on the page at `page_dir`, as
     every refusal and reminder naming one says it."""
@@ -99,12 +84,10 @@ def answer_command(answer: dict, page_dir: Path) -> str:
 def reply_command(answer: dict, page_dir: Path) -> str:
     """The `leaf thread reply` that answers a reply `answer`.
 
-    It names the exact `ref` its update's pickup recorded where the page's owner can
-    still use it (`_answer_bindings`). An update the owner holds no ref for, as one
-    the page has not received or one another session received before the page
-    changed hands, is deliverable (`delivery.deliverable`). Minting a ref here would
-    deliver the page's whole pending batch and mark its other input Delivered
-    unseen, so the command names the `leaf wait` that delivers it, after the claim
+    It names the `ref` the page's owner answers at, where the owner has been handed the
+    update (`canonical_activity`). One it has not, as one another session received
+    before the page changed hands, is deliverable (`delivery.deliverable`), so the
+    command names the `leaf wait` that delivers it, after the claim
     its ack needs where this command's session does not hold the page
     (`service.may_receive`)."""
     if "ref" in answer:
@@ -140,7 +123,7 @@ def unanswered(answers: list[dict], page_dir: Path, of: str = "") -> str:
 
 def acknowledged_answers(state: dict) -> list[dict]:
     """The answers owed whose updates the page cursor has passed. A delivery brings
-    one back only to an owner holding no usable ref for it (`delivery.unreferenced`)."""
+    one back only to an owner that has not been handed it (`delivery.deliverable`)."""
     return [
         item for item in state["activity"]["answers"] if item["seq"] <= state["cursor"]
     ]
@@ -210,7 +193,7 @@ def item_ids(item: dict) -> set[str]:
 
 def answers_left(state: dict) -> list[dict]:
     """The answers owed that the claimant's closed turn left (`turn_answers`) with a
-    ref the owner can use. An update with no usable ref is input again, which wakes a
+    ref. An update the owner has not been handed is input again, which wakes a
     turn as input does (`delivery.deliverable`)."""
     return [item for item in turn_answers(state) if "ref" in item["answer"]]
 
@@ -218,11 +201,12 @@ def answers_left(state: dict) -> list[dict]:
 def due_own_tasks(state: dict) -> list[dict]:
     """Open own tasks that are ready or stalled (`waiting` or `stalled`: never started,
     or whose start no longer holds, `stopped`, or another session's went `quiet`),
-    excluding `running` (including `terminal`), `later`, and `on_hold`."""
+    excluding `running` (including `terminal`), `later`, `on_hold`, and a goal that
+    only waits on one of its steps (`goals.waits_on_step`)."""
     return [
         task
         for task in state["activity"]["own_tasks"]
-        if task["state"] in {"waiting", "stalled"}
+        if task["state"] in {"waiting", "stalled"} and not waits_on_step(task)
     ]
 
 
@@ -590,6 +574,7 @@ def _stand_records(updates: list[dict], workflows: list[dict]) -> list[dict]:
 
 
 def canonical_activity(
+    page_dir: Path,
     present: dict,
     work: "WorkReading",
     now: datetime,
@@ -604,9 +589,9 @@ def canonical_activity(
     `answers` are the answers the agent owes: for each update's task whose next
     actor is the agent, the workflow of the input it names, carrying the task's id as
     `task`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`tasks.answer_address`) with what its workflow
-    gives it: the markup a stamped version must hold, and its pickup's `ref`
-    (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
+    operation that answers it (`tasks.answer_address`), with the `ref` to answer at
+    (`tasks.answer_ref`) once the page's owner has been handed the update: its newest
+    pickup is the owner's. `on_it` are the waiting turns a progress message of the
     agent's came after, each with when that message was said (`work_state.lined`).
 
     `counts` are the answers owed, each counted once: as `undelivered` where no turn has
@@ -641,13 +626,18 @@ def canonical_activity(
     own_tasks, own_starts = _stand_own_tasks(
         work.log.open_own_tasks, present, now, held=held
     )
-    bindings = _answer_bindings(workflows, present)
+    owner = present.get("claim_session")
+    handed_over = {
+        item["input"]
+        for item in work.workflows
+        if item["pickup"] is not None and item["delivery_session"] == owner
+    }
 
     def owed_answer(item: dict) -> dict:
-        return {
-            **answer_address(owing[item["input"]]),
-            **bindings[item["input"]],
-        }
+        address = answer_address(owing[item["input"]])
+        if item["input"] in handed_over:
+            address["ref"] = answer_ref(page_dir, item["input"], owner)
+        return address
 
     # The agent's word on each item it has in hand.
     in_hand = {**starts, **own_starts}
@@ -670,6 +660,9 @@ def canonical_activity(
                 item["state"] == "waiting" and item["reason"] is None
             ):
                 item["state"], item["reason"] = "waiting", TERMINAL
+    leads = goal_leads(work.steps, [*own_tasks, *work.questions["all"]])
+    for task in own_tasks:
+        task["leading"] = leads.get(task["id"])
 
     # Every moment at which some belief above lapses, each as a moment and the
     # grace that runs from it. Consumers decide nothing locally and ask this fold
@@ -761,7 +754,9 @@ def canonical_activity(
             filter(None, (_moment(ts), turn.ended or turn.renewed)), default=None
         )
         ts = seen and seen.isoformat()
-    elif answers or any(task["state"] != "later" for task in own_tasks):
+    elif answers or any(
+        task["state"] != "later" and not waits_on_step(task) for task in own_tasks
+    ):
         state = "waiting"
     else:
         state = "idle"

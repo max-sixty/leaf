@@ -17,25 +17,17 @@ test("replacement retains termination and only the latest ending starts", async 
   const starts = [];
   const wakes = [];
   await owner.ensure(
-    false,
     () => old,
     (out) => wakes.push(out),
   );
-  await owner.ensure(
-    false,
-    () => assert.fail("a Stop replaces no Stop"),
-    () => {},
-  );
   const first = owner.ensure(
-    true,
     () => assert.fail("superseded start"),
     () => {},
   );
   await old.stopping.promise;
   const last = owner.ensure(
-    true,
     () => {
-      starts.push("Interrupt");
+      starts.push("latest");
       return next;
     },
     (out) => wakes.push(out),
@@ -45,7 +37,7 @@ test("replacement retains termination and only the latest ending starts", async 
   assert.deepEqual(starts, []);
   old.exit.resolve("stale wake");
   await Promise.all([first, last]);
-  assert.deepEqual(starts, ["Interrupt"]);
+  assert.deepEqual(starts, ["latest"]);
   assert.deepEqual(wakes, []);
   const stopping = owner.close();
   await next.stopping.promise;
@@ -58,12 +50,10 @@ test("shutdown waits for termination and invalidates queued replacements", async
   const owner = new WatchOwner();
   const old = processWatch();
   await owner.ensure(
-    false,
     () => old,
     () => assert.fail("shutdown wakes"),
   );
   const replacing = owner.ensure(
-    true,
     () => assert.fail("shutdown starts"),
     () => {},
   );
@@ -77,27 +67,24 @@ test("shutdown waits for termination and invalidates queued replacements", async
   old.exit.resolve("stale");
   await Promise.all([replacing, closing]);
   await owner.ensure(
-    false,
     () => assert.fail("closed owner starts"),
     () => {},
   );
   assert.equal(closed, true);
 });
 
-test("completion releases the slot for the next Stop", async () => {
+test("completion releases the slot for the next ending", async () => {
   const owner = new WatchOwner();
   const old = processWatch();
   const next = processWatch();
   const woke = Promise.withResolvers();
   await owner.ensure(
-    true,
     () => old,
     () => woke.resolve(),
   );
   old.exit.resolve("input");
   await woke.promise;
   await owner.ensure(
-    false,
     () => next,
     () => {},
   );

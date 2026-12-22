@@ -2005,11 +2005,6 @@ _TEXT = {
     "css-import": _captured(
         lambda v: "CSS @import requires a stylesheet with CSS MIME type"
     ),
-    "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "digest-collision": _captured(lambda v: "immutable artifact digest collision"),
-    "manifest-digest": _captured(
-        lambda v: "captured manifest digest does not match revision"
-    ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
@@ -2309,15 +2304,6 @@ _TEXT = {
             " in thread order"
         ),
     ),
-    "reanchor-thread": _refuses(
-        _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
-    ),
-    "reanchor-element": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            "reanchor must retain the thread's surviving element or detach it"
-        ),
-    ),
     "unknown-content-version": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2347,11 +2333,11 @@ _TEXT = {
     "not-an-element": _refuses(
         _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
     ),
-    "unknown-plan-item": _refuses(
+    "unknown-parent-task": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} names no task or question on this page; name an id from"
-            " `leaf page state`, or write a new step as a `task` with its title"
+            f"{v['parent']!r} is not a task you opened on this page; --parent takes the"
+            " `id` that `leaf task create` or `leaf thread reply --task` printed"
         ),
     ),
     "unowed-start": _refuses(
@@ -2465,7 +2451,7 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` acknowledging a delivery's single or final part
+    # `delivery read` acknowledging the delivery it printed
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
@@ -2474,6 +2460,10 @@ _TEXT = {
     "delivery-partly-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged except on a page that refused it:"
         f" {v['refusal']}"
+    ),
+    # `delivery read` leaving out a page (`delivery.read_delivery`):
+    "delivery-page-unread": lambda at, v: (
+        f"left out and not acknowledged, {v['page']}: {v['error']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
@@ -2501,14 +2491,12 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    # A page a background follow refused (`vendoring.follow_copy`), with why.
-    "page-unreadable": lambda at, v: f"{v['page']}: {v['error']}",
     "server-stays-stopped": lambda at, v: (
         f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
         " it again."
     ),
     "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays stopped;"
+        f"{v['page']}'s server has no live session owner, so it stays down;"
         f" `leaf server start {v['page']}` serves it for this one."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf

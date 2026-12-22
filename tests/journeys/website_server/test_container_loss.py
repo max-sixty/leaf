@@ -28,7 +28,7 @@ CODEX = """#!{python}
 import json, os, signal, sys, threading, time
 from pathlib import Path
 
-from leaf.agents.delivery import answer_addresses, read_delivery
+from leaf.agents.delivery import read_delivery
 from leaf.agents.thread import post_answer
 from leaf.log.event_log import read_events
 from websockets.sync.server import unix_serve
@@ -51,11 +51,12 @@ def take(delivery_id):
         for event in read_events(Path(batch["page"]))
     ):
         time.sleep(0.01)
-    for address in answer_addresses(delivery):
+    for event in batch["events"]:
+        ref = event["answer"]["ref"]
         if agent == "answers":
-            post_answer(address["ref"], "Here is your answer.")
+            post_answer(ref, "Here is your answer.")
         elif progress := os.environ.get("PROGRESS"):
-            post_answer(address["ref"], progress, ephemeral=True)
+            post_answer(ref, progress, ephemeral=True)
 
 
 def handle(socket):

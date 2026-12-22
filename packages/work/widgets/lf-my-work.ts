@@ -17,7 +17,7 @@ import {
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
 import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
-import { gatingTasks, outline } from "./plan.js";
+import { gatingTasks, goalNames } from "./plan.js";
 
 // What waits on the user: a question, or a task handed back to send again.
 type Item = ReturnType<typeof readWork>["all"][number];
@@ -25,7 +25,7 @@ type Item = ReturnType<typeof readWork>["all"][number];
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
     const { phase, work, unanswered } = readWork(get);
-    const { goals } = get(outline);
+    const goals = get(goalNames);
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );

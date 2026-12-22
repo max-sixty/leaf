@@ -171,8 +171,8 @@ def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkey
     assert claim_record_2["cwd"] == str(work)
     assert presence_model.presence(page_dir, [])["session_cwd"] == str(work)
     # Diagnostic joins survive replacement/ending of the live claim and lifecycle.
+    from leaf.base.event_reader import read_events
     from leaf.commands.tasks import take_in_hand
-    from leaf.log.event_log import read_events
     from leaf.log.observation_log import read_observations
 
     append_carried_log_record(

@@ -14,6 +14,7 @@ import turbohtml
 from interact_support import (
     Json,
     Prose,
+    answer_refs,
     claim_page,
     command_findings,
     command_notes,
@@ -359,9 +360,9 @@ How this text reaches the agent, by example
 @CLAUSES@
 
 4. The wait prints the delivery as JSON. The delivery's event is the log line
-   from step 2 less `attempt`, the browser's retry key, and `element`, what the
-   section the anchor names is, which reaches the agent only as a whole-section
-   thread's `about`. These fields are added: @ADDED@.
+   from step 2 less `attempt`, the browser's retry key, and `facts`, what the page
+   said of the section the anchor names, which reaches the agent only as a
+   whole-section thread's `about`. These fields are added: @ADDED@.
    The batch's `handling` maps clause ids to their text, each distinct text
    appearing once. The event's `handling` names its applicable clauses in order.
    The envelope's `acknowledge` tells the agent to acknowledge it before work;
@@ -700,10 +701,9 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         record["id"]: "1946b466",
         record["ts"]: "2026-09-21T20:12:30-07:00",
         envelope["id"]: "e8417b8a",
-        batch["claim"]: "page-session",
+        delivered["answer"]["ref"].rpartition(":")[2]: "<owner>",
         str(page_dir): "/path/to/page",
     }
-    envelope["created_at"] = 1790046750.29
 
     def pin(shown: str) -> str:
         for actual, steady in pinned.items():
@@ -733,7 +733,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     added = [f"`{key}`" for key in delivered if key not in record]
     assert sorted(key for key in record if key not in delivered) == [
         "attempt",
-        "element",
+        "facts",
     ]
     header = (
         HANDLING_WALKTHROUGH.replace("@POSTED@", indented(json.dumps(posted)))
@@ -850,7 +850,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     in front of the agent on each route: `leaf wait`, Claude Code's hooks, the
     Codex queue's pointer and the delivery it names, and the Codex App Server
     turn. The explicit and Codex captures leave input unconfirmed on the page
-    (rendering the Codex queue envelope via `delivery_reading(..., confirm=True)`
+    (rendering the Codex queue envelope via `presented`
     so later routes still see the comment unconfirmed); the final hook capture
     confirms it. Each is taken from the code that route runs, after one
     real POST, so a change to
@@ -882,16 +882,14 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     # The adapter's queue route: the delivery its pointer names.
     with transaction_model.PageTransaction(page_dir) as transaction:
-        queued = delivery_model.freeze_delivery(
+        queued = delivery_model.record_delivery(
             [
                 delivery_model.batch_data(
                     page_dir, transaction, delivery_model.deliverable(transaction)
                 )
             ]
         )
-    read = json.dumps(
-        delivery_model.delivery_reading(queued, confirm=True), ensure_ascii=False
-    )
+    read = json.dumps(delivery_model.presented(queued), ensure_ascii=False)
 
     thread = "codex-thread"
     prepared = codex_model.prepare_codex_delivery(
@@ -900,7 +898,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
     reader = delivery_ack_model.cmd_delivery_read(prepared.payload["id"], no_ack=True)
     assert delivery_model.inline_delivery(started["toolOutput"]["output"]) == (
-        delivery_model.confirmed_envelope(prepared.payload),
+        delivery_model.presented(prepared.payload),
         "",
     )
     assert reader["batches"] == prepared.payload["batches"]
@@ -936,6 +934,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
+        answer_refs(hooked)[0].rpartition(":")[2]: "<owner>",
         str(page_dir): "/path/to/page",
     }
 
@@ -946,7 +945,6 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     def readable(printed: str) -> dict:
         delivery = json.loads(pin(printed))
-        delivery["created_at"] = 1790046750.29
         if delivery["acknowledge"] is not None:
             delivery["acknowledge"] = Prose(delivery["acknowledge"])
         for batch in delivery["batches"]:

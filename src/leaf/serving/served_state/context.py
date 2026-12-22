@@ -20,7 +20,6 @@ from leaf.base.files import (
     document_descriptor,
     latest_revision,
     list_revisions,
-    version_descriptors,
 )
 from leaf.base.state import now_iso
 from leaf.source.data import read_data
@@ -33,6 +32,7 @@ from leaf.source.vocabulary import page_vocabulary
 
 @dataclass(frozen=True)
 class PageRead:
+    page_dir: Path
     active: dict | None
     events: list[dict]
     revisions: frozenset[int]
@@ -41,7 +41,6 @@ class PageRead:
     stored_data: Callable[[], dict]
     # Each file binding's label (`file_bindings.bound_files`); a capture binds none.
     bound_files: Callable[[], dict[str, dict[str, str]]]
-    versions: tuple[dict, ...]
     presence: dict
     now: str
     taken: float
@@ -52,6 +51,7 @@ class PageRead:
 
         active = self.active
         return work_state(
+            self.page_dir,
             self.events,
             self.revision(active["revision"]) if active else None,
             active["revision"] if active else None,
@@ -74,8 +74,7 @@ class PageRead:
         return _stored_descriptor(revision, reading, self.events)
 
     def through(self, sequence: int) -> PageRead:
-        """The read as it stood once event `sequence` was appended: the log and the
-        versions it had stamped by then.
+        """The read as it stood once event `sequence` was appended.
 
         A browser compares a document view at the boundary its state was read at, and
         `leaf page picture` serves a page as it stood when a comment was posted."""
@@ -94,12 +93,7 @@ class PageRead:
                 executable=active["executable"],
                 activated_at=active["activated_at"],
             )
-        return replace(
-            self,
-            active=active,
-            events=events,
-            versions=tuple(version_descriptors(events, self.revisions)),
-        )
+        return replace(self, active=active, events=events)
 
 
 def _stored_descriptor(revision: int, reading: RevisionReading, events: list) -> dict:
@@ -107,8 +101,8 @@ def _stored_descriptor(revision: int, reading: RevisionReading, events: list) ->
     return document_descriptor(
         revision,
         events,
-        url=f"/revisions/{reading.marker.name}",
-        executable=reading.manifest["executable"],
+        url=f"/revisions/{reading.name}.html",
+        executable=reading.executable,
         activated_at=reading.activated_at,
     )
 
@@ -137,17 +131,16 @@ def read_page(
         registry = page_vocabulary(page_dir, active["revision"] if active else None)
     except RegistryError:
         registry = None
-    revisions = frozenset(list_revisions(page_dir))
     present = presence(page_dir, events)
     return PageRead(
+        page_dir=page_dir,
         active=active,
         events=events,
-        revisions=revisions,
+        revisions=frozenset(list_revisions(page_dir)),
         revision=lambda revision: read_revision(page_dir, revision),
         registry=registry,
         stored_data=lambda: read_data(page_dir, registry),
         bound_files=lambda: bound_files(page_dir),
-        versions=tuple(version_descriptors(events, revisions)),
         presence=present,
         now=now or now_iso(),
         taken=time.time(),

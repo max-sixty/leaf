@@ -3,44 +3,43 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4388
-      handling_bytes: 2886
+      total_bytes: 4365
+      handling_bytes: 2973
       threads_bytes: 454
-      events_bytes: 520
+      events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5136
-      handling_bytes: 3005
+      total_bytes: 5113
+      handling_bytes: 3092
       threads_bytes: 1033
-      events_bytes: 489
+      events_bytes: 486
     resolve_only:
-      total_bytes: 1725
+      total_bytes: 1617
       handling_bytes: 489
       threads_bytes: 456
       events_bytes: 287
     action_page_question:
-      total_bytes: 1536
+      total_bytes: 1428
       handling_bytes: 357
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 12513
+  delivery_clauses_distinct_total_chars: 12556
   typical_event_clause_chars:
-    comment_untitled: 2833
-    reply_titled: 2941
-    reaction_on_reply: 3544
+    comment_untitled: 2920
+    reply_titled: 3028
+    reaction_on_reply: 3631
     action_page_question: 776
-    action_in_thread: 2992
+    action_in_thread: 3079
     resolve: 476
-    edit_rewrite: 3238
+    edit_rewrite: 3325
   delivery_framing_chars:
     inline_opening: 79
-    pointer_context_one: 235
-    pointer_context_many: 236
+    pointer_context_one: 205
+    pointer_context_many: 206
     pointer_xml: 76
-    pointer_acknowledgement: 194
-    wait_ack_claude: 274
-    wait_ack_codex: 291
-    wait_ack_bare: 281
+    wait_ack_claude: 283
+    wait_ack_codex: 300
+    wait_ack_bare: 290
   lifecycle_notices_chars:
     session_start_compact: 240
     session_start_compact_with_instructions: 419
@@ -59,10 +58,10 @@ budget_summary:
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
-    owed_update: 88
+    owed_update: 96
     due_promise: 324
     running_list: 126
-    running_check: 378
+    running_check: 386
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -72,9 +71,9 @@ budget_summary:
     unpicked_embedded: 104
   wakes_chars:
     wake_input: 93
-    wake_owed_update: 177
+    wake_owed_update: 185
     wake_due_task: 324
-    wake_running_check: 378
+    wake_running_check: 386
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
@@ -136,7 +135,7 @@ delivery_clauses_index:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
     opening: This thread's entry in the batch's `threads` has a
   c10:
-    chars: 724
+    chars: 680
     applies_to: [handling.reply]
     when:
       - {"required": ["settled"]}
@@ -237,7 +236,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c28:
-    chars: 2279
+    chars: 2366
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -274,13 +273,13 @@ delivery_framing:
   inline_opening: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
   pointer_context_one: |-
-    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` and follow any `next` command before answering.
+    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` before answering.
 
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
   pointer_context_many: |-
-    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` and follow any `next` command before answering.
+    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf delivery read 1111111122222222` before answering.
 
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
@@ -289,25 +288,21 @@ delivery_framing:
     ```xml
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
-  pointer_acknowledgement: >-
-    After every part of this delivery is in context, acknowledge it with `leaf delivery
-    ack 1111111122222222` before handling its input. If any output is missing, reread
-    that part before confirming.
   wait_ack_claude: >-
-    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, start `leaf
-    wait` as the next background task.
+    If the output was cut off, read it again with `leaf delivery read 1111111122222222
+    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
+    start `leaf wait` as the next background task.
   wait_ack_codex: >-
-    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, run `leaf
-    wait` in unified exec and poll it with `write_stdin`.
+    If the output was cut off, read it again with `leaf delivery read 1111111122222222
+    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
+    run `leaf wait` in unified exec and poll it with `write_stdin`.
   wait_ack_bare: >-
-    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
-    and follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack 1111111122222222` to acknowledge it. Once the batch is handled, start `leaf
-    wait <page>` as the next background task.
+    If the output was cut off, read it again with `leaf delivery read 1111111122222222
+    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
+    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
+    start `leaf wait <page>` as the next background task.
 
 lifecycle_notices:
   session_start_compact: >-
@@ -395,7 +390,7 @@ remedies:
     `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>`
     reads a thread's history.
   owed_update: >-
-    <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
+    <page>: 1 acknowledged user update with no answer (`leaf thread reply /pages/plan:c1:5f2c9ab1`).
   due_promise: >-
     <page>: Leaf sees no work of yours going on for 1 waiting task: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
@@ -410,7 +405,7 @@ remedies:
     diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
     a command or a wait on CI, say what with `leaf task status <page> <id> running
     --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    <delivery>:0:u1`. Leaf asks this once while each stays running.
+    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -440,7 +435,7 @@ wakes:
     <page> has new input, which arrives with this message. The user wrote “Add the
     camera first.”
   wake_owed_update: >-
-    <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:c1`),
+    <page>: your turn left 1 user update with no answer (`leaf thread reply /pages/plan:c1:5f2c9ab1`),
     and Leaf sees no work of yours going on for it. The user wrote “Add the camera
     first.”
   wake_due_task: >-
@@ -454,7 +449,7 @@ wakes:
     diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
     a command or a wait on CI, say what with `leaf task status <page> <id> running
     --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    <delivery>:0:u1`. Leaf asks this once while each stays running.
+    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-

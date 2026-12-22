@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
-from interact_support import declare_work
+from interact_support import answer_refs, declare_work
 from playwright.sync_api import expect
 from process.website_server import (
     _no_harness_outlives_its_test_fixture,  # noqa: F401 (fixtures)
@@ -22,10 +22,9 @@ from render_harness import (
     write,
 )
 
-from leaf.agents.delivery import answer_addresses
 from leaf.agents.presence import read_work
 from leaf.agents.thread import cmd_resolve, post_answer
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.source.render_probes import rendered
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
@@ -58,7 +57,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    [address] = answer_addresses(prepared.payload)
+    [ref] = answer_refs(prepared.payload)
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
     # The send opens the new thread's view in the panel and leaves the user on it.
@@ -69,7 +68,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
     reply = panel_field(page)
     write(reply, "While you look")
     turn.begin()
-    post_answer(address["ref"], "Looking at the page.", ephemeral=True)
+    post_answer(ref, "Looking at the page.", ephemeral=True)
     # Present the accepted turn before resolving it: coalescing these server writes
     # would never exercise a workflow receipt disappearing beside the news control.
     told(page)
@@ -135,7 +134,7 @@ def test_a_website_turn_posts_its_answer_when_the_move_is_settled_first(
         expect(other_thread).to_be_visible()
 
     committed = page.evaluate("Date.now()")
-    post_answer(address["ref"], "deployment verified")
+    post_answer(ref, "deployment verified")
     turn.commit({"id": "app-server-turn", "status": "completed", "items": []})
 
     told(page)

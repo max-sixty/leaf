@@ -88,7 +88,7 @@ class Harness:
       the session (for example, Antigravity's `agentapi`, a turn whose prompt
       ran before the session held a page, or a retired background-job worker).
 
-    The envelope states what the transport decides (`../../agents/delivery.py`).
+    What the agent reads states what the transport decides (`../../agents/delivery.py`).
     """
 
     session: str
@@ -97,6 +97,9 @@ class Harness:
     name: ClassVar[str]
     # How a hook confirms input it hands into a turn (`DeliveryAck`).
     delivery_ack: ClassVar[DeliveryAck] = "none"
+    # Whether an update of Leaf replaces the copy this harness runs, rather than
+    # installing another beside it (`loaded_copy.py`).
+    updates_in_place: ClassVar[bool] = True
     # Whether a detached adapter opens this session's turns for input between them.
     adapter: ClassVar[bool] = False
     # Whether what a Stop hook prints continues the turn. Where it doesn't, Stop only

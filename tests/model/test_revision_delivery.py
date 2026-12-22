@@ -1,15 +1,12 @@
 """Captured dependency addresses are independent of the document's public URL."""
 
-import errno
 import json
-import os
 from urllib.parse import urljoin, urlsplit
 
 import pytest
 import tinycss2
 from interact_support import PAGE, leaf, package_path, page_packages
 
-from leaf.base.files import list_revisions, revision_path
 from leaf.base.schema import ASSETS, KERNEL_FILES
 from leaf.pages.exporting import AssetInliner, ReadableAssets
 from leaf.records import revisioning as revisioning_model
@@ -418,8 +415,8 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
 
 
 def test_a_revision_shares_the_files_it_captured_unchanged(page_dir):
-    """A new revision links each resource the one before it captured with the same
-    bytes, and writes the ones that changed."""
+    """A page holds the bytes its revisions share once, and each revision still
+    reads its own."""
     sheet = page_dir / "page" / "style.css"
     sheet.parent.mkdir(exist_ok=True)
     (page_dir / "page" / "base.css").write_text("main { margin: 0; }")
@@ -435,44 +432,17 @@ def test_a_revision_shares_the_files_it_captured_unchanged(page_dir):
         activated = revisioning_model.activate_source(page_dir)
         assert activated.error is None, activated.error
         assert activated.revision is not None
-        bundle = revision_path(page_dir, activated.revision).with_suffix("")
-        manifest = json.loads((bundle / "manifest.json").read_bytes())
-        return {
-            logical: bundle / ("resources" + logical)
-            for logical in manifest["resources"]
-        }
+        artifact = read_artifact(page_dir, activated.revision)
+        return {path: held.content for path, held in artifact.resources.items()}
 
     first = activate("Ship dark.", "main { color: red; }")
     second = activate("Ship it dark.", "main { color: blue; }")
 
     changed = {"/page/style.css"}
     assert changed < set(first) and set(first) == set(second)
-    shared = {p for p in first if first[p].stat().st_ino == second[p].stat().st_ino}
-    assert shared == set(first) - changed
+    assert {path for path in first if first[path] != second[path]} == changed
     assert second["/page/style.css"].read_text() == "main { color: blue; }"
     assert first["/page/style.css"].read_text() == "main { color: red; }"
-
-
-def test_a_page_makes_versions_on_a_disk_without_hard_links(page_dir, monkeypatch):
-    """An exFAT disk or a network share may have no hard links. A page kept there
-    still goes live and is revised, each version holding its own files."""
-
-    def refuse(source, target):
-        raise PermissionError(errno.EPERM, "Operation not permitted")
-
-    monkeypatch.setattr(os, "link", refuse)
-    kept = page_dir / "page" / "kept.css"
-    kept.parent.mkdir(exist_ok=True)
-    kept.write_text("main { margin: 0; }")
-    for text in ("Ship dark.", "Ship it dark."):
-        (page_dir / "index.html").write_text(PAGE.replace("Ship dark.", text))
-        activated = revisioning_model.activate_source(page_dir)
-        assert activated.error is None, activated.error
-        assert activated.revision is not None
-        artifact = read_artifact(page_dir, activated.revision)
-        assert text.encode() in artifact.html
-        assert artifact.resources["/page/kept.css"].data == b"main { margin: 0; }"
-    assert list_revisions(page_dir) == [1, 2]
 
 
 def test_page_widget_alias_uses_its_captured_path_for_import_resolution():
@@ -584,7 +554,7 @@ def test_media_has_one_address_wherever_a_page_names_it(tmp_path):
         "</template></div></main>",
     )
 
-    assert media in capture_artifact(tmp_path, SourceDocument(source), {}).entries
+    assert media in capture_artifact(tmp_path, SourceDocument(source), {}).resources
     delivered = rebase_document(source, ADDRESS)
     assert delivered.replace(PAGE_ROOT + media, "").count(media) == 1  # the prose
     assert delivered.count(PAGE_ROOT + media) == 7
@@ -999,9 +969,9 @@ def test_widget_aliases_forward_default_and_named_exports(page_dir):
 
 
 def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
-    """External `<script type="module" src="/runtime/...">` entries stay in `artifact.entries`
-    without copying runtime bytes into the page's captured `resources`, so offline export
-    closes their relative imports (`./canvas.js`) through one entry walk."""
+    """An external `<script type="module" src="/runtime/...">` copies no runtime bytes
+    into the page's captured `resources`, and an offline export still closes its
+    relative imports (`./canvas.js`)."""
     from leaf.pages.exporting import AssetInliner, _module_urls
     from leaf.source.revision_artifact import RevisionArtifact, capture_artifact
 
@@ -1012,7 +982,6 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
     )
     doc = SourceDocument(html)
     artifact = capture_artifact(tmp_path, doc, {"$layer": {"packages": []}})
-    assert "/runtime/lib/text-width.js" in artifact.entries
     assert "/runtime/lib/text-width.js" not in artifact.resources
 
     # Adding the runtime files as `exporting` does lets `_module_urls` close `./canvas.js`.

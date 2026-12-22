@@ -29,11 +29,13 @@ from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.codex import delivery_owed_updates, record_taken
 from leaf.agents.presence import read_work
+from leaf.base.event_reader import read_events
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.schema import kernel_registry
 from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
-from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.records.transaction import PageTransaction
 from leaf_website import HOSTED_PACKAGE
 from leaf_website import server as website_server
@@ -312,12 +314,14 @@ def told(delivery: dict, sent: dict[str, dict]) -> dict[str, list[str]]:
 
 
 def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
-    site_page, provider, capsys
+    site_page, provider, capsys, monkeypatch
 ):
     """The hosted model follows a clause beside an input over its instructions, so an
     input that reaches a running turn through the plugin's hook carries the site's
     clauses, as one that starts a turn does. A decided suggestion is also told to be
     written into the page, which `hosted-agent.md` leaves to that clause."""
+    # Eight inputs at once would otherwise go by pointer where the page's path is long.
+    monkeypatch.setattr(CodexHarness, "hook_context_bytes", None)
     page = site_page
     threads = {
         name: send(page, kind="comment", text=f"About the {name}.")
@@ -670,7 +674,7 @@ def test_a_harness_failure_answer_reaches_a_gesture_on_its_thread(page_dir):
     page, gets the gesture back, and refuses its own earlier failure answer as another
     event's. The durable attempt is the answer, and the writer reads it first.
     """
-    website_server.activate_source(page_dir)
+    revisioning.activate_source(page_dir)
     asked = append_event(
         page_dir,
         {
@@ -730,7 +734,7 @@ def test_an_unanswered_widget_gesture_gets_its_failure_answer_on_its_thread(
     turn below starts, takes the gesture, and then loses its stream, which is the
     ending that owes this failure answer.
     """
-    website_server.activate_source(page_dir)
+    revisioning.activate_source(page_dir)
     asked = append_event(
         page_dir,
         {

@@ -203,9 +203,9 @@ class ThreadStructure(NamedTuple):
     withdrawn: set
     # Every id any wording of an agent's message held → that message.
     holders: dict
-    # Each agent message → the logged events that worded it, in force and in log
-    # order: the message, then each edit of it.
-    wordings: dict
+    # Each agent message → the logged event it now reads as: the message, or its latest
+    # edit still in force.
+    worded_by: dict
 
 
 def logged_fragment(event: dict) -> SourceDocument | None:
@@ -237,8 +237,7 @@ def thread_structure(events: list) -> ThreadStructure:
     """Each agent message's markup as it now reads, as the panel's id universe: its
     latest edit still in force, else the words it was sent with, the words
     `build_threads` shows. `fragments` is ordered by when each message's current
-    wording was written, and `wordings` keeps the ones before it, which a reading of
-    an earlier moment takes (`message_wording`).
+    wording was written.
 
     `holders` keeps every id any of a message's wordings held, a withdrawn edit's
     included, so no other message or revision takes it (`check_markup`,
@@ -246,11 +245,11 @@ def thread_structure(events: list) -> ThreadStructure:
     on another element. The message itself may take it back in a later edit, which is
     how an answered widget keeps its answer."""
     withdrawn = withdrawn_ids(events)
-    wordings, holders, latest = {}, {}, {}
+    worded_by, holders, latest = {}, {}, {}
     for e in events:
         if e["kind"] == "edit":
             message = e["message"]
-            if message not in wordings:
+            if message not in worded_by:
                 continue
         elif (
             e["kind"] in ("comment", "reply")
@@ -258,7 +257,6 @@ def thread_structure(events: list) -> ThreadStructure:
             and "text" in e
         ):
             message = e["id"]
-            wordings[message] = []
         else:
             continue
         fragment = logged_fragment(e)
@@ -266,7 +264,7 @@ def thread_structure(events: list) -> ThreadStructure:
             for identity in fragment.ids:
                 holders.setdefault(identity, message)
         if e["kind"] != "edit" or e["id"] not in withdrawn:
-            wordings[message].append(e)
+            worded_by[message] = e
             latest.pop(message, None)
             latest[message] = fragment
     ids, by_id, fragments, message_by_widget = set(), {}, {}, {}
@@ -277,16 +275,8 @@ def thread_structure(events: list) -> ThreadStructure:
             by_id.update(fragment.by_id)
             message_by_widget.update(dict.fromkeys(fragment.by_id, message))
     return ThreadStructure(
-        ids, by_id, fragments, message_by_widget, withdrawn, holders, wordings
+        ids, by_id, fragments, message_by_widget, withdrawn, holders, worded_by
     )
-
-
-def message_wording(structure: ThreadStructure, message: str, seq: int) -> dict:
-    """The event whose words `message` said when the log stood at `seq`: the one an
-    action logged then was made on, so what it chose is read in the words the user
-    saw (`action_words`). An action names no wording, so one a tab made before an
-    edit reached it reads in the edit's words."""
-    return [e for e in structure.wordings[message] if e["seq"] <= seq][-1]
 
 
 def build_threads(
@@ -297,8 +287,8 @@ def build_threads(
     Answer effects survive retirement of their source widget. An unrelated action
     of another verb cannot supersede one, while an explicit answer with null
     effect replaces a closing answer without itself closing a thread. ``anchor`` is
-    the thread's current page location, which the latest ``reanchor`` or reply
-    carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
+    the thread's current page location, which the latest revision to move it or
+    reply carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
     what the thread is about wherever a move has put it.
     A new reply resumes the thread; failure answers and progress leave its
     closure in force, and so does a message the agent sent `unannounced`
@@ -413,6 +403,11 @@ def build_threads(
             put.append((thread, e, False))
             rewrites.setdefault(e["message"], []).append(e["id"])
         closures.step(put, out)
+        # Where the revision this event puts live leaves each thread whose words it
+        # dropped. A thread whose opening comment was since taken back stands nowhere.
+        for moved, anchor in e.get("moved", {}).items():
+            if thread := threads.get(moved):
+                thread["anchor"] = anchor
         # An event the user withdrew settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:
@@ -445,10 +440,6 @@ def build_threads(
         if e["kind"] == "thread_title":
             if thread := threads.get(e["thread"]):
                 thread["title"] = e["title"]
-            continue
-        if e["kind"] == "reanchor":
-            if thread := threads.get(e["thread"]):
-                thread["anchor"] = e["anchor"]
             continue
         if e["kind"] == "edit":
             message = messages.get(e["message"])
@@ -980,12 +971,11 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     `lf-options` pick is) keeps every member the revision left alone, so a rewritten
     option leaves the rest of the pick, an emptied set still stands (what the user
     unpicked stays unpicked), and restating the widget itself leaves the set whole.
-    The reading is the action without the rewritten members in its value and its
-    dependencies, so it rests on them no longer, and without the answer it gave as a
-    whole. A child the user added stands until the revision rewrites that child. Any
-    other decision is of what the revision rewrote, as a draft's words or a
-    suggestion's outcome are of the draft or the suggestion, so it no longer
-    applies."""
+    The reading is the action without the rewritten members in its value, dependencies
+    and `facts`, and without the answer it gave as a whole. A child the user added
+    stands until the revision rewrites that child. Any other decision is of what the
+    revision rewrote, as a draft's words or a suggestion's outcome are of the draft or
+    the suggestion, so it no longer applies."""
     meaning = action["meaning"]
     if meaning.get("creates") and meaning["unit"] not in restated:
         return action
@@ -1002,6 +992,13 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     reading["meaning"] = {
         **{key: field for key, field in meaning.items() if key != "answer"},
         "depends": [i for i in meaning["depends"] if i not in restated],
+    }
+    reading["facts"] = {
+        **action["facts"],
+        **{
+            key: {i: w for i, w in action["facts"][key].items() if i not in restated}
+            for key in ("says", "names")
+        },
     }
     return reading
 

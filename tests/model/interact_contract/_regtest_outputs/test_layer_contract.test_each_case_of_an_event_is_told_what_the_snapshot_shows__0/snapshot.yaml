@@ -22,7 +22,7 @@
 #    when (`ts`) and an `id`, and appends it to the page's event log, events.jsonl,
 #    as this one line:
 #
-#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"element": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
+#      {"kind": "comment", "revision": 1, "text": "why here?", "anchor": {"element": "plan", "quote": "moves to Tuesdays"}, "attempt": "9f86d081884c7d659a2feaa0c55ad015", "author": "user", "id": "1946b466", "facts": {"element": {"tag": "section", "name": "Plan", "says": "Plan The nightly backfill moves to Tuesdays so it stops colliding with the report run."}}, "attention": true, "ts": "2026-09-21T20:12:30-07:00"}
 #
 # 3. The agent runs `leaf wait`, which notices the new input and prints a complete
 #    delivery for the comment. The explicit wait carries the input even if the
@@ -128,11 +128,12 @@
 #              press (`references/threads.md`, "Ask for a pick"). `--task "<what you
 #              owe>"` when it is yours, with `--running "<line>"` to start now,
 #              `--later` for deferred work, or `--on-hold "<what>"` if blocked
-#              externally. `--done` when nobody has a next move, or `--no-reply` (no
-#              text) to settle quietly as for 👍 or "thanks!". The user closes the
-#              thread, so add `--resolve` with either only where they asked you to,
-#              another clause says to, or nothing they could say would change the
-#              outcome.
+#              externally. Where either belongs to a larger task of yours, name that
+#              task with `--parent <task>`. `--done` when nobody has a next move, or
+#              `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The
+#              user closes the thread, so add `--resolve` with either only where they
+#              asked you to, another clause says to, or nothing they could say would
+#              change the outcome.
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
@@ -170,9 +171,9 @@
 #              doesn't free.
 #
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
-#    from step 2 less `attempt`, the browser's retry key, and `element`, what the
-#    section the anchor names is, which reaches the agent only as a whole-section
-#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
+#    from step 2 less `attempt`, the browser's retry key, and `facts`, what the page
+#    said of the section the anchor names, which reaches the agent only as a
+#    whole-section thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to acknowledge it before work;
@@ -181,16 +182,12 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/82",
 #        "id": "e8417b8a",
-#        "created_at": 1790046750.29,
 #        "ack": "required",
-#        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
+#        "acknowledge": "If the output was cut off, read it again with `leaf delivery read e8417b8a --no-ack > <file>` and read the file. Then, before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
 #        "batches": [
 #          {
 #            "page": "/path/to/page",
-#            "claim": "page-session",
-#            "through_seq": 2,
 #            "threads": [
 #              {
 #                "id": "1946b466",
@@ -210,7 +207,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. If the event asks for a change, whatever else it asks, first do any work outside the page, such as code and its tests, and read the result. Then save the page's change and answer in one command, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so a change made this way needs no task. If it only asks a question, read what answers it, then answer before you write any edit, with a command that only replies: the user sees nothing until the whole command is written. If the page had it wrong or should have told them, say so and declare that edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Make the edit in your next command, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`. Anything else a change needs comes after the reply too, such as a look at its layout (`leaf page check <page> --render`) or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. If the event asks for a change, whatever else it asks, first do any work outside the page, such as code and its tests, and read the result. Then save the page's change and answer in one command, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`, so that a save that fails posts nothing (`set -e` isn't enough): what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so a change made this way needs no task. If it only asks a question, read what answers it, then answer before you write any edit, with a command that only replies: the user sees nothing until the whole command is written. If the page had it wrong or should have told them, say so and declare that edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Make the edit in your next command, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`. Anything else a change needs comes after the reply too, such as a look at its layout (`leaf page check <page> --render`) or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`). Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
 #            },
 #            "events": [
@@ -238,7 +235,7 @@
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
-#                  "ref": "e8417b8a:0:1946b466"
+#                  "ref": "/path/to/page:1946b466:<owner>"
 #                },
 #                "handling": [
 #                  "h1",
@@ -315,10 +312,11 @@
 #              user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
 #              "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
 #              `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-#              `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-#              quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-#              with either only where they asked you to, another clause says to, or nothing
-#              they could say would change the outcome.
+#              Where either belongs to a larger task of yours, name that task with `--parent
+#              <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+#              to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+#              add `--resolve` with either only where they asked you to, another clause
+#              says to, or nothing they could say would change the outcome.
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
@@ -369,10 +367,11 @@ comment:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -422,10 +421,11 @@ comment on a decision:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
@@ -489,10 +489,11 @@ comment on the page, written while slides showed:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -554,10 +555,11 @@ comment with a drawing:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -608,10 +610,11 @@ comment with a pasted image:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -662,10 +665,11 @@ comment on a page with a held task:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -730,10 +734,11 @@ suggestion:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -791,10 +796,11 @@ design comment:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -855,10 +861,11 @@ comment with unsent widget work:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -917,10 +924,11 @@ reaction on the page:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -970,10 +978,11 @@ reply:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1023,10 +1032,11 @@ reply in an untitled thread:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1080,10 +1090,11 @@ reply with a pasted image:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1142,10 +1153,11 @@ reply in a long thread:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1205,10 +1217,11 @@ reply in words to a choice the agent sent:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1241,10 +1254,10 @@ reply in words that answered the agent's question:
         as when they asked something back or the step is still to do: give `--question`
         its id on your reply in this thread, which asks again, repeating the flag
         for each such: `leaf thread reply <answer.ref> --question <id> --text "<your
-        reply>"`. The same question returns to On Me, standing on your reply, and
-        a plan step naming it reads open again. One they answered stays answered,
-        and anything more you need from them, even on the same subject, is a new
-        question: ask it with `--question` and no id.
+        reply>"`. The same question returns to On Me, standing on your reply. One
+        they answered stays answered, and anything more you need from them, even
+        on the same subject, is a new question: ask it with `--question` and no
+        id.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral
@@ -1273,10 +1286,11 @@ reply in words that answered the agent's question:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1340,10 +1354,11 @@ reply with unsent widget work:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1405,10 +1420,11 @@ reaction on a message:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1464,10 +1480,11 @@ rewritten message:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1521,10 +1538,11 @@ deleted message:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1589,10 +1607,11 @@ rewritten message in a summarized thread:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1662,10 +1681,11 @@ rewritten message with unsent widget work:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1726,10 +1746,11 @@ rewritten suggestion:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1784,10 +1805,11 @@ deleted suggestion:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -2017,10 +2039,11 @@ pick inside a thread:
         user answers with a press (`references/threads.md`, "Ask for a pick"). `--task
         "<what you owe>"` when it is yours, with `--running "<line>"` to start now,
         `--later` for deferred work, or `--on-hold "<what>"` if blocked externally.
-        `--done` when nobody has a next move, or `--no-reply` (no text) to settle
-        quietly as for 👍 or "thanks!". The user closes the thread, so add `--resolve`
-        with either only where they asked you to, another clause says to, or nothing
-        they could say would change the outcome.
+        Where either belongs to a larger task of yours, name that task with `--parent
+        <task>`. `--done` when nobody has a next move, or `--no-reply` (no text)
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to, another clause
+        says to, or nothing they could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own

@@ -384,7 +384,6 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
                 items: [
                   {
                     key: "goal:0",
-                    item: false,
                     title: "Ship",
                     done: 0,
                     total: 1,

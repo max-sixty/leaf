@@ -20,7 +20,7 @@ from pathlib import Path
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.source.package_lint import local_packages
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import settle

@@ -13,6 +13,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 
+import tinycss2
+
 from leaf.base.findings import Finding
 from leaf.base.schema import ASSETS
 from leaf.source.styles import css_block, css_stylesheet
@@ -137,8 +139,6 @@ def shipped_motion_vars() -> frozenset[str]:
 
 
 def _serialize(tokens) -> str:
-    import tinycss2
-
     return _WS_RE.sub(" ", tinycss2.serialize(tokens)).strip()
 
 

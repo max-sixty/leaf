@@ -1,10 +1,12 @@
-"""What a delivery carries: the events it freezes, the handling each event's case
+"""What a delivery carries: the events it names, the handling each event's case
 asks for, the thread and widget context that makes a gesture readable, the bound
-that keeps its envelope small, and its id."""
+that keeps it small, and its id."""
 
 import json
+from copy import deepcopy
 from types import SimpleNamespace
 
+import model_folds as model
 import pytest
 from interact_support import (
     COMMAND_SUBJECTS,
@@ -43,10 +45,12 @@ from leaf.base import schema as schema_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.log.action_words import action
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
+from leaf.records.event_facts import event_facts
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from model.interact_contract import _stateful_page_declaration
@@ -592,9 +596,7 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
         "parent": followed["id"],
         "responds": followed["id"],
     }
-    assert delivery_model.answer_address(shown[0]["answer"]["ref"])["page"] == str(
-        page_dir
-    )
+    assert thread_model.answer_address(shown[0]["answer"]["ref"])["page"] == page_dir
     [thread] = header["threads"]
     assert thread["id"] == opened["id"]
     assert thread["anchor"] == {"element": "s-1", "quote": "one in about 40"}
@@ -743,9 +745,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     assert shown[0]["names"] == {"m-cap": "Cap retries"}
     # The line that wakes the session quotes the pick in the same words.
     assert (
-        delivery_model.quoted_input(
-            page_dir, events_model.read_events(page_dir), [chose]
-        )
+        delivery_model.quoted_input(events_model.read_events(page_dir), [chose])
         == "The user chose “Cap retries Bound retry load.”"
     )
 
@@ -797,7 +797,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     )
     pick = "“Cap retries Bound retry load.”"
     assert delivery_model.quoted_input(
-        page_dir, events_model.read_events(page_dir), [chose, undone, rechose]
+        events_model.read_events(page_dir), [chose, undone, rechose]
     ) == (f"The user chose {pick}; the user took back {pick}; the user chose {pick}")
 
 
@@ -810,9 +810,7 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     wrote = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": text}
     )
-    assert delivery_model.quoted_input(
-        page_dir, events_model.read_events(page_dir), [wrote]
-    ) == (
+    assert delivery_model.quoted_input(events_model.read_events(page_dir), [wrote]) == (
         f"The user wrote “{request}Actually, don't merge it: I want to read the diff"
         " first.”"
     )
@@ -842,7 +840,7 @@ def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
         page_dir, {"kind": "undo", "author": "user", "undoes": moved["id"]}
     )
     events = events_model.read_events(page_dir)
-    assert delivery_model.quoted_input(page_dir, events, [moved, undone]) == ""
+    assert delivery_model.quoted_input(events, [moved, undone]) == ""
 
 
 def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
@@ -966,8 +964,9 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
     assert read.exit_code == 0, read.output
     sent, tuned = json.loads(read.output)["state"]
     assert tuned["detail"] == {"values": {"worktop": "laminate"}}
+    assert sent["says"]["kitchen"].startswith("Every worktop is priced")
+    assert "says" not in tuned
     for entry in (sent, tuned):
-        assert entry["says"]["kitchen"].startswith("Every worktop is priced")
         assert len(json.dumps(entry)) < 1500
 
 
@@ -1052,15 +1051,17 @@ def test_one_action_can_belong_to_its_widget_thread_and_the_thread_it_resolves(
     )
 
     assert session_model.cmd_wait(page_dir) == 0
-    payload, header, shown = delivered(capsys)
+    _, header, shown = delivered(capsys)
     assert [event["id"] for event in shown] == [accepted["id"]]
     assert shown[0]["threads"] == [origin["id"], target["id"]]
-    assert shown[0]["answer"] == {
-        "kind": "reply",
-        "parent": origin["id"],
-        "responds": accepted["id"],
-        "ref": f"{payload['id']}:0:{accepted['id']}",
-    }
+    assert (
+        shown[0]["answer"].items()
+        >= {
+            "kind": "reply",
+            "parent": origin["id"],
+            "responds": accepted["id"],
+        }.items()
+    )
     assert [thread["id"] for thread in header["threads"]] == [
         origin["id"],
         target["id"],
@@ -1711,14 +1712,16 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     }
     assert read(asked["id"]) == {answered["id"]: [{key: sent[key] for key in fields}]}
 
-    # The version the user wrote on says what its verbs recorded, so a later one
-    # redeclaring the verb leaves what the earlier messages were about.
+    # The action records what its verb declared, so a later version redeclaring the verb
+    # leaves what the messages are about, one written on that version included.
     declare_on_page(
         page_dir,
         lambda registry: registry["lf-playground"]["verbs"]["tune"].pop("unsent"),
     )
     stamp_version(page_dir)
     assert shown([opened, reply, edit, aside]) == on_page
+    later = user({**comment, "revision": 2, "anchor": {"element": "other-card"}})
+    assert shown([later]) == {later["id"]: on_page[edit["id"]]}
 
 
 def test_delivered_action_strips_internal_meaning_state(page_dir):
@@ -1801,7 +1804,7 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
             },
         },
     )
-    viewing_comment = append_carried_log_record(
+    viewing_comment = append_command(
         page_dir,
         {
             "kind": "comment",
@@ -2127,6 +2130,144 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     assert "--all" in refused.output
 
 
+def test_a_message_carries_unsent_work_a_revision_narrowed():
+    """A later version rewriting one option of an unsent pick leaves the rest of it
+    unsent, so a message written on that version carries the rest."""
+    registry = deepcopy(model.model_layer())
+    registry["lf-options"]["verbs"]["choose"]["unsent"] = True
+
+    def page(restated):
+        return (
+            '<lf-group id="q" label="Which?"><lf-options id="picks" multiple>'
+            f'<lf-option id="a"{restated}>One</lf-option>'
+            '<lf-option id="b">Two</lf-option></lf-options></lf-group>'
+        )
+
+    pick = {"kind": "action", "widget": "picks", "verb": "choose", "answered": False}
+    written = {"kind": "comment", "revision": 2, "text": "Why?"}
+    log = model._fold(
+        {1: page(""), 2: page(" restated")},
+        [
+            {**pick, "detail": {"value": ["a", "b"]}},
+            {
+                "kind": "activation",
+                "author": "page",
+                "revision": 2,
+                "activation": f"r2-{'0' * 16}",
+                "restated": ["a"],
+            },
+            {**written, "anchor": {"element": "picks"}},
+        ],
+        registry=registry,
+    ).events
+    [unsent] = log[-1]["facts"]["unsent"]
+    assert (unsent["id"], unsent["detail"]) == ("e1", {"value": ["b"]})
+
+
+def test_a_message_keeps_the_settings_it_was_written_beside():
+    """A message about a playground's preview carries the settings the preview showed,
+    even once a later version moves the preview out of the playground. A change of
+    settings copies none of the playground's words into the log, however often the user
+    drags a slider."""
+    preview = '<p id="preview">Sample text</p>'
+
+    def page(inside, beside):
+        return (
+            '<lf-group id="q" label="Which?"><lf-playground id="play"><aside>'
+            '<label id="size">Size <input type="range" name="size"></label></aside>'
+            f"{inside}<lf-playground-output>Use it</lf-playground-output>"
+            f"</lf-playground></lf-group>{beside}"
+        )
+
+    tune = {"kind": "action", "widget": "play", "verb": "tune", "answered": False}
+    log = model._fold(
+        {1: page(preview, ""), 2: page("", preview)},
+        [
+            {**tune, "revision": 1, "detail": {"values": {"size": 3}}},
+            {
+                "kind": "comment",
+                "revision": 1,
+                "text": "Too big",
+                "anchor": {"element": "preview"},
+            },
+            {
+                "kind": "activation",
+                "author": "page",
+                "revision": 2,
+                "activation": f"r2-{'0' * 16}",
+            },
+        ],
+        registry=model.model_layer("playground"),
+    )
+    [tuned, message, _] = log.events
+    assert tuned["facts"] == {"says": {}, "names": {}, "sent": False}
+    delivered = event_facts(log.work.durable, [message])[message["id"]]
+    assert [work["id"] for work in delivered["unsent"]] == [tuned["id"]]
+
+
+def test_a_move_into_an_untitled_list_names_it_by_its_words():
+    """A list a package lets go unlabelled is named by what it holds, not by its id, and
+    an empty one by its id."""
+    registry = deepcopy(model.model_layer())
+    registry["lf-column"]["attributes"]["required"] = ["id"]
+    board = (
+        '<lf-board id="board"><lf-column id="todo"><lf-card id="a">One</lf-card>'
+        '</lf-column><lf-column id="full"><lf-card id="b">Two</lf-card></lf-column>'
+        '<lf-column id="empty"></lf-column></lf-board>'
+    )
+    move = {"kind": "action", "revision": 1, "widget": "board", "verb": "move"}
+    log = model._fold(
+        board,
+        [
+            {**move, "detail": {"unit": "a", "value": to, "rank": "n"}}
+            for to in ("full", "empty")
+        ],
+        registry=registry,
+    ).events
+    assert [action(event)["to"] for event in log] == ["Two", "empty"]
+    assert [event["facts"]["says"] for event in log] == [{"a": "One"}, {"a": "One"}]
+
+
+def test_an_option_of_the_users_own_keeps_its_words_as_the_question_is_asked_again():
+    """A version that rewrites an option the user left asks again with their pick kept.
+    Adding an option there, with that pick standing, answers the question, and both the
+    option and the pick of it go by the words the user typed."""
+
+    def page(restated):
+        return (
+            '<lf-group id="q" label="Which?"><lf-options id="choice">'
+            f'<lf-option id="a">One</lf-option><lf-option id="b"{restated}>Two</lf-option>'
+            "</lf-options></lf-group>"
+        )
+
+    act = {"kind": "action", "widget": "choice", "answered": True}
+    own = "choice-option-1"
+    log = model._fold(
+        {1: page(""), 2: page(" restated")},
+        [
+            {**act, "revision": 1, "verb": "choose", "detail": {"value": ["a"]}},
+            {
+                "kind": "activation",
+                "author": "page",
+                "revision": 2,
+                "activation": f"r2-{'0' * 16}",
+                "restated": ["b"],
+            },
+            {
+                **act,
+                "revision": 2,
+                "verb": "add",
+                "detail": {"option": own, "text": "Neither"},
+            },
+            {**act, "revision": 2, "verb": "choose", "detail": {"value": [own]}},
+        ],
+    ).events
+    added, picked = log[-2:]
+    assert "answer" in added["meaning"]
+    assert action(added) == {"form": "add", "words": "Neither"}
+    assert action(picked) == {"form": "choice", "chosen": ["Neither"]}
+
+
 CHANGED_PAGE = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>').replace(
     "</section>",
     '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft>'
@@ -2173,7 +2314,7 @@ def changed_page(page_dir):
 
     def frozen(batch):
         with transaction_model.PageTransaction(page_dir) as page:
-            return delivery_model.freeze_delivery(
+            return delivery_model.record_delivery(
                 [delivery_model.batch_data(page_dir, page, batch)]
             )
 

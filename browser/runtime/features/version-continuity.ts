@@ -73,12 +73,7 @@ import {
 } from "../readings/anchor-resolution.js";
 import type { Shown } from "../readings/widget-reveals.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
-import {
-  elementById,
-  focusInPage,
-  inPage,
-  pageDocument,
-} from "../readings/passages.js";
+import { focusInPage, inPage, pageDocument } from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   blocksOnScreen,
@@ -112,7 +107,7 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { keepTyped, restoreCarry } from "../records/carry.js";
+import { fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
 import type { CarryRecord, TypedWords } from "../records/carry.js";
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
@@ -1137,19 +1132,13 @@ export function createVersionContinuity({
     // control it names, or into the one that stood for it then, as before a page's own
     // script drew the control anew, so it goes back into neither.
     const first = new Map(
-      (initialCarry ?? []).map((record) => [
-        record,
-        "id" in record ? elementById(record.id, pageDocument()) : null,
-      ]),
+      (initialCarry ?? []).map((record) => [record, fieldFor(record)]),
     );
     const { edited } = getService(UserInputs);
     const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
       records.filter(
         (record) =>
-          !("id" in record) ||
-          ![first.get(record), elementById(record.id, pageDocument())].some(
-            (node) => node && edited(node),
-          ),
+          ![first.get(record), fieldFor(record)].some((node) => node && edited(node)),
       );
     const restoreArrived = () => {
       if (initialCarry)
@@ -1187,11 +1176,7 @@ export function createVersionContinuity({
         keepOnPage(
           unchanged(initialCarry ?? []).filter(
             (record): record is TypedWords =>
-              "words" in record &&
-              !keepTyped(
-                record.words,
-                record.id === undefined ? null : elementById(record.id, pageDocument()),
-              ),
+              "words" in record && !keepTyped(record.words, fieldFor(record)),
           ),
         );
         owesWords = false;

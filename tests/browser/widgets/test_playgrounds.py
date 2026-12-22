@@ -755,6 +755,76 @@ def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     assert "a quiet tone" in choice["instruction"]
 
 
+def _dinner_asks(turn):
+    """Four questions, each with a field an id names and one only its name does, or for
+    no `turn` the page that follows them."""
+    asks = "".join(
+        f"""<lf-group id="{ask}-group" label="The {ask} ask"><h2>The {ask} ask</h2>
+<lf-playground id="{ask}-{turn}"><aside>
+  <label>{ask} by id <input id="{ask}-id" name="{ask}-id"></label>
+  <label>{ask} by name <input name="{ask}-name"></label>
+</aside><lf-playground-output>Cook these.</lf-playground-output></lf-playground>
+</lf-group>"""
+        for ask in ("sent", "edited", "withdrawn", "unsent")
+    )
+    return leaf_page("Dinners", f"<h1>Dinners</h1>{asks if turn else ''}")
+
+
+@pytest.mark.parametrize("arrives", ["live", "live after a reload", "while away"])
+def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
+    """Words the agent has go with their form. Words the user edited since sending, took
+    back, or never sent move to Leaf's own box, each once, and the next form's fields of
+    the same ids and names start empty. A reload keeps every word in its field alone."""
+    page = open_page(browser, live_url(serve(_dinner_asks("first"))))
+    typed = {}
+    for ask in ("sent", "edited", "withdrawn", "unsent"):
+        names = [f"{ask}-id", f"{ask}-name"]
+        submit = page.locator(f"#{ask}-first .lf-playground-submit")
+        for name in names:
+            typed[name] = f"Curry for {name}"
+            page.locator(f"[name={name}]").fill(typed[name])
+        if ask != "unsent":
+            with sending(page, "the choice"):
+                submit.click()
+        if ask == "edited":
+            for name in names:
+                typed[name] += " instead"
+                page.locator(f"[name={name}]").fill(typed[name])
+        if ask == "withdrawn":
+            with sending(page, "the withdrawal"):
+                submit.click()
+    page.get_by_role("heading", name="Dinners").click()
+    round_trip(page)
+    if arrives == "live after a reload":
+        page.reload()
+        wait_until_ready(page)
+        assert _field_values(page.locator("main")) == typed
+        expect(panel_field(page)).to_have_js_property("value", "")
+    if arrives == "while away":
+        page.goto("about:blank")
+        stamp_page(serve.page_dir, _dinner_asks("next"), "the next questions")
+        page.go_back()
+        wait_until_ready(page)
+    else:
+        stamp_page(serve.page_dir, _dinner_asks("next"), "the next questions")
+        wait_for_revision(page, 2)
+    round_trip(page)
+    # The next form shows what its question holds, and sends nothing the user can't see.
+    assert _field_values(page.locator("main")) == dict.fromkeys(typed, "")
+    kept = {name: words for name, words in typed.items() if not name.startswith("sent")}
+    lines = [f"{name.replace('-', ' by ')}: {words}" for name, words in kept.items()]
+    box = panel_field(page)
+    assert sorted(box.evaluate("box => box.value").split("\n\n")) == sorted(lines)
+
+    stamp_page(serve.page_dir, _dinner_asks(""), "no questions")
+    wait_for_revision(page, 3)
+    round_trip(page)
+    assert sorted(box.evaluate("box => box.value").split("\n\n")) == sorted(lines)
+    # The words watch reports each field that left with its form, words sent or not.
+    if arrives != "while away":
+        consume_browser_errors(page, {"code": "words-left-screen"})
+
+
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
     browser, serve
 ):

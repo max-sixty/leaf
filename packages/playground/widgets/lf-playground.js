@@ -1489,8 +1489,8 @@ const showing = (host             , args          , changes                     
           const held = controls.get(field.name) ?? [];
           for (const control of held) {
             if (next.form) keeps(control, "form", next.form);
-            // The playground keeps this field's words, so a redraw or a reload needn't
-            // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
+            // Names a field with no `id` for the focus a redraw or a reload returns
+            // (/runtime/records/carry.js).
             if (!control.id && held.length === 1)
               keeps(control, "data-lf-carry", field.name);
             if (!next.interactive) control.toggleAttribute("disabled", true);

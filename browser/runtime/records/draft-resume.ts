@@ -78,11 +78,11 @@ function moveToPage(ctx: string) {
 // Words a reload or a revision carried that nothing on the page holds where the user
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
-// they were kept (records/carry.js, `captureTyped`).
+// they were kept (records/carry.js, `captureTyped`). Words the agent has go nowhere.
 export function keepOnPage(records: readonly TypedWords[]) {
   const words = records
-    .flatMap(({ words, label }) =>
-      words.trim() ? [label ? `${label}: ${words}` : words] : [],
+    .flatMap(({ words, label, sent }) =>
+      words.trim() && !sent ? [label ? `${label}: ${words}` : words] : [],
     )
     .join("\n\n");
   if (!words) return;

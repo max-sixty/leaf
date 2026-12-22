@@ -24,10 +24,11 @@ compare-and-swap revision. `end_session` and `end_harness_instance` retire runti
 observations alongside lifecycle transitions, and `note_pointed` validates against
 the current lifecycle record under that shared lock.
 
-The session lock also serializes Codex transport reservation, making its
-revision a compare-and-swap token for observations. Lock order is page then
+A record's revision is a compare-and-swap token for observations: a hook or Codex's
+adapter that read the session acts only while the record still stands as it read it.
+Lock order is page then
 session. Session transitions never acquire page locks; only short state
-publications, reservations, and the commit's `claim_is_active` check
+publications and the commit's `claim_is_active` check
 (`transaction.PageTransaction.publishing_claim`) run under the session lock.
 """
 
@@ -328,12 +329,12 @@ def note_pointed(
     pages: dict[str, int],
     *,
     deadline: float,
-) -> None:
+) -> bool:
     """Note that the session's turn `turn`, which opened at `opened`, was pointed
     at each page's input through the log position `pages` gives it, unless that turn
-    has since ended or opened again (`session_record`). A session lock still held at
-    `deadline` leaves the note unwritten, since a hook that waited on it could
-    outlive its timeout and lose the pointer itself."""
+    has since ended or opened again (`session_record`), and return whether it was noted.
+    A session lock still held at `deadline` leaves the note unwritten, since a hook that
+    waited on it could outlive its timeout and lose the pointer itself."""
 
     def add_pages(cur: dict) -> dict | None:
         lifecycle = session_record(session_id)
@@ -360,7 +361,7 @@ def note_pointed(
             },
         }
 
-    _update_runtime(session_id, add_pages, deadline=deadline)
+    return _update_runtime(session_id, add_pages, deadline=deadline)
 
 
 def note_dialog(session_id: str, shown: bool) -> None:
@@ -476,6 +477,25 @@ def renew_turn(record: dict) -> dict:
     """Renew the open turn of `record`, a trusted prompt or tool observation, under
     the caller's session lock: `turn_opened` dates its last renewal."""
     return write_session({**record, "turn_opened": now_iso()})
+
+
+def step_turn(record: dict) -> dict:
+    """Renew the open turn of `record` at one of its tool steps, under the caller's
+    session lock. The pages a hook pointed the turn at stay pointed at
+    (`pointed_pages`), which a prompt that opens the turn again gives up."""
+    renewed = renew_turn(record)
+    runtime = session_runtime(record["id"]) or {}
+    pointed = runtime.get("pointed")
+    if (
+        pointed is not None
+        and pointed["turn"] == record["turn"]
+        and pointed["opened"] == record["turn_opened"]
+    ):
+        SESSION_RUNTIME.write(
+            session_file(record["id"], RUNTIME_SUFFIX),
+            {**runtime, "pointed": {**pointed, "opened": renewed["turn_opened"]}},
+        )
+    return renewed
 
 
 def advance_turn(
@@ -684,8 +704,7 @@ def _retire(session_id: str) -> None:
     (`leases.take_lease`), so none starts on a file removed under it, and a
     taker of the session lock held here does the same (`flocked`). A failed
     takeover that restores a claim naming the session after this finds it ended
-    either way. Directories, such as a Codex task's delivery records, are their
-    owner's to retire."""
+    either way. Directories are their owner's to retire."""
     if held_claims(session_id):
         SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
         return

@@ -134,8 +134,7 @@ In the state home:
 
 - `<state-home>/deliveries/<id>.json` — one delivery of the user's input to an agent,
   frozen when it was made (`delivery.py`). It is outside pages because one can carry
-  input from several. It never changes, whatever becomes of a harness's own record of
-  it. Each input in it that is owed an answer has a reference (`answer.ref`), which the
+  input from several. It never changes. Each input in it that is owed an answer has a reference (`answer.ref`), which the
   agent answers with and Leaf looks up here.
 
 The page listings, render readings and drawn visuals are disposable: no question, task

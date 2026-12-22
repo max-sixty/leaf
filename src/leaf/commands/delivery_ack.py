@@ -1,5 +1,4 @@
-"""`leaf delivery read` and `leaf delivery ack`: bounded reading and the canonical ack
-through the transport that offered the delivery.
+"""`leaf delivery read` and `leaf delivery ack`: bounded reading and the canonical ack.
 
 Reading the single or final part of `leaf delivery read` acknowledges it automatically
 for pointer deliveries unless `--no-ack` is given (for read-only inspection);
@@ -8,14 +7,10 @@ for pointer deliveries unless `--no-ack` is given (for read-only inspection);
 Confirmation proves the consumer is running even if its prompt hook failed, so it reads
 the turn from the harness's own record where that names one no hook has yet
 (`Harness.reconcile_turn`), as Codex's transcript does, and opens the session's turn
-(`sessions.open_session_turn`) before it records anything. Where the
-session's input travels through a delivery record its hooks offer from
-(`Harness.delivery_ack == "record"`), a pointer is confirmed on that record, which
-keeps the exact turn a hook offered it to (`codex.confirm_codex_pointer`); every other
-delivery takes its page acks directly (`delivery.receive`). Explicit confirmation is
-strict: a transferred page or an ended turn refuses rather than accepting a partial
-ack. Hooks (`delivery.receive_held`) and Codex's provider acks
-(`delivery.receive_batch`) observe an already-open turn instead.
+(`sessions.open_session_turn`) before it records anything. Explicit confirmation is
+strict: a transferred page or an ended turn refuses, whatever the delivery's other pages
+recorded (`delivery.receive`). Hooks (`delivery.receive_held`) and Codex's provider acks
+(`codex.record_taken`) observe an already-open turn instead.
 """
 
 from pathlib import Path
@@ -39,12 +34,6 @@ def receive_delivery(payload: dict) -> list[Path]:
     if harness:
         harness.reconcile_turn({}, None)
         open_session_turn(harness.session)
-        if payload["acknowledge"] is None and harness.delivery_ack == "record":
-            # The Codex transport registers its App Server's exit handler as it
-            # loads, so only a session whose input it carries loads it.
-            from leaf.agents.codex import confirm_codex_pointer
-
-            return confirm_codex_pointer(harness.session, payload)
     return receive(payload, harness.session if harness else None)
 
 

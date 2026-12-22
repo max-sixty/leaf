@@ -1339,7 +1339,7 @@ def test_an_ack_never_passes_a_handover_the_transcript_does_not_show(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "entered_context",
-        lambda harness, payload, marker: entered_contexts(shown),
+        lambda harness, payload, marker: entered_contexts(harness, shown),
     )
 
     def hook(event: str) -> str:
@@ -3339,6 +3339,45 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         transaction_model.PageTransaction(sibling, deadline=clock.monotonic()),
     ):
         pass
+
+
+def test_a_hook_records_no_reminder_past_its_deadline(
+    claimed, printing, tmp_path, monkeypatch, capsys
+):
+    """A Stop that has recorded a comment as handed over still has to print it. Another
+    process holds the lock of a page it also reminds the agent about, so the reminder
+    goes out unrecorded and may come again, rather than keep the hook from printing."""
+    sibling = tmp_path / "sibling"
+    vendoring_model.cmd_init(sibling)
+    claim_page(sibling)
+    owed = append_carried_log_record(
+        sibling, {"kind": "comment", "author": "user", "text": "Still owed"}
+    )
+    receive_through(sibling, owed["seq"])
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
+    )
+    before = events_model.read_events(sibling)
+    receive = hook_transport_model.receive_held
+    held = contextlib.ExitStack()
+
+    def receive_then_lock_sibling(*args, **kwargs):
+        recorded = receive(*args, **kwargs)
+        held.enter_context(transaction_model.PageTransaction(sibling))
+        monkeypatch.setattr(cleanup_model, "time", past)
+        return recorded
+
+    past = SimpleNamespace(
+        monotonic=lambda: time.monotonic() + STATED_TIMEOUT, sleep=time.sleep
+    )
+    monkeypatch.setattr(hook_transport_model, "receive_held", receive_then_lock_sibling)
+    with held:
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
+        )
+        output = continued(capsys.readouterr().out)
+    assert "Please answer" in output and str(sibling) in output
+    assert events_model.read_events(sibling) == before
 
 
 def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(

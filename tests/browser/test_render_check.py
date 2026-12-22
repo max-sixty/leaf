@@ -4616,12 +4616,13 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
 
 
-def test_a_sticky_bar_over_words_is_one_finding_saying_what_it_leaves(browser, serve):
+def test_a_sticky_bar_that_hides_more_than_it_leaves_is_one_finding(browser, serve):
     """A sticky bar with a solid ground hides the lines beneath it until they scroll
-    out, so its author hears once how many and how much room is left to read in,
-    whatever that room is. With no solid ground both texts are drawn at once, and each
-    pair is named. A sticky header at rest over nothing is no finding. Across windows
-    the finding speaks for the one that leaves least, which needn't be the narrowest."""
+    out, which a header or a totals row does by design. One that hides more of the box
+    than it leaves shows the reader itself instead, so its author hears that once, with
+    how many lines it hides and how much room is left. With no solid ground both texts
+    are drawn at once, and each pair is named. Across windows the finding speaks for the
+    one that leaves least, which needn't be the narrowest."""
     lines = "".join(f"<p>Line {n} of the ticket.</p>" for n in range(1, 41))
     source = leaf_page(
         "Sticky bar",
@@ -4650,16 +4651,14 @@ def test_a_sticky_bar_over_words_is_one_finding_saying_what_it_leaves(browser, s
         return [{k: v for k, v in f.items() if k != "place"} for f in found]
 
     bar = {"code": "bar-over-words", "at": "<div id=bar>", "height": 200}
-    assert covered(60, "white") == [
-        bar | {"lines": 3, "words": "Line 7 of the ticket.", "room": 140}
-    ]
+    assert covered(60, "white") == []
     assert covered(170, "white") == [
         bar | {"lines": 9, "words": "Line 1 of the ticket.", "room": 30}
     ]
     for ground in ("transparent", "rgb(255 255 255 / 80%)"):
         assert [f["code"] for f in covered(60, ground)] == ["covered-words"], ground
 
-    covered(60, "white")
+    covered(120, "white")
     page.evaluate("document.getElementById('bar').classList.add('taller')")
     swept = render_check_readings.swept_faults(
         render_check_readings.sweep(page, [1200, 1000, 800], [])

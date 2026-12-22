@@ -26,9 +26,10 @@ import { drawnPage, memo, openRoots } from "./open-roots.js";
 // own layer over the page, which the chrome skip below takes whole.
 //
 // A sticky box with a solid ground hides the words it stands over rather than drawing on
-// them, and scrolling moves them out from under it. So its pairs are one finding of its
-// own, which says how much it hides and how much room it leaves (`bar-over-words`).
-// Whether that room is enough is the author's call.
+// them, and scrolling moves them out from under it, as a header or a totals row does by
+// design. So its pairs are no fault until it hides more of the box it scrolls in than it
+// leaves, where a reader sees the bar instead of what it stands beside. That is one
+// finding of its own, saying how much it hides and leaves (`bar-over-words`).
 //
 // A pair where one element contains the other is skipped: a paragraph and the <em>
 // inside it are one run of words that the flow lays out together, and their boxes
@@ -138,7 +139,7 @@ export function coveredWords({
       covered: b.text,
     });
   }
-  for (const bar of bars) found.push(barOverWords(bar, runs));
+  for (const bar of bars) found.push(...barOverWords(bar, runs));
   return unique(found);
 }
 
@@ -157,11 +158,20 @@ const barOver = (el, other) => {
   return null;
 };
 
-// What `bar` hides of the page's words, `runs`, and what it leaves of the box they scroll
-// in. Runs level with each other are one line.
+// What `bar` hides of the page's words, `runs`, where it hides more of the box they scroll
+// in than it leaves. Runs level with each other are one line.
 /** @param {Element} bar @param {ReturnType<typeof paintedRuns>} runs */
 function barOverWords(bar, runs) {
   const box = bar.getBoundingClientRect();
+  let port = bar.parentElement;
+  while (port && !userScrollport(getComputedStyle(port).overflowY))
+    port = port.parentElement;
+  const page = new DOMRect(0, 0, innerWidth, innerHeight);
+  const shown = port ? intersect(port.getBoundingClientRect(), page) : page;
+  const under = intersect(box, shown);
+  const height = shown.bottom - shown.top;
+  const room = height - (under.bottom - under.top);
+  if (room >= height / 2) return [];
   const hidden = runs.filter((run) => !bar.contains(run.el) && overlaps(run.box, box));
   let lines = 0;
   let foot = -Infinity;
@@ -170,22 +180,17 @@ function barOverWords(bar, runs) {
     lines += 1;
     foot = run.box.bottom;
   }
-  let port = bar.parentElement;
-  while (port && !userScrollport(getComputedStyle(port).overflowY))
-    port = port.parentElement;
-  const page = new DOMRect(0, 0, innerWidth, innerHeight);
-  const shown = port ? intersect(port.getBoundingClientRect(), page) : page;
-  const under = intersect(box, shown);
-  const height = shown.bottom - shown.top;
-  return {
-    code: "bar-over-words",
-    at: at(bar),
-    place: place(bar),
-    lines,
-    words: hidden[0].text,
-    room: Math.round(height - (under.bottom - under.top)),
-    height: Math.round(height),
-  };
+  return [
+    {
+      code: "bar-over-words",
+      at: at(bar),
+      place: place(bar),
+      lines,
+      words: hidden[0].text,
+      room: Math.round(room),
+      height: Math.round(height),
+    },
+  ];
 }
 
 // Two boxes share more than the two pixels a line's leading or a rounding can account

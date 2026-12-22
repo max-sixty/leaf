@@ -2548,7 +2548,7 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
     if said:
         expect(note).to_contain_text("Changes not sent to Claude yet")
     with sending(page, "the new size"):
-        save.dblclick(position={"x": held["width"] - 12, "y": held["height"] / 2})
+        save.dblclick(position={"x": held["width"] / 2, "y": held["height"] / 2})
     stands_in()
     round_trip(page)
     assert [each["verb"] for each in actions(serve.page_dir)].count("choose") == 2
@@ -2564,6 +2564,38 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
     with sending(page, "the undo by pointer"):
         back.click()
     expect(save).to_be_visible()
+
+
+def test_a_double_tap_leaves_the_answer_sent(browser, serve):
+    """Undo comes under the second tap, wherever on a wide button it lands."""
+    url = serve(
+        leaf_page(
+            "Record",
+            """<style>#send { width: 100%; height: 44px }</style><h1>Record</h1>
+<lf-playground id="record" label="Record it?"><form><input name="why" value="Rain">
+<button id="send">Record my choice</button></form></lf-playground>""",
+        )
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(browser, url, context=context)
+    send, undo = page.locator("#send"), page.locator(".lf-playground-undo")
+    chosen = page.locator("#record[data-lf-playground-chosen]")
+    with sending(page, "the choice"):
+        send.tap()
+    at = undo.bounding_box()
+    x, y = at["x"] + at["width"] / 2, at["y"] + at["height"] / 2
+    undo.focus()
+    with sending(page, "the undo"):
+        page.keyboard.press("Enter")
+    expect(chosen).to_have_count(0)
+    with sending(page, "the choice again"):
+        page.touchscreen.tap(x, y)
+        page.touchscreen.tap(x, y)
+    round_trip(page)
+    expect(chosen).to_have_count(1)
+    expect(undo).to_be_visible()
 
 
 def test_words_beside_an_answer_are_part_of_it(browser, serve):

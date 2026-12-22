@@ -415,7 +415,7 @@ lf-playground[controls] {
     min-inline-size: 0;
   }
   :where(footer > .lf-playground-sends) {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
   }
   /* A line break before the note, which so moves no button as it comes. */
   :where(.lf-playground-sends)::before {
@@ -425,7 +425,12 @@ lf-playground[controls] {
   }
   .lf-playground-sends > .lf-playground-note:not([data-lf-playground-placed]) {
     order: 2;
+    /* As wide as the buttons make the row, which so stays put as the words change. */
+    inline-size: 0;
+    min-inline-size: 100%;
+    block-size: calc(1lh + 4px);
     margin-block: calc(-1 * var(--lf-sp-2)) 0;
+    font: var(--lf-font-small);
 
     &[data-lf-playground-note="none"],
     &[data-lf-playground-note="said"]:not(:has(button)) {
@@ -442,8 +447,8 @@ lf-playground[controls] {
     content: "\200b";
     order: 2;
     flex: 1 0 100%;
+    block-size: calc(1lh + 4px);
     margin-block-start: calc(-1 * var(--lf-sp-2));
-    padding-block: 2px;
     font: var(--lf-font-small);
   }
   :where(.lf-playground-part) {
@@ -568,7 +573,10 @@ lf-playground[controls] {
       :where(lf-playground-output[data-lf-playground-lead])::before {
         display: none;
       }
-      .lf-playground-sends > .lf-playground-note[data-lf-playground-note="said"] {
+      .lf-playground-sends
+        > .lf-playground-note[data-lf-playground-note="said"]:not(
+          [data-lf-playground-placed]
+        ) {
         visibility: visible;
 
         & > .lf-chrome > span {

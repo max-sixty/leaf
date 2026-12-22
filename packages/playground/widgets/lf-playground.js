@@ -94,6 +94,8 @@ import {
 
 const CSS_NAME = /^[\w-]+$/;
 const PAUSE_MS = 1000;
+// The time two presses may be apart and count as one double press, as systems set it.
+const DOUBLE_MS = 500;
 const ONE_PRESS = [
   ".lf-playground-preset",
   'button[type="reset"]',
@@ -111,7 +113,6 @@ const STANDING = "data-lf-playground-submit";
 const BACK = "data-lf-playground-back";
 // On the note while it stands in the place of the button that sent the form.
 const PLACED = "data-lf-playground-placed";
-const UNDO = ".lf-playground-undo";
 
 function isRecord(value         )                                   {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -1231,12 +1232,19 @@ const hearing = (
     },
     { signal },
   );
-  // The second click of a double click on the button lands on what took its place.
-  host.addEventListener(
+  // The second press of a double click or tap on the button lands on what took its place,
+  // and WebKit counts the taps apart.
+  let pressedAt = -Infinity;
+  window.addEventListener(
     "click",
     (event) => {
-      const { target } = event;
-      if (event.detail > 1 && target instanceof Element && target.closest(UNDO))
+      const { target, timeStamp, detail } = event;
+      if (!(target instanceof Element) || !ours(event)) return;
+      if (target.closest(`[${STANDING}]`) && detail) pressedAt = timeStamp;
+      else if (
+        target.closest(`[${PLACED}] button`) &&
+        timeStamp - pressedAt < DOUBLE_MS
+      )
         event.stopPropagation();
     },
     { capture: true, signal },

@@ -74,11 +74,11 @@ thread/start:
       fold what they don't want into a `<details>`, outside any table, or move what they want
       to the top.
     - Where they ask about what a script draws, such as a chart, or for a change to it, first
-      print all that its element takes and what its data means, with the element's name for
-      `lf-name`:
+      print all that its element takes and what its data means, in a call of its own, so that
+      nothing is cut:
 
       ```sh
-      python3 -c 'import json; r = json.load(open("page/registry.json")); print(json.dumps([r["lf-name"], r.get("$data")], indent=1))'
+      python3 -m json.tool --compact page/registry.json
       ```
 
       If an attribute there makes the change, set it on that element in `index.html`, and

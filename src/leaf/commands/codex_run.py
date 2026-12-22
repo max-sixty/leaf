@@ -49,9 +49,7 @@ from leaf.agents.codex_adapter import (
 )
 from leaf.agents.codex_dialog import CodexDialog
 from leaf.base.detached import Handshake, retry_delay
-from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import Harness
-from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import (
     adapter_is_live,
     adapter_lease_path,
@@ -67,7 +65,9 @@ from leaf.commands.session import PageTick, Watch, read_watch_pass
 from leaf.records.transaction import held_pages
 
 
-def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
+def run_adapter(
+    harness: Harness, codex_path: str, handshake: Handshake | None = None
+) -> int:
     """Own the session watch until every claimed page ends or transfers, or another
     copy stands at this one's path (`LoadedCopy.replaced`), in which case the adapter
     first starts its successor from that copy.
@@ -75,9 +75,6 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
     A detached adapter announces its readiness through `handshake` once it holds
     its leases and its queue command answers, and exits if `leaf page claim` left
     without committing that start."""
-    harness = session_harness()
-    if harness is None or harness.name != CodexHarness.name:
-        raise Refused("the Codex adapter needs a Codex task identity")
     with ExitStack() as resources:
         copy = LoadedCopy()
         lease = take_lease(adapter_lease_path(harness.session))

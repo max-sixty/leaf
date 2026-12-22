@@ -39,9 +39,10 @@ lf-file-tree {
 /* The navigator's container, which Trees draws its rows in (widget-shadow.css), with
  * the empty state standing in the frame when there are no rows. */
 @scope (lf-file-tree) {
+  /* A grid, whose cell gives Trees' `height: 100%` a height in every browser. */
   .lf-file-tree {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
     min-block-size: 0;
   }
@@ -55,16 +56,6 @@ lf-file-tree {
     place-items: center;
     pointer-events: none;
   }
-}
-/* Outside the scope, which Safari 26 stops at an element with a shadow root, as Trees
- * gives this one. */
-lf-file-tree .lf-file-tree-rows {
-  flex: 1;
-  min-block-size: 0;
-}
-/* Overrides the inline display: flex Pierre Trees sets on the host container. */
-lf-file-tree .lf-file-tree-rows[hidden] {
-  display: none !important;
 }
 /* As a pane's body, the navigator wears the pane's frame rather than a second one
  * inside it, with no inset or margin of its own. */

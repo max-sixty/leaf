@@ -5,12 +5,6 @@
 :host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
   --lf-holds-height: 1;
 }
-/* Trees gives its two frames `height: 100%`, which Safari 26 can't resolve against a
- * container that flex sized, so each fills the one around it by flex. */
-:host(.lf-file-tree-rows)
-  :is([data-file-tree-virtualized-wrapper], [data-file-tree-virtualized-root]) {
-  flex: 1;
-}
 /* Rows touch one another and their viewport clips at either edge. Draw Leaf's
  * one actual-focus ring inside the row instead of adding it around Trees' ring,
  * and replace Trees' 1px search fake-focus ring (and its `#009fff` selected-focused

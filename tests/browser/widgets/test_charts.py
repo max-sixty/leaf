@@ -1471,39 +1471,57 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     ]
 
 
-def test_alt_takes_the_dot_under_the_pointer_while_the_ring_is_on_another(
-    browser, serve
+# Where the frontend line's second vertex stands in the window.
+LINE_VERTEX = """() => {
+  const [, line] = document.querySelectorAll('#p-line [data-lf-plot=line] path');
+  const [x, y] = line.getAttribute('d').match(/-?[\\d.]+,-?[\\d.]+/g)[1]
+    .split(',').map(Number);
+  const at = new DOMPoint(x, y).matrixTransform(line.getScreenCTM());
+  return [at.x, at.y];
+}"""
+
+
+@pytest.mark.parametrize(
+    ("chart", "keys", "ringed", "words"),
+    [
+        ("p-dots", ["End"], "week 4", "week 3, sessions 8,412"),
+        (
+            "p-line",
+            ["ArrowRight", "ArrowDown"],
+            "week 2026-05-04",
+            "team frontend, week 2026-05-11, hours 21",
+        ),
+    ],
+)
+def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
+    browser, serve, chart, keys, ringed, words
 ):
-    """With the pointer resting on a dot, Escape from a comment on the chart puts the
-    ring on the chart's first point. Alt still aims at the dot under the pointer, and
-    Alt and a click comment on it."""
+    """With the pointer resting on a dot or a line's vertex and the keys' ring on
+    another point, on a line another vertex of the same line, Alt aims at the point
+    under the pointer, and Alt and a click comment on it."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
-    expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
-    chart = page.locator("#p-dots")
-    draft = page.locator(".lf-anchored-comment-box-draft")
-    x, y = _shape_middle(page, "p-dots", 2)
+    expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
+    x, y = (
+        _shape_middle(page, chart, 2)
+        if chart == "p-dots"
+        else page.evaluate(LINE_VERTEX)
+    )
     page.mouse.move(x - 2, y - 2)
     page.mouse.move(x, y)
     page.mouse.click(x, y)
-    page.keyboard.press("c")
-    expect(draft).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(draft).to_be_hidden()
-    first_x, _ = _shape_middle(page, "p-dots", 0)
-    ring = chart.locator(".lf-chart-at circle")
-    expect(ring).to_be_visible()
-    at = ring.bounding_box()
-    assert abs(at["x"] + at["width"] / 2 - first_x) <= 1.5
-
+    expect(page.locator(f"#{chart}")).to_be_focused()
+    for key in keys:
+        page.keyboard.press(key)
+    assert ringed in said(page)
     page.keyboard.down("Alt")
-    aim = chart.locator(".lf-chart-aim[data-lf-aimed]")
+    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
     expect(aim).to_have_count(1)
     at = aim.bounding_box()
-    assert abs(at["x"] + at["width"] / 2 - x) <= 1.5
+    assert at["x"] + at["width"] / 2 == pytest.approx(x, abs=1.5)
     page.mouse.click(x, y)
     page.keyboard.up("Alt")
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
-        "\u00a7 chart \u00b7 week 3, sessions 8,412"
+        f"\u00a7 chart \u00b7 {words}"
     )
 
 

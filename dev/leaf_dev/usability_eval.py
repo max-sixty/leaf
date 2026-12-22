@@ -8,7 +8,6 @@ markup-shape rules.
 """
 
 import json
-import re
 import shutil
 import subprocess
 import threading
@@ -47,7 +46,7 @@ from leaf_dev.traces import (
 )
 
 FIXTURES = ROOT / "evals/usability/fixtures"
-READING_FIXTURE = json.loads((FIXTURES / "reading-answers.json").read_text())
+READING_FIXTURE = json.loads((FIXTURES / "reading-inputs.json").read_text())
 DEFINITION = definition("usability_eval")
 FIXTURE_INPUTS = DEFINITION["fixtures"]
 ELIDED_THREAD = json.loads((FIXTURES / "elided-thread.json").read_text())
@@ -138,40 +137,23 @@ def admit(run: Run, page: Path, event: dict) -> None:
     arm_fixture(run, "admit", str(page), json.dumps(event))
 
 
-def build_reading(run: Run, page: Path, surface: str | None) -> None:
-    html = (FIXTURES / "reading.html").read_text()
-    if surface is not None:
-        keep = next(
-            q["section"]
-            for q in READING_FIXTURE["questions"]
-            if q["surface"] == surface
-        )
-        html = re.sub(
-            r'\n *<section id="([\w-]+)">.*?</section>\n',
-            lambda m: m[0] if m[1] == keep else "\n",
-            html,
-            flags=re.DOTALL,
-        )
+def build_reading(run: Run, page: Path) -> None:
+    """A stamped page whose settings come from a data source and whose cutover mode the
+    user picked, picked again and undid."""
     run.leaf("page", "init", "--package", "reading", str(page), check=True)
-    (page / "index.html").write_text(html)
-    if 'source="copier-config"' in html:
-        run.leaf(
-            "data", "set", str(page), "copier-config",
-            input_text=json.dumps(READING_FIXTURE["data"]["copier-config"]), check=True,
-        )  # fmt: skip
+    (page / "index.html").write_text((FIXTURES / "reading.html").read_text())
     run.leaf(
-        "page",
-        "stamp",
-        str(page),
-        "--text",
-        FIXTURE_INPUTS["reading"]["stamp"],
+        "data", "set", str(page), "copier-config",
+        input_text=json.dumps(READING_FIXTURE["data"]["copier-config"]), check=True,
+    )  # fmt: skip
+    run.leaf(
+        "page", "stamp", str(page), "--text", FIXTURE_INPUTS["reading"]["stamp"],
         check=True,
-    )
-    if 'id="cutover-mode"' in html:
-        for move in READING_FIXTURE["moves"]:
-            if move.get("undoes") == "previous":
-                move = {**move, "undoes": read_events(page)[-1]["id"]}
-            admit(run, page, move)
+    )  # fmt: skip
+    for move in READING_FIXTURE["moves"]:
+        if move.get("undoes") == "previous":
+            move = {**move, "undoes": read_events(page)[-1]["id"]}
+        admit(run, page, move)
 
 
 def build_stamped(run: Run, page: Path, name: str) -> None:
@@ -515,6 +497,7 @@ def append_elided_history(run: Run, page: Path) -> None:
 
 
 BUILDERS = {
+    "reading": build_reading,
     "remaining-review": build_remaining_review,
     "board": build_board,
     "constructs": build_constructs,
@@ -533,8 +516,6 @@ BUILDERS = {
 def build_fixture(run: Run, name: str, page: Path) -> None:
     if name in BUILDERS:
         BUILDERS[name](run, page)
-    elif name == "reading" or name.startswith("reading-"):
-        build_reading(run, page, name.removeprefix("reading").removeprefix("-") or None)
     else:
         build_stamped(run, page, name)
 

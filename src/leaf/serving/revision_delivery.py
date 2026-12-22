@@ -6,10 +6,9 @@ root (`/icon.svg`, `/runtime/…`). The resources are the revision's capture wit
 delivering Leaf's runtime beside it (`runtime_selection.executing`), which every
 caller here is handed. Every host delivers the same bytes under an address of its
 own — an HTTP server beneath a revision's URL, a published site beneath
-a release, an offline export through document-lifetime object URLs — so each host
-passes one
-`address` function, from a logical path to the URL it serves that path at, and the
-walks below apply it. HTML source spans preserve prose and unrelated attributes,
+a release, an offline export through object URLs or from memory (`exporting`) — so
+each host passes one `address` function, from a logical path to the URL it serves that
+path at, and the walks below apply it. HTML source spans preserve prose and unrelated attributes,
 JavaScript rewriting names only parsed imports, and CSS rewriting names only the URLs
 `rewrite_css` reads. Nothing reads a document or a resource as text.
 

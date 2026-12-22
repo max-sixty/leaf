@@ -360,7 +360,8 @@ plot.fillRect(0, 0, 30, 20);
     exporting_model.cmd_export(serve.page_dir, out, None)
     exported = out.read_text(encoding="utf-8")
     # Counted, so a failure doesn't make pytest diff the whole file.
-    assert [exported.count(word) for word in ("<script", "PRIVATEWORD")] == [0, 0]
+    absent = ("<script", "PRIVATEWORD", exporting_model.DRAWING_ORIGIN)
+    assert [exported.count(word) for word in absent] == [0, 0, 0]
     assert str(tmp_path) not in exported
 
     page = browser.new_context(java_script_enabled=False).new_page()
@@ -578,6 +579,54 @@ if (exporter) exporter.document = () => {
     page.goto(out.as_uri(), wait_until="load")
     room = page.locator("#room")
     expect(room).to_have_text(str(room.evaluate("room => room.offsetWidth")))
+
+
+def test_an_export_without_scripts_seeks_a_study_s_recording_as_the_page_does(
+    browser, serve, tmp_path
+):
+    """A motion study its page starts partway in stands its recording there while the
+    default file is drawn, so what the page draws from the recording says the same in the
+    file."""
+    url = serve(
+        leaf_page(
+            "Study",
+            '<h1>Study</h1><lf-motion id="study" duration="8000" label="Test pattern"><figure>'
+            '<video width="320" height="180" aria-label="Test pattern" '
+            'src="/media/2930ad3df7819c50.mp4"></video></figure></lf-motion>'
+            '<p id="standing">Not sought</p>',
+            head='<script type="module" src="/page/start.js"></script>',
+        ),
+        packages=("motion",),
+        page_files={
+            "start.js": """
+const sought = new Promise((resolve) => {
+  document.addEventListener("seeked", ({ target }) => {
+    document.querySelector("#standing").textContent = `At ${target.currentTime} s`;
+    resolve();
+  }, true);
+});
+const start = () => {
+  const time = document.querySelector("#study input[name=time]");
+  if (!time || document.querySelector("#study video").readyState < 2)
+    return requestAnimationFrame(start);
+  time.value = 5000;
+  time.dispatchEvent(new Event("input", { bubbles: true }));
+};
+start();
+const exporter = globalThis.__leafStaticExport;
+const write = exporter?.document;
+if (exporter) exporter.document = () => sought.then(write);
+""",
+        },
+    )
+    live = open_page(browser, url)
+    expect(live.locator("#standing")).to_have_text("At 5 s")
+    out = tmp_path / "study.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    assert page.locator("#standing").text_content() == "At 5 s"
 
 
 def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
@@ -1045,7 +1094,9 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
             """
 <h1>Files</h1>
 <p><a id="notes" href="page/notes.txt">The notes</a>,
-<a id="style" href="page/report.css">the report's stylesheet</a></p>
+<a id="style" href="page/report.css">the report's stylesheet</a>,
+<a id="script" href="page/tool.js">its script</a>,
+<a id="importer" href="page/importer.js">one that imports it</a></p>
 <iframe id="report" title="Report" src="page/report.html"></iframe>
 """,
         ),
@@ -1053,6 +1104,8 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
             "notes.txt": "Kept beside the page ✓",
             "report.html": "<!doctype html><title>Report</title><p>All passed ✓</p>",
             "report.css": "p { color: green }",
+            "tool.js": "export const passed = true;",
+            "importer.js": 'import { passed } from "./tool.js";',
         },
     )
     interactive, static = tmp_path / "interactive.html", tmp_path / "static.html"
@@ -1072,9 +1125,16 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
         page.locator("#notes").click()
     assert saved.value.suggested_filename == "notes.txt"
     assert saved.value.path().read_text(encoding="utf-8") == "Kept beside the page ✓"
+    for link, words in (
+        ("#style", "p { color: green }"),
+        ("#script", "export const passed = true;"),
+    ):
+        with page.expect_download() as saved:
+            page.locator(link).click()
+        assert saved.value.path().read_text() == words
     with page.expect_download() as saved:
-        page.locator("#style").click()
-    assert saved.value.path().read_text() == "p { color: green }"
+        page.locator("#importer").click()
+    assert exporting_model.DRAWING_ORIGIN not in saved.value.path().read_text()
 
 
 def test_a_gloss_keeps_its_explanation_in_print(browser, serve):

@@ -15,9 +15,9 @@ Options:
 
 Commands:
   connection  Grant pages authenticated HTTPS reads.
-  data        Set or clear page-bound external data.
+  data        Give a page's elements the data they show, JSON or text.
   delivery    Read a delivery by its id, or confirm one explicitly.
-  file        Manage a page's access to local files.
+  file        Show and edit local text files on a page, live.
   package     Create, check, install, and run packages.
   page        Create, check, stamp, and read pages.
   server      Start, run, or stop the local server.
@@ -46,8 +46,8 @@ Options:
   --help  Show this message and exit.
 
 Commands:
-  clear  Remove one source's current value.
-  set    Store a source's value.
+  clear  Remove a source's value.
+  set    Store a JSON or text value, kept until set again.
 
 ## package
 Usage: leaf package [OPTIONS] COMMAND [ARGS]...
@@ -92,10 +92,10 @@ Options:
 
 Commands:
   check         Check the saved page source.
-  claim         Claim a page for this session.
-  close         Finish a page and drop this session's claim.
+  claim         Hold a page, so its updates come to this session.
+  close         Stop holding a page whose work is done.
   events        Print the event log as JSON lines.
-  export        Export a stamped version or the saved source to one HTML file.
+  export        Export a page to one HTML file that opens offline.
   init          Create a page directory or change its packages.
   inspect       Count a page's words and list its CSS and scripts.
   list          List this machine's pages and who holds each.
@@ -103,7 +103,7 @@ Commands:
   observations  Read observations: browser interactions and request diagnostics.
   picture       Picture a drawing comment as the user saw it.
   reference     Print the elements a page may use, and how to use them.
-  release       Drop this session's claim on a page.
+  release       Stop holding a page, whatever is left undone.
   report        Report a state change onto a page widget, as a worker.
   stamp         Stamp the saved source as the next version.
   state         Print where the page, a thread, or a widget stands.
@@ -134,9 +134,9 @@ Options:
   --help  Show this message and exit.
 
 Commands:
-  create     Create an agent thread \u2014 on a passage, or on the page whole.
+  create     Open a thread on words, an element or the whole page.
   edit       Edit a message's text, or its thread's title.
   reopen     Reopen a resolved thread as the agent.
   reply      Answer an update, or add a message to a thread.
   resolve    Resolve a thread as the agent.
-  summarize  Summarize a contiguous message range.
+  summarize  Fold a run of messages under a summary, to shorten a thread.

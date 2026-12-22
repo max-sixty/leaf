@@ -681,8 +681,8 @@ def offer_hook_delivery(
 ) -> tuple[PreparedDelivery | None, dict | None]:
     """Reserve a frozen delivery for the open hook turn without an ack and return
     it for `hook_transport` to format alongside any reminders or renewals.
-    The tool hook leaves `received` false, so it folds a page only for input its log
-    shows (`delivery.deliverable`).
+    `received` is `delivery.deliverable`'s: the tool hook leaves it false, and folds a
+    page only where its log shows new input.
 
     The agent's `delivery read` (for a pointer) or `delivery ack` confirms complete
     input in its turn. If the hook output arrives after the turn ends, the adapter
@@ -693,8 +693,6 @@ def offer_hook_delivery(
     supplied lifecycle or this operation's last renewal, even without input,
     so the caller cannot adopt a prompt that arrives during or after the offer.
     """
-    from leaf.agents.presence import read_work
-
     lock = delivery_lock_path(session_id)
     if not turn_open(expected):
         return None, expected
@@ -708,8 +706,10 @@ def offer_hook_delivery(
                         return None, expected
                     expected = renew_turn(expected)
                     if received or deliverable(page, received=False):
+                        from leaf.agents.presence import read_work
+
                         work = read_work(page_dir, page.events)
-                        if batch := deliverable(page, work):
+                        if batch := deliverable(page, work, received=received):
                             append_batch(session_id, page_dir, page, batch, work=work)
         except (FileNotFoundError, PageUnreadable):
             # A page this Leaf can't read is the hooks' to name (`hook_transport`).

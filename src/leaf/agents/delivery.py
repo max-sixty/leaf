@@ -1264,10 +1264,12 @@ def deliverable(
 
     Which updates are owed, and what the user has changed, is the page's fold, whose page
     model costs about 70 ms of CPU to import. A tool hook runs after every tool call, so
-    it first passes `received=False` (`hook_transport.new_input`,
-    `codex.offer_hook_delivery`), which reads only what the cursor has not passed, from
-    the log alone, without the page's layer. That says whether the page has input. The
-    hook hands over the full reading, since an ack passes every change before it."""
+    it first asks whether the cursor has input to pass, with `received=False` and no
+    `work`, which reads the log alone, without the page's layer
+    (`hook_transport.new_input`, `codex.offer_hook_delivery`). Whoever hands the input
+    over folds the page, since the ack passes the user's changes too. Codex's tool hook
+    still passes `received=False` then, and leaves what is owed to the adapter, or to the
+    Stop hook where no adapter runs (`hook_transport.carry_turn`)."""
     cursor = page.cursor
     pending = unacknowledged(page.events, cursor)
     held = awaiting_ack(page) if pending else ()

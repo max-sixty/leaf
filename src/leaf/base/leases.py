@@ -304,10 +304,11 @@ def take_adapter_lease(session_id: str, running: dict):
 
 def adapter_leaf(session_id: str) -> dict | None:
     """The Leaf the session's running adapter named (`take_adapter_lease`), or None
-    where none runs."""
+    where none runs or one is still naming its Leaf."""
     if not adapter_is_live(session_id):
         return None
-    return json.loads(adapter_lease_path(session_id).read_bytes())
+    named = adapter_lease_path(session_id).read_bytes()
+    return json.loads(named) if named else None
 
 
 def adapter_is_live(session_id: str) -> bool:

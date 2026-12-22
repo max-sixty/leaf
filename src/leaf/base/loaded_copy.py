@@ -24,6 +24,7 @@ _IMPORTED_AS_NEEDED = (
     "tree_sitter",
     "tree_sitter_javascript",
     "uvicorn",
+    "websockets.sync.client",
 )
 
 

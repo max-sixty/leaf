@@ -41,10 +41,9 @@ above are served, the prompt hook has this copy's `server _move` restart at its 
 (`layer.other_serving_leaf`), unless a git checkout at another path started it or the
 page is a preview. It replaces an adapter another Leaf runs too
 (`codex_adapter.preparing_adapter`). The hook waits for neither, so both run beside the
-turn, and the old server and adapter go on until the new ones stand. The first hook of
-any kind that runs a copy at another path for the session, such as a compaction's
-straight after a reload, moves the servers too (`hooks.cmd_hook`), since a prompt need
-not come first.
+turn. The first hook of any kind that runs a copy at another path for the session, such
+as a compaction's straight after a reload, moves the servers too (`hooks.cmd_hook`),
+since a prompt need not come first.
 
 A page at another page protocol is left to the hook's renewal, which restarts its server
 under this Leaf (`vendoring.renew_held`), or, at a newer one, is a page this Leaf can't
@@ -170,9 +169,9 @@ def _still_held(page_dir: Path, harness: Harness) -> bool:
 
 def move_servers(harness: Harness, started: float) -> None:
     """Have this copy's `server _move` restart each server `to_move` names, for the hook
-    that began at `started`. It waits for no move, since the old server serves until its
-    successor takes its place, and only until its deadline for another change to the
-    page's server. A move that fails is tried again at the next prompt."""
+    that began at `started`. It waits for no move, and only until its deadline for
+    another change to the page's server. A move that fails is tried again at the next
+    prompt."""
     if moves := to_move(harness):
         from leaf.base.detached import starting_detached
 

@@ -17,7 +17,7 @@ import type { AtomRead } from "../../base/state-atom.js";
 import type { PendingCommand } from "../../../types/domain.js";
 import type { createCommandDispatch } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
-import type { createThreadDestinations } from "./destination.js";
+import type { OpenThread } from "./destination.js";
 import type { ThreadRegion } from "./placement.js";
 import type { PresentationSpec } from "./presentation.js";
 import type { ThreadCollection } from "./state.js";
@@ -53,7 +53,7 @@ export function createThreadActions({
 }: {
   post: Post;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
-  open: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  open: OpenThread;
 }) {
   const create = (command: CreateComment) => {
     if (!command.text && !command.drawing) return null;
@@ -165,7 +165,7 @@ export function createThreadActions({
         message = null,
         ...options
       }: { message?: string | null } & Parameters<
-        ReturnType<typeof createThreadDestinations>["openPageThread"]
+        OpenThread
       >[1] = {},
     ) {
       const thread = threadNamed(key, readAtom(threadStateAtom));

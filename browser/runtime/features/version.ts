@@ -72,7 +72,6 @@ import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { UserIntent } from "../dom/user-intent.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -97,7 +96,6 @@ import {
   type RevisionPlan,
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-import type { replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -725,21 +723,16 @@ export function comparisonChanges(
   });
 }
 
-type LocationKeeper = () => ((intent: UserIntent) => unknown) | null;
-
 export function createVersionController({
   initialDocument,
-  openThread,
   midComposition,
   hasPending,
   readAndApply,
   syncLayout,
-  patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
 }: {
   initialDocument: NonNullable<ReturnType<typeof takeInitialDocument>>;
-  openThread: Parameters<typeof replyDestination>[1];
   midComposition: (
     get: AtomRead,
     intact?: (node: Element | null | undefined) => boolean,
@@ -747,7 +740,6 @@ export function createVersionController({
   hasPending: (get: AtomRead) => boolean;
   readAndApply: () => unknown;
   syncLayout: () => unknown;
-  patchLocations: readonly LocationKeeper[];
   captureQuestionCurrentLocation: () => string | null;
   restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
 }) {
@@ -761,7 +753,6 @@ export function createVersionController({
   const heldBy = createStateAtom<Atom.Atom<boolean> | null>(null);
 
   const continuity = createVersionContinuity({
-    openThread,
     captureQuestionCurrentLocation,
     restoreQuestionCurrentLocation,
   });
@@ -797,9 +788,6 @@ export function createVersionController({
     forceActivation = false;
     const currentIntent = retainUserIntent();
     const view = continuity.captureView();
-    const restoreLocations = patchLocations
-      .map((keep) => keep())
-      .filter((restore) => restore !== null);
     const editingContinuity = continuity.captureEditingContinuity();
     const live = pageDocument();
     const outgoing = authoredSource;
@@ -907,8 +895,6 @@ export function createVersionController({
           if (currentIntent()) {
             continuity.restoreView(view, currentIntent);
             restoreCarryScroll();
-            for (const restore of restoreLocations)
-              void continuity.landContinuity(() => restore(currentIntent));
             await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
           }
           const widgets = readApplication().effective.widgets;

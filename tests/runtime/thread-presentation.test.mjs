@@ -13,6 +13,7 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
+import { threadRouter } from "./thread-router.mjs";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
@@ -155,14 +156,15 @@ test("a route to a held message lands once the seat draws it", async (t) => {
   const page = await seatOn("route-seat");
   const first = said("rt1", page.owner.id);
   serve([servedThreadAbout(page.owner.id, [first])]);
-  const destinations = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => null,
-    scrollToThread: async () => true,
-    revealThread: async () => true,
-    arrive: async () => true,
-  });
+  const destinations = threadRouter(
+    { placedAt: () => null },
+    {
+      scrollToThread: async () => true,
+      revealThread: async () => true,
+      arrive: async () => true,
+    },
+  );
+  t.after(() => destinations.end());
   t.after(() => page.end());
   await turns();
   const reply = said("rt2", page.owner.id, { author: "agent", seq: 2 });
@@ -184,11 +186,10 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
   document.body.append(host);
   t.after(() => host.remove());
   const order = [];
-  const destinations = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => ({ place: host }),
-    scrollToThread: async (_id, options) => {
+  const destinations = threadRouter(
+    { placedAt: () => ({ place: host }) },
+    {
+      scrollToThread: async (_id, options) => {
       order.push("scrollToThread:before-open");
       host.style.display = "";
       const opened = options?.open?.();
@@ -196,9 +197,11 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
       order.push("scrollToThread:after-open");
       return true;
     },
-    revealThread: async () => true,
-    arrive: async () => true,
-  });
+      revealThread: async () => true,
+      arrive: async () => true,
+    },
+  );
+  t.after(() => destinations.end());
   destinations.supplyCard({
     open: () => {
       order.push("open");
@@ -255,19 +258,20 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
     },
   };
   let travelled = 0;
-  const destinations = createThreadDestinations({
-    placeFirst: () => {},
-    threadIdsAt: () => [],
-    placedAt: () => ({ place: host }),
-    scrollToThread: async () => {
+  const destinations = threadRouter(
+    { placedAt: () => ({ place: host }) },
+    {
+      scrollToThread: async () => {
       travelled += 1;
       // Simulate a later gesture superseding the walk before `open` runs.
       live = false;
       return false;
     },
-    revealThread: async () => true,
-    arrive: async () => true,
-  });
+      revealThread: async () => true,
+      arrive: async () => true,
+    },
+  );
+  t.after(() => destinations.end());
   destinations.attachPrimary(primary);
   destinations.supplyCard({
     open: () => ({ presented: Promise.resolve(true) }),

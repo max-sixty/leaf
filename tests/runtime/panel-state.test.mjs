@@ -26,10 +26,10 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  readThreadsFrom,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { drawnNow, record } from "/runtime/records/thread/destination.js";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
@@ -566,22 +566,8 @@ test("an act inside a batch, however deep, reads the view the last one left", as
 });
 
 test("a door that takes the view from a thread, inside a batch, lets go of it once and reads its own view", async (t) => {
-  const thread = drawnAt("t");
-  const drawn = createStateAtom(thread);
-  // The reading two atoms from the change, as the page's is (destination.js).
-  const drawnAtom = Atom.make((get) => get(drawn.atom));
-  const left = [];
-  await standingPanel();
+  await standingPanel({ thread: "t" });
   await standingBox(t);
-  readThreadsFrom({
-    drawn: (get) => get(drawnAtom),
-    handedOn: () => null,
-    primaryOwner: (get) => panelNodes(get)?.host ?? null,
-    leave: (key) => {
-      left.push(key);
-      drawn.set(null);
-    },
-  });
   t.after(() => standingPanel());
   const stop = documentRuntime.registry.subscribe(panelAtom, () => {});
   t.after(stop);
@@ -596,10 +582,11 @@ test("a door that takes the view from a thread, inside a batch, lets go of it on
     closePanel();
     assert.equal(panelTop(), undefined);
   });
-  assert.deepEqual(left, ["t"]);
+  // The view let go of the thread, which closed (destination.js, `leave`).
+  assert.equal(drawnNow(), null);
   assert.equal(panelTop(), undefined);
-  // The thread drawn anew is a thread the view shows again.
-  drawn.set(drawnAt("t"));
+  // The thread opened anew is a thread the view shows again.
+  record("t", "primary");
   assert.equal(panelTop()?.thread, "t");
 });
 
@@ -654,7 +641,7 @@ test("a list holds the height it fits as it is drawn, and the height it fits nex
 // stands below the press, the view holds the height it stood at. A press whose task
 // ends having drawn nothing is judged by no later draw, as news arriving.
 test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
-  await standingPanel({ drawn: drawnAt("t") });
+  await standingPanel({ thread: "t" });
   t.after(() => standingPanel());
   const view = document.createElement("div");
   view.dataset.lfThreadView = "";

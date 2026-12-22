@@ -15,7 +15,7 @@ asking the agent to pass `--title` on `leaf thread reply`:
   through the claimant session's own model client, which Leaf's hooks module makes
   (`completions`), for Pi a completion on the session's active model through Leaf's
   Pi extension (`hooks/pi.ts`, `completions`), an App Server of its own for Codex,
-  whichever transport carries the task's turns, and an `agy -p --json-schema` run
+  whichever transport carries the task's turns, and an `agy` run
   on Helium for Antigravity;
 - the website's host, as the Worker dispatches the user's update in the untitled
   thread to it (`name_thread`), through an ephemeral thread on the App Server it owns
@@ -59,7 +59,7 @@ arrives within 5 s of a slot freeing, and the cap spans two of those minutes. On
 every harness the record counts the refusals and how long they held the title up. A
 refusal for any other reason, or past the cap, fails and falls back to `fallback_title`.
 
-Titles share every harness's tool-free JSON transport with widgets (`inference`).
+Titles share every harness's JSON transport with widgets (`inference`).
 The title wrappers own their prompt, schema and rate-limit retry policy.
 
 Every harness is sent the same request (`title_request`): a system prompt saying to
@@ -67,11 +67,11 @@ title the thread, then the passage the thread is on and its first spoken message
 each between tags of its own, and a last line asking for the title. That is the
 request's whole context: none of the task's transcript, and none of the tools or
 the context the harness loads by default, except the AGENTS.md in Codex's home,
-which no App Server setting leaves out (codex-cli 0.160), and the identity block
-Claude Code puts before the system prompt. Every harness answers in the same
-schema, which Claude Code and Pi are told at the end of the system prompt
-(`inference.base.answering`). The request runs beside the agent's work and never delays
-it.
+which no App Server setting leaves out (codex-cli 0.160), the identity block
+Claude Code puts before the system prompt, and the one tool Antigravity still offers
+(`inference.antigravity.AGENT_HEAD`). Every harness answers in the same schema, which
+every one but Codex is told at the end of the system prompt (`inference.base.answering`).
+The request runs beside the agent's work and never delays it.
 
 The title is collapsed to one line and written as the session that holds the page's
 claim, and only while the thread is still untitled (`name_untitled`), so a name

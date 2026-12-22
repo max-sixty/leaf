@@ -141,7 +141,9 @@ leaf wait:
             own passage or element, so describe changes there in words and link
             only sections elsewhere as `[name](#section-id)`. Where an answer rests
             on a source, quote the whole passage it turns on, conditions included
-            (collapse long passages in `<details>`).
+            (collapse long passages in `<details>`). Say in the reply anything else
+            you noticed that they would want to know, such as a wrong figure elsewhere
+            on the page. They may never look at the terminal.
         events:
           - kind: comment
             revision: 1
@@ -232,7 +234,9 @@ Claude Code hook:
               reaches its own passage or element, so describe changes there in words
               and link only sections elsewhere as `[name](#section-id)`. Where an
               answer rests on a source, quote the whole passage it turns on, conditions
-              included (collapse long passages in `<details>`).
+              included (collapse long passages in `<details>`). Say in the reply
+              anything else you noticed that they would want to know, such as a
+              wrong figure elsewhere on the page. They may never look at the terminal.
           events:
             - kind: comment
               revision: 1
@@ -322,7 +326,9 @@ Codex queue:
             own passage or element, so describe changes there in words and link
             only sections elsewhere as `[name](#section-id)`. Where an answer rests
             on a source, quote the whole passage it turns on, conditions included
-            (collapse long passages in `<details>`).
+            (collapse long passages in `<details>`). Say in the reply anything else
+            you noticed that they would want to know, such as a wrong figure elsewhere
+            on the page. They may never look at the terminal.
         events:
           - kind: comment
             revision: 1
@@ -420,6 +426,9 @@ Codex App Server:
                   there in words and link only sections elsewhere as `[name](#section-id)`.
                   Where an answer rests on a source, quote the whole passage it
                   turns on, conditions included (collapse long passages in `<details>`).
+                  Say in the reply anything else you noticed that they would want
+                  to know, such as a wrong figure elsewhere on the page. They may
+                  never look at the terminal.
               events:
                 - kind: comment
                   revision: 1

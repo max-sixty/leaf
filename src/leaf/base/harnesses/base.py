@@ -105,7 +105,7 @@ class Harness:
     # The most UTF-8 bytes of hook context the harness shows the model whole, or
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
-    # How Leaf asks the harness's model a tool-free structured question, which
+    # How Leaf asks the harness's model a structured question, which
     # `inference.dispatch.harness_generator` reads: a completion on the session's
     # own model client (Claude Code or Pi), a private App Server, or Antigravity
     # CLI; None where Leaf can't.

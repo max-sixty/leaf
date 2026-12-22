@@ -57,8 +57,8 @@ working, even after that session releases or ends; a restart of the owning
 session's process keeps it working. An update still owed then reaches the new
 owner in its next delivery, with a ref of its own (`deliverable`).
 
-Admission messages a session no watch follows for input nothing else will carry,
-once per ending of its turn (`wake.wake_page`). That message, and the line a watch
+Admission messages a session no watch follows for input nothing else will carry
+(`wake.wake_page`). That message, and the line a watch
 wakes its session with, quote what the user said or chose in the input
 (`quoted_input`). Claude Code's auto mode judges each gated tool call from the
 session's user turns and tool calls, which hold those lines but not the delivery a

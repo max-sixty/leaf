@@ -7,7 +7,14 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime, timedelta
 
-from interact_support import append_carried_log_record, record_claim, serving
+import pytest
+from interact_support import (
+    append_carried_log_record,
+    clock_moves_on,
+    harness_says,
+    record_claim,
+    serving,
+)
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
@@ -17,12 +24,14 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import antigravity as antigravity_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
+from leaf.records import revisioning as revisioning_model
 from leaf.records.transaction import PageTransaction
 from leaf.serving import page_listing_publisher
 
@@ -857,6 +866,66 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
     assert nudges == ["a"]
 
 
+@pytest.mark.parametrize("left", ["closed", "open"])
+def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
+    claimed, interactive, monkeypatch, capsys, left
+):
+    """Leaf's hooks fail in the turn a wake opens, so no turn of Leaf's follows, whether
+    they broke between turns or during one. While that wake may still be on its way,
+    comments wait for it. Once Claude has gone idle again, those that came after it wake
+    Claude once more, together, with how to get them, and so does the next. A wake is
+    never repeated for the same comments, or a broken hook would wake Claude without
+    end."""
+    from leaf.serving import event_endpoint
+
+    nudged = []
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "nudge",
+        lambda harness, line, **_kw: nudged.append(line()) or True,
+    )
+    revisioning_model.activate_source(claimed)
+    serving(claimed, 1)
+    server = page_listing_publisher.PageListingPublisher(claimed, "fixture-server")
+
+    def comment(text: str) -> None:
+        clock_moves_on()
+        status, body = event_endpoint.accept_event(
+            claimed, {"kind": "comment", "revision": 1, "text": text}
+        )
+        assert status == 200, body
+
+    def claude(status: str) -> None:
+        clock_moves_on()
+        harness_says(status)
+        server.live_until = 0
+        server.refresh()
+
+    for event in ("UserPromptSubmit", *(["Stop"] if left == "closed" else [])):
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": event, "session_id": "s1"}
+        )
+    claude("idle")
+    comment("First.")
+    assert len(nudged) == 1
+    comment("Sent while the wake is on its way.")
+    claude("busy")
+    comment("Sent while Claude runs.")
+    assert len(nudged) == 1
+    claude("idle")
+    assert len(nudged) == 2
+    assert "leaf wait" not in nudged[0]
+    assert f"`leaf wait {claimed}` hands it to you" in nudged[1]
+    assert "“First.”, “Sent while the wake is on its way.” and" in nudged[1]
+
+    claude("busy")
+    claude("idle")
+    assert len(nudged) == 2
+    comment("Sent after both.")
+    assert len(nudged) == 3
+    capsys.readouterr()
+
+
 def _fold_case():
     """A page's log folded with a live claimant in turn 1, as `work_state` reads it,
     with helpers to write its events by the minute."""
@@ -878,6 +947,7 @@ def _fold_case():
         "handover": {},
         "cursor": 99,
         "listening": True,
+        "finished_wake": None,
         "turn_takes_input": True,
         "input_reaches": True,
         "input_wakes": False,

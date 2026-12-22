@@ -1796,6 +1796,31 @@ def serving(directory, port: int, lifetime: str = "persistent") -> None:
     HELD_LEASES.append(lease)
 
 
+def clock_moves_on() -> None:
+    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
+    next is later."""
+    now = cleanup_model.now_iso()
+    while cleanup_model.now_iso() == now:
+        time.sleep(0.001)
+
+
+def harness_says(status, *, pid=None, ago=0):
+    """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
+    when its status moves to `status`, `ago` seconds before now."""
+    pid = pid or os.getpid()
+    registry = claude_code_model.claude_code_sessions()
+    registry.mkdir(parents=True, exist_ok=True)
+    cleanup_model.write_json(
+        registry / f"{pid}.json",
+        {
+            "pid": pid,
+            "sessionId": "s1",
+            "status": status,
+            "statusUpdatedAt": int((time.time() - ago) * 1000),
+        },
+    )
+
+
 def available_loopback_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

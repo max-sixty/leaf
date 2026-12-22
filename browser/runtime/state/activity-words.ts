@@ -235,8 +235,8 @@ function statusWords({
   // turn end.
   return nudge
     ? [
-        "Not answering — nudge the terminal",
-        `${dated}. ${saved} Nothing is answering them, so nudge the terminal.`,
+        "Not answering — comment again or type in the terminal",
+        `${dated}. ${saved} Nothing is answering them, so comment again or type in the terminal.`,
         `${dated}. ${saved} Nothing is answering them.`,
         true,
       ]

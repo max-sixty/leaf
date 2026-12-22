@@ -47,12 +47,14 @@ from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.sessions import (
+    finished_wake,
+    note_wake,
     session_live,
     session_lock_path,
     session_record,
     turn_closed,
 )
-from leaf.base.state import flocked
+from leaf.base.state import aware_instant, flocked
 from leaf.log.observation_log import note as record_observation
 from leaf.records.activity import (
     answers_left,
@@ -65,7 +67,11 @@ from leaf.records.activity import (
     unanswered,
 )
 from leaf.records.event_contracts import write_refusal
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import (
+    PageTransaction,
+    held_pages,
+    requires_agent_attention,
+)
 
 # Total failed attempts for one turn ending before reaching terminal `failed`.
 # Delays follow Leaf's canonical `detached.retry_delay` ladder (1s, 2s, 4s, 8s, 16s).
@@ -235,13 +241,16 @@ def left_line(page: PageTransaction, left: Left) -> str:
 def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     """What a wake says of new input, whose delivery the prompt hook of the turn it
     opens carries: what the user said or chose in it (`delivery.quoted_input`). Where
-    no hook carries it (`Harness.input_reaches`), the command that does."""
+    no hook carries it (`Harness.input_reaches`), or the last wake's didn't
+    (`_wake_unanswered`), the command that does."""
     harness = claim_harness(page.active_claim)
     arrives = (
         "which arrives with this message"
         if harness is None or harness.input_reaches()
         else f"which `leaf wait {page.page_dir}` hands you"
     )
+    if _wake_unanswered(page):
+        arrives += f"; if it didn't, `leaf wait {page.page_dir}` hands it to you"
     quoted = quoted_input(page.page_dir, page.events, inputs)
     return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
 
@@ -291,17 +300,33 @@ def _nudged(claims: list[dict], ending: str) -> bool:
     )
 
 
+def _wake_unanswered(page: PageTransaction) -> bool:
+    """Whether the last wake of the page's session opened no turn of Leaf's, as where
+    Leaf's hooks fail, and input has arrived since. Without newer input, waking it again
+    would go on without end."""
+    claim = page.active_claim
+    harness = claim_harness(claim)
+    if claim is None or harness is None:
+        return False
+    woken = finished_wake(claim["id"], harness.live_turn())
+    arrived = next(filter(requires_agent_attention, reversed(page.events)), None)
+    if woken is None or arrived is None:
+        return False
+    opened, sent = claim["turn_opened"] or woken, arrived["ts"]
+    return aware_instant(opened) <= aware_instant(woken) < aware_instant(sent)
+
+
 def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
     """Message the claimant of `page` when nothing else will carry its input, or what
-    its turn `left` owed, at most once per ending of its turn across the session's
-    pages (with bounded backoff on async failure), and return whether a nudge was sent.
+    its turn `left` owed, and return whether a nudge was sent.
 
     Nothing carries it when no wait lease is held and the activity fold reads a
     nudge as due (`activity.nudge_due`): the claimant takes no input because its
     turn was seen to end, closed by Stop or interrupted as its harness's record
-    says. Each ending gets one nudge across the session (`wake`, checked against
+    says. An ending is nudged for once across the session (`wake`, checked against
     all its claims), so a user acting across pages queues one turn rather than
-    several, while a turn interrupted again after a new prompt is messaged again.
+    several, and again only for input that arrives after a wake nothing answered
+    (`_wake_unanswered`) or, with bounded backoff, where sending failed.
 
     The caller's page lock keeps the claim's wake state fixed. The session lock
     spans the check, send and mark so two pages cannot both send before either
@@ -312,7 +337,8 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
     mark = turn_ending(claim)
     now = time.time()
     wake = claim.get("wake")
-    if not wake_due(wake, mark, now):
+    unanswered = _wake_unanswered(page)
+    if not unanswered and not wake_due(wake, mark, now):
         return False
 
     if wait_is_live(page_dir, claim["id"]):
@@ -326,7 +352,7 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
         current = page.active_claim
         if current is None or turn_ending(current) != mark:
             return False
-        if _nudged(claim_records(claim["id"]), mark):
+        if not unanswered and _nudged(claim_records(claim["id"]), mark):
             return _skip_wake(page, claim)
         harness_name = harness.name
         if not harness.nudge(
@@ -343,7 +369,8 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
                 page.update_wake(mark_failed(wake, mark, now=now, allow_backoff=True))
             return False
         page.update_wake(mark_nudged(wake, mark))
-        return True
+    note_wake(claim["id"])
+    return True
 
 
 def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool:
@@ -352,9 +379,9 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
     When `only_interrupted` is True, a turn already closed by Stop is left alone
     for harnesses that run a between-turn watch (Claude Code, Pi), whose watch wakes
-    for what it left. An unwatched harness (Antigravity) is nudged for the updates it
-    owes an answer and due own tasks here too, as after its Stop (`hooks.py`), but not for the running
-    check, which its Stop gives: a turn closed with none, as a cancel closes one,
+    for what it left, unless the last wake went unanswered. An unwatched harness
+    (Antigravity) is nudged for the updates it owes an answer and due own tasks here too,
+    as after its Stop (`hooks.py`), but not for the running check, which its Stop gives: a turn closed with none, as a cancel closes one,
     leaves the next prompt to list the item rather than starting a turn for it.
     A due backoff whose pending work has since settled clears itself so server
     refresh scheduling never retains a stale retry deadline."""
@@ -363,9 +390,13 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if claim is None:
             return False
         harness = claim_harness(claim)
-        if only_interrupted and turn_closed(claim):
-            if harness is None or harness.watches_between_turns():
-                return _skip_wake(page, claim)
+        if (
+            only_interrupted
+            and turn_closed(claim)
+            and (harness is None or harness.watches_between_turns())
+            and not _wake_unanswered(page)
+        ):
+            return _skip_wake(page, claim)
         work = read_work(page_dir, page.events)
         if wake_inputs(deliverable(page, work), work):
             return wake_page(page)
@@ -461,3 +492,4 @@ def note_woken(session_id: str) -> None:
             if claim := page.active_claim:
                 mark = turn_ending(claim)
                 page.update_wake(mark_nudged(claim.get("wake"), mark))
+    note_wake(session_id)

@@ -227,15 +227,15 @@ test("away asks for a nudge only once an update is stranded", () => {
     "Away right now. Updates are saved. They're picked up next turn.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — nudge the terminal",
-    "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+    "Not answering — comment again or type in the terminal",
+    "Stopped 5m ago. Updates are saved. Nothing is answering them, so comment again or type in the terminal.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — nudge the terminal",
-      "Last checked in 20m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+      "Not answering — comment again or type in the terminal",
+      "Last checked in 20m ago. Updates are saved. Nothing is answering them, so comment again or type in the terminal.",
     ],
   );
 });

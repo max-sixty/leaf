@@ -23,6 +23,7 @@ from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
+from leaf.base.sessions import finished_wake
 from leaf.base.state import now_iso, page_key, state_home
 from leaf.records.activity import (
     Turn,
@@ -309,12 +310,14 @@ def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> d
     carries them."""
     active = claim if claim_is_active(claim) else None
     harness = claim_harness(active)
+    live = harness.live_turn() if harness else None
     return {
         "listening": process
         and wait_is_live(page_dir, active["id"] if active else None),
+        "finished_wake": finished_wake(active["id"], live) if active else None,
         # None when nothing claimed the page — leaf run outside an agent harness.
         "session_alive": active is not None if claim else None,
-        "live_turn": harness.live_turn() if harness else None,
+        "live_turn": live,
         "session_name": (
             named.session_name() if (named := claim_harness(claim)) else None
         ),
@@ -326,6 +329,7 @@ def live_facts(page_dir: Path, claim: dict | None, *, process: bool = True) -> d
 # The keys `live_facts` returns.
 LIVE_FACTS = (
     "listening",
+    "finished_wake",
     "session_alive",
     "live_turn",
     "session_name",

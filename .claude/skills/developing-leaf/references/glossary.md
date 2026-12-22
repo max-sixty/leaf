@@ -84,7 +84,7 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; On *agent*'s “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting in the terminal”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, have it read what Leaf can't bring it, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
+| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, have it read what Leaf can't bring it, nudge it or reclaim the page | `activity.intervention`; “Not answering — comment again or type in the terminal” | |
 | **Start** | The agent's word that it has an item in hand, standing until it says otherwise | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |
@@ -108,7 +108,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 | **Follower** | The process that follows a session's held pages for its hooks module | `hooks.cmd_pages`, `leaf hook --pages` | *carrier* |
 | **Wake** | A line that starts a session's next turn between turns | `agents/wake.py` | |
 | **Reminder** | A wake about what the ended turn left owed | | *idle wake* |
-| **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes`; “nudge the terminal” | |
+| **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` | |
 
 ## Sessions and turns
 

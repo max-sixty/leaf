@@ -195,6 +195,10 @@ SESSION_RUNTIME = Record(
                         }
                     ),
                 ),
+                "woken_at": described(
+                    "When a watch or a nudge last woke the session (`note_wake`).",
+                    TIME,
+                ),
                 "woken": described(
                     "By page, the newest event of the input a watch last woke the "
                     "session for, and how many times it has (`count_input_wake`).",
@@ -213,7 +217,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=73,
+    since=74,
 )
 
 
@@ -330,6 +334,21 @@ def take_status_check(session_id: str, *, deadline: float | None = None) -> bool
         ),
         deadline=deadline,
     )
+
+
+def note_wake(session_id: str) -> None:
+    _update_runtime(session_id, lambda cur: {**cur, "woken_at": now_iso()})
+
+
+def finished_wake(session_id: str, live: dict | None) -> str | None:
+    """When the session was last woken, once its harness's record (`Harness.live_turn`)
+    says that it has gone idle since. Until then the wake may still be on its way,
+    however long that takes."""
+    woken = (session_runtime(session_id) or {}).get("woken_at")
+    if not woken or not live or live["state"] != "idle":
+        return None
+    idle = datetime.fromisoformat(live["since"])
+    return woken if idle > datetime.fromisoformat(woken) else None
 
 
 def input_wakes(session_id: str, page: str, newest: str) -> int:

@@ -9,15 +9,13 @@
    via `$.send(BoardCardShare, ...)`, and collects the card's bound `choice` input (when
    the card carries `for`). A card records nothing itself.
 
-   A card with `for` stands for a question elsewhere on the page, so its title links
-   there, where the user reads the case and answers.
+   With `for`, the card's title, its first direct `<strong>`, links to the question it
+   shows, unless the author wrote a link in it.
 
    Effect UI's `Sortable` drags the card by its grip (lf-board.ts, `TrackCards`), so a
    press there takes no focus, which would take the page along with the card in Chromium
-   (browser-support.md, "State-preserving content reordering"), and lets go of another card
-   the keys hold. A click puts the user on the grip, where the keys go on from. A key on a phone's button that moves the card focuses the grip too, since
-   the move takes that button away, and brings the card into view where it lands. A tap
-   there leaves the view where the user is, so it takes focus off the grip first.
+   (browser-support.md, "State-preserving content reordering"), and lets go of another
+   card the keys hold. A click puts the user on the grip, where the keys go on from.
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -212,8 +210,6 @@ const gripRows = (face: CardFace): readonly DrawnRow<CardMsg>[] => {
 const holdsLink = (node: SourceNode): boolean =>
   typeof node !== "string" && (node.tag === "a" || node.children.some(holdsLink));
 
-// The author's words, with the title, the first `<strong>` (board.css), a link to the
-// question the card shows, unless the author linked it themselves.
 const words = (
   h: Html.H<CardMsg>,
   children: readonly SourceNode[],

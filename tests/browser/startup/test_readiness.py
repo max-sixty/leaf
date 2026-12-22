@@ -31,6 +31,7 @@ from render_harness import (
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
+    hide_and_show,
     hold_routes,
     holding,
     is_problem,
@@ -93,12 +94,13 @@ VISUAL_ACTION_TIMING = """
 
 
 def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
-    """Acquiring web storage can itself throw before any method is called.
+    """Acquiring web storage can itself throw before any method is called, and a
+    browser that refuses cookies drops each write silently.
 
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the Leaf icon.
+    panel folds to the Leaf icon and stays folded as the reader comes back to the tab.
     """
     page = open_page(
         browser,
@@ -109,6 +111,11 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
               configurable: true,
               get() { throw new DOMException('blocked', 'SecurityError'); },
             });
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
         """,
     )
     expect(page.locator("main")).to_be_visible()
@@ -124,6 +131,8 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     page.locator("body").focus()
     page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    hide_and_show(page)
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
 
 
@@ -1495,6 +1504,33 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
     ), errors
 
 
+@pytest.mark.parametrize("arrives", ["live", "on a reload"])
+@pytest.mark.parametrize("moved", [False, True], ids=["in place", "moved"])
+def test_words_in_a_field_a_revision_makes_secret_stay_there(
+    browser, serve, moved, arrives
+):
+    """A revision, live or met by the user's reload, that says a field takes a card number
+    leaves what the user had typed there in that field, wherever it now stands, and none
+    of it in Leaf's box or a file of the page's."""
+    source = leaf_page("Restarted", f'<h1>Trip</h1>{PLAN}<p id="after">After.</p>')
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").fill("4000-0000")
+    page.evaluate("document.activeElement.blur()")
+    secret = PLAN.replace('autocomplete="off"', 'autocomplete="cc-number"')
+    revised = source.replace(PLAN, f"<div>{secret}</div>" if moved else secret)
+    if arrives == "live":
+        revise(page, serve, revised)
+    else:
+        held_back(page, serve, revised)
+        page.reload()
+        wait_until_ready(page)
+    expect(page.locator("[autocomplete=cc-number]")).to_have_value("4000-0000")
+    expect(panel_field(page)).to_have_js_property("value", "")
+    stored_drafts(page)
+    for path in serve.page_dir.rglob("*"):
+        assert not path.is_file() or b"4000-0000" not in path.read_bytes(), path
+
+
 @pytest.mark.parametrize(
     "shown", ["before they type", "while they type", "before they press in it"]
 )
@@ -1542,6 +1578,50 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     wait_until_ready(page)
     expect(page.get_by_label("Secret")).to_have_value("")
     expect(panel_field(page)).to_have_js_property("value", "")
+
+
+@pytest.mark.usefixtures("full_trace")
+@pytest.mark.parametrize("leaves", ["reload", "revision"])
+def test_a_card_or_one_time_code_typed_in_a_page_goes_nowhere(browser, serve, leaves):
+    """What a user types in a page's own field for a card number, its security code or a
+    one-time code goes when the field empties on a reload or leaves with a revision, as a
+    password does: neither Leaf's box nor a file of the page's holds it, a full trace
+    included. An ordinary field's words join the box."""
+    kinds = ("cc-number", "section-pay CC-CSC", "one-time-code")
+    fields = "".join(
+        f'<label>Secret {n} <input autocomplete="{kind}"></label>'
+        for n, kind in enumerate(kinds)
+    )
+    fields += (
+        '<label>Secret 3 <textarea autocomplete="one-time-code"></textarea></label>'
+    )
+    source = leaf_page(
+        "Pay", f'<h1>Pay</h1><p id="pay">{fields}<label>Note <input></label></p>'
+    )
+    page = open_page(browser, live_url(serve(source)))
+    typed = [f"hunter-{n}" for n in range(4)]
+    for n, words in enumerate(typed):
+        page.get_by_label(f"Secret {n}").press_sequentially(words)
+    page.get_by_label("Note").press_sequentially("Leave it here")
+    page.get_by_role("heading", name="Pay").click()
+    if leaves == "reload":
+        page.reload()
+        wait_until_ready(page)
+        for n in range(len(typed)):
+            expect(page.get_by_label(f"Secret {n}")).to_have_value("")
+    else:
+        revise(page, serve, leaf_page("Pay", "<h1>Pay</h1><p>Paid.</p>"))
+        expect(page.get_by_label("Note")).to_have_count(0)
+        take_browser_errors(page)
+    expect(panel_field(page)).to_have_js_property("value", "Note: Leave it here")
+    stored_drafts(page)
+    held = "".join(
+        path.read_bytes().decode(errors="replace")
+        for path in serve.page_dir.rglob("*")
+        if path.is_file()
+    )
+    assert "Leave it here" in held
+    assert [words for words in typed if words in held] == []
 
 
 @pytest.mark.parametrize("stops", ["input", "beforeinput and input"])

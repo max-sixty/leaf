@@ -1,0 +1,145 @@
+{
+  "$events": {
+    "handling": {
+      "action": [
+        {
+          "text": "The user already sees the action applied."
+        },
+        {
+          "when": {
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "verb"
+                  ],
+                  "properties": {
+                    "verb": {
+                      "const": "decide"
+                    }
+                  }
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "meaning"
+                  ],
+                  "properties": {
+                    "meaning": {
+                      "required": [
+                        "scope"
+                      ],
+                      "properties": {
+                        "scope": {
+                          "const": "thread"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "text": "The log keeps this action across later revisions, so leave it out of the markup."
+        },
+        {
+          "when": {
+            "not": {
+              "required": [
+                "meaning"
+              ],
+              "properties": {
+                "meaning": {
+                  "required": [
+                    "scope"
+                  ],
+                  "properties": {
+                    "scope": {
+                      "const": "thread"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later revision, mark it `restated` and tell the user why."
+        },
+        {
+          "when": {
+            "not": {
+              "required": [
+                "answer"
+              ]
+            }
+          },
+          "text": "This action owes no answer of its own."
+        },
+        {
+          "when": {
+            "required": [
+              "waiting"
+            ]
+          },
+          "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
+        }
+      ]
+    },
+    "answering": {
+      "reply": [
+        {
+          "text": "Post one line of progress first, then change the page and answer, each as your instructions say under “On leaf.page”."
+        },
+        {
+          "when": {
+            "required": [
+              "discussed"
+            ]
+          },
+          "text": "The user's decisions in `discussed` are what their message is about, so they left On Me when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays off On Me until the task ends. Leave out one the user can decide now."
+        },
+        {
+          "when": {
+            "required": [
+              "meaning"
+            ],
+            "properties": {
+              "meaning": {
+                "required": [
+                  "scope"
+                ],
+                "properties": {
+                  "scope": {
+                    "const": "thread"
+                  }
+                }
+              }
+            }
+          },
+          "text": "The widget is in a thread message: continue the work the user's answer selects or unblocks, and answer in that thread."
+        },
+        {
+          "when": {
+            "required": [
+              "on_hold"
+            ]
+          },
+          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. For one with `following`, `leaf task show <following.page> <following.task>` reads the other task and its outcome. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+        }
+      ],
+      "status": [
+        {
+          "text": "What they chose is in `detail`. It gives an option by its id, whose words are in `names`; for anything else, `says` holds what the page said before they chose. Tell them what would come of it in a thread on the control, as your instructions say under “On leaf.page”."
+        },
+        {
+          "when": {
+            "required": [
+              "on_hold"
+            ]
+          },
+          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. For one with `following`, `leaf task show <following.page> <following.task>` reads the other task and its outcome. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+        }
+      ]
+    }
+  }
+}

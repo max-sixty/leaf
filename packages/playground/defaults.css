@@ -158,7 +158,7 @@ lf-playground {
   position-visibility: always;
   inset: anchor(top) auto auto anchor(left);
   /* Over the page's own bar, such as one that sticks, where the button stands in one. */
-  z-index: 10;
+  z-index: 5;
   inline-size: max-content;
   max-inline-size: none;
   block-size: anchor-size(height);

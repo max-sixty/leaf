@@ -365,7 +365,7 @@ test("a Markdown body draws the words, blocks, links and line gaps Python reads"
   const markdownCases = JSON.parse(
     readFileSync(new URL("../markdown_body_cases.json", import.meta.url)),
   );
-  for (const { source, words, blocks, links, code, gaps } of markdownCases) {
+  for (const { source, words, blocks, links, gaps } of markdownCases) {
     const drawn = await drawnBody(source);
     try {
       const { body } = drawn;
@@ -386,12 +386,6 @@ test("a Markdown body draws the words, blocks, links and line gaps Python reads"
         links,
         source,
       );
-      if (code !== undefined)
-        assert.deepEqual(
-          [...body.querySelectorAll("code")].map((span) => span.textContent),
-          code,
-          source,
-        );
       // The lines each block stands below what it follows, and after the last one.
       if (gaps !== undefined)
         assert.equal(

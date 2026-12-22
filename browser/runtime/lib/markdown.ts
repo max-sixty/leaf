@@ -980,26 +980,6 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
       state.pos++;
       return true;
     });
-  // A line break in a code span reads as one space with the spaces around it, which wrap
-  // and indent the source, as a break among other words does. markdown-it keeps those
-  // spaces, and a code span shows every space it holds (rendered.css, draft.css).
-  const backticks = new Parser("zero")
-    .enable("backticks")
-    .inline.ruler.getRules("")
-    .at(-1);
-  if (!backticks) throw new Error("leaf: markdown-it has no backticks rule");
-  markdown.inline.ruler.at("backticks", (state, silent) => {
-    const [from, count] = [state.pos, state.tokens.length];
-    const read = backticks(state, silent);
-    const code = state.tokens.at(-1);
-    if (code && state.tokens.length > count) {
-      const { length } = code.markup;
-      const words = state.src.slice(from + length, state.pos - length);
-      if (words.includes("\n"))
-        code.content = words.replace(/[ \t]*\n[ \t]*/g, " ").replace(/^ (.+) $/, "$1");
-    }
-    return read;
-  });
   // A file's inline formula is GitHub's: a code span with a `$` against each of its
   // backticks, as in $`x^2`$. It draws as the page writes a formula, a code span in
   // the math language (readings/formulas.js), without the dollars. An escaped `\$`

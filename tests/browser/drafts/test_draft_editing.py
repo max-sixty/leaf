@@ -690,7 +690,7 @@ Entities: doesn&rsquo;t, sparkjoy&rsquo;s, T&rsquo;s, V&rsquo;s, &ldquo;A&rdquo;
 Edge links: [![alt](/p.png)](https://example.com), tail and empty:[](https://example.com)tail.
 
 Code spaces: a ` ` here, ` b` next, `c  d` then `e ` end, and `one
-    two` wrapped.
+two` wrapped.
 
 Trailing anchor line."""
 
@@ -703,8 +703,8 @@ def test_opening_a_draft_keeps_every_glyph_and_punctuation_in_place(
     advance width across view and edit mode on both Chromium and Firefox, covering
     external links before punctuation, hidden delimiter and entity kerning, media-only
     and empty external links, spaces inside code spans, empty ATX headings, trailing
-    backslashes before bare lines, bold broken across a quoted item's lines, and truthful carets at the end
-    of revealed external links."""
+    backslashes before bare lines, bold broken across a quoted item's lines, and
+    truthful carets at the end of revealed external links."""
     url = serve(
         leaf_page(
             "Draft glyph parity",

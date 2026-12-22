@@ -17,6 +17,7 @@ from render_harness import (
     panel_settled,
     resized,
     root_overflow,
+    scroll_settled,
     tab_onto,
     write,
 )
@@ -285,17 +286,29 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     assert reduced["foldTransition"] == "none", reduced
 
 
-@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
-def test_a_reading_step_lands_immediately(browser, serve, motion):
-    page = open_page(browser, serve(LONG_PAGE))
-    page.emulate_media(reduced_motion=motion)
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reading_step_glides_unless_motion_is_reduced(request, serve, engine):
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
     padding = page.evaluate(
         "() => parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"
     )
     step = (landing.band(page)["bottom"] - padding) * 0.6
+    passed = """() => {
+      window.passed = [];
+      addEventListener("scroll", () => window.passed.push(scrollY));
+    }"""
+    page.evaluate(passed)
+    page.keyboard.press("d")
+    page.wait_for_function("scrollY > 0")
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(step, abs=1)
+    between = page.evaluate("step => passed.filter(at => at < step - 2)", step)
+    assert between, "the step jumped"
+
+    page.emulate_media(reduced_motion="reduce")
     with held_frames(page):
-        page.keyboard.press("d")
-        assert page.evaluate("scrollY") == pytest.approx(step, abs=1)
+        page.keyboard.press("u")
+        assert page.evaluate("scrollY") == 0
 
 
 def test_coarse_pointer_panel_lists_give_humane_aims(browser, serve):

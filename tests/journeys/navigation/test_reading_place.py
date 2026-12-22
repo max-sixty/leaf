@@ -125,11 +125,11 @@ def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request,
     pressed_at, quick, sequence = run("at once")
     log = f"\nafter painting: {after}\nbefore painting: {sequence}"
     # An instant move has already landed when the next key reaches the window.
-    if move not in ("t", "m"):
+    if move == "g g":
         assert pressed_at == pytest.approx(landing, abs=2), log
     assert quick["focus"] == settled["focus"], log
     assert quick["seen"] == settled["seen"], log
-    # The browser can still be scrolling a walk when the next key arrives.
+    # The browser can still be scrolling a walk or a step when the next key arrives.
     # Tab may reveal the same control at a different height as its card moves.
-    if move not in ("t", "m"):
+    if move == "g g":
         assert quick["top"] == pytest.approx(settled["top"], abs=2), log

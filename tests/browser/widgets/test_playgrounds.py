@@ -1826,6 +1826,10 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert on_lists.on_lists(page)["onUser"] == []
     page.get_by_role("button", name="Big team").click()
     expect(page.locator("#total")).to_have_text("£72")
+    # Its settings outlast a reload, though the log holds none.
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#total")).to_have_text("£72")
     page.get_by_role("button", name="Start again").click()
     expect(page.locator("#total")).to_have_text("£24")
     page.get_by_label("Email", exact=True).fill("ada@example.com")

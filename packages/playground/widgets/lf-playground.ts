@@ -29,8 +29,9 @@
  *   `--lf-playground-field-*`) and reaches live samples through `SampleHostShare`. Where
  *   Leaf sets a control itself (a preset, a reload, Undo, another tab), it sends the
  *   control's `input` and `change`, so a page script listening to its form follows.
- * - Unsent edits live in `Kept` (`kept: ["unsent"]`), shared across mounted copies,
- *   surviving remounts, and pruned once the log's `tune` holds them. */
+ * - What the log doesn't hold lives in `Kept` (`kept: ["unsent"]`), shared across mounted
+ *   copies and surviving a reload: edits until the log's `tune` holds them, and the
+ *   settings of a form that isn't sent. */
 import {
   Atom,
   AtomRegistry,
@@ -782,9 +783,25 @@ const sentNames = (props: Props) =>
     .fields.filter(({ sent }) => sent)
     .map(({ name }) => name);
 
+// What the log doesn't hold: the edits waiting to be recorded, and what the user set in a
+// form that isn't sent.
+const unrecorded = (props: Props, model: Model) =>
+  picked(
+    model.values,
+    parseForms(props).fields.flatMap(({ name, sent }) =>
+      (
+        sent
+          ? Object.hasOwn(model.retained, name)
+          : !same(model.values[name], model.defaults[name])
+      )
+        ? [name]
+        : [],
+    ),
+  );
+
 const keepUnsent = (props: Props, model: Model) => {
   if (props.exhibit || !props.id) return [];
-  const entries = picked(model.values, Object.keys(model.retained));
+  const entries = unrecorded(props, model);
   if (same(entries, keptUnsent(props.kept))) return [];
   const next = Object.keys(entries).length ? entries : undefined;
   return [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, next)];
@@ -819,18 +836,15 @@ function restore(model: Model, fields: readonly Field[], props: Props) {
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
-  const local = picked(model.values, Object.keys(model.retained));
+  const local = unrecorded(props, model);
   const adopted = keptKey !== model.keptKey && !same(local, kept);
-  // A form that isn't sent keeps what the reader set in this tab.
-  const candidate: Record<string, unknown> = Object.fromEntries(
-    Object.entries(model.values).filter(
-      ([name, value]) => !sent.includes(name) && !same(value, model.defaults[name]),
-    ),
-  );
-  Object.assign(candidate, recorded);
+  const candidate: Record<string, unknown> = { ...recorded };
   const retained: Record<string, boolean> = {};
   for (const [name, value] of Object.entries(adopted ? kept : local)) {
-    if (!sent.includes(name)) continue;
+    if (!sent.includes(name)) {
+      candidate[name] = value;
+      continue;
+    }
     // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;

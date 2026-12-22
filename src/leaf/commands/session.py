@@ -735,9 +735,10 @@ class WatchGate:
         )
 
 
-# How often a watch wakes the session for input that never enters its conversation. Each
-# wake opens a turn, which the user pays for. After the last, the input waits for the
-# next prompt or for newer input.
+# How often the session is woken for input that never enters its conversation before a
+# watch stops, the page server's nudges included (`wake.wake_page`). Each wake opens a
+# turn, which the user pays for. After the last, the input waits for the next prompt or
+# for newer input.
 MAX_INPUT_WAKES = 2
 
 

@@ -70,12 +70,7 @@ from leaf.records.activity import (
     unanswered,
 )
 from leaf.records.event_contracts import write_refusal
-from leaf.records.transaction import (
-    PageTransaction,
-    held_pages,
-    reading_page,
-    requires_agent_attention,
-)
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 
 # Total failed attempts for one turn ending before reaching terminal `failed`.
 # Delays follow Leaf's canonical `detached.retry_delay` ladder (1s, 2s, 4s, 8s, 16s).
@@ -258,11 +253,11 @@ def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
 
 
-def _unwatched_input(page: PageTransaction) -> str:
-    """The input a nudge carries to the claimant, read only when its harness has a
-    message to put it in."""
+def _unwatched_input(page: PageTransaction) -> list[dict]:
+    """The input a nudge wakes the claimant for, as a watch reads it
+    (`session.watch_between_turns`), so that both count a wake by the same event."""
     work = read_work(page.page_dir, page.events)
-    return input_line(page, wake_inputs(deliverable(page, work), work))
+    return wake_inputs(deliverable(page, work), work)
 
 
 def _record_wake_failure(
@@ -303,12 +298,6 @@ def _woken_for(session_id: str, ending: str) -> bool:
     return wake is not None and wake["ending"] == ending
 
 
-def _newest_input(page: PageTransaction) -> str | None:
-    """The page's newest input for the agent, which stands for all a wake is for."""
-    newest = next(filter(requires_agent_attention, reversed(page.events)), None)
-    return newest and newest["id"]
-
-
 def _wake_unanswered(page: PageTransaction) -> bool:
     """Whether the last wake of the page's session opened no turn of Leaf's, as where
     Leaf's hooks fail, and the page's newest input has had no wake of its own. Another
@@ -319,8 +308,8 @@ def _wake_unanswered(page: PageTransaction) -> bool:
         claim
         and harness
         and unanswered_wake(claim, harness.live_turn())
-        and (newest := _newest_input(page))
-        and not input_wakes(claim["id"], str(page.page_dir), newest)
+        and (inputs := _unwatched_input(page))
+        and not input_wakes(claim["id"], str(page.page_dir), inputs[-1]["id"])
     )
 
 
@@ -364,7 +353,11 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
         if not harness.nudge(
             lambda: (
                 NUDGE_OPENING
-                + (left_line(page, left) if left else _unwatched_input(page))
+                + (
+                    left_line(page, left)
+                    if left
+                    else input_line(page, _unwatched_input(page))
+                )
             ),
             title="Leaf: reminder" if left else "Leaf: new input",
             on_failure=lambda code, detail: _record_wake_failure(
@@ -376,8 +369,8 @@ def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
             return False
         page.update_wake(mark_nudged(wake, mark))
         set_last_wake_locked(claim["id"], {"at": at, "ending": mark})
-    if newest := _newest_input(page):
-        count_input_wake(claim["id"], str(page_dir), newest)
+    if inputs := _unwatched_input(page):
+        count_input_wake(claim["id"], str(page_dir), inputs[-1]["id"])
     return True
 
 

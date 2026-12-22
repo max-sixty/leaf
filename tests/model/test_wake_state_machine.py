@@ -934,10 +934,11 @@ def two_pages(tmp_path, claimed, interactive, initialized_page, monkeypatch):
 
 def _comment(page):
     clock_moves_on()
-    append_carried_log_record(
+    comment = append_carried_log_record(
         page, {"kind": "comment", "author": "user", "text": "Shorten this."}
     )
     clock_moves_on()
+    return comment
 
 
 @pytest.mark.parametrize("arrives", ["before the wake", "as it is sent"])
@@ -963,6 +964,23 @@ def test_a_wake_that_brought_nothing_leaves_another_page_its_own(two_pages, arri
     assert wake_model.wake_pending_page(first) is False
     assert wake_model.wake_pending_page(second) is False
     assert nudged == [first, second]
+
+
+def test_a_nudge_counts_its_wake_by_the_input_a_watch_would(two_pages):
+    """A resolved comment wakes nobody, though it is the page's newest. A nudge counts by
+    the comment still waiting, as a watch does, so the two share that comment's limit
+    (`session.MAX_INPUT_WAKES`) rather than each starting the other's count again."""
+    (first, _), nudged, _ = two_pages
+    waiting, settled = _comment(first), _comment(first)
+    append_carried_log_record(
+        first, {"kind": "resolve", "author": "user", "thread": settled["id"]}
+    )
+    assert wake_model.wake_pending_page(first) is True
+    assert sessions_model.input_wakes("s1", str(first), waiting["id"]) == 1
+    clock_moves_on()
+    harness_says("idle")
+    assert wake_model.wake_pending_page(first) is False
+    assert nudged == [first]
 
 
 def test_a_wait_that_ends_with_input_is_the_wake_for_it(two_pages, monkeypatch, capsys):

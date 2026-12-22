@@ -33,9 +33,9 @@ The copy is one file that opens on a phone or a computer, and prints. It needs n
 connection unless the page loads something from another site. It shows the page as it
 stands and keeps nothing done in it, such as a pick or a ticked box, so the user makes
 their choices on the page first. It doesn't follow the page: say so, and make a new one
-when a change matters to whoever reads it. A path on this machine is no use to a reader
-who isn't at it, so send them the file if your harness can. Otherwise write it where the
-user keeps files and tell them to send it on.
+when a change matters to whoever reads it. Send the user the file if your harness can.
+Otherwise write it where they can get it from the device they're on, and tell them to
+pass it to anyone else who needs it.
 
 When the page asks something of a user who isn't at this machine, ask it in the chat
 instead, or serve the page at an address their browser reaches (`serving-pages.md`,

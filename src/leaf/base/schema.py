@@ -588,7 +588,7 @@ MEDIA_TYPES = {
 # it, and the agent's reference doors refuse any other name under `/media/`. The
 # browser and the Worker know the directory and never the name.
 MEDIA_DIGEST = 16
-NO_KEY = "open the link leaf printed; it carries the key"
+NO_KEY = "open the link your agent gave you; it carries the key"
 ANOTHER_PAGE = "another page is served at this address now"
 FILE_BINDINGS_FILE = "files.json"
 DATA_DIR = "data"

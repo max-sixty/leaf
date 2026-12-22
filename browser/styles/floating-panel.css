@@ -67,7 +67,7 @@
   }
   /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The Leaf icon's gestures (`panel/box-motion.ts`,
+     (`height: auto` at rest). The Leaf icon's gestures (`panel/leaf-gestures.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
      pose a tone holds settles in as long. */
   .lf-floating-panel {
@@ -266,13 +266,13 @@
   }
   /* While the agent is away the Leaf icon droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/box-motion.ts, `MOTIONS`), and under reduced motion it stands without settling
-     in (state.css). The user picked it. */
+     (panel/leaf-gestures.ts, `MOTIONS`), and under reduced motion it stands without
+     settling in (state.css). The user picked it. */
   .lf-fp-leaf[data-lf-tone="away"] > svg[data-lf-icon="leaf"] {
     rotate: 18deg;
     scale: 0.92;
   }
-  /* An error waiting unseen in the Leaf menu (panel/field.ts, `errorsWaiting`):
+  /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
      one dot, on the Leaf icon's corner and at the corner of the menu's Errors, so the row
      the dotted Leaf icon opens to is the one it marks. */
   .lf-fp-error-dot {
@@ -430,9 +430,10 @@
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
-     thread draws in the panel's place for it there (panel/panel-view.ts, `fieldBoxes`).
-     Both stand alike: the frame, the inset and the focus wash a card gives its reply box
-     are the card's, so the panel leaves them out, matching the card's own selectors. */
+     thread draws in the panel's place for it there (panel/panel-view.ts,
+     `lf-fp-reply-outlet`). Both stand alike: the frame, the inset and the focus wash a
+     card gives its reply box are the card's, so the panel leaves them out, matching the
+     card's own selectors. */
   .lf-fp-editors,
   .lf-fp-box,
   .lf-fp-reply-outlet,
@@ -1123,7 +1124,7 @@
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
      corner on both the row and open views, standing out past it as every corner mark
      does (tokens.css, `--lf-mark-overhang`), shown while the pointer is near that
-     corner (panel/floating-panel.ts, `data-lf-corner`). It fades rather than moves, so
+     corner (panel/panel-view.ts, `data-lf-corner`). It fades rather than moves, so
      nothing shifts under the pointer. */
   .lf-fp-minimize {
     bottom: calc(-1 * var(--lf-mark-overhang));

@@ -18,13 +18,14 @@
      the thread (`thread.kind === "fresh"`), opening beside any authored `#fragment` without
      taking focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
      `savedView` from a different revision places the page only when no fragment aimed
-     it (`restoresSavedView(aimedAt, currentRevision)`); a "Page updated" notice is
+     it and no saved anchored comment box reopened (`restoresSavedView`); a "Page updated" notice is
      shown only when `savedView` came from an earlier revision
      (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
      arrival—and no saved anchored comment box reopened—an element marked with HTML `autofocus`
      receives default arrival focus (`landsAutofocus`).
    - Any online arrival where neither an entry record nor a thread URL claims the
      arrival allows a saved anchored comment box to reopen (`opensSavedAnchoredCommentBox`). */
+
 
 
 
@@ -117,10 +118,15 @@ export function resolveDocumentArrival(input                      )             
     currentRevision !== null &&
     typeof input.savedViewRevision === "number" &&
     input.savedViewRevision < currentRevision;
-  const restoresSavedView = (aimedAt         , currentRevision               ) =>
+  const restoresSavedView = (
+    aimedAt         ,
+    currentRevision               ,
+    draftOpened = false,
+  ) =>
     !input.offline &&
     fresh &&
     !aimedAt &&
+    !draftOpened &&
     input.hasSavedView &&
     input.savedViewRevision !== currentRevision;
   const landsAutofocus = (

@@ -218,7 +218,7 @@ def build(inputs: list[Path]) -> str:
         stem = source.stem
         text = source.read_text(encoding="utf-8")
         parsed = SourceDocument(text)
-        label = html.escape(parsed.authoring.title.strip(), quote=True)
+        label = html.escape(parsed.title, quote=True)
         # Keep source order: an inline override after a linked stylesheet must
         # still win. Assets inside main already travel with the page body.
         authored_assets.extend(

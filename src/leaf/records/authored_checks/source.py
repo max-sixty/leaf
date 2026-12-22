@@ -55,6 +55,8 @@ class SourceCheck(NamedTuple):
     it adopts it (`revision_artifact.write_artifact`). `declarations` are the page's
     own, which `registry` composes over its layer. `errors` holds what refuses the
     source and `notes` what the check advises, which `source_advice` reports.
+    `artifact` is the source's capture, which `page check` can draw even where `errors`
+    refuse the source, or None where a file or the vocabulary leaves none to take.
     `advice` names the threads the revision would relocate; `source_advice` reads the
     source's other drift."""
 
@@ -289,8 +291,7 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
         errors.extend(bound_file_conflicts(page_dir, document.lf_elements, registry))
     # The capture reads the document and the files it names whatever the markup
     # holds, so one check reports both; it needs only the vocabulary. Each problem
-    # has one of the two as its owner (`documents.authored_document_checks`), and a
-    # source with errors keeps no capture.
+    # has one of the two as its owner (`documents.authored_document_checks`).
     artifact = None
     if registry is not None:
         assert page_registry is not None
@@ -309,8 +310,6 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     errors.extend(_page_file_drops(page_dir))
     notes = tuple(error for error in errors if not error.refuses)
     errors = [error for error in errors if error.refuses]
-    if errors:
-        artifact = None
     revision = predecessor_reading(page_dir, data, events, artifact)
     reanchors, advice = revision_reanchors(
         events, reading, revision, candidate_revision=revision.candidate

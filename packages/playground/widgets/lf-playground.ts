@@ -1057,11 +1057,12 @@ const outputElementOf = (host: HTMLElement): HTMLElement | null =>
 // A long sentence scrolls in Leaf's layout: brings the words a setting just changed to the
 // top of its view, a line clear of its edge, and moves nothing else.
 function showIn(sentence: Element, slot: Element) {
-  if (sentence.scrollHeight <= sentence.clientHeight) return;
   const [line, view] = [slot.getBoundingClientRect(), sentence.getBoundingClientRect()];
   const above = line.top - 2 * line.height - view.top;
-  if (above < 0 || line.bottom > view.bottom)
-    sentence.scrollBy({ top: above, behavior: "instant" });
+  if (above >= 0 && line.bottom <= view.bottom) return;
+  const { scrollTop, scrollHeight, clientHeight } = sentence;
+  const top = Math.max(0, Math.min(scrollTop + above, scrollHeight - clientHeight));
+  if (Math.abs(top - scrollTop) >= 1) sentence.scrollTo({ top, behavior: "instant" });
 }
 
 function previewLocation(host: HTMLElement, focusedSample: boolean) {

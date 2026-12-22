@@ -44,6 +44,7 @@ lf-playground {
  * before the choice is sent, so sending colours it and moves nothing. */
 :where(lf-playground-output[data-lf-playground-lead]) {
   box-sizing: border-box;
+  --lf-block-frame: 1;
   padding: 0.5em 0.75em;
   border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
   border-radius: var(--lf-r);
@@ -423,11 +424,16 @@ lf-playground[controls] {
   @container (width < 44rem) {
     lf-playground[controls] {
       --lf-playground-deck: max(50dvh, 22rem);
-      reading-flow: grid-rows;
+      display: flex;
+      flex-direction: column;
+      reading-flow: flex-visual;
+      /* The settings stand at the window's edge even under a short preview, so a preview
+         that grows as the user types moves none of them. */
+      min-block-size: calc(100dvh - var(--lf-playground-top));
 
       & > form:first-of-type {
-        grid-row: auto;
         order: 1;
+        margin-block-start: auto;
         inset-block: auto 0;
         max-block-size: var(--lf-playground-deck);
         margin-block-end: calc(-1 * var(--lf-sp-3));
@@ -478,7 +484,10 @@ lf-playground[controls] {
     }
     @container style(--lf-full-height: 1) {
       lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
+        display: grid;
         grid-template-rows: minmax(max(12rem, 50dvh), 1fr) auto;
+        reading-flow: grid-rows;
+        min-block-size: 0;
 
         &:has(> form ~ form) {
           grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr) auto;

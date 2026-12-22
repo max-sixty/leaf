@@ -2,7 +2,7 @@
 
 import json
 import re
-from itertools import pairwise
+from itertools import combinations, pairwise
 
 import pytest
 import turbohtml
@@ -1623,6 +1623,80 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     page.goto(f"{live_url(url)}&thread={asked['id']}")
     wait_until_ready(page)
     expect(showing).to_have_text("12")
+
+
+def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
+    """A revision colors, names, enlarges and filters the planets in the open window. The
+    reader's own filters stand until one changes `filters`, and what they set after it
+    outlasts a reload."""
+    source = named_source("data-explorer").read_text(encoding="utf-8")
+    page = open_page(browser, serve(named_source("data-explorer")))
+    explorer = page.locator("#planets")
+    showing = explorer.locator(".count strong")
+    orange = explorer.get_by_role("button", name=re.compile("^Orange"))
+
+    def revise(attributes):
+        revised = source.replace('source="planets"', f'source="planets" {attributes}')
+        stamped = stamp_page(serve.page_dir, revised, f"Set {attributes}")
+        wait_for_revision(page, stamped["revision"])
+
+    def drawn():
+        """The color, number and width of the chart's dots, and the color and count of
+        each way of being found."""
+        return explorer.evaluate(
+            """explorer => ({
+              dots: [...explorer.querySelectorAll('.plot path')].map(path => {
+                const { stroke, strokeWidth } = getComputedStyle(path);
+                const count = path.getAttribute('d').split('h0').length - 1;
+                return { color: stroke, count, width: parseFloat(strokeWidth) };
+              }).filter(({ count }) => count),
+              found: [...explorer.querySelectorAll('.facet-how button')].map(button => {
+                const dot = button.querySelector('.dot');
+                return {
+                  color: dot && getComputedStyle(dot).backgroundColor,
+                  count: Number(button.querySelector('.n').textContent.replace(',', '')),
+                };
+              }).filter(({ count }) => count),
+            })"""
+        )
+
+    red = explorer.get_by_role("button", name=re.compile("^Red"))
+    red.click()
+    expect(showing).to_have_text("570")
+    before = max(dot["width"] for dot in drawn()["dots"])
+    twelve = "size=0.8..1.25&amp;light=0.25..1.6"
+    revise(f'color="how" dots="2" label="{twelve}"')
+    names = explorer.locator(".plot text")
+    expect(names).to_have_count(11)
+    expect(showing).to_have_text("570")
+    now = drawn()
+    colored = {(dot["color"], dot["count"]) for dot in now["dots"]}
+    assert colored >= {(way["color"], way["count"]) for way in now["found"]}
+    assert before * 2 in {dot["width"] for dot in now["dots"]}
+
+    # The twelfth goes round an orange star.
+    orange.click()
+    expect(names).to_have_count(12)
+    expect(names.filter(has_text="HD 137010 b")).to_be_visible()
+    boxes = names.evaluate_all(
+        """names => [...names, document.querySelector('.neighbour.earth')].map(
+          name => name.getBoundingClientRect().toJSON())"""
+    )
+    for one, other in combinations(boxes, 2):
+        assert (
+            one["right"] <= other["left"]
+            or other["right"] <= one["left"]
+            or one["bottom"] <= other["top"]
+            or other["bottom"] <= one["top"]
+        ), (one, other)
+
+    revise('filters="distance=..50"')
+    expect(showing).to_have_text("187")
+    explorer.get_by_role("button", name=re.compile("^Distance up to 50")).click()
+    expect(showing).to_have_text("5,840")
+    page.reload()
+    wait_until_ready(page)
+    expect(showing).to_have_text("5,840")
 
 
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(

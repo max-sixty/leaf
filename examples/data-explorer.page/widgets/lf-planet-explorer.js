@@ -93,7 +93,7 @@ const Cursor = Schema.Struct({
   from: Schema.Number,
 });
 const Spot = Schema.Struct({ x: Schema.Number, y: Schema.Number });
-const Size = Schema.Struct({ width: Schema.Number, height: Schema.Number });
+const Size = { width: Schema.Number, height: Schema.Number };
 
 const Msg = UiSchema.TaggedEnum({
   Ran: { range: Schema.Number, run: Schema.NullOr(Run) },
@@ -109,7 +109,7 @@ const Msg = UiSchema.TaggedEnum({
   Stepped: { range: Schema.Number, to: Schema.Number, widen: Schema.Boolean },
   PickedBar: { range: Schema.Number },
   LeftBars: {},
-  Sized: { plot: Size },
+  Sized: Size,
   Sorted: { by: Schema.String },
   ShowedMore: {},
   Asked: { datum: Schema.String },
@@ -124,7 +124,7 @@ const Model = Schema.Struct({
   cursor: Schema.NullOr(Cursor),
   // The value of each facet that Tab reaches.
   stops: Schema.Array(Schema.Number),
-  plot: Size,
+  plot: Schema.Struct(Size),
   aimed: Schema.NullOr(Schema.String),
   picked: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
@@ -152,7 +152,7 @@ const readingOf = (planets, filters) => {
 };
 
 // The facet the chart's dots take their colors from.
-const coloring = ({ attrs }) => (attrs?.color === "found" ? 1 : 0);
+const coloring = ({ attrs }) => (attrs?.color === "how" ? 1 : 0);
 
 // Where a light and a size stand on the chart, from its top left corner.
 const xAt = (light) => along(RANGES[LIGHT], light);
@@ -181,7 +181,7 @@ const bins = (range) => RANGES[range].edges.length - 1;
 // Where the keyboard starts on a range's bars: its run, else our own planet, else the
 // fullest bar.
 function startOf(range, filters, counts) {
-  if (filters.ranges[range]) return filters.ranges[range][0];
+  if (filters.ranges[range]) return Math.floor(filters.ranges[range][0]);
   const { earth, edges } = RANGES[range];
   if (earth) return edges.findLastIndex((edge) => edge <= earth);
   const bars = counts.ranges[range];
@@ -280,12 +280,8 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
     let drag = null;
     const on = (type, act) => host.addEventListener(type, act, { signal });
     on("selectstart", noSelection);
-    const sizes = sizeObserver(
-      ([
-        {
-          contentRect: { width, height },
-        },
-      ]) => send(Msg.Sized({ plot: { width, height } })),
+    const sizes = sizeObserver(([{ contentRect }]) =>
+      send(Msg.Sized({ width: contentRect.width, height: contentRect.height })),
     );
     sizes.observe(host);
     const spot = (event) => {
@@ -355,7 +351,7 @@ const Explorer = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    filters: parse(String(props.kept?.filters ?? ALL)) ?? NONE,
+    filters: parse(String(props.kept?.filters ?? props.attrs?.filters ?? ALL)) ?? NONE,
     sort: SORTS.includes(props.kept?.sort?.by)
       ? { by: props.kept.sort.by, down: props.kept.sort.down === true }
       : { by: "distance", down: false },
@@ -368,6 +364,10 @@ const Explorer = Html.component({
     picked: null,
     shown: null,
   }),
+  onPropsChange: ({ attrs }, previous) =>
+    attrs?.filters === previous.attrs?.filters
+      ? undefined
+      : Msg.Changed({ filters: parse(attrs?.filters ?? ALL) ?? NONE }),
   update: {
     Changed: ($, { filters }) => filtered($, filters),
     Ran: ($, { range, run }) => filtered($, withRun($.model.filters, range, run)),
@@ -435,7 +435,7 @@ const Explorer = Html.component({
       });
     },
     LeftBars: ($) => $.evolve({ cursor: null }),
-    Sized: ($, { plot }) => $.evolve({ plot }),
+    Sized: ($, { width, height }) => $.evolve({ plot: { width, height } }),
     Sorted: ($, { by }) => {
       const sort = { by, down: $.model.sort.by === by && !$.model.sort.down };
       return $.evolve({ sort, rows: PAGE }).run(keep($, "sort", sort));
@@ -583,7 +583,7 @@ function summary(h, { filters }, { shown, without }, planets) {
 function filters(h, model, { counts }) {
   return h.div
     .key("filters")
-    .class(coloring(h.props) ? "filters found" : "filters")
+    .class(coloring(h.props) ? "filters by-how" : "filters")
     .attr("role", "group")
     .attr("aria-label", "Filters")
     .children(
@@ -833,11 +833,10 @@ const dots = (planets) =>
 
 const NAMED = 40;
 const LINE = 14;
-// Where a name may stand from its dot: beside it, else a line or more up or down.
-const PLACES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((line) =>
-  [-line, line].flatMap((down) => [8, -8].map((across) => [across, down * LINE])),
-);
-const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+// Where a name may stand from its dot, nearest first.
+const PLACES = Array.from({ length: 19 }, (_, line) => (line - 9) * LINE)
+  .flatMap((down) => [-48, -24, -8, 8, 24, 48].map((across) => [across, down]))
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 
 // The first `NAMED` planets, each with the nearest place where its name covers no other,
 // no named dot and none of our own planets. One with no such place is left out.
@@ -855,17 +854,20 @@ function placed(planets, { width, height }) {
       return name === "Earth" ? [x - 20, y - 11, x + 20, y + 28] : box(x - 6, y, 56);
     }),
   ];
-  return named.flatMap((planet) => {
-    const wide = planet.name.length * 6.6;
-    for (const [across, down] of PLACES) {
-      const left = planet.x + across - (across < 0 ? wide : 0);
-      const at = box(left, planet.y + down, wide);
-      const inside = left > 0 && at[1] > 0 && at[2] < width && at[3] < height;
-      if (!inside || taken.some((other) => meet(at, other))) continue;
-      taken.push(at);
-      return [{ ...planet, across, down }];
-    }
-    return [];
+  const free = ([l, t, r, b]) =>
+    l > 0 &&
+    t > 0 &&
+    r < width &&
+    b < height &&
+    !taken.some((on) => l < on[2] && on[0] < r && t < on[3] && on[1] < b);
+  return named.flatMap(({ name, x, y }) => {
+    const wide = name.length * 7;
+    const boxAt = ([across, down]) =>
+      box(x + across - (across < 0 ? wide : 0), y + down, wide);
+    const place = PLACES.find((place) => free(boxAt(place)));
+    if (!place) return [];
+    taken.push(boxAt(place));
+    return [{ name, x, y, across: place[0], down: place[1] }];
   });
 }
 
@@ -873,8 +875,9 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
   const by = coloring(h.props);
   const byColor = FACETS[by].values.map(() => []);
   for (const planet of shown) byColor[planet.values[by]].push(planet);
-  const { label, dots: larger } = h.props.attrs ?? {};
-  const labelled = label ? read(shown, parse(label)).shown : NOTHING;
+  const { label, dots: times = "1" } = h.props.attrs ?? {};
+  const wanted = label ? parse(label) : null;
+  const labelled = wanted ? read(shown, wanted).shown : NOTHING;
   const names = placed(labelled, plot);
   const passing = new Set(shown);
   const rest =
@@ -898,7 +901,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
           `${counted(shown.length)} by size and by the light each gets, with Earth marked. The table below lists them.`,
         )
         .attr("data-filters", spell(filters))
-        .style({ "--dot": `${dot * Number(larger ?? 1)}px` })
+        .style({ "--dot": `${dot * Number(times)}px` })
         .onMount(Plot())
         .children(
           PLOT_TICKS.size.map((tick) =>
@@ -928,7 +931,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
             : null,
           h.svg
             .key("dots")
-            .class(by ? "found" : "")
+            .class(by ? "by-how" : "")
             .attrs({
               viewBox: "0 0 1000 1000",
               preserveAspectRatio: "none",

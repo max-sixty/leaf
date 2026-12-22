@@ -99,7 +99,7 @@ lf-planet-explorer .star-4 {
   --star: var(--star-4);
 }
 /* How a planet was found, in colors that differ for color-blind readers. */
-lf-planet-explorer :is(svg.found, .found .facet-how) {
+lf-planet-explorer :is(svg.by-how, .by-how .facet-how) {
   --star-0: #74cae7;
   --star-1: #e03ce0;
   --star-2: #e0c24d;
@@ -784,7 +784,7 @@ lf-planet-explorer .change b {
   lf-planet-explorer .filter.facet {
     min-height: 184px;
   }
-  lf-planet-explorer .found .facet-how {
+  lf-planet-explorer .by-how .facet-how {
     order: -1;
   }
   lf-planet-explorer .bars {

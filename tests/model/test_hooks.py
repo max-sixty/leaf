@@ -3305,7 +3305,7 @@ def test_a_fault_in_leaf_reads_as_one_on_a_page_whose_packages_hold(
     assert "leaf page init --package" not in context
 
 
-def test_a_page_without_its_versions_is_an_earlier_leafs_not_a_broken_packages(
+def test_a_page_without_its_versions_reads_as_one_an_earlier_leaf_wrote(
     page_dir,
 ):
     """A page an earlier Leaf wrote can fail a reading before Leaf looks for its

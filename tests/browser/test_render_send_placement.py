@@ -758,11 +758,11 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
 
 
 def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
-    """By its text the comment box is as wide as its words' longest line, from the
-    card's least width to the measure: a first line widens it away from its start,
-    words past the measure wrap there, and taking them out narrows it again. Send opens
-    the card at the box's width, so the comment keeps the lines the box broke it
-    into."""
+    """By its text the comment box is as wide as its words' longest line and Send's
+    room, from the card's least width to the measure: a first line widens it away from
+    its start with Send in view beside it, words past the measure wrap there, and taking
+    them out narrows it again. Send opens the card at the box's width, so the comment
+    keeps the lines the box broke it into."""
     # Too narrow for the box's least width beside the column, so it opens under or over
     # its words, with room to widen to the measure.
     context = browser.new_context(
@@ -798,6 +798,9 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     wider = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert wider["left"] == pytest.approx(empty["left"], abs=0.5), (empty, wider)
     assert minimum + 1 < width(wider) < measure - 1, wider
+    send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
+    expect(send).to_have_css("opacity", "1")
+    send.click(trial=True, timeout=5000)
     page.keyboard.insert_text(" Then a failed run leaves nothing behind for the next.")
     assert len(typed()) > 1
     full = page.evaluate(RECT, ".lf-anchored-comment-box")

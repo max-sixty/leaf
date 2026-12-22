@@ -776,16 +776,16 @@ test("a card keeps the thread the user is leaving until their navigation ends", 
   try {
     stands.set(true);
     router.record(thread.id, null);
-    const arrived = router.reportTravel(retainUserIntent());
+    router.reportTravel(retainUserIntent());
     stands.set(false);
     assert.deepEqual(drawn(), { ...placed, at: "card", placed: false });
-    arrived();
+    router.reportTravel(null);
     assert.deepEqual(drawn(), { ...placed, at: "primary", placed: true });
     // Once the primary has it, a later navigation leaves it there.
-    const later = router.reportTravel(retainUserIntent());
+    router.reportTravel(retainUserIntent());
     assert.deepEqual(drawn(), { ...placed, at: "primary", placed: true });
-    later();
   } finally {
+    router.reportTravel(null);
     end();
   }
 });

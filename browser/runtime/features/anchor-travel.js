@@ -445,9 +445,9 @@ export const navigations = Effect.gen(function* () {
         latest !== own
           ? Promise.resolve(superseded)
           : new Promise((resolve, reject) => {
-              const arrived = reportTravel(intent);
+              reportTravel(intent);
               fork(route).addObserver((exit) => {
-                arrived();
+                if (latest === own) reportTravel(null);
                 if (Exit.isSuccess(exit)) resolve(exit.value);
                 else if (Cause.hasInterruptsOnly(exit.cause)) resolve(superseded);
                 else reject(Cause.squash(exit.cause));

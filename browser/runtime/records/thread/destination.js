@@ -274,14 +274,9 @@ export const supplyCard = (supplied            ) => {
     if (marginCard.peek() === supplied) marginCard.set(null);
   };
 };
-/** A navigation of the user's is under way, keeping `intent`, until what this returns
- *  ends it or a newer one is reported. */
-export const reportTravel = (intent            ) => {
-  travel.set(intent);
-  return () => {
-    if (travel.peek() === intent) travel.set(null);
-  };
-};
+/** Travel reports the intent of a navigation as its route starts, and null as the latest
+ *  one's ends. */
+export const reportTravel = (intent                   ) => travel.set(intent);
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get          ) => get(primary.atom)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating

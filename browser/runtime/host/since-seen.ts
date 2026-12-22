@@ -211,7 +211,10 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
           const left = missed ? latestSeen : lastVisit;
           const since: BaseRevision | null =
             versionAt(latestSeen, versions) ??
-            (left && { ...left, visit: missed ? "your last visit" : "an earlier visit" });
+            (left && {
+              ...left,
+              visit: missed ? "your last visit" : "an earlier visit",
+            });
           sawLast(since);
           const compared = read(selectedBaseAtom);
           if (

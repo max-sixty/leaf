@@ -631,9 +631,9 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
 @page.command(
     short_help="Check the saved page source.",
     help=(
-        "Check PAGE/index.html.\n\nRuns the markup checks and, where the page has "
-        "scripts or widgets only a browser can judge, runs them in the host's "
-        "browser. --render also checks the drawn page. The browser is the executable "
+        "Check PAGE/index.html.\n\nRuns the markup checks, then the page's code in the "
+        "host's browser, and saves a picture of the page as its reader's window opens "
+        "it. --render also checks the drawn page. The browser is the executable "
         f"{' or '.join(BROWSER_VARIABLES)} names, else the installed Chrome, else "
         "the first browser on PATH; a host with none is told why in place of each "
         "browser check."

@@ -93,8 +93,7 @@ When dynamic labels or preview states shift controls or trigger `preview-shift`,
 questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).
 
-`leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or
-browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected
+`leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally
 samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
 check --render`, which exercises every widget control (`extending-leaf.md`, "Checking

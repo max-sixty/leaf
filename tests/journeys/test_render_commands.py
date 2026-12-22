@@ -116,7 +116,8 @@ def test_check_render_refuses_what_only_a_browser_can_see(serve):
     assert broken.returncode == 1, broken.stderr
     report = json.loads(broken.stdout)
     assert report["status"] == 1
-    assert report["browser"]["asked"] == report["browser"]["ran"] == ["render check"]
+    gates = ["page code", "render check"]
+    assert report["browser"]["asked"] == report["browser"]["ran"] == gates
     assert report["browser"]["browser"] == "Chrome"
     [ghost] = [f for f in report["findings"] if f["code"] == "unmarkable"]
     assert ghost["at"] == "<div id=ghost>" and ghost["severity"] == "error", report
@@ -500,10 +501,9 @@ def test_the_shim_runs_the_gate_from_anywhere(serve, tmp_path, headless_shell):
 def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell):
     """A screenshot pair whose focus falls outside its captures is refused only by
     lf-shot's module, once it has decoded both images; the static check proves the files
-    exist and never opens them. A page with no code of its own and no data widget otherwise takes
-    plain `page check` without a browser, so the refusal first reached the user, as an
-    error box where the pair should have been. Media an upgraded widget names sends
-    the check to the browser, and the same page passes once the focus is gone."""
+    exist and never opens them. Plain `page check` runs the page, so the author hears the
+    refusal before the user meets an error box where the pair should have been, and the
+    same page passes once the focus is gone."""
     serve(
         SHOT_PAGE.replace('id="shot-nav"', 'id="shot-nav" focus="500 200 300 300"'),
         media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
@@ -531,6 +531,56 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
 
     (d / "index.html").write_text(SHOT_PAGE)
     assert check(0) == []
+
+
+def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
+    serve, headless_shell
+):
+    """The author looks at the page before serving it, so plain `page check` saves one
+    picture of the reader's window as the page opens, whatever else it finds. Here the
+    markup asks a question with no words, which refuses the source, and a chart's body
+    throws: one check names both, and its picture shows the drawn page. The next check
+    replaces the picture. Markup that leaves nothing to draw is reported alone."""
+    asked = '<lf-options id="pick"><lf-option id="a">One</lf-option></lf-options>'
+    broken = leaf_page(
+        "Two faults",
+        f'{asked}<lf-diagram id="flow"><pre>not a diagram</pre></lf-diagram>'
+        '<p style="block-size: 3000px">Long.</p>',
+    )
+    serve(leaf_page("Clean", '<p id="words">Words.</p>'))
+    d = serve.page_dir
+
+    def check(html, status):
+        (d / "index.html").write_text(html)
+        ran = subprocess.run(
+            [*LEAF_COMMAND, "page", "check", str(d)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=unnamed_browser()
+            | {"LEAF_BROWSER_EXECUTABLE": headless_shell, PIN_VARIABLE: "fixed"},
+        )
+        assert ran.returncode == status, ran.stdout + ran.stderr
+        report = json.loads(ran.stdout)
+        errors = [f["code"] for f in report["findings"] if f["severity"] == "error"]
+        return report["browser"], errors
+
+    browser, errors = check(broken, 1)
+    assert errors == ["unnamed-question", "page-report"]
+    [view] = browser["screens"]["views"]
+    assert view["shows"].startswith("desktop, the first of the page's "), view
+    picture = Path(browser["screens"]["directory"]) / view["files"][0]
+    with Image.open(picture) as drawn:
+        assert drawn.size == (1280, 720)
+        darkest, lightest = drawn.convert("L").getextrema()
+        assert darkest != lightest, "the picture is one flat color"
+
+    browser, errors = check(leaf_page("Clean", '<p id="words">Words.</p>'), 0)
+    [view] = browser["screens"]["views"]
+    assert (errors, view["shows"]) == ([], "desktop")
+
+    browser, errors = check("<title>No head</title><p>Words.</p>", 1)
+    assert ("head-count" in errors, browser) == (True, None)
 
 
 def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell):
@@ -596,10 +646,9 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     them — the painter's throw names the module under `page/` that threw, not the
     widget that called it — and passes the same page once its modules run clean.
 
-    A page without code of its own is still checked without a browser: the missing
-    executable named below is never launched. A host with no browser at all, as
-    leaf.page's container is, skips the run with a note rather than refusing the page,
-    since the same errors reach the author as `error` events once a browser draws it."""
+    A host with no browser at all, as leaf.page's container is, skips the run with a
+    note rather than refusing the page, since the same errors reach the author as
+    `error` events once a browser draws it."""
     serve(
         LONG_PAGE,
         page_files={
@@ -623,9 +672,6 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
         assert ran.returncode == status, ran.stdout + ran.stderr
         return json.loads(ran.stdout)
 
-    unbrowsed = check(0, LEAF_BROWSER_EXECUTABLE=str(tmp_path / "not-a-browser"))
-    assert unbrowsed["browser"] is None
-
     (d / "index.html").write_text(FILM_PAGE)
     broken = check(1, LEAF_BROWSER_EXECUTABLE=headless_shell)
     errors = [f["text"] for f in broken["findings"] if f["severity"] == "error"]
@@ -637,11 +683,19 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     assert "/page/film.js:2:" in errors
     assert "Error: the trace never loaded" in errors
     assert f"/page/widgets/lf-loader.js:{REJECTED_AT}" in errors
-    # The render check reads page code on its first page, and reads no further.
+    # The page got ready all the same, so the render check reads the rest of it and
+    # says each of those errors no second time.
     rendered = check(1, "--render", LEAF_BROWSER_EXECUTABLE=headless_shell)
-    codes = [f["code"] for f in broken["findings"]]
-    assert [f["code"] for f in rendered["findings"]] == codes
-    assert rendered["browser"]["ran"] == ["page code"]
+    failed = [f["code"] for f in broken["findings"] if f["severity"] == "error"]
+    assert [f["code"] for f in rendered["findings"] if f["severity"] == "error"] == (
+        failed
+    ), rendered
+    assert rendered["browser"]["ran"] == ["page code", "render check"]
+    shown = {
+        view["shows"].partition(",")[0]
+        for view in rendered["browser"]["screens"]["views"]
+    }
+    assert {"desktop", "phone"} <= shown, rendered
 
     unrun = check(0, LEAF_BROWSER_EXECUTABLE=str(tmp_path / "not-a-browser"))
     assert (unrun["browser"]["asked"], unrun["browser"]["ran"]) == (["page code"], [])
@@ -1215,9 +1269,8 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     assert run_page_code(RoutedBrowser(fail_helper=False), url) == []
 
     # `page check --render` takes the same reading on the render check's first page,
-    # and a page that cannot start is read no further. A page that refuses never
-    # upgrades, so a reading that missed the refusal would wait out each page's
-    # deadline, shortened here.
+    # and says none of it again. A page that refuses never upgrades, so a reading that
+    # missed the refusal would wait out each page's deadline, shortened here.
     monkeypatch.setattr(render_probes_model, "HANDOVER_DEADLINE_MS", 20_000)
     routed = RoutedBrowser(fail_helper=True)
     folded = []
@@ -1281,17 +1334,22 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
     assert lightness(into / "dark-1280px.png") < 128
 
 
+@pytest.mark.parametrize("script", ["", "<script>throw Error('broken');</script>"])
 def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
-    browser, serve, monkeypatch
+    browser, serve, monkeypatch, script
 ):
     """A module that throws only on a device with touch input leaves its widget drawn
     at the desktop window, where the render check reads the page, and failed on the
     phone the check opens for its phone screens. `page check --render` reports that
     as a failure in the page's own words, saying which screens the page was opened
     for, and saves no screens: the desktop screens it had taken by then leave the
-    state home with the directory they were written to."""
+    state home with the directory they were written to. A page whose own script throws
+    at every window hears of the phone's failure in the same check, and of the script's
+    once."""
     serve(
-        leaf_page("Touch only", '<lf-touch-only id="touch-only"></lf-touch-only>'),
+        leaf_page(
+            "Touch only", f'<lf-touch-only id="touch-only"></lf-touch-only>{script}'
+        ),
         packages=(),
         layer_registry={"lf-touch-only": TOUCH_ONLY},
         layer_widgets={
@@ -1305,14 +1363,15 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
     )
     report, _ = check_page(serve.page_dir, render=True)
     assert report["status"] == 1, report
-    [failure] = [f for f in report["findings"] if f["severity"] == "error"]
+    *said, failure = [f for f in report["findings"] if f["severity"] == "error"]
+    assert [f["code"] for f in said] == (["page-report"] if script else []), report
     assert failure["code"] == "console-error", failure
     error = failure["values"]["text"]
     assert error.startswith(
         'opened for the phone screens, leaf: <lf-touch-only id="touch-only"> failed: '
     ), error
     assert "This module refuses touch" in error, error
-    assert report["browser"]["ran"] == ["render check"], report
+    assert report["browser"]["ran"] == ["page code", "render check"], report
     assert "screens" not in report["browser"], report
     kept = screens_dir(serve.page_dir).parent
     assert list(kept.iterdir()) == [], list(kept.iterdir())

@@ -2093,6 +2093,83 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     assert choices()[-1] == {"lid": True, "reminders": False}
 
 
+@pytest.mark.parametrize(
+    ("sent", "revised", "pick", "picked"),
+    [
+        pytest.param(
+            '<select name="friday" aria-label="Friday"><option>Tacos</option>'
+            "<option selected>Curry</option><option>Pizza</option></select>",
+            '<select name="friday" aria-label="Friday"><option>Tacos</option>'
+            "<option selected>Fajitas</option><option>Pizza</option></select>",
+            lambda page: page.get_by_label("Friday").select_option("Pizza"),
+            "Pizza",
+            id="select",
+        ),
+        pytest.param(
+            '<label><input type="radio" name="friday" value="curry" checked> Curry</label>'
+            '<label><input type="radio" name="friday" value="pizza"> Pizza</label>',
+            '<label><input type="radio" name="friday" value="fajitas" checked> Fajitas</label>'
+            '<label><input type="radio" name="friday" value="pizza"> Pizza</label>',
+            lambda page: page.get_by_label("Pizza").check(),
+            "pizza",
+            id="radios",
+        ),
+        pytest.param(
+            '<label><input type="checkbox" name="friday" value="rice" checked> Rice</label>'
+            '<label><input type="checkbox" name="friday" value="naan" checked> Naan</label>'
+            '<label><input type="checkbox" name="friday" value="dal"> Dal</label>',
+            '<label><input type="checkbox" name="friday" value="rice" checked> Rice</label>'
+            '<label><input type="checkbox" name="friday" value="dal"> Dal</label>',
+            lambda page: page.get_by_label("Dal").check(),
+            ["rice", "dal"],
+            id="group",
+        ),
+        pytest.param(
+            '<input type="range" name="friday" aria-label="Friday" max="9" value="8">',
+            '<input type="range" name="friday" aria-label="Friday" max="5" value="4">',
+            lambda page: page.get_by_label("Friday").press("ArrowRight"),
+            5,
+            id="slider",
+        ),
+    ],
+)
+def test_an_author_can_take_away_what_was_sent(
+    browser, serve, sent, revised, pick, picked
+):
+    """Once a field can't hold the value the agent has, the user has nothing to send, until
+    they set the field themselves."""
+
+    def source(friday):
+        return leaf_page(
+            "Dinners",
+            f"""<h1>Dinners</h1><lf-playground id="week" label="Which dinners?"><form>
+{friday}<label>Note <input name="note"></label><button>Save</button></form></lf-playground>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(sent))))
+    save, note = page.locator("#week button").first, page.locator(".lf-playground-note")
+    page.get_by_label("Note").fill("Fajitas on Friday, please")
+    with sending(page, "the dinners"):
+        save.click()
+    page.get_by_role("heading", name="Dinners").click()
+    stamp_page(serve.page_dir, source(revised), "fajitas on Friday")
+    wait_for_revision(page, 2)
+    expect(note).to_contain_text("✓ Sent to Claude")
+    page.reload()
+    wait_until_ready(page)
+    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(page.locator("[data-lf-playground-changed]")).to_have_count(0)
+
+    pick(page)
+    expect(note).to_contain_text("Changes not sent to Claude yet")
+    with sending(page, "the new pick"):
+        save.click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "friday": picked,
+        "note": "Fajitas on Friday, please",
+    }
+
+
 LONG_NAME = 'Thursday: what can "he" cook?'
 # A form whose script sets its fields itself and sends no event for them. `set` gives it a
 # round of values, and it answers the user's own change and the press with the next.

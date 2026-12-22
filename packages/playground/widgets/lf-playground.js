@@ -955,16 +955,31 @@ const sending = (props       , model       )                =>
   );
 
 // The recorded choice, whether the form as it stands is all in it, and the button that
-// sent it. A field added since isn't in it, and one that has gone no longer counts.
+// sent it. A field added since isn't in it, and one that has gone no longer counts. Where a
+// field can't hold what was sent any longer, as once its option has gone, the page's own
+// value stands for that.
 function standingChoice(props       , model       ) {
   const recorded = recordedChoice(props.state);
   if (!recorded) return null;
   const { submits } = parseForms(props);
   const { values } = recorded;
+  const against                = Object.fromEntries(
+    fieldsOf(props, model).flatMap((field) =>
+      Object.hasOwn(values, field.name)
+        ? [
+            [
+              field.name,
+              holds(field, values[field.name]) ? values[field.name]  : field.initial,
+            ],
+          ]
+        : [],
+    ),
+  );
   return {
     ...recorded,
+    against,
     chosen: Object.entries(sending(props, model)).every(
-      ([name, value]) => Object.hasOwn(values, name) && same(values[name], value),
+      ([name, value]) => Object.hasOwn(against, name) && same(against[name], value),
     ),
     button:
       submits.find(
@@ -2009,7 +2024,7 @@ export const Playground = Html.component({
       children,
       values: model.values,
       aimed: model.aimed,
-      sent: standing?.values ?? null,
+      sent: standing?.against ?? null,
       focusedSample: model.focusedSample,
       nameless: forms.nameless,
     });

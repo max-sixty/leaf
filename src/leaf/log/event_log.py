@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 
-from leaf.base.files import file_stamp
+from leaf.base.files import file_stamp, stray_link
 from leaf.base.findings import Finding, Rejected
 from leaf.base.page_memory import memo
 from leaf.base.refusals import Refused
@@ -199,14 +199,14 @@ def append_event_unlocked(
 
 def initialized(page_dir: Path) -> bool:
     """Whether `page_dir` is an initialized page, which is whether its event log is
-    a file.
+    a file and Leaf's own names there are no links (`files.stray_link`).
 
     `page init` writes the log last and whole (`start_log`), after the package
     copies and the layer record, so a directory without a log is not yet a page,
     whatever else it holds. A lock on the log opens it without creating it
     (`state.flocked`), so a transaction racing the page's deletion can't make the
     directory a page again."""
-    return (page_dir / EVENTS_FILE).is_file()
+    return (page_dir / EVENTS_FILE).is_file() and stray_link(page_dir) is None
 
 
 def start_log(page_dir: Path, events: list[dict] | tuple[dict, ...] = ()) -> None:

@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
+from leaf.base.files import refuse_stray_link
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
@@ -117,6 +118,7 @@ def cmd_init(
     whose URL carries the machine key. A directory the caller already made keeps
     the mode they chose, and a refused init takes back the empty directory it made.
     """
+    refuse_stray_link(page_dir)
     instructions = user_instructions()
     made = not page_dir.exists()
     if dry_run and made:
@@ -476,14 +478,16 @@ def _init_page(
     if not initialized(page_dir):
         from leaf.records.render_reading import clear_reading
         from leaf.serving.http_connections import clear_connections
+        from leaf.source.file_bindings import clear_bindings
 
         plan = _plan_page(page_dir, selected, fresh=True)
         # Page-keyed state outside the directory follows the resolved path.
         # Recreating a deleted path creates a new page, so it must not inherit
-        # the deleted page's owner, connection grants, or prior render reading
+        # the deleted page's owner, grants, or prior render reading
         # (`handover_pass.untold` suppresses repeated findings across digests).
         remove_claim(claim_path(page_dir))
         clear_connections(page_dir)
+        clear_bindings(page_dir)
         clear_reading(page_dir)
         _write_record(page_dir, plan)
         start_log(page_dir)

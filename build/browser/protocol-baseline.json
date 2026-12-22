@@ -87,7 +87,7 @@
     },
     "file-bindings": {
       "since": 50,
-      "schema": {"description":"The local text files a page may edit, in the page directory's `files.json`.","type":"object","properties":{"bindings":{"description":"Each binding id's file: its path from the page directory when it lies inside it, and otherwise its canonical absolute path.","type":"object","additionalProperties":{"type":"string"}}},"required":["bindings"]}
+      "schema": {"description":"The local text files a page may edit, in its `files.json`, and which of those outside its directory this machine gave it, in the state home's `file-bindings/`.","type":"object","properties":{"bindings":{"description":"Each binding id's file: its path from the page directory where it lies inside it, and its canonical absolute path otherwise.","type":"object","additionalProperties":{"type":"string"}}},"required":["bindings"]}
     },
     "http-connections": {
       "since": 19,

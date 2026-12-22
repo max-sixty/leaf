@@ -48,6 +48,7 @@ class Reported(NamedTuple):
 def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     """The page a command names. A write may renew an older layer for its owning
     session (`vendoring.renew_layer`); reads and service stops leave it alone."""
+    from leaf.base.files import refuse_stray_link
     from leaf.log.event_log import initialized
     from leaf.log.observation_log import acting_on
 
@@ -58,6 +59,7 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             " `leaf page init <directory>` makes one to save this file in"
         )
     if not initialized(page_dir):
+        refuse_stray_link(page_dir)
         raise click.ClickException(
             f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
             " keeps its files"

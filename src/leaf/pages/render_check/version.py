@@ -8,7 +8,6 @@ from leaf.base.findings import Finding
 from leaf.pages.render_check.page_code import PageCode, says_again, unserved
 from leaf.pages.render_check.readings import (
     SWEEP_WIDTHS,
-    DevtoolsIssues,
     _page_findings,
     _PageContext,
     arrangement_changes,
@@ -162,7 +161,6 @@ def _render_page(
     page.on("console", console_message)
     collect_page_exceptions(page, errors)
     code = PageCode(page) if page_code is not None else None
-    devtools = DevtoolsIssues(page)
     install_window_errors(page, window_error)
     try:
         observe_outputs(page)
@@ -301,7 +299,6 @@ def _render_page(
         here=here,
         replayed=replayed,
         unsettled=unsettled,
-        devtools=devtools,
     )
     found = _page_findings(context)
     heard = len(errors)
@@ -352,8 +349,8 @@ def _render_revision_attempt(
     scrolling sideways, content set past the column and out into the margin, and
     whether a drawing's fit to its box shrinks its labels past reading. That pass
     reports each native flex/grid
-    arrangement change. Console warnings and the issues Chrome's DevTools raises
-    are advice wherever they are read. No failures is a pass.
+    arrangement change. Console warnings are advice wherever they
+    are read. No failures is a pass.
 
     The geometry has one reading (`readings.swept_faults`), reported by the runs of
     widths each fault stands across. It reads the geometry first at the size the page

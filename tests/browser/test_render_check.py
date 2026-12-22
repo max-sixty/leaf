@@ -1247,31 +1247,26 @@ SAMPLE_FAULT = (
 )
 
 
-def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser):
-    """A same-origin inner frame cannot lend access through its outer boundary, so its
-    issue is the page's, with no place (`DevtoolsIssues`)."""
-    context = browser.new_context()
-    context.route(
-        "http://issue-top.local/**",
-        lambda route: route.fulfill(
-            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
-            content_type="text/html",
-        ),
+def test_a_label_that_names_no_field_is_reported(browser, serve):
+    """A label whose `for` names no field focuses nothing when it is pressed and gives
+    the field no name, and looks right on the page. A label that reaches its field either
+    way is left alone, and so is a field with neither an id nor a name, which a reader
+    never notices."""
+    source = leaf_page(
+        "Labels",
+        """<h1>Labels</h1>
+<label id="astray" for="email-field">Email</label><input id="email">
+<label id="by-name" for="phone">Phone</label><input id="phone-field" name="phone">
+<label for="city">City</label><input id="city">
+<label>Country <input></label>""",
     )
-    context.route(
-        "http://issue-other.local/**",
-        lambda route: route.fulfill(
-            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
-            content_type="text/html",
-        ),
-    )
-    page = context.new_page()
-    page.goto("http://issue-top.local/")
-    node = page.frame_locator("iframe").frame_locator("iframe").locator("img")
-    expect(node).to_have_count(1)
-    assert node.evaluate(
-        f"node => ({render_check_readings._ISSUE_NODE}).call(node)"
-    ) == {"at": "", "owned": True}
+    page = open_page(browser, serve(source))
+    assert render_probes_model.evaluate_probe(page, "deadLabels") == [
+        {"code": "dead-label", "at": "<label id=astray>", "for": "email-field"},
+        {"code": "dead-label", "at": "<label id=by-name>", "for": "phone"},
+    ]
+    page.locator("#astray").click()
+    expect(page.locator("#email")).not_to_be_focused()
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):

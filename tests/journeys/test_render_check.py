@@ -2,7 +2,6 @@
 
 import itertools
 import json
-from html import escape
 from urllib.parse import urlsplit
 
 import pytest
@@ -52,8 +51,6 @@ from render_cases_layout import (
     LOOSE_SCROLLER_PAGE,
     OVER_ITS_CONTAINER,
     SCROLLED_CONTAINER,
-    SHOT_SRC,
-    SHOTS,
     SPILLING_PAGE,
     UNMARKABLE_PAGE,
     WIDE_TABLE_PAGE,
@@ -97,7 +94,7 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf.source.revision_artifact import read_revision
-from leaf_dev.browser import chromium_alone, chromium_metrics, devtools
+from leaf_dev.browser import chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1479,34 +1476,10 @@ def test_the_render_check_refuses_visual_inventories_it_cannot_trust(
     ]
 
 
-def test_the_render_check_accepts_a_page_script_s_own_shadow_root_and_places_devtools_issues(
-    browser, serve, tmp_path, monkeypatch
-):
+def test_the_render_check_accepts_a_page_script_s_own_shadow_root(browser, serve):
     """A page script's own custom element with a shadow root it attached itself,
     `author-card`, passes the gate, since the passage reading leaves an undeclared
-    root's words alone and reads its host by its light children; beside it, the
-    DevTools issues the page owns are placed at the nodes that own them."""
-    monkeypatch.chdir(tmp_path)
-    add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    # A lazy image that holds no room is reported only in DevTools' Issues panel. The
-    # page owns an image it authors in a form-associated control's light DOM, and a
-    # frame it embeds, whose issue is placed at the frame. The same image in the
-    # control's shadow tree is the control's implementation, even inside a frame, so
-    # the page is not refused for it.
-    src = SHOT_SRC["before"]
-    control = f"""<script type="module">
-customElements.define("field-host", class extends HTMLElement {{
-  static formAssociated = true;
-  constructor() {{
-    super();
-    this.attachShadow({{ mode: "open" }}).innerHTML =
-      '<slot></slot><img src="{src}" alt="" loading="lazy">';
-  }}
-}});
-</script></head>"""
-    shadow_frame = escape(
-        "<head>" + control + "<body><field-host></field-host></body>", quote=True
-    )
+    root's words alone and reads its host by its light children."""
     # Its root shows words of its own, slots one light child and leaves another out.
     author_card = """<script type="module">
 customElements.define("author-card", class extends HTMLElement {
@@ -1517,50 +1490,14 @@ customElements.define("author-card", class extends HTMLElement {
   }
 });
 </script>"""
-    source = (
-        CUSTOM_WIDGET_PAGE.replace("</head>", author_card + control)
-        .replace(
-            '<h1 id="title">Project vocabulary</h1>',
-            f"""<h1 id="title">Project vocabulary</h1>
-<img id="unsized" src="{src}" alt="A panel" loading="lazy">
-<img id="sized" src="{src}" alt="A panel" loading="lazy" width="600" height="300">
-<field-host id="host"><img id="authored" src="{src}" alt="" loading="lazy"></field-host>
-<iframe id="frame" title="A frame" srcdoc='<img src="{src}" alt="" loading="lazy">'>
-</iframe>
-<iframe id="shadow-frame" title="A control’s shadow tree" srcdoc="{shadow_frame}"></iframe>""",
-        )
-        .replace(
-            "</main>",
-            '<author-card id="author-card"><span slot="lead">Slotted lead.</span>'
-            "Unslotted source.</author-card>\n</main>",
-        )
+    source = leaf_page(
+        "Author card",
+        '<h1>Author card</h1><author-card id="author-card">'
+        '<span slot="lead">Slotted lead.</span>Unslotted source.</author-card>',
+        head=author_card,
     )
-
-    reading = render_check_model.render_revision(
-        browser,
-        serve(
-            source,
-            packages=(*EXAMPLE_PACKAGES, "./.leaf"),
-            media={src: SHOTS["before"]},
-        ),
-    )
-    failures = reading.failures
-
-    assert not [f for f in failures if "author-card" in f.at + str(f)], failures
-    chromium_alone(browser, "places issues DevTools' Issues panel raises")
-    # Delivery serves media under the revision, so the issue names that URL.
-    issues = [f for f in reading.advice if f.code == "devtools-issue"]
-    # Chromium may emit the same issue for a frame more than once. The gate's
-    # contract is which owned source nodes receive it, not CDP's event count.
-    assert {(f.at, f.values["issue"]) for f in issues} == {
-        (where, "LazyLoadImageIssue")
-        for where in ("<img id=unsized>", "<img id=authored>", "<iframe id=frame>")
-    }, failures
-    assert all(
-        [key for key, _ in f.values["details"]] == ["url"]
-        and dict(f.values["details"])["url"].endswith(src)
-        for f in issues
-    ), issues
+    reading = render_check_model.render_revision(browser, serve(source))
+    assert reading.findings == []
 
 
 def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(

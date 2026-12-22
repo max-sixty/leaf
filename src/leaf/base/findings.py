@@ -828,14 +828,10 @@ _TEXT = {
             " inside it draws a box; put the words in an element that takes a box"
         ),
     ),
-    "devtools-issue": lambda at, v: (
-        f"DevTools issue {v['issue']}"
-        + (f" at {at}" if at else "")
-        + (
-            f" ({', '.join(f'{k}={json_value(x)}' for k, x in v['details'])})"
-            if v["details"]
-            else ""
-        )
+    "dead-label": lambda at, v: (
+        f"{at} labels {v['for']!r}, which is no form field's id, so pressing it does"
+        " nothing and a screen reader says no name for the field; give `for` the"
+        " field's id, or put the field inside the label"
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"

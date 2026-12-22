@@ -1,4 +1,4 @@
-import { shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
+import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
 import { at, place, unique } from "./locate.js";
@@ -198,6 +198,15 @@ export function unmarkableElements() {
   }
   return found;
 }
+
+// Each label of the page's that names a field by an id no field has. The label reads as
+// right, and nothing else says that pressing it, or hearing the field, does nothing.
+export const deadLabels = () =>
+  [...document.querySelectorAll("label")].flatMap((label) =>
+    label.htmlFor && !label.control && inPage(label)
+      ? [{ code: "dead-label", at: at(label), for: label.htmlFor }]
+      : [],
+  );
 
 // Text nodes under widget chrome that no comment can be anchored on.
 // The .lf-ui class is the chrome face, a look — reaching for it as a general "this is

@@ -1051,9 +1051,9 @@ export default {
         agentLog("event_accepted", params, {
           durationMs: Date.now() - requestStarted,
         });
-        // TODO: an event the container admits starts no agent where its answer is lost
-        // on the way here and the container runs on (issue #4080). Only the end of a
-        // turn or a restore finds it (`_continue_page` in `leaf_website/server.py`).
+        // TODO: an event starts no agent where the container's answer to it is lost on
+        // the way here and the container runs on (issue #4080), until a turn ends or
+        // another container restores the page.
         await dispatchAgentTask(env, params);
       }
     };

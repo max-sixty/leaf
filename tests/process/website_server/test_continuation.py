@@ -4,12 +4,11 @@ start."""
 
 import json
 import os
-import threading
 from types import SimpleNamespace
 
 import pytest
-from interact_support import STATED_TIMEOUT, owed_answers
 from interact_support import append_carried_log_record as append_event
+from interact_support import owed_answers
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
@@ -289,27 +288,50 @@ def test_a_restored_page_starts_an_update_once_and_fails_it_the_next_time(
     }
     steps = []
 
+    def store():
+        [marked] = [e for e in read_events(page_dir) if e.get("phase") == "queued"]
+        steps.append(("stored", *marked["events"]))
+
     def restored(container):
+        steps.clear()
         monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / container))
         harness = website_server.WebsiteCodexHarness("codex")
         monkeypatch.setattr(
-            harness, "attach", lambda _, event: steps.append(event) or "hosted-thread"
+            harness,
+            "attach",
+            lambda _, move: steps.append(("started", move)) or "hosted-thread",
         )
-        harness.take_up(page_dir, lambda: steps.append("stored"))
-        for thread in threading.enumerate():
-            if thread.name == "leaf-take-up":
-                thread.join(STATED_TIMEOUT)
+        harness._continue_page(page_dir, (), store)
+        return steps
 
-    restored("second")
-    assert steps == ["stored", comment["id"]]
+    assert restored("second") == [
+        ("stored", comment["id"]),
+        ("started", comment["id"]),
+    ]
     assert [answer["input"] for answer in owed_answers(page_dir)] == [comment["id"]]
 
-    steps.clear()
-    restored("third")
-    assert steps == ["stored"]
+    assert restored("third") == []
     [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
-    assert (answer["responds"], answer["failure"]) == (comment["id"], "turn_failed")
+    assert (answer["responds"], answer["failure"]) == (comment["id"], "startup_failed")
+    assert owed_answers(page_dir) == []
 
-    steps.clear()
-    restored("fourth")
-    assert steps == []
+
+def test_a_restored_update_whose_mark_the_page_store_refuses_does_not_start(
+    page_dir, monkeypatch
+):
+    """An update started with its mark unstored could end container after container."""
+    comment = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
+    )
+    harness = website_server.WebsiteCodexHarness("codex")
+    started = []
+    monkeypatch.setattr(harness, "attach", lambda _, move: started.append(move))
+
+    def refuse():
+        raise OSError("page store unavailable")
+
+    harness._continue_page(page_dir, (), refuse)
+
+    assert started == []
+    [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert (answer["responds"], answer["failure"]) == (comment["id"], "startup_failed")

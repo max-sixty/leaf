@@ -249,15 +249,14 @@ def test_a_comment_that_ends_its_containers_starts_one_more_and_then_fails(
 
     second = containers.start(ends_at)
     second.wait(timeout=STATED_TIMEOUT)
-    [found] = containers.records("restored_update_found")
-    assert (found["eventId"], found["retried"]) == (comment, True)
+    [started] = containers.records("container_start_received")
+    assert started["eventId"] == comment
     assert containers.replies() == []
     assert not containers.saves_news()
 
     third = containers.start(ends_at)
     containers.wait(containers.saves_news)
-    [found] = containers.records("restored_update_found")
-    assert (found["eventId"], found["retried"]) == (comment, False)
+    assert containers.records("container_start_received") == []
     [answer] = containers.replies()
-    assert (answer["responds"], answer["failure"]) == (comment, "turn_failed")
+    assert (answer["responds"], answer["failure"]) == (comment, "startup_failed")
     assert third.poll() is None

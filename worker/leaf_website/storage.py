@@ -12,7 +12,9 @@ release at the same page protocol serves the visitor's page as they left it, as 
 local Leaf serves a page an earlier Leaf wrote, rather than reading their log against
 the revisions it publishes itself. Captured responses are disposable delivery output
 and never an input to a fold. Responses retain their exact bytes: the separately
-bundled public assets are a different module graph.
+bundled public assets are a different module graph. A page that owes an answer saves no
+`api/news`, so a tab left open on it wakes the next container, which takes the answer up
+(`server.take_up`).
 
 The user's drafts change with every keystroke and move no page reading
 (`page_inputs.UNWATCHED`), so they take a path of their own. Each write of a page's

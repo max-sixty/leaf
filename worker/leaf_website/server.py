@@ -28,16 +28,15 @@ so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for th
 follower interrupts the provider turn, since nothing else is reading it. Every ending
 closes the Leaf turn and gives each update the turn read or started with, and still
 owed an answer, the `turn_failed` failure answer. The ending then starts the page's next
-update owed an answer (`_continue_page`), which can be one a hook handed the ended turn
-and its model never read. A container that restores a page runs the same scan as it
-first opens it (`take_up`), for what the container before it left unanswered. No other
-code looks for an unanswered update.
+update owed an answer (`_continue_page`), because no other code looks for it. That can be
+one a hook handed the ended turn and its model never read. The same scan runs as a
+container first opens a page it restored, for what the container before it left.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
 container writes `startup_failed` for a next update it could not start and
-`turn_failed` for a turn it followed or an update an earlier container already took up.
-`worker/README.md`, "Hosted turns", lists the records an operator reads.
+`turn_failed` for a turn it followed. `worker/README.md`, "Hosted turns", lists the
+records an operator reads.
 """
 
 from __future__ import annotations
@@ -53,7 +52,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -539,6 +538,17 @@ def next_unaccepted_agent_event(
         )
 
 
+def mark_retry(page_dir: Path, move: str) -> None:
+    """Mark `move` in the page's log as tried again after a lost container, refusing one
+    already marked. Nothing else on this site writes a `queued` pickup."""
+    with PageTransaction(page_dir) as page:
+        named = [event for event in page.events if event["id"] == move]
+        if not record_pickup(
+            page, named, phase="queued", session=WEBSITE_AGENT_SESSION
+        ):
+            raise RuntimeError("an earlier container already tried this update again")
+
+
 class AgentHarness(Protocol):
     """The hosted-agent operations a website request can invoke."""
 
@@ -993,11 +1003,23 @@ class WebsiteCodexHarness:
             with self.lock:
                 self.followers.discard(threading.current_thread())
 
-    def _continue_page(self, page_dir: Path, excluding: tuple[str, ...]) -> None:
+    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
+        """Continue a page this container restored, as it first opens it, from what the
+        container before it left unanswered."""
+        threading.Thread(
+            target=self._continue_page, args=(page_dir, (), publish), daemon=True
+        ).start()
+
+    def _continue_page(
+        self,
+        page_dir: Path,
+        excluding: tuple[str, ...],
+        publish: Callable[[], None] | None = None,
+    ) -> None:
         """Start the page's next unanswered move, failing each start that cannot.
 
-        This is `next_unaccepted_agent_event`'s only caller, and it runs once per turn
-        ending and once as the container opens a page it restored (`take_up`),
+        This is `next_unaccepted_agent_event`'s only caller and it runs once per turn
+        ending, and once as a container first opens a page it restored (`take_up`),
         so a move still outstanding when it returns has no delivery holding
         it, no dispatch behind it and no later scan coming: the page reads
         `ready` against that move until its user sends another one. A start
@@ -1011,6 +1033,10 @@ class WebsiteCodexHarness:
         An accepted delivery or live follower is the handoff that ends this loop:
         that owner will continue the page when its turn ends. Merely naming a
         candidate or finding an old page claim hands nothing on.
+
+        On a restored page, a move is started only once `publish` has stored its mark
+        (`mark_retry`), and one already marked fails, so a move that ends each
+        container it reaches starts one more and no others.
         """
         while not self.stop_event.is_set():
             with self.lock:
@@ -1020,10 +1046,13 @@ class WebsiteCodexHarness:
             if continuation is None:
                 return
             try:
+                if publish is not None:
+                    mark_retry(page_dir, continuation)
+                    publish()
                 if self.attach(page_dir, continuation) is not None:
                     return
             except Exception:
-                # `attach` has already recorded the fault; what this adds is which of
+                # `attach` has already recorded its fault; what this adds is which of
                 # the two owners answered for it. Every class, because what the user
                 # is owed does not depend on which one: this is the top of a daemon
                 # thread, and anything not caught here is a traceback on stdout and a
@@ -1035,41 +1064,6 @@ class WebsiteCodexHarness:
                     settled=accepted is not None,
                 )
             excluding = (*excluding, continuation)
-
-    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
-        """Start each move a restored page still owes an answer, as this container
-        first opens the page. A move gets one start this way: a `queued` pickup, which
-        nothing else on this site writes, marks it in the page store before the start,
-        and a move already marked gets the `turn_failed` answer. An open tab asks for
-        another container while the page owes an answer (`storage._responses`), so
-        without the mark a move that ends its container would start them for ever.
-        """
-        with PageTransaction(page_dir) as page:
-            holders = input_holders(page_dir, page)
-            waiting = [move for move, holder in holders.items() if holder is None]
-            marked = record_pickup(
-                page,
-                [event for event in page.events if event["id"] in waiting],
-                phase="queued",
-                session=WEBSITE_AGENT_SESSION,
-            )
-        if not waiting:
-            return
-        retried = marked["events"] if marked is not None else []
-
-        def start() -> None:
-            for move in waiting:
-                log_agent(
-                    "restored_update_found", eventId=move, retried=move in retried
-                )
-                if move not in retried:
-                    self.failure_answer(page_dir, move, CONTAINER_FAILURE)
-            # A failed publication is the follower's to try again.
-            with suppress(OSError):
-                publish()
-            self._continue_page(page_dir, ())
-
-        threading.Thread(target=start, name="leaf-take-up", daemon=True).start()
 
     def _finish_turn(
         self,

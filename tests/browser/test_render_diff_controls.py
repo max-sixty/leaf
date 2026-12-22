@@ -369,11 +369,11 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
     )
     page = open_page(browser, url, context=context)
     page.evaluate("document.fonts.ready")
-    # Hold the first file's drawing after the native disclosure opens: its Markdown
-    # grammar, which no file has loaded yet. This orders insertion after the tap's
+    # Hold the first file's drawing after the native disclosure opens: its renderer,
+    # which no file has loaded yet. This orders insertion after the tap's
     # settled frame without a delay.
     held = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: held.append(route))
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
     headers = page.locator("#patch .lf-diff-head")
     expect(headers).to_have_count(3)
     for head, name in zip(headers.all(), names, strict=True):
@@ -397,7 +397,7 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
         file = head.locator("..")
         expect(file).to_have_attribute("open", "")
         if name == "dispatch":
-            holding(page, held, 1, "the Markdown grammar")
+            holding(page, held, 1, "the renderer")
             one_frame(page)
             held[0].continue_()
         expect(file.locator("[data-line]").last).to_contain_text("new = True")
@@ -429,10 +429,10 @@ diff --git a/other.md b/other.md
     page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
     page = open_page(browser, url)
     held = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: held.append(route))
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
     head = page.locator(".lf-diff-head").first
     head.click()
-    holding(page, held, 1, "the lazy Markdown grammar")
+    holding(page, held, 1, "the lazy renderer")
     try:
         one_frame(page)
         assert not widget_preparation.preparations_settled(page), (

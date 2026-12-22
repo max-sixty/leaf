@@ -59,10 +59,12 @@ This opens the page in a browser, prints each fault it finds, and saves screens 
 under `browser.screens`. View the first screen at the user's window, as they would: does
 it show what they came for, and is anything missing, overlapping, badly wrapped or
 pushed off the screen? A picture shows what no check names, such as a chart with no
-line. Fix each `error` and what you saw in one edit, and go on; `advice` is yours to
-weigh.
+line. Fix each `error` and what you saw in one edit, and serve the page in the same
+command, with no second check: once you hand the page over, Leaf checks it itself at
+other widths and in the dark scheme, and wakes you if your edit broke something.
+`advice` is yours to weigh.
 
-**3. Put it up and hand it over.**
+**3. Serve it and hand it over.**
 
 ```bash
 leaf server start <page>
@@ -72,10 +74,8 @@ It prints the page's `url`, how many questions it puts to the user (`on_user`), 
 `source_error` where a fault keeps the save from showing. The final reply says what you
 found and what the user can do on the page, with its exact URL, as does every later
 final reply while you hold the page. Then end your turn, without `leaf wait`: your
-harness wakes you when the user comments or answers. Leaf meanwhile checks the page
-itself at other widths, on a phone and in the dark scheme, and wakes you if anything
-fails, so leave that check to it. Fix what it names, and each save shows in the user's
-open tab.
+harness wakes you when the user comments or answers. Each save from then on shows in the
+user's open tab.
 
 Where the harness can show a page beside the chat, as Claude Desktop's Browser pane does
 (`preview_start` or `browser_repl`) and Codex's `open_in_codex`, open the URL there too,

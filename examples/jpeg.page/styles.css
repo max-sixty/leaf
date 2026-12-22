@@ -189,6 +189,12 @@ lf-blocks {
     min-width: 0;
   }
 }
+/* The slider keeps a row to itself and its reading however wide the window. */
+@media (width >= 79rem) {
+  .asked {
+    flex: 1 1 calc(100% - 20rem);
+  }
+}
 @media (width <= 44rem) {
   .totals {
     min-width: 0;
@@ -205,10 +211,13 @@ lf-blocks {
   .block-head .ask {
     margin-inline-start: 0;
   }
-  .peek {
+  #pictures figcaption {
     min-block-size: 44px;
+  }
+  .peek {
     display: flex;
     align-items: center;
+    block-size: 44px;
   }
 }
 /* An iPhone moves a slider only from its handle, so a finger gets one 28px across in a

@@ -129,11 +129,11 @@ def id_subject(
     markup, or any other event whose history it is part of
     (`thread_memberships`). An event on a page widget, an action or a worker's report,
     names that widget, an undo names what the event it withdraws named, and a task
-    names what it stands on.
-    Revisions and message markup refuse an id the log already gives an event
-    (`ids-taken-by-events`), and each other's ids, but the log mints a new event's id
-    clear only of other events' (`event_log.new_event_id`). So an id minted equal to
-    one a revision already holds names both, and a widget on the page wins here."""
+    names what it stands on. Revisions and message markup refuse an id the log already
+    gives an event (`ids-taken-by-events`), and each other's ids, but the log mints a
+    new event's id clear only of other events' (`event_log.new_event_id`). So an id
+    minted equal to one a revision already holds names both, and a widget on the page
+    wins here."""
     if name in page_widgets:
         return {"kind": "widget", "id": name}
     names = thread_names(events)
@@ -144,13 +144,8 @@ def id_subject(
             return None
         if event.get("widget") in page_widgets:
             return {"kind": "widget", "id": event["widget"]}
-        named = (
-            event["undoes"]
-            if event["kind"] == "undo"
-            else event["subject"].get("id")
-            if event["kind"] == "task"
-            else None
-        )
+        # A task on the page as a whole names no id.
+        named = event.get("undoes") or event.get("subject", {}).get("id")
         if named is not None:
             return id_subject(events, page_widgets, thread_by_widget, within, named)
         memberships = thread_memberships(events, names, thread_by_widget, within)

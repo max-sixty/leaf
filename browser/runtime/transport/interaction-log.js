@@ -15,6 +15,7 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { UserInputs } from "../dom/user-inputs.js";
+import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
@@ -296,6 +297,8 @@ export class InteractionLog extends Context.Service
                 `Leaf interaction log rejected ${count} records: ${response.status}`,
               );
               queue.splice(0, count);
+              // Input is what a sample's page sends first at the user's next touch.
+              if (response.status === 404) sendToHost({ type: "gone" });
               return;
             }
             if (!response.ok)

@@ -100,6 +100,48 @@ def test_a_sample_whose_entry_module_fails_to_load_reports_its_failure(browser, 
     )
 
 
+def test_a_sample_its_server_no_longer_holds_comes_back_at_the_next_touch(
+    browser, serve
+):
+    """A server holds its samples in memory, so one that restarts has none, and a
+    sample left open would take input that reaches nothing. Pointing at it draws a
+    fresh one, which takes a choice."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Forgotten sample",
+                """
+<h1>Containing page</h1>
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample>
+    <h1 id="practice-h">Practice page</h1>
+    <lf-group id="colour-ask"><h2 id="colour-h">Which colour?</h2>
+      <lf-options id="colour">
+        <lf-option id="red">Red</lf-option>
+        <lf-option id="blue">Blue</lf-option>
+      </lf-options>
+    </lf-group>
+  </template>
+</lf-sample>
+""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    frame = sample.locator("iframe")
+    first = frame.evaluate("frame => frame.src")
+    assert page.request.post(f"{first}api/release", data={}).ok
+    child = page.frame_locator("#practice iframe")
+    child.locator("#practice-h").hover()
+    expect(frame).not_to_have_js_property("src", first)
+    _expect_sample_ready(sample)
+    with page.expect_response(lambda answer: "/api/event" in answer.url and answer.ok):
+        child.locator("#red").click()
+    consume_browser_errors(page, lambda problem: "404" in problem)
+
+
 def test_full_view_keeps_the_sample_s_room_in_the_page(browser, serve):
     """Full view lifts the sample into a modal window and holds the height it stood at
     in the page, so what follows it doesn't move up beneath the window, and Return to

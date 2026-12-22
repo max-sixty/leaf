@@ -7,23 +7,25 @@ the flags; this reference says when to use them and what the user should know.
 ## A copy for where the address doesn't reach
 
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
-needn't be told. When the page will also be read where that address doesn't reach, such as
-on the user's phone or by someone they send it to, make a copy at the first handoff,
-without waiting to be asked:
+needn't be told. When someone who will read the page can't reach that address, such as
+the user on their phone, a person they send it to or whoever gets a scheduled report,
+make a copy at the first handoff, without waiting to be asked:
 
 ```bash
 leaf page export <page> --draft -o <file>
 ```
 
-The copy is one file that opens on a phone or a computer with no connection, and prints. It
-shows the page as it stands and keeps nothing done in it, such as a pick or a ticked box, so
-the user makes their choices on the page first. It doesn't follow the page: say so, and make
-a new one when a change matters to whoever reads it. Send it to the user if your harness
-can. Otherwise write it where they keep files and tell them to send it on.
+The copy is one file that opens on a phone or a computer, and prints. It needs no
+connection unless the page loads something from another site. It shows the page as it
+stands and keeps nothing done in it, such as a pick or a ticked box, so the user makes
+their choices on the page first. It doesn't follow the page: say so, and make a new one
+when a change matters to whoever reads it. Send the user the file if your harness can.
+Otherwise write it where they can get it from the device they're on, and tell them to
+pass it to anyone else who needs it.
 
-A user who isn't at this machine at all can't answer on a copy. Ask in the chat what the
-page would have asked, or serve the page at an address their browser reaches ("Unreachable
-URLs and `--host`").
+When the page asks something of a user who isn't at this machine, ask it in the chat
+instead, or serve the page at an address their browser reaches ("Unreachable URLs and
+`--host`").
 
 ## Exported files
 
@@ -32,13 +34,12 @@ where the project keeps user files. Hand back the `file://` URL without starting
 server or waiting. Exporting a live page does not end its loop, and a page with a live
 sample cannot be exported.
 
-The default export is small enough to attach and has no script, so its controls don't
-respond, and it shows every tab, under its name, and every deck card one after another.
-Add `--runtime` (~15 MB) when the reader should operate the controls, such as a
-playground, and will open the file in a browser. An iPhone opens a file in a preview that
-runs no script, and there a `--runtime` file lacks its images and whatever a script draws,
-which can be the part the reader needs. Neither file records a new choice; that needs a
-served page.
+The default export has no script, so its controls don't respond, and it shows every tab,
+under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the
+reader should operate the controls, such as a playground, and will open the file in a
+browser. An iPhone opens a file in a preview that runs no script, and there a
+`--runtime` file lacks its images and whatever a script draws, which can be the part the
+reader needs. Neither file records a new choice; that needs a served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into
@@ -102,11 +103,11 @@ the same URL, when it changes the page's packages or protocol.
 ## Page lifetime
 
 The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it, and `leaf server start <page>` in a later session brings it back at
-the same URL with all that was recorded on it, so a user needn't be warned that it
-stops. A page served with `--lifetime persistent` runs until `leaf server stop <page>`.
-That start claims nothing, so the page's input reaches an agent only if a session
-already holds the page or claims it later. Tell the user when you hand one over.
+session holds it, and `leaf server start <page>` in a later session brings it back with
+all that was recorded on it, so a user needn't be warned that it stops. A page served
+with `--lifetime persistent` runs until `leaf server stop <page>`. That start claims
+nothing, so the page's input reaches an agent only if a session already holds the page
+or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

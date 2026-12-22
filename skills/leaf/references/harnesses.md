@@ -1,7 +1,7 @@
 # Harness delivery and sandboxes
 
-How each harness brings a page's updates to you, and what lets `leaf` run in its sandbox.
-`handoff.md` covers serving, claiming and handing over a page.
+How each harness brings a page's updates to you, and what lets `leaf` run in its
+sandbox. `handoff.md` covers serving, claiming and handing over a page.
 
 ## Claude Code
 
@@ -12,34 +12,34 @@ through session messaging naming the page.
 
 ### Subagents
 
-Subagents share this session's id, so a page a subagent claims belongs to this session, and
-its input still comes to you. The Stop hook already
-watches, so neither of you runs `leaf wait`; a subagent's would take the input of every
-page you hold.
+Subagents share this session's id, so a page a subagent claims belongs to this session,
+and its input still comes to you. The Stop hook already watches, so neither you nor a
+subagent runs `leaf wait`, which in a subagent would take the input of every page you
+hold.
 
-Every thread message comes to you. Give one to a fork of yourself in the background (the
-Agent tool's `fork` type) when its work can run beside yours, so that the user hears back
-soon while your own work goes on: a lookup, or research that writes only its own scratch
-files. Keep one yourself when it takes a step or two, or when it touches what you are
-working on: your files and branch, the page's source, your pull requests, a question you are
-weighing, or a command or change you have under way.
+Every thread message comes to you. When its work can run beside yours, such as research
+that writes only its own scratch files, give it to a fork of yourself in the background
+(the Agent tool's `fork` type), so that the user hears back soon while your own work
+goes on. Keep one yourself when it takes a step or two, or when it touches what you are
+working on: your files and branch, the page's source, your pull requests, a question you
+are weighing, or a command or change you have under way.
 
-The fork answers in the thread itself, with the message's `answer.ref`. Before you
-move on, mark the message as started, which the progress line that Leaf posts in the thread
-doesn't do:
+The fork posts the answer itself, so give it the message's `answer.ref`. Before you move
+on, mark the message as started. Leaf posts a progress line in the thread on its own,
+but that doesn't mark it:
 
 ```bash
 leaf task status <page> <message> running --text "<what the fork is doing>"
 ```
 
-When a later message arrives in that thread, pass it on to the same fork with `SendMessage`,
-or to a new one, with that message's `answer.ref`.
+When a later message arrives in that thread, send it to the same fork with
+`SendMessage`, or start a new one, and give it the later message's `answer.ref`.
 
 ## Codex
 
 When a delivery is retried, `leaf delivery read` and `leaf delivery ack` say whether an
-earlier turn picked it up and what is still owed. Do only what is still owed. Codex without `codex queue`
-refuses queue connections.
+earlier turn picked it up and what is still owed. Do only what is still owed. Codex
+without `codex queue` refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
 (outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`

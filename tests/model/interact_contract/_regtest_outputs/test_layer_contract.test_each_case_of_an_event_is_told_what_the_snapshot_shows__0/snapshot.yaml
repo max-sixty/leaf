@@ -117,7 +117,9 @@
 #              turn, with `--running "<line>"` to start now, `--later` for deferred
 #              work, or `--on-hold "<what>"` if blocked externally. `--done` when
 #              nobody has a next move, or `--no-reply` (no text) to settle quietly as
-#              for 👍 or "thanks!"; add `--resolve` with either to close the thread.
+#              for 👍 or "thanks!". The user closes the thread, so add `--resolve` with
+#              either only where they asked you to or nothing they could say would
+#              change the outcome.
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
@@ -192,7 +194,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\"; add `--resolve` with either to close the thread.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to or nothing they could say would change the outcome.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
 #            },
 #            "events": [
@@ -286,8 +288,9 @@
 #              "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
 #              to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
 #              externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-#              to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-#              close the thread.
+#              to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+#              add `--resolve` with either only where they asked you to or nothing they
+#              could say would change the outcome.
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
@@ -325,8 +328,9 @@ comment:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -363,8 +367,9 @@ comment on a decision:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
@@ -415,8 +420,9 @@ comment on the page, written while slides showed:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -465,8 +471,9 @@ comment with a drawing:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -504,8 +511,9 @@ comment with a pasted image:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -543,8 +551,9 @@ comment on a page with a held task:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -596,8 +605,9 @@ suggestion:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -642,8 +652,9 @@ design comment:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -691,8 +702,9 @@ comment with unsent widget work:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -738,8 +750,9 @@ reaction on the page:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -776,8 +789,9 @@ reply:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -814,8 +828,9 @@ reply in an untitled thread:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -856,8 +871,9 @@ reply with a pasted image:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -903,8 +919,9 @@ reply in a long thread:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -951,8 +968,9 @@ reply in words to a choice the agent sent:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1004,8 +1022,9 @@ reply in words that answered the agent's question:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1056,8 +1075,9 @@ reply with unsent widget work:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1106,8 +1126,9 @@ reaction on a message:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1150,8 +1171,9 @@ rewritten message:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1192,8 +1214,9 @@ deleted message:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1245,8 +1268,9 @@ rewritten message in a summarized thread:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1303,8 +1327,9 @@ rewritten message with unsent widget work:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1352,8 +1377,9 @@ rewritten suggestion:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1395,8 +1421,9 @@ deleted suggestion:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1617,8 +1644,9 @@ pick inside a thread:
         "<what you owe>"` when it is yours beyond this turn, with `--running "<line>"`
         to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
         externally. `--done` when nobody has a next move, or `--no-reply` (no text)
-        to settle quietly as for 👍 or "thanks!"; add `--resolve` with either to
-        close the thread.
+        to settle quietly as for 👍 or "thanks!". The user closes the thread, so
+        add `--resolve` with either only where they asked you to or nothing they
+        could say would change the outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own

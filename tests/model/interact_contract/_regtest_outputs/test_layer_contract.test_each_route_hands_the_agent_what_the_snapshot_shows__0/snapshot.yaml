@@ -123,8 +123,9 @@ leaf wait:
             you owe>"` when it is yours beyond this turn, with `--running "<line>"`
             to start now, `--later` for deferred work, or `--on-hold "<what>"` if
             blocked externally. `--done` when nobody has a next move, or `--no-reply`
-            (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-            either to close the thread.
+            (no text) to settle quietly as for 👍 or "thanks!". The user closes the
+            thread, so add `--resolve` with either only where they asked you to
+            or nothing they could say would change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -203,8 +204,9 @@ Claude Code hook:
               "<what you owe>"` when it is yours beyond this turn, with `--running
               "<line>"` to start now, `--later` for deferred work, or `--on-hold
               "<what>"` if blocked externally. `--done` when nobody has a next move,
-              or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!";
-              add `--resolve` with either to close the thread.
+              or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!".
+              The user closes the thread, so add `--resolve` with either only where
+              they asked you to or nothing they could say would change the outcome.
             h2: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
@@ -283,8 +285,9 @@ Codex queue:
             you owe>"` when it is yours beyond this turn, with `--running "<line>"`
             to start now, `--later` for deferred work, or `--on-hold "<what>"` if
             blocked externally. `--done` when nobody has a next move, or `--no-reply`
-            (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
-            either to close the thread.
+            (no text) to settle quietly as for 👍 or "thanks!". The user closes the
+            thread, so add `--resolve` with either only where they asked you to
+            or nothing they could say would change the outcome.
           h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
@@ -369,7 +372,9 @@ Codex App Server:
                   `--running "<line>"` to start now, `--later` for deferred work,
                   or `--on-hold "<what>"` if blocked externally. `--done` when nobody
                   has a next move, or `--no-reply` (no text) to settle quietly as
-                  for 👍 or "thanks!"; add `--resolve` with either to close the thread.
+                  for 👍 or "thanks!". The user closes the thread, so add `--resolve`
+                  with either only where they asked you to or nothing they could
+                  say would change the outcome.
                 h2: >-
                   Replies render as Markdown in a narrow card; keep points in short
                   paragraphs or list items and fence code or markup. The thread

@@ -201,8 +201,7 @@ Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
   --question; --ephemeral progress declares nothing, and --done and --no-reply
   need a reference. Add --resolve with --done, --no-reply, or PAGE MESSAGE to
   resolve the thread atomically. The reply activates your saved source, checked
-  as `page check` checks it without a browser. The Leaf skill's
-  references/threads.md says which to use and what each leaves.
+  as `page check` checks it without a browser.
 
 Options:
   --done             the reply delivers what the message asked for

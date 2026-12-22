@@ -171,6 +171,8 @@ const drawnAnew = (before               , after               )          => {
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
   if (!upgrades(after.tag)) return false;
+  // A widget keeps its state, and is answered, under its `id`.
+  if (before.attrs.id !== after.attrs.id) return true;
   // An input bound to other data (`inputBinding`) gives the widget another value, whose
   // provenance a fresh element reports. An unbound input reads nothing, so the place
   // it would select changes no binding.
@@ -202,6 +204,13 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
+const idsInside = (node               )           =>
+  node.children.flatMap((child) =>
+    typeof child === "string"
+      ? []
+      : [...(child.attrs.id ? [child.attrs.id] : []), ...idsInside(child)],
+  );
+
 /** Each incoming sibling element (`after`) with the held one (`before`) it stands for
  *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by identical markup read past the
  *  delivery roots, and then by its place among siblings of its kind. A changed link,
@@ -224,6 +233,8 @@ function matchSourceElements(
           ? `${node.tag}#${node.attrs.id}`
           : signatureOf(node, assetRoots, roots.pageRoot),
         kind: elementKind(node.tag, (name) => node.attrs[name]),
+        named: Boolean(node.attrs.id),
+        inside: idsInside(node),
       }));
   return matchSiblings(
     siblings(before, heldRoots(roots)),

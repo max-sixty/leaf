@@ -5,30 +5,39 @@
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 
 /** A node; a `key` equal for two that are the same, an element's `id` or else all it
- *  holds; and its `kind`, which it shares with a rewrite of it, or null where only an
- *  equal key makes two the same (`elementKind`). */
-export type Sibling<T> = Readonly<{ node: T; key: string; kind: string | null }>;
+ *  holds; its `kind`, which it shares with a rewrite of it, or null where only an equal
+ *  key makes two the same (`elementKind`); whether an `id` names it; and the `id`s
+ *  inside it, for a page's own markup, where a script may hold what they name. */
+export type Sibling<T> = Readonly<{
+  node: T;
+  key: string;
+  kind: string | null;
+  named: boolean;
+  inside?: readonly string[];
+}>;
 
 const PRESSED_OR_FILLED = new Set(["a", "button", "input", "select", "textarea"]);
 
-/** An element's kind: its tag, read with its attributes through `attribute`. One with an
- *  `id` has none, since its `id` tells it from every other. Nor has a link, a button or
- *  a field: kept as a changed one in its place, it would send the user's press somewhere
- *  else, or hold the words they typed for another. */
+/** An element's kind: its tag, read with its attributes through `attribute`. A link, a
+ *  button or a field has none: kept as a changed one in its place, it would send the
+ *  user's press somewhere else, or hold the words they typed for another. */
 export const elementKind = (
   tag: string,
   attribute: (name: string) => string | null | undefined,
 ): string | null =>
-  attribute("id") ||
   PRESSED_OR_FILLED.has(tag) ||
   (attribute("contenteditable") ?? "false") !== "false"
     ? null
     : tag;
 
 /** Each node of `wanted` with the node of `held` it stands for. A key that each list
- *  holds once pairs wherever it moved. Between those pairs, equal keys pair in order. In
+ *  holds once pairs wherever it moved, and then two of a kind with an `id` inside them
+ *  in common. Between those pairs, equal keys pair in order. In
  *  each gap still left, siblings of one kind pair first with first, so a rewrite never
- *  takes the node of a sibling beyond one that didn't change. */
+ *  takes the node of a sibling beyond one that didn't change. There a held element with
+ *  an `id` stands for nothing, since the `id` tells it from every other, and one that
+ *  has just gained an `id` takes what the unnamed leave: an author often names a page's
+ *  sections in a second save, and a script goes on holding what it drew in them. */
 export function matchSiblings<T>(
   held: readonly Sibling<T>[],
   wanted: readonly Sibling<T>[],
@@ -41,9 +50,15 @@ export function matchSiblings<T>(
   };
   type Siblings = readonly Sibling<T>[];
   const guess = (before: Siblings, after: Siblings) => {
-    const waiting = Map.groupBy(before, ({ kind }) => kind);
+    const waiting = Map.groupBy(
+      before.filter(({ named }) => !named),
+      ({ kind }) => kind,
+    );
     waiting.delete(null);
-    for (const to of after) {
+    for (const to of [
+      ...after.filter(({ named }) => !named),
+      ...after.filter(({ named }) => named),
+    ]) {
       const from = waiting.get(to.kind)?.shift();
       if (from) pair(from, to);
     }
@@ -74,6 +89,18 @@ export function matchSiblings<T>(
   for (const [key, to] of singles(wanted)) {
     const from = single.get(key);
     if (from && to) pair(from, to);
+  }
+  const around = new Map<string, Sibling<T>>();
+  for (const from of held)
+    if (!taken.has(from.node)) for (const id of from.inside ?? []) around.set(id, from);
+  for (const to of wanted) {
+    if (matches.has(to.node) || to.kind === null) continue;
+    for (const id of to.inside ?? []) {
+      const from = around.get(id);
+      if (!from || from.kind !== to.kind || taken.has(from.node)) continue;
+      pair(from, to);
+      break;
+    }
   }
   align(held, wanted, [({ node }) => matches.get(node) ?? node, ({ key }) => key]);
   return matches;

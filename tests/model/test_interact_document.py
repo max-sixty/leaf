@@ -73,6 +73,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import agent_state as agent_state_model
+from leaf.log import action_words as action_words_model
 from leaf.log import event_log as events_model
 from leaf.log import projection as projection_model
 from leaf.records import event_contracts as event_contracts_model
@@ -4193,8 +4194,9 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
 
 def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
     """What an act names is recorded as it is admitted, so history, a delivery, `leaf
-    page state` and the undo offer describe it in the words the user acted on, whole,
-    without the version they acted on: taking its files away changes none of them."""
+    page state` and the undo offer describe it in the words the user acted on, a long
+    option by an excerpt, without the version they acted on: taking its files away
+    changes none of them."""
     long = " ".join(f"reason{n}" for n in range(200))
     asked = (
         '<lf-group id="q" label="Which steps?"><h2>Which steps?</h2>'
@@ -4270,11 +4272,12 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
         }
 
     before = readings()
-    words = {"flag": "Ship dark.", "long": long, "mine": "My own step"}
+    excerpt = passages_model.fitted(long, action_words_model.SECTION_EXCERPT_CHARS)
+    words = {"flag": "Ship dark.", "long": excerpt, "mine": "My own step"}
     [delivered] = [e for e in before["delivered"]["events"] if e["id"] == done["id"]]
     assert delivered["says"] == words
     assert delivered["names"] == {**words, "flag": "Flag first"}
-    answer = {"form": "answer", "chosen": ["Flag first", long, "My own step"]}
+    answer = {"form": "answer", "chosen": ["Flag first", excerpt, "My own step"]}
     assert before["undo"][0]["action"] == answer
     assert before["history"][0]["action"] == answer
     assert {e["verb"]: e.get("says") for e in before["state"]} == {

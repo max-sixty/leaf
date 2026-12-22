@@ -310,7 +310,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
-    controls = playground.locator(".lf-playground-controls > aside")
+    controls = playground.locator("> form")
     assert controls.evaluate("el => el.scrollHeight > el.clientHeight + 1")
     expect(controls).to_have_attribute("data-lf-more-below", "")
     # The cue fades whatever reaches the box's foot, and where a gap between two
@@ -346,8 +346,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     the name, and a second press puts it away. A press on the name or in its card leaves
     the field its label names as it was, and the label names its field, the name before
     its field included where the label says `for`. A pinned card stays while the pointer
-    reads another name, and an open Instruction stays while Escape puts away the tooltip
-    over it."""
+    reads another name."""
     source = leaf_page(
         "Option details",
         """<lf-group id="detail-ask" label="How should panel width behave?">
@@ -383,7 +382,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
 
     # Each label names its own field, the one whose name stands before it by `for`.
     assert page.evaluate(
-        "() => [...document.querySelectorAll('#detail-playground aside label')]"
+        "() => [...document.querySelectorAll('#detail-playground form label')]"
         ".map(label => label.control?.name)"
     ) == ["persist", "persist", "persist", "compact", "theme"]
 
@@ -428,18 +427,11 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
     page.keyboard.press("Escape")
     expect(card).to_have_count(0)
 
-    # A name's preview over the open Instruction leaves the Instruction open, and the
-    # first Escape puts away only the preview.
-    instruction = playground.locator("lf-playground-output")
-    playground.get_by_role("button", name="Show instruction").click()
-    expect(instruction).to_be_visible()
+    # Escape puts away a name's preview.
     name("Reset on panel close").hover()
     dwelt(page)
     expect(preview).to_contain_text("Returns to 540px on reopen.")
     put_preview_away(page)
-    expect(instruction).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(instruction).to_be_hidden()
 
     # Tab onto a name shows its explanation; Enter pins its card and Enter again puts it
     # away, with focus staying on the name.
@@ -464,13 +456,13 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         "Choose the notification",
         """<lf-group id="candidates-q" label="Which notification?">
 <lf-playground id="candidates" controls="top">
-  <form id="candidates-settings"><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label><button>Use these settings</button></form>
+  <form id="candidates-settings"><label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="10" /></label><button type="reset">Reset</button><button>Use these settings</button></form>
     <fieldset id="format"><legend>Notification</legend>
       <div id="format-banner"><label><input form="candidates-settings" type="radio" name="format" value="banner" checked /> Banner</label>
         <p>Checkout deployed.</p>
       </div>
-      <div id="format-strip"><label><input form="candidates-settings" type="radio" name="format" value="strip" /> Status strip</label>
-        <p>Checkout · deployed · 18 checks passed</p>
+      <div id="format-strip"><label><input form="candidates-settings" type="radio" id="format-strip-input" name="format" value="strip" /> Status strip</label>
+        <label for="format-strip-input"><p>Checkout · deployed · 18 checks passed</p></label>
         <label>Preview title <input id="preview-title" value="Checkout"></label>
         <details><summary>Open preview</summary><p>Preview details</p></details>
       </div>
@@ -516,10 +508,10 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         "instruction": "Build the strip.",
     }
     quoted = source.replace(
-        '<lf-playground id="candidates"><form>',
+        '<lf-playground id="candidates" controls="top">',
         '<lf-sample id="quoted-candidates" label="Notification comparison">'
-        '<lf-playground id="candidates">',
-    ).replace("<button>Use these settings</button></form></lf-playground>", "</lf-playground></lf-sample>")
+        '<lf-playground id="candidates" controls="top">',
+    ).replace("</lf-playground>", "</lf-playground></lf-sample>")
     page = open_page(browser, serve(quoted))
     expect(page.get_by_role("radio")).to_have_count(2)
     expect(page.locator("#candidates input[name]:enabled")).to_have_count(0)

@@ -2098,7 +2098,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
         assert result["overlap"] and result["owned"], result
 
     for case, header_sel, content_sel in (
-        ("playground-pane-body", "#pg-narrow .lf-playground-controls", "#pg-z3"),
+        ("playground-pane-body", "#pg-narrow > form", "#pg-z3"),
         ("motion-preview", "#study [part~='controls']", "#motion-z3"),
         ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
     ):

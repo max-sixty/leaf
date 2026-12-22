@@ -228,7 +228,7 @@ CONTROL_ARCHETYPES = (
         # configuration and turns to Undo choice, and a control that changes its own
         # words on the press is where a neighbour moves.
         "name": "playground-actions",
-        "target": "#stable-playground .lf-playground-submit",
+        "target": "#stable-playground [data-lf-playground-submit]",
     },
     {
         # Switching views must not move the buttons under the pointer.

@@ -65,7 +65,12 @@ def test_a_native_control_in_a_widget_needs_a_browser(controls, judged):
         return places_judged_widget(SourceDocument(markup), registry)
 
     aside = f"<aside><p>{controls}</p></aside>"
-    assert judges(f'<lf-playground id="pg"><form>{aside}<button>Use these settings</button></form></lf-playground>') is judged
+    assert (
+        judges(
+            f'<lf-playground id="pg"><form>{aside}<button>Use these settings</button></form></lf-playground>'
+        )
+        is judged
+    )
     assert not judges(f"<main>{aside}</main>")
 
 

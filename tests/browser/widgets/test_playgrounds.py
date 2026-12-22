@@ -914,7 +914,9 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
 
     source = leaf_page(
         "Two playgrounds",
-        '<form id="outer"></form>' + playground("first", "a") + playground("second", "b"),
+        '<form id="outer"></form>'
+        + playground("first", "a")
+        + playground("second", "b"),
     )
     page = open_page(browser, serve(source))
     for ident, checked in (("first", "a"), ("second", "b")):

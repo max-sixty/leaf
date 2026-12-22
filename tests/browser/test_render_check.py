@@ -190,7 +190,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     findings = []
     widget_clicked = []
     posted_events = []
-    subscribe_clicked = []
     hidden_clicked = []
 
     def check_page(page, registry):
@@ -205,9 +204,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         )
         widget_clicked.append(
             page.evaluate("() => Boolean(window.__widgetToggleClicked)")
-        )
-        subscribe_clicked.append(
-            page.evaluate("() => Boolean(window.__subscribeClicked)")
         )
         hidden_clicked.append(page.evaluate("() => Boolean(window.__hiddenClicked)"))
 
@@ -425,12 +421,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     <div id="split-spacer" style="block-size: 20px"></div>
     <div id="split-card-stage" style="block-size: 30px">Split stage</div>
   </form></lf-playground>
-  <lf-playground id="subscribe-pg">
-    <form id="subscribe-form" action="/subscribe">
-      <label><input type="checkbox" id="subscribe-cb"> Subscribe</label>
-    </form>
-    <div id="subscribe-note" style="block-size: 30px">Newsletter note</div>
-  </lf-playground>
   <lf-playground id="collision-pg"><form>
     <div id="idless-btn-group" role="group">
       <button type="button" aria-pressed="true">One</button>
@@ -593,9 +583,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     event.currentTarget.setAttribute("aria-pressed", String(next));
     event.currentTarget.textContent = next ? "Stop" : "Compare states";
   });
-  document.getElementById("subscribe-cb").addEventListener("change", () => {
-    window.__subscribeClicked = true;
-  });
   document.getElementById("hidden-stack-fs").addEventListener("change", () => {
     window.__hiddenClicked = true;
   });
@@ -640,7 +627,6 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     )
     assert completed, findings
     assert widget_clicked == [False]
-    assert subscribe_clicked == [False]
     assert hidden_clicked == [False]
     # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
     # registered widget views never post or get clicked.

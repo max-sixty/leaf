@@ -41,7 +41,7 @@ export function watchNeighbours(el: Element, sel: string): Watch {
     return Math.min(r.bottom, band.bottom) - Math.max(r.top, band.top) > 1;
   };
   const cluster = el.closest(
-    ".lf-margin-cluster, .lf-diff-file, .lf-playground-actions",
+    ".lf-margin-cluster, .lf-diff-file, [data-watch-together]",
   );
   const candidates = cluster
     ? [...cluster.querySelectorAll(sel)]
@@ -53,7 +53,7 @@ export function watchNeighbours(el: Element, sel: string): Watch {
       .filter((n) => n !== el && !n.contains(el) && !el.contains(n))
       .filter(
         (n) =>
-          rendered(n) && (cluster?.matches(".lf-playground-actions") || sameLine(n)),
+          rendered(n) && (cluster?.matches("[data-watch-together]") || sameLine(n)),
       ),
   );
 }

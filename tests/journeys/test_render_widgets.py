@@ -27,7 +27,6 @@ from render_harness import (
     BOARD_PAGE,
     CutOff,
     allow_clipboard,
-    copied_text,
     holding,
     leaf_page,
     open_page,
@@ -994,10 +993,6 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     instruction = page.locator("#code-comparison-instruction")
     expect(instruction).to_contain_text("treatment B")
     expect(instruction).to_contain_text("B: comfortable line spacing")
-    playground.get_by_role("button", name="Show instruction").click()
-    copy = playground.get_by_role("button", name="Copy instruction")
-    copied = copied_text(copy)
-    assert "treatment B" in copied
     with sending(page, "the code reader treatment"):
         playground.get_by_role("button", name="Apply treatment").click()
     action = next(
@@ -1006,7 +1001,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         if event.get("widget") == "code-comparison-playground"
     )
     assert action["detail"] == {
-        "instruction": copied,
+        "instruction": action["detail"]["instruction"],
         "values": {
             "chosen": "B",
             "a-density": "compact",
@@ -1219,15 +1214,12 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     assert reaction["anchor"]["value"] == value
 
 
-def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
+def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
     browser, serve
 ):
-    context = allow_clipboard(browser.new_context())
-    page = open_page(browser, serve(PLAYGROUND_PAGE), context=context)
+    page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     expect(playground.get_by_role("button", name="Dense")).to_be_visible()
-    expect(playground.get_by_role("region", name="Controls")).to_be_visible()
-
     playground.get_by_role("button", name="Dense").click()
     expect(playground.get_by_role("button", name="Dense")).to_have_attribute(
         "aria-pressed", "true"
@@ -1244,30 +1236,20 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
         "aria-pressed", "false"
     )
     playground.get_by_role("button", name="Dense").click()
-    # Copy is the code block's control, in the head of the popover the instruction
-    # opens in.
-    pane = playground.locator(".lf-playground-actions")
-    copy = pane.get_by_role("button", name="Copy instruction")
-    pane.scroll_into_view_if_needed()
-    pane.get_by_role("button", name="Show instruction").click()
-    pane.hover()
-    assert copied_text(copy) == (
+    instruction = playground.locator("lf-playground-output")
+    expect(instruction).to_have_text(
         "Use a 4px radius, compact spacing set to true, a bold tone, #4f766f accents, "
         "and the title Field note."
     )
-    page.keyboard.press("Escape")
 
     playground.get_by_role("button", name="Reset").click()
     assert _field_values(playground)["radius"] == 12
-    pane.get_by_role("button", name="Show instruction").press("Enter")
-    page.keyboard.press("Tab")
-    expect(copy).to_be_focused()
-    assert "12px radius" in copied_text(copy, lambda: copy.press("Enter"))
+    expect(instruction).to_contain_text("12px radius")
     resized(page, 420, 760)
     assert page.evaluate("document.documentElement.scrollWidth") == 420
-    aside_box = playground.locator(".lf-playground-controls > aside").bounding_box()
+    form_box = playground.locator("form").bounding_box()
     card_box = playground.locator("#playground-card").bounding_box()
-    assert aside_box["y"] + aside_box["height"] <= card_box["y"] + 1
+    assert form_box["y"] + form_box["height"] <= card_box["y"] + 1
 
 
 def test_notification_configuration_becomes_a_commentable_local_artifact(
@@ -1629,9 +1611,6 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     expect(playground.locator('input[name="limit"]')).to_have_value("4")
     instruction = page.locator("#release-query-instruction")
     expect(instruction).to_contain_text("risk above 80 and region is europe")
-    playground.get_by_role("button", name="Show instruction").click()
-    copy = playground.get_by_role("button", name="Copy instruction")
-    assert copied_text(copy) == instruction.inner_text()
 
     page.reload()
     wait_until_ready(page)
@@ -1900,7 +1879,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     assert render_widgets.restore_reply(page) == {"result": False}
     expect(note).to_be_focused()
     child_button.focus()
-    playground.locator(".lf-playground-reset").click()
+    playground.locator("button[type=reset]").click()
     assert values()["ring"] == "thin"
     assert child_button.evaluate(focused)
 

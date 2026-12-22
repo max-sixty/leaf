@@ -423,6 +423,7 @@
                 </label>
               </div>
             </div>
+            <button type="reset">Reset</button>
             <button>Save scale</button>
           </form>
           <div class="ws-stage" id="shadow-stage">
@@ -519,6 +520,14 @@
           .join(", ");
       };
 
+      // Write only what changed, so a screen reader hears no more than that.
+      const say = (node, words) => {
+        if (node.textContent !== String(words)) node.textContent = words;
+      };
+      const mark = (node, name, value) => {
+        if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+      };
+
       const sliders = () => [...byId("sliders").querySelectorAll("[type=range]")];
 
       function draw() {
@@ -528,7 +537,7 @@
         layer = Math.min(layer, layers.length - 1);
         for (const button of byId("levels").children) {
           const key = button.dataset.level;
-          button.setAttribute("aria-pressed", String(key === level));
+          mark(button, "aria-pressed", String(key === level));
           button.querySelector(".decision-card").style.boxShadow = css(
             scale[key],
             scale.colour,
@@ -539,8 +548,8 @@
           byId("level-role").textContent =
             button.querySelector(".ws-level-role").textContent;
         }
-        byId("layer-count").textContent = `${layers.length} of ${MAX_LAYERS}`;
-        byId("add-layer").setAttribute(
+        say(byId("layer-count"), `${layers.length} of ${MAX_LAYERS}`);
+        mark(byId("add-layer"), 
           "aria-disabled",
           String(layers.length >= MAX_LAYERS),
         );
@@ -552,12 +561,12 @@
           const row = list.children[index];
           const tile = row.querySelector(".ws-layer-tile");
           const [name, summary] = row.querySelector(".ws-layer-text").children;
-          row.setAttribute("aria-pressed", String(index === layer));
-          tile.textContent = index + 1;
+          mark(row, "aria-pressed", String(index === layer));
+          say(tile, index + 1);
           tile.style.marginLeft = `${index * 6}px`;
           tile.style.boxShadow = css([each], scale.colour);
-          name.textContent = `Layer ${index + 1}`;
-          summary.textContent = `${each[0]}px x · ${each[1]}px y · ${each[2]}px blur`;
+          say(name, `Layer ${index + 1}`);
+          say(summary, `${each[0]}px x · ${each[1]}px y · ${each[2]}px blur`);
         });
         sliders().forEach((input, part) => {
           const value = layers[layer][part];
@@ -566,12 +575,12 @@
           input
             .closest("label")
             .style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
-          input.closest("label").querySelector(".ws-slider-value").textContent = value;
+          say(input.closest("label").querySelector(".ws-slider-value"), value);
         });
         byId("colour").value = scale.colour;
-        byId("colour-value").textContent = scale.colour;
-        byId("shadow-tokens").textContent = ["resting", "raised", "overlay"]
-          .map((key) => `--shadow-${key}: ${css(scale[key], scale.colour)};`)
+        say(byId("colour-value"), scale.colour);
+        say(byId("shadow-tokens"), ["resting", "raised", "overlay"]
+          .map((key) => `--shadow-${key}: ${css(scale[key], scale.colour)});`)
           .join("\n");
       }
 

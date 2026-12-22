@@ -276,6 +276,8 @@ def test_how_it_works_shows_records_leaf_writes():
         record = json.loads(line.replace(", …}", "}").replace("[… ", "["))
         declared = kinds[record["kind"]]["record"]["properties"]
         assert record.keys() <= declared.keys(), line
+        if "anchor" in record:
+            assert record["anchor"].keys() <= declared["anchor"]["properties"].keys()
 
 
 def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):

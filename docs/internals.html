@@ -2695,8 +2695,8 @@ flowchart TD
               <h2>Current state</h2>
               <p id="data-fold-lede" class="gist">
                 Leaf appends comments, widget actions, agent replies, reports and
-                version records to the page's <code>events.jsonl</code>. The active
-                revision's HTML supplies each widget's initial values, and each read
+                version records to the page's <code>events.jsonl</code>. The HTML of the
+                revision shown supplies each widget's initial values, and each read
                 applies the recorded actions to them. Leaf keys each action by
                 <code>[widget, unit, verb]</code>: the owning widget, the part of its
                 state being changed, and the operation. For each key, the latest action
@@ -2754,7 +2754,7 @@ flowchart TD
                     <td>
                       One record per line, append-only: messages and thread moves,
                       actions and reports, undos and versions, tasks and deliveries, and
-                      bookkeeping such as reads
+                      bookkeeping such as what the user has read
                     </td>
                     <td>Leaf</td>
                   </tr>
@@ -2794,8 +2794,8 @@ flowchart TD
                 lists the page’s history newest first. Open
                 <strong>Show activity</strong>, then type
                 <em>After the canary is healthy</em> into <em>Another option</em>, and
-                press <kbd>Enter</kbd>: press the notice counting new rows to reveal an
-                <code>add</code> and then a pick. Pick <em>Later</em>. Then press
+                press <kbd>Enter</kbd>. Press the notice counting new rows to reveal the
+                added option and the pick. Pick <em>Later</em>. Then press
                 <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) three times. The first press
                 brings back the pick of the added option, the second leaves nothing
                 picked while the added option stays, and the third removes the option.
@@ -2876,12 +2876,12 @@ flowchart TD
                   <code>multiple</code> choice.</lf-note
                 >
                 <lf-note at="15"
-                  >Whether the question is answered is the widget's own word: after each
-                  pick, Done or undo, Leaf asks the module's static
-                  <code>answered</code>, which says a single choice is answered once the
-                  user picks an option and a multiple choice once the user presses Done,
-                  and sends the word with the action. An option the author pre-selected
-                  answers nothing.</lf-note
+                  >The widget decides whether its question is answered. After each pick,
+                  Done or undo, Leaf calls the module's static <code>answered</code> and
+                  sends the result with the action. A single choice is answered once the
+                  user picks an option, and a <code>multiple</code> one once the user
+                  presses Done. An option the author pre-selected answers
+                  nothing.</lf-note
                 >
                 <lf-note at="16"
                   >The question's typed answer comes from the current
@@ -2895,20 +2895,19 @@ flowchart TD
               </lf-code>
               <p id="coordinate">
                 An action's <strong>coordinate</strong>, the key described above, is its
-                widget, its unit, and its verb. A verb that names no
-                <code>unit</code> has the widget itself as its unit, unless it records
-                positions, when its unit is the member it moves; one that names a detail
-                field has the value of that field. A pick therefore uses
-                <code>[ship, ship, choose]</code>, and adding an option uses
-                <code>[ship, &lt;new option id&gt;, add]</code>. Two actions compete
-                only when their coordinates are equal, so a pick never displaces an
-                added option.
+                widget, its unit, and its verb. A verb's unit is the value of the detail
+                field its <code>unit</code> names. A verb that names none uses the
+                member it moves, if it records positions, and otherwise the widget
+                itself. A pick therefore uses <code>[ship, ship, choose]</code>, and
+                adding an option uses <code>[ship, &lt;new option id&gt;, add]</code>.
+                Two actions compete only when their coordinates are equal, so a pick
+                never displaces an added option.
               </p>
               <p id="coordinate-moves">
                 A move, such as a card's to another column, records a rank between its
                 new neighbours rather than an index, so withdrawing one move shifts no
                 other card. A revision that orders the column differently gives each
-                move in force a new rank in its own order.
+                move in force a new rank in the revision's order.
               </p>
               <details id="all-verbs-list">
                 <summary>
@@ -3100,8 +3099,8 @@ flowchart TD
               <h2>Replacing and withdrawing actions</h2>
               <ul id="taking-back-ways">
                 <li>
-                  <strong>A later action at the same coordinate</strong>
-                  supersedes it, as the pick of Later did. Undoing the later action
+                  <strong>A later action</strong> supersedes an earlier one at the same
+                  coordinate, as picking <em>Later</em> did. Undoing the later action
                   restores the earlier one.
                 </li>
                 <li>
@@ -3111,12 +3110,13 @@ flowchart TD
                 </li>
                 <li>
                   <strong>The author's <code>restated</code></strong
-                  >: the agent marks an element whose meaning a revision changed, and
-                  the event that makes the revision live records the mark, whether or
-                  not the revision is stamped. An earlier pick loses a marked option and
-                  keeps the rest; any other decision resting on a marked element stops
-                  applying; and the widget asks its question again. Later revisions
-                  leave the mark off, since one that keeps it asks again.
+                  >: the agent adds this attribute to an element whose meaning a
+                  revision changed, and the event that makes the revision live records
+                  it, whether or not the revision is stamped. An earlier pick loses a
+                  marked option and keeps the rest; any other decision resting on a
+                  marked element stops applying; and the widget asks its question again.
+                  The agent leaves the attribute out of later revisions, since one that
+                  keeps it asks again.
                 </li>
               </ul>
               <p id="taking-back-markup">
@@ -3124,7 +3124,7 @@ flowchart TD
                 revisions without being echoed into markup. If an author later promotes
                 a user-added element into the document, such as an added option written
                 as an ordinary <code>lf-option</code> with the same id, the document
-                carries that element itself.
+                supplies the element and the log no longer does.
               </p>
             </section>
             <section id="reports">
@@ -3133,8 +3133,9 @@ flowchart TD
                 A verb declared with <code>"writer": "agent"</code> accepts reports from
                 the agent. <code>leaf page report</code> appends a
                 <code>report</code> event, which updates the widget until a stamped
-                version settles the report, by writing the reported state into the
-                markup or by marking the element <code>overruled</code>. The registry's
+                version settles the report. A version settles it by writing the reported
+                state into the markup or by marking the element <code>overruled</code>.
+                The registry's
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/browser/registry.json"
                   ><code>$report</code></a
@@ -3218,17 +3219,17 @@ flowchart TD
             <p id="version-comparison">
               The Versions list (<kbd>g</kbd> <kbd>V</kbd>) holds each stamped version.
               Each version older than the one shown offers Compare, which marks what
-              changed since that version in Changes mode. The version the user last saw
-              reads <em>last seen</em> while the page has changed since. Versions opens
-              on that version, else on the newest older one, and <kbd>v</kbd> there
-              presses Compare on the version it stands on, so <kbd>g</kbd> <kbd>V</kbd>
-              <kbd>v</kbd> marks what changed since the user last looked. Pressing
-              <kbd>Escape</kbd>, the panel's exit button, Hide, or the same keys clears
-              the marks.
+              changed since that version in Changes mode. Once the page has changed, the
+              version the user last saw is labelled <em>last seen</em>. Versions opens
+              with that version selected, or else the newest before the one shown, and
+              <kbd>v</kbd> presses the selected version's Compare, so <kbd>g</kbd>
+              <kbd>V</kbd> <kbd>v</kbd> marks what changed since the user last looked.
+              <kbd>Escape</kbd>, the panel's exit button, Hide, or <kbd>g</kbd>
+              <kbd>V</kbd> <kbd>v</kbd> again clears the marks.
             </p>
             <p id="live-revisions">
-              An open tab installs a live revision while preserving reading position and
-              active controls, waiting where it would interrupt the user (<a
+              A tab on the live URL installs each new revision, preserving reading
+              position and active controls, once that won't interrupt the user (<a
                 href="#browser-revisions"
                 >Live revisions</a
               >). A comment follows its passage, or the element that held it if the
@@ -3239,21 +3240,21 @@ flowchart TD
             </p>
             <p id="permission-requests">
               A request to permit an action is an ordinary decision: an
-              <code>lf-options</code> whose options take the action its question's
-              heading and prose describe or keep things as they are, so declining is an
-              answer too. Its pick answers the widget's question on On Me, and choosing
-              it again reopens it. Each request is independent of other unanswered
-              widgets and page stamps, and the pick persists with the widget's id across
-              unrelated edits. When the action or evidence changes enough to invalidate
-              that permission, the author explains the change and marks the picked
-              option <code>restated</code>, which takes the pick back and asks again. A
-              request that depends on another decision is presented after that decision,
-              once the action to permit is concrete.
+              <code>lf-options</code> whose heading and prose describe the action, and
+              whose options take it or keep things as they are, so declining is an
+              answer too. Picking an option answers the question on On Me, and picking
+              it again reopens the question. Each request is independent of page stamps
+              and of other unanswered widgets, and the pick persists with the widget's
+              id across unrelated edits. When the action or evidence changes enough to
+              invalidate that permission, the author explains the change and marks the
+              picked option <code>restated</code>, which takes the pick back and asks
+              again. A request that depends on another decision is presented after that
+              decision, once the action to permit is concrete.
             </p>
             <p id="permission-sample-guide">
               Choose Publish the report, then choose it again. The request changes
-              immediately, and the activity feed records both presses, the second as
-              choosing nothing.
+              immediately, and the activity feed records the pick, then the choice of
+              nothing that takes it back.
             </p>
             <lf-sample
               id="permission-sample"
@@ -3285,20 +3286,20 @@ flowchart TD
             <p>
               Before making a revision live or stamping a version, Leaf validates the
               HTML structure, element declarations and the files the page names, and
-              that no authored id is one the log already uses. Recorded decisions and
-              threads never block a revision. An invalid save keeps the last valid
-              revision live and reports the error.
+              that no authored id is an event's or belongs to a widget in a message.
+              Recorded decisions and threads never block a revision. An invalid save
+              keeps the last valid revision live and reports the error.
             </p>
             <p id="gate-render">
               These checks open no browser. <code>leaf page check</code> runs them, and
-              then opens a page that has scripts or data widgets once in the host's
-              browser to catch the errors they raise.
+              then opens the page once in a browser, with the engine, window and color
+              scheme the page was last read in. It catches the errors the page raises,
+              and saves a picture of the page as it opens.
               <code>leaf page check --render</code> also checks the drawn page for
-              invisible widgets, horizontal overflow and similar faults, in the engine,
-              window size and color scheme of the browser that last showed the page. If
-              the agent ends its turn on a revision it hasn't checked that way, the
-              page's server runs the same check and tells the agent what it newly finds,
-              in a <code>render</code> event.
+              invisible widgets, horizontal overflow and similar faults, at a sweep of
+              window sizes. If the agent ends its turn on a revision it hasn't checked
+              that way, the page's server runs the same check and tells the agent what
+              it newly finds, in a <code>render</code> event.
             </p>
           </section>
           <section id="edits">
@@ -3380,16 +3381,15 @@ flowchart TD
             </p>
             <p id="undo">
               Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) withdraws
-              the user's latest action at once, then leaves the user at what it took
-              back: where that was out of view, the page goes there. A tint marks what
-              changed for about a second, and a notice names the action and how long ago
-              it was made until the user's next key, press or scroll. Undoing a resolve
-              reopens the thread and, in the tab that resolved it, shows it again.
-              Undoing a message or a rewrite puts its words back in the box they were
-              written in, as a draft to edit or send again. While discarding a draft is
-              the user's newest gesture in the tab, <kbd>⌘Z</kbd> brings that draft
-              back. Each undo appends an event naming its target, so the recomputed
-              result survives reloads.
+              the user's latest action at once, and the page goes to it if it was out of
+              view. For about a second a tint marks what changed. A notice names the
+              action and its age, and stands until the user's next key, press or scroll.
+              Undoing a resolve reopens the thread and, in the tab that resolved it,
+              shows it again. Undoing a message or a rewrite puts its words back in the
+              box they were written in, as a draft to edit or send again. If the user's
+              newest gesture in the tab discarded a draft, <kbd>⌘Z</kbd> brings the
+              draft back. Each undo appends an event naming its target, so the
+              recomputed result survives reloads.
             </p>
           </section></lf-tab
         ><lf-tab id="progress" label="Progress"
@@ -3487,8 +3487,9 @@ flowchart TD
                         >States<span popover
                           >Shown while the browser is sending, once logged on the
                           server, and while Codex holds the update as the next message.
-                          On leaf.page, an update that has to start the agent first
-                          reads <em>Starting the agent</em>.</span
+                          On leaf.page, an update reads
+                          <em>Starting the agent</em> while the agent it needs
+                          starts.</span
                         ></lf-gloss
                       >
                     </td>
@@ -3628,10 +3629,11 @@ flowchart TD
                 </summary>
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
-                    <strong>The turn.</strong> Active while its opening, a start, or a
-                    handover is under 15 minutes old. Claude Code and Antigravity also
-                    report whether the session is busy and when an interruption ended
-                    its turn, and Claude Code reports a dialog open in the terminal.
+                    <strong>The turn.</strong> An open turn counts as running until 15
+                    minutes pass without a prompt, a start or a handover of the page.
+                    Claude Code and Antigravity also report whether the session is busy
+                    and when an interruption ended its turn, and Claude Code reports a
+                    dialog open in the terminal.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -3644,12 +3646,13 @@ flowchart TD
                     <code>accept</code>.
                   </li>
                   <li id="updates-fact-status">
-                    <strong>The start.</strong> Stands, across turns, until the agent
-                    answers or settles the item, hands the page over by starting
-                    <code>leaf wait</code>, or its session ends; another session's
-                    expires after 15 minutes. So that a forgotten start doesn’t stand
-                    for ever, each prompt lists the items the agent has marked running,
-                    and Leaf asks once what still carries each after a turn ends.
+                    <strong>The start.</strong> The agent’s word that it has an item in
+                    hand. It stands across turns until the agent answers or settles the
+                    item, hands the page over by starting <code>leaf wait</code>, or
+                    ends its session; another session’s start expires after 15 minutes.
+                    So that a forgotten start doesn’t stand for ever, each prompt lists
+                    the items marked running, and after a turn ends Leaf asks once what
+                    is still working on each.
                   </li>
                 </ul>
                 <p id="updates-believed">
@@ -3677,9 +3680,9 @@ flowchart TD
                   <tr id="updates-reading-working">
                     <th scope="row">Working</th>
                     <td>
-                      The turn is busy or has taken in an update (<em>Delivered</em>),
-                      or the session works on in the background after its turn, and the
-                      agent has not named its work.
+                      The agent has not named its work, but its turn is busy or has
+                      taken in an update (<em>Delivered</em>), or its session continues
+                      in the background after the turn.
                     </td>
                   </tr>
                   <tr id="updates-reading-steps">
@@ -3704,8 +3707,8 @@ flowchart TD
                   <tr id="updates-reading-ended">
                     <th scope="row">Stopped 3m ago</th>
                     <td>
-                      The agent’s session ended and came back since it wrote its newest
-                      start, so nothing carries that work; it still takes updates
+                      The agent’s session ended and resumed after its newest start, so
+                      that work has stopped; the agent still takes updates
                       <lf-gloss class="note-cue"
                         >Hover<span popover
                           >Pointing at the status shows the start’s line.</span
@@ -3723,8 +3726,8 @@ flowchart TD
                   <tr id="updates-reading-away">
                     <th scope="row">Away</th>
                     <td>
-                      No integration is currently receiving updates; comments stay saved
-                      for the next turn
+                      No integration is currently receiving updates, and none has
+                      stalled; comments stay saved for the next turn
                       <lf-gloss class="note-cue"
                         >Claude Code<span popover
                           >The message Leaf sends when a comment arrives may wait in the
@@ -3751,8 +3754,8 @@ flowchart TD
                   <tr id="updates-reading-offline">
                     <th scope="row">Lost the connection — reconnecting</th>
                     <td>
-                      The tab can’t reach the page’s server. It keeps the changes made
-                      in it and sends them once the server answers.
+                      The tab can’t reach the page’s server. The tab keeps its changes
+                      and sends them once the server answers.
                     </td>
                   </tr>
                 </tbody>
@@ -3787,8 +3790,9 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself, each reading Still to do, On it, Later, or Waiting
-                      on what the agent named.
+                      opened itself. The agent’s own read <em>Still to do</em>,
+                      <em>On it</em>, <em>Later</em>, or <em>Waiting on</em> what the
+                      agent named.
                     </td>
                   </tr>
                   <tr>
@@ -3797,20 +3801,19 @@ flowchart TD
                       Each list’s finished records: answered or withdrawn questions and
                       ended tasks. User decisions appear under On Me; answered
                       conversations under the agent’s list. An answer on a page widget
-                      is listed once, as its question’s; the task it opened leaves no
-                      record of its own.
+                      is listed once, under its question; the task it opened leaves no
+                      record.
                     </td>
                   </tr>
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                An item On Me is answered through the widget or thread that asks it,
-                there or from its card in the panel, and Leaf adds no control of its own
-                to end one. A widget’s question is answered when the widget says the
-                user's action on it answered it (<code>awaits</code>), as a pick does,
-                or the Done a multi-select choice offers as its own control. A question
-                in a thread is answered by the user’s reply there, in words or a
-                reaction such as 👍. The agent ends its own tasks with
+                The user answers an item On Me in the widget or thread that asks it, or
+                on its card in the panel; Leaf adds no control of its own for ending
+                items. A widget’s question is answered when the widget says so
+                (<code>awaits</code>): after a pick, or after Done on a multi-select
+                choice. A question in a thread is answered by the user’s reply there, in
+                words or a reaction such as 👍. The agent ends its own tasks with
                 <code>leaf task status ... done|failed|dropped</code>, settles the
                 user’s answer on a page widget with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
@@ -3823,10 +3826,10 @@ flowchart TD
                 A thread’s leading record says which side it awaits, from its updates,
                 questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
-                its unanswered update represents the work on the agent’s list; the
-                decision returns to On Me when it needs the user again. The agent can
-                also hold a decision off On Me until a task of its own ends, by naming
-                the decision in the task’s <code>--gates</code>.
+                the agent’s list shows the thread’s unanswered update, and the decision
+                leaves On Me until it needs the user again. By naming a decision in a
+                task’s <code>--gates</code>, the agent also keeps it out of On Me until
+                that task ends.
               </p>
             </section>
             <section id="progress-map">
@@ -3868,8 +3871,9 @@ flowchart TD
                       <code>leaf thread reply --question</code>
                       <lf-gloss class="note-cue"
                         >Reopen<span popover
-                          >Pass <code>--question message:&lt;id&gt;</code> to put a
-                          standing question back on On Me under its original id.</span
+                          >Pass <code>--question message:&lt;id&gt;</code> to ask a
+                          question again, under its original id, when the user’s reply
+                          didn’t settle it.</span
                         ></lf-gloss
                       >
                     </td>
@@ -3924,7 +3928,7 @@ flowchart TD
                       ></strong
                     >
                     Names upcoming work before reads or edits, setting page status and a
-                    dim thread message replaced by the next message there.
+                    dim thread message, which the agent’s next message there replaces.
                   </li>
                   <li id="updates-written-working">
                     <strong
@@ -3932,15 +3936,14 @@ flowchart TD
                         >leaf task status … &lt;id&gt; running|done --text "…"</code
                       ></strong
                     >
-                    Names the current operation beside the thread or widget, and settles
-                    the user’s answer on a page widget (or finishes a task of its own)
-                    with <code>done</code>.
+                    <code>running</code> names the current operation beside the thread
+                    or widget; <code>done</code> settles the user’s answer on a page
+                    widget or finishes one of the agent’s own tasks.
                   </li>
                   <li id="updates-written-idle">
                     <strong><code>leaf page close …</code></strong> Drops this session’s
-                    claim once nothing is owed (<a href="#page-ending-flow"
-                      >when Leaf refuses it</a
-                    >), stopping a session server.
+                    claim, which stops a session server. Leaf refuses it while anything
+                    is owed (<a href="#page-ending-flow">wait or finish</a>).
                   </li>
                   <li id="updates-written-reply">
                     <strong><code>leaf thread reply &lt;answer.ref&gt;</code></strong>
@@ -3950,9 +3953,10 @@ flowchart TD
                     already answered thread.
                   </li>
                   <li id="updates-written-question">
-                    <strong><code>--question</code> questions</strong> open on On Me and
-                    clear immediately on any user reply or reaction; use choices when
-                    outcomes are enumerable, or resolve the thread if answered in chat.
+                    <strong><code>--question</code></strong> puts the message on On Me
+                    until the user’s next reply or reaction there. The agent uses
+                    choices when the outcomes can be listed, and resolves the thread if
+                    the user answered in chat.
                   </li>
                   <li id="updates-written-stamp">
                     <strong><code>leaf page stamp --text "…"</code></strong>
@@ -4002,13 +4006,13 @@ flowchart TD
             <section id="progress-plan">
               <h2>The work plan</h2>
               <p id="progress-plan-reading">
-                For work with several steps, the agent can post an outline, which heads
-                the On view's list of the agent's work and which On Me can group by. It
-                shows each goal, the step under way, the steps finished with where their
-                results are, and the steps ahead, including those waiting on the user.
-                Each step is a task or a question and shows its title, owner and state,
-                and a goal is done once its steps are, so the outline never says more
-                than the work does.
+                For work with several steps, the agent can post an outline. It heads the
+                On view's list of the agent's work, and On Me can group its items by it.
+                It shows each goal, the step under way, the finished steps and where
+                their results are, and the steps ahead, including those waiting on the
+                user. Each step is a task or a question and shows its title, owner and
+                state, and a goal is done once its steps are, so the outline never runs
+                ahead of the work.
               </p>
               <details id="progress-plan-contract">
                 <summary>Plan commands and lifetime</summary>
@@ -4102,11 +4106,11 @@ EOF</code></pre>
                     </td>
                     <td>
                       <code>element</code>, <code>quote</code> and <code>datum</code>,
-                      the value's key; and for a value from an external source,
-                      <code>source</code> with a digest of the value, or with the
-                      source's revision where the widget gives the item a lasting
-                      identity. A selection across several values adds
-                      <code>from</code>, the first one's key
+                      the value's key. A value from an external source adds
+                      <code>source</code> and a digest of the value, or the source's
+                      revision where the widget gives the item a lasting identity. A
+                      selection across several values adds <code>from</code>, the first
+                      one's key
                     </td>
                   </tr>
                   <tr id="anchor-drawing">
@@ -4149,8 +4153,8 @@ EOF</code></pre>
                 Leaf searches the anchor’s element for the quoted words, and searches
                 again when the page’s words change. If one match carries the stored
                 prefix and suffix, or if the quote appears only once, that match is the
-                passage. Leaf never guesses between two identical copies: a quote it
-                can’t place once leaves the thread on the element.
+                passage. Leaf never guesses between two identical copies: a quote
+                without one clear match leaves the thread on the element.
               </p>
               <p id="passage-readings">
                 Anchors and quotes read <code>says</code> (visible rendered text,
@@ -4171,10 +4175,11 @@ EOF</code></pre>
                   >).
                 </p>
                 <p id="passage-sides">
-                  <code>leaf thread create</code> stores the quote and section, adding
-                  surrounding context and inferring the section when the file holds the
-                  words once. If the rendered page shows the quote twice without context
-                  or omits it, the thread falls back to its section (or Threads).
+                  <code>leaf thread create</code> stores the quote and any element the
+                  agent names. If the file holds the words once, it adds the surrounding
+                  context and infers the element. If the rendered page omits the quote,
+                  or repeats it and the anchor has no context, the thread falls back to
+                  its element, or to Threads.
                 </p>
                 <p id="passage-refusals">
                   Only the browser reads rendered widget words; Python checks the file
@@ -4618,7 +4623,7 @@ EOF</code></pre>
                   </svg>
                   <figcaption id="cap-anchor-detached">
                     <strong>Element removed</strong> Leaf detaches the thread, which
-                    stays open in Threads until the agent moves it in a reply.
+                    stays open in Threads. The agent can place it again in a reply.
                   </figcaption>
                 </figure>
               </div>
@@ -4630,15 +4635,17 @@ EOF</code></pre>
                 <p id="revisions-section">
                   When quoted words change inside a surviving element, Leaf records a
                   <code>reanchor</code> event to that element without adding a message,
-                  and clicking the quote scrolls there. A quote the revision now holds
-                  twice falls back to the element without logging a move.
+                  and clicking the quote scrolls there. A quote the page now shows
+                  twice, with nothing to tell the copies apart, falls back to the
+                  element without logging a move.
                 </p>
                 <p id="revisions-refused">
                   When the element is gone too, the <code>reanchor</code> event detaches
-                  the thread. <code>leaf page check</code> and the agent’s next reply
-                  name each thread a revision moved or detached. Only the agent moves a
-                  thread to a new passage (or explicitly detaches it with
-                  <code>--detach</code>) in a reply explaining why.
+                  the thread. <code>leaf page check</code> and the agent’s next
+                  <code>leaf thread reply</code> print each thread a revision moved or
+                  detached. Only the agent moves a thread to a new passage (or
+                  explicitly detaches it with <code>--detach</code>) in a reply
+                  explaining why.
                 </p>
                 <p id="revisions-detached">
                   A detached thread stays open in Threads and reads
@@ -4648,7 +4655,7 @@ EOF</code></pre>
                 </p>
                 <p id="revisions-older">
                   Viewing an older version from Versions resolves anchors against that
-                  version. A thread whose element it lacks reads
+                  version. A thread whose element is missing from it reads
                   <strong>Not found</strong>, and one whose element it has without the
                   quoted words reads <strong>Changed</strong>.
                 </p>
@@ -4668,10 +4675,10 @@ EOF</code></pre>
               <p id="drawings-replay">
                 The ink moves with its element. On a picture it scales as the picture
                 does. On text it keeps its distance from the element's corner, so words
-                that reflow in a narrower window can move out from under it. The agent
-                reads the covered words in the comment, and
-                <code>leaf page picture</code> renders that revision again in the same
-                window with the ink over it.
+                that reflow in a narrower window can move out from under it. The comment
+                gives the agent the covered words, and
+                <code>leaf page picture</code> renders the revision the user drew on
+                again, in the same window with the ink over it.
               </p>
             </section>
             <section id="message-widgets">
@@ -4680,19 +4687,18 @@ EOF</code></pre>
                 An agent's reply can carry a small widget, typically a question with
                 options, written as HTML in the reply's Markdown. Leaf validates that
                 HTML when the reply is posted and stores it in the log with the reply,
-                so the thread shows the same widget in every revision of the page. The
-                serving Leaf draws it from the packages the page selects now, so a later
-                <code>leaf page init</code> that drops the widget's package leaves the
-                message showing only the words in its HTML.
+                so the thread shows the same widget whichever revision is open. Leaf
+                draws it from the packages the page selects now: once a later
+                <code>leaf page init</code> drops the widget's package, the message
+                shows only the words in its HTML.
               </p>
               <p id="message-widgets-state">
                 A widget on the page takes its state from the revision being viewed:
-                that revision's markup plus the actions taken up to it, as a revision
-                that marked something
-                <code>restated</code> reads them. A widget in a message belongs to no
-                revision. Its state is its markup plus every action taken on it,
-                whichever revision is open, and no revision can restate one. Choosing
-                the answer to its question hands the thread back to the agent.
+                that revision's markup plus the actions taken up to it, less what a
+                <code>restated</code> mark took back. A widget in a message belongs to
+                no revision. Its state is its markup plus every action taken on it,
+                whichever revision is open, and no revision can restate it. Choosing the
+                answer to its question hands the thread back to the agent.
               </p>
             </section>
             <section id="titles">
@@ -4710,10 +4716,10 @@ EOF</code></pre>
                   <strong>Backends:</strong> Haiku via Claude Code’s live session
                   client, the active model via Pi’s extension, an ephemeral App Server
                   request in Codex, or <code>agy -p</code> on Helium in Antigravity.
-                  Until a title arrives, the thread reads “Generating thread name…”. If
-                  the request fails, the thread takes its opening words, or the words it
-                  quotes, as its title. Without a session to title it, lists show its
-                  opening words and its card reads “Untitled”.
+                  While a title is on its way, the thread reads “Generating thread
+                  name…”. If the request fails, the thread takes its opening words, or
+                  the words it quotes, as its title. Without a session to title it,
+                  lists show its opening words and its card reads “Untitled”.
                 </p>
                 <p id="title-prompt-values">
                   In Claude Code, Leaf’s hooks module asks Haiku with the system prompt
@@ -4744,14 +4750,15 @@ EOF</code></pre>
                 </summary>
                 <p id="summaries-hint">
                   Once a thread grows long, Leaf suggests a range that extends the
-                  summary before it and leaves the newest exchange outside. The agent
-                  decides what to fold, if anything; in Claude Code a
+                  previous summary and leaves out the newest exchange. The agent decides
+                  what to fold, if anything; in Claude Code a
                   <a href="#path-beside">fork</a> of the session usually does it while
                   the session answers. If a folded message is edited, Leaf notifies the
-                  agent so it can re-summarize when needed. Separately, a thread keeps
-                  only the agent's latest progress message, and one above a newer user
-                  message until the agent answers. A progress message also goes once the
-                  work it announced, or the session that wrote it, has ended.
+                  agent so it can re-summarize when needed. Separately, each progress
+                  message replaces the one before it, unless the user has written in
+                  between, and the agent's next full message replaces them all. One also
+                  disappears when its work or its session ends, unless an earlier
+                  message still waits for an answer.
                 </p>
               </details>
             </section></lf-dial

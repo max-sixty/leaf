@@ -789,15 +789,19 @@ Affected 43 customer workspaces.</textarea>
 
 
 def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
-    """The agent can tell a proposal the user left alone from one they decided, whatever
-    was sent before. A value a page script writes without an `input` event is no answer
-    of the user's."""
+    """The agent can tell the proposals the user left alone from those they changed. Each
+    send is compared with the page, not with the send before it. A value a page script
+    writes without an `input` event is no answer of the user's."""
 
     def menu(tart):
         dishes = "".join(
             f'<label id="{name}"><input type="checkbox" name="{name}"{checked}> '
             f"{name.title()}</label>"
-            for name, checked in (("soup", " checked"), ("squid", " checked"), ("tart", tart))
+            for name, checked in (
+                ("soup", " checked"),
+                ("squid", " checked"),
+                ("tart", tart),
+            )
         )
         return leaf_page(
             "Winter menu",
@@ -818,7 +822,7 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     page.evaluate("""() => {
       document.querySelector('#covers input').value = '40';
       document.querySelector('#menu form').insertAdjacentHTML(
-        'beforeend', '<input name="added" value="by the page">');
+        'beforeend', '<input type="hidden" name="added" value="1">');
     }""")
 
     def sent():
@@ -838,7 +842,7 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
 
     # The agent takes the user's answer into the page, so it is the page's value now.
     (serve.page_dir / "index.html").write_text(menu(" checked"))
-    expect(page.locator('#tart input[checked]')).to_be_attached()
+    expect(page.locator("#tart input[checked]")).to_be_attached()
     page.get_by_role("radio", name="Keep").click()
     assert sent()["changed"] == ["cheese"]
 
@@ -1587,7 +1591,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
             "note": "",
             "plan": "team",
         },
-        "changed": ["email", "seats", "extras"],
+        "changed": ["email", "seats"],
         "says": {"plan": "Choose Team"},
     }
     expect(team).to_have_attribute("aria-pressed", "true")
@@ -2116,7 +2120,11 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
     # A digit gives the answer the page's own button gives, as a press on it does, and the
     # card then takes it back with its Undo.
     third = page.locator('#ticket [value="escalate"]')
-    answer = {"values": {"note": "", "act": "escalate"}, "says": {"act": "Escalate"}}
+    answer = {
+        "values": {"note": "", "act": "escalate"},
+        "changed": [],
+        "says": {"act": "Escalate"},
+    }
     for press in (
         lambda: (offered("ticket").nth(0).focus(), page.keyboard.press("3")),
         lambda: offered("ticket").nth(2).click(),
@@ -2185,7 +2193,11 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     monday.focus()
     with sending(page, "the swap"):
         page.keyboard.press("1")
-    answer = {"values": {"swap": "rice"}, "says": {"swap": "Swap for rice"}}
+    answer = {
+        "values": {"swap": "rice"},
+        "changed": [],
+        "says": {"swap": "Swap for rice"},
+    }
     assert actions(serve.page_dir)[-1]["detail"] == answer
     expect(monday).to_have_text("Swap for potatoes", use_inner_text=True)
     expect(page.locator("#dinners .lf-key-badge")).to_have_count(0)

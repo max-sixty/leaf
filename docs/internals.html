@@ -3006,6 +3006,8 @@ flowchart TD
        "required": ["option", "text"],
        "additionalProperties": false}},
    "creates": "lf-option"},
+ "facts": {"says": {"ship-option-1f82bf7ba6828718a418aa6076e29c63": "After the canary is healthy"},
+   "names": {}},
  "attention": false, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-option-1f82bf7ba6828718a418aa6076e29c63"]},
@@ -3026,6 +3028,8 @@ flowchart TD
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
+ "facts": {"says": {"ship-option-1f82bf7ba6828718a418aa6076e29c63": "After the canary is healthy"},
+   "names": {}},
  "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 3}
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
@@ -3046,6 +3050,8 @@ flowchart TD
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
+ "facts": {"says": {"ship-later": "Later Next week, after the load test."},
+   "names": {"ship-later": "Later"}},
  "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 4}
 {"kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c", "answered": true, "author": "user",
  "id": "6d9e1f06", "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 5}
@@ -3073,16 +3079,22 @@ flowchart TD
                     records the operation and its allowed detail values so later
                     revisions can tell whether the decision still applies.</lf-note
                   >
+                  <lf-note at="20"
+                    >Leaf also records <code>facts</code>: what the version the user
+                    acted on said and called each element the action names. History and
+                    deliveries describe the action from here, so rewording an option
+                    later changes nothing the user chose.</lf-note
+                  >
                   <lf-note at="5"
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="39"
+                  <lf-note at="41"
                     >The widget said this pick answers its question, so it completes the
                     question. <code>null</code> means it closes no thread; a widget with
                     a <code>resolves</code> attribute would name one here.</lf-note
                   >
-                  <lf-note at="61"
+                  <lf-note at="67"
                     >An undo names the event to withdraw. Leaf excludes that event when
                     deriving state, and both records stay in the log.</lf-note
                   >

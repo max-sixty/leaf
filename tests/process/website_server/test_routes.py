@@ -623,9 +623,8 @@ def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
 ):
     """What a user posting under another layer than their container's gets back.
 
-    A container carries the layer of the image it runs, so it answers another
-    layer with its own rather than with state.
-    The website deploy gate reads that answer, so it has to be the shape it names.
+    A container carries the layer of the image it runs, so it refuses an event of
+    another layer without state, under its own layer's name, which the tab reloads on.
     """
     site = tmp_path / "site"
     published = site / "examples" / "decision"
@@ -651,7 +650,7 @@ def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(
             {"Leaf-Layer": "a-layer-from-another-release"},
         )
         identity = state["layer"]["identity"]
-        assert answer == {"layer": identity}
+        assert (answer["final"], "state" in answer) == (True, False)
         assert headers["Leaf-Layer"] == identity
         assert read_events(published) == before
 

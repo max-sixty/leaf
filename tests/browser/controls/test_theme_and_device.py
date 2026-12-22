@@ -286,21 +286,28 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     assert reduced["foldTransition"] == "none", reduced
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reading_step_glides_unless_motion_is_reduced(request, serve, engine):
-    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+@pytest.mark.parametrize(
+    ("engine", "key"), [("browser", "d"), ("firefox_browser", "t")]
+)
+def test_a_reading_step_and_a_walk_glide_unless_motion_is_reduced(
+    request, serve, engine, key
+):
+    browser = request.getfixturevalue(engine)
+    url = serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")])
+    page = open_page(browser, url)
     with held_frames(page) as step:
-        page.keyboard.press("d")
-        step(3)
+        page.keyboard.press(key)
+        step(4)
         passing = page.evaluate("scrollY")
-    page.wait_for_function("passing => scrollY > passing", arg=passing)
-    assert passing > 0
     scroll_settled(page)
+    landing = page.evaluate("scrollY")
+    assert 0 < passing < landing
 
-    page.emulate_media(reduced_motion="reduce")
-    with held_frames(page):
-        page.keyboard.press("u")
-        assert page.evaluate("scrollY") == 0
+    still = open_page(browser, url)
+    still.emulate_media(reduced_motion="reduce")
+    with held_frames(still):
+        still.keyboard.press(key)
+        assert still.evaluate("scrollY") == pytest.approx(landing, abs=1)
 
 
 def test_coarse_pointer_panel_lists_give_humane_aims(browser, serve):

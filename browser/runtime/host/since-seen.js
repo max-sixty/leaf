@@ -1,10 +1,9 @@
 /* Compiled from since-seen.ts by build/typescript.mjs; edit that file. */ /* What changed since the user last saw the page, and the version Versions names for it.
 
-   A revision counts as seen when it is on the page while the user is there: the
-   document visible, holding focus, and its reading continuous (base/reading-continuity.js).
-   Focus is the same evidence a message's read waits for (records/thread/read.js): a browser
-   standing beside the terminal the user types into is visible but not being read, so
-   revisions landing then are not seen. When the user leaves, the tab going hidden or
+   A revision counts as seen when it is on the page while the user is there: reading it,
+   as a message's read also asks (transport/person-reading.js), with the reading continuous
+   (base/reading-continuity.js). Revisions landing while the user types in a terminal
+   beside the browser are not seen. When the user leaves, the tab going hidden or
    closing or the window losing focus to another application, the tab posts a `seen`
    event naming the newest revision it showed them, with `keepalive` so a closing
    document's send arrives, and hands the same revision to the document a reload brings
@@ -67,6 +66,7 @@ import {
   watchReadingContinuity,
 } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { personIsReading } from "../transport/person-reading.js";
 import { ServerClient } from "../transport/server-client.js";
 import { pagePresented } from "../base/page-paint.js";
 import { afterPresentation } from "../readings/presentation.js";
@@ -133,10 +133,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
         config.liveRoot &&
         serverClient.sessionIsActive() &&
         hasState;
-      const attended = () =>
-        document.visibilityState === "visible" &&
-        document.hasFocus() &&
-        readingIsContinuous();
+      const attended = () => personIsReading() && readingIsContinuous();
       const newestSeen = (seen             ) =>
         !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
       const versionAt = (

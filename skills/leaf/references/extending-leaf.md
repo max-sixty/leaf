@@ -480,9 +480,10 @@ authored blocks trims the adjacent top margin itself
 
 ### Leaf's chrome
 
-Chrome inherits role tokens, colour scheme, and text direction from `:root` or `body`. It
-ignores other page rules unless heavier than one class (`body.dark button`) or in a
-cascade layer — scope those to page elements. Target a chrome surface by its `part`:
+Chrome inherits role tokens, colour scheme, and text direction from `:root` or `body`.
+Which other page rules reach it, and the controls widgets build, is in
+`page-authoring.md`, "Style the page", and for a rule in a cascade layer in
+`page-margins-and-layers.md`. Target a chrome surface by its `part`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |

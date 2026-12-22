@@ -131,10 +131,8 @@ that a named part or held widget exists, and that the element binds `source`. An
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
 where the latest revision to move it left it ("Revisions"), whichever came last
-(`events.build_threads`). Admission also writes an `element` field beside the anchor of
-each message anchored to an element and no datum. It holds the element's tag, name and
-words, cut to fit, as they stood in the revision the message was made on, so a thread can
-still name an element that a later revision removed.
+(`events.build_threads`). A thread can still name an element that a later revision
+removed, since each message records what its anchor's element was ("Admission").
 
 A comment with nothing selected is about the whole page and has no anchor. It carries
 `viewing`, the ids of the elements around the words and pictures on the user's screen in
@@ -226,7 +224,10 @@ the page transaction's lease. A transport decides only which kinds and fields it
 
 A browser retries a post whose answer it lost, so each carries an `attempt`. An attempt
 the log already holds returns the stored record and appends nothing, and the same
-attempt with another payload is refused. A refusal carries one finding and `final: true`
+attempt with another payload is refused. A draft keeps one attempt in every tab that
+shows it and across a reload, so the same message sent again from another
+revision, or with other sections in view, is the attempt the log holds
+(`event_log._attempt_payload`). A refusal carries one finding and `final: true`
 (400, or 409 for a reused attempt). An unexpected fault answers 500 without `final`,
 since the append may have happened, and the browser sends the same attempt again.
 
@@ -253,6 +254,21 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   when the action declines what the widget proposed.
 - **`creates`** is the tag of a child the action added, which lasts as long as the
   action is in force, whether or not a revision holds it.
+
+Admission also records in `facts` what the document an event was made in said: the
+event's revision, or the message holding the widget as it then read. Every description
+of an event takes its words from there, so rewording or removing an element later, or
+taking the version's files away, changes nothing the event says. `$events.kinds.comment`
+declares the fields, and `log/action_words.py` says what the words of an action are.
+Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
+
+- An `action` or `report` records the whole words and the names of the elements it names
+  (`says`, `names`). A Done on a multiple choice records the options picked at that
+  moment (`picked`), in the words of the pick it confirms. An action whose verb declares
+  `unsent` records that it isn't `sent`.
+- A message records the element its anchor names (`element`), or the names of the
+  elements in its `viewing` (`names`). The user's message or rewrite also records their
+  unsent work on the widgets it is about (`unsent`).
 
 ### Position moves
 
@@ -383,9 +399,10 @@ Reading is separate from whose turn it is, and settles nothing. Each wording of 
 agent's message, the original and each `edit`, is unread until a `read` event names it
 or the user acts in the thread after it (`read_state.py`). `seen` does the same for the
 page: it names the newest live revision a visible, focused tab showed the user, posted
-as they leave. Neither reaches the agent. A page has one user, so neither names an
-account. A hosted copy is viewed by someone else, so it leaves `seen` out of what it
-serves.
+as they leave. A browser that a script drives posts neither
+(`browser/runtime/transport/person-reading.ts`). Neither reaches the agent. A page has
+one user, so neither names an account. A hosted copy is viewed by someone else, so it
+leaves `seen` out of what it serves.
 
 ### Messages
 

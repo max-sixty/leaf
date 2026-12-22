@@ -368,9 +368,6 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     directory = serve.page_dir
 
     context = browser.new_context(viewport={"width": 1024, "height": 768})
-    context.add_init_script(
-        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-    )
     first = open_page(browser, url, context=context)
     seen = wait_for(
         lambda: reader_model.read_reader(directory),

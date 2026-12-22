@@ -832,8 +832,8 @@ def _held(packages: tuple[str, ...], page_dir: Path) -> tuple[tuple[Path, ...], 
     A selection of shared package roots alone, the kernel's and the bundled and
     installed packages', is held for the process, since a plugin update may replace or
     delete the tree under a running server, which keeps answering with the bytes it
-    started with. A selection that includes a copy the page holds of a package it selects by
-    path is a reading of that page, held in the page's memory (`page_memory`) beside
+    started with. A selection that includes a copy the page holds of a package it selects
+    by path is a reading of that page, held in the page's memory (`page_memory`) beside
     the copy's stamp, since the page's next `page init` replaces the copy in place, and
     beside the shared layers, since `forget_layers` replaces those. The layer read
     under either's new stamp replaces the one before it, and goes when the page's

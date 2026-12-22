@@ -207,9 +207,7 @@ def page_scope(page_dir: Path, page_root: str) -> str:
     server refuses a tab of the page its port served before
     (`http.PageEndpoint._answer`).
 
-    A page made again in a deleted page's directory takes its name. The log's inode,
-    which marks a page initialized, doesn't tell the two apart: Linux gives the new file
-    the number the old one freed."""
+    A page made again in a deleted page's directory takes its name."""
     return f"{page_key(page_dir)[:16]}{page_root}/"
 
 

@@ -27,6 +27,7 @@ from interact_support import (
     available_loopback_port,
     command_findings,
     command_notes,
+    composed_sheet,
     declare_on_page,
     element_declaration,
     fetch,
@@ -79,6 +80,7 @@ from leaf.source import runtime_selection
 from leaf.source import structure as structure_model
 from leaf.source import styles as styles_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
 from leaf.source.registry import storage as registry_storage
 from leaf.source.registry import widgets as registry_widgets
 from leaf.source.registry.contract import (
@@ -1326,6 +1328,16 @@ _HOLDS_RULES = {"media", "supports", "container", "scope", "layer"}
 _CHROME_BLOCK = ":where(.lf-chrome)"
 
 
+def composed_sheets(kernel, *packages):
+    """The sheets of a layer whose kernel and packages stand at these directories."""
+    return layer_model.composed_sheets(
+        [
+            read_package(kernel, schema_model.KERNEL_FILES, ("widgets",)),
+            *(read_package(package) for package in packages),
+        ]
+    )
+
+
 def _style_rules(sheet, *, whole=False):
     """(conditions, enclosing, complex selector, declarations) for each style rule, of
     the file alone or, `whole`, of the sheet a page receives with its imports in place.
@@ -1384,7 +1396,7 @@ def _style_rules(sheet, *, whole=False):
 
     yield from visit(
         tinycss2.parse_stylesheet(
-            layer_model.stylesheet(sheet, schema_model.PLUGIN_ROOT)
+            composed_sheet(sheet, schema_model.PLUGIN_ROOT)
             if whole
             else sheet.read_text(),
             skip_comments=True,
@@ -2322,7 +2334,7 @@ def test_the_layer_composer_is_the_browser_module_population():
     this assertion owns the population it checks and includes dependency-only modules."""
     diagram = schema_model.BUNDLED_PACKAGES / "diagram"
     composition = layer_model.compose_layer(
-        [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, diagram]
+        layer_model.package_layer(read_package(diagram))
     )
     upgraded = {
         f"/widgets/{tag}.js" for tag in composition.vocabulary.registry["$modules"]
@@ -2468,7 +2480,8 @@ def test_a_package_that_stops_composing_is_refused_where_the_page_is_served(
     assert stamped.exit_code == 0, stamped.output
     (page / schema_model.PACKAGES_DIR / "notes" / path).write_text(contents)
 
-    # A process of its own, as a hook is, which composes the layer afresh.
+    # Processes of their own, as each command is, which read the copy afresh.
+    layer_model.forget_layers()
     state = subprocess.run(
         [*LEAF_COMMAND, "page", "state", str(page)], capture_output=True, text=True
     )
@@ -2607,7 +2620,7 @@ def test_composed_sheets_preserve_each_sources_eof_boundary(tmp_path, first):
         root.mkdir()
         (root / sheet).write_text(css)
 
-    composed = layer_model.composed_sheets(roots)["theme.css"].decode()
+    composed = composed_sheets(*roots)["theme.css"].decode()
     rules = tinycss2.parse_stylesheet(
         composed, skip_whitespace=True, skip_comments=True
     )
@@ -2633,7 +2646,7 @@ def test_a_chrome_sheet_scopes_each_style_rule_where_it_stands(tmp_path):
     for root in (kernel, package):
         root.mkdir()
     (kernel / "base.css").write_text("")
-    assert layer_model.composed_sheets([kernel, package])["chrome.css"] == b""
+    assert composed_sheets(kernel, package)["chrome.css"] == b""
     (package / "chrome.css").write_text(
         '[part~="panel"] { animation: turn 1s; }\n'
         "@keyframes turn { to { rotate: 1turn; } }\n"
@@ -2648,7 +2661,7 @@ def test_a_chrome_sheet_scopes_each_style_rule_where_it_stands(tmp_path):
     )
 
     scoped = layer_model.CHROME_RESTYLE.format
-    assert layer_model.composed_sheets([kernel, package])["chrome.css"].decode() == (
+    assert composed_sheets(kernel, package)["chrome.css"].decode() == (
         scoped('[part~="panel"] { animation: turn 1s; }') + "\n"
         "@keyframes turn { to { rotate: 1turn; } }\n"
         "@layer one { " + scoped(".a { color: blue; }") + " }\n"
@@ -2680,7 +2693,7 @@ def test_a_chrome_sheet_holding_scope_is_refused(tmp_path, css):
     (kernel / "base.css").write_text("")
     (package / "chrome.css").write_text(css)
     with pytest.raises(Refused, match=r"chrome\.css holds @scope"):
-        layer_model.composed_sheets([kernel, package])
+        composed_sheets(kernel, package)
 
 
 def test_a_sheet_composes_the_files_it_imports_in_place(tmp_path):
@@ -2700,12 +2713,12 @@ def test_a_sheet_composes_the_files_it_imports_in_place(tmp_path):
     (package / "parts/open.css").write_text(".open { color: red;")
     (package / "parts/layered.css").write_text(".layered { color: green; }")
 
-    composed = layer_model.composed_sheets([kernel, package])["theme.css"].decode()
+    composed = composed_sheets(kernel, package)["theme.css"].decode()
     assert "@import" not in composed
     # A reader that follows the layer's inputs, such as a live preview, follows them.
     assert {
         (package / "parts" / name).resolve() for name in ("open.css", "layered.css")
-    } <= set(layer_model.input_paths([package]))
+    } <= set(read_package(package).paths)
 
     def shape(rule):
         """A style rule's selector, or an at-rule's prelude and the rules it holds."""
@@ -2738,7 +2751,7 @@ def test_a_sheet_imports_only_its_own_files_whole(tmp_path, imported):
     (package / "a.css").write_text(".a {}")
     (package / "base.css").write_text(f"@import {imported};\n")
     with pytest.raises(Refused, match="import"):
-        layer_model.composed_sheets([package])
+        composed_sheets(package)
 
 
 def test_sheets_that_import_each_other_are_refused_by_name(tmp_path):
@@ -2752,9 +2765,9 @@ def test_sheets_that_import_each_other_are_refused_by_name(tmp_path):
     (package / "a.css").write_text('@import "b.css";\n.a {}\n')
     (package / "b.css").write_text('@import "a.css";\n.b {}\n')
     with pytest.raises(Refused, match=r"a\.css -> .*b\.css -> .*a\.css"):
-        layer_model.composed_sheets([kernel, package])
+        composed_sheets(kernel, package)
     assert {(package / name).resolve() for name in ("a.css", "b.css")} <= set(
-        layer_model.input_paths([package])
+        read_package(package).paths
     )
 
 
@@ -2773,7 +2786,7 @@ def test_composed_sheets_replace_surrogate_escapes_as_the_browser_does(tmp_path,
     meaning rather than crash UTF-8 encoding while composing the layer.
     """
     (tmp_path / "base.css").write_text(':root { --kept: "é🍂"; }\n' + css)
-    sheet = layer_model.composed_sheets([tmp_path])["theme.css"].decode()
+    sheet = composed_sheets(tmp_path)["theme.css"].decode()
     assert "\ufffd" in sheet
     assert "é🍂" in sheet
 
@@ -2785,68 +2798,56 @@ def test_package_contributions_keep_their_roles_when_a_widget_is_added(tmp_path)
     package.mkdir()
     (package / "registry.json").write_text("{}")
     (package / "overrides.css").write_text("/* overrides.css */ p { color: purple; }")
-    before = layer_model.composed_sheets([schema_model.ASSETS, package])
+    before = composed_sheets(schema_model.ASSETS, package)
 
     (package / "registry.json").write_text(
         json.dumps({"lf-contribution": element_declaration("lf-contribution")})
     )
-    assert layer_model.composed_sheets([schema_model.ASSETS, package]) == before
+    assert composed_sheets(schema_model.ASSETS, package) == before
     for name in ("theme.css", "defaults.css", "widget-shadow.css", "chrome.css"):
         (package / name).write_text("lf-contribution { color: green; }")
     staged = tmp_path / "installed"
     staged.mkdir()
-    packages_model.copy_package_contract(package, staged)
+    read_package(package).write(staged)
     assert {
         name: (staged / name).read_bytes() for name in schema_model.PACKAGE_STYLES
     } == {name: (package / name).read_bytes() for name in schema_model.PACKAGE_STYLES}
     assert {package / name for name in schema_model.PACKAGE_STYLES} <= set(
-        layer_model.input_paths([package])
+        read_package(package).paths
     )
-    assert layer_model.composed_sheets([schema_model.ASSETS, staged]) == (
-        layer_model.composed_sheets([schema_model.ASSETS, package])
+    assert composed_sheets(schema_model.ASSETS, staged) == (
+        composed_sheets(schema_model.ASSETS, package)
     )
 
 
-def test_a_reader_of_the_layer_inputs_lists_every_sheet_the_layer_reads(
-    tmp_path, monkeypatch
-):
-    """`input_paths` lists every sheet composing the layer reads, the kernel's own
-    included, so a guard on where the inputs stand and a live preview's watch see
-    each one."""
+def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
+    """A reading of a package follows its imports, nested ones and those of a sheet that
+    composition refuses included, so a page's copy holds each and a live preview's
+    watch sees it."""
     package = tmp_path / "split"
     (package / "styles").mkdir(parents=True)
     (package / "defaults.css").write_text('@import "./styles/part.css";\n')
     part = package / "styles/part.css"
+    for sheet in ("old", "new"):
+        (package / f"styles/{sheet}.css").write_text(".split-part { color: green; }\n")
+
+    def held():
+        return set(read_package(package).files) - {"defaults.css", "styles/part.css"}
+
     part.write_text('@import "old.css";\n')
-    old = package / "styles/old.css"
-    new = package / "styles/new.css"
-    for sheet in (old, new):
-        sheet.write_text(".split-part { color: green; }\n")
-    inputs = [schema_model.ASSETS, schema_model.DEFAULT_PACKAGE, package]
-    read = set()
-    real = layer_model._stylesheet
-
-    def reading(source, root, opened):
-        read.add(source.resolve())
-        return real(source, root, opened)
-
-    monkeypatch.setattr(layer_model, "_stylesheet", reading)
-    layer_model.composed_sheets(inputs)
-    assert {part.resolve(), old.resolve()} <= read
-    before = set(layer_model.input_paths(inputs))
-    assert read <= before
-
-    # A nested edit can change a dependency while keeping the same size and mtime.
-    stat = part.stat()
-    part.write_text('@import "new.css";\n')
-    os.utime(part, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    after = set(layer_model.input_paths(inputs))
-    assert after == before - {old.resolve()} | {new.resolve()}
-
+    assert held() == {"styles/old.css"}
+    part.write_text('/* @import "new.css"; */ @import/**/"old.css";\n')
+    assert held() == {"styles/old.css"}
+    part.write_text("@IMPORT url( new.css ) layer(extra);\n")
+    assert held() == {"styles/new.css"}
+    part.write_text(
+        """p { content: '@import "new.css"'; } @import url(o\\6c d.css);\n"""
+    )
+    assert held() == {"styles/old.css"}
     part.write_text('p { broken; } @import "new.css";')
-    assert set(layer_model.input_paths(inputs)) == after
+    assert held() == {"styles/new.css"}
     with pytest.raises(Refused, match=r"part\.css syntax error"):
-        layer_model.stylesheet(part, package)
+        read_package(package).sheet("defaults.css")
 
 
 def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkeypatch):
@@ -2860,17 +2861,17 @@ def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkey
     (package / "registry.json").write_text("{}")
     (package / "defaults.css").write_text('@import "./styles/part.css";\n')
     (package / "styles/part.css").write_text(".split-part { color: green; }\n")
-    source = layer_model.composed_sheets([schema_model.ASSETS, package])
+    source = composed_sheets(schema_model.ASSETS, package)
     assert b".split-part" in b"".join(source.values())
 
     staged = tmp_path / "installed"
     staged.mkdir()
-    packages_model.copy_package_contract(package, staged)
+    read_package(package).write(staged)
     page = tmp_path / "page"
     result = leaf("page", "init", "--package", "./split", page)
     assert result.exit_code == 0, result.output
     for copy in (staged, page / "package-copies" / "split"):
-        assert layer_model.composed_sheets([schema_model.ASSETS, copy]) == source
+        assert composed_sheets(schema_model.ASSETS, copy) == source
 
 
 def test_init_merges_registry_layers_by_complete_entry(tmp_path, monkeypatch):
@@ -3759,20 +3760,23 @@ def test_package_install_checks_the_bytes_it_publishes(tmp_path, monkeypatch):
     """
     source = tmp_path / "package"
     packages_model.cmd_package_init(source)
-    copy_contract = packages_model.copy_package_contract
+    (source / "overrides.css").write_text(".good { color: red; }\n")
+    compose = packages_model.compose_layer
 
-    def changed_during_copy(package, staged):
-        (package / "overrides.css").write_text(".bad { color red; }\n")
-        copy_contract(package, staged)
+    def changed_once_checked(packages):
+        composed = compose(packages)
+        (source / "overrides.css").write_text(".bad { color red; }\n")
+        return composed
 
-    monkeypatch.setattr(packages_model, "copy_package_contract", changed_during_copy)
+    monkeypatch.setattr(packages_model, "compose_layer", changed_once_checked)
     result = leaf("package", "install", source)
-    assert result.exit_code != 0
-    assert "syntax error" in result.output
-    assert layer_model.named_package(source.name) is None
+    assert result.exit_code == 0, result.output
+    installed = layer_model.named_package(source.name)
+    assert installed is not None
+    assert (installed / "overrides.css").read_text() == ".good { color: red; }\n"
 
 
-def test_package_init_widget_stages_only_the_package_contract(tmp_path, monkeypatch):
+def test_package_init_widget_reads_only_the_package_contract(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     unrelated = tmp_path / "unrelated"
     unrelated.mkdir()
@@ -4790,7 +4794,7 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
     widgets.mkdir(parents=True)
     (widgets / "helper.ts").write_text("export const one: number = 1;\n")
     (widgets / "helper.js").write_text("export const one = 1;\n")
-    assert sorted(layer_model.package_files(tmp_path / "demo")) == ["widgets/helper.js"]
+    assert sorted(read_package(tmp_path / "demo").files) == ["widgets/helper.js"]
     assert not [
         path for path in runtime_selection.read_runtime().source if path.endswith(".ts")
     ]

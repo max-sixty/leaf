@@ -22,10 +22,10 @@ A red `ci` run on `main` affects whoever pulls next, so treat it as live
   the waiting run, which then has no jobs and is not a failure. A job that held a runner
   and still ended cancelled hit its timeout and is a failure.
 - **Push vs schedule ownership.** Scheduled `ci` runs execute every push test plus
-  `test-macos` and `test-firefox`. When both reports need diagnosis, the push report owns
-  failures pushes also show; the schedule report diagnoses only the rest, linking the
-  push report and its causes for those. A `test-firefox` failure reproduces with
-  `--browser firefox` on its node id.
+  `test-macos`, `test-firefox` and `dev-tests`. When both reports need diagnosis, the
+  push report owns failures pushes also show; the schedule report diagnoses only the
+  rest, linking the push report and its causes for those. A `test-firefox` failure
+  reproduces with `--browser firefox` on its node id.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
   browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
   them under each artifact's `screens/`).
@@ -74,6 +74,11 @@ Fix the durable cause rather than patching one occurrence.
   failure rate would expect three failures (for example, 54 copies for 1 of 18). If
   dispatch cannot reproduce it, use the failing scheduled run as "before" and the next
   scheduled run on `main` after merge as "after".
+
+- **A new user's first run.** The last step of `dev-tests` (`leaf-dev journey
+  first-run`) needs Docker too. Its log ends with the command that failed and all it
+  printed, for you to follow through `bin/leaf` and the hooks. What a user meets there
+  can also change with no commit of Leaf's, in Claude Code's installer or uv's.
 
 ## Waiting on a recurrence
 

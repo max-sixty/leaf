@@ -81,7 +81,8 @@ leaf-text.lf-response-control,
 }
 .lf-msg-text {
   display: block;
-  padding-block: var(--lf-thread-text-pad-block, 0px);
+  padding-block-start: var(--lf-thread-text-pad-block, 0px);
+  padding-block-end: var(--lf-thread-text-pad-block, 0px);
   padding-inline-end: var(--lf-msg-text-end, 0px);
 }
 .lf-msg-media {
@@ -172,8 +173,8 @@ leaf-text.lf-response-control,
     no-repeat;
 }
 .lf-msg-body pre {
-  padding-block: var(--lf-code-line)
-    calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
+  padding-block-start: var(--lf-code-line);
+  padding-block-end: calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
 }
 /* A message written in Markdown stands its blocks as the draft it was typed in showed
    them: a line apart for each blank line the source left before one, up to three, and
@@ -190,8 +191,10 @@ leaf-text.lf-response-control,
   --lf-msg-line: 1lh;
 }
 .lf-msg-text [data-lf-gap] {
-  margin-block: calc(min(attr(data-lf-gap type(<integer>), 0), 3) * var(--lf-msg-line))
-    0;
+  margin-block-start: calc(
+    min(attr(data-lf-gap type(<integer>), 0), 3) * var(--lf-msg-line)
+  );
+  margin-block-end: 0;
 }
 .lf-msg-text blockquote[data-lf-gap] {
   padding-block: 0;

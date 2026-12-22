@@ -469,6 +469,26 @@ load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and ru
 `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
 closes once loading 256 sections costs no more CPU that way.
 
+### Three style rules Safari 26 loses
+
+Seen in Safari 26.5 on a Mac and an iPhone, and gone by 27.2. Together they drew every
+anchored comment box unstyled and as tall as the window.
+
+- **`@scope` skips an element with a shadow root**, its light children and what they
+  hold, and a scope whose own root has one. The chrome's private rules are nested in
+  `:where(.lf-chrome)` instead (`chrome.css`), which weighs the same. A scope that no
+  such element stands in works, so the reading faces keep theirs.
+- **`revert-layer` drops a logical shorthand that holds a `var()`**, such as
+  `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
+  guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
+  for it write the longhands.
+- **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
+  window.** The anchored comment box is a flex column (`annotation-chrome.css`).
+
+Recheck each on a plain page: a rule in `@scope` for a custom element with a shadow root
+beside one without; `all: revert-layer` over a layered `padding-block: var(--x)`; and
+`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`.
+
 ## Focus, keys and selection
 
 ### What Safari lacks before 26.2 and before 27.3

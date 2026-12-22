@@ -1,6 +1,7 @@
 "A tab finds its server again after the server restarts."
 
 import re
+import subprocess
 from urllib.parse import urlsplit
 
 import pytest
@@ -11,7 +12,7 @@ from interact_support import (
     wait_for,
 )
 from playwright.sync_api import expect
-from render_cases_interaction import live_url
+from render_cases_interaction import QUESTION_PAGE, live_url
 from render_harness import (
     LONG_PAGE,
     SETTLED_PAGE,
@@ -24,6 +25,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_field,
+    panel_view,
     told,
     write,
 )
@@ -161,21 +163,49 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     )
 
 
-def test_a_closed_page_reports_closure_calmly(browser, serve):
-    """When a tab already holds an unheld reading (`presence: "gone"`) before its server
-    stops, it keeps that reading and reports a calm non-red closed status rather than a
-    lost connection."""
-    page = open_page(browser, serve(LONG_PAGE))
+def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
+    """A tab that has read that its session ended says, once its server stops, that the
+    page is closed and how to get it back, in the calm tone. A pick made then says that
+    this tab keeps it, and a comment's receipt that it sends when the page reopens, with
+    no error and no title on its way. Both reach the log once a server answers again."""
+    url = serve(QUESTION_PAGE)
+    with subprocess.Popen(["sleep", "600"]) as session:
+        record_claim(serve.page_dir, pid=session.pid)
+        page = open_page(browser, url)
+        port = serve.httpd.server_address[1]
+        session.kill()
+    told(page)
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile(r"^Not on this page right now\b")
     )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Page closed — the agent left")
+    closed = re.compile("Page closed — ask Claude in the terminal to reopen it")
+    leaf = page.locator(".lf-fp-leaf")
+    expect(leaf).to_have_attribute("aria-label", closed)
+
+    page.locator("#br-steel .lf-pick").click()
+    expect_panel_says(page, "Kept in this tab until the page reopens")
+
+    words = "Sent while the page was closed."
+    write(page_comment(page), words)
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
+        "Sends when the page reopens"
     )
-    expect(page.locator(".lf-fp-leaf")).not_to_have_attribute(
-        "data-lf-tone", re.compile(r".+")
+    expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
+    expect(leaf).to_have_attribute("aria-label", closed)
+    expect(leaf).not_to_have_attribute("data-lf-tone", re.compile(r".+"))
+    expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_have_count(0)
+
+    server = hosting_model.TemporaryPageServer(
+        serve.page_dir, token=TOKEN, port=port
+    ).start()
+    serve.servers.append(server)
+    wait_for(
+        lambda: [event["kind"] for event in event_log.read_events(serve.page_dir)],
+        lambda kinds: [kind for kind in kinds if kind in ("action", "comment")]
+        == ["action", "comment"],
+        failure="what the user did never reached the reopened page",
     )
-    # Failed reads recur on the page's clock until it closes.
-    page.close()
+    expect(leaf).not_to_have_attribute("aria-label", closed)
     consume_browser_errors(page, ChromiumSays("net::ERR"))

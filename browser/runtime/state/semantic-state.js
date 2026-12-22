@@ -10,7 +10,7 @@
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
-import { createSemanticApplication } from "./semantic-application.js";
+import { createSemanticApplication, isClosed, isUnheld } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
 
 export const applicationState = createSemanticApplication({
@@ -41,12 +41,17 @@ export const agentAtom = agentPart.atom;
 /** The agent's name, read through `get` (widget-api.js, `agentName`). */
 export const agentName = (get          ) => get(agentAtom);
 // Whether a session holds the page's claim, by the server's reading: false before one
-// has arrived.
-const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
+// has arrived, and once the session that claimed it has ended.
+const pageClaimedPart = selectPart(
+  ({ authoritative }) =>
+    authoritative?.claim_session != null && !isUnheld(authoritative),
+);
 export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;
+const pageClosedPart = selectPart(isClosed);
+export const pageClosedAtom = pageClosedPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;

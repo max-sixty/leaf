@@ -6,9 +6,17 @@
    question as the gesture leaves its state (`awaits`): the ledger asks the widget
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
-import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
+import {
+  actionForWidget,
+  isThreadEvent,
+  isTurnEvent,
+} from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
-import { applicationState, readApplication } from "../../state/semantic-state.js";
+import {
+  applicationState,
+  pageClosedAtom,
+  readApplication,
+} from "../../state/semantic-state.js";
 
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
@@ -16,6 +24,7 @@ import { ServerClock } from "../../state/clock.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
+import { Notifications } from "../../transport/notifications.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../questions/answer.js";
 
@@ -91,6 +100,9 @@ export function createCommandDispatch() {
       return null;
     }
     afterEnqueue(entry);
+    // A message says when it goes on its own receipt (records/thread/workflow.js).
+    if (readAtom(pageClosedAtom) && !isTurnEvent(entry.event))
+      getService(Notifications).notice("Kept in this tab until the page reopens");
     return entry;
   };
   const post = (event                ) =>

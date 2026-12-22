@@ -52,7 +52,8 @@ export type DataOrigin = {
  * server can classify them: a `local` send waits on the agent, or is handed back where
  * the server refused it, and a widget move has no coordinate the server has read. A send
  * `launching` waits for the server to launch the page's agent first. A workflow marked
- * `unheld` stands on a local page no session holds. */
+ * `unheld` stands on a local page no session holds, and a send `closed` was made once
+ * that page's server had stopped too. */
 export type Workflow = Published<ServedWorkflow>;
 type Published<T> = T extends unknown
   ? Omit<T, "coordinate"> & {
@@ -60,6 +61,7 @@ type Published<T> = T extends unknown
       local?: boolean;
       launching?: boolean;
       unheld?: boolean;
+      closed?: boolean;
     }
   : never;
 export type Anchor = NonNullable<EventMap["comment"]["anchor"]>;

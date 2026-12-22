@@ -126,6 +126,8 @@ type LedgerEntry = {
   /** Whether the server had to launch the page's agent before it could take the
    * gesture, as the tab read the server when it sent it. */
   launching: boolean;
+  /** Whether the page was closed when the user made the gesture (`isClosed`). */
+  closed: boolean;
   /** The widget whose question the gesture's word speaks for (`awaits`): an action's
    * own, or that of the action an undo takes back. */
   widget: string | null;
@@ -741,6 +743,21 @@ function widgetReading(
 export const widgetReadingIn = (root: SemanticRoot, descriptor: WidgetDescriptor) =>
   widgetReading(widgetParts(root), descriptor);
 
+type HeldReading = {
+  readonly activity: { readonly presence: string };
+  readonly publication?: unknown;
+};
+/** Whether no session holds the local page `state` reads. A hosted copy (`publication`)
+ * stays on call while idle. */
+export const isUnheld = (state: HeldReading | null) =>
+  state !== null && !state.publication && state.activity.presence === "gone";
+/** Whether the page is closed: no session held it when its server last answered, and
+ * nothing answers now. */
+export const isClosed = (root: {
+  readonly reach: { readonly reach?: string };
+  readonly authoritative: HeldReading | null;
+}) => root.reach.reach === "unreachable" && isUnheld(root.authoritative);
+
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
 }: {
@@ -951,9 +968,7 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
-    const unheld = Boolean(
-      state && !state.publication && state.activity.presence === "gone",
-    );
+    const unheld = isUnheld(state);
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -985,6 +1000,7 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
+        closed: entry.closed,
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1396,6 +1412,7 @@ export function createSemanticApplication({
         state: "sending",
         admitted: null,
         launching,
+        closed: isClosed(before),
         widget: concerned,
       };
       const unresolved = [...before.unresolved, added];

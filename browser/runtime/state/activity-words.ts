@@ -15,6 +15,7 @@ import type {
   ServedWorkKind,
 } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
+import { isClosed } from "./semantic-application.js";
 import type { CurrentOnListItem, Reach } from "./semantic-application.js";
 import type { Said as VoiceSaid } from "../base/voice.js";
 
@@ -110,8 +111,8 @@ const after = (head: string, words: string, step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
-const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
+const CLOSED_ADDS =
+  "This tab reconnects when an agent reopens the page. Keep it open so changes made here go through.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -311,14 +312,16 @@ export function pageStatus(
   // on call while idle and still report a lost connection. Otherwise the Leaf icon turns red
   // and the words stay a report (floating-panel.css).
   if (reach !== "reached") {
-    if (state && !state.publication && state.activity.presence === "gone")
+    if (isClosed({ reach: options, authoritative: state })) {
+      const summary = `Page closed — ask ${state?.agent ?? "the agent"} in the terminal to reopen it`;
       return {
         kind: "closed",
         tone: "",
-        summary: "Page closed — the agent left",
-        explanation: CLOSED_LINE,
+        summary,
+        explanation: `${summary}. ${CLOSED_ADDS}`,
         adds: CLOSED_ADDS,
       };
+    }
     return {
       kind: "unreachable",
       tone: "blocked",

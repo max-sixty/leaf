@@ -131,6 +131,8 @@ const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 
 
 
+
+
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
 // receipt's, the logged event carrying its attempt, once it has left.
 function admittedId(
@@ -741,6 +743,21 @@ function widgetReading(
 export const widgetReadingIn = (root              , descriptor                  ) =>
   widgetReading(widgetParts(root), descriptor);
 
+
+
+
+
+/** Whether no session holds the local page `state` reads. A hosted copy (`publication`)
+ * stays on call while idle. */
+export const isUnheld = (state                    ) =>
+  state !== null && !state.publication && state.activity.presence === "gone";
+/** Whether the page is closed: no session held it when its server last answered, and
+ * nothing answers now. */
+export const isClosed = (root
+
+
+ ) => root.reach.reach === "unreachable" && isUnheld(root.authoritative);
+
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
 }
@@ -951,9 +968,7 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
-    const unheld = Boolean(
-      state && !state.publication && state.activity.presence === "gone",
-    );
+    const unheld = isUnheld(state);
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry             )                  => {
@@ -985,6 +1000,7 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
+        closed: entry.closed,
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };
@@ -1396,6 +1412,7 @@ export function createSemanticApplication({
         state: "sending",
         admitted: null,
         launching,
+        closed: isClosed(before),
         widget: concerned,
       };
       const unresolved = [...before.unresolved, added];

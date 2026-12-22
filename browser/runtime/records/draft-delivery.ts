@@ -23,10 +23,8 @@ import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { getService } from "../base/document-context.js";
 import { ServerClient } from "../transport/server-client.js";
-import { Notifications } from "../transport/notifications.js";
 import { takeLeft } from "../state/storage.js";
 import {
-  PAGE_DRAFT,
   RESUME_WRITING,
   activeDraftRecord,
   atEnd,
@@ -39,7 +37,7 @@ import {
   keepDraft,
   keepWritingPlace,
   loadDraft,
-  pageDraftContext,
+  noticeDraftKept,
   sendingOf,
   startSending,
   takeSending,
@@ -304,30 +302,21 @@ export function giveBackWords(
 }
 
 /** Put back as unsent the words this page's closed tabs were still sending that
- * `logged`, the log's events, doesn't hold. Each keeps its attempt where its draft
- * holds nothing else, so the server settles one that arrived or was put away since. */
+ * `logged`, the log's events, doesn't hold. Words keep their attempt where their draft
+ * holds nothing newer, so the server settles any that arrived or were put away since. */
 export function takeUndelivered(logged: readonly { attempt?: string | null }[]) {
   const arrived = new Set(logged.map(({ attempt }) => attempt));
-  const lost = (takeLeft() as Undelivered[]).filter(
-    ({ words }) => !arrived.has(words.attempt),
-  );
+  const left = takeLeft() as Undelivered[];
+  const lost = left.filter(({ words }) => !arrived.has(words.attempt));
   // Newest first, since words given back go ahead of those a draft holds.
   for (const { ctx, words, apart, over } of lost.toReversed()) {
     const holds = activeDraftRecord(ctx)?.attempt ?? null;
-    const taken = ![null, words.attempt, over].includes(holds);
-    if (taken && !apart) continue;
-    // Page comments sent apart stay apart, as saved drafts.
-    const at = taken && ctx === PAGE_DRAFT ? pageDraftContext(words.attempt) : ctx;
-    if (taken && at === ctx) giveBackWords(ctx, words.text, words.payload);
-    else {
-      keepDraft(at, words);
-      keepWritingPlace({ context: at, selection: atEnd(at), generation: randomId() });
-    }
+    if ([null, words.attempt, over].includes(holds)) {
+      keepDraft(ctx, words);
+      keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+    } else if (apart) giveBackWords(ctx, words.text, words.payload);
   }
-  if (lost.length)
-    getService(Notifications).notice("Not sent before its tab closed — draft kept", {
-      press: RESUME_WRITING,
-    });
+  if (lost.length) noticeDraftKept("Not sent before its tab closed — draft kept");
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's

@@ -174,15 +174,15 @@ export const tabValue = Atom.family(
 );
 
 // ---------- what a page leaves as it goes away ----------
-// Each document writes under a key of its own, so two tabs closing at once keep both.
+// Each document writes under a key of its own: under one they shared, two tabs closing
+// at once, as quitting the browser closes them, kept only one's words.
 const LEFT = `${PAGE_SCOPE}lf-undelivered:`;
 const ownLeft = LEFT + randomId();
-/** Leave `values` for this page's next document in this browser (`takeLeft`), in place
- *  of what this one left before. A sample, or a store that refuses them, keeps none. */
+/** Leave `values` for this page's next document in this browser (`takeLeft`). A sample,
+ *  or a store that refuses them, keeps none. */
 export function leaveBehind(values                    ) {
   if (document.documentElement.hasAttribute("data-lf-sample")) return;
   try {
-    localStorage.removeItem(ownLeft);
     if (values.length) localStorage.setItem(ownLeft, JSON.stringify(values));
   } catch {
     // Leaving asked first (host/delivery.js, `beforeunload`).

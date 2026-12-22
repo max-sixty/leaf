@@ -1301,8 +1301,8 @@ export const RESUME_WRITING: NoticePress = {
   command: "writing.resume",
   stands: (get) => get(hasWritingPlaceAtom),
 };
-export function noticeDraftKept() {
-  getService(Notifications).notice("Draft kept", {
+export function noticeDraftKept(words = "Draft kept") {
+  getService(Notifications).notice(words, {
     press: currentWritingPlace() && RESUME_WRITING,
   });
 }

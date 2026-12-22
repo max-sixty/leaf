@@ -3611,11 +3611,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent and its answers are saved, active work is working, a silent turn is last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent and its answers are saved, active work is working, a silent turn is last checked in, available input is awaits, stalled input is not answering, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent; answers saved"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
-  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Nudge in the terminal"]
+  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
                 </lf-diagram>
@@ -3725,10 +3725,12 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">Not answering — nudge the terminal</th>
+                    <th scope="row">
+                      Not answering — comment again or ask in the terminal
+                    </th>
                     <td>
-                      Nothing will carry the next update to the agent, and one has
-                      stalled.
+                      An update has stalled, and nothing takes input now. The next one
+                      may wake the agent.
                     </td>
                   </tr>
                   <tr id="updates-reading-unheld">

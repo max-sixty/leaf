@@ -249,7 +249,7 @@ function menuRows(
     entries.push({
       revision: seen.revision,
       version: null,
-      name: seen.visit[0].toUpperCase() + seen.visit.slice(1),
+      name: seen.visit.charAt(0).toUpperCase() + seen.visit.slice(1),
       note: null,
       current: false,
       active: false,

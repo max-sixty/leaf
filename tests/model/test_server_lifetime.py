@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
+import psutil
 import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
@@ -31,13 +32,14 @@ from interact_support import (
     claim_page,
     fetch,
     fixture_service,
+    follow_in_process,
     hooks_ran_another_leaf,
     leaf,
-    lock_contention,
     neighbour_page,
     read_record,
     record_claim,
     serving,
+    starting_sockets,
     vendored_at_another_protocol,
     wait_for,
     write_record,
@@ -53,7 +55,7 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
-from leaf.base.detached import StartRefused
+from leaf.base.detached import StartRefused, StillStarting
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
@@ -62,7 +64,6 @@ from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
-from leaf.records import transaction as transaction_model
 from leaf.serving import server_lifetime as lifetime_model
 
 
@@ -156,8 +157,10 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
     monkeypatch.setattr(cleanup_model, "acquire", stop_waits)
     monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     with (
-        leases_model.serving_locked(page_dir),
-        hosting_model.restarting_server(page_dir, harness_model.session_harness()),
+        leases_model.serving_locked(page_dir) as lock,
+        hosting_model.restarting_server(
+            page_dir, harness_model.session_harness(), lock=lock
+        ),
     ):
         if stopped:
             stopping.start()
@@ -172,6 +175,7 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
                 "persistent": True,
                 "revive": True,
                 "harness": harness_model.session_harness(),
+                "lock": lock,
                 "deadline": None,
             },
             [],
@@ -204,8 +208,8 @@ def test_a_replacement_cut_short_leaves_the_page_to_be_served(claimed, monkeypat
     monkeypatch.setattr(hosting_model.time, "sleep", old_server_exits)
     with (
         pytest.raises(KeyboardInterrupt),
-        leases_model.serving_locked(claimed),
-        hosting_model.restarting_server(claimed, harness),
+        leases_model.serving_locked(claimed) as lock,
+        hosting_model.restarting_server(claimed, harness, lock=lock),
     ):
         assert reconnect_model.to_serve(harness) == [claimed]
         raise KeyboardInterrupt
@@ -221,8 +225,8 @@ def test_a_hook_past_its_deadline_leaves_the_server_serving(claimed):
     serving(claimed, available_loopback_port(), "session")
     with (
         pytest.raises(leases_model.ServerChanging, match="no time left"),
-        leases_model.serving_locked(claimed),
-        hosting_model.restarting_server(claimed, harness, deadline=0),
+        leases_model.serving_locked(claimed) as lock,
+        hosting_model.restarting_server(claimed, harness, deadline=0, lock=lock),
     ):
         pytest.fail("the block ran beside the old server")
     running = server_model.running_server(claimed)
@@ -281,8 +285,10 @@ def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
     monkeypatch.setattr(hosting_model, "refuse_held", claimed_after_the_check)
     monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     with (
-        leases_model.serving_locked(page_dir),
-        hosting_model.restarting_server(page_dir, harness_model.session_harness()),
+        leases_model.serving_locked(page_dir) as lock,
+        hosting_model.restarting_server(
+            page_dir, harness_model.session_harness(), lock=lock
+        ),
     ):
         assert holder() == "s1"
     claiming.join(STATED_TIMEOUT)
@@ -292,44 +298,71 @@ def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
     assert read_record(page_dir / "service.json")["enabled"]
 
 
-def test_a_restart_decides_after_a_commit_whose_starter_is_gone(page_dir, monkeypatch):
-    """An accepted start commits its claim under the page lock after its starter
-    accepted it, and a starter killed in between has let the serving lock go. A
-    restart reads the page's service and holder under the page lock, so it decides
-    from what that commit left: here a page another session now holds, which it
-    refuses before stopping anything."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
-    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    claim_page(page_dir)
-    fixture_service(page_dir, available_loopback_port(), lifetime="session")
-    restarting_for = harness_model.session_harness()
-    orphaned = service_model.prepare_claim(
-        claude_code_model.ClaudeCodeHarness("s2", "Claude"), page_dir
+def test_a_refused_start_holds_the_page_until_its_process_has_gone(page_dir):
+    """A refused start answers its starter before its process exits, which can take
+    long on a slow machine. No other change to the page's server begins meanwhile, so
+    starts tried again and again never stand side by side."""
+    with socket.socket() as holder:
+        holder.bind(("127.0.0.1", 0))
+        holder.listen()
+        fixture_service(page_dir, holder.getsockname()[1])
+        others = psutil.Process().children()
+        # A command writes its trace as it exits, and waits for the trace's lock.
+        with cleanup_model.flocked(page_dir / schema_model.OBSERVATIONS_FILE):
+            with pytest.raises(StartRefused, match="already in use"):
+                hosting_model.start_server(page_dir, revive=True, harness=None)
+            [refused] = [p for p in psutil.Process().children() if p not in others]
+            with (
+                pytest.raises(leases_model.ServerChanging),
+                leases_model.serving_locked(page_dir, deadline=0),
+            ):
+                pytest.fail("another start began beside the refused one")
+            assert refused.is_running()
+    refused.wait(STATED_TIMEOUT)
+    with leases_model.serving_locked(page_dir, deadline=0):
+        pass
+
+
+def test_a_start_whose_process_dies_at_once_is_refused(page_dir, monkeypatch):
+    """A server killed or broken before it runs any of Leaf refuses the start, as one
+    that says why does, rather than failing whatever command or hook began it."""
+    fixture_service(page_dir, available_loopback_port())
+    monkeypatch.setattr(sys, "executable", shutil.which("false"))
+    with pytest.raises(StartRefused, match="did not start"):
+        hosting_model.start_server(page_dir, revive=True, harness=None)
+
+
+@pytest.mark.parametrize("start", ["revival", "follow"])
+def test_a_start_a_hook_left_is_the_only_one_under_way(page_dir, start):
+    """A hook out of time leaves its start to finish by itself. The next hook, a
+    stop or a restart finds the page's server changing and starts nothing beside it,
+    whether the hook was reviving the page or moving its server to another copy."""
+    fixture_service(page_dir, available_loopback_port())
+
+    def begin():
+        if start == "revival":
+            hosting_model.start_server(page_dir, revive=True, harness=None, deadline=0)
+        else:
+            lifetime_model.start_follow(page_dir, "fixture-server", deadline=0)
+
+    others = psutil.Process().children()
+    # Either start needs this lock to finish.
+    with leases_model.page_locked(page_dir):
+        with pytest.raises(StillStarting):
+            begin()
+        for _ in range(2):
+            with pytest.raises(leases_model.ServerChanging):
+                begin()
+        [left] = [p for p in psutil.Process().children() if p not in others]
+        assert left.is_running()
+    after = wait_for(
+        lambda: server_model.running_server(page_dir),
+        bool,
+        failure="the start ended with the hook",
     )
-    committing = threading.Event()
-    contended = lock_contention(monkeypatch, page_dir)
-
-    def orphaned_commit():
-        with leases_model.page_locked(page_dir):
-            committing.set()
-            if contended.wait(STATED_TIMEOUT):
-                with (
-                    transaction_model.PageTransaction(page_dir) as page,
-                    page.publishing_claim(orphaned),
-                ):
-                    pass
-
-    commit = threading.Thread(target=orphaned_commit, daemon=True)
-    commit.start()
-    assert committing.wait(STATED_TIMEOUT), "the commit never took the page lock"
-    with (
-        leases_model.serving_locked(page_dir),
-        pytest.raises(Refused, match="is held by session s2"),
-        hosting_model.restarting_server(page_dir, restarting_for),
-    ):
-        pytest.fail("the restart ran over the page the commit gave another session")
-    commit.join(STATED_TIMEOUT)
-    assert read_record(page_dir / "service.json")["enabled"]
+    assert after["server_id"] != "fixture-server"
+    with leases_model.serving_locked(page_dir):
+        pass  # a start that is over, its server standing, holds nothing
 
 
 @pytest.mark.parametrize("lifetime", ["persistent", "session"])
@@ -343,8 +376,9 @@ def test_a_restart_for_another_session_refuses_a_held_page_before_it_stops(
     claim_page(page_dir)
     fixture_service(page_dir, available_loopback_port(), lifetime=lifetime)
     with (
+        leases_model.serving_locked(page_dir) as lock,
         pytest.raises(Refused, match="is held by session"),
-        hosting_model.restarting_server(page_dir, None),
+        hosting_model.restarting_server(page_dir, None, lock=lock),
     ):
         pytest.fail("the restart ran over a held page")
     assert read_record(page_dir / "service.json")["enabled"]
@@ -385,8 +419,10 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
 
     monkeypatch.setattr(hosting_model, "_starting_server", fake_start)
     with (
-        leases_model.serving_locked(claimed),
-        hosting_model.restarting_server(claimed, harness_model.session_harness()),
+        leases_model.serving_locked(claimed) as lock,
+        hosting_model.restarting_server(
+            claimed, harness_model.session_harness(), lock=lock
+        ),
     ):
         observed["during_block"] = by_page()[claimed_key]
 
@@ -402,8 +438,10 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     fixture_service(claimed, port, lifetime="session")
     with (
         pytest.raises(RuntimeError, match="boom"),
-        leases_model.serving_locked(claimed),
-        hosting_model.restarting_server(claimed, harness_model.session_harness()),
+        leases_model.serving_locked(claimed) as lock,
+        hosting_model.restarting_server(
+            claimed, harness_model.session_harness(), lock=lock
+        ),
     ):
         raise RuntimeError("boom")
     assert by_page()[claimed_key]["restarting"] is False
@@ -449,8 +487,8 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     monkeypatch.setattr(hosting_model, "_starting_server", failing_start)
     with (
         pytest.raises(Refused, match="did not start again"),
-        leases_model.serving_locked(persistent),
-        hosting_model.restarting_server(persistent, None),
+        leases_model.serving_locked(persistent) as lock,
+        hosting_model.restarting_server(persistent, None, lock=lock),
     ):
         observed["persistent_during_block"] = by_page()[p_key]
 
@@ -688,7 +726,7 @@ def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
     restarted, asking = [], {}
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def restarting(page_dir, harness, **_options):
         heard, _, _ = select.select([asking["server"]], [], [], 0)
         assert heard, "the restart began before the server had its answer"
         restarted.append((page_dir, harness))
@@ -734,7 +772,7 @@ def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_servi
         yield {}
 
     @contextlib.contextmanager
-    def failing_restart(page_dir, harness):
+    def failing_restart(page_dir, harness, **_options):
         restarted.append((page_dir, harness))
         # Simulate `cmd_stop` having already stopped the old server while leaving
         # `service.json` enabled with the old `server_id`, then `start_server` failing
@@ -756,7 +794,7 @@ def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_servi
     else:
         monkeypatch.setattr(vendoring_model, "restarting_server", failing_restart)
 
-    vendoring_model.follow_copy(claimed, "fixture-server")
+    follow_in_process(claimed, "fixture-server")
 
     assert handed_over == [
         (
@@ -776,7 +814,7 @@ def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_servi
     revived = []
 
     @contextlib.contextmanager
-    def reviving_restart(page_dir, harness):
+    def reviving_restart(page_dir, harness, **_options):
         revived.append((page_dir, harness))
         yield
 
@@ -947,7 +985,7 @@ def follow(page_dir: Path, server_id: str, asking: dict):
     """Run `server _follow` for the server `server_id` names, as a server that
     accepts the answer as it hears it, which it keeps at `asking["server"]` while the
     command runs."""
-    asking["server"], child = socket.socketpair()
+    asking["server"], child = starting_sockets()
     with asking["server"]:
         asking["server"].sendall(b"\n")
         return leaf(
@@ -956,7 +994,7 @@ def follow(page_dir: Path, server_id: str, asking: dict):
             page_dir,
             "--server-id",
             server_id,
-            "--handshake",
+            "--starter",
             child.detach(),
         )
 
@@ -976,8 +1014,7 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(claimed, monke
     )
     renewals = []
 
-    def renew(page_dir, harness, server_id, *, deadline=None):
-        assert server_id == "fixture-server", "the renewal doesn't name its server"
+    def renew(page_dir, harness, _lock, *, deadline=None):
         renewals.append((page_dir, harness))
         service = server_model.read_service(page_dir)
         assert service is not None
@@ -1061,7 +1098,7 @@ def test_a_follow_leaves_the_server_another_start_put_in_place(claimed, monkeypa
         lambda *_args, **_kwargs: pytest.fail("the follow restarted the page"),
     )
 
-    vendoring_model.follow_copy(claimed, "fixture-server")
+    follow_in_process(claimed, "fixture-server")
 
     running = server_model.running_server(claimed)
     assert running is not None and running["server_id"] == "another-server"
@@ -1083,7 +1120,7 @@ def test_a_follow_wakes_the_session_whose_server_it_left_stopped(claimed, monkey
         lambda _seconds: leases_model.release_lease(HELD_LEASES.pop()),
     )
 
-    vendoring_model.follow_copy(claimed, "fixture-server")
+    follow_in_process(claimed, "fixture-server")
 
     assert not leases_model.lock_is_held(claimed / "server.lock")
     stopped = Finding("server-stays-stopped", values={"page": str(claimed)})
@@ -1645,7 +1682,12 @@ def test_a_re_vendor_stops_a_server_whose_record_it_cannot_read(
     it stays stopped: there is no lifetime this version could bring it back
     under."""
     process = older_server(page_dir, spawn)
-    with hosting_model.restarting_server(page_dir, harness_model.session_harness()):
+    with (
+        leases_model.serving_locked(page_dir) as lock,
+        hosting_model.restarting_server(
+            page_dir, harness_model.session_harness(), lock=lock
+        ),
+    ):
         assert not leases_model.lock_is_held(page_dir / "server.lock")
     assert process.wait(timeout=STATED_TIMEOUT) == 0
     assert not older_service(page_dir).exists()

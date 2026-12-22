@@ -13,6 +13,7 @@ from render_harness import (
     LONG_PAGE,
     draft_control,
     expect_panel_says,
+    heard_draft,
     hold_selection,
     leaf_page,
     open_page,
@@ -274,7 +275,6 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
         "data-lf-placement", re.compile("^bottom")
     )
     earlier = page.locator(".lf-response-control")
-    earlier.evaluate("node => {window.earlierEditor = node;}")
     before_field, before_target = _draft_attachment_boxes(earlier, "#p3")
     page.keyboard.press("Shift+Tab")
     page.locator("#later-link").scroll_into_view_if_needed()
@@ -297,7 +297,13 @@ def test_comment_follows_a_new_current_location_instead_of_an_earlier_draft(
     expect(earlier).to_have_js_property("value", words)
     expect(earlier).to_have_js_property("selectionStart", 1)
     expect(earlier).to_have_js_property("selectionEnd", 1)
-    assert earlier.evaluate("node => node === window.earlierEditor")
+    # The words' undo history came back with them.
+    page.keyboard.press("ControlOrMeta+z")
+    expect(earlier).not_to_have_js_property("value", words)
+    page.keyboard.press("ControlOrMeta+Shift+z")
+    expect(earlier).to_have_js_property("value", words)
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowRight")
     page.keyboard.press("Shift+Tab")
     page.locator("#later-link").scroll_into_view_if_needed()
     go_to_address(page, "Link", "later-link")
@@ -873,5 +879,10 @@ def test_a_mirrored_datum_retarget_does_not_reopen_a_dismissed_response(
     second.locator("#subject p:first-child").click(modifiers=["Alt"])
     words = "This rendering is now the shared draft's subject."
     write(second.locator(".lf-response-control"), words)
-    expect(first.locator(".lf-response-control")).to_have_js_property("value", words)
+    # The second tab's words reach the first, whose box stays put away and opens on them.
+    [context] = [ctx for ctx in stored_drafts(second) if ctx.startswith("comment:")]
+    heard_draft(first, context, words)
     expect(first.locator(".lf-anchored-comment-box")).not_to_be_visible()
+    first.keyboard.press("g")
+    first.keyboard.press("i")
+    expect(first.locator(".lf-response-control")).to_have_js_property("value", words)

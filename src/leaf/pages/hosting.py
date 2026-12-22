@@ -688,7 +688,8 @@ def handoff_page(page_dir: Path) -> dict:
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`.
 
-    Updates still owed an answer are noted with the command that answers each.
+    Updates still owed an answer are noted with the command that answers each, and so
+    is a session nothing hands its input (`Harness.hooks_silent`).
     Returns an empty dict when this Leaf cannot write the page (for example,
     when `page claim` takes an older-protocol page whose renewal failed so the
     caller can repair it with `page init`)."""
@@ -698,6 +699,8 @@ def handoff_page(page_dir: Path) -> dict:
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
+    if (harness := session_harness()) is not None and harness.hooks_silent():
+        note(Finding("hooks-silent", values={"page": str(page_dir)}))
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
@@ -901,9 +904,9 @@ def cmd_serve(
     `harness` passes the claim its starter prepared (`prepared_claim`).
 
     A detached serve acts under the serving lock and delivery its starter holds
-    (`_starting_server`), or without them once a hook has left it. `server run`, with
-    no `handshake`, is its own starter, and lets both go once it has committed, before
-    it serves.
+    (`_starting_server`), and holds the lock with it until it serves or exits. `server
+    run`, with no `handshake`, is its own starter, and lets both go once it has
+    committed, before it serves.
     """
     from leaf.agents.delivery import retire_gone_deliveries
     from leaf.serving.handover_pass import HandoverPass
@@ -1017,6 +1020,8 @@ def cmd_serve(
         held.close()
         if httpd is None or not announced:
             return
+        if handshake is not None:
+            handshake.stands()
         threading.Thread(target=publisher.run, daemon=True).start()
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
@@ -1067,13 +1072,14 @@ def _starting_server(
     *,
     port: int | None = None,
     harness: Harness | None,
+    lock: int,
     acquire: bool = False,
     claim: dict | None = None,
     deadline: float | None = None,
 ):
     """Prepare a private serving resource and expose its owner before accepting, or
     leave the start to finish by itself at `deadline`, a `time.monotonic()` reading,
-    for a caller that holds the page's serving lock (`leases.serving_locked`). A
+    for a caller that holds the page's serving lock, `lock` (`leases.serving_locked`). A
     start that fails or is cancelled after it took `claim` stops that claim's
     service, and only where its server committed that claim (`_stop`)."""
     try:
@@ -1094,6 +1100,7 @@ def _starting_server(
             ],
             harness=harness,
             what=f"the server for {page_dir}",
+            lock=lock,
             deadline=deadline,
         ) as ready:
             yield PageStart(ready["url"], ready["claim"], page_dir, ready["fresh"])
@@ -1122,14 +1129,18 @@ def start_server(
     that change left, and reuses a server it started (`PageStart.fresh`).
 
     A hook passes its `deadline`, and a revival not up by then goes on without it
-    (`detached.StillStarting`), and without the serving lock. It still can't serve a
-    page stopped or taken meanwhile, by the facts it checks under the page lock, nor
-    beside another server, by the server lease.
+    (`detached.StillStarting`), still holding the serving lock.
     """
     with (
-        serving_locked(page_dir, deadline=deadline),
+        serving_locked(page_dir, deadline=deadline) as lock,
         _starting_server(
-            page_dir, host, persistent, revive, harness=harness, deadline=deadline
+            page_dir,
+            host,
+            persistent,
+            revive,
+            harness=harness,
+            lock=lock,
+            deadline=deadline,
         ) as started,
     ):
         pass
@@ -1154,8 +1165,10 @@ def claim_and_start(page_dir: Path):
         delivery = preparing_delivery(harness)
     with (
         delivery,
-        serving_locked(page_dir),
-        _starting_server(page_dir, harness=harness, acquire=True, claim=claim) as ready,
+        serving_locked(page_dir) as lock,
+        _starting_server(
+            page_dir, harness=harness, lock=lock, acquire=True, claim=claim
+        ) as ready,
     ):
         yield ready
 
@@ -1189,7 +1202,7 @@ def start_page(
         if not alongside:
             _refuse_other_owned(page_dir, harness, offer_persistent=True)
         delivery = preparing_delivery(harness)
-    with delivery, serving_locked(page_dir):
+    with delivery, serving_locked(page_dir) as lock:
         existing = running_server(page_dir)
         if existing is not None and (
             other_serving_leaf(page_dir) is not None
@@ -1202,6 +1215,7 @@ def start_page(
             persistent,
             port=port,
             harness=harness,
+            lock=lock,
             acquire=True,
             claim=claim,
         ) as started:
@@ -1320,12 +1334,16 @@ def serving_incarnation(page_dir: Path) -> str:
 
 @contextlib.contextmanager
 def restarting_server(
-    page_dir: Path, harness: Harness | None, *, deadline: float | None = None
+    page_dir: Path,
+    harness: Harness | None,
+    *,
+    lock: int,
+    deadline: float | None = None,
 ):
     """Hold a page's server down for the block, and start it again after, for the
     session `harness` names.
 
-    The caller holds the page's serving lock (`leases.serving_locked`) from the
+    The caller holds the page's serving lock, `lock` (`leases.serving_locked`), from the
     reading that decided the restart, so nothing else starts or stops the page's
     server, or takes its claim, between this stop and this start: a stop made
     meanwhile waits, and then stops the server this started, a start or revival
@@ -1352,17 +1370,13 @@ def restarting_server(
     That start judges the page the block left as any start does (`http.page_endpoint`).
     At a hook's `deadline` the start goes on by itself (`detached.StillStarting`).
     """
-    # Read under the page lock, which an accepted start holds until it has
-    # committed, so a start whose starter died after accepting it, letting the
-    # serving lock go, lands before this decides.
-    with page_locked(page_dir):
-        service = read_service(page_dir)
-        # A server runs over a record this version cannot read, as one an older
-        # Leaf started does.
-        unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
-        if unread or (service and service["enabled"]):
-            refuse_held(page_dir, harness)
-        held = page_claim(page_dir)
+    service = read_service(page_dir)
+    # A server runs over a record this version cannot read, as one an older
+    # Leaf started does.
+    unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
+    if unread or (service and service["enabled"]):
+        refuse_held(page_dir, harness)
+    held = page_claim(page_dir)
     if unread:
         # It has no lifetime this version could bring back, so it stops and stays
         # stopped.
@@ -1384,9 +1398,6 @@ def restarting_server(
     except BaseException:
         note(Finding("server-down", values={"page": str(page_dir)}))
         raise
-    # A start that a hook left, which holds no serving lock, may have landed before
-    # the block and serve what the page was.
-    _end_for_replacement(page_dir, service)
     try:
         with (
             contextlib.suppress(StillStarting),
@@ -1395,6 +1406,7 @@ def restarting_server(
                 persistent=persistent,
                 revive=True,
                 harness=harness,
+                lock=lock,
                 deadline=deadline,
             ),
         ):

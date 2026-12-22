@@ -1379,7 +1379,7 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
       const betaAnchor = getComputedStyle(document.querySelector("#beta-ask")).anchorName;
       return betaAnchor && betaAnchor !== "none"
         && getComputedStyle(box).positionAnchor === betaAnchor
-        && !box.hasAttribute("data-lf-withheld")
+        && box.hasAttribute("data-lf-placement")
         && Math.abs(Math.round(box.getBoundingClientRect().left) - x) <= 1;
     }""",
         arg=before["boxX"],

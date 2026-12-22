@@ -48,7 +48,6 @@ const threadAbout = (id, section, options) =>
 // `composition` says of it.
 const surfaceCommands = (composition = {}) => ({
   composition: {
-    active: () => null,
     outlet: () => null,
     open: () => {},
     ...composition,
@@ -182,9 +181,6 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
   const page = document.querySelector("main lf-owner");
   /** @type {any[]} */
   const opened = [];
-  const commands = surfaceCommands({
-    open: (target) => void opened.push(target),
-  });
   const asked = (
     /** @type {string | undefined} */ datum,
     /** @type {any} */ caller = {},
@@ -193,7 +189,7 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
     const took = composeThread(
       { id: "owner", tag: "lf-owner", scope: { kind: "page" }, ...caller },
       datum,
-      commands,
+      (target) => void opened.push(target),
     );
     assert.equal(took, opened.length === 1);
     return opened[0]?.element ?? null;

@@ -4488,7 +4488,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(page.locator(panel_view("threads"))).to_be_visible()
 
     # When On Me waits on the user, clicking the badged Leaf icon of the folded panel
-    # unfolds it and opens On Me in one click.
+    # opens On Me in one click.
     page.keyboard.press("Escape")
     panel_comment(serve.page_dir, "Ready to ship?", author="agent", question=True)
     told(page)
@@ -4500,6 +4500,76 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     leaf_button.click()
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(page.locator(panel_view("on-list"))).to_be_visible()
+
+
+def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
+    """Looking at On Me from the folded Leaf icon leaves the panel folded, however the
+    user puts it away and whichever tab they turned to, and changes nothing about the
+    rest saved for every page. `.` folds the open view away too, and focus that lands
+    under it takes it off the page. A view opened from the row still closes to the row."""
+    page = floating(browser, serve(QUESTION_PAGE))
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    on_me = page.locator(panel_view("on-list"))
+    kept = "() => localStorage.getItem('lf-chrome-rest')"
+
+    def look():
+        leaf.click()
+        expect(on_me).to_be_visible()
+        # The view opens from the icon's corner, so where it stands is read at rest.
+        settled(page)
+
+    page.locator("body").focus()
+    if panel.get_attribute("data-lf-rest") != "mark":
+        page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rest = page.evaluate(kept)
+    puts_away = {
+        "the icon again": leaf.click,
+        "Escape": lambda: page.keyboard.press("Escape"),
+        "Escape from Threads": lambda: (
+            page.locator(".lf-fp-tab", has_text="Threads").click(),
+            expect(page.locator(panel_view("threads"))).to_be_visible(),
+            page.keyboard.press("Escape"),
+            expect(page.locator(".lf-fp-view")).to_have_count(0),
+        ),
+        "its close": page.locator(".lf-fp-close").click,
+        "a press beside it": lambda: page.mouse.click(5, 5),
+        "the fold key": lambda: page.keyboard.press("."),
+        "a page's key taking focus under it": lambda: (
+            page.evaluate(
+                """() => {
+                  const view = document.querySelector('.lf-fp-view');
+                  const under = view.getBoundingClientRect();
+                  const link = document.createElement('a');
+                  link.href = '#t';
+                  link.textContent = 'Under the view';
+                  link.style.cssText = `position: fixed; left: ${under.left + 40}px;`
+                    + ` top: ${under.top + 60}px; width: 90px; height: 20px`;
+                  document.querySelector('main').append(link);
+                  document.addEventListener('keydown', (event) => {
+                    if (event.key === 'F8') link.focus();
+                  });
+                }"""
+            ),
+            page.keyboard.press("F8"),
+        ),
+    }
+    for name, put_away in puts_away.items():
+        look()
+        put_away()
+        expect(on_me, name).to_have_count(0)
+        expect(panel, name).to_have_attribute("data-lf-rest", "mark")
+        expect(leaf, name).to_have_attribute("aria-expanded", "false")
+        assert page.evaluate(kept) == rest, name
+
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    look()
+    page.keyboard.press("Escape")
+    expect(on_me).to_have_count(0)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
 def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):

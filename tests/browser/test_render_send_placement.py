@@ -2627,7 +2627,8 @@ def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(browser, se
         serve(
             leaf_page(
                 "Phone send",
-                line * 12
+                line
+                * 12
                 + '<p id="passage">The kiln held its heat through the night, so the '
                 "second firing started warm and reached its peak an hour early. The "
                 "glaze ran further than the test tiles had, and three of the bowls "

@@ -350,8 +350,9 @@ html[data-lf-draw-mode] {
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
   }
-  /* No card opens from the box here (`windowHoldsCard`), so its frame keeps no rows. */
-  @media (width <= 40rem) {
+  /* No card opens from the box in a narrow window (`windowHoldsCard`), so its frame keeps
+     no rows. A phone on its side has no room for them over its keyboard. */
+  @media (width <= 40rem) or ((height <= 30rem) and (pointer: coarse)) {
     .lf-anchored-comment-box {
       --lf-comment-frame-top: 0px;
       --lf-comment-frame-bottom: 0px;

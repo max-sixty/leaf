@@ -32,6 +32,7 @@ from render_harness import (
     expect_design_mode,
     expect_panel_says,
     hold_routes,
+    is_problem,
     leaf_page,
     open_page,
     open_threads,
@@ -47,6 +48,7 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
+    take_browser_errors,
     told,
     undo,
     wait_for_revision,
@@ -1782,62 +1784,51 @@ OVERLAID_KEYBOARD = """(() => {
 })()"""
 
 
+@pytest.mark.parametrize("top", [250, 285, 300, 420])
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
 def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
-    iphone, serve, keyboard
+    iphone, serve, keyboard, top
 ):
-    """However the panel's row lands over a two-line selection as an on-screen keyboard
-    lifts it, both lines end up in view, clear of the row and of the comment box."""
+    """Wherever a two-line selection stands as an on-screen keyboard opens, both lines end
+    up in view above it, clear of the panel and of the comment box."""
     page = open_page(
         None,
         serve(
             leaf_page(
                 "Two lines",
-                "<h1>Two lines</h1><div id='gap'></div><p id='words'>The kiln held its heat "
-                "through the night, so the second firing started warm.</p>"
-                "<div style='height: 1200px'></div>",
+                f"<h1>Two lines</h1><p id='words' style='position: absolute; top: {top}px; "
+                "inset-inline: 16px; margin: 0'>The kiln held its heat through the night, "
+                "so the second firing started warm.</p><div style='height: 1900px'></div>",
             )
         ),
         context=iphone,
         init_script=OVERLAID_KEYBOARD,
     )
     page.set_viewport_size({"width": 402, "height": 714})
+    page.locator("#words").evaluate("(node) => getSelection().selectAllChildren(node)")
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    if keyboard == "shortens the window":
+        page.set_viewport_size({"width": 402, "height": 367})
+    else:
+        page.evaluate("window.__cover(347)")
+    # Each line's box, and whether a press at its middle reaches the words.
     lines = """() => {
       const range = document.createRange();
       range.selectNodeContents(document.querySelector("#words"));
-      return [...range.getClientRects()].map((line) => {
-        const hit = document.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2);
-        return { top: line.top, bottom: line.bottom, shown: hit?.id === "words" };
-      });
+      return [...range.getClientRects()].map(({ x, y, width, height }) => ({
+        foot: y + height,
+        reached: document.elementFromPoint(x + width / 2, y + height / 2)?.id === "words",
+      }));
     }"""
-    # Where the lines stand as the box opens: over, across and under the lifted row.
-    for top in (250, 285, 300, 420):
-        page.evaluate(
-            """(top) => {
-              scrollTo(0, 0);
-              const gap = document.querySelector("#gap");
-              gap.style.height = "0px";
-              gap.style.height = `${top - document.querySelector("#words").getBoundingClientRect().top}px`;
-            }""",
-            top,
-        )
-        page.locator("#words").evaluate(
-            "(node) => getSelection().selectAllChildren(node)"
-        )
-        selection_field(page).tap()
-        expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
-        if keyboard == "shortens the window":
-            page.set_viewport_size({"width": 402, "height": 367})
-        else:
-            page.evaluate("window.__cover(347)")
-        page.wait_for_function(f"() => ({lines})().every((line) => line.shown)")
-        assert len(page.evaluate(lines)) == 2
-        page.keyboard.press("Escape")
-        if keyboard == "shortens the window":
-            page.set_viewport_size({"width": 402, "height": 714})
-        else:
-            page.evaluate("window.__cover(0)")
-        rendered(page)
+    page.wait_for_function(
+        f"() => ({lines})().every((line) => line.reached && line.foot <= 367)"
+    )
+    assert len(page.evaluate(lines)) == 2
+    box = field.bounding_box()
+    assert box["y"] >= 0, box
+    assert box["y"] + box["height"] <= 367, box
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
@@ -1888,7 +1879,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
       const fr = f.getBoundingClientRect();
       const pr = p.getBoundingClientRect();
       const hit = document.elementFromPoint(fr.x + fr.width / 2, fr.y + fr.height / 2);
-      return fr.top >= 0 && fr.bottom <= pr.top && Boolean(hit?.closest?.('.lf-anchored-comment-box'));
+      return fr.top >= 0 && fr.bottom <= Math.min(pr.top, visualViewport.height) && Boolean(hit?.closest?.('.lf-anchored-comment-box'));
     }"""
 
     # Simulate interactive-widget=resizes-content shrinking the layout viewport.
@@ -1899,9 +1890,9 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     assert before_flip["y"] + before_flip["height"] > 367 - panel_h - 14, before_flip
     leave(367)
     page.wait_for_function(editor_clear)
-    # The panel's row now stands over the words, so the page moves by that much alone.
+    # Where the panel's row now stands over the words, the page moves by that much alone.
     words = page.locator("#mid p").bounding_box()
-    assert words["y"] + words["height"] <= panel.bounding_box()["y"], words
+    assert words["y"] + words["height"] <= min(367, panel.bounding_box()["y"]), words
     assert page.evaluate("Math.round(scrollY)") <= 40
 
     # Lower down, flipping still leaves it below the rising panel, so the page scrolls it clear.
@@ -1915,7 +1906,7 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     # The words it is about come up with it, clear of the panel.
     words = page.locator("#low p").bounding_box()
     assert words["y"] >= 0, words
-    assert words["y"] + words["height"] <= panel.bounding_box()["y"], words
+    assert words["y"] + words["height"] <= min(367, panel.bounding_box()["y"]), words
     field.click()
     page.keyboard.type("Still reachable")
     rendered(page)
@@ -1931,6 +1922,12 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     rendered(page)
     scroll_settled(page)
     assert page.evaluate("Math.round(scrollY)") >= 800
+    # Held at the window's top until its words' foot passes (`scroll-held-in`), the box can
+    # leave a frame after a scroll this long took them.
+    assert all(
+        is_problem(error, {"code": "moved-without-input"})
+        for error in take_browser_errors(page)
+    )
 
     # Resume writing brings the editor back clear of the panel, and Send works while
     # shrunk.

@@ -900,7 +900,9 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
     mark, await_news = session_model.Watch.mark, session_model.Watch.await_news
 
     def closed():
-        return sessions_model.session_record("s1")["turn_closed"]
+        record = sessions_model.session_record("s1")
+        assert record is not None
+        return record["turn_closed"]
 
     def pass_begins(watch):
         nonlocal began

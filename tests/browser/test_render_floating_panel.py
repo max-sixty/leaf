@@ -4564,6 +4564,8 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(request, serve, engine):
     def look():
         leaf.click()
         expect(on_me).to_be_visible()
+        # The view opens from the icon's corner, so where it stands is read at rest.
+        settled(page)
 
     page.locator("body").focus()
     if panel.get_attribute("data-lf-rest") != "mark":
@@ -4582,17 +4584,23 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(request, serve, engine):
         "its close": page.locator(".lf-fp-close").click,
         "a press beside it": lambda: page.mouse.click(5, 5),
         "the fold key": lambda: page.keyboard.press("."),
-        "focus landing under it": lambda: page.evaluate(
-            """() => {
-              const under = document.querySelector('.lf-fp-view').getBoundingClientRect();
-              const link = document.createElement('a');
-              link.href = '#t';
-              link.textContent = 'Under the view';
-              link.style.cssText = `position: fixed; left: ${under.left + 40}px;`
-                + ` top: ${under.top + 60}px; width: 90px; height: 20px`;
-              document.querySelector('main').append(link);
-              link.focus();
-            }"""
+        "a page's key taking focus under it": lambda: (
+            page.evaluate(
+                """() => {
+                  const view = document.querySelector('.lf-fp-view');
+                  const under = view.getBoundingClientRect();
+                  const link = document.createElement('a');
+                  link.href = '#t';
+                  link.textContent = 'Under the view';
+                  link.style.cssText = `position: fixed; left: ${under.left + 40}px;`
+                    + ` top: ${under.top + 60}px; width: 90px; height: 20px`;
+                  document.querySelector('main').append(link);
+                  document.addEventListener('keydown', (event) => {
+                    if (event.key === 'F8') link.focus();
+                  });
+                }"""
+            ),
+            page.keyboard.press("F8"),
         ),
     }
     for name, put_away in puts_away.items():

@@ -254,6 +254,28 @@ def test_stylesheets_rebase_nested_imports_urls_and_preserve_inert_values():
     )
 
 
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        r"p { background: u\72l(img.png) }",
+        r"p { background: \url(img.png) }",
+        r"p { background: image\-set('img.png' 1x) }",
+        r"@\69mport 'img.png.css';",
+        "p { background: url(' img.png') }",
+        "p { background: URL( img.png ) }",
+    ],
+)
+def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet):
+    """A browser decodes an escape in `url` or `@import` and trims the space in a quoted
+    URL, then loads the file, so delivery re-addresses each, and export finds the same
+    file to embed."""
+    asked = []
+    rewritten = rewrite_css(sheet, lambda url: asked.append(url) or "/v1/a.png")
+
+    assert [url.strip() for url in asked] in (["img.png"], ["img.png.css"])
+    assert "/v1/a.png" in rewritten
+
+
 def test_an_unavailable_url_drops_its_declaration_beside_one_the_browser_drops():
     """A sheet the capture accepts may hold a declaration the browser ignores; omitting
     an unavailable URL beside it keeps the rest of the rule instead of failing."""

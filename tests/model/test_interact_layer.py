@@ -2433,6 +2433,32 @@ def test_packages_may_import_earlier_composed_packages_only(tmp_path):
         compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
 
 
+def test_a_page_serves_a_package_that_replaces_a_helper_a_bundled_widget_imports(
+    tmp_path,
+):
+    """`lf-options.js` imports `lf-options-settled.js`, which no tag declares, so a
+    package that ships its own copy gives the page a module that is loaded. Another of
+    its modules that nothing declares or imports is still refused by name."""
+    from leaf.source.layer import selected_layer
+    from leaf.source.registry.contract import RegistryError
+
+    helper = "widgets/lf-options-settled.js"
+    bundled = (PLUGIN_ROOT / "packages/default" / helper).read_text()
+    own = tmp_path / "own"
+    (own / "widgets").mkdir(parents=True)
+    (own / "registry.json").write_text("{}")
+    (own / helper).write_text(f"{bundled}// The package's own.\n")
+
+    layer = selected_layer({"packages": ["./own"]}, tmp_path)
+    assert layer.files[f"/{helper}"].endswith(b"// The package's own.\n")
+
+    (own / "widgets/lf-options-setled.js").write_text(bundled)
+    with pytest.raises(RegistryError, match="nothing loads these modules") as refused:
+        selected_layer({"packages": ["./own"]}, tmp_path)
+    assert "widgets/lf-options-setled.js" in str(refused.value)
+    assert helper not in str(refused.value)
+
+
 def test_every_test_runs_against_a_throwaway_state_home(tmp_path_factory):
     """Fixture claims and installed packages stay outside the developer's state."""
     assert cleanup_model.state_home().is_relative_to(tmp_path_factory.getbasetemp())

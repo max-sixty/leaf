@@ -1107,8 +1107,9 @@ def _composition(
 ) -> LayerComposition:
     """Validate the registry even when a reader already holds the vocabulary.
     Use the held vocabulary if any, otherwise build it from this registry. The modules
-    of each root in `checked` are held to what they may import and to being loaded.
-    A page's layer checks no module Leaf ships, which its own suite does."""
+    of each root in `checked` are held to what they may import and to being loaded,
+    which an import in any root's module can do. A page's layer checks no module Leaf
+    ships, which its own suite does."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
@@ -1127,8 +1128,18 @@ def _composition(
         "/" + entry.relative_to(ASSETS).as_posix()
         for entry in _directory(ASSETS, "vendor")
     }
-    imported = set()
-    widgets = set()
+
+    def imports(own):
+        """Each module that one in `own` imports, with the importer and its words."""
+        for path, data in own.items():
+            if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
+                continue
+            for _, _, specifier in javascript_imports(data, path):
+                dependency = dependency_reference(specifier, path, module=True)
+                if dependency is not None:
+                    yield path, specifier, dependency[0]
+
+    packages = {}
     files = {}
     for root in roots:
         kernel = root.resolve() == ASSETS.resolve()
@@ -1143,45 +1154,45 @@ def _composition(
             continue
         # Each package may import from itself, earlier packages and the public kernel.
         available.update(own)
-        if root not in checked:
-            continue
-        widgets.update(path for path in own if path.startswith("/widgets/lf-"))
-        for path, data in own.items():
-            if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
-                continue
+        packages[root] = own
+        for path, specifier, target in imports(own) if root in checked else ():
             module = root / path.removeprefix("/")
-            for _, _, specifier in javascript_imports(data, path):
-                dependency = dependency_reference(specifier, path, module=True)
-                if dependency is None:
-                    continue
-                target = dependency[0]
-                imported.add(target)
-                if target in private_modules:
-                    raise Refused(
-                        f"{module} imports private kernel module {specifier!r}; "
-                        "use /runtime/widget-api.js"
-                    )
-                if target not in available:
-                    public = kernel_registry()["$public-modules"]
-                    allowed = ", ".join(
-                        [*public["paths"], *(f"{p}*.js" for p in public["prefixes"])]
-                    )
-                    raise Refused(
-                        f"{module} imports {specifier!r}, which is not provided by "
-                        f"this package, any earlier composed package, or the kernel "
-                        f"(public modules: {allowed})"
-                    )
+            if target in private_modules:
+                raise Refused(
+                    f"{module} imports private kernel module {specifier!r}; "
+                    "use /runtime/widget-api.js"
+                )
+            if target not in available:
+                public = kernel_registry()["$public-modules"]
+                allowed = ", ".join(
+                    [*public["paths"], *(f"{p}*.js" for p in public["prefixes"])]
+                )
+                raise Refused(
+                    f"{module} imports {specifier!r}, which is not provided by "
+                    f"this package, any earlier composed package, or the kernel "
+                    f"(public modules: {allowed})"
+                )
     # A module named as a widget's is loaded because its tag is declared or because
     # another module imports it, as `lf-options.js` imports `lf-options-settled.js`.
     # One that neither holds for is a widget's module under the wrong name, a typo or
     # a tag renamed in the registry alone, and its widget would draw as plain markup
     # with nothing else to say so.
-    loaded = {f"/{path}" for path in vocabulary.registry[MODULES].values()}
-    unloaded = sorted(
+    declared = {f"/{path}" for path in vocabulary.registry[MODULES].values()}
+    undeclared = {
         path
-        for path in widgets - loaded - imported
-        if path.endswith(".js")
+        for root, own in packages.items()
+        if root in checked
+        for path in own
+        if path.startswith("/widgets/")
+        and path.endswith(".js")
         and is_element_name(path.removeprefix("/widgets/").removesuffix(".js"))
+    } - declared
+    # A package can replace a helper that another package's widget imports, a bundled
+    # one's included, so the imports that answer are every package's. Most packages
+    # name no such module, and then no import is read for it.
+    unloaded = undeclared and sorted(
+        undeclared
+        - {target for own in packages.values() for *_, target in imports(own)}
     )
     if unloaded:
         raise Refused(

@@ -562,9 +562,12 @@ def css_syntax_errors(
     ]
 
 
-# What a stylesheet writes where it may load a file (`_css_references`). A data URL
-# loads none, and it is the only URL most sheets of Leaf's write.
-_MAY_LOAD = re.compile(r"url\(\s*[\"']?(?!data:|[\s\"'])|image-set\(|@import", re.I)
+# Text that may make a stylesheet load a file (`_css_references`). The one URL it passes
+# over is `url(` and a data URL with at most a quote between, as each of Leaf's sheets
+# writes its own; any other spelling of a URL matches, whatever it names. CSS can spell
+# `url` or `@import` with escapes, so every backslash matches but one before a quote,
+# which spells no name.
+_MAY_LOAD = re.compile(r"""\\(?!["'])|url\((?!["']?data:)|image-set\(|@import""", re.I)
 
 
 def rewrite_css(source: str, address, *, declarations: bool = False) -> str:

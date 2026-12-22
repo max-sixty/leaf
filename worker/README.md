@@ -219,11 +219,11 @@ the migration removed.
 Workers Observability holds the operational logs; Analytics Engine holds only
 aggregate product events. Each record type below has a `component` field:
 
-| `component`        | Written by           | One record per                                                       |
-| ------------------ | -------------------- | -------------------------------------------------------------------- |
-| `leaf-page-error`  | Worker               | Runtime fault reported from a page the visitor has not changed yet   |
-| `leaf-interaction` | Worker               | Batch of browser interaction metadata                                |
-| `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers |
+| `component`        | Written by           | One record per                                                                |
+| ------------------ | -------------------- | ----------------------------------------------------------------------------- |
+| `leaf-page-error`  | Worker               | Runtime fault reported from a page the visitor has not changed yet            |
+| `leaf-interaction` | Worker               | Batch of browser interaction metadata                                         |
+| `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers          |
 | `leaf-container`   | Worker               | Forwarded 5xx response (`http_error`) or container exit (`container_stopped`) |
 
 Workers Logs keeps records for at most seven days; a page directory's own `events.jsonl`

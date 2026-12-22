@@ -70,18 +70,18 @@ open tabs.
 
 After a page protocol change, Leaf upgrades the page for the holding session at its next
 turn or write command, keeping its log and source; a read-only command such as `leaf
-page state` doesn't. Leaf won't upgrade a page that another live session holds or a
-newer Leaf initialized, and prints the recovery command. Run `leaf page check` after an
-update (with `--render` for page widgets) to catch schema or API changes. `page init`
-also restarts a running server at the same URL, when it changes the page's packages or
-protocol.
+page state` doesn't. Leaf won't upgrade a page that another live session holds, that a
+newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
+recovery command. Run `leaf page check` after an update (with `--render` for page
+widgets) to catch schema or API changes. `page init` also restarts a running server at
+the same URL, when it changes the page's packages or protocol.
 
 ## Page lifetime
 
 The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it. A page served with `--lifetime persistent` is held by no session, so
-its input reaches no agent, and it runs until `leaf server stop <page>`. Tell the user
-when you hand one over.
+session holds it. A page served with `--lifetime persistent` runs until `leaf server stop
+<page>`. That start claims nothing, so the page's input reaches an agent only if a
+session already holds the page or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

@@ -16,15 +16,16 @@ again before publishing it.
 
 ## What sets Leaf apart
 
-Leaf's page is HTML that the user's own agent writes for the work in hand. A page
-directory on the user's machine keeps its immutable revisions and an append-only log of
-every comment and decision ([page storage](../src/leaf/page-storage.md)). Leaf runs
-beside a session the user already has in Claude Code, Codex, Antigravity or Pi. The
-user's input goes back to that session, and wakes it when it is idle.
+With Leaf, the user's own agent writes an HTML page for the work in hand, and the user
+comments and decides on it. A page directory on the user's machine keeps the page's
+immutable revisions and an append-only log of every comment and decision ([page
+storage](../src/leaf/page-storage.md)). Leaf runs beside a session the user already has
+in Claude Code, Codex, Antigravity or Pi. The user's input goes back to that session,
+and wakes it when it is idle.
 
-Each of these is also true of other products, so it is wrong to call Leaf unique on the
-strength of any one of them. The lists aren't complete, and some of the smaller projects
-belong in them too:
+Leaf has each property in this table, and so do other products, so no one of them makes
+Leaf unique. The lists aren't complete, and some of the smaller projects belong in them
+too:
 
 | Property                                                                                        | Also true of                                                                                                                           |
 | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,8 +35,8 @@ belong in them too:
 | The user's pick is a record of its own                                                          | Chopin, Plannotator, Artideck                                                                                                          |
 | Unsent words survive a reload                                                                   | Plannotator, Sfora, OpenBot                                                                                                            |
 
-Some products describe one or part of these, and none read here describes all three
-together:
+Leaf also does the three things below. Some of the products covered here describe one of
+them, or part of one, and none describes all three:
 
 - **One page of free-form HTML can combine widgets from packages that know nothing of
   each other, with one record of all the page's comments and decisions.** A widget is an
@@ -45,21 +46,22 @@ together:
 - **A decision stays in force when the agent rewrites the page around it**, unless the
   user takes it back or the agent marks the changed element as asked again (`restated`).
   Artideck says this of its HTML bench, a page of controls for tuning one thing: the
-  values the user set stay put. Chopin and Plannotator protect a decision from being
-  overwritten.
+  values the user set stay put. Chopin and Plannotator do part of this: they protect a
+  decision from being overwritten.
 - **When the agent revises a page the user has open, the page keeps their place, open
   controls and typed words.** Artideck says an update keeps the viewer's page, camera
   and comment draft.
 
-Leaf makes no claim to be faster. The wait between a comment and its answer is nearly
-all the model's (the whole wait averaged 19.4 s over three Codex trials, [October
-22](https://github.com/max-sixty/leaf/issues/4069#issuecomment-7605736818)).
+Leaf makes no claim to be faster. The model takes nearly all of the wait between a
+comment and its answer: 92% of a 19.4 s average over three Codex trials on [October
+22](https://github.com/max-sixty/leaf/issues/4069#issuecomment-7605736818).
 
 ## When another tool fits better
 
-- **You only want to read and comment on an agent's plans.** Plannotator does that in
-  most harnesses, and Claude artifacts do it on a paid plan. Leaf is for a page the
-  agent writes for one task, where the user's decisions need recording.
+- **You mostly review plans, documents and diffs as the agent sends them.** Plannotator
+  does that in most harnesses, with question cards that keep the user's picks, and
+  Claude artifacts take comments on a paid plan. Leaf is for a page the agent designs
+  for one task, with the evidence, controls and decisions together on it.
 - **People edit a document together, or comment under their own names.** A Leaf page has
   one user, with no accounts or co-editing. Use Claude Docs, OpenAI Space, Workbench or
   a self-hosted Chopin. Leaf's website doesn't fill that gap: it keeps private copies of
@@ -90,7 +92,7 @@ Stars are GitHub's on December 21.
 | [Open Artifacts](https://github.com/openartifactsai/open-artifacts) (Apache-2.0, 1.9k) | Nine types with an editor each, free HTML among them                                   | Local                             | **Send to agent** goes to the session that owns the artifact, and starts a turn when it is idle       |
 | [Artideck](https://github.com/Innei/artideck) (source-available, 1.3k)                 | Nine formats, among them an artboard of options, a document, a table and a verify page | Local, with a cloud to publish to | Claude Code, Codex and Antigravity pick answers up on their own; other harnesses read them when asked |
 | [Chopin](https://github.com/githubnext/chopin) (MIT, 760)                              | An MDX planning document with decision cards                                           | Self-hosted                       | Chopin runs its own planning agent; other agents can answer decisions over MCP                        |
-| [Crit](https://github.com/tomasz-tomczyk/crit) (MIT, 1.4k)                             | Nothing; the user reviews Markdown, HTML, diffs and running apps in it                 | Local                             | The waiting `crit` process returns the comments                                                       |
+| [Crit](https://github.com/tomasz-tomczyk/crit) (MIT, 1.4k)                             | Nothing; the user reviews Markdown, HTML, diffs and running apps in it                 | Local                             | A `crit` process waits for the user's review and returns the comments to the agent                    |
 | [lavish-axi](https://github.com/kunchenguid/lavish-axi) (MIT, 4.8k)                    | HTML pages                                                                             | Local                             | The agent polls the CLI                                                                               |
 | [Nimbalyst](https://github.com/nimbalyst/nimbalyst) (MIT, 2.2k)                        | A wiki whose pages each have a type, and interactive HTML                              | Desktop app                       | Its own workspace runs the agent                                                                      |
 | [Workbench](https://workbench.md/)                                                     | Multiplayer Markdown with boards, sheets and charts                                    | Hosted                            | Agents watch events over HTTP, CLI or MCP                                                             |
@@ -103,13 +105,13 @@ Claude Code publishes a live page on claude.ai from a session signed in to a Pro
 Ultra, Team or Enterprise account; API keys and other model providers can't publish. A
 comment sent to Claude reaches that session, and where the permission mode allows
 posting, Claude answers without stopping for approval. Only someone who can edit the
-artifact can send one, and people with only the public link neither see comments nor add
-them. An answer can be held back by a permission prompt, by plan mode, or because the
-session has stopped watching for comments, as it can after several hours without
-activity. The page can call claude.ai connectors but no server of the user's. For a
-decision made on the page, the documentation suggests a "Copy as prompt" button whose
-text the user pastes back. No public text says whether a comment keeps its passage when
-the page is published again. An [installed
+artifact can send a comment to Claude. People with only the public link can neither see
+comments nor add them. An answer can be held back by a permission prompt, by plan mode,
+or because the session has stopped watching for comments, as it can after several hours
+without activity. The page can call claude.ai connectors but no server of the user's.
+For a decision made on the page, the documentation suggests a "Copy as prompt" button
+whose text the user pastes back. No public text says whether a comment keeps its passage
+when the page is published again. An [installed
 artifact](https://claude.com/blog/install-as-app) (beta, Mac and Windows) can read local
 files and run programs once the user approves.
 
@@ -146,19 +148,20 @@ that a doc comment reaches a Claude Code session.
 
 ### Open Artifacts and Artideck
 
-These two are the closest to Leaf. Both keep agent-written artifacts as plain files
-beside the user's harness and return comments to the session that made them.
+These two are the closest to Leaf. Both run beside the user's harness, keep
+agent-written artifacts as plain files, and return comments to the session that made the
+artifact.
 
 Open Artifacts shows where each request stands, and marks it done when the turn that
-picked it up ends. Leaf instead tracks whether the agent still owes an answer. A
-free-form HTML page there can declare a shared database, uploads and comments, and
-publish to a self-hosted site.
+picked it up ends. Leaf instead tracks whether the agent still owes an answer. In Open
+Artifacts, a free-form HTML page can declare a shared database, uploads and comments,
+and publish to a self-hosted site.
 
 Artideck's artboard is the nearest match to the choices on a Leaf page. The agent marks
 the option it recommends in each group. The user picks one per group and submits the
-picks as a round, which locks; they can withdraw it until the next round appears. Its
-verify page, which has no counterpart in Leaf, sets the built result beside the approved
-design. Its license is not open source.
+picks as a round. They can't change a submitted round, but can withdraw it until the
+next one appears. Its verify page, which has no counterpart in Leaf, sets the built
+result beside the approved design. Its license is not open source.
 
 ### Plannotator
 
@@ -166,10 +169,10 @@ Of the local tools, Plannotator has the clearest evidence of real use: from Dece
 to 8 an average of 6,081 computers a day reported running it, before it stopped
 publishing the count. It began as a hook on Claude Code's plan approval. A question card
 can name an attached HTML prototype for each choice, and if the agent sends a question
-again in a way that would drop the user's pick, Plannotator refuses it. Drafts are kept
-by its local server, so they follow the user across linked devices. Its anonymous daily
-ping is on by default. The hosted product, [Spaces](https://plannotator.ai/workspaces),
-is a waitlist.
+again in a way that would drop the user's pick, Plannotator refuses it. Its local server
+keeps the user's drafts, so they are there on any device that opens the Inbox. Its
+anonymous daily ping is on by default. The hosted product,
+[Spaces](https://plannotator.ai/workspaces), is open only through a waitlist.
 
 ### Chopin
 
@@ -177,8 +180,8 @@ Chopin, a GitHub Next research prototype, has the closest equivalent of Leaf's r
 decisions. A decision is a record apart from the document's text. Only an explicit Save
 settles it, the record says who settled it and when, and later edits can't change it.
 Where a decision is tied to a passage, Save writes the answer into the passage, and
-fails rather than guessing when the passage was deleted. It differs in hosting the
-planner and in multiplayer editing.
+fails rather than guessing when the passage was deleted. Unlike Leaf, it runs a planning
+agent of its own and lets several people edit together.
 
 ## When the agent rewrites what the user commented on
 
@@ -216,8 +219,9 @@ Each was read once, and is worth a look when its subject comes up:
   the session alongside.
 - [TasteLab](https://github.com/PostHog/tastelab): shows rounds of HTML sketches or
   draft wording through an MCP call that waits for the user's answer.
-- [Impeccable Loop](https://app.impeccable.style/docs/loop.md): cards of set kinds and
-  live HTML, whose answers wake the waiting agent; in a paid plan.
+- [Impeccable Loop](https://app.impeccable.style/docs/loop.md): shows cards of a fixed
+  set of kinds, and live HTML. The user's answers wake the waiting agent. It needs a
+  paid plan.
 - [Agent Autoloop](https://github.com/KKKKhazix/agent-autoloop): questions sent to
   Slack, Discord or Feishu, whose answers resume the session.
 - [Papilot](https://github.com/PapilotAI/papilot): comments on a paper's PDF, returned
@@ -229,8 +233,9 @@ Each was read once, and is worth a look when its subject comes up:
   release since September 7.
 - [Agentation](https://github.com/benjitaylor/agentation): element annotation embedded
   in the user's own app.
-- affectUI: React components for AI products. Leaf's maintainer read it and decided on
-  October 20 to take nothing further from it. Its Pro license bars porting its source.
+- affectUI: React components for AI products. Its Pro license bars porting its source,
+  and Leaf's maintainer decided on October 20 to take nothing more from it than Leaf
+  already had.
 
 ## For Leaf's maintainers
 
@@ -281,7 +286,8 @@ browser, avoids the loopback and storage limits. Version 2.2.0 of the
 [extension](https://github.com/modelcontextprotocol/ext-apps) also has the host store
 state for each view (`ui/set-view-state`). `ui/message` adds a message to the
 conversation and asks for a turn, but only while the view is open, so delivery after it
-closes still needs Leaf's watchers.
+closes still needs Leaf's watcher, the process that wakes the session ([session
+lifetime](../src/leaf/session-lifetime.md#watchers)).
 
 MCP's Events extension
 ([SEP-3415](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3415))

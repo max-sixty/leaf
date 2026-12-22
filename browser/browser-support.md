@@ -46,21 +46,21 @@ every action stays reachable some way. A missing API alone is no reason to block
 browser, so record what still works as well as what fails.
 
 An entry says what goes wrong, what Leaf does about it and where, and the recheck: the
-smallest page or test that shows the gap. It gives the date and engine the gap last
-showed in where they differ from the ones below. A pass settles nothing unless the same
-page fails in the engine the gap was recorded in, so run it on an older build too
-(`~/Library/Caches/ms-playwright` on a Mac keeps some). Name Playwright's engines by
-build, since two builds can report one version. Rewrite an entry when its status
-changes, and delete it when the gap closes; what the code still needs to say about it,
-such as an older browser it keeps working, belongs beside the code. A gap that someone
-reading a page would notice also goes in the list above.
+smallest page or test that shows the gap. Where the gap last showed on another date or
+in another build than the ones at the end of this section, the entry gives them. A pass
+settles nothing unless the same page fails in the engine the gap was recorded in, so run
+it on an older build too (`~/Library/Caches/ms-playwright` on a Mac keeps some). Name
+Playwright's engines by build, since two builds can report one version. Rewrite an entry
+when its status changes, and delete it when the gap closes; what the code still needs to
+say about it, such as an older browser it keeps working, belongs beside the code. A gap
+that someone reading a page would notice also goes in the list above.
 
 `uv run leaf-dev probe SOURCE --browser firefox` (or `webkit`) runs a probe or journey
 in Playwright's engines, `--browser ios` runs one in Safari on an iPhone simulator, and
-`leaf-dev stills --browser` compares a change's states in any of them. Every gap below
-stood on December 21, 2026 in the engine it names as Playwright 1.66 ships it (Chromium
-160, build 1259; Firefox 162, build 1586; WebKit 27.2, build 2405), unless its entry
-says otherwise.
+`leaf-dev stills --browser` compares a change's states in any of them. Unless its entry
+says otherwise, every gap below still stood on December 21, 2026 in Playwright 1.66's
+build of the engine it names: Chromium 160 (build 1259), Firefox 162 (build 1586) or
+WebKit 27.2 (build 2405).
 
 ## Highlights
 
@@ -69,9 +69,9 @@ Leaf paints comment marks, search matches and syntax colours as CSS custom highl
 ### Highlight style inheritance
 
 Firefox gives an element no highlight style from a rule on its ancestor ([bug
-1999628](https://bugzilla.mozilla.org/show_bug.cgi?id=1999628)), and Safari 26 doesn't
-either. So each highlight rule names the elements holding the words it paints
-(`browser/elements.css`, `browser/runtime/marks.css`,
+1999628](https://bugzilla.mozilla.org/show_bug.cgi?id=1999628)), and neither does Safari
+26, though WebKit 27.2 does. So each highlight rule names the elements holding the words
+it paints (`browser/elements.css`, `browser/runtime/marks.css`,
 `packages/default/styles/text-document.css`, and `comment-marks.ts`, `holds`). Slotted
 words are styled from their light parent, the one place all three engines read.
 
@@ -121,8 +121,9 @@ allows `font-style` (it didn't on November 3, 2026).
 its cost grows with the ranges the page holds, and a hover's work must not grow with the
 page. Firefox and WebKit also name a highlight under a box covering its words. So
 `markHit` (`comment-marks.ts`) keeps an index of its own. Recheck by timing a call over
-a mark on pages of 32 and 2,048 marks, and at a point under a covering box. The gap
-closes once the two take as long as each other and no engine names a covered highlight.
+a mark on a page of 32 marks and on one of 2,048, and by reading what a call at a point
+under a covering box returns. The gap closes once the two timings match and no engine
+names the covered highlight.
 
 ## Anchored and floating boxes
 
@@ -141,7 +142,7 @@ A scroll inside a scaled box is a separate gap: Firefox and WebKit carry an anch
 by the scroll's layout pixels rather than the distance the words move. Mozilla [fixed it
 for Firefox 163](https://bugzilla.mozilla.org/show_bug.cgi?id=2055371). Leaf lays out
 the margin again at such a box's `scrollend` (`scrollMisplacesAnchors`), so margin rows
-trail during the scroll and stand right after it.
+trail during the scroll and are in place again once it ends.
 
 Recheck: `test_marks_stand_on_a_widened_table_in_every_engine` and
 `test_marks_stand_on_a_scaled_slide_in_every_engine` fail without the corrections. Once
@@ -168,14 +169,15 @@ drawing instead, in every engine. A mark on a target inside a scroller in the dr
 therefore doesn't follow that scroller's scrolls, which is accepted because no shipped
 page has one. Recheck with a fixed box at `left: anchor(--a left, -9999px)` against a
 button in a `foreignObject`, or
-`test_a_chip_stands_beside_a_link_in_an_svg_drawing_s_html` with that step removed.
+`test_a_chip_stands_beside_a_link_in_an_svg_drawing_s_html` with the `foreignObject`
+step of `anchorElement` removed.
 
 ### Copy over a message's code in Chrome 132
 
-Chrome 132 reads no typed `attr()`, which gives a message's code block the anchor that
-Copy stands on (`browser/runtime/marks.css`, `[data-lf-block]`). Pointing at the block
-there shows no Copy, and Enter on the block still copies it. Left as it is, since Chrome
-133 reads it.
+A message's code block gets the anchor that Copy stands on from a typed `attr()`, which
+Chrome 132 doesn't read (`browser/runtime/marks.css`, `[data-lf-block]`). Pointing at
+the block there shows no Copy, and Enter on the block still copies it. Left as it is,
+since Chrome 133 reads it.
 
 ### Naming a shadow-tree box from the document
 
@@ -187,13 +189,13 @@ part.
 
 ### A reveal of an anchored fixed box before the next frame in Chromium
 
-A fixed box anchored to page content takes a scroll at the next frame, as the
-specification allows. In Chromium, each reveal made before that frame (`scrollIntoView`,
-focus, a caret) uses the box's old position, so it scrolls the page again. The root
-drops its scroll padding while the user writes in a floating box (`base.css`,
-`data-lf-floating-editor`), and Leaf waits for the rendering update after its own scroll
-before reading where things stand, as for Go-to's hints (`dom/arrivals.ts`,
-`scrollDrawn`).
+After a script scrolls the page, a fixed box anchored to page content moves only at the
+next frame, as the specification allows. In Chromium, each reveal made before that frame
+(`scrollIntoView`, focus, a caret) uses the box's old position, so it scrolls the page
+again. The root drops its scroll padding while the user writes in a floating box
+(`base.css`, `data-lf-floating-editor`), and Leaf waits for the rendering update after
+its own scroll before reading where things stand, as for Go-to's hints
+(`dom/arrivals.ts`, `scrollDrawn`).
 
 Recheck: give a 4000px body an anchor at 2000px, a 20px fixed box standing on it, and a
 root with `scroll-padding-bottom: 100px`. In an 860px window, scroll until the anchor is
@@ -204,9 +206,10 @@ times in one task. The gap closes once three calls scroll as far as one.
 
 On a scrolled page, a fixed box whose `position-anchor` has just changed measures wrong
 by the scroll distance until the next rendering update, though Chromium paints it right.
-`floating.ts` reads a card's new place from the placement rather than the box
-(`clientBox`). Recheck by changing the anchor in an animation frame callback and reading
-the box there and in the next frame; the gap closes once the two agree.
+`floating.ts` takes a card's new place from the position it has just computed for it
+(`clientBox`) rather than by measuring the box. Recheck by changing the anchor in an
+animation frame callback and reading the box there and in the next frame; the gap closes
+once the two agree.
 
 ## Layout and painting
 
@@ -237,9 +240,9 @@ and `.lf-rows` size their rows `minmax(min-content, auto)`
 (`packages/default/styles/options.css`, `browser/styles/components/controls.css`), which
 avoids it.
 
-Recheck once a Safari release notes the fix: with those rules removed, load a page with
-a titled `lf-options` group 200px wide, widen it to 402px, and compare its card heights
-with a fresh load at 402px.
+Recheck once the notes of a Safari release list the fix: with those rules removed, load
+a page with a titled `lf-options` group 200px wide, widen it to 402px, and compare its
+card heights with a fresh load at 402px.
 
 ### Baseline content-alignment
 
@@ -262,10 +265,11 @@ file editor, and a code block widened its table column past the page. Leaf write
 hanging indent as `min(<hang>, 100%)` (`browser/runtime/marks.css`,
 `[data-lf-pre-line]`), which counts as 0 in that measurement and draws the same.
 
-Recheck: in a 300px flex box with one flexible item, give a wrapping line `text-indent:
-10ch hanging`, change its `padding-right`, and read the item's width before and after;
-the gap closes once both are 300.
-`test_a_file_editor_wraps_a_long_indented_line_inside_it` holds the file editor to it.
+Recheck: in a 300px flex box with one flexible item, give a wrapping line
+`text-indent: 10ch hanging`, change its `padding-right`, and read the item's width
+before and after; the gap closes once both are 300.
+`test_a_file_editor_wraps_a_long_indented_line_inside_it` covers the file editor in
+Firefox.
 
 ### A moved box's place in flow in Firefox's scroll size
 
@@ -288,11 +292,12 @@ items is sticky. A margin card's transcript is a block scroller for this reason
 
 Every engine lays a subgrid's items out without the room an `overflow: auto` scrollbar
 takes, so words run under the bar where bars take room (Linux, Windows, macOS with a
-mouse). Headless Firefox can't show it, because its bars take no room; it last showed in
-Firefox 155 on Linux, on October 30, 2026. No scroller in Leaf is a subgrid. Recheck a
-two-column grid holding an 80px-tall subgrid with `overflow-y: auto` and tall content,
-where bars take room: once its `scrollWidth` matches its `clientWidth` in all three,
-Leaf can use a subgrid as a scroller.
+mouse). Chromium and Firefox do leave room for the bar of `overflow: scroll` and for
+`scrollbar-gutter: stable`. Headless Firefox can't show it, because its bars take no
+room; it last showed in Firefox 155 on Linux, on October 30, 2026. No scroller in Leaf
+is a subgrid. Recheck a two-column grid holding an 80px-tall subgrid with
+`overflow-y: auto` and tall content, where bars take room: once its `scrollWidth`
+matches its `clientWidth` in all three, Leaf can use a subgrid as a scroller.
 
 ### A mask smaller than an inline box in WebKit
 
@@ -314,7 +319,7 @@ the computed value reads `7px`.
 Firefox lacks `text-wrap-style: pretty`, so a paragraph in the reading face can end on
 one word. Left as it is, and it needs no change once Firefox supports the value.
 
-### A stroked line's box in Chromium
+### A stroked line's box in Chromium and WebKit
 
 Chromium and WebKit measure an SVG shape without its stroke, so a part drawn as one
 straight line has a box 0px tall and Leaf's ⌥ aim draws nothing on it, though an ⌥-click
@@ -343,9 +348,10 @@ animate `display` ([bug 1834877](https://bugzilla.mozilla.org/show_bug.cgi?id=18
 height measured in pixels there, and `foldBlock` sets `display` in the `style` of a
 block that is going away, to keep it drawn until its fold ends. The folds of a diff's
 files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
-lacks too, so they close at once in both. When Firefox has all three, delete the pixel
-branches and the `display` that `foldBlock` sets.
-`test_a_decided_change_folds_away_rather_than_vanishing` runs in Chromium and Firefox.
+lacks too, so they close at once in both. When Firefox has `calc-size()`,
+`interpolate-size` and `display` animation, delete the pixel branches and the `display`
+that `foldBlock` sets. `test_a_decided_change_folds_away_rather_than_vanishing` runs in
+Chromium and Firefox.
 
 ### A stuck sticky box bounces with the page
 
@@ -398,20 +404,21 @@ covers the landing in Leaf.
 ### A skipped `content-visibility: auto` box keeps its drawn height
 
 Whatever a skipped box's `contain-intrinsic-size` says, every engine keeps the height
-the box was last drawn at, against css-sizing-4 ("Last Remembered Size"). So the End key
-stopped short in a long text after a resize. `lf-text-document.ts` (`forget`) resolves
-each such run's style once without `auto`, which all three engines answer by forgetting;
-the drag after the narrowing in
+the box was last drawn at, contrary to css-sizing-4 ("Last Remembered Size"). So the End
+key stopped short in a long text after a resize. `lf-text-document.ts` (`forget`)
+resolves each such run's style once without `auto`, which all three engines answer by
+forgetting; the drag after the narrowing in
 `test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole` fails if
 any engine stops forgetting. Recheck: draw a box with
-`contain-intrinsic-size: auto 100px`, scroll it away, write `300px`, and read its
-height; 300 is right.
+`contain-intrinsic-size: auto 100px`, scroll it away, set
+`contain-intrinsic-size: 300px`, and read its height a few frames later; 300 is right.
 
 ### A row moved to the head of a skipped run in Chromium
 
 Chromium 158 built no `::before` for a row that `moveBefore` put at the head of a
 `content-visibility: auto` box it was skipping, so a counter that the row resets was
-never reset, and the rows after it counted from 1 (November 15, 2026). A text document
+never reset, and the rows after it counted from 1 (November 15, 2026). The same move
+made with `insertBefore`, or while the box was drawn, numbered right. A text document
 numbers its rows this way and moves none of them (`lf-text-document.ts`, `relist`). A
 plain page shows the gap in none of 149, 159 and 160. Before a text document moves rows,
 try [#5916](https://github.com/max-sixty/leaf/issues/5916)'s reproduction: draw three
@@ -430,7 +437,7 @@ a Leaf page. Recheck by timing `getComputedStyle` on the last of 20,000 rows aft
 toggling their parent's `display`, with and without
 `body { container-type: inline-size }`.
 
-### A recomputed length less a percentage counts as a change in Chromium
+### A length mixed with a percentage counts as changed on every restyle in Chromium
 
 A registered `<length-percentage>` property whose value mixes a length and a percentage
 counts as changed on every restyle of its element, which restyles everything under it.
@@ -464,7 +471,7 @@ closes once loading 256 sections costs no more CPU that way.
 
 ## Focus, keys and selection
 
-### Safari before 27.3 and iOS 26.1
+### What Safari lacks before 26.2 and before 27.3
 
 Safari 26.1 has neither `window.navigation` (`browser/runtime/records/history.ts`) nor
 `document.caretPositionFromPoint`, and a page stops at "Couldn't show the latest —
@@ -511,11 +518,11 @@ When the user has scrolled a focused control out of view and presses a key, Leaf
 takes focus off the control. Chromium and WebKit still apply an arrow to a radio, slider
 or select that has lost focus this way. The controller withholds those arrows in every
 engine (`panel/page-keys/controller.ts`; `dom/focus-targets.ts`,
-`controlNavigationKeys`), so the arrow that lets go scrolls nothing. Recheck on a page
-holding two radios whose capturing `keydown` listener blurs the focused element: the gap
-closes when ArrowDown leaves the first radio checked.
+`controlNavigationKeys`), so the arrow that takes focus off the control scrolls nothing
+either. Recheck on a page holding two radios whose capturing `keydown` listener blurs
+the focused element: the gap closes when ArrowDown leaves the first radio checked.
 
-### Keyboard modality after a click in Firefox
+### Keyboard modality after a click in Firefox and WebKit
 
 Firefox and WebKit never match `:focus-visible` on a clicked thread card however the
 user then types, so nothing marks the card the thread keys act on. Leaf leaves this as
@@ -579,20 +586,20 @@ gone.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 
-WebKit sends `scrollend` on each frame of a PageDown's or Space's animation, so each
-reader of a scroll's end runs on every frame (`dom/arrivals.ts`, `watchScrollEnds`), and
-a key that scrolls by Leaf's own step, such as `d`, is lost during that scroll or cuts
-it short. Left as it is. Recheck by counting `scrollend` events across one PageDown in
-Safari. Playwright's build 2370 sent twelve and its build 2405 sends one, so the gap may
-have closed.
+Playwright's WebKit build 2370 sent `scrollend` on each frame of a PageDown's or Space's
+animation, twelve for one PageDown, so each reader of a scroll's end runs on every frame
+(`dom/arrivals.ts`, `watchScrollEnds`), and a key that scrolls by Leaf's own step, such
+as `d`, is lost during that scroll or cuts it short. Left as it is. Build 2405 sends
+one, so the gap may have closed; Safari itself hasn't been tried. Recheck by counting
+`scrollend` events across one PageDown there.
 
 ### Native reveal bounded to its scroller
 
-Firefox's `scrollIntoView({container: "nearest"})` could also move an outer scroller, so
-Leaf walks the scrollers itself (`browser/runtime/readings/landing-scroll.ts`,
-`scrollIntoView` with `within`). Recheck before replacing the walk: scroll to an item in
-a horizontal strip whose edge is slightly clipped by the box around it, and read whether
-the outer box moved.
+Firefox's `scrollIntoView({container: "nearest"})` also moves an outer scroller, so Leaf
+walks the scrollers itself (`browser/runtime/readings/landing-scroll.ts`,
+`scrollIntoView` with `within`). Recheck before replacing the walk: put a horizontal
+strip in a box that slightly clips the strip's edge, scroll to an item in the strip, and
+read whether the box moved.
 
 ### Percentage scroll margins in Chromium
 

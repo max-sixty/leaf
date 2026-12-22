@@ -119,7 +119,17 @@ def run(case):
     source, chosen = sources / "verdict", selected
     if REPAIR == "empty":
         source = BASE / name / "empty" / "verdict"
-        package(source, {"lf-verdict": {"description": "Gone.", "example": "<lf-verdict id=\"v\"></lf-verdict>"}} if case.startswith("page declaration") else {})
+        package(
+            source,
+            {
+                "lf-verdict": {
+                    "description": "Gone.",
+                    "example": '<lf-verdict id="v"></lf-verdict>',
+                }
+            }
+            if case.startswith("page declaration")
+            else {},
+        )
         chosen = ["reading", f"./{source.relative_to(BASE)}", fine]
     if REPAIR == "drop":
         body = matrix.MARKUP.replace('<lf-verdict id="v"></lf-verdict>', "")

@@ -300,15 +300,15 @@ def _refused_layer(page_dir: Path) -> Refused | None:
     from leaf.source.layer import selected_layer
     from leaf.source.revision_artifact import read_revision
 
-    try:
-        for revision in list_revisions(page_dir):
+    for revision in list_revisions(page_dir):
+        try:
             selected_layer(
                 read_revision(page_dir, revision).manifest["layer"], page_dir
             )
-    except Refused as refused:
-        return refused
-    except Exception:
-        pass
+        except Refused as refused:
+            return refused
+        except Exception:
+            continue
     return None
 
 

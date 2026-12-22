@@ -3090,7 +3090,7 @@ def prompted(capsys) -> str:
     ],
 )
 def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
-    claimed, printing, tmp_path, capsys, damage, installed, named
+    claimed, tmp_path, capsys, damage, installed, named
 ):
     """A package a page selects can go missing or break after `page init` checked it.
     The prompt then says which page it broke and how to repair it, and hands over what
@@ -3126,8 +3126,8 @@ def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
     assert handed(broken, sent["id"])
 
 
-def test_a_fault_of_leaves_reads_as_one_on_a_page_whose_packages_hold(
-    claimed, printing, tmp_path, capsys, monkeypatch
+def test_a_fault_in_leaf_reads_as_one_on_a_page_whose_packages_hold(
+    claimed, tmp_path, capsys, monkeypatch
 ):
     """A reading that fails for a reason of Leaf's own is named as that, rather than
     sending the agent to repair a package that has nothing wrong with it."""
@@ -3153,8 +3153,14 @@ def left_without_its_package(page_dir: Path) -> None:
     verdict_removed(page_dir / schema_model.PACKAGES_DIR / "verdict")
 
 
+def left_with_a_malformed_clause(page_dir: Path) -> None:
+    ask_verdict(page_dir, package_path(VERDICT))
+    verdict_clause_malformed(page_dir / schema_model.PACKAGES_DIR / "verdict")
+
+
 @pytest.mark.parametrize(
-    "broken", [renewed_over_an_older_log, left_without_its_package]
+    "broken",
+    [renewed_over_an_older_log, left_without_its_package, left_with_a_malformed_clause],
 )
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     claimed, tmp_path, monkeypatch, capsys, broken
@@ -3169,12 +3175,19 @@ def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     watch = session_model.Watch(harness_model.session_harness())
     try:
         assert watch.acquire()
-        ticks = list(watch.tick())
-        session_model.read_watch_pass(watch, None, delivered.append)
+        with fresh_process():
+            session_model.read_watch_pass(
+                watch,
+                None,
+                lambda tick: delivered.append(
+                    session_model.delivery_record(tick, watch.harness)
+                ),
+            )
     finally:
         watch.release()
-    assert [tick.page_dir for tick in ticks] == [sibling]
-    assert [event["id"] for event in ticks[0].batch] == [waiting["id"]]
+    [batch] = delivered[0]["batches"]
+    assert batch["page"] == str(sibling)
+    assert [event["id"] for event in batch["events"]] == [waiting["id"]]
 
     def release(_marks, _timeout):
         sessions_model.end_session("s1")

@@ -57,7 +57,7 @@ from leaf.base.leases import adapter_is_live, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran, session_record
 from leaf.base.state import flocked, session_file
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 
 if TYPE_CHECKING:
     from leaf.records.work_state import WorkState
@@ -170,7 +170,7 @@ def capture_batch(
     """Persist `batch`, read under the page's transaction `page`, in the session's
     collecting record, by the page's work, `work` where the caller has already
     read it (`codex.append_batch`)."""
-    with flocked(delivery_lock_path(session_id)):
+    with reading_page(page.page_dir), flocked(delivery_lock_path(session_id)):
         captured = append_batch(session_id, page.page_dir, page, batch, work=work)
     return captured is not None
 

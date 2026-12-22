@@ -1449,7 +1449,7 @@ def test_an_open_page_takes_the_users_words_once_its_package_is_gone(
     _select_another_layer(page_dir)
     package = page_dir / schema_model.PACKAGES_DIR / "extra"
     if installed:
-        packages_model.cmd_package_install(package)
+        packages_model.cmd_package_install(page_dir.parent / "extra")
         vendoring_model.cmd_init(page_dir, (*page_packages(), "extra"))
         package = (machine_model.package_store() / "names" / "extra").resolve()
     assert revisioning_model.activate_source(page_dir).error is None

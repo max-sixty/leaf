@@ -364,12 +364,12 @@ class Watch:
             # Ownership or status may have changed while the service transition
             # ran. Only this second transactional reading may be delivered.
             try:
-                with PageTransaction(page_dir) as page:
+                with reading_page(page_dir), PageTransaction(page_dir) as page:
                     reading, _ = self._read(page)
                     if started and started.fresh and reading.owned and not reading.lost:
                         reading = reading._replace(restarted=started.url)
                     yield reading
-            except FileNotFoundError:
+            except (FileNotFoundError, PageUnreadable):
                 continue
 
     def _read(self, page: PageTransaction) -> tuple[PageTick, bool]:
@@ -466,15 +466,15 @@ def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
     read` prints it."""
     from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
 
+    with reading_page(reading.page_dir):
+        batch = batch_data(
+            reading.page_dir,
+            reading.transaction,
+            reading.batch,
+            work=reading.work,
+        )
     payload = freeze_delivery(
-        [
-            batch_data(
-                reading.page_dir,
-                reading.transaction,
-                reading.batch,
-                work=reading.work,
-            )
-        ],
+        [batch],
         acknowledge=wait_acknowledgement(harness, reading.page_dir),
     )
     return delivery_reading(payload)
@@ -510,7 +510,10 @@ def read_watch_pass[DeliveryResult](
         # A batch outranks a lost server: a wait already holding events owes
         # them to the agent, so a page whose server is gone still delivers here.
         if ready(reading):
-            return _WatchPass(readings, live, 0, deliver(reading))
+            try:
+                return _WatchPass(readings, live, 0, deliver(reading))
+            except PageUnreadable:
+                continue
         if reading.lost:
             # A session-wide watcher still serves its other leaves. Treat the
             # unavailable page as fatal only when it is the named watch, or when

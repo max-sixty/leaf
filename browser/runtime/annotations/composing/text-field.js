@@ -189,7 +189,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import { differing } from "../../lib/text-alignment.js";
+import { differing,               } from "../../lib/text-alignment.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { keeps } from "../../lib/keeps.js";
@@ -1246,7 +1246,7 @@ class LeafText extends HTMLElement {
   set value(text                           ) {
     text = String(text ?? "").replace(/\r\n?/g, "\n");
     if (text === this.value) return;
-    this.#load(text, null);
+    this.#load(text, null, 1);
   }
 
   /** Puts `words` ahead of the words the box holds, as a refusal gives back its words
@@ -1257,13 +1257,25 @@ class LeafText extends HTMLElement {
    * the user typed. */
   putAhead(words        ) {
     words = String(words).replace(/\r\n?/g, "\n");
-    if (words) this.#load(words + this.value, words);
+    if (words) this.#load(words + this.value, [{ from: 0, to: 0, insert: words }], 1);
   }
 
-  // Loads `text` into the box: the words it held with `ahead` put before them, where
-  // that is the change, the history keeping its steps; else the one change `differing`
-  // tells, the history starting afresh.
-  #load(text        , ahead               ) {
+  /** Makes `edits`, changes someone else made to the words this box opened on, each at
+   * its place in the box's words, in order. The caret and a selection keep their place
+   * in the user's words, and the caret stays before words added where it stands, since
+   * the user may be typing there. The history keeps its steps, as `putAhead`'s does. */
+  takeIn(edits                     ) {
+    const text = edits.reduceRight(
+      (words, { from, to, insert }) => words.slice(0, from) + insert + words.slice(to),
+      this.value,
+    );
+    if (text !== this.value) this.#load(text, edits, -1);
+  }
+
+  // Loads `text` into the box: by `edits`, where the change is known, the history
+  // keeping its steps; else by the one change `differing` tells, the history starting
+  // afresh. `side` is where a caret stands beside words added at it: 1 after, -1 before.
+  #load(text        , edits                            , side        ) {
     if (!this.#view && this.isConnected) this.#build();
     const storage = this.#content;
     if (storage.kind !== "view") {
@@ -1275,11 +1287,8 @@ class LeafText extends HTMLElement {
       return;
     }
     const { module, view } = storage;
-    const change =
-      ahead === null
-        ? differing(view.state.doc.toString(), text)
-        : { from: 0, to: 0, insert: ahead };
-    const changes = view.state.changes(change);
+    const made = edits ?? [differing(view.state.doc.toString(), text)];
+    const changes = view.state.changes([...made]);
     const { main } = view.state.selection;
     // A composition goes on through words added at the end of the draft past its caret;
     // any other change ends it, since the composing words may run on past the caret.
@@ -1287,7 +1296,8 @@ class LeafText extends HTMLElement {
     // without moving focus; left in place, the range would land the composition's commit
     // among the changed words.
     const length = view.state.doc.length;
-    const carried = view.composing && change.from > main.to && change.from === length;
+    const carried =
+      view.composing && made.every(({ from }) => from > main.to && from === length);
     const content = view.contentDOM;
     const composing = view.composing && !carried && content.editContext;
     if (composing) content.editContext = null;
@@ -1295,19 +1305,17 @@ class LeafText extends HTMLElement {
     // Remove and restore history in successive states so the loaded draft starts it
     // empty, while both transactions paint together and announce no user edit; words
     // put ahead leave the history in place, outside it.
-    const kept = main.map(changes, 1);
+    const kept = main.map(changes, side);
     const reset = view.state.update({
       changes,
       selection: carried
         ? undefined
-        : change.from < main.to && change.to > main.from
-          ? { anchor: changes.mapPos(main.head, 1) }
+        : made.some(({ from, to }) => from < main.to && to > main.from)
+          ? { anchor: changes.mapPos(main.head, side) }
           : { anchor: kept.anchor, head: kept.head },
-      ...(ahead === null ? module.forgetHistory : module.unrecorded),
+      ...(edits ? module.unrecorded : module.forgetHistory),
     });
-    view.update(
-      ahead === null ? [reset, reset.state.update(module.startHistory())] : [reset],
-    );
+    view.update(edits ? [reset] : [reset, reset.state.update(module.startHistory())]);
     fieldMoved(this);
     if (composing) content.editContext = composing;
     this.#paintEmpty();

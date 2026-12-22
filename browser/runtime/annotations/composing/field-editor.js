@@ -331,7 +331,8 @@ export const record = (undo           , redo           ) => ({
 export const forgetHistory = { effects: histories.reconfigure([]) };
 export const startHistory = () => ({ effects: histories.reconfigure(history()) });
 // A change the history maps its steps through without taking it as a step of its
-// own, as words a refusal gives back ahead of the user's are (text-field.js, `putAhead`).
+// own, as words a refusal gives back ahead of the user's are (text-field.js, `putAhead`)
+// and another writer's changes are (`takeIn`).
 export const unrecorded = { annotations: Transaction.addToHistory.of(false) };
 
 /** Run the owner's steps an undo or redo reached on `host`. */

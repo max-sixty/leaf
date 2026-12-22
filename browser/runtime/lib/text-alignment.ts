@@ -167,14 +167,43 @@ export function alignInlineText(before: string, after: string) {
   return runs;
 }
 
+export type TextEdit = { from: number; to: number; insert: string };
+
+// The edits that turn `before` into `after`, each at its place in `before`.
+function textEdits(before: string, after: string) {
+  const edits: TextEdit[] = [];
+  let at = 0;
+  let edit: TextEdit | null = null;
+  for (const { kind, text } of alignText(before, after)) {
+    if (kind === "same") edit = null;
+    else {
+      if (!edit) edits.push((edit = { from: at, to: at, insert: "" }));
+      if (kind === "insert") edit.insert += text;
+      else edit.to += text.length;
+    }
+    if (kind !== "insert") at += text.length;
+  }
+  return edits;
+}
+
+/** The edits that bring into `own`, which began as `was`, what turned `was` into `now`,
+ *  each at its place in `own`. One that reaches words `own` changed too is left out, so
+ *  `own` stands there. */
+export function editsBeside(was: string, now: string, own: string): TextEdit[] {
+  const mine = textEdits(was, own);
+  return textEdits(was, now).flatMap(({ from, to, insert }) => {
+    if (mine.some((edit) => edit.from < to && from < edit.to)) return [];
+    const moved = mine
+      .filter((edit) => edit.to <= from)
+      .reduce((by, edit) => by + edit.insert.length - (edit.to - edit.from), 0);
+    return [{ from: from + moved, to: to + moved, insert }];
+  });
+}
+
 /** The one edit that turns `was` into `put`, starting at `at` in the document: the run
  *  between their longest common prefix and the longest common suffix that doesn't overlap
  *  it. */
-export function differing(
-  was: string,
-  put: string,
-  at: number = 0,
-): { from: number; to: number; insert: string } {
+export function differing(was: string, put: string, at: number = 0): TextEdit {
   const most = Math.min(was.length, put.length);
   let head = 0;
   while (head < most && was[head] === put[head]) head++;

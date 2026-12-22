@@ -2292,6 +2292,104 @@ def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
     expect(shown).to_have_text("Rent stays as it is.")
 
 
+PRICE_EMAIL = """Hi all,
+
+Prices go up on 1 February.
+
+Wages are up 22%. We have put in a training board. We open late on Sundays.
+
+Jo"""
+BOARD = "We have put in a training board. "
+
+
+def email_page(words):
+    return leaf_page(
+        "Email", f'<h1>Email</h1><lf-draft id="email"><pre>{words}</pre></lf-draft>'
+    )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_version_s_changes_enter_an_open_draft_beside_the_user_s(
+    engine, request, serve
+):
+    """The agent takes a sentence out of a draft and adds a line at its end while the
+    user is typing there. Both show in the open editor, the user types on where they
+    were, undo takes back their typing alone, and the save holds both writers' changes."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(email_page(PRICE_EMAIL)))
+    )
+    draft_control(page, "edit", "email").click()
+    editor = page.locator("#email leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" at the desk")
+    revised = PRICE_EMAIL.replace(BOARD, "")
+    stamp_page(
+        serve.page_dir, email_page(f"{revised}\n\nAsk us anything."), "Board out"
+    )
+    wait_for_revision(page, 2)
+    # The watch takes every word in a typed field for the user's, the agent's too.
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": f"{PRICE_EMAIL} at the desk"}
+    )
+    expect(editor).to_have_js_property(
+        "value", f"{revised} at the desk\n\nAsk us anything."
+    )
+    page.keyboard.type(" today")
+    expect(editor).to_have_js_property(
+        "value", f"{revised} at the desk today\n\nAsk us anything."
+    )
+    while editor.evaluate("el => el.value.includes(' at')"):
+        page.keyboard.press("ControlOrMeta+z")
+        rendered(page)
+    expect(editor).to_have_js_property("value", f"{revised}\n\nAsk us anything.")
+    page.keyboard.type(" at home")
+    press_draft_control(page, "save", "email")
+    round_trip(page)
+    saves = [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ]
+    assert saves == [f"{revised} at home\n\nAsk us anything."]
+
+
+def test_words_the_user_changed_stand_when_a_version_changes_them_too(browser, serve):
+    """The agent takes out a sentence the user has just rewritten in the open editor.
+    The user's sentence stays."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    draft_control(page, "edit", "email").click()
+    editor = page.locator("#email leaf-text")
+    own = PRICE_EMAIL.replace("a training board", "a board a grant paid for")
+    write(editor, own)
+    revised = PRICE_EMAIL.replace(BOARD, "").replace("1 February", "1 March")
+    stamp_page(serve.page_dir, email_page(revised), "Board out")
+    wait_for_revision(page, 2)
+    consume_browser_errors(page, {"code": "words-left-screen", "words": own})
+    expect(editor).to_have_js_property("value", own.replace("1 February", "1 March"))
+
+
+def test_a_draft_opened_and_left_alone_keeps_a_version_s_words(browser, serve):
+    """The user opens a draft and types nothing, a version changes its words, and a press
+    away closes it. Nothing is saved over the new words."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    draft_control(page, "edit", "email").click()
+    editor = page.locator("#email leaf-text")
+    expect(editor).to_be_focused()
+    revised = PRICE_EMAIL.replace(BOARD, "")
+    stamp_page(serve.page_dir, email_page(revised), "Board out")
+    wait_for_revision(page, 2)
+    page.locator("h1").click()
+    expect(editor).to_have_count(0)
+    round_trip(page)
+    expect(page.locator("#email .lf-draft-body")).not_to_contain_text("training board")
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ]
+
+
 def test_a_letter_composed_over_a_selection_is_one_undo_step_in_firefox(
     firefox_browser, serve
 ):

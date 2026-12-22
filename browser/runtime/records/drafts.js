@@ -100,8 +100,8 @@
    unfinished comments.
 
    An `lf-draft` editor is a live gesture. Its words are the editor's and this store's,
-   never the widget's reading: remote edits and refusal correction draw the saved body
-   under the open editor and leave its field alone.
+   never the widget's reading: a change to the saved words draws the body under the open
+   editor, and the widget takes it into the editor only where the user hasn't typed.
 
    Every view of a draft follows its reading (`draftAtom`), which this module writes
    whenever its copy of the draft or the generations it is sending change, including

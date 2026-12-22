@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   alignInlineText,
   alignText,
+  editsBeside,
   sentenceUnits,
 } from "../../browser/runtime/lib/text-alignment.js";
 
@@ -90,4 +91,23 @@ test("every granularity is lossless, merges adjacent runs and caps large rewrite
     alignText(hugeBefore, hugeAfter).map((run) => run.kind),
     ["delete", "insert"],
   );
+});
+
+test("another writer's edits land beside the words the user changed and never on them", () => {
+  const was = "Hi all, prices go up. We put in a board. See you soon.";
+  /** @param {string} now @param {string} own */
+  const joined = (now, own) =>
+    editsBeside(was, now, own).reduceRight(
+      (words, { from, to, insert }) => words.slice(0, from) + insert + words.slice(to),
+      own,
+    );
+  const without = was.replace("We put in a board. ", "");
+  assert.equal(joined(without, was), without);
+  assert.equal(joined(without, `Hello. ${was} Jo`), `Hello. ${without} Jo`);
+  assert.equal(
+    joined(without, was.replace("a board", "a new board")),
+    was.replace("a board", "a new board"),
+  );
+  assert.equal(joined(`${was} Bye.`, `${was} Jo`), `${was} Jo Bye.`);
+  assert.equal(joined(without, without), without);
 });

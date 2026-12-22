@@ -102,6 +102,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
+import { editsBeside } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -186,7 +187,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   },
   // The draft store's edit went, as another tab's save or an undo takes it.
   ClearedEdit: { focused: Schema.Boolean },
-  // Another tab's words for the open editor.
+  // Words the open editor took in from elsewhere: another tab's, or a change to the
+  // saved words.
   ChangedElsewhere: { text: Schema.String },
   TypedInEditor: { text: Schema.String },
   // Typing in the editor has rested, so the `text` output takes its words.
@@ -326,6 +328,9 @@ const drawBody = (h                  , saved        , id        ) =>
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
+// - Saved words that change under the open editor, as in a new version of the page, are
+//   taken in where the user hasn't changed them (`takeIn`). So a save sends the user's
+//   own changes and puts back nothing the new version took out.
 // - Closing the editor snapshots `editor.held` into Mount-local `history`; reopening on
 //   the same words adopts that history (`beforeCommit`, before `ArriveInEditor` places
 //   any caret), while opening on other words starts afresh.
@@ -544,6 +549,10 @@ const HostDraft = Mount.makeStream(
               history = null;
               editor = nextEditor;
               watch(editor);
+            } else if (editor && was.saved !== next.saved) {
+              editor.takeIn(editsBeside(was.saved, next.saved, editor.value));
+              if (edit.read()) edit.save(editor.value);
+              send(DraftMessage.ChangedElsewhere({ text: editor.value }));
             }
           } else {
             if (editor) {

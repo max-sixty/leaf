@@ -853,6 +853,7 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
             ),
             monkeypatch,
         )
+        assert watch.changes is not None
         looking = file_changes.changed([(watch.changes, watch.changes.mark())])
         asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
     finally:
@@ -898,8 +899,9 @@ def test_a_refused_directory_is_looked_at_while_another_keeps_changing(
     looked = threading.Event()
 
     def write():
-        while not looked.wait(0.05):
+        while not looked.is_set():
             (busy / "written").write_text("x")
+            time.sleep(0.05)
 
     writer = threading.Thread(target=write)
     writer.start()

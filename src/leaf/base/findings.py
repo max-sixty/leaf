@@ -2322,11 +2322,11 @@ _TEXT = {
     "not-an-element": _refuses(
         _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
     ),
-    "unknown-plan-item": _refuses(
+    "unknown-parent-task": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} names no task or question on this page; name an id from"
-            " `leaf page state`, or write a new step as a `task` with its title"
+            f"{v['parent']!r} is not a task you opened on this page; --parent takes the"
+            " `id` that `leaf task create` or `leaf thread reply --task` printed"
         ),
     ),
     "unowed-start": _refuses(
@@ -2503,11 +2503,6 @@ _TEXT = {
         " reading them, and remove the file when they say"
     ),
     # A server just started (`hosting.started_server`).
-    "loopback-only": lambda at, v: (
-        "the URL reaches only this machine; re-serve with --host NAME for a user"
-        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
-        " new page"
-    ),
     "sidecar-handoff": lambda at, v: (
         f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"
         " beside the page URL so the user can open it inside the app"

@@ -282,7 +282,7 @@ let waiting                                       = null;
  *  box put away first answers false, and so does one in the panel's row that takes no
  *  focus, since only an opening that takes the user there clears the row for it
  *  (panel/panel.js). */
-export function boxReady()                   {
+function boxReady()                   {
   if (ready()) return Promise.resolve(true);
   if (!isOpen() || (HOME === "panel" && !seated() && !readAtom(takingFocus)))
     return Promise.resolve(false);

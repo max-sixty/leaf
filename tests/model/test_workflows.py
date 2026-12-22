@@ -1640,7 +1640,7 @@ def test_a_refused_write_leaves_nothing_in_the_kept_fold(page_dir):
     with transaction_model.PageTransaction(page_dir) as page:
         with pytest.raises(Rejected):
             event_contracts_model.append_all_admitted(
-                page, [own_task, {"kind": "plan", "author": "agent", "steps": "none"}]
+                page, [own_task, {**own_task, "parent_task": "none"}]
             )
         work = presence_model.read_work(page_dir, page.events)
     assert work.durable.log.open_own_tasks == []

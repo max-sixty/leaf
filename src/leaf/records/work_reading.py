@@ -1,4 +1,4 @@
-"""`WorkReading`: the questions, tasks, plan and workflows one document and its log hold.
+"""`WorkReading`: the questions, tasks, goals and workflows one document and its log hold.
 
 Its readings come from the event log and one revision's document and registry.
 `page_work` reads the log beside a revision: admission against the newest revision,
@@ -27,7 +27,7 @@ from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.log.questions import apply_task_gates, thread_question_readings
 from leaf.log.thread_context import thread_memberships
 from leaf.records.document_reading import read_document
-from leaf.records.plans import plan_reading
+from leaf.records.goals import goal_steps
 from leaf.records.tasks import TaskReading
 from leaf.source.reading import SourceReading
 from leaf.source.revision_artifact import RevisionReading
@@ -156,18 +156,10 @@ class WorkReading:
         """The place of each thread's newest standing input (`workflows.Handover`)."""
         return self._handover.newest
 
-    @property
-    def plan_ids(self) -> set[str]:
-        """The ids a plan step may name: the questions and the updates' tasks, which
-        `plan` resolves, its `tasks` being every task as `activity` stands them."""
-        return {item["id"] for item in [*self.questions["all"], *self.updates["all"]]}
-
-    def plan(self, tasks: list[dict]) -> dict | None:
-        """The plan in force, its steps reading this reading's questions and the page's
-        `tasks`, the updates' and the agent's own, standing as `activity` reads them."""
-        return plan_reading(
-            self.events, self.structure.withdrawn, [*self.questions["all"], *tasks]
-        )
+    @cached_property
+    def steps(self) -> dict[str, list[str]]:
+        """Each goal's steps (`goals.goal_steps`)."""
+        return goal_steps(self.events, self.questions["all"])
 
 
 def page_work(

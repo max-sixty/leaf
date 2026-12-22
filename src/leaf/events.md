@@ -51,7 +51,9 @@ Done by the agent:
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. `gates` lists the widget questions to keep off On
-  Me, the list of what waits on the user, until the task ends.
+  Me, the list of what waits on the user, until the task ends. `parent_task`, here or on
+  a message of the agent's, names the task that the record it opens is a step of
+  (`goals.py`).
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
@@ -63,9 +65,6 @@ Done by the agent:
   source it saved so far, so that Leaf may check it and show the user what is wrong with
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to
   wait, and the website's host as a turn ends.
-- <a id="kind-plan"></a>**`plan`** replaces the outline that arranges the page's tasks
-  and questions under headings. It owns none of them, so leaving a task out ends nothing
-  (`plans.py`).
 - <a id="kind-version"></a>**`version`** stamps a revision with a version number and
   note, and settles the reports it lists.
 
@@ -215,8 +214,17 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
   event.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
-  failure never have it. What such a reading advises goes out with the next delivery
-  that something else causes.
+  failure never have it.
+
+Two things without it still reach the agent, in the next delivery that something else
+causes (`delivery.deliverable`): what a render reading advises, and what the user has
+changed through a widget, such as a saved draft or a moved card. The delivery carries
+each change as it then stands, so it leaves out one the user replaced or took back before
+the agent heard of it, and it leaves out what they haven't sent
+(`delivery.changes_since`). Its pickup names them with the input they go with, so the
+page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
+goes in no delivery, since it changes nothing the agent has to do, and the next delivery
+from its thread says whether the thread is closed.
 
 ## Admission
 

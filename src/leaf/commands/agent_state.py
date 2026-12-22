@@ -217,11 +217,10 @@ def _base_state(
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
-        # naming its kind and subject (`served_state.on_lists`); the agent's plan, which
-        # arranges them (`plans`); and the complete canonical questions and tasks
-        # those lists select from, whose records a row names by `id`.
+        # naming its kind and subject (`served_state.on_lists`); and the complete
+        # canonical questions and tasks those lists select from, whose records a row
+        # names by `id`, as a goal's `steps` do (`goals`).
         "on_lists": {"on_user": [], "on_agent": []},
-        "plan": None,
         "questions": [],
         "tasks": [],
         # Current semantic facts only. A thread's history belongs to
@@ -292,7 +291,7 @@ def _apply_document_state(
     (`render_reading.drawn_visuals`), and the state in force on them."""
     parser = document.document
     projection = document.projection
-    state["title"] = parser.authoring.title.strip()
+    state["title"] = parser.title
     orders = AuthoredOrders(parser.by_id, registry)
     state["elements"] = [
         _element(
@@ -570,7 +569,6 @@ def page_state(
             thread["leading"] = served_threads[thread["id"]]["leading"]
         state["questions"] = view["questions"]
         state["tasks"] = view["tasks"]
-        state["plan"] = browser["plan"]
         served_lists = view["on_lists"]
         state["on_lists"] = {
             side: served_lists[side] for side in ("on_user", "on_agent")

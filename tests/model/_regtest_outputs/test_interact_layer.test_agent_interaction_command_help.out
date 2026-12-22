@@ -46,7 +46,7 @@ Usage: leaf page state [OPTIONS] PAGE [MESSAGE_OR_WIDGET]
   `active` names the live revision and its HTML `file`; `source` has the saved
   source's `digest`, and its `error` where it can't go live. `state` holds the
   widget actions in force and `reports` the workers' reports. `on_lists`,
-  `questions`, `tasks` and `plan` say what waits on the user and on you, and
+  `questions` and `tasks` say what waits on the user and on you, and
   `activity.answers` the answers you owe, each with the `answer.ref` that `leaf
   thread reply` takes once its update has been delivered. `threads` lists the
   open threads, each with the ids of your messages the user hasn't read
@@ -184,6 +184,7 @@ Options:
                 option, from piped stdin
   --title TEXT  the thread's subject, in a few words  [required]
   --question    put the message On Me until the user answers it
+  --parent ID   with --question: the task of yours that needs the answer
   --help        Show this message and exit.
 
 ## leaf thread reply --help
@@ -232,6 +233,8 @@ Options:
                      until they answer it; with the ID of a question their reply
                      left standing, ask that again, repeated for more. Write it
                      after the arguments, or it takes the next one as ID
+  --parent ID        with --task, or --question without an ID: the task of yours
+                     it is a step of
   --quote TEXT       move the thread onto these exact words on the page
   --element ID       move it onto this element, or find --quote in it
   --part ID          move it onto this part of the picture --element draws

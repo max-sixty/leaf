@@ -48,6 +48,7 @@ class Reported(NamedTuple):
 def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     """The page a command names. A write may renew an older layer for its owning
     session (`vendoring.renew_layer`); reads and service stops leave it alone."""
+    from leaf.base.files import refuse_stray_link
     from leaf.log.event_log import initialized
     from leaf.log.observation_log import acting_on
 
@@ -57,6 +58,7 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             f"{page_dir} is a file, and a page is a directory holding index.html;"
             " `leaf page init <directory>` makes one to save this file in"
         )
+    refuse_stray_link(page_dir)
     if not initialized(page_dir):
         raise click.ClickException(
             f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
@@ -112,7 +114,7 @@ def page_argument(*, renew: bool, required: bool = True):
 
 def body_options(subject: str):
     """Declare the options a command takes its body by, such as a reply's text or a
-    plan's JSON: `--text` inline, or `--file` naming a file, `-` for stdin. With
+    data source's JSON: `--text` inline, or `--file` naming a file, `-` for stdin. With
     neither, the body is what a pipe or heredoc gives stdin (`read_body`)."""
 
     def decorate(command):
@@ -806,7 +808,7 @@ def state(
 
     `active` names the live revision and its HTML `file`; `source` has the saved source's
     `digest`, and its `error` where it can't go live. `state` holds the widget actions in
-    force and `reports` the workers' reports. `on_lists`, `questions`, `tasks` and `plan`
+    force and `reports` the workers' reports. `on_lists`, `questions` and `tasks`
     say what waits on the user and on you, and `activity.answers` the answers you owe,
     each with the `answer.ref` that `leaf thread reply` takes once its update has been
     delivered. `threads` lists the open threads,
@@ -893,7 +895,7 @@ def export(
 
     Exports the latest stamped version, which lacks anything saved since, unless
     --version or --draft says otherwise. The file shows the page with the decisions
-    recorded on its widgets, and none of the conversation: no threads, tasks, plan or
+    recorded on its widgets, and none of the conversation: no threads, tasks or
     version notes. The host's browser draws it once and it holds no script, so its
     widgets don't respond, and every tab and card is shown, one after another. With
     --runtime they respond, and no browser is needed. Prints its `file`, `version` and
@@ -1594,6 +1596,11 @@ def wait(page_dir: Path | None) -> int:
     return cmd_wait(page_dir)
 
 
+def parent_option(help: str):
+    """`--parent`, the own task a command's new record is a step of (`records.goals`)."""
+    return click.option("--parent", "parent_task", metavar="ID", help=help)
+
+
 def _asked_questions(_ctx, _param, given: tuple[str, ...]) -> bool | list[str]:
     """What `thread reply --question` declares (`questions.question_ids`): `True`
     for a new question, from the flag alone, or the ids of questions to ask again."""
@@ -1658,6 +1665,7 @@ def _with_drawn_visuals(call):
     is_flag=True,
     help="put the message On Me until the user answers it",
 )
+@parent_option("with --question: the task of yours that needs the answer")
 def thread_create(
     page_dir: Path,
     quote: str,
@@ -1667,6 +1675,7 @@ def thread_create(
     body_file,
     title: str,
     question: bool,
+    parent_task: str | None,
 ) -> dict:
     """Open a thread on the words --quote gives or on --element, or, with neither, on the
     page as a whole. The printed record's `id` is the thread's.
@@ -1681,6 +1690,8 @@ def thread_create(
     from leaf.agents.thread import cmd_comment
     from leaf.pages.render_check.messages import message_check
 
+    if parent_task is not None and not question:
+        raise click.UsageError("--parent requires --question")
     body = read_body(text, body_file)
     return _with_drawn_visuals(
         lambda drawn: cmd_comment(
@@ -1691,6 +1702,7 @@ def thread_create(
             body,
             title=title,
             question=question,
+            parent_task=parent_task,
             drawn=drawn,
             check=message_check,
         )
@@ -1764,6 +1776,9 @@ def thread_create(
         "it; with the ID of a question their reply left standing, ask that again, "
         "repeated for more. Write it after the arguments, or it takes the next one as ID"
     ),
+)
+@parent_option(
+    "with --task, or --question without an ID: the task of yours it is a step of"
 )
 @click.option("--quote", help="move the thread onto these exact words on the page")
 @click.option(
@@ -1850,6 +1865,13 @@ def thread_reply(
         options["waiting_on"] = on_hold
     if gates:
         options["gates"] = gates
+    if options["parent_task"] is None:
+        del options["parent_task"]
+    elif options["task"] is None and options["question"] is not True:
+        raise click.UsageError(
+            "--parent requires --task, or --question without an ID, since a question"
+            " asked again keeps the task it was asked for"
+        )
     if resolve and (
         options["question"] or options["task"] is not None or options["ephemeral"]
     ):
@@ -1970,9 +1992,9 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
-@cli.group(short_help="Create tasks, update work status, and plan.")
+@cli.group(short_help="Create tasks and update work status.")
 def task() -> None:
-    """Create tasks, update the status of tasks on your list, and lay out your plan.
+    """Create tasks and update the status of tasks on your list.
 
     Your list, On <your name>, holds each update you owe an answer and each task you
     opened. What waits on the user is a question, never a task: ask it with `leaf thread
@@ -2013,6 +2035,7 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     multiple=True,
     help="keep widget ID's question off On Me until this task ends; repeat for more",
 )
+@parent_option("the task of yours this one is a step of")
 def task_create(
     page_dir: Path,
     subject: str,
@@ -2020,15 +2043,27 @@ def task_create(
     status: str,
     detail: str | None,
     gates: tuple[str, ...],
+    parent_task: str | None,
 ) -> dict:
     """Open a task of yours about SUBJECT: the id of a thread or an element, or `page` for
     the whole page. The printed `id` names it from then on.
 
-    A reply in its thread doesn't end it; `leaf task status` does."""
+    A reply in its thread doesn't end it; `leaf task status` does. For work in several
+    steps, open a task for the whole of it, then each step with its id as --parent, and
+    the questions it asks with --parent on `leaf thread`. The user sees them together
+    under its title, with how many are done. Ending it ends none of them."""
     from leaf.commands.tasks import cmd_create
 
     _task_text(status, detail, "--status ")
-    return cmd_create(page_dir, subject, title, status=status, text=detail, gates=gates)
+    return cmd_create(
+        page_dir,
+        subject,
+        title,
+        status=status,
+        text=detail,
+        gates=gates,
+        parent=parent_task,
+    )
 
 
 @task.command("show", short_help="Read one task, including its outcome.")
@@ -2112,32 +2147,3 @@ def task_status(
             f"--gates is only used with waiting, later, or on_hold, not {status}"
         )
     return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
-
-
-@task.command("plan", short_help="Write the plan for the page's work as one outline.")
-@page_argument(renew=True)
-@body_options("the JSON outline")
-def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
-    """Write the page's plan, an outline of its work, in place of the one there. It is a
-    JSON list of steps in order.
-
-    A step has a `depth`, 0 for a goal and one more for each level under it, and one of:
-
-    \b
-    title   a heading, done once the steps under it are
-    task    new work: opens a task of yours with this title, in `later`
-    item    the id of an open task or a question
-
-    \b
-    [{"depth": 0, "title": "Review the pull request"},
-     {"depth": 1, "task": "Check the snapshot diffs"},
-     {"depth": 1, "item": "<task id>"},
-     {"depth": 1, "item": "widget:<widget-id>"}]
-
-    The printed plan names each new task by its id. To change a plan, write it whole and
-    name the tasks it holds by `item`, since `task` opens another; `leaf page state` has it
-    as `plan`. A task left out stays open. `[]` clears the plan."""
-    from leaf.commands.tasks import cmd_plan
-
-    steps = json_body(text, body_file)
-    return cmd_plan(page_dir, steps)

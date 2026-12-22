@@ -408,7 +408,7 @@
       "enum": ["waiting", "running", "stalled"]
     },
     "RecordState": {
-      "description": "Where a question, task or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
+      "description": "Where a question or task stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.py` is the one producer of `running` and `stalled`.",
       "enum": ["waiting", "running", "stalled", "later", "on_hold", "ended"]
     },
     "WorkReason": {
@@ -702,58 +702,6 @@
       "required": ["id", "item", "text", "seq", "ts", "agent", "session", "turn"],
       "additionalProperties": false
     },
-    "PlanStep": {
-      "description": "One step of the plan (`plans.plan_reading`): a heading, which names no `item` and reads its standing from the records its steps name, or a step naming a question or task, whose title and standing it shows, with the words a finished task's end gave as `detail`; `done` of `total` counts its steps that ended done, dropped ones left out.",
-      "type": "object",
-      "properties": {
-        "title": { "type": ["string", "null"] },
-        "next_actor": { "enum": ["user", "agent", null] },
-        "state": { "$ref": "#/$defs/RecordState" },
-        "reason": { "$ref": "#/$defs/WorkReason" },
-        "outcome": { "$ref": "#/$defs/Outcome" },
-        "item": {
-          "description": "The question or task the step names, by its id and its side: a `question` the user answers or a `task` the agent owes. Null on a heading.",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "kind": { "enum": ["question", "task"] },
-                "id": { "type": "string" }
-              },
-              "required": ["kind", "id"],
-              "additionalProperties": false
-            },
-            { "type": "null" }
-          ]
-        },
-        "start": {
-          "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
-        },
-        "detail": { "type": ["string", "null"] },
-        "waiting_on": {
-          "description": "On an own task's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`tasks`), or null.",
-          "type": ["string", "null"]
-        },
-        "steps": { "type": "array", "items": { "$ref": "#/$defs/PlanStep" } },
-        "done": { "type": "integer" },
-        "total": { "type": "integer" }
-      },
-      "required": [
-        "title",
-        "next_actor",
-        "state",
-        "reason",
-        "outcome",
-        "item",
-        "start",
-        "detail",
-        "waiting_on",
-        "steps",
-        "done",
-        "total"
-      ],
-      "additionalProperties": false
-    },
     "ActionWords": {
       "description": "What an action did, in its record form's terms and its own document's words (`action_words.action`).",
       "type": "object",
@@ -903,27 +851,6 @@
           "type": "object",
           "additionalProperties": { "$ref": "#/$defs/View" }
         },
-        "plan": {
-          "description": "The agent's outline of the work, its steps naming questions and tasks by id (`plans.plan_reading`), or null.",
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "id": { "type": "string" },
-                "ts": { "type": "string" },
-                "agent": { "type": ["string", "null"] },
-                "session": { "type": ["string", "null"] },
-                "steps": {
-                  "type": "array",
-                  "items": { "$ref": "#/$defs/PlanStep" }
-                }
-              },
-              "required": ["id", "ts", "agent", "session", "steps"],
-              "additionalProperties": false
-            },
-            { "type": "null" }
-          ]
-        },
         "thread_memberships": {
           "description": "Every thread whose history each logged event changes (`thread_context.thread_memberships`), which the browser reads for the event an unsent undo withdraws or an unsent action replaces.",
           "type": "object",
@@ -938,14 +865,7 @@
           "additionalProperties": { "type": "string" }
         }
       },
-      "required": [
-        "basis",
-        "history",
-        "views",
-        "plan",
-        "thread_memberships",
-        "version_notes"
-      ],
+      "required": ["basis", "history", "views", "thread_memberships", "version_notes"],
       "additionalProperties": false
     },
     "View": {
@@ -1330,6 +1250,15 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "steps": {
+          "description": "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`goals.goal_steps`).",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "leading": {
+          "description": "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`goals.goal_leads`).",
+          "type": ["string", "null"]
+        },
         "start": {
           "description": "On an own task: the start in force on it, whose text is the line the agent last said of it, or null.",
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
@@ -1380,6 +1309,8 @@
           },
           "required": [
             "waiting_on",
+            "steps",
+            "leading",
             "gates",
             "start",
             "seq",

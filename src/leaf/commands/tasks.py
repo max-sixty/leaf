@@ -1,13 +1,13 @@
 """The `leaf task` commands, the agent's work on a page: a task of its own
-(`cmd_create`), updating a task's status (`cmd_status`: `running`, `waiting`,
-`later`, `on_hold`, `done`, `failed`, `dropped`), and the plan (`cmd_plan`).
+(`cmd_create`) and updating a task's status (`cmd_status`: `running`, `waiting`,
+`later`, `on_hold`, `done`, `failed`, `dropped`).
 Each status but `running` is the state or outcome it writes (`records.tasks`).
 `cmd_show` reads one task from the active revision. Each write activates
 the saved source (`revisioning.activated_page`), then appends through the
 append door (`event_contracts`).
 
 What each record means, and what admission accepts of it, is `records.tasks`' and
-`plans`'.
+`goals`'.
 """
 
 from collections.abc import Sequence
@@ -35,6 +35,7 @@ def cmd_create(
     status: str = "waiting",
     text: str | None = None,
     gates: Sequence[str] | None = None,
+    parent: str | None = None,
 ) -> dict:
     """Create a task titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
@@ -44,7 +45,8 @@ def cmd_create(
     `text` is required for `running` (the status line; appends `task` and
     `start` atomically in the same transaction) and `on_hold` (`waiting_on`), and
     forbidden for `waiting` and `later`. `gates`, when non-empty, names widget
-    questions (`widget:<id>`) gated off On Me until this task ends. A thread
+    questions (`widget:<id>`) gated off On Me until this task ends. `parent` names the
+    own task this one is a step of (`goals`). A thread
     attachment supplies discussion context without making a reply complete the task."""
     with activated_page(page_dir) as (page, _activation):
         named = (
@@ -69,6 +71,7 @@ def cmd_create(
             "subject": named,
             "title": collapse(title),
             **task_fields(state, None if status == "running" else text, gates),
+            **({"parent_task": parent} if parent is not None else {}),
         }
         if status == "running":
             assert text is not None
@@ -149,54 +152,4 @@ def cmd_status(
                 **({"following": following} if following is not None else {}),
             },
         )
-        return record
-
-
-@contract_writer
-def cmd_plan(page_dir: Path, steps: list) -> dict:
-    """Write `steps` as the page's plan; the record. Each step written as `task` opens
-    a task with that title on the page in state `later`, which the plan
-    names by its id; the tasks and the plan land together or not at all
-    (`append_all_admitted`)."""
-
-    # A step naming an item too says two things, so it goes to the door as written,
-    # as does a plan that isn't a list, and the door says what is wrong.
-    def opens(step) -> bool:
-        return (
-            isinstance(step, dict)
-            and isinstance(step.get("task"), str)
-            and "item" not in step
-        )
-
-    def written(step, ids) -> dict:
-        if opens(step):
-            kept = {key: value for key, value in step.items() if key != "task"}
-            return {**kept, "item": next(ids)}
-        if isinstance(step, dict) and isinstance(step.get("title"), str):
-            return {**step, "title": collapse(step["title"])}
-        return step
-
-    with activated_page(page_dir) as (page, _activation):
-        listed = steps if isinstance(steps, list) else []
-        tasks: list[dict] = []
-        for step in filter(opens, listed):
-            tasks.append(
-                {
-                    "kind": "task",
-                    "author": "agent",
-                    "id": new_event_id([*page.events, *tasks]),
-                    "subject": {"kind": "page"},
-                    "title": collapse(step["task"]),
-                    "state": "later",
-                }
-            )
-        named = iter(task["id"] for task in tasks)
-        plan = {
-            "kind": "plan",
-            "author": "agent",
-            "steps": [written(step, named) for step in listed]
-            if isinstance(steps, list)
-            else steps,
-        }
-        *_, record = append_all_admitted(page, [*tasks, plan])
         return record

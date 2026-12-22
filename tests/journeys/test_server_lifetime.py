@@ -304,6 +304,7 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
                 "unit": "d1",
                 "depends": ["d1"],
                 "answer": None,
+                "state": {"record": None, "creates": None},
             },
         },
     )

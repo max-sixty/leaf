@@ -154,11 +154,12 @@ test("Reset while no tune can be recorded holds only what the record has to let 
       ...current,
       state: verbs({ tune }),
       children: parseChildren(`
-        <form><input name="title" value="Field note"><input name="tone" value="calm"><button>Use it</button></form>
+        <form><input name="title" value="Scree note"><input name="tone" value="calm"><button>Use it</button></form>
         <lf-playground-output>Build it.</lf-playground-output>`),
     }));
     s.send(Message.ReadTune());
-    assert.deepEqual(s.model.values, { title: "Field note", tone: "calm" });
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "calm" });
+    settleKept(s);
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, { values: {} });
   });

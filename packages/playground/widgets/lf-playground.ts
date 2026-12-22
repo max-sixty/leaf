@@ -893,7 +893,18 @@ function restore(model: Model, props: Props) {
     ([name, value]) =>
       !(sent.includes(name) && needsSend(name) && same(recorded[name], value)),
   );
-  const candidate = { ...recorded, ...Object.fromEntries(edits) };
+  // One put back to the page's value follows the author, even while the log still holds
+  // what the user had set.
+  const follows = ([name, value]: [string, Json]) =>
+    needsSend(name) &&
+    same(value, model.defaults[name]) &&
+    Object.hasOwn(defaults, name);
+  const candidate = {
+    ...recorded,
+    ...Object.fromEntries(
+      edits.map((edit) => [edit[0], follows(edit) ? defaults[edit[0]]! : edit[1]]),
+    ),
+  };
   const retained = Object.fromEntries(
     edits.flatMap(([name]) => (sent.includes(name) ? [[name, needsSend(name)]] : [])),
   );

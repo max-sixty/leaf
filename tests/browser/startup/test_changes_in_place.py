@@ -121,12 +121,12 @@ def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
     page.keyboard.press("h")
     expect(delta).to_be_focused()
     expect(delta).to_be_in_viewport()
-    scroll_settled(page)
+    rendered(page)
     landing = page.evaluate("scrollY")
 
     # Pressed while PageDown scrolls the page, `h` lands where it lands alone.
-    page.keyboard.press("Home")
-    scroll_settled(page)
+    page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
+    rendered(page)
     page.keyboard.press("PageDown")
     page.wait_for_function("scrollY > 0")
     page.keyboard.press("h")

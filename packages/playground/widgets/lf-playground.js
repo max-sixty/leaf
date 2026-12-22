@@ -27,7 +27,8 @@
  *   never touched. So field and slice edits live in `Kept` (`kept: ["unsent"]`), shared
  *   across mounted copies and surviving remounts and reloads, until the log's `tune`
  *   holds them. What is never recorded, an `explore` playground's edits and every Scene
- *   control's, stays there. A control put back to the author's value counts as untouched.
+ *   control's, stays there. A control put back to the author's value counts as untouched,
+ *   unless they last sent another value for it.
  * - Writes each submitted and dialog field on `<lf-playground>` (`data-lf-playground-field-*`
  *   and `--lf-playground-field-*`) and forwards both through `SampleHostShare`. */
 import {
@@ -632,6 +633,11 @@ function recordedChoice(state                         ) {
   };
 }
 
+function changedSinceSent(state                         , name        , value      ) {
+  const sent = recordedChoice(state)?.values;
+  return sent !== undefined && Object.hasOwn(sent, name) && !same(sent[name], value);
+}
+
 function tuneValues(state                         ) {
   const tune = verbOf(state, "tune");
   return tune?.action && isRecord(tune.detail.values) ? tune.detail.values : null;
@@ -961,8 +967,11 @@ function restore(model       , { fields, dialogFields }            , props      
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;
     // One put back to the author's value follows them, even while the log still holds
-    // what the person had set.
-    const follows = needsSend && same(value, model.defaults[name]);
+    // what the person had set, unless they last sent another.
+    const follows =
+      needsSend &&
+      same(value, model.defaults[name]) &&
+      !changedSinceSent(props.state, name, value);
     candidate[name] = follows ? defaults[name] : value;
     retained[name] = needsSend;
   }
@@ -985,13 +994,16 @@ function commit(props       , model       ) {
   const values = { ...model.pending, ...model.values };
   const tuned = tuneValues(props.state) ?? {};
   const recorded = { ...model.defaults, ...tuned };
-  // What the person set: a value the author hasn't, or one the log holds that this
-  // gesture leaves alone. The rest follow the author.
+  // What the person set: a value the author hasn't, one they changed after sending
+  // another, or one the log holds that this gesture leaves alone. The rest follow the
+  // author.
   const set = Object.fromEntries(
     Object.entries(values).filter(
       ([name, value]) =>
         !same(value, model.defaults[name]) ||
-        (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
+        (Object.hasOwn(model.retained, name)
+          ? changedSinceSent(props.state, name, value)
+          : Object.hasOwn(tuned, name)),
     ),
   );
   if (!records || same(set, tuned)) {

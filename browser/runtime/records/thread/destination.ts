@@ -209,11 +209,13 @@ export type ShowElement = (
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
- *  panel for threads, where the open thread is drawn, and the threads seats draw. */
+ *  panel for threads, where the open thread is drawn, the primary reader, and the threads
+ *  seats draw. */
 export type OpeningReading = {
   readonly asked: Asked | null;
   readonly chosen: boolean;
   readonly drawn: ThreadDrawn | null;
+  readonly primary: AttachedPrimary | null;
   readonly seats: ReadonlyMap<string, SeatOffer>;
 };
 /** The registered primary reader: its owner, how it opens a thread, its reader, and
@@ -348,11 +350,12 @@ export const advance = (from: string, to: string) => {
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the
  *  opening and where the user chose threads to open, where the open thread is drawn,
- *  and the threads seats draw. */
+ *  the primary reader drawing it, and the threads seats draw. */
 export const openingMoves = Atom.make((get): OpeningReading => ({
   asked: get(opening.atom),
   chosen: threadsInPanel(get),
   drawn: get(drawnAtom),
+  primary: get(primary.atom),
   seats: get(seatedThreadsAtom),
 })).pipe(Atom.withEquality<OpeningReading>(sameFields));
 

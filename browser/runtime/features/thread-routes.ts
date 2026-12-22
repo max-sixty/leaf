@@ -709,7 +709,7 @@ export function createThreadRoutes(
   // moves the thread itself, as it records a new opening, and lands the user there; this
   // follows a reading that moves under the same opening, the latest move winning over
   // one still waiting on its view.
-  const carry = (drawn: ThreadDrawn, from: ThreadDrawn["at"]) =>
+  const carry = (drawn: ThreadDrawn, from: ThreadDrawn["at"] | null) =>
     Effect.gen(function* () {
       const user = userOn(drawn);
       const on = user && user.part !== "writing" ? user : null;
@@ -864,20 +864,29 @@ export function createThreadRoutes(
     return writing;
   };
 
-  // A change of the opening's reading (destination.js, `moves`) under the same request,
-  // into or out of the primary or into a seat, is a move Leaf makes (`leafMove`), which
-  // `carry` follows; a press that chooses where threads open, as the card's Open in
-  // panel, moves its thread by a route of its own (threads-in-panel.js). A seat taking or
-  // letting go of another thread, or of the open thread beside where it is drawn, is
+  // A change of the opening's reading (destination.js, `moves`) under the same request
+  // is a move Leaf makes (`leafMove`), which `carry` follows: into or out of the primary
+  // or into a seat; into another primary reader, as a revision replacing the owner of a
+  // package's reader hands its threads to the reader it draws in its place; and into
+  // any reader once none drew the thread, as between the one that left and the one that
+  // takes its place. A press that chooses where threads open, as the card's Open in
+  // panel, moves its thread by a route of its own (threads-in-panel.js). A seat taking
+  // or letting go of another thread, or of the open thread beside where it is drawn, is
   // followed by `seatWork`.
   type Reading = OpeningReading;
-  const leafMove = (before: Reading, { drawn }: Reading) =>
-    drawn !== null &&
-    before.drawn?.key === drawn.key &&
-    before.drawn.at !== drawn.at &&
-    (before.drawn.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
-      ? { drawn, from: before.drawn.at }
+  const leafMove = (before: Reading, now: Reading) => {
+    const { drawn } = now;
+    const was = before.drawn;
+    if (drawn === null) return null;
+    if (was === null) return { drawn, from: null };
+    if (was.key !== drawn.key) return null;
+    if (was.at === "primary" && drawn.at === "primary")
+      return before.primary !== now.primary ? { drawn, from: was.at } : null;
+    return was.at !== drawn.at &&
+      (was.at === "primary" || drawn.at === "primary" || drawn.at === "seat")
+      ? { drawn, from: was.at }
       : null;
+  };
   // The work a change of the reading asks for: a move Leaf makes of the open thread and
   // the user going on with a thread a seat took or let go of, which one change can bring
   // together; none for a change of the request, which ends the work under way; and
@@ -891,7 +900,7 @@ export function createThreadRoutes(
     if (was.asked !== now.asked || was.chosen !== now.chosen) return Effect.void;
     const move = leafMove(was, now);
     const seats = seatWork(was.seats, now.seats, move?.drawn.key ?? null);
-    if (was.drawn === now.drawn && !seats) return null;
+    if (!move && was.drawn === now.drawn && !seats) return null;
     return Effect.all(
       [move ? carry(move.drawn, move.from) : Effect.void, seats ?? Effect.void],
       {

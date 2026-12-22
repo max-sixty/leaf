@@ -778,6 +778,8 @@ export function createVersionController({
   const goActive = () => {
     if (!runtime.active) return;
     if (LIVE_ROOT) {
+      // A reload onto a new Leaf that waits for the user brings the latest page with it.
+      if (getService(ServerClient).takeReload()) return;
       if (runtime.showsActive) return;
       forceActivation = true;
       readAndApply();

@@ -220,7 +220,8 @@ leaf-text.lf-response-control,
   margin-block-start: var(--lf-msg-line);
 }
 
-/* Non-verbatim data widgets start as readable source: the loading view (inert and busy)
+/* Non-verbatim data widgets start as readable source: the loading view (inert and busy,
+ * or busy with the authored source still standing)
  * and the failure view (fixed against typing and failed) show the authored body as code,
  * by marks each of those views draws on `<tag>` itself, so a finished drawing an author
  * made inert or that shows a failure beside it keeps its own typography. The registry's
@@ -234,6 +235,7 @@ leaf-text.lf-response-control,
 :where(
   [data-lf-content="data"]:not([data-lf-verbatim]):is(
       [inert][aria-busy],
+      [aria-busy]:has(> pre:not([data-lf-gen])),
       [contenteditable="false"][data-lf-failed]
     )
 ) {
@@ -247,6 +249,7 @@ leaf-text.lf-response-control,
 :where(
     [data-lf-content="data"]:not([data-lf-verbatim]):is(
         [inert][aria-busy],
+        [aria-busy]:has(> pre:not([data-lf-gen])),
         [contenteditable="false"][data-lf-failed]
       )
   )

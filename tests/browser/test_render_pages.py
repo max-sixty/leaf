@@ -1924,6 +1924,21 @@ def test_a_scrolling_table_keeps_a_minus_with_its_money_on_a_phone(
     assert read["spare"] >= 24
 
 
+def test_a_log_s_long_line_scrolls_inside_it_on_a_phone(browser, serve):
+    """Preformatted text keeps its columns, so a line wider than a phone scrolls in its
+    own block and leaves the page still."""
+    page = open_page(
+        browser,
+        serve(named_source("payment-retry")),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    page.locator("details:has(> #retry-test-new-code) > summary").click()
+    log = page.locator("#retry-test-new-output")
+    expect(log).to_be_visible()
+    assert log.evaluate("log => log.scrollWidth > log.clientWidth")
+    assert root_overflow(page) == 0
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells

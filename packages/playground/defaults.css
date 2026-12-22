@@ -94,7 +94,7 @@ lf-playground {
   pointer-events: none;
 }
 
-/* The digit that submits stands on the corner of the form's default button. */
+/* The digit that submits stands on the corner of the form's one submit button. */
 lf-playground [data-lf-playground-default] {
   anchor-name: --lf-playground-submit;
 }
@@ -429,7 +429,7 @@ lf-playground[controls] {
       }
       :where(footer > button) {
         position: sticky;
-        inset-block-end: 0;
+        inset-block-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
         z-index: 1;
         box-shadow: 0 0 0 var(--lf-sp-2) var(--lf-ground);
       }

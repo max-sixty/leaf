@@ -38,7 +38,7 @@ from browser.widgets import (
 )
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import open_on_me, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1741,6 +1741,73 @@ def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
     expect(fix).to_have_attribute("aria-pressed", "false")
     round_trip(page)
     assert chosen()[2:] == [(None, None)]
+
+
+def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
+    """On Me lists each answer of a form in its order, and a digit there gives that one.
+    A form whose fields start with values the reader can't see there, and an action that
+    sends what its fields hold, give no answer from On Me, which leads to the page."""
+    answers = "".join(
+        f'<button name="act" value="{word}">{word.title()}</button>'
+        for word in ("refund", "fix", "escalate", "close")
+    )
+    note = '<label>Note <textarea name="note"></textarea></label>'
+    slider = '<label>Pounds <input type="range" name="pounds" value="5"></label>'
+    asks = {
+        "ticket": note + answers,
+        "budget": slider + answers,
+        "survey": note + "<button>Send my answers</button>",
+        "approve": "<button>Approve</button>",
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Four questions",
+                "<h1>Four questions</h1>"
+                + "".join(
+                    f'<lf-playground id="{name}" label="The {name}?"><form>{form}</form>'
+                    "</lf-playground>"
+                    for name, form in asks.items()
+                ),
+            )
+        ),
+    )
+    card = open_on_me(page).locator(".lf-fp-on-item")
+
+    def offered(name):
+        return card.filter(has_text=f"The {name}?").get_by_role(
+            "button", name=re.compile("Refund|Fix|Escalate|Close|Send my|Approve")
+        )
+
+    expect(offered("ticket")).to_have_text(
+        [re.compile(word) for word in ("Refund", "Fix", "Escalate", "Close")]
+    )
+    expect(offered("approve")).to_have_text([re.compile("Approve")])
+    expect(card).to_have_count(4)
+    assert (offered("budget").count(), offered("survey").count()) == (0, 0)
+
+    offered("ticket").nth(0).focus()
+    with sending(page, "the third answer"):
+        page.keyboard.press("3")
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "note": "",
+        "act": "escalate",
+    }
+    expect(page.locator('#ticket [value="escalate"]')).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(card).to_have_count(3)
+
+    # On the page the digit gives the answer beside the settings it goes with.
+    page.keyboard.press("Escape")
+    page.get_by_label("Pounds").focus()
+    with sending(page, "the budget's second answer"):
+        page.keyboard.press("2")
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "pounds": 5,
+        "act": "fix",
+    }
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):

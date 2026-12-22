@@ -2,49 +2,97 @@
 <html lang="en">
   <head>
     <title>Set the harbour picture for the cover</title>
-    <meta name="description" content="Settle how the harbour picture looks on the guide’s cover." />
+    <meta
+      name="description"
+      content="Settle how the harbour picture looks on the guide’s cover."
+    />
     <style>
-      #photo figure { margin: 0; overflow: hidden; border-radius: 8px; }
+      #photo figure {
+        margin: 0;
+        overflow: hidden;
+        border-radius: 8px;
+      }
       #photo svg {
-        display: block; inline-size: 100%;
-        filter: brightness(calc(var(--lf-playground-field-light) * 1%)) contrast(calc(var(--lf-playground-field-contrast) * 1%))
-          saturate(calc(var(--lf-playground-field-colour) * 1%)) sepia(calc(var(--lf-playground-field-warmth) * 1%));
-        transform: rotate(calc(var(--lf-playground-field-tilt) * 1deg)) scale(calc(var(--lf-playground-field-zoom) / 100));
+        display: block;
+        inline-size: 100%;
+        filter: brightness(calc(var(--lf-playground-field-light) * 1%))
+          contrast(calc(var(--lf-playground-field-contrast) * 1%))
+          saturate(calc(var(--lf-playground-field-colour) * 1%))
+          sepia(calc(var(--lf-playground-field-warmth) * 1%));
+        transform: rotate(calc(var(--lf-playground-field-tilt) * 1deg))
+          scale(calc(var(--lf-playground-field-zoom) / 100));
       }
     </style>
   </head>
   <body>
     <main class="layout-column">
       <h1>The harbour guide’s cover</h1>
-      <lf-playground id="photo" label="How should the harbour picture look?" controls="rail">
+      <lf-playground
+        id="photo"
+        label="How should the harbour picture look?"
+        controls="rail"
+      >
         <form>
-          <label id="light"><span>Light: <output for="light"></output>%</span>
-            <input type="range" name="light" min="60" max="140" value="100"></label>
-          <label id="contrast"><span>Contrast: <output for="contrast"></output>%</span>
-            <input type="range" name="contrast" min="60" max="160" value="100"></label>
-          <label id="colour"><span>Colour: <output for="colour"></output>%</span>
-            <input type="range" name="colour" min="0" max="200" value="100"></label>
-          <label id="warmth"><span>Warmth: <output for="warmth"></output>%</span>
-            <input type="range" name="warmth" min="0" max="100" value="0"></label>
-          <label id="tilt"><span>Tilt: <output for="tilt"></output>°</span>
-            <input type="range" name="tilt" min="-8" max="8" value="0"></label>
-          <label id="zoom"><span>Zoom: <output for="zoom"></output>%</span>
-            <input type="range" name="zoom" min="100" max="160" value="100"></label>
+          <label id="light"
+            ><span>Light: <output for="light"></output>%</span>
+            <input type="range" name="light" min="60" max="140" value="100"
+          /></label>
+          <label id="contrast"
+            ><span>Contrast: <output for="contrast"></output>%</span>
+            <input type="range" name="contrast" min="60" max="160" value="100"
+          /></label>
+          <label id="colour"
+            ><span>Colour: <output for="colour"></output>%</span>
+            <input type="range" name="colour" min="0" max="200" value="100"
+          /></label>
+          <label id="warmth"
+            ><span>Warmth: <output for="warmth"></output>%</span>
+            <input type="range" name="warmth" min="0" max="100" value="0"
+          /></label>
+          <label id="tilt"
+            ><span>Tilt: <output for="tilt"></output>°</span>
+            <input type="range" name="tilt" min="-8" max="8" value="0"
+          /></label>
+          <label id="zoom"
+            ><span>Zoom: <output for="zoom"></output>%</span>
+            <input type="range" name="zoom" min="100" max="160" value="100"
+          /></label>
           <footer>
-            <lf-playground-output>Set the cover picture to <output for="light"></output>% light, <output for="contrast"></output>% contrast, <output for="colour"></output>% colour and <output for="warmth"></output>% warmth, tilted <output for="tilt"></output>° at <output for="zoom"></output>% zoom.</lf-playground-output>
+            <lf-playground-output
+              >Set the cover picture to <output for="light"></output>% light,
+              <output for="contrast"></output>% contrast,
+              <output for="colour"></output>% colour and <output for="warmth"></output>%
+              warmth, tilted <output for="tilt"></output>° at
+              <output for="zoom"></output>% zoom.</lf-playground-output
+            >
             <button>Use this picture</button>
             <button type="reset">Reset</button>
           </footer>
         </form>
         <figure>
           <svg viewBox="0 0 600 420" role="img" aria-label="A harbour at evening">
-            <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f6b26b"/><stop offset="1" stop-color="#7fa8c9"/></linearGradient></defs>
-            <rect width="600" height="420" fill="url(#sky)"/>
-            <circle cx="430" cy="130" r="38" fill="#ffe3a8"/>
-            <path d="M0 230 90 170l70 40 90-80 110 100 90-50 150 60v150H0z" fill="#54708a"/>
-            <rect y="260" width="600" height="160" fill="#2f5d7c"/>
-            <path d="M0 290h600M40 320h180M300 335h220M90 365h260" stroke="#7fa8c9" stroke-width="4" opacity=".6"/>
-            <path d="M120 300h150l-24 40H146z" fill="#b5442c"/><path d="M190 300V190l66 100z" fill="#f4ead6"/><path d="M182 300V206l-44 86z" fill="#e2d3b8"/>
+            <defs>
+              <linearGradient id="sky" x2="0" y2="1">
+                <stop stop-color="#f6b26b" />
+                <stop offset="1" stop-color="#7fa8c9" />
+              </linearGradient>
+            </defs>
+            <rect width="600" height="420" fill="url(#sky)" />
+            <circle cx="430" cy="130" r="38" fill="#ffe3a8" />
+            <path
+              d="M0 230 90 170l70 40 90-80 110 100 90-50 150 60v150H0z"
+              fill="#54708a"
+            />
+            <rect y="260" width="600" height="160" fill="#2f5d7c" />
+            <path
+              d="M0 290h600M40 320h180M300 335h220M90 365h260"
+              stroke="#7fa8c9"
+              stroke-width="4"
+              opacity=".6"
+            />
+            <path d="M120 300h150l-24 40H146z" fill="#b5442c" />
+            <path d="M190 300V190l66 100z" fill="#f4ead6" />
+            <path d="M182 300V206l-44 86z" fill="#e2d3b8" />
           </svg>
         </figure>
       </lf-playground>

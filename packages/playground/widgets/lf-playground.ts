@@ -444,6 +444,8 @@ type ParsedForms = Readonly<{
   output: SourceElement | undefined;
   /** The fields of the form that is sent which have no name, so it leaves them out. */
   nameless: readonly SourceElement[];
+  /** Whether every field of the form that is sent starts empty and may stay so. */
+  startsEmpty: boolean;
 }>;
 
 const NO_CHILDREN: readonly SourceNode[] = [];
@@ -633,6 +635,12 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
     nameless: owned.flatMap(({ node, form }) =>
       form === sent && holdsValue(node) && !node.attrs.name ? [node] : [],
     ),
+    startsEmpty:
+      fields.every((field) => !field.sent || !words(field.initial || null)) &&
+      !owned.some(
+        ({ node, form }) =>
+          form === sent && holdsValue(node) && Object.hasOwn(node.attrs, "required"),
+      ),
   };
 }
 
@@ -682,8 +690,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Withdrew: {},
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
-  // The keys for the default button and Reset, which act on the form itself.
-  PressedSubmit: {},
+  // The keys for a submit button and Reset, and an answer given from On Me, which act on
+  // the form itself.
+  PressedSubmit: { button: Schema.Number },
   PressedReset: {},
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
   ReadInstruction: { text: Schema.String },
@@ -739,17 +748,17 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
 
 const PlaygroundRoot = Renderer.ref<HTMLElement>("Playground.root");
 
-/** Press the form's own default button or reset it, so that the browser validates it and
- *  the page's scripts hear the event a press would send. */
+/** Press one of the form's own submit buttons, or with none reset it, so that the browser
+ *  validates it and the page's scripts hear the event a press would send. */
 export const ActOnForm = Command.make(
   "PlaygroundActOnForm",
-  { args: { reset: Schema.Boolean } },
-  ({ reset }) =>
+  { args: { button: Schema.NullOr(Schema.Number) } },
+  ({ button }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
-      const submit = host && submitOf(host);
-      if (reset) submit?.form?.reset();
+      const submit = host && submitsOf(host)[button ?? 0];
+      if (button === null) submit?.form?.reset();
       else submit?.form?.requestSubmit(submit);
       return Component.noop;
     }),
@@ -1704,8 +1713,8 @@ export const Playground = Html.component({
         }).pipe(Command.asNoop),
       );
     },
-    PressedSubmit: ($) => $.run(ActOnForm.make({ reset: false })),
-    PressedReset: ($) => $.run(ActOnForm.make({ reset: true })),
+    PressedSubmit: ($, { button }) => $.run(ActOnForm.make({ button })),
+    PressedReset: ($) => $.run(ActOnForm.make({ button: null })),
     CollectedSampleFocus: ($, { reports }) =>
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
@@ -1768,25 +1777,34 @@ export const Playground = Html.component({
           : null;
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
-    // Submitting answers the playground's question, by its digit wherever the user is in
-    // it and on On Me.
+    // Each submit button answers the playground's question by its digit in the form's
+    // order. On Me offers it too, as an option group's, where the user would send nothing
+    // there that they haven't seen: an answer whose form starts empty, since anything in
+    // it since is theirs, and an action whose form has no fields, since they are what it
+    // sends. Otherwise On Me leads to the page, and the digit works in the playground.
     const rows: DrawnRow<Msg>[] = !first
       ? []
       : [
-          {
-            id: "playground.choose",
-            contextKeys: ["1"],
-            decision: true,
-            commits: true,
-            title:
-              saysOn(first) ??
-              (standsOn(first) === "chosen" ? WITHDRAW : labelOf(first)),
-            when: ready,
-            message:
-              standsOn(first) === "chosen"
-                ? Message.Withdrew()
-                : Message.PressedSubmit(),
-          },
+          ...submits.map((node, button): DrawnRow<Msg> => {
+            const answers = Boolean(node.attrs.name);
+            const offered = answers
+              ? forms.startsEmpty
+              : !fields.some(({ sent }) => sent);
+            const digit = button < 9 ? [String(button + 1)] : [];
+            return {
+              id: button ? `playground.choose-${button + 1}` : "playground.choose",
+              ...(offered
+                ? { contextKeys: digit, decision: true, commits: !answers }
+                : { keys: digit }),
+              title: saysOn(node) ?? labelOf(node),
+              chosen: standsOn(node) !== null,
+              when: ready,
+              message:
+                standsOn(node) === "chosen"
+                  ? Message.Withdrew()
+                  : Message.PressedSubmit({ button }),
+            };
+          }),
           {
             id: "playground.reset",
             keys: ["Alt+0"],
@@ -1918,7 +1936,10 @@ export const Playground = Html.component({
                       );
                     },
                   ),
-                  interactive && first ? keys.badge(h.span, "playground.choose") : null,
+                  // Several digits would each need a place on the page's own buttons.
+                  interactive && submits.length === 1
+                    ? keys.badge(h.span, "playground.choose")
+                    : null,
                   interactive && note
                     ? h.span
                         .class("lf-playground-note")

@@ -503,9 +503,35 @@ test("revising authored field defaults refreshes untouched values while keeping 
   });
 });
 
-test("the record holds what the user set, so the other fields follow the author", () =>
-  story(verbs({ tune: { title: "Ridge note" } }), (s) => {
-    const author = (title, tone) => {
+// A tab open on a form while its author saves new versions and Leaf takes each record.
+const conversation = (s, choose = null) => {
+  const recorded = () => {
+    const tune = command(s, "leaf/RecordAction");
+    const { values } = tune.args.detail;
+    s.props((current) => ({ ...current, state: verbs({ tune: values, choose }) }));
+    s.resolve(tune, "admitted");
+    settleKept(s);
+    return values;
+  };
+  const set = (...edits) => {
+    for (const [name, value] of edits) {
+      s.send(edited({ [name]: value }));
+      settleKept(s);
+    }
+  };
+  const pause = () => {
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+    return recorded();
+  };
+  return {
+    recorded,
+    set,
+    pause,
+    edit: (...edits) => {
+      set(...edits);
+      return pause();
+    },
+    author: (title, tone) => {
       s.props((current) => ({
         ...current,
         children: parseChildren(`
@@ -513,23 +539,13 @@ test("the record holds what the user set, so the other fields follow the author"
           <lf-playground-output>Build it.</lf-playground-output>`),
       }));
       s.send(Message.ReadTune());
-    };
-    const edit = (...edits) => {
-      for (const [name, value] of edits) {
-        s.send(edited({ [name]: value }));
-        settleKept(s);
-      }
-      s.resolve(command(s, "PlaygroundPause"), Message.Ended());
-      return recorded();
-    };
-    const recorded = () => {
-      const tune = command(s, "leaf/RecordAction");
-      const { values } = tune.args.detail;
-      s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
-      s.resolve(tune, "admitted");
-      settleKept(s);
-      return values;
-    };
+    },
+  };
+};
+
+test("the record holds what the user set, so the other fields follow the author", () =>
+  story(verbs({ tune: { title: "Ridge note" } }), (s) => {
+    const { author, edit, recorded } = conversation(s);
     author("Ridge note", "loud");
     assert.deepEqual(s.model.values, { title: "Ridge note", tone: "loud" });
     // The title stays the user's though the author now writes the same words.
@@ -552,6 +568,33 @@ test("the record holds what the user set, so the other fields follow the author"
     assert.deepEqual(s.model.retained, {});
     author("Scree note", "quiet");
     assert.deepEqual(s.model.values, { title: "Scree note", tone: "quiet" });
+  }));
+
+const ridge = { values: { title: "Ridge note", tone: "quiet" }, changed: ["title"] };
+
+test("a value the user goes back to after sending another is theirs, though the page has it", () => {
+  // The author takes up what was sent, before the record holds the way back or after.
+  for (const first of ["the record", "the author"])
+    story(verbs({ tune: { title: "Ridge note" }, choose: ridge }), (s) => {
+      const { author, set, pause } = conversation(s, ridge);
+      set(["title", "Field note"]);
+      const back = () => assert.deepEqual(pause(), { title: "Field note" });
+      if (first === "the record") back();
+      author("Ridge note", "quiet");
+      assert.equal(s.model.values.title, "Field note", first);
+      if (first === "the author") back();
+      author("Scree note", "quiet");
+      assert.equal(s.model.values.title, "Field note", first);
+    });
+});
+
+test("a field sent as the page had it stays the author's as the user changes another", () =>
+  story(verbs({ tune: { title: "Ridge note" }, choose: ridge }), (s) => {
+    const { author, edit } = conversation(s, ridge);
+    author("Field note", "calm");
+    assert.deepEqual(edit(["title", "Scree note"]), { title: "Scree note" });
+    author("Field note", "loud");
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "loud" });
   }));
 
 test("a form that sends nothing refreshes untouched field defaults and drops removed select options on revision", () =>

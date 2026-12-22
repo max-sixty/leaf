@@ -8,7 +8,7 @@ from html import escape
 
 import pytest
 from in_page import on_lists, reading_regions, widgets_playgrounds
-from interact_support import append_command, freeze_events, leaf, wait_for
+from interact_support import append_command, freeze_events, leaf, state_json, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
@@ -1076,6 +1076,44 @@ def test_an_author_can_revise_a_field_the_user_left_alone(browser, serve):
         "values": {"soup": False, "tart": True},
         "changed": ["soup"],
     }
+
+
+def test_going_back_on_what_was_sent_outlasts_an_author_who_took_it_up(browser, serve):
+    """The user sends quartz, then goes back to laminate, which the page opened on. The
+    author, who has only the quartz, writes it into the page. The form keeps the
+    laminate, before and after a reload, and the agent reads that the user has it."""
+
+    def source(top):
+        tops = "".join(
+            f'<label><input type="radio" name="top" value="{each}"'
+            f"{' checked' if each == top else ''}> {each.capitalize()}</label>"
+            for each in ("laminate", "quartz")
+        )
+        return leaf_page(
+            "Worktop",
+            f"""<h1>Worktop</h1><lf-playground id="worktop" label="Which worktop?">
+<form>{tops}<button>Order it</button></form></lf-playground>""",
+        )
+
+    page = open_page(browser, live_url(serve(source("laminate"))))
+    laminate = page.get_by_label("Laminate")
+    page.get_by_label("Quartz").check()
+    with sending(page, "the quartz"):
+        page.get_by_role("button", name="Order it").click()
+    with sending(page, "the way back"):
+        laminate.check()
+
+    stamp_page(serve.page_dir, source("quartz"), "Quartz it is")
+    wait_for_revision(page, 2)
+    expect(laminate).to_be_checked()
+    page.reload()
+    wait_until_ready(page)
+    expect(laminate).to_be_checked()
+    held = {
+        each["verb"]: each["detail"] for each in state_json(serve.page_dir)["state"]
+    }
+    assert held["choose"]["values"] == {"top": "quartz"}
+    assert held["tune"]["values"] == {"top": "laminate"}
 
 
 def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):

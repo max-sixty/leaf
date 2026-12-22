@@ -360,11 +360,8 @@ const ChartSurface = Mount.makeStream(
         host?.addEventListener(
           "blur",
           () => {
-            if (by === "pointer") return;
-            place = at ?? place;
-            // The ring goes back to the pointer, on the point it is by now.
-            const under = over && pointer ? drawing?.hit(pointer.x, pointer.y) : null;
-            select(under && under !== away ? under : null, "pointer");
+            if (at && by !== "pointer") place = at;
+            select(over ? at : null, "pointer");
           },
           { signal },
         );

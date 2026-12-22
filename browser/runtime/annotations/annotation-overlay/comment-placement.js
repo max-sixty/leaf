@@ -21,8 +21,8 @@
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
-   or its right edge where their text's `direction` is right-to-left (`direction`); and
-   the left edge of a row pointed into a target.
+   or its right edge where their text's `direction` is right-to-left (`direction`); or
+   the left edge of a drawing's part.
    Under or over, a card's place keeps room for the measure (`--lf-thread-card`), or the
    boundary's width where that is narrower, running from `column` the way the words
    read, so where it would carry the card past the boundary's edge it stands further in
@@ -347,16 +347,17 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
-// isn't drawn. A target inside a drawing is a row of the drawing (`side-drawing`), and a
-// row's `column` is its own left edge. A surface making its room reads this alone
+// isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
+// `column` is the part's left edge. A surface making its room reads this alone
 // (`makeRoom`).
 export function attachmentClearance(
   target         ,
   point                 = null,
 )                                                 {
   if (!visibleTargetParts(target).length) return null;
-  const subject = visualOwner(target, { unclaimed: false })?.element ?? target;
-  const row = point ?? (subject === target ? null : target);
+  const about = point ?? target;
+  const drawing = visualOwner(about, { unclaimed: false })?.element ?? about;
+  const [subject, row] = drawing === about ? [target, point] : [drawing, about];
   const clips = new Map();
   const shown = union(
     shownParts(subject)
@@ -370,7 +371,7 @@ export function attachmentClearance(
     clear: row ? extent : (shown ?? whole),
     extent,
     room: markRoom(subject, whole, COMMENT_GAP, commentMarkSpan()),
-    column: row && row.getBoundingClientRect().left,
+    column: drawing === about ? null : about.getBoundingClientRect().left,
   };
 }
 export function commentAttachment({

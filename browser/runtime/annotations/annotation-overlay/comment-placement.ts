@@ -9,9 +9,7 @@
 
    A comment stands by what it is about. `clear` is the box it keeps
    clear of, as the page shows it: the paragraph holding a passage, the element, or the
-   row a pointing gesture named in it (readings/pointed-place.js). A part of a drawing,
-   such as a chart's point or a diagram's box, is such a row of the drawing, so beside it
-   a surface leaves in view what the part is compared with. `extent` is that box whole,
+   row a pointing gesture named in it (readings/pointed-place.js). `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
    from. `row` is the line it stands level with beside `clear`, and `firstRow` and
    `lastRow` the first and last it may be held level with: a passage's first line for
@@ -21,8 +19,7 @@
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
-   or its right edge where their text's `direction` is right-to-left (`direction`); and
-   the left edge of a row pointed into a target.
+   or its right edge where their text's `direction` is right-to-left (`direction`).
    Under or over, a card's place keeps room for the measure (`--lf-thread-card`), or the
    boundary's width where that is narrower, running from `column` the way the words
    read, so where it would carry the card past the boundary's edge it stands further in
@@ -208,7 +205,6 @@
    scale, and `fit` is handed lengths in that space, as CSS sizes the surface in it. */
 
 import { scrollAxes } from "../../dom/element-axes.js";
-import { visualOwner } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import {
   carried,
@@ -347,30 +343,25 @@ type ScaledData = {
 
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
-// isn't drawn. A target inside a drawing is a row of the drawing (`side-drawing`), and a
-// row's `column` is its own left edge. A surface making its room reads this alone
-// (`makeRoom`).
+// isn't drawn. A surface making its room reads this alone (`makeRoom`).
 export function attachmentClearance(
   target: Element,
   point: Element | null = null,
-): (Clearance & { column: number | null }) | null {
+): Clearance | null {
   if (!visibleTargetParts(target).length) return null;
-  const subject = visualOwner(target, { unclaimed: false })?.element ?? target;
-  const row = point ?? (subject === target ? null : target);
   const clips = new Map();
   const shown = union(
-    shownParts(subject)
+    shownParts(target)
       .map((part: Element) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
-  const whole = shownExtent(subject) ?? subject.getBoundingClientRect();
-  const extent = row ? pointBand(whole, row) : whole;
+  const whole = shownExtent(target) ?? target.getBoundingClientRect();
+  const extent = point ? pointBand(whole, point) : whole;
   return {
-    element: row ?? subject,
-    clear: row ? extent : (shown ?? whole),
+    element: point ?? target,
+    clear: point ? extent : (shown ?? whole),
     extent,
-    room: markRoom(subject, whole, COMMENT_GAP, commentMarkSpan()),
-    column: row && row.getBoundingClientRect().left,
+    room: markRoom(target, whole, COMMENT_GAP, commentMarkSpan()),
   };
 }
 export function commentAttachment({
@@ -404,7 +395,7 @@ export function commentAttachment({
     row: (first ?? extent).top,
     firstRow: held ? extent.top : first.top,
     lastRow: held ? extent.bottom : first.top,
-    column: first ? (direction === "rtl" ? first.right : first.left) : near.column,
+    column: first ? (direction === "rtl" ? first.right : first.left) : null,
     direction,
     margin: marginSpot(target, point, passage?.range),
     scroller: enclosingScroller(context),

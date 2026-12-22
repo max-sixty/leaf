@@ -31,6 +31,7 @@ package's worked examples and reads these same reports after each press
 controls (`preview-shift`), while plain `page check` presses nothing.
 """
 
+from collections.abc import Sequence
 from urllib.parse import parse_qsl, quote_plus, urlsplit, urlunsplit
 
 from leaf.base.findings import Finding
@@ -79,22 +80,6 @@ class PageCode:
         page.on("console", console)
         self.network_errors = _failed_requests(page)
 
-    def said(self, found: Finding) -> bool:
-        """Whether a console line or a native exception (`scheme.console_finding`,
-        `scheme.exception_finding`) says again what `findings` says: the runtime writes
-        each report to the console and hears each uncaught error itself, and the browser
-        writes a line for each request that failed."""
-        if not self.reports:
-            return False
-        text = found.values.get("text", "")
-        if found.code == "console-error":
-            requests = {error.values["url"] for error in self.network_errors}
-            return text.startswith(REPORTED) or found.values.get("url") in requests
-        return found.code == "page-exception" and any(
-            text.partition("\n")[0] in report.values.get("text", "")
-            for report in self.reports
-        )
-
     def findings(self, page, unready: PageNotReady | None = None) -> list[Finding]:
         """The reports, each in the words the runtime gave it, then the stage the page
         never reached (`unready`), and where any of those failed it, the requests that
@@ -112,6 +97,24 @@ class PageCode:
         if not self.reports:
             return []
         return [*self.reports, *self.network_errors]
+
+
+def says_again(found: Finding, said: Sequence[Finding]) -> bool:
+    """Whether a console line or a native exception (`scheme.collect_page_errors`), of
+    the page `said` was read from (`PageCode.findings`) or of another load of it, says
+    again what is said there: the runtime writes each report to the console and hears
+    each uncaught error itself, and the browser writes a line for each request that
+    failed."""
+    text = found.values.get("text", "")
+    if found.code == "console-error" and not text.startswith(REPORTED):
+        requests = {error.values["url"] for error in said if "url" in error.values}
+        return found.values.get("url") in requests
+    first = text.removeprefix(REPORTED).partition("\n")[0]
+    return any(
+        first in report.values["text"]
+        for report in said
+        if report.code == "page-report"
+    )
 
 
 def _failed_requests(page) -> list[Finding]:

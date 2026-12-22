@@ -55,12 +55,14 @@ screen's label names each of its regions that runs past what the screen shows
 
 import shutil
 import tempfile
+from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
 from leaf.base.findings import Finding
 from leaf.base.state import page_key, state_home
+from leaf.pages.render_check.page_code import says_again
 from leaf.pages.render_check.readings import SWEEP_WIDTHS, finish_at_top, settle_at
 from leaf.pages.render_check.scheme import (
     collect_page_errors,
@@ -109,15 +111,14 @@ def _open(
     scheme: str,
     which: str,
     phone: bool = False,
-    quiet: bool = True,
+    known: Sequence[Finding] = (),
 ):
     """A context and its page, ready at `viewport` in `scheme`, opened as a phone
     where `phone`, for the screens `which` names. A page that is not ready there, or
     that reports an error on its way to ready, as a widget whose module fails only on
     a phone does, raises `ScreenFailed`. The render reading found the page ready at the
-    desktop window, and `quiet` where `quiet`, so its author needs to know where it was
-    not. One whose code failed there has said what it would say again here, so its
-    errors raise nothing."""
+    desktop window, with only the errors `known`, so its author needs to know where it
+    was not, or what it reports here and not there."""
     context = open_render_context(
         browser,
         viewport=viewport,
@@ -143,7 +144,8 @@ def _open(
                 )
             ]
         ) from error
-    if quiet and errors:
+    errors = [error for error in errors if not says_again(error, known)]
+    if errors:
         context.close()
         raise ScreenFailed(
             [
@@ -303,21 +305,21 @@ def save_screens(
     page_dir: Path,
     desktop: dict,
     scheme: str,
-    quiet: bool = True,
+    known: Sequence[Finding] = (),
 ) -> tuple[Path, list[tuple[Path, str]]]:
     """Save the screens for `reading`'s page, replacing the last check's, in `scheme`,
     plus one desktop screen in the other scheme when the root declares both `light`
     and `dark`, with desktop and arrangement screens at the `desktop` window's height
     and the widest-window screen at least `WIDEST_MIN_HEIGHT` tall; return their
     directory and each file with what it shows. Raises `ScreenFailed` where the page
-    fails when opened for a screen (`_open`), which on a page whose code failed the
-    reading, and so isn't `quiet`, means only that it never got ready there."""
+    fails when opened for a screen (`_open`), other than in the ways `known` from the
+    desktop window."""
     final = screens_dir(page_dir)
     other = OTHER_SCHEME[scheme]
     saved = []
     with _fresh_screens(final) as into:
         context, page = _open(
-            browser, url, desktop, scheme, "desktop screens", quiet=quiet
+            browser, url, desktop, scheme, "desktop screens", known=known
         )
         other_shot = None
         other_label = (
@@ -389,7 +391,7 @@ def save_screens(
             saved.append(other_shot)
         elif both_schemes:
             which = f"{other} desktop screen"
-            context, page = _open(browser, url, desktop, other, which, quiet=quiet)
+            context, page = _open(browser, url, desktop, other, which, known=known)
             try:
                 shot = into / f"{other}-{desktop['width']}px.png"
                 page.screenshot(path=shot)
@@ -397,7 +399,7 @@ def save_screens(
             finally:
                 context.close()
         context, page = _open(
-            browser, url, PHONE, scheme, "phone screens", phone=True, quiet=quiet
+            browser, url, PHONE, scheme, "phone screens", phone=True, known=known
         )
         try:
             saved.extend(_down_the_page(page, into, "phone"))

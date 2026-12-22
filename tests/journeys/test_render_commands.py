@@ -1362,17 +1362,22 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
     assert lightness(into / "dark-1280px.png") < 128
 
 
+@pytest.mark.parametrize("script", ["", "<script>throw Error('broken');</script>"])
 def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
-    browser, serve, monkeypatch
+    browser, serve, monkeypatch, script
 ):
     """A module that throws only on a device with touch input leaves its widget drawn
     at the desktop window, where the render check reads the page, and failed on the
     phone the check opens for its phone screens. `page check --render` reports that
     as a failure in the page's own words, saying which screens the page was opened
     for, and saves no screens: the desktop screens it had taken by then leave the
-    state home with the directory they were written to."""
+    state home with the directory they were written to. A page whose own script throws
+    at every window hears of the phone's failure in the same check, and of the script's
+    once."""
     serve(
-        leaf_page("Touch only", '<lf-touch-only id="touch-only"></lf-touch-only>'),
+        leaf_page(
+            "Touch only", f'<lf-touch-only id="touch-only"></lf-touch-only>{script}'
+        ),
         packages=(),
         layer_registry={"lf-touch-only": TOUCH_ONLY},
         layer_widgets={
@@ -1386,7 +1391,8 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
     )
     report, _ = check_page(serve.page_dir, render=True)
     assert report["status"] == 1, report
-    [failure] = [f for f in report["findings"] if f["severity"] == "error"]
+    *said, failure = [f for f in report["findings"] if f["severity"] == "error"]
+    assert [f["code"] for f in said] == (["page-report"] if script else []), report
     assert failure["code"] == "console-error", failure
     error = failure["values"]["text"]
     assert error.startswith(

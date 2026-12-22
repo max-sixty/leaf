@@ -817,7 +817,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
         def screenshot(self, *, path):
             path.write_bytes(b"png")
 
-    def fake_open(browser, url, viewport, scheme, which, phone=False, quiet=True):
+    def fake_open(browser, url, viewport, scheme, which, phone=False, known=()):
         opened.append((scheme, which, phone))
         return FakeContext(), FakePage(viewport)
 

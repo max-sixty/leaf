@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
 from leaf.base.findings import Finding
-from leaf.pages.render_check.page_code import PageCode, unserved
+from leaf.pages.render_check.page_code import PageCode, says_again, unserved
 from leaf.pages.render_check.readings import (
     SWEEP_WIDTHS,
     DevtoolsIssues,
@@ -263,7 +263,7 @@ def _render_page(
         page_code.extend(code.findings(page, unready))
         if unready is not None:
             return ended([])
-        errors[:] = [error for error in errors if not code.said(error)]
+        errors[:] = [error for error in errors if not says_again(error, page_code)]
     if unready is not None and unready.stage == "rendering":
         # Every reading below waits for the page's rendering to settle (`rendered`),
         # which this page's never does, so it is read no further.

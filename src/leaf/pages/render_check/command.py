@@ -299,7 +299,7 @@ def browser_check(
                     page_dir,
                     desktop.viewport,
                     scheme,
-                    quiet=not errors,
+                    errors,
                 )
             except ScreenFailed as failed:
                 reading = replace(

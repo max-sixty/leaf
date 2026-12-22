@@ -3102,7 +3102,7 @@ def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
         ("server", "start"),
         ("page", "init"),
         ("page", "claim"),
-        ("task", "create", "--title", "Look into it"),
+        ("task", "create", "page", "--title", "Look into it"),
     ],
     ids=lambda command: " ".join(command[:2]),
 )
@@ -3148,6 +3148,7 @@ def test_hooks_whose_record_this_leaf_cant_read_hold_the_page_too(claimed):
     """The Leaf the session's hooks run can keep its record of them at another shape,
     which this Leaf can't read. The file alone says another Leaf's hooks ran."""
     path = cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX)
+    sessions_model.SESSION_RUNTIME.remove(path)
     cleanup_model.write_json(
         path.with_name(f"{path.stem}@0{path.suffix}"),
         {"format": "leaf-session-runtime/0"},

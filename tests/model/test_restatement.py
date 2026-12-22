@@ -111,7 +111,8 @@ def test_a_rewritten_option_leaves_a_single_choice_unpicked():
     """The user picked a, then b in its place, and a version rewrote b. Nothing is
     picked and the question asks again: the pick of a, which the user replaced, does
     not come back. Undo then takes back the pick of b, the user's newest gesture,
-    which brings back the pick before it."""
+    which brings back the pick before it, and the question still asks: that pick was
+    made on the question the version rewrote."""
     documents = {1: group(), 2: group(restated=("b",))}
     events = [picked("a", answered=True), picked("b", answered=True), rewrote("b")]
     state = model.reading(documents, events)
@@ -123,7 +124,7 @@ def test_a_rewritten_option_leaves_a_single_choice_unpicked():
         documents, [*events, {"kind": "undo", "undoes": "e2", "answered": True}]
     )
     assert standing(undone, CHOOSE) == ["a"]
-    assert standing_model.answered(question(undone))
+    assert asks(undone)
 
 
 def test_a_rewritten_option_the_user_moved_away_from_asks_again_with_the_pick_kept():
@@ -288,3 +289,9 @@ def test_undoing_every_pick_since_a_question_was_asked_again_leaves_it_asked():
     state = model.reading(documents, late)
     assert standing(state, CHOOSE) == ["c"]
     assert asks(state)
+
+    # Asked a second time, the question is open whichever earlier pick an undo takes back.
+    twice = [*asked_again, pick_b, {**rewrote("b"), "revision": 3}, undo("e3")]
+    state = model.reading({**documents, 3: group(restated=("b",))}, twice)
+    assert standing(state, CHOOSE, 3) == ["a"]
+    assert asks(state, 3)

@@ -120,9 +120,9 @@ def action_answers(
     so this reads the word and decides nothing again. A revision that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier revision that arrives after it. The user's
-    next action on the widget says otherwise. While no action made since stands, the undo
-    of one leaves the question open: the browser works out an undo's word from the
-    decision it brings back, which here answered the question as it stood before.
+    next action on the widget says otherwise. An undo says so only while an action made
+    since stands: the browser works out an undo's word from the decision it brings back,
+    which may have answered the question as it stood before.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view
@@ -151,9 +151,11 @@ def action_answers(
                 said[widget] = event["answered"] and current
         elif kind == "undo" and (widget := widget_of.get(event["undoes"])):
             _, since = asked_again.get(widget, (0, set()))
-            if "answered" in event:
-                said[widget] = event["answered"] and since != {event["undoes"]}
             since.discard(event["undoes"])
+            if "answered" in event:
+                said[widget] = event["answered"] and (
+                    widget not in asked_again or bool(since)
+                )
         elif "restated" in event:
             for identity in event["restated"]:
                 for element in within.get(identity, (identity,)):

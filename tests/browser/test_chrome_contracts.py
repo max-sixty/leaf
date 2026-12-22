@@ -1760,11 +1760,27 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     assert comment["anchor"]["quote"] == "Paragraph one", comment
 
 
+# An on-screen keyboard as Safari draws it before iOS 27.3: over the page's foot, which
+# shrinks the visible viewport and leaves the window its height.
+OVERLAID_KEYBOARD = """(() => {
+  const { get } = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height");
+  let covered = 0;
+  Object.defineProperty(VisualViewport.prototype, "height", {
+    get() { return get.call(this) - covered; },
+  });
+  window.__cover = (height) => {
+    covered = height;
+    visualViewport.dispatchEvent(new Event("resize"));
+  };
+})()"""
+
+
+@pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
 def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
-    iphone, serve
+    iphone, serve, keyboard
 ):
-    """Shrinking the layout viewport brings back a focused anchored editor the panel
-    now covers, leaves scroll alone when re-placement flips the editor clear above its
+    """An on-screen keyboard, whether it shortens the window or stands over the page,
+    brings back a focused anchored editor the panel now covers, leaves scroll alone when re-placement flips the editor clear above its
     passage, and leaves scroll alone once the user has scrolled away from the editor,
     however the viewport changes after."""
     source = leaf_page(
@@ -1776,8 +1792,15 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
         "<section id='low'><h2>Lower</h2><p>Target line.</p></section>"
         "<div style='height: 900px'></div>",
     )
-    page = open_page(None, serve(source), context=iphone)
+    page = open_page(None, serve(source), context=iphone, init_script=OVERLAID_KEYBOARD)
     page.set_viewport_size({"width": 402, "height": 714})
+
+    def leave(height):
+        if keyboard == "shortens the window":
+            page.set_viewport_size({"width": 402, "height": height})
+        else:
+            page.evaluate("(covered) => window.__cover(covered)", 714 - height)
+        rendered(page)
 
     def open_anchored(section):
         page.locator(f"#{section} p").evaluate("""paragraph => {
@@ -1809,17 +1832,17 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     before_flip = frame.bounding_box()
     panel_h = panel.bounding_box()["height"]
     assert before_flip["y"] + before_flip["height"] > 367 - panel_h - 14, before_flip
-    resized(page, 402, 367)
+    leave(367)
     page.wait_for_function(editor_clear)
     assert page.evaluate("Math.round(scrollY)") == 0
 
     # Lower down, flipping still leaves it below the rising panel, so the page scrolls it clear.
     page.keyboard.press("Escape")
-    resized(page, 402, 714)
+    leave(714)
     open_anchored("low")
     before = frame.bounding_box()
     assert before["y"] + before["height"] > 367 - panel_h - 14, before
-    page.set_viewport_size({"width": 402, "height": 367})
+    leave(367)
     page.wait_for_function(editor_clear)
     field.click()
     page.keyboard.type("Still reachable")
@@ -1829,9 +1852,9 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     page.evaluate("window.scrollTo(0, 900)")
     rendered(page)
     assert page.evaluate("Math.round(scrollY)") >= 800
-    resized(page, 402, 714)
+    leave(714)
     assert page.evaluate("Math.round(scrollY)") >= 800
-    resized(page, 402, 367)
+    leave(367)
     rendered(page)
     scroll_settled(page)
     assert page.evaluate("Math.round(scrollY)") >= 800

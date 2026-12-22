@@ -676,6 +676,11 @@ export function placeComment(boxElement             ) {
     floats,
     standing: landing,
     box: boxField,
+    subject: () => {
+      const anchor = subject();
+      const found = resolveSubject(anchor);
+      return targetRange(found) ?? pointIn(targetAt(anchor)) ?? targetElement(found);
+    },
     bringBack: () => {
       const anchor = subject();
       const found = resolveSubject(anchor);

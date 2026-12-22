@@ -127,6 +127,30 @@ export const layoutWindow = (doc           = document) => ({
   right: doc.documentElement.clientWidth,
   bottom: doc.documentElement.clientHeight,
 });
+// What the user sees of the window, in the coordinates `getBoundingClientRect` answers in.
+// Safari on a phone answers from the visible viewport's corner and other browsers from the
+// layout viewport's, so that corner is read off where the two stand on the page.
+const visibleWindow = () => {
+  const { pageLeft, pageTop, width, height } = visualViewport;
+  return {
+    offsetLeft: Math.round(pageLeft - scrollX),
+    offsetTop: Math.round(pageTop - scrollY),
+    width,
+    height,
+  };
+};
+// The layout viewport, less an on-screen keyboard drawn over its foot, which shrinks the
+// visible viewport at an unchanged scale where pinch zoom changes the scale.
+const layoutRoom = () => {
+  const { right: width, bottom: height } = layoutWindow();
+  const visible = visibleWindow();
+  const keyboard =
+    Math.abs(visualViewport.scale - 1) < 0.01 && visible.height < height - 1;
+  return keyboard
+    ? { ...visible, offsetLeft: 0, width }
+    : { offsetLeft: 0, offsetTop: 0, width, height };
+};
+export const windowHeight = () => layoutRoom().height;
 // The chrome standing over the page: each surface fixed over it, such as the floating
 // panel, declares the one box it covers (`declareCover`), read when asked: where it is
 // drawn now (`box`), and where it comes to rest (`rest`), which differ while it moves. A
@@ -167,7 +191,7 @@ export const coverBoxes = (
 // chrome are laid out in. `within` narrows the room to a box the caller keeps to, such as
 // a reading region's shown bounds, and `gap` holds what stands in the room that far
 // inside each of its edges. `viewport: "layout"` reads the room in the layout viewport
-// instead. `across` names the columns a box asking for its room stands in, where they
+// instead (`layoutRoom`). `across` names the columns a box asking for its room stands in, where they
 // are narrower than the room: a cover beside them takes none of its height, as the
 // floating panel under the page column leaves a thread card in the margin the window's
 // whole height. `item` names the node the room is read for, so a surface's own box
@@ -192,11 +216,8 @@ export function shownWindow({
 
 
   = {}) {
-  const layout = layoutWindow();
   const { offsetLeft, offsetTop, width, height } =
-    viewport === "visual"
-      ? visualViewport
-      : { offsetLeft: 0, offsetTop: 0, width: layout.right, height: layout.bottom };
+    viewport === "visual" ? visibleWindow() : layoutRoom();
   const left = Math.max(offsetLeft, within?.left ?? -Infinity) + gap;
   const right = Math.min(offsetLeft + width, within?.right ?? Infinity) - gap;
   let top = Math.max(offsetTop, within?.top ?? -Infinity);
@@ -1161,7 +1182,7 @@ export const seenAtRest = (node                 ) =>
 // in front of the user. It answers for a box with no height too, such as an empty
 // outlet a comment box would stand in (annotations/composing/box-acts.js, `admits`).
 export function outOfWindow({ top, bottom }     ) {
-  const { offsetTop, height } = visualViewport;
+  const { offsetTop, height } = visibleWindow();
   return bottom <= offsetTop || top >= offsetTop + height;
 }
 // What of `box`, already cut by every box clipping `item`, is in front of the user: its
@@ -1175,7 +1196,7 @@ export function inFront(box     , item      , rest          = false) {
 }
 // What of `box` the visible viewport's height holds, or null where it holds none of it.
 function inViewportHeight({ left, top, right, bottom }     ) {
-  const { offsetTop, height } = visualViewport;
+  const { offsetTop, height } = visibleWindow();
   top = Math.max(top, offsetTop);
   bottom = Math.min(bottom, offsetTop + height);
   return bottom > top ? { left, top, right, bottom } : null;
@@ -1203,7 +1224,7 @@ function coverCut(
   over     ,
   top        ,
   bottom        ,
-  { offsetTop, height }                                        = visualViewport,
+  { offsetTop, height }                                        = visibleWindow(),
 ) {
   if (over.top + over.bottom < 2 * offsetTop + height)
     return bottom <= offsetTop

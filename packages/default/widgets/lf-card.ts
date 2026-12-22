@@ -310,7 +310,7 @@ export const Card = Html.component({
                 {
                   action: "move",
                   key: "grip",
-                  detail: [GRAB],
+                  detail: face.movable ? [GRAB] : [],
                   // Held, the card is moving, so the grip raises no tooltip over it
                   // until it drops, and Escape reaches the grab rather than a tooltip
                   // first.
@@ -326,7 +326,7 @@ export const Card = Html.component({
                     // user on this grip is on the same card's grip in the
                     // replacement (records/carry.js).
                     .attr("data-lf-carry", "grip")
-                    .attr("aria-description", GRAB)
+                    .attr("aria-description", face.movable ? GRAB : undefined)
                     .attr("aria-disabled", face.movable ? "false" : "true")
                     .attr("tabindex", face.movable ? "0" : "-1")
                     .on(

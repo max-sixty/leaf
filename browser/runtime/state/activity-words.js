@@ -78,7 +78,10 @@ const WORK_WORDS                                 = {
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it in the terminal, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
-function activityFacts(get          , { activity }                        ) {
+function activityFacts(
+  get          ,
+  { activity, agent = "the agent" }                 ,
+) {
   const { counts } = activity;
   const waits = activity.intervention === "terminal";
   return Object.freeze({
@@ -89,7 +92,7 @@ function activityFacts(get          , { activity }                        ) {
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
-      ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`
+      ? `${counted(counts.undelivered, "update")} queued for ${agent}`
       : "",
   });
 }
@@ -110,7 +113,7 @@ const after = (head        , words        , step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
+const CLOSED_ADDS = "This tab reconnects when an agent reopens the page.";
 const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
@@ -336,7 +339,7 @@ export function pageStatus(
   const saved = "Updates are saved.";
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
-    : "Haven't checked in yet";
+    : `${capitalized(agent)} hasn't checked in yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({

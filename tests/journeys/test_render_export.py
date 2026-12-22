@@ -277,7 +277,7 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator(".lf-playground-submit")).to_be_disabled()
     expect(offline.locator(".lf-playground-unavailable")).to_have_text(
-        "Submission unavailable: no agent or server is available."
+        "Can't send: no agent or server is available."
     )
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")

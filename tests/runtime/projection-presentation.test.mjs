@@ -132,14 +132,14 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(document.body.getAttribute("data-lf-applied"), String(log.length));
     assert.equal(choice.getAttribute(RESTATED), "1");
     assert.equal(choice.getAttribute("data-lf-user-override"), "1");
-    assert.match(choice.textContent, /rewritten since the decision/);
+    assert.match(choice.textContent, /rewritten since my change/);
     assert.ok(originIds().includes("state-origin:restated:choice"));
 
     applicationState.adopt(reading(log, []));
     await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(choice.hasAttribute(RESTATED), false);
-    assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
+    assert.doesNotMatch(choice.textContent, /rewritten since my change/);
     assert.equal(originIds().includes("state-origin:restated:choice"), false);
 
     const reported = {

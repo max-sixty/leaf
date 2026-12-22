@@ -1958,7 +1958,7 @@ export const Playground = Html.component({
         RecordAction.make({
           verb: "choose",
           detail: { values: model.values, instruction },
-          says: "Playground settings",
+          says: "Chose these settings",
         }).pipe(Command.asNoop),
       );
     },
@@ -2213,7 +2213,7 @@ export const Playground = Html.component({
             const instructionId = `${id}-instruction`;
             const unavailable =
               choose?.unavailable ??
-              (model.settled && !text ? "no instruction text" : null);
+              (model.settled && !text ? "the instruction is empty" : null);
             const actionsFooter =
               explore || customActions
                 ? null
@@ -2253,7 +2253,7 @@ export const Playground = Html.component({
                             "word",
                             "lf-playground-revert",
                             undefined,
-                            { key: "revert", detail: ["Revert to recorded choice"] },
+                            { key: "revert", detail: ["Back to the choice I sent"] },
                             (press) =>
                               press.on("click", Message.Revert()).children("Revert"),
                           )
@@ -2303,7 +2303,7 @@ export const Playground = Html.component({
                                   PresentCopy({
                                     value: text,
                                     success: "Instruction copied",
-                                    error: "Unable to copy instruction",
+                                    error: "Instruction not copied",
                                   }),
                                 ),
                             ),
@@ -2340,7 +2340,7 @@ export const Playground = Html.component({
                       unavailable
                         ? h.span
                             .class("lf-playground-unavailable")
-                            .children(`Submission unavailable: ${unavailable}.`)
+                            .children(`Can't send: ${unavailable}.`)
                         : null,
                     );
 

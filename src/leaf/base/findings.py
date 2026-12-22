@@ -2791,6 +2791,10 @@ _TEXT = {
 _USER = {
     "stale-move": "The page changed while I moved this; move it again.",
     "stale-edit": "The message changed while I edited it; edit it again.",
+    "withdrawn-event": "This has already been undone.",
+    "withdrawn-parent": "The message this answers was deleted.",
+    "withdrawn-message": "The message was deleted.",
+    "missing-thread": "The comment that started this thread was deleted.",
 }
 
 

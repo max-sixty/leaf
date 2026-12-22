@@ -653,8 +653,8 @@ function resurfacedWords(pages                      )                {
   const [only] = pages;
   if (!only) return null;
   return pages.length === 1
-    ? `“${only.title}” changed — resurfaced`
-    : `${pages.length} parked pages changed — resurfaced`;
+    ? `“${only.title}” changed, so it is no longer parked`
+    : `${pages.length} parked pages changed, so they are no longer parked`;
 }
 
 function resolveSelected(
@@ -1178,7 +1178,7 @@ function renderPopoverContent(
                 item.kind === "message"
                   ? "Reply"
                   : item.kind === "update"
-                    ? "Update"
+                    ? "Send it again"
                     : "Question";
               return h.button
                 .key(`onme:${item.id}`)
@@ -2016,7 +2016,7 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.focus-page",
-          title: "Focus framed page",
+          title: "Go into the page",
           keys: ["Enter"],
           itself: true,
           when: selected !== null && model.focusSurface === "hub" && !popoverOpen,
@@ -2027,10 +2027,10 @@ const Fleet = Html.component({
           title: model.search
             ? "Clear filter"
             : model.railOverlayOpen
-              ? "Close sidebar overlay"
+              ? "Close sidebar"
               : model.sweep
                 ? "End Sweep"
-                : "Clear filter or close sidebar overlay",
+                : "Clear filter or close sidebar",
           keys: ["Escape"],
           when:
             !popoverOpen &&
@@ -2070,7 +2070,7 @@ const Fleet = Html.component({
       rows: [
         {
           id: "fleet.row.enter-page",
-          title: "Focus framed page",
+          title: "Go into the page",
           keys: ["ArrowRight"],
           itself: true,
           when: model.focusSurface === "hub" && !popoverOpen,
@@ -2113,7 +2113,7 @@ const Fleet = Html.component({
           title: model.search
             ? "Clear filter"
             : model.railOverlayOpen
-              ? "Close sidebar overlay"
+              ? "Close sidebar"
               : "Leave filter",
           keys: ["Escape"],
           when: true,
@@ -2489,7 +2489,7 @@ const Fleet = Html.component({
                               .class("lf-fleet-stage-empty-body")
                               .attr("data-lf-voice", "leaf")
                               .children(
-                                "Start a Leaf page server on this machine and it will appear here.",
+                                "Other Leaf pages open on this machine appear here.",
                               ),
                           )
                       : null,

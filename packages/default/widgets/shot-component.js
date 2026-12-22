@@ -350,11 +350,7 @@ export const shotQueries = Layer.suspend(() => {
       Effect.tryPromise({
         try: async () => {
           const images = await loadPair(sources).catch(() => {
-            throw new Error(
-              metadata.focus
-                ? "focus needs two decoded images"
-                : "capture pair not loaded",
-            );
+            throw new Error("a screenshot didn't load");
           });
           return inspectCapture(sources, metadata, images);
         },
@@ -1079,7 +1075,7 @@ function toolbar(
   const scaleSays = (scale                   ) =>
     scale === "actual"
       ? metadata.pixelRatio
-        ? "Captured CSS size"
+        ? "Actual size"
         : "One image pixel per CSS pixel"
       : geometry && `Fit · ${Math.round(geometry.fitScale * 100)}%`;
   const options = h.div

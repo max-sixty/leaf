@@ -691,7 +691,7 @@ export function createField({
     }
     const saved = latestSavedPageDraft();
     if (!saved) {
-      getService(Notifications).notice("No saved drafts");
+      getService(Notifications).notice("No saved draft of a page comment");
       return;
     }
     void resumeDraft(saved, { travel: false });

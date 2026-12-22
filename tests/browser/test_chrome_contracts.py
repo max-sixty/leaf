@@ -1474,7 +1474,7 @@ def test_a_dialog_a_script_closes_stays_closed(browser, serve):
     page.locator("body").focus()
     page.keyboard.press("?")
     closes(
-        page.get_by_role("dialog", name="Command reference"), "#lf-command-reference"
+        page.get_by_role("dialog", name="Keyboard shortcuts"), "#lf-command-reference"
     )
 
     page.keyboard.press("g")

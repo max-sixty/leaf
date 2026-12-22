@@ -1040,7 +1040,7 @@ export const PageMap = Html.component({
               .children(
                 query
                   ? "No matching actions, statuses or locations."
-                  : "No margin controls, status indicators or locations yet.",
+                  : "Nothing marked on this page yet.",
               ),
           ),
       );

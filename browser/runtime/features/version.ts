@@ -491,7 +491,9 @@ const comparisonLoad = Atom.make((get) => {
     ),
     Effect.asVoid,
     Effect.catch(() =>
-      failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
+      failed(() =>
+        getService(Errors).raiseError(`Couldn't load ${base.name} to compare`),
+      ),
     ),
     // The atom runs its effect without the document's Layer, so the report brings it,
     // and with it the logger that tells the agent (base/effect-runtime.js). The report

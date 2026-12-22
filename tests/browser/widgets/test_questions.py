@@ -512,7 +512,7 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     expect(page.locator("#idea-csv-export")).to_have_attribute("selected", "")
 
     choices.get_by_role(
-        "button", name="Take back Done: reopen these options", exact=True
+        "button", name="Undo Done: reopen these options", exact=True
     ).tap()
     round_trip(page)
     expect_questions_answered(page, "0/1")

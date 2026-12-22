@@ -279,7 +279,7 @@ test("a filter moves Escape's step and the mode's words", async () => {
   await press("h");
   assert.deepEqual(now(), {
     escape: "navigation.go-to.back",
-    says: "Go to · hyperlinks",
+    says: "Go to · links",
   });
   await press("Escape");
   assert.match(now().says ?? "", /^Go to/);

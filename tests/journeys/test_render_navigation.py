@@ -486,7 +486,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     # that key was previously reserved for typing, named for where it goes from there.
     page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
-    page.get_by_role("button", name="Close the command reference").click()
+    page.get_by_role("button", name="Close Keyboard shortcuts").click()
     page.locator("body").focus()
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
@@ -1061,7 +1061,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     expect(page.locator("#opts-decision")).to_be_focused()
     expect(page.locator("#opts-decision")).to_have_attribute("data-lf-question", "1")
 
-    # Scroll past the links to give the hyperlinks filter no members. An empty
+    # Scroll past the links to give the links filter no members. An empty
     # filter stays empty through resize; Escape restores the complete map.
     page.locator("#opt-a").click()
     append_carried_log_record(
@@ -1084,8 +1084,8 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     page.keyboard.press("g")
     page.keyboard.press("h")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(0)
-    expect(page.locator(".lf-live")).to_have_text("No visible hyperlinks")
-    expect_panel_says(page, "No visible hyperlinks")
+    expect(page.locator(".lf-live")).to_have_text("No visible links")
+    expect_panel_says(page, "No visible links")
     page.evaluate(
         """() => {
           window.__liveChanges = [];
@@ -1101,10 +1101,10 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     notices.say_in_background(page, "Agent replied — open Threads")
     expect(page.locator(".lf-live")).to_have_text("Agent replied — open Threads")
     # The empty filter's word stands in the panel while Go-to does; the news waits.
-    assert "No visible hyperlinks" in panel_says(page)
+    assert "No visible links" in panel_says(page)
     assert "Agent replied" not in panel_says(page)
     resized(page, 1200, 800)
-    expect_panel_says(page, "No visible hyperlinks")
+    expect_panel_says(page, "No visible links")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(CHIPS).first).to_be_visible()

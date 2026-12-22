@@ -348,7 +348,7 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
     s.expect(Locator.text("Nothing matches.")).toExist();
   });
   scene(ThreadsList, { ...empty, phase: "loading" }, (s) => {
-    s.expect(Locator.text("Loading current threads…")).toExist();
+    s.expect(Locator.text("Loading threads…")).toExist();
     s.expect(
       Locator.text("No open threads. Comment on the page to start one."),
     ).toHaveCount(0);
@@ -620,7 +620,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
       s.expect(Locator.text("Working on 2, the longest for ")).toExist();
       s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
-      s.expect(Locator.text("Plan: 3 of 5 steps.")).toExist();
+      s.expect(Locator.text("Plan: 3 of 5 steps done.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
       s.expect(Locator.text("Failed")).toExist();
       s.expect(Locator.text("Missing an action")).toExist();

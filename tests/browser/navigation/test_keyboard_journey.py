@@ -229,7 +229,7 @@ def test_escape_and_a_close_request_take_the_same_steps(request, serve, engine, 
     }
     page.keyboard.press("?")
     expect(page.locator(REFERENCE)).to_be_visible()
-    page.get_by_role("button", name="Close the command reference").hover()
+    page.get_by_role("button", name="Close Keyboard shortcuts").hover()
     page.wait_for_function(
         "() => document.querySelectorAll('.lf-command-reference .lf-preview:popover-open').length"
     )

@@ -704,7 +704,7 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
         assert len(failed) == 1, failed
     else:
         expect(
-            page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+            page.get_by_text("Leaf couldn't start. This page reloads when it can.")
         ).to_be_visible()
         holding(page, rounds, 3, "three probe rounds from the replacement document")
     assert len(documents) == 2, documents

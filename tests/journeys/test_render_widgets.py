@@ -374,7 +374,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     )
     expect(line).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
-        "Opened src/summary.rs:259 in the exact patch"
+        "Opened src/summary.rs:259 in the diff"
     )
 
     expect(line).to_be_focused()
@@ -1214,7 +1214,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         )
         expect(target).to_be_focused()
         expect(page.locator(".lf-live")).to_have_text(
-            "Opened src/summary.rs:259 in the exact patch"
+            "Opened src/summary.rs:259 in the diff"
         )
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")

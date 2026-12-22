@@ -3849,7 +3849,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     cover = page.locator(".lf-fp-field .lf-compose-error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     value = "node => node.value"
-    render_floating_panel.raise_error(page, "v1 not loaded", False)
+    render_floating_panel.raise_error(page, "Couldn't load v1 to compare", False)
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(dot).to_be_hidden()
     # A newer one takes the field, and the one it covers waits under the Leaf icon's
@@ -5922,7 +5922,7 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
 
     source = (serve.page_dir / "index.html").read_text()
     stamp_page(serve.page_dir, source.replace("Filler.", "Filler!", 1), "revised")
-    newer = re.compile("New page available → open v2")
+    newer = re.compile("Open latest · v2")
     told(page)
     assert page.evaluate(boxes) == before
     close_panel_menu(page)
@@ -6436,7 +6436,7 @@ def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
     open_threads(page)
     threads = page.locator(panel_view("threads"))
     expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading current threads…")
+    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading threads…")
 
     page.locator(".lf-fp-close").click()
     expect(page.locator(".lf-fp-view")).to_have_count(0)

@@ -666,7 +666,7 @@ def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     page.keyboard.press("2")
     round_trip(page)
     end = page.locator("lf-deck .lf-deck-end")
-    expect(end).to_contain_text("One card still waits on you.")
+    expect(end).to_contain_text("1 card waiting on me.")
     again = end.get_by_role("button", name="Review 1 remaining card")
     expect(again).to_be_focused()
     page.keyboard.press("Enter")

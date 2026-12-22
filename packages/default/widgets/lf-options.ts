@@ -526,7 +526,7 @@ const groupKeys = (
               chosen: isAnswered(state),
               title: "Done",
               description: isAnswered(state)
-                ? "Take back Done and keep choosing"
+                ? "Undo Done and keep choosing"
                 : "Finish choosing options",
               when: doneAvailable(state),
               message: OptionsMessage.PressedDone(),
@@ -804,7 +804,7 @@ export const Options = Html.component({
                             .attr(
                               "aria-label",
                               answered
-                                ? "Take back Done: reopen these options"
+                                ? "Undo Done: reopen these options"
                                 : "Done: these picks are complete",
                             )
                             .attr("aria-pressed", answered ? "true" : "false")

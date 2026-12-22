@@ -424,7 +424,7 @@ def test_an_on_list_the_page_cannot_read_counts_nothing(browser, serve):
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     on_me = open_on_me(page)
     expect(on_me.locator(".lf-rows-empty")).to_have_text(
-        "On Me is unavailable while the server is offline."
+        "On Me couldn't be loaded."
     )
     for tab in ("On Me", "On the agent", "Threads"):
         expect(panel_tab(page, tab)).to_be_visible()
@@ -482,7 +482,7 @@ WALKED_PAGE = leaf_page(
             "while the server is offline",
             ".lf-fp-on-item",
         ),
-        ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
+        ("threads", "Shift+t", "held", "Loading threads", ".lf-fp-thread"),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
@@ -1720,7 +1720,7 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
     note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
-    expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
+    expect(plan).to_contain_text("Waiting on “Check access after a member leaves”")
     launch = plan.get_by_role("button", name=re.compile("Start the pilot"))
     expect(launch).to_have_count(0)
     completed = CliRunner().invoke(

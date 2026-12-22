@@ -552,7 +552,7 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
         before.locator(".lf-trace-position").text_content(),
         after.locator(".lf-trace-position").inner_text(),
     ] == expected_positions
-    after.get_by_role("button", name="Start", exact=True).click()
+    after.get_by_role("button", name="First capture", exact=True).click()
     user.get_by_role("radio", name="Before", exact=True).click()
     wait_until_ready(user)
     expect(before.locator(".lf-trace-phase")).to_be_visible()
@@ -943,7 +943,7 @@ def test_trace_playback_frames_stand_over_the_capture_they_replace(browser, serv
     user.goto(serve(named_source("playwright-trace-gallery")))
     wait_until_ready(user)
     widget = user.locator("lf-trace")
-    widget.get_by_role("button", name="Start", exact=True).click()
+    widget.get_by_role("button", name="First capture", exact=True).click()
     rendered(user)
     # The fitted capture is narrower than its canvas: the window is short enough for
     # the stage's height, not its width, to bound the capture.
@@ -1301,7 +1301,7 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     after = user.locator("#after")
     expect(before.get_by_role("button", name="Play", exact=True)).to_be_visible()
     expect(before.locator(".lf-trace-position")).to_be_visible()
-    before.get_by_role("button", name="Start", exact=True).click()
+    before.get_by_role("button", name="First capture", exact=True).click()
     # Freeze playback so it is still running when the user switches sources.
     user.clock.install(time=0)
     user.clock.pause_at(1)
@@ -1369,7 +1369,7 @@ def test_a_capture_left_before_its_image_arrives_builds_no_second_viewer(
     expect(before.get_by_role("button", name="Play", exact=True)).to_be_visible()
     held = []
     user.route("**/media/**", lambda route: held.append(route))
-    before.get_by_role("button", name="Start", exact=True).click()
+    before.get_by_role("button", name="First capture", exact=True).click()
     holding(user, held, 1, "the first capture's image")
     user.get_by_role("radio", name="After", exact=True).click()
     user.get_by_role("radio", name="Before", exact=True).click()
@@ -1397,7 +1397,7 @@ def test_trace_reveal_of_a_part_it_lacks_draws_playback_stopped(browser, serve):
     user.goto(serve(named_source("playwright-trace-gallery")))
     wait_until_ready(user)
     widget = user.locator("lf-trace").first
-    widget.get_by_role("button", name="Start", exact=True).click()
+    widget.get_by_role("button", name="First capture", exact=True).click()
     rendered(user)
     widget.get_by_role("button", name="Play", exact=True).click()
     play = widget.locator(".lf-trace-play")

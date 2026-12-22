@@ -201,9 +201,7 @@ export const threadsListView =      (
     : h.p
         .key("phase")
         .class("lf-rows-empty")
-        .children(
-          phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
-        );
+        .children(phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading threads…");
   const optionsBox = h.div
     .key("options")
     .class("lf-rows lf-rows-group")

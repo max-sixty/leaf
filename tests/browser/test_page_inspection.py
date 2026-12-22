@@ -94,7 +94,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     # The same dialog combines the page's identity, which copies as text of its own.
     with subtests.test("Leaf version"):
         version = dialog.get_by_label("Leaf version", exact=True)
-        dirty = version.locator("dt", has_text="Dirty").locator("+ dd")
+        dirty = version.locator("dt", has_text="Uncommitted changes").locator("+ dd")
         if dirty.count():
             assert dirty.text_content() in ("Yes", "No")
         served = version.locator("dt", has_text="Runtime").locator(

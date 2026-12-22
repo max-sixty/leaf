@@ -64,7 +64,6 @@ import {
   FOLD,
   LATEST_VERSION_COMMAND,
   LEAF,
-  LEAF_PRESSES,
   type PanelDoor,
   tabLabel,
   VERSIONS_COMPARE_COMMAND,
@@ -198,12 +197,7 @@ export function createPanelKeys(
       },
     ];
     return [
-      key(
-        LATEST_VERSION_COMMAND,
-        "latest version",
-        "l",
-        latestOffered(get(versionsAtom)),
-      ),
+      key(LATEST_VERSION_COMMAND, "open latest", "l", latestOffered(get(versionsAtom))),
       key(
         VERSIONS_COMPARE_COMMAND,
         "compare",
@@ -232,8 +226,8 @@ export function createPanelKeys(
       [
         {
           command: LEAF,
-          title: leafCloses ? "close" : LEAF_PRESSES[leaf.opens(get)],
-          description: "Press the Leaf icon: the list its marks point at, or the menu",
+          title: leaf.pressName(get),
+          description: "Press the Leaf icon",
           keys: ["o"],
           does: "runs",
         },
@@ -242,7 +236,7 @@ export function createPanelKeys(
       [
         {
           command: FOLD,
-          title: folded ? "unfold" : "fold",
+          title: folded ? "unfold the panel" : "fold the panel",
           keys: ["."],
           does: runs(folded || !anchored || canClose),
           ...(!anchored && {

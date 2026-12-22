@@ -75,7 +75,7 @@ function livePage(overrides = {}) {
 
 test("parseRepoWorktree recognizes Codex, linked worktree, and workspace layouts", () => {
   assert.deepEqual(parseRepoWorktree(null), {
-    repo: "Persistent / unattached",
+    repo: "No repository",
     worktree: "",
   });
   assert.deepEqual(parseRepoWorktree("/Users/max/.codex/worktrees/ab12/leaf"), {
@@ -406,8 +406,8 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     dated: true,
   });
   assert.equal(standing({ state: "stalled", ts: null }).dated, false);
-  assert.equal(standing({ state: "idle" }).text, "Idle · 0 On Me");
-  assert.equal(standing({ state: "waiting" }).text, "Idle · 0 On Me");
+  assert.equal(standing({ state: "idle" }).text, "Idle");
+  assert.equal(standing({ state: "waiting" }).text, "Idle");
 
   // The row keeps the age beside a dated silence, and in its corner otherwise.
   const [quiet, located] = normalizePages(
@@ -419,7 +419,7 @@ test("standing words are the panel's, a silence dated by the page's live age", (
   );
   assert.equal(rowSubtitle(quiet, "attention").dated, true);
   assert.deepEqual(rowSubtitle(located, "attention"), {
-    text: "Idle · 0 On Me",
+    text: "Idle",
     voice: "leaf",
     tone: "default",
     dated: false,

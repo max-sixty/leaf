@@ -131,7 +131,7 @@ def test_a_first_keyboard_opening_wires_the_references_close_control(browser, se
     expect(
         reference.locator('[data-lf-command="command.reference.close"]')
     ).to_have_count(0)
-    close = page.get_by_role("button", name="Close the command reference")
+    close = page.get_by_role("button", name="Close Keyboard shortcuts")
     expect(close).to_have_attribute("aria-keyshortcuts", "Escape")
     page.get_by_role("combobox", name="Search commands").fill("comment")
     close.click()
@@ -162,7 +162,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     # door the reference returns to.
     opener = page.locator(".lf-fp-leaf")
     help_el = page.locator(".lf-command-reference")
-    close = page.get_by_role("button", name="Close the command reference")
+    close = page.get_by_role("button", name="Close Keyboard shortcuts")
     expect(close).to_be_visible()
     expect(close.locator('svg[data-lf-icon="cross"]')).to_have_count(1)
     search = page.get_by_role("combobox", name="Search commands")
@@ -200,7 +200,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
         )
         assert active["inside"], f"Tab left the command reference for {active['name']}"
         seen.add(active["name"])
-    assert "Close the command reference" in seen, seen
+    assert "Close Keyboard shortcuts" in seen, seen
 
     page.keyboard.press("Shift+Tab")
     assert page.evaluate(
@@ -681,7 +681,7 @@ def test_escape_puts_a_preview_away_before_the_reference_and_returns_to_its_door
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
-    close = page.get_by_role("button", name="Close the command reference")
+    close = page.get_by_role("button", name="Close Keyboard shortcuts")
     tab_onto(close)
     put_preview_away(page)
     expect(reference).to_be_visible()
@@ -1049,7 +1049,7 @@ def test_the_reference_lists_what_the_user_is_on_then_the_page_then_the_browser(
             ? `# ${node.textContent}` : node.dataset.lfCommand)"""
     )
     heads = [item for item in order if item.startswith("# ")]
-    assert heads.index("# On a disclosure") < heads.index("# On this page"), heads
+    assert heads.index("# On a collapsible section") < heads.index("# On this page"), heads
     own = order[order.index("# On this page") + 1 :]
     runs = [
         "thread.next",

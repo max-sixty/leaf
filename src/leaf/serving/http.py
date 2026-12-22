@@ -81,9 +81,10 @@ _NO_KEY_HTML = (
     "<title>Leaf — key required</title>"
     "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
     "margin:18vh auto;padding:0 1.25rem}</style>"
-    f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "One visit saves a cookie covering every page on this host, "
-    "so bare links work afterward.</p>\n"
+    "<h1>This address can't open the page</h1>"
+    "<p>The page needs the key in the link your agent gave you. Open that whole link, "
+    "or ask your agent for it again. This browser then remembers the key for every Leaf "
+    "page on that machine.</p>\n"
 ).encode()
 
 
@@ -481,8 +482,8 @@ class PageEndpoint:
         choose a body-read cost.
 
         A refused key answers 401 with `{"error": NO_KEY}` on API and non-HTML
-        requests, the event door included, and a short HTML page carrying
-        `NO_KEY` on browser document navigations (`GET`/`HEAD` accepting
+        requests, the event door included, and a short HTML page saying the same
+        on browser document navigations (`GET`/`HEAD` accepting
         `text/html` outside `/api/`). It is no judgment of what was sent, which
         nobody read, and it holds only until the browser presents the key again:
         opening the printed link in any tab sets the cookie the next request

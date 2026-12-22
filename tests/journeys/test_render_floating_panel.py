@@ -880,7 +880,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(page.locator(".lf-live")).to_have_text("No saved drafts")
+    expect(page.locator(".lf-live")).to_have_text("No saved draft of a page comment")
 
     # Mod+Shift+s with text parks the draft, clears and leaves the box so "Draft kept",
     # Resume writing, and the Leaf icon's draft dot show at once.
@@ -891,7 +891,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(box).to_have_js_property("value", "")
     expect_panel_says(page, "Draft kept")
     expect(dot).to_be_visible()
-    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft"))
 
     # Mod+Shift+s in the empty box pops the saved draft straight back with caret intact.
     box.click()
@@ -899,7 +899,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", first)
     expect(box).to_have_js_property("selectionStart", len(first))
-    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
+    expect(mark).not_to_have_accessible_name(re.compile(r"\bdrafts?\b"))
 
     # Stash first, type second, stash second, and verify both survive reload.
     page.keyboard.press("ControlOrMeta+Shift+s")
@@ -910,11 +910,11 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).not_to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
 
     page.reload()
     wait_until_ready(page)
-    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
 
     # Mod+Shift+s in an empty box after reload pops the most recently saved panel draft
     # (second), and blurring keeps Send visible because it owns the restored words.
@@ -944,11 +944,11 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
         send.click()
     page.locator(".lf-fp-head .lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft"))
     box.click()
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_have_js_property("value", second)
-    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
+    expect(mark).not_to_have_accessible_name(re.compile(r"\bdrafts?\b"))
 
     # Resume writing (g i) also restores a stashed panel draft after Mod+Shift+s leaves.
     page.keyboard.press("ControlOrMeta+Shift+s")

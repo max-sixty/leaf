@@ -125,7 +125,9 @@ const planWord = (step: ServedPlanStep) =>
   step.state === "later" ||
   step.reason !== null
     ? ownTaskWord(step).text
-    : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
+    : step.state === "waiting" && step.next_actor === "user"
+      ? "Waiting on me"
+      : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
 
 // Each goal counts its children (plans.py). A task at the top of the plan
 // is also a step in its own right, including on a plan with no headings.

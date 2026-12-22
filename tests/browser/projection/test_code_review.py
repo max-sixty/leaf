@@ -315,7 +315,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
     page = open_page(browser, url)
     widget = page.locator("#calls")
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "2 changed roots · 2 added · 2 removed · 6 items"
+        "2 call trees · 2 added · 2 removed · 6 calls"
     )
     paths = [entry["tree"]["file"] for entry in capture["trees"]]
     assert page.locator("#patch .lf-diff-head .lf-diff-base").all_inner_texts() == [
@@ -355,7 +355,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
             expect(target).to_be_focused()
             expect(target).to_be_in_viewport()
             expect(page.locator(".lf-live")).to_have_text(
-                f"Opened {path}:{number} in the exact patch"
+                f"Opened {path}:{number} in the diff"
             )
 
 
@@ -409,7 +409,7 @@ def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, to
             missing.tap()
         else:
             missing.press("Enter")
-        message = "app.py:1 is not present in the exact patch"
+        message = "app.py:1 is not in the diff"
         expect(panel_field(page)).to_have_attribute("placeholder", message)
         expect(page.locator(".lf-live")).to_have_text(message)
         expect(missing).to_be_focused()
@@ -547,14 +547,14 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
         link.click()
         if key is None:
             expect(page.locator(".lf-live")).to_have_text(
-                f"{location} is not present in the exact patch"
+                f"{location} is not in the diff"
             )
             continue
         target = page.locator(f"#patch [data-lf-datum='{key}']")
         expect(target).to_be_focused()
         expect(target).to_be_in_viewport()
         expect(page.locator(".lf-live")).to_have_text(
-            f"Opened {location} in the exact patch"
+            f"Opened {location} in the diff"
         )
 
     # A note describes its exact holder, including the side, rather than reconstructing
@@ -605,7 +605,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     expect(links).to_have_count(1)
     links.first.click()
     expect(page.locator(".lf-live")).to_have_text(
-        "app.py:5 is not present in the exact patch"
+        "app.py:5 is not in the diff"
     )
     # Either old-side key names both rows, so a comment on it stands on the file's head
     # rather than on either row.
@@ -792,7 +792,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     assert stat_after["y"] == pytest.approx(stat_before["y"], abs=0.5)
     links.nth(1).click()
     expect(page.locator(".lf-live")).to_have_text(
-        "a.py:2 is not present in the exact patch"
+        "a.py:2 is not in the diff"
     )
     assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
     assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
@@ -820,7 +820,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         told(page)
         links.nth(1).click()
         expect(page.locator(".lf-live")).to_have_text(
-            "a.py:2 is not present in the exact patch"
+            "a.py:2 is not in the diff"
         )
         assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
         assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
@@ -1494,7 +1494,7 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
     )
     page.evaluate(hide)
     page.locator("#calls .lf-call-location").last.click()
-    expect(page.locator(".lf-live")).to_have_text("Opened app.py:2 in the exact patch")
+    expect(page.locator(".lf-live")).to_have_text("Opened app.py:2 in the diff")
     rebuilt = page.locator(
         'lf-diff [data-lf-datum=\'["app.py","new",2]\'][data-rebuilt]'
     )
@@ -1503,5 +1503,5 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
     page.evaluate(hide)
     page.locator("#calls .lf-call-location").last.click()
     expect(page.locator(".lf-live")).to_have_text(
-        "app.py:2 is not present in the exact patch"
+        "app.py:2 is not in the diff"
     )

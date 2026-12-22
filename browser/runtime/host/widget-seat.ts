@@ -234,7 +234,7 @@ const originPresentation = (
   const words: string[] = [];
   const marks: Record<string, "1"> = {};
   if (origins.has("restated")) {
-    words.push("rewritten since the decision");
+    words.push("rewritten since my change");
     marks[PAGE_PAINT_ATTRIBUTE.restated] = "1";
   }
   if (surface === "page") {
@@ -243,7 +243,7 @@ const originPresentation = (
       marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
     }
     if (origins.has("reported")) {
-      words.push("reported state");
+      words.push("agent's change");
       marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
     }
   }

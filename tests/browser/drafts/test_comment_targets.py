@@ -451,18 +451,18 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
     expect_panel_says(page, "Draft kept")
     expect(dot).to_be_visible()
     expect(dot).to_have_attribute("data-lf-drafts", "")
-    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft"))
 
     # A reply written in an open card counts only once the card puts it away.
     page.locator('[data-lf-margin-for="p41"] .lf-margin-marker').click()
     reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text")
     expect(reply).to_be_focused()
     write(reply, "A reply in an open card.")
-    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft"))
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).not_to_be_visible()
-    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
 
     # Opening a put-away draft's box takes it off the count again: the reply in the
     # panel's view of its thread, and the comment in its own box.
@@ -472,15 +472,15 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
         if event["kind"] == "comment"
     )
     view = open_panel_thread(page, root)
-    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft"))
     page.locator(".lf-fp-exit").click()
     expect(view).not_to_be_visible()
-    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
     page.locator('.lf-margin-face[data-lf-kinds="draft"]').click()
     expect(field).to_be_focused()
-    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft"))
     page.keyboard.press("Escape")
-    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
 
     mark.click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute(

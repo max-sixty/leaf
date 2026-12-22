@@ -170,7 +170,7 @@ const kinds = {
     indication: true,
   },
   reported: {
-    label: "Reported state",
+    label: "Agent's change",
     icon: "activity",
     priority: 4,
     indication: true,

@@ -3677,7 +3677,7 @@ def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
 
     assert fetch(f"{server}/versions/v1.html", token=None)[0] == 401
     assert fetch(f"{server}/api/state", token=None)[0] == 401
-    # Browser document navigations get readable HTML naming `NO_KEY`, while API and
+    # Browser document navigations get readable HTML naming the link, while API and
     # non-HTML requests keep the JSON error shape.
     bare_status, bare_body = fetch(f"{server}/", token=None)
     assert (bare_status, json.loads(bare_body)) == (401, {"error": schema_model.NO_KEY})
@@ -3688,7 +3688,7 @@ def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
     )
     assert html_status == 401
     assert b"<!doctype html>" in html_body
-    assert schema_model.NO_KEY.encode() in html_body
+    assert b"the link your agent gave you" in html_body
     api_html_status, api_html_body = fetch(
         f"{server}/api/state",
         token=None,

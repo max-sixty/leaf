@@ -415,8 +415,8 @@ export const CallDiff = Html.component({
           to: {
             reference: "for",
             datum: key,
-            success: `Opened ${text} in the exact patch`,
-            missing: `${text} is not present in the exact patch`,
+            success: `Opened ${text} in the diff`,
+            missing: `${text} is not in the diff`,
             focus: true,
           },
         }),
@@ -456,7 +456,7 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "changed root")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
+                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "call")}`,
               ),
             roots > 0
               ? actionPress(

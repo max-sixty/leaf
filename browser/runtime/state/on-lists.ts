@@ -25,7 +25,7 @@ export const emptyOnList = (phase: string, whom: string) =>
   phase === "ready"
     ? `Nothing waiting on ${whom}`
     : phase === "offline"
-      ? `${onList(whom)} is unavailable while the server is offline`
+      ? `${onList(whom)} couldn't be loaded`
       : `Loading ${onList(whom)}…`;
 export const NOTHING_ON_ME = emptyOnList("ready", "me");
 

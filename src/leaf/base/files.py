@@ -15,8 +15,8 @@ from stat import S_ISDIR, S_ISREG
 from leaf.base.locations import path_location
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
-from leaf.base.schema import REVISION_NAME, VERSION_NAME
-from leaf.base.state import replace_bytes
+from leaf.base.schema import PAGE_WRITTEN, REVISION_NAME, VERSION_NAME
+from leaf.base.state import record_name, replace_bytes
 
 # The name an atomic write stages under, beside its target, for the moment before the
 # rename (`replace_files` below). A reader of the directory looks past it: it is not yet
@@ -222,14 +222,47 @@ def require_revision(page_dir: Path) -> int:
     return revision
 
 
+def stray_link(page_dir: Path) -> Path | None:
+    """A symbolic link in a page's directory under a name Leaf alone writes
+    (`schema.PAGE_WRITTEN`), or None. Leaf makes none, and what it wrote through one
+    would go wherever the link leads, so a command naming the page refuses it, as does
+    whatever writes the page's layer record (`refuse_stray_link`)."""
+    try:
+        with os.scandir(page_dir) as entries:
+            return next(
+                (
+                    page_dir / entry.name
+                    for entry in entries
+                    if entry.is_symlink() and record_name(entry.name) in PAGE_WRITTEN
+                ),
+                None,
+            )
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def refuse_stray_link(page_dir: Path) -> None:
+    if link := stray_link(page_dir):
+        raise Refused(
+            f"{link} is a symbolic link, and Leaf keeps the page's own files there;"
+            " put what it leads to in its place, or remove it"
+        )
+
+
 def unfinished_activations(page_dir: Path, events: list) -> list[dict]:
     """The first admitted event naming each activation whose revision marker is
     not yet written: an activation interrupted between its prerequisite and its
-    marker (`revision_artifact`), in log order."""
+    marker (`revision_artifact`), in log order. Only a revision's own name counts,
+    since finishing one writes the file it names."""
     written = set(list_revisions(page_dir))
     unfinished: dict[int, dict] = {}
     for event in events:
-        if event.get("activation") and event["revision"] not in written:
+        name = event.get("activation")
+        if (
+            name
+            and re.fullmatch(REVISION_NAME, name)
+            and event["revision"] not in written
+        ):
             unfinished.setdefault(event["revision"], event)
     return list(unfinished.values())
 

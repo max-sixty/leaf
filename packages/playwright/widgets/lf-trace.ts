@@ -2717,7 +2717,7 @@ function draw(
                       symbol(
                         h,
                         "lf-trace-transport-button lf-trace-first",
-                        "Start",
+                        "First capture",
                         "start",
                         quoted,
                         items.length > 0 ? Message.PressedFirst() : null,
@@ -2853,8 +2853,9 @@ function draw(
                   tabindex: quoted ? "-1" : "0",
                   role: "group",
                   "aria-label": "Recording timeline",
-                  "aria-description":
-                    "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
+                  "aria-description": quoted
+                    ? undefined
+                    : "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
                   hidden: !trace || !items.length ? "" : undefined,
                 }),
             ),
@@ -2896,8 +2897,9 @@ function draw(
                               ? {
                                   tabindex: "0",
                                   role: "group",
-                                  "aria-label":
-                                    "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
+                                  "aria-label": quoted
+                                    ? "Captured image"
+                                    : "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
                                 }
                               : {}),
                           }),

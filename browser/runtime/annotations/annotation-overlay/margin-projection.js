@@ -442,9 +442,7 @@ export function createMarginProjection({
     );
   }
   // The inventory the card's place was last decided against (`followCard`), which the
-  // card resolves its place in. A step the card takes to the next thread at its passage
-  // moves the opening on from the thread it showed (margin-card.js, `setIntent`),
-  // which only that inventory still holds once Resolve has taken it from the page's.
+  // card resolves its place in.
   const cardInventory = createStateAtom                  ([]);
   const card = createMarginCard({
     inventory,
@@ -1226,9 +1224,6 @@ export function createMarginProjection({
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
-    // `card.close` notifies `onClose` inside this batch while `shownCardAtom` still reads
-    // the pre-close selection; refresh the highlight and open-mark state once committed.
-    previewChanged();
   }
   function retirePreviewDisclosure(
     previous                   ,
@@ -2019,10 +2014,9 @@ export function createMarginProjection({
         let postBatch                      = null;
         // Commit the inventory and any card-intent transition in one batch so
         // `shownThreadAtom` and `MarginCard` never observe a transient `null` across row
-        // moves or Resolve. The inventory is written last: `setIntent` reads the thread
-        // the card shows from the inventory its place was decided against, and a reading
-        // of a state atom sees a write at once, even inside this batch.
+        // moves or Resolve.
         Atom.batch(() => {
+          cardInventory.set(nextInventory);
           const decision = decideCardTransition({
             prev: prevIntent,
             posture: prevPosture,
@@ -2056,7 +2050,7 @@ export function createMarginProjection({
             case "yield":
               card.yieldPlace();
               postBatch = () => closedPreview(prevIntent);
-              break;
+              return;
             // The thread closes in the same commit as the inventory that no longer holds
             // it, so no reading in between leaves it to the floating panel
             // (records/thread/destination.js, `drawnAtom`); the card goes after.
@@ -2066,13 +2060,13 @@ export function createMarginProjection({
                 decision.landing === "target"
                   ? closePreview("page", { from: liveTarget ?? undefined })
                   : card.close();
-              break;
+              return;
             // The cluster folded over the card's thread opens to show it, carrying a user
             // who stood on the card's entry to the thread's own.
             case "unfold":
               postBatch = () =>
                 unfoldOpenThreadOwner(decision.entry, decision.transferOpenerFocus);
-              break;
+              return;
             case "stay":
             case "advance":
               card.setIntent(decision.intent, decision.landing === "card");
@@ -2090,9 +2084,8 @@ export function createMarginProjection({
                 }
                 previewChanged();
               };
-              break;
+              return;
           }
-          cardInventory.set(nextInventory);
         });
         if (postBatch) (postBatch              )();
         syncOpener();

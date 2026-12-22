@@ -165,9 +165,9 @@ def served_reading(
     so what this folds is a log the page could really have. A command the door
     would refuse raises `EventRefused` here rather than folding: the fixture cannot
     state a premise the product would not have accepted. The work the agent has in hand is
-    such a command too: a `start` naming a move or task, as `leaf task start`
-    writes it. An `activation` is the publisher's own record, which no command may
-    write, so it is stamped as the publisher appends one.
+    such a command too: a `start` naming a move or task, as `leaf task status PAGE ID
+    running` writes it. An `activation` is the publisher's own record, which no command
+    may write, so it is stamped as the publisher appends one.
     """
     state = read_served_page(
         _fold(documents, events, registry=registry, presence=presence, data=data),

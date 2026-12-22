@@ -2623,10 +2623,10 @@ def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
     request, serve, engine
 ):
     """A page may state its column in any unit, and the Layout resolves it on the column
-    (base.css, `--lf-col`), so every block that breaks out of the column reaches the same
-    edges whatever its own font. Resolved in each block's font instead, `2em` of gutter
-    and `50ch` of column put a block in a small monospace font at other edges than its
-    neighbours."""
+    (tokens.css, `--lf-col`), so every block that breaks out of the column reaches the
+    same edges whatever its own font. Resolved in each block's font instead, `2em` of
+    gutter and `50ch` of column put a block in a small monospace font at other edges
+    than its neighbours."""
     browser = request.getfixturevalue(engine)
     body = (
         "<p>Reading measure.</p>"
@@ -3274,9 +3274,9 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     separated table adds its padding outside the width it is given, so every row on
     every joined group would stand past its group, diagram or no diagram, the clip
     spending the overhang out of the pick's word-room. The box a wide widget gets
-    answers to the room and never to its content (contain: inline-size, base.css),
+    answers to the room and never to its content (contain: inline-size, layouts.css),
     and the row keeps its reservation inside the width it states (box-sizing:
-    border-box, packages/default/theme.css)."""
+    border-box, packages/default/styles/options.css)."""
     source = FRAMED_WIDE_PAGE
     page = open_page(browser, serve(source))
     # Wide enough that the column and the rail leave the loose board room.

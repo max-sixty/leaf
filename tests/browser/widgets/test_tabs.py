@@ -736,7 +736,7 @@ def test_side_tabs_distinguish_withdrawn_questions_from_answers(browser, serve):
     page = open_page(browser, live_url(url))
     rows = page.locator("#queue").get_by_role("tab")
     expect(rows.locator("[data-lf-icon=inbox]")).to_have_count(2)
-    expect(rows.first.locator(".lf-tab-answer")).to_have_text("")
+    expect(rows.first.locator(".lf-tab-answer")).to_have_count(0)
     expect(rows.first).to_have_accessible_description("To answer")
     stamp_page(
         serve.page_dir,
@@ -810,8 +810,8 @@ def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve)
 def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, serve):
     """A question answered before the page loads is named once the page presents, however
     late the answering widget's module arrives: startup imports every module the
-    document names before the first reading brings the question inventory. A longer ticket
-    name and its summary keep their own lines beside a complete short outcome."""
+    document names before the first reading brings the question inventory. The answer
+    stands in the summary's place, on one line however long it is."""
     url = serve(
         leaf_page(
             "a late queue",
@@ -856,10 +856,9 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     answer = row.locator(".lf-tab-answer")
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    summary = row.locator(".lf-tab-summary")
-    expect(summary).to_have_text("Company-wide SSO outage · Severity 1")
-    assert answer.bounding_box()["y"] >= (
-        summary.bounding_box()["y"] + summary.bounding_box()["height"]
+    expect(row.locator(".lf-tab-summary")).to_have_count(0)
+    expect(row).to_have_accessible_description(
+        "Company-wide SSO outage · Severity 1. Answered"
     )
     before = row.bounding_box()
     page.locator("#o-a-close").get_by_role("checkbox").click()
@@ -1366,13 +1365,14 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
 
 def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     """In a side list or its drawer, the symbol beside the name marks the user's
-    turn, the agent's turn after a comment, or a recorded answer. Answering or undoing
-    leaves the rows in place. A part that asks nothing needs no mark or answer line."""
+    turn, the agent's turn after a comment, or a recorded answer. An answer takes the
+    summary's line and undoing it brings the summary back, so the rows stay in place. A
+    part that asks nothing needs no mark or answer."""
 
     def part(key):
         return (
-            f'<lf-tab id="part-{key}" label="{key.title()}"><div class="layout-column">'
-            f"<h2>{key.title()}</h2>"
+            f'<lf-tab id="part-{key}" label="{key.title()}" summary="Two routes">'
+            f'<div class="layout-column"><h2>{key.title()}</h2>'
             f'<lf-group id="{key}-ask" label="Pick the {key} route">'
             f'<lf-options id="{key}"><lf-option id="{key}-alpha">Alpha</lf-option>'
             f'<lf-option id="{key}-beta">Beta</lf-option></lf-options></lf-group>'
@@ -1391,13 +1391,16 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     resized(page, 1280, 800)
 
     def row(key):
-        # A row's name is the words it shows, its answer line's included.
+        # A row's name is the words it shows, its summary's or answer's included.
         return page.locator("#parts").get_by_role(
             "tab", name=re.compile(f"^{key.title()}( |$)")
         )
 
     def answer(key):
         return row(key).locator(".lf-tab-answer")
+
+    def summary(key):
+        return row(key).locator(".lf-tab-summary")
 
     def status(key, icon):
         symbol = row(key).locator(".lf-tab-status svg")
@@ -1417,7 +1420,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
 
     for key in ("untouched", "answered", "sent", "reopened"):
         status(key, "inbox")
-        expect(answer(key)).to_have_text("")
+        expect(answer(key)).to_have_count(0)
+        expect(summary(key)).to_have_text("Two routes")
     expect(row("untouched")).to_have_accessible_description("To answer")
     expect(row("notes").locator(".lf-tab-status")).to_have_count(0)
     expect(answer("notes")).to_have_count(0)
@@ -1433,9 +1437,11 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
         page.locator("#answered .lf-pick").first.click()
     status("answered", "check")
     expect(answer("answered")).to_have_text("Alpha")
-    # The answer line is in the name, so the description adds only that it's answered.
+    expect(summary("answered")).to_have_count(0)
+    # The answer is in the name, so the description adds the summary it stands in for
+    # and that it's answered.
     expect(row("answered")).to_have_accessible_name("Answered Alpha")
-    expect(row("answered")).to_have_accessible_description("Answered")
+    expect(row("answered")).to_have_accessible_description("Two routes. Answered")
     name = row("answered").locator(".lf-tab-name").bounding_box()
     assert answer("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
     assert row("answered").bounding_box()["height"] == kept
@@ -1443,8 +1449,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"element": "sent-ask"})
     status("sent", "waiting")
-    expect(answer("sent")).to_have_text("")
-    expect(row("sent")).to_have_accessible_name("Sent")
+    expect(answer("sent")).to_have_count(0)
+    expect(row("sent")).to_have_accessible_name("Sent Two routes")
     expect(row("sent")).to_have_accessible_description("On Claude")
     assert row("sent").bounding_box()["height"] == kept
     one_column()
@@ -1455,7 +1461,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(answer("reopened")).to_have_text("Alpha")
     undo(page)
     status("reopened", "inbox")
-    expect(answer("reopened")).to_have_text("")
+    expect(answer("reopened")).to_have_count(0)
+    expect(summary("reopened")).to_have_text("Two routes")
     assert row("reopened").bounding_box()["height"] == kept
 
     # The bar marks the active part. Opening the drawer reveals the same column of icons.

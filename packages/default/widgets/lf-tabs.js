@@ -475,7 +475,7 @@ export function rowFacts(
   const turn = onUser ? "To answer" : onAgent ? `On ${agent}` : "Open";
   const answer = total === 1 && !open ? words : "";
   const group = side ? panel.group : null;
-  const summarized = side && panel.face === null && panel.summary !== null;
+  const summarized = side && !answer && panel.face === null && panel.summary !== null;
   const progress = () => {
     if (!total) return "";
     if (open)
@@ -667,7 +667,7 @@ const Tab = (
             .attr("data-lf-said", "")
             .children(panel.summary ?? "")
         : null,
-      panel.asked?.total === 1
+      answer
         ? h.span
             .class("lf-tab-answer")
             .onMount(TitleWhereCut({}))

@@ -122,6 +122,7 @@ lf-tabs[data-lf-views] > lf-tab {
   border-bottom-color: currentColor;
 }
 lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
+  padding-block: 0;
   border-bottom: 0;
   font: var(--lf-font-title);
 }
@@ -498,29 +499,19 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
         }
       }
     }
-    /* A side list (`list="side"`, lf-tabs.js) draws each
-     * row as below: its name, then its diff or search chip and status, with the
-     * summary and answer lines under them. The
-     * keyboard rings the whole row, inside its edge, as a list's row is (tokens.css,
+    /* A side list (`list="side"`, lf-tabs.js) draws each row as below: its name, then its
+     * diff or search chip and status, with its summary under them, or its one question's
+     * answer in the summary's place. The keyboard rings the whole row, inside its edge, as a list's row is (tokens.css,
      * "Where it stands"): round the name alone, the ring ran over the summary under it. */
     lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto;
-      align-content: start;
+      align-content: center;
       align-items: baseline;
       justify-items: start;
+      min-block-size: var(--lf-aim-floor);
       /* The row face supplies the first 2px of the inset. */
-      padding-inline: 5px 7px;
-      padding-block: max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
-      /* Group each summary with its name. Lists of names alone stay compact. */
-      &:has(> .lf-tab-summary) {
-        padding-block: 10px;
-      }
-      /* The answer line takes some of the space below the summary. Its arrival
-       * on a revision must leave the name and summary where the reader saw them. */
-      &:has(> .lf-tab-answer) {
-        padding-block-end: 4px;
-      }
+      padding: 3px 7px 3px 5px;
       &:not(:has(> .lf-tab-status)) > .lf-tab-matches {
         margin-inline-end: 5px;
       }
@@ -547,16 +538,18 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       align-self: center;
       margin-inline: 6px 5px;
     }
-    /* Only a single question can show the answer's words. Reserve its line so
-     * choosing and undoing leave the rest of the list in place. */
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer {
+    /* A summary is what the reader chooses an item by, read down the list, so it is set
+     * just below the name's size. An answer takes its line, so the rows below stay. */
+    lf-tabs[list="side"] > .lf-tabstrip :is(.lf-tab-summary, .lf-tab-answer) {
       grid-column: 1 / -1;
-      grid-row: 3;
-      padding-inline: 5px;
+      grid-row: 2;
+      padding: 0 5px;
+      font: var(--lf-font-compact);
+      color: var(--lf-muted);
+    }
+    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer {
       justify-self: stretch;
-      font: var(--lf-font-heading);
       color: var(--lf-ink-2);
-      min-block-size: 1lh;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -567,15 +560,6 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     lf-tabs[list="side"] > .lf-tabstrip :focus-visible .lf-tab-answer {
       white-space: normal;
       overflow-wrap: anywhere;
-    }
-    /* A summary is what the reader chooses an item by, read down the list, so it is set
-     * just below the name's size. */
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-summary {
-      grid-column: 1 / -1;
-      grid-row: 2;
-      padding: 0 5px;
-      font: var(--lf-font-compact);
-      color: var(--lf-muted);
     }
     /* Each run of rows sharing a group, or sharing none, is a box of its own
      * (lf-tabs.js), ruled off from the run before it, so a row's run is the one the

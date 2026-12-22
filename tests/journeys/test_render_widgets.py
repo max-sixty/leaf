@@ -84,7 +84,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     collapses into a 1-line queue bar over the full-width panel and opens the same
     vertical list as an overlay drawer. A row shows On Me's symbol beside its name
     while it waits on the user. A pick replaces that symbol with a check and puts the
-    option's title under the summary. A tab's name is the words its row shows,
+    option's title in the summary's place. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
     is answered, so an undo puts On Me's symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
@@ -159,14 +159,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     answer = tabs.first.locator(".lf-tab-answer")
     on_me = tabs.first.locator("[data-lf-icon=inbox]")
     expect(on_me).to_be_visible()
-    expect(answer).to_have_text("")
+    expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
-    expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix Fix")
-    expect(tabs.first).to_have_accessible_description("Answered")
+    expect(tabs.first).to_have_accessible_name("Ticket a Fix")
+    expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
     assert row_heights() == heights
     page.keyboard.press("Tab")
@@ -201,7 +201,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     )
     assert moved, "moving the view holder replaced its retained answer row"
     expect(answer).to_have_text("Fix")
-    expect(tabs.first).to_have_accessible_description("Answered")
+    expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
 
     undo_offered(page)
     held = []
@@ -209,12 +209,12 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
     expect(on_me).to_be_visible()
-    expect(answer).to_have_text("")
+    expect(answer).to_have_count(0)
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
     expect(on_me).to_be_visible()
-    expect(answer).to_have_text("")
+    expect(answer).to_have_count(0)
     expect(tabs.first).to_have_accessible_description("To answer")
 
     page.locator("#o-a-fix .lf-pick").click()
@@ -232,7 +232,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(tabs.first).to_have_accessible_description("Answered")
+    expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
 
     # Below 41.5rem (including a phone), the list collapses into a 1-line queue bar over
     # the full-width item and opens its vertical list as an overlay drawer.

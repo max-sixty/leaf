@@ -254,6 +254,8 @@ lf-card.lf-lift {
 lf-board:has(> * > .lf-inhand) {
   position: relative;
   z-index: 1;
+  /* The fade at a scrolling board's sides would cut the words by the pointer there. */
+  --lf-more-mask: none;
 }
 lf-column.lf-lands-in {
   anchor-name: --lf-lands;

@@ -661,6 +661,21 @@ def test_a_card_lands_where_the_line_says_whatever_moved_under_the_pointer(
             expect(column.locator("lf-card").nth(now["line"])).to_have_id(card)
 
 
+def test_the_words_at_the_pointer_show_past_a_scrolling_board_s_side(browser, serve):
+    """The words by the pointer stand beside it, so at a board's side they run past the
+    board. A board that scrolls sideways fades at that side, and shows them whole."""
+    page = open_page(browser, serve(SQUEEZED_BOARD_PAGE))
+    board = page.locator("#crowd")
+    expect(board).not_to_have_css("mask-image", "none")
+    page.mouse.move(*centre(page.locator("#sq-card-0 .lf-grip")))
+    page.mouse.down()
+    page.mouse.move(*centre(page.locator("#sq-card-1")), steps=4)
+    expect(page.locator("#sq-card-0.lf-inhand")).to_have_count(1)
+    expect(board).to_have_css("mask-image", "none")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+
+
 def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):
     """A user points at the words of a card to comment on them. A mouse dragged across them
     selects them and leaves the card where it is, and its grip still drags it after."""

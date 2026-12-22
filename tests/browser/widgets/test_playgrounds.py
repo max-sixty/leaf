@@ -2870,6 +2870,8 @@ def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve)
     assert _field_values(first) == settings
     assert _field_values(second) == {**others, "key": "cart:7", "points": 128}
 
+    # A revision waits while the user is in a field.
+    page.get_by_role("heading", name="Rings").click()
     stamp_page(serve.page_dir, _ring_explorers("two", "user:2", 16), "an answer")
     wait_for_revision(page, 2)
     expect(page.locator("#drawn")).to_have_text("two: cart:42, cart:7")

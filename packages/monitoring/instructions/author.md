@@ -13,7 +13,7 @@ identity and summary in the markup, so a feed update can't change the page's con
 Put a live log the user follows in a `data-bound="end"` box.
 
 When rollback needs the operator's decision, ask beside the current state: an `lf-group`
-whose label asks whether to roll back, holding an `lf-options` with a rollback
+whose heading asks whether to roll back, holding an `lf-options` with a rollback
 option and the alternative the release policy allows, such as holding until the
 deadline. Name the exact candidate and stable releases in the rollback option, and say
 what choosing it does. The pick reaches the coordinator as the operator's answer. Don't

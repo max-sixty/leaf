@@ -106,7 +106,7 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: anchored ? !folded : folded ? null : leafCloses,
+      expanded: anchored ? !folded : folded && door !== "user" ? null : leafCloses,
       says:
         folded && passing(get)
           ? null

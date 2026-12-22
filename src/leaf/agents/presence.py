@@ -412,9 +412,14 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # When that session's current generation began, from which on a start of
         # its holds (`activity.start_holds`).
         "session_began": claim["session_began"] if claim else None,
+        # When that session took the page, which ended every start another session
+        # had written on it by then (`activity._lapse`).
+        "claimed_at": claim["ts"] if claim else None,
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),
+        # Whether Leaf brings the claimant its input (`Harness.input_reaches`).
+        "input_reaches": harness is None or harness.input_reaches(),
         # Where the claimant is working (`prepare_claim`), shown in About this page and in
         # each entry `readLivePages` returns, so a widget can tell apart pages that share
         # a title. It outlives the session that wrote it, as every other fact in this

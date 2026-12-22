@@ -1515,10 +1515,84 @@ body { font-family: system-ui, sans-serif; }
     assert artifact.read_text(encoding="utf-8") == second_artifact
 
 
+def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
+    browser, serve
+):
+    """A bar and a value count what pressing them leaves, by keyboard and by pointer. An
+    empty result offers the least change that finds a planet. A comment on the planets
+    showing names the filters that leave them, and its thread brings them back."""
+    url = serve(named_source("data-explorer"))
+    page = open_page(browser, url)
+    explorer = page.locator("#planets")
+    showing = explorer.locator(".count strong")
+    chips = explorer.get_by_role("list", name="Filters that are on")
+
+    # By keyboard: each range opens on Earth's own bar.
+    for field, steps in (("Size", 1), ("Sunlight", 3)):
+        explorer.get_by_role("listbox", name=field).focus()
+        for _ in range(steps):
+            page.keyboard.press("Shift+ArrowLeft")
+    expect(showing).to_have_text("12")
+    expect(chips).to_contain_text("0.8–1.25 × Earth")
+    expect(chips).to_contain_text("0.25–1.6 × Earth’s")
+
+    distance = explorer.get_by_role("listbox", name="Distance")
+    nearest = distance.get_by_role(
+        "option", name=re.compile(r"[1-9]\d* planets?$")
+    ).first
+    label = nearest.get_attribute("aria-label") or ""
+    left = label.split(", ")[-1].split()[0]
+    nearest.click()
+    expect(showing).to_have_text(left)
+    nearest.click()
+    expect(showing).to_have_text("12")
+
+    orange = explorer.get_by_role("button", name=re.compile("^Orange"))
+    left = orange.locator(".n").inner_text()
+    orange.click()
+    expect(showing).to_have_text(left)
+    orange.click()
+
+    explorer.get_by_role("button", name="Ask the agent about these 12").click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_be_focused()
+    write(box, "Which of these could we look at from the ground?")
+    with sending(page, "the comment on the planets showing"):
+        box.press("ControlOrMeta+Enter")
+    asked = next(
+        event
+        for event in reversed(events_model.read_events(serve.page_dir))
+        if event["kind"] == "comment"
+    )
+    assert asked["anchor"]["element"] == "planets"
+    assert asked["anchor"]["datum"] == "size=0.8..1.25&light=0.25..1.6"
+
+    # Nothing like Earth is known at a star like the Sun; a few a little larger are.
+    explorer.get_by_role("button", name=re.compile("^Like the Sun")).click()
+    expect(showing).to_have_text("0")
+    explorer.get_by_role("button", name="Size 0.8–2 × Earth").click()
+    expect(showing).to_have_text("3")
+    expect(explorer.get_by_role("rowheader", name="Kepler-452 b")).to_be_visible()
+    explorer.get_by_role("button", name="Clear all").click()
+    expect(showing).to_have_text("5,840")
+
+    # A reload keeps the filters, whatever the name typed holds.
+    name = explorer.get_by_role("searchbox", name="Name")
+    name.fill("b & size=c")
+    expect(showing).to_have_text("0")
+    page.reload()
+    wait_until_ready(page)
+    expect(name).to_have_value("b & size=c")
+
+    page.goto(f"{live_url(url)}&thread={asked['id']}")
+    wait_until_ready(page)
+    expect(showing).to_have_text("12")
+
+
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     browser, serve
 ):
-    source = named_source("data-explorer")
+    source = named_source("release-query")
     context = allow_clipboard(browser.new_context())
     page = open_page(browser, serve(source), context=context)
     playground = page.locator("#release-query-playground")

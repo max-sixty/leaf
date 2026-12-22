@@ -828,14 +828,8 @@ _TEXT = {
             " inside it draws a box; put the words in an element that takes a box"
         ),
     ),
-    "devtools-issue": lambda at, v: (
-        f"DevTools issue {v['issue']}"
-        + (f" at {at}" if at else "")
-        + (
-            f" ({', '.join(f'{k}={json_value(x)}' for k, x in v['details'])})"
-            if v["details"]
-            else ""
-        )
+    "dead-label": lambda at, v: (
+        f"{at} says {json_value(v['words'])} but labels no control"
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
@@ -871,8 +865,8 @@ _TEXT = {
     "page-scrolls": lambda at, v: (
         f"the page scrolls sideways by {v['past']}px"
         + (
-            " (widest: "
-            + ", ".join(f"{item['at']} {item['past']}px past" for item in v["widest"])
+            " (past the window: "
+            + ", ".join(f"{item['at']} by {item['past']}px" for item in v["widest"])
             + ")"
             if v.get("widest")
             else ""
@@ -2340,11 +2334,6 @@ _TEXT = {
     "not-an-element": _refuses(
         _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
     ),
-    "plan-depth": lambda at, v: (
-        f"plan step {v['step']!r} is at depth {v['depth']}, more than one below the"
-        " step before it, so the plan shows it one level below that step; the first"
-        " step is at depth 0 and each is at most one deeper than the one above"
-    ),
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2430,6 +2419,17 @@ _TEXT = {
         f"{len(v['answers'])} user update{'s' if len(v['answers']) != 1 else ''} with"
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
+    ),
+    # `server start` or `page claim` in a session nothing hands its input
+    # (`Harness.hooks_silent`):
+    "hooks-silent": lambda at, v: (
+        f"the user's comments on {v['page']} won't reach you by themselves, since Leaf's"
+        " part of Claude Code isn't running in this session: it paused after an error,"
+        " which the user clears with /reload-plugins, or a setting such as an"
+        " organization's `allowManagedModsOnly` keeps it out. Run `leaf wait` as a"
+        " background task before you end your turn, and again after each batch it"
+        " brings: it ends, and wakes you, when the user comments. In your reply, tell"
+        " the user that a comment may need a word from them here"
     ),
     # `page release` over a readable page that still has unacknowledged input,
     # answers owed, or open tasks (`hosting.cmd_release`):

@@ -104,10 +104,6 @@ def test_check_render_refuses_what_only_a_browser_can_see(serve):
     assert ok.returncode == 0, ok.stdout + ok.stderr
     clean = json.loads(ok.stdout)
     assert clean["browser"]["browser"] == "Chrome"
-    # Chrome raises DevTools issues the suite's headless shell never does, such as one
-    # for a form field with neither an id nor a name. The page check reports each as
-    # the page's, so Leaf's own panel and fields must raise none.
-    assert not [f for f in clean["findings"] if f["code"] == "devtools-issue"], clean
 
     # Words standing in no box of their own pass the static lint, and only a layout
     # engine sees that no comment or mark has anywhere to land on them.
@@ -1280,7 +1276,7 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
 
 def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, serve):
     """`page check` draws a Firefox reader's page in Firefox, which hands the check no
-    post's body and keeps no DevTools Issues panel. The page-code reading still hears
+    post's body. The page-code reading still hears
     the runtime's report of a script that throws, in the words the watcher gets, with
     the request that failed beside it, and the render check reads a page whose code
     passes to the end."""

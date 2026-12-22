@@ -668,7 +668,7 @@ def bound_twice(source: str) -> str:
     """Markup binding the data source `source` under two contracts, which no document
     may do (`contract-conflict`)."""
     return (
-        f'<p><lf-num source="{source}" run="r1">3</lf-num></p>'
+        f'<lf-diff id="{source}-diff" source="{source}"></lf-diff>'
         f'<lf-text-document id="{source}-text" source="{source}"></lf-text-document>'
     )
 

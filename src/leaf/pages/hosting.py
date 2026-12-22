@@ -653,6 +653,17 @@ def claim_for_harness(page_dir: Path, harness: Harness) -> None:
         pass
 
 
+def hide_from_git(page_dir: Path) -> None:
+    """Keep a page in a project's `.leaf/` out of the project's Git. An agent whose
+    sandbox lets it write only the project keeps its pages there
+    (`skills/leaf/SKILL.md`, "Author the page"). Each page ignores itself, as a
+    virtual environment does, so Git never offers the user's comments for a commit,
+    and lists the user's own files in `.leaf/` as before."""
+    ignore = page_dir / ".gitignore"
+    if ".leaf" in page_dir.parts and not ignore.exists():
+        ignore.write_text("*\n")
+
+
 def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
@@ -671,6 +682,8 @@ def handoff_page(page_dir: Path) -> dict:
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
+    # A page the agent moved here since `page init` isn't hidden yet.
+    hide_from_git(page_dir)
     with activated_page(page_dir) as (page, activation):
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state

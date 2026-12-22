@@ -59,7 +59,6 @@ from leaf.serving.reader import viewed_at
 from leaf.serving.served_state.context import read_page
 from leaf.serving.served_state.page import read_served_page
 from leaf.source.data import data_errors
-from leaf.source.data_contracts import measurement_lag_entries
 from leaf.source.file_bindings import bound_paths, granted_files
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import state_specs
@@ -214,7 +213,6 @@ def _base_state(
             "dir": DATA_DIR,
             "errors": data_errors(stored_data),
         },
-        "measurement_lag": [],
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
         # What is on the user (On Me) and what is on the agent (On <agent>), each item
@@ -284,7 +282,6 @@ def _element(
 def _apply_document_state(
     state: dict,
     document: DocumentReading,
-    stored_data: dict,
     registry: dict,
     facts: EventFacts,
     drawn: dict[str, dict],
@@ -313,9 +310,6 @@ def _apply_document_state(
         state_entry(coordinate, event, read[event["id"]])
         for coordinate, (event, _) in in_force
     ]
-    state["measurement_lag"] = measurement_lag_entries(
-        parser.lf_elements, registry, stored_data
-    )
 
 
 def _apply_thread_state(
@@ -473,14 +467,11 @@ def page_state(
     in force gets missed. So this holds the active revision's elements, each visual
     with the parts it drew where the page's render reading read that revision with
     the page's current data (`render_reading.drawn_visuals`), the projection of the
-    user's current state and the reports in force on the agent channel, authored
-    measurements whose live
-    source has run again
-    (`measurement_lag_entries`), each comment thread's current state, attention, and
-    the agent messages in it the user has not read, the questions on the user and the
-    agent's tasks, the two lists, On Me and On <agent>, that they and the workflows
-    add up to (`served_state.on_lists`, the panel's own counts), and presence beside what
-    answers for it. It is a
+    user's current state and the reports in force on the agent channel, each comment
+    thread's current state, attention, and the agent messages in it the user has not
+    read, the questions on the user and the agent's tasks, the two lists, On Me and On
+    <agent>, that they and the workflows add up to (`served_state.on_lists`, the panel's
+    own counts), and presence beside what answers for it. It is a
     selection from the reading /api/state serves (`read_served_page`), with the parts,
     computed on demand from the log, revision, registry, source store and render
     reading — no derived reading is stored, and none is folded a second time here, so there is no second copy of the
@@ -560,7 +551,6 @@ def page_state(
         _apply_document_state(
             state,
             document,
-            stored_data,
             registry,
             facts,
             drawn_visuals(

@@ -64,6 +64,7 @@ from leaf.base.sessions import hooks_run_here
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_servable,
+    hide_from_git,
     restarting_server,
     serving_incarnation,
 )
@@ -152,6 +153,7 @@ def cmd_init(
             note(unready)
     # A plan is missing only where a `still` turned false, and this init passes none.
     assert plan is not None
+    hide_from_git(page_dir)
     # What the selected packages advise their authors, who chose them here.
     note(*plan.advice)
     result = {"page": str(page_dir), "packages": plan.record["packages"]}

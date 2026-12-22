@@ -241,7 +241,7 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
     captured_at = "2030-01-01T00:00:00+00:00"
     monkeypatch.setattr(page_snapshot, "now_iso", lambda: captured_at)
     live = website_server.PageStateService(page_dir).page_state()
-    public = website_server.initial_state(page_dir, "/example", "release")
+    public = website_server.initial_state(page_dir, "release")
     expected = live["active"]["activated_at"]
     [activated] = read_events(page_dir)
     assert expected == activated["ts"]

@@ -85,6 +85,11 @@ test("selected words name what a press on the field does, as at rest", () => {
     [wordsText(selection.words), selection.end, selection.offers],
     ["Thread · “the queue fills”", "Comment…", true],
   );
+  // A finger is shown nothing at the end, so the words say it.
+  assert.equal(
+    said(facts({ selected: "the queue fills", keys: false })),
+    "Comment on “the queue fills”",
+  );
   assert.equal(
     readField(facts({ selected: "the queue fills", thread: true })).says,
     "turn",

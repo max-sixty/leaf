@@ -381,10 +381,8 @@ test("Revert restores the recorded choice without a redundant tune when the edit
     }),
     (s) => {
       s.send(Message.ReadInstruction({ text: "Draft instruction." }));
-      s.send(Message.Blanked({ name: "title" }));
       s.send(Message.Revert());
       assert.deepEqual(s.model.values, recorded);
-      assert.deepEqual(s.model.blank, []);
       assert.equal(s.model.authoredInstruction, "Build it.");
       assert.deepEqual(command(s, "leaf/RecordAction").args, {
         verb: "tune",
@@ -560,9 +558,10 @@ test("required submitted fields disable submission until filled, while dialog fi
     );
     settle(s);
 
-    s.send(Message.Blanked({ name: "limit" }));
+    edit("limit", null);
     s.send(Message.Choose());
     assert.ok(!names(s).includes("leaf/RecordAction"));
+    settle(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
   // Undoing an already-recorded choice stays allowed even if a required field is empty.

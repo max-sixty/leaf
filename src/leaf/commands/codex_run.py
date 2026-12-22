@@ -8,7 +8,8 @@ again. It runs the task's session watch (`session.Watch`), as `leaf wait` and a 
 harness's watch between turns do: it captures each batch into the task's delivery
 record, queues one delivery at a time (`codex_adapter.offer_queued_delivery`), and
 reconciles the ack its page is owed however that delivery was taken
-(`codex.recover_codex_acks`). It holds the task's
+(`codex.recover_codex_acks`). While a turn runs, it also asks Codex whether that turn
+waits on the user in the terminal (`codex_dialog.py`). It holds the task's
 wait lease and a lease of its own, since a generic wait lease cannot prove its output
 can enter a later Codex turn.
 
@@ -46,6 +47,7 @@ from leaf.agents.codex_adapter import (
     offer_queued_delivery,
     start_adapter,
 )
+from leaf.agents.codex_dialog import CodexDialog
 from leaf.base.detached import Handshake, retry_delay
 from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import Harness
@@ -59,6 +61,7 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
+from leaf.base.sessions import note_dialog, session_record, turn_open
 from leaf.base.state import flocked, launcher
 from leaf.commands.session import PageTick, Watch, read_watch_pass
 from leaf.records.transaction import held_pages
@@ -87,6 +90,8 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
                 "another `leaf wait` is already active; stop it before starting delivery"
             )
         resources.callback(watch.release)
+        dialog = CodexDialog(harness.session)
+        resources.callback(dialog.close)
         start_lock = adapter_start_lock_path(harness.session)
 
         def retire() -> None:
@@ -135,6 +140,13 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
                 time.sleep(retry_delay(failures))
                 continue
             failures = 0
+            # The offer above has read the transcript, so the record holds the turn a
+            # queued delivery just opened.
+            if turn_open(session_record(harness.session)):
+                note_dialog(harness.session, dialog.shown())
+            else:
+                dialog.close()
+                note_dialog(harness.session, False)
             if recovered:
                 continue
 

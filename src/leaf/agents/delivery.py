@@ -431,8 +431,7 @@ _BATCH = object_schema(
 DELIVERY = Record(
     "delivery",
     described(
-        "The immutable envelope `leaf delivery read` prints "
-        "(`references/conversation-loop.md`), in the state home's "
+        "The immutable envelope `leaf delivery read` prints, in the state home's "
         "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
         "`when` clauses read its events, with an event's thread digest as `thread` "
         "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
@@ -874,7 +873,7 @@ def freeze_delivery(
 
 def stored_delivery(delivery_id: str) -> dict | None:
     """The envelope with this id, or None where this Leaf reads none. An envelope
-    names its `format` to whoever reads it (`references/conversation-loop.md`)."""
+    names its `format` to whoever reads it."""
     payload = DELIVERY.read(delivery_path(delivery_id))
     return DELIVERY.stored(payload) if payload is not None else None
 

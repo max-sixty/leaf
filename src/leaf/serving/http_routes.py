@@ -40,7 +40,6 @@ from leaf.serving.http_assets import (
     assets_root,
     execution_for_revision,
     resource_response,
-    scope_page_urls,
     serve_file_beside,
 )
 from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
@@ -115,7 +114,6 @@ class RouteEndpoint(Protocol):
     def sample_asset_root(self, revision: int) -> str | None: ...
     def content(self, status: int, ctype: str, body: bytes) -> Response: ...
     def json(self, obj: Any, status: int = 200) -> Response: ...
-    def json_body(self, obj: Any, status: int = 200) -> Response: ...
     def not_found(self) -> Response: ...
     def refuse(self, error: str, status: int = 400) -> Response: ...
     def record_fault(self, error: Exception) -> None: ...
@@ -369,11 +367,11 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/drafts":
-        return endpoint.json_body(endpoint.source.drafts())
+        return endpoint.json(endpoint.source.drafts())
     if path == "/api/events":
         # The log as logged, for a reader that folds it itself; a tab reads the
         # readings `/api/state` makes of it (`served_state.page`).
-        return endpoint.json_body(endpoint.source.events())
+        return endpoint.json(endpoint.source.events())
     if path == "/api/state":
         # Versions pass through the endpoint's own view, so a preview state
         # agrees with the version it serves.
@@ -386,7 +384,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         # state activates the page's source, which may leave a newer revision active
         # than the one `_answer` resolved before the read.
         endpoint.response_layer = state["layer"]["identity"]
-        answer = endpoint.json_body(endpoint.sent(state))
+        answer = endpoint.json(endpoint.sent(state))
         # What the answer holds turns on the reading, data and revision the tab
         # names (`CACHE_CONTROL`).
         answer.headers["Vary"] = (
@@ -534,7 +532,7 @@ def save_file_route(endpoint: RouteEndpoint, name: str) -> Response:
 
 def write_draft_route(endpoint: RouteEndpoint) -> Response:
     try:
-        return endpoint.json_body(write_draft(endpoint.page_dir, endpoint.posted))
+        return endpoint.json(write_draft(endpoint.page_dir, endpoint.posted))
     except ValueError as error:
         return endpoint.refuse(str(error))
 
@@ -639,9 +637,8 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
     state = endpoint.page_state(view_revision)
     if answer.get("ok") and endpoint.server.on_admitted is not None:
         endpoint.server.on_admitted()
-    envelope = scope_page_urls(answer, endpoint.page_root)
-    return endpoint.json_body(
-        event_endpoint.with_state(envelope, state, endpoint.sent(state)), status
+    return endpoint.json(
+        event_endpoint.with_state(answer, state, endpoint.sent(state)), status
     )
 
 

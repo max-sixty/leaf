@@ -5,6 +5,7 @@ import io
 import json
 import re
 import sys
+from contextlib import contextmanager
 from itertools import pairwise
 from types import SimpleNamespace
 from urllib.parse import urljoin
@@ -30,6 +31,7 @@ from render_harness import (
     PANEL,
     expect_design_mode,
     expect_panel_says,
+    hold_routes,
     leaf_page,
     open_page,
     open_threads,
@@ -498,10 +500,14 @@ def questions_page(sections: int) -> str:
     )
 
 
+@contextmanager
 def comment_ready(browser, serve, sections: int):
     """`questions_page(sections)` with a comment written on the first section's words,
-    ready to send. Reduced motion keeps the card from easing in over as many frames as
-    the host's speed allows, so each count is the same on every run."""
+    ready to send. What the page then draws is the same on every run: reduced motion
+    keeps the card from easing in over as many frames as the host's speed allows, and
+    the page's state reads are held, so a send draws from its own answer alone. On a busy
+    host the news of a send can reach the page before that answer does, and the read the
+    news starts draws the thread a second time."""
     page = open_page(browser, serve(questions_page(sections)))
     page.emulate_media(reduced_motion="reduce")
     page.evaluate("""() => {
@@ -512,7 +518,8 @@ def comment_ready(browser, serve, sections: int):
     page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     rendered(page)
-    return page
+    with hold_routes(page, "**/api/state*"):
+        yield page
 
 
 def send_comment(page):
@@ -786,6 +793,43 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     )
     page.mouse.up()
     assert after == scrolled
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("surface", ["card", "panel"])
+@pytest.mark.parametrize("spot", ["words", "padding"])
+def test_a_press_on_an_empty_box_starts_writing_and_leaves_the_page_still(
+    engine, surface, spot, request, serve
+):
+    """The browser's own press focuses an empty box, in its words or its padding, so
+    Safari lifts the box clear of an iPhone's keyboard. The page stays where it was, and
+    the first key lands in the box."""
+    url = serve(LONG_PAGE)
+    if surface == "card":
+        panel_comment(
+            serve.page_dir, "A thread on the page's middle.", {"element": "p40"}
+        )
+    page = open_page(request.getfixturevalue(engine), url)
+    page.locator("#p40").evaluate(
+        "n => scrollBy(0, n.getBoundingClientRect().top - 300)"
+    )
+    rendered(page)
+    if surface == "card":
+        page.locator('[data-lf-margin-for="p40"] .lf-margin-marker').click()
+        box = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
+    else:
+        box = page.locator('.lf-fp-field leaf-text[name="comment"]')
+    expect(box).to_be_visible()
+    rendered(page)
+    scrolled = page.evaluate("scrollY")
+    at = box.bounding_box()
+    x, y = at["width"] / 2 if spot == "words" else 1, at["height"] / 2
+    page.mouse.click(at["x"] + x, at["y"] + y)
+    expect(box).to_be_focused()
+    page.keyboard.type("Hi")
+    expect(box).to_have_js_property("value", "Hi")
+    rendered(page)
+    assert page.evaluate("scrollY") == scrolled
 
 
 def test_more_room_for_a_draft_at_the_pages_end_leaves_the_page_still(
@@ -1731,7 +1775,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     # The panel's field quotes the selection, where the finger that made it finds it,
     # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
-    expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
+    expect(comment).to_have_attribute("placeholder", "Comment on “Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator(".lf-fp-leaf")).to_be_visible()
     box = comment.bounding_box()

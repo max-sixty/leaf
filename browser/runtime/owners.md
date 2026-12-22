@@ -156,6 +156,7 @@ where a package answers with the browser's own call instead.
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether the page can copy here, with or without the Clipboard API                                     | `transport/copy-control.js` `canCopy`                                                  |
+| How the runtime asks the page's server for anything                                                   | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through       |
 | A workflow's word, and its progress face on a control; an open task's word                            | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`             |
 | Whose turn a thread is, where it stands and its leading record's word                                 | `records/thread/workflow.js` `threadLeading`                                           |
 | A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadWord`                                              |

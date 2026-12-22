@@ -387,11 +387,10 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
     queued = watch(sid)
     # Claude Code's forks lane: (lease, resolved lane path, rename watcher),
-    # cleared once a later follower takes the lane. Non-Claude followers, and all
-    # where the user turned Leaf's own calls off, start without one and carry
-    # completions only.
+    # cleared once a later follower takes the lane. Non-Claude followers start
+    # without one and carry completions only.
     forks = None
-    if claude and own_model_calls():
+    if claude:
         lane = take_lane(sid)
         # Resolved, as notifications name it.
         named = lane_path(sid).resolve()
@@ -552,13 +551,16 @@ def cmd_fork(payload: dict) -> dict | None:
     """Leaf's answer to a hooks module's or Pi extension's report `payload`
     (`instructions.py`): a turn's end goes to the turn-end check
     (`turn_end_check.turn_ended`) with what its fork is shown of each page the
-    session holds (`agent_state.turn_end_facts`), and an instruction's result to the
+    session holds (`agent_state.turn_end_facts`), unless the user turned Leaf's own
+    calls off (`machine.own_model_calls`), and an instruction's result to the
     step its basis's `kind` names. A kind no step takes answers with a line for the log, so
     the caller stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None
     if payload.get("turn_end"):
+        if not own_model_calls():
+            return None
         from leaf.agents.turn_end_check import turn_ended
         from leaf.commands.agent_state import turn_end_facts
 

@@ -443,7 +443,8 @@ def batch_threads(
     owed widget action's declaring message pinned) and omits settled messages,
     summaries, settled widget actions, and `summary_hint`, recording the omitted
     counts in `elided`. `beside_line` says that
-    a follower lists line forks for the session the batch goes to (`leases.lane_up`),
+    a follower lists line forks for the session the batch goes to (`leases.lane_up`)
+    and Leaf may make them (`machine.own_model_calls`),
     each with a fork beside it that summarizes its thread (`summary_fork`)."""
     structure = markup.structure
     widgets = markup.thread_by_widget

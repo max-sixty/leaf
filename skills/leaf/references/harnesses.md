@@ -26,8 +26,8 @@ source, your pull requests, a question you are weighing, or a command or change 
 under way.
 
 The fork posts the answer itself, so give it the message's `answer.ref`. Before you move
-on, mark the message as started. Leaf posts a progress line in the thread on its own,
-but that doesn't mark it:
+on, mark the message as started. A progress line that Leaf posts in the thread doesn't
+mark it:
 
 ```bash
 leaf task status <page> <message> running --text "<what the fork is doing>"

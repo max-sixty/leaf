@@ -588,6 +588,7 @@ def batch_data(
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
     from leaf.base.leases import lane_up
+    from leaf.base.machine import own_model_calls
     from leaf.log.action_words import anchor_context
     from leaf.log.questions import (
         discussed_in_thread,
@@ -690,7 +691,9 @@ def batch_data(
         durable.threads,
         durable.thread,
         whole=whole,
-        beside_line=(claim := transaction.claim) is not None and lane_up(claim["id"]),
+        beside_line=(claim := transaction.claim) is not None
+        and lane_up(claim["id"])
+        and own_model_calls(),
     )
     for digest in digests:
         if about := anchor_context(durable.threads[digest["id"]]):

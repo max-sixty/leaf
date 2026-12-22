@@ -569,10 +569,12 @@
             the session does. The check also sends the page’s text at the full rate. If
             it finds a question missing from the page, a short call to Opus writes it.
             If it finds a passage out of date, and the session is in auto or bypass
-            mode, a copy of the session with its tools may correct the page. There is no
-            setting to turn these calls off. They stop when you ask the agent to close
-            the page. Closing the tab isn’t enough. A widget or script on a page can ask
-            a model through the same login too. The exact prompts are in
+            mode, a copy of the session with its tools may correct the page. They stop
+            when you ask the agent to close the page. Closing the tab isn’t enough. To
+            turn them off for good, put <code>own_model_calls = false</code> in
+            <code>~/.config/leaf/config.toml</code>, and each thread is named by its
+            opening words instead. A widget or script on a page can still ask a model
+            through the same login. The exact prompts are in
             <a href="/internals/#forks">Leaf’s internals</a>.
           </li>
         </ul>

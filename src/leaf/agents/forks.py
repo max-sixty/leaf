@@ -63,6 +63,7 @@ from leaf.agents.presence import read_work
 from leaf.agents.thread import OwedOnly, post_reply
 from leaf.base.findings import Rejected
 from leaf.base.json_block import json_block
+from leaf.base.machine import own_model_calls
 from leaf.base.refusals import Refused
 from leaf.base.state import page_key
 from leaf.log.events import unanswered_updates, unlined
@@ -176,7 +177,10 @@ def ask(session_id: str, basis: dict, running: list[dict]) -> list[dict]:
     line fork while the round still awaits its line (`_awaits_line`), and the summary
     fork where one is due. The summary fork is due even once the agent has spoken in
     the thread, since the round's delivery left the summary to it. There are none
-    where the page is no longer the session's, or where the thread owes no reply."""
+    where the page is no longer the session's, where the thread owes no reply, or
+    where the user turned Leaf's own calls off (`machine.own_model_calls`)."""
+    if not own_model_calls():
+        return []
     page_dir = Path(basis["page"])
     try:
         with PageTransaction(page_dir) as page:

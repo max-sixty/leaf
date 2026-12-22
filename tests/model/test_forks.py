@@ -577,6 +577,17 @@ def test_a_long_thread_is_summarized_by_a_fork_beside_its_line_fork(claimed, lan
     assert noted["outcome"] == "summarized"
 
 
+def test_a_round_gets_no_fork_with_own_calls_off(claimed, lane, own_calls_off):
+    """A follower already listing line forks heeds the setting from the next message
+    on, and that message's delivery asks the session for the summary."""
+    opened, _ = long_thread(claimed)
+    newest, forks = asked_in(claimed, opened, "And the newest?")
+    assert forks == []
+    with PageTransaction(claimed) as page:
+        [delivered] = delivery_model.batch_data(claimed, page, [newest])["threads"]
+    assert "summary_hint" in delivered
+
+
 @pytest.mark.parametrize("withdrawn", [False, True])
 def test_the_fork_folds_the_range_it_chose(claimed, withdrawn):
     """The fork chooses what to fold, with Leaf's range as a suggestion: here it keeps
@@ -727,35 +738,6 @@ def test_the_pages_follower_lists_a_line_fork_for_each_round_newer_than_itself(
             "basis": {"kind": "line", "thread": basis(claimed.resolve(), new, new)},
         }
     ]
-
-
-def test_a_follower_lists_no_fork_with_own_calls_off(
-    claimed, own_calls_off, monkeypatch, capsys
-):
-    """It leaves the lane free, so a delivery asks the agent for a long thread's summary
-    (`thread_context.batch_threads`)."""
-    serving(claimed, 1)
-    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
-    opened, _ = long_thread(claimed)
-    asked = []
-
-    class Stopped(Exception):
-        pass
-
-    def wait(_marks, _timeout):
-        if asked:
-            raise Stopped
-        asked.append(said(claimed, "And the newest?", parent=opened["id"]))
-        with PageTransaction(claimed) as page:
-            [delivered] = delivery_model.batch_data(claimed, page, asked)["threads"]
-        assert "summary_hint" in delivered
-        return True
-
-    monkeypatch.setattr(file_changes_model, "wait", wait)
-    with pytest.raises(Stopped):
-        hooks_model.cmd_pages(FOLLOWER)
-    shown = [json.loads(line)["do"] for line in capsys.readouterr().out.splitlines()]
-    assert shown and not any(shown)
 
 
 @pytest.mark.parametrize("moved", ["protocol", "removed"])

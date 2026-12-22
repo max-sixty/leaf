@@ -156,7 +156,7 @@ def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, 
     # Folded, the Leaf icon counts the unsent comment and opens on it.
     dot = leaf.locator(".lf-fp-news-dot")
     expect(dot).to_have_attribute("data-lf-drafts", "")
-    expect(leaf).to_have_accessible_name(re.compile(r"^Threads\b.*1 draft"))
+    expect(leaf).to_have_accessible_name(re.compile(r"^Threads\b.*1 draft unsent"))
     leaf.click()
     expect(panel).to_have_attribute("data-lf-open", "threads")
     expect(editor).to_have_js_property("value", "Keep this draft safe")

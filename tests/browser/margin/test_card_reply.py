@@ -1921,7 +1921,7 @@ def test_anchored_thread_reading_keys_and_page_return(browser, serve):
     expect(preview).to_be_visible()
     assert page.evaluate("() => document.activeElement === document.body")
 
-    preview.get_by_role("button", name="Close thread").focus()
+    preview.get_by_role("button", name="Close thread card").focus()
     page.keyboard.press("g")
     page.keyboard.press("p")
     expect(preview).to_be_visible()

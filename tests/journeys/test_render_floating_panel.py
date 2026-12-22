@@ -891,7 +891,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(box).to_have_js_property("value", "")
     expect_panel_says(page, "Draft kept")
     expect(dot).to_be_visible()
-    expect(mark).to_have_accessible_name(re.compile("1 draft"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
 
     # Mod+Shift+s in the empty box pops the saved draft straight back with caret intact.
     box.click()
@@ -899,7 +899,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", first)
     expect(box).to_have_js_property("selectionStart", len(first))
-    expect(mark).not_to_have_accessible_name(re.compile(r"\bdrafts?\b"))
+    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
 
     # Stash first, type second, stash second, and verify both survive reload.
     page.keyboard.press("ControlOrMeta+Shift+s")
@@ -910,11 +910,11 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).not_to_be_focused()
     expect(box).to_have_js_property("value", "")
-    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
 
     page.reload()
     wait_until_ready(page)
-    expect(mark).to_have_accessible_name(re.compile("2 drafts"))
+    expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
 
     # Mod+Shift+s in an empty box after reload pops the most recently saved panel draft
     # (second), and blurring keeps Send visible because it owns the restored words.
@@ -944,11 +944,11 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
         send.click()
     page.locator(".lf-fp-head .lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(mark).to_have_accessible_name(re.compile("1 draft"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
     box.click()
     page.keyboard.press("ControlOrMeta+Shift+s")
     expect(box).to_have_js_property("value", second)
-    expect(mark).not_to_have_accessible_name(re.compile(r"\bdrafts?\b"))
+    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
 
     # Resume writing (g i) also restores a stashed panel draft after Mod+Shift+s leaves.
     page.keyboard.press("ControlOrMeta+Shift+s")

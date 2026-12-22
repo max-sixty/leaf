@@ -178,7 +178,7 @@ export function createThreadAddress({
     return async () => {
       if (!intent()) return false;
       if (!threadNamed(id, readAtom(threadStateAtom))) {
-        getService(Errors).raiseError("That thread is not on this page");
+        getService(Errors).raiseError("This page has no such thread");
         return false;
       }
       // Where the user stands, moving no scroller: a passage the page no longer shows
@@ -208,7 +208,7 @@ export function createThreadAddress({
       if (!intent()) return null;
       const thread = threadNamed(id, readAtom(threadStateAtom));
       if (!thread) {
-        getService(Errors).raiseError("That thread is not on this page");
+        getService(Errors).raiseError("This page has no such thread");
         return null;
       }
       const reply =

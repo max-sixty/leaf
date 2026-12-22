@@ -188,7 +188,7 @@ const marks = (record            , source               ) => ({
   }),
 });
 
-// The link to the call's place in the exact patch at `href`, whose plain press is
+// The link to the call's place in the diff at `href`, whose plain press is
 // `clicked`. A modified click keeps the link's own meaning, such as opening a new tab.
 function locationLink     (
   h             ,

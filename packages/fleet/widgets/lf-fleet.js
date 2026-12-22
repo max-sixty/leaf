@@ -15,7 +15,7 @@
  *   the page. Parking the page shown moves on (`parking`): to the Sweep's next stop on
  *   an unparked page, else to the next page that needs attention (`pageAfterPark`). A
  *   parked page whose standing moves leaves Parked, which Leaf's notice seat says
- *   ("resurfaced"); `parkedKeys` holds the pages last drawn parked, so each move is
+ *   ("no longer parked"); `parkedKeys` holds the pages last drawn parked, so each move is
  *   said once.
  * - Rail fold/group/section-open toggles live in `Kept` (tab-local across reloads).
  * - The agent's order arrives as the `order` input (`fleet-order` data), so every tab

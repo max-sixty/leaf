@@ -72,7 +72,7 @@ const WorkPlanReading = UiAtom.share(
         detail = needed
           ? joinInline(
               [
-                "Waiting on ",
+                "Needs ",
                 joinInline(
                   needed.map((gate) => quotedInline(gate, Infinity)),
                   ", ",

@@ -1925,7 +1925,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
         assert [event["detail"]["value"] for event in edits] == ["Unsent words."]
         return
 
-    expect(page.locator(".lf-live")).to_have_text("Unsaved edit kept")
+    expect(page.locator(".lf-live")).to_have_text("Edit kept")
     expect(kept).to_have_text("unsaved edit")
     # Beside the sign, on the control that reopens the words, not in a text box whose
     # caret would raise a phone's keyboard.

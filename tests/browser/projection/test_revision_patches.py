@@ -1470,7 +1470,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
         page, lambda: page.locator("#subject p").count() == 2
     ), "the revision waited for the clock after the box was put away"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · 1 waiting on me, 1 draft · ")
+        "aria-label", re.compile(r"^On Me · 1 waiting on me, 1 draft unsent · ")
     )
 
 

@@ -657,7 +657,7 @@ def test_resume_writing_opens_words_whose_box_is_gone_as_a_comment_on_the_page(
     ]
     # The caret stands in the field, where nothing passing is said but to a listener.
     expect(page.locator(".lf-live")).to_have_text(
-        "What this draft was about is gone, so it is now a comment on the page"
+        "This draft's box is gone, so its words moved to the page's comment box"
     )
     assert stored_draft_text(page, "widget:edit:editable") is None
     assert stored_draft_text(page, "general") == joined

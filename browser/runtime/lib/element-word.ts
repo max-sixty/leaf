@@ -32,7 +32,7 @@ const HTML_WORDS: Record<string, string> = {
   svg: "figure",
   img: "image",
   video: "video",
-  audio: "recording",
+  audio: "audio",
   div: "block",
 };
 

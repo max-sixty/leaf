@@ -770,14 +770,14 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
     mark = page.locator(".lf-fp-leaf")
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     write(inline.locator("leaf-text"), "An answer about that line.")
-    expect(mark).not_to_have_accessible_name(re.compile(r"\bdrafts?\b"))
+    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
     summary = page.locator("#fold > summary")
     summary.click()
     expect(inline).to_be_hidden()
-    expect(mark).to_have_accessible_name(re.compile("1 draft"))
+    expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
     summary.click()
     expect(inline).to_be_visible()
-    expect(mark).not_to_have_accessible_name(re.compile(r"\bdrafts?\b"))
+    expect(mark).not_to_have_accessible_name(re.compile("draft unsent"))
 
 
 @pytest.mark.parametrize("resolved, cleared", [(False, True), (True, False)])

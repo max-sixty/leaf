@@ -32,7 +32,7 @@
    (`goToHints`), what the scene holds, what a chip says, and what taking one does. Its
    keys and its chips are views the chrome draws (`GoToKeys`, `GoToHints`), and a press
    reaches the sequence through a Command (`goToLayer`). The lowercase kind mnemonics are separate commands
-   that filter the map: `g h` shows hyperlinks, `g f` folds, `g m` margin entries, `g t`
+   that filter the map: `g h` shows links, `g f` folds, `g m` margin entries, `g t`
    threads. A filter narrows the complete map, as a typed letter does
    (readings/key-badges/hints.js, `kept`), so each member keeps its code and its chip's seat; codes are
    assigned here, over the complete map, rather than by the session.

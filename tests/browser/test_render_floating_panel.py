@@ -3982,7 +3982,7 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     panel_menu(page).locator('[data-lf-row="errors"]').click()
     listed = page.locator(panel_view("errors")).locator(".lf-fp-error")
     listed.get_by_role(
-        "button", name=re.compile(r"^Copy with page details: That writing place")
+        "button", name=re.compile(r"^Copy with page details: That draft can't")
     ).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")

@@ -234,7 +234,7 @@ const originPresentation = (
   const words: string[] = [];
   const marks: Record<string, "1"> = {};
   if (origins.has("restated")) {
-    words.push("rewritten since my change");
+    words.push("rewritten since the decision");
     marks[PAGE_PAINT_ATTRIBUTE.restated] = "1";
   }
   if (surface === "page") {

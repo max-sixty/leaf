@@ -837,7 +837,7 @@ def test_two_fingers_pan_and_zoom_in_draw_mode_while_one_draws(browser, serve):
     )
     page.wait_for_function("visualViewport.scale > 1.5")
     page.wait_for_function(
-        "() => window.__lfSaid.some((said) => said.includes('Stroke canceled'))"
+        "() => window.__lfSaid.some((said) => said.includes('Stroke cancelled'))"
     )
     expect(page.locator(".lf-drawing-mark")).to_have_count(1)
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
@@ -883,7 +883,7 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
         )
     touch("touchEnd")
 
-    expect(page.locator(".lf-live")).to_contain_text("Stroke canceled")
+    expect(page.locator(".lf-live")).to_contain_text("Stroke cancelled")
     if spread:
         page.wait_for_function("visualViewport.scale > 1.2")
     # Every repaint the release queued has run, so a drawing it made would show.

@@ -1317,7 +1317,7 @@ export function createMarginProjection({
         return null;
     }
     return {
-      title: "close thread",
+      title: "close thread card",
       // Where it lands turns on whether a level of the user's own stands under it. A
       // cluster they unfolded themselves is that level, and it folds the moment focus
       // leaves the margin, so the close hands them back to the entry the card hangs

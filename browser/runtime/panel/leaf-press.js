@@ -105,7 +105,9 @@ export function createLeaf(field                                ) {
     const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
     const counts = [
       onUser && `${onUser} waiting on me`,
-      news ? counted(news, "unread thread") : kept && counted(kept, "draft"),
+      news
+        ? counted(news, "unread thread")
+        : kept && `${counted(kept, "draft")} unsent`,
     ]
       .filter(Boolean)
       .join(", ");

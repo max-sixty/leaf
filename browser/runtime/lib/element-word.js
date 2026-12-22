@@ -32,7 +32,7 @@ const HTML_WORDS                         = {
   svg: "figure",
   img: "image",
   video: "video",
-  audio: "recording",
+  audio: "audio",
   div: "block",
 };
 

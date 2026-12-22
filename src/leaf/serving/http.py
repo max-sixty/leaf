@@ -78,7 +78,7 @@ _NO_KEY_HTML = (
     "<!doctype html><html lang=en><meta charset=utf-8>"
     "<meta name=viewport content='width=device-width,initial-scale=1'>"
     "<meta name=color-scheme content='light dark'>"
-    "<title>Leaf — key required</title>"
+    "<title>Leaf — can't open the page</title>"
     "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
     "margin:18vh auto;padding:0 1.25rem}</style>"
     "<h1>This address can't open the page</h1>"

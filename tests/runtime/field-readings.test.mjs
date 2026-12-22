@@ -43,7 +43,7 @@ const said = (moment) => wordsText(readField(moment).words);
 
 // Every reading's facts at once, on an older version.
 const everything = {
-  error: { message: "v3 not loaded" },
+  error: { message: "Couldn't load v3 to compare" },
   writing: true,
   selected: "the queue fills",
   notice: { message: "Updated to v4", press: null, owned: false },
@@ -170,7 +170,8 @@ test("while a mode stands the field's end offers its Close, on the page and in a
     ["turn", "", CLOSE],
   );
   assert.equal(
-    readField(facts({ ...still, error: { message: "v3 not loaded" } })).end,
+    readField(facts({ ...still, error: { message: "Couldn't load v3 to compare" } }))
+      .end,
     CLOSE,
   );
   // Words selected on the page are commented on in a box of their own.
@@ -197,13 +198,16 @@ test("a gesture's notice with a press says it over an error, and offers its pres
     owned: true,
     news: false,
   };
-  const over = facts({ error: { message: "v3 not loaded" }, notice: resolved });
+  const over = facts({
+    error: { message: "Couldn't load v3 to compare" },
+    notice: resolved,
+  });
   assert.deepEqual(
     [said(over), readField(over).end],
     ["Resolved “Retries”", NEXT_THREAD],
   );
   assert.equal(readField(facts({ ...over, thread: true })).end, NEXT_THREAD);
-  assert.equal(said({ ...over, writing: true }), "v3 not loaded");
+  assert.equal(said({ ...over, writing: true }), "Couldn't load v3 to compare");
   // News answers no gesture of the user's, so it leaves the error the field's words.
   const news = {
     message: "2 changes since v1",
@@ -211,7 +215,7 @@ test("a gesture's notice with a press says it over an error, and offers its pres
     owned: true,
     news: true,
   };
-  assert.equal(said({ ...over, notice: news }), "v3 not loaded");
+  assert.equal(said({ ...over, notice: news }), "Couldn't load v3 to compare");
 });
 
 test("a gesture's notice whose press can't run yet keeps the end and the error", () => {
@@ -224,7 +228,7 @@ test("a gesture's notice whose press can't run yet keeps the end and the error",
     news: false,
   };
   const moment = facts({
-    error: { message: "v3 not loaded" },
+    error: { message: "Couldn't load v3 to compare" },
     notice: waiting,
     pagePress: () => NEXT_THREAD,
   });
@@ -270,7 +274,8 @@ test("a live walk's press stands at the page field's end beside the status", () 
     "Comment…",
   );
   assert.equal(
-    readField(facts({ ...walking, error: { message: "v3 not loaded" } })).end,
+    readField(facts({ ...walking, error: { message: "Couldn't load v3 to compare" } }))
+      .end,
     "",
   );
   assert.equal(readField(facts({ ...walking, thread: true })).end, "Reply…");

@@ -213,7 +213,7 @@ export function createWritingResume({
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
       getService(Notifications).notice(
-        "What this draft was about is gone, so it is now a comment on the page",
+        "This draft's box is gone, so its words moved to the page's comment box",
       );
       return resume();
     }

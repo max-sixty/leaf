@@ -118,7 +118,8 @@ const planFace = (step: ServedPlanStep) =>
   step.state === "ended" ? (step.outcome ?? "done") : step.state;
 
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
-// says so in the word its item says on every other surface.
+// says so in the word its item says on every other surface, and one waiting on the user
+// says that.
 const planWord = (step: ServedPlanStep) =>
   step.state === "stalled" ||
   step.state === "on_hold" ||

@@ -841,7 +841,7 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
         return field(page).get_attribute("title")
 
     expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+        "placeholder", re.compile(r"^No agent; answers saved\b")
     )
     assert titled() is None
     record_claim(serve.page_dir)

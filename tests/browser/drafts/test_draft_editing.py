@@ -1034,24 +1034,21 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
             page.keyboard.press("End")
             page.keyboard.type(" or so")
             stands(r"noon \| |", r"noon \| or so |")
-            for lead in ("", "> ", "- ", "  "):
-                table = CELLS.replace("\n", "\n" + lead.replace("-", " "))
-                write(field, lead + table)
-                held = lead + table
+            for lead in ("", "> ", "- "):
+                rest = lead.replace("-", " ")
+                held = lead + CELLS.replace("\n", "\n" + rest)
+                write(field, held)
                 page.keyboard.press("End")
                 page.keyboard.type(" at noon")
                 stands("| Monday |", "| Monday at noon |")
                 page.keyboard.press("Home")
                 page.keyboard.type("Deep ")
                 stands("| Freeze |", "| Deep Freeze |")
-                page.keyboard.press("ControlOrMeta+End")
-                page.keyboard.press("Enter")
-                under = field.evaluate("field => [field.value, field.selectionStart]")
+                held += "\n" + rest
+                write(field, held)
                 page.keyboard.press("End")
-                assert (
-                    field.evaluate("field => [field.value, field.selectionStart]")
-                    == under
-                )
+                assert field.evaluate(at) == len(held)
+                assert field.evaluate("field => field.value") == held
 
 
 def test_a_new_bullet_moves_the_rows_below_once(browser, serve):

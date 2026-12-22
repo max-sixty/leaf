@@ -251,7 +251,7 @@ lf-card.lf-lift {
 }
 /* Where a held card would land: its column, and a line in the gap beside the card it
    lands next to. */
-lf-board:has(> .lf-lands-in) {
+lf-board:has(> * > .lf-inhand) {
   position: relative;
   z-index: 1;
 }

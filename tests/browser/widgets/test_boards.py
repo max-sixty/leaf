@@ -967,7 +967,15 @@ def test_a_finger_that_lifts_as_its_card_crosses_drops_it_there(browser, serve):
 
     def hears(kind, x, y):
         grip.dispatch_event(
-            kind, {"pointerId": 77, "isPrimary": True, "buttons": 1, "button": 0, "clientX": x, "clientY": y}
+            kind,
+            {
+                "pointerId": 77,
+                "isPrimary": True,
+                "buttons": 1,
+                "button": 0,
+                "clientX": x,
+                "clientY": y,
+            },
         )
 
     hears("pointerdown", x, y)
@@ -1046,9 +1054,9 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
                 page.mouse.move(*over_later)
                 expect(page.locator("#later.lf-lands-in")).to_have_count(1)
                 # The line can be far above the window, so the words say the place.
-                assert "Later, position " in page.locator(
-                    f"#report-{i}"
-                ).evaluate("card => getComputedStyle(card, '::after').content")
+                assert "Later, position " in page.locator(f"#report-{i}").evaluate(
+                    "card => getComputedStyle(card, '::after').content"
+                )
                 scroll_settled(page)
                 assert page.evaluate("scrollY") == before, i
             page.mouse.up()

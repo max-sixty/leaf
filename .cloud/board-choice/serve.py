@@ -32,7 +32,7 @@ def run(name, *command):
 
     def read():
         for line in p.stdout:
-            found = re.search(r"http://[^\s",]+", line)
+            found = re.search(r'http://[^\s",]+', line)
             if found and name not in urls:
                 urls[name] = found[0]
             else:

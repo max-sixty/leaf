@@ -2367,8 +2367,6 @@ def test_a_drag_over_an_options_words_from_its_digit_or_circle_keeps_the_answer(
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
-    """A drag across an option's empty end takes no words, and is no press on the option
-    either. A press whose hand moved a little is one."""
     page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
     resized(page, 900, 900)
     option = page.locator("#card-memory")
@@ -2388,10 +2386,6 @@ def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_version_arriving_under_a_press_waits_for_its_release(engine, request, serve):
-    """A version that moves the options down arrives once as the user drags over the
-    picked option's title and once as they press another option. The drag takes the
-    words it ran over and keeps the pick, the press picks the option it began on, and
-    each version shows once the button is up."""
     page = open_page(
         request.getfixturevalue(engine), live_url(serve(CLICKED_OPTIONS_PAGE))
     )
@@ -2400,6 +2394,7 @@ def test_a_version_arriving_under_a_press_waits_for_its_release(engine, request,
     disk.click(position={"x": 200, "y": 16})
     expect(disk).to_have_attribute("selected", "")
     source = CLICKED_OPTIONS_PAGE
+    paragraphs = page.locator("h1 ~ p")
 
     def arrives(version):
         nonlocal source
@@ -2407,30 +2402,38 @@ def test_a_version_arriving_under_a_press_waits_for_its_release(engine, request,
         stamp_page(serve.page_dir, source, f"Paragraph {version}")
         told(page)
         rendered(page)
+        assert paragraphs.count() == version - 2
 
-    words = disk.locator("strong").evaluate(
-        """el => { const range = document.createRange(); range.selectNodeContents(el);
-                   const {left, right, top, height} = range.getBoundingClientRect();
-                   return {left, right, y: top + height / 2}; }"""
-    )
-    page.mouse.move(int(words["left"]) + 1, words["y"])
-    page.mouse.down()
-    arrives(2)
-    page.mouse.move(words["right"] - 1, words["y"], steps=5)
-    page.mouse.up()
+    def drag(version, end):
+        words = disk.locator("strong").evaluate(
+            """el => { const range = document.createRange(); range.selectNodeContents(el);
+                       const {left, right, top, height} = range.getBoundingClientRect();
+                       return {left, right, y: top + height / 2}; }"""
+        )
+        page.mouse.move(int(words["left"]) + 1, words["y"])
+        page.mouse.down()
+        arrives(version)
+        page.mouse.move(*(end or (words["right"] - 1, words["y"])), steps=5)
+        page.mouse.up()
+
+    drag(2, None)
     wait_for_revision(page, 2)
     assert page.evaluate("() => getSelection().toString()").strip() == "On disk"
     expect(page.locator(".lf-response-control")).to_be_visible()
-    expect(disk).to_have_attribute("selected", "")
-
     page.keyboard.press("Escape")
+    for version, end in ((3, (450, 850)), (4, (-20, 300))):
+        drag(version, end)
+        page.evaluate("() => getSelection().removeAllRanges()")
+        wait_for_revision(page, version)
+        expect(disk).to_have_attribute("selected", "")
+
     box = memory.bounding_box()
     page.mouse.move(box["x"] + 200, box["y"] + 16)
     page.mouse.down()
-    arrives(3)
+    arrives(5)
     page.mouse.up()
     expect(memory).to_have_attribute("selected", "")
-    wait_for_revision(page, 3)
+    wait_for_revision(page, 5)
     round_trip(page)
     assert [
         event["detail"]["value"]
@@ -2439,9 +2442,51 @@ def test_a_version_arriving_under_a_press_waits_for_its_release(engine, request,
     ] == [["card-disk"], ["card-memory"]]
 
 
+def test_a_version_arriving_under_a_finger_s_drag_waits_and_keeps_the_pick(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        live_url(serve(CLICKED_OPTIONS_PAGE)),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    disk = page.locator("#card-disk")
+    disk.tap(position={"x": 200, "y": 16})
+    expect(disk).to_have_attribute("selected", "")
+    session = devtools(page)
+
+    def touch(kind, *points):
+        session.send(
+            "Input.dispatchTouchEvent",
+            {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in points]},
+        )
+
+    source = CLICKED_OPTIONS_PAGE
+    for version, (across, down) in enumerate(((60, 0), (0, 150), (-200, 0)), start=2):
+        box = disk.locator("strong").bounding_box()
+        x, y = box["x"] + 5, box["y"] + box["height"] / 2
+        touch("touchStart", (x, y))
+        source = source.replace("</h1>", f"</h1><p>Paragraph {version}.</p>")
+        stamp_page(serve.page_dir, source, f"Paragraph {version}")
+        told(page)
+        rendered(page)
+        assert page.locator("h1 ~ p").count() == version - 2
+        for step in range(1, 5):
+            touch("touchMove", (x + across * step / 4, y + down * step / 4))
+        touch("touchEnd")
+        wait_for_revision(page, version)
+        expect(disk).to_have_attribute("selected", "")
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["card-disk"]]
+
+
 def test_a_press_whose_release_never_arrives_holds_no_version(browser, serve):
-    """A native menu can take a press's release. The version a press holds shows once the
-    pointer moves on with no button down."""
     page = open_page(browser, live_url(serve(CLICKED_OPTIONS_PAGE)))
     page.mouse.move(300, 60)
     page.mouse.down()
@@ -2457,8 +2502,6 @@ def test_a_press_whose_release_never_arrives_holds_no_version(browser, serve):
 
 
 def test_a_finger_that_lifts_without_a_click_holds_no_version(browser, serve):
-    """A slide on a range input ends with no click. The next version shows without
-    waiting for another input."""
     source = CLICKED_OPTIONS_PAGE.replace(
         "</h1>", '</h1><input id="size" type="range" aria-label="Size">'
     )

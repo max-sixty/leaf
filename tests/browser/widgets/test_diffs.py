@@ -33,6 +33,7 @@ from render_harness import (
     open_page,
     page_declarations,
     panel_says,
+    press_visible,
     refuse,
     resized,
     said,
@@ -1774,6 +1775,59 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
         """frame => [frame.closest('.lf-diff-thread-outlet') === window.lfOutlet,
           frame.contentWindow?.lfKept, window.lfFrameLoads]"""
     ) == [True, True, 0]
+
+
+def phone_patch(browser, serve):
+    def lines(path):
+        return (
+            f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+            "@@ -1,12 +1,12 @@\n" + "".join(f" kept {n}\n" for n in range(1, 13))
+        )
+
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Patch",
+                '<h1>Patch</h1><lf-diff id="patch"><pre>'
+                f"{lines('a.py')}{lines('b.py')}</pre></lf-diff><p>After it.</p>",
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    return page, page.locator("#lf-anchored-comment-box-quote")
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_tap_on_a_line_s_number_opens_the_comment_on_that_line(
+    request, serve, engine
+):
+    page, quote = phone_patch(request.getfixturevalue(engine), serve)
+    numbers = page.locator(".lf-diff-line-comment")
+    for line in (5, 6, 5, 2, 12, 5):
+        press_visible(page, numbers.nth(line - 1), touch=True)
+        expect(quote).to_have_text(f"§ a.py · old line {line} · new line {line}")
+
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    write(field, "Why keep this?")
+    press_visible(page, numbers.nth(5), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 6 · new line 6")
+    expect(field).to_have_js_property("value", "")
+    press_visible(page, numbers.nth(4), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 5 · new line 5")
+    expect(field).to_have_js_property("value", "Why keep this?")
+
+
+def test_a_tap_on_a_file_s_comment_below_an_open_box_opens_the_comment_there(
+    webkit_browser, serve
+):
+    page, quote = phone_patch(webkit_browser, serve)
+    press_visible(page, page.locator(".lf-diff-line-comment").nth(4), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 5 · new line 5")
+    press_visible(page, page.locator(".lf-diff-file-comment").nth(1), touch=True)
+    expect(quote).to_have_text("§ b.py · file")
 
 
 def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve):

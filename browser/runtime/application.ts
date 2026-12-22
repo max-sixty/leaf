@@ -205,7 +205,6 @@ function createApplication({
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
   const hasPending = (get: AtomRead) => pendingEntries(get).length > 0;
 
-  let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
   let items: ReturnType<typeof createQuestionView>;
   let onListWalk: ReturnType<typeof createOnListWalk>;
   let floatingPanel: ReturnType<typeof createPanel>;
@@ -379,7 +378,7 @@ function createApplication({
     goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  overlay = annotationRenderer?.createMarginProjection({
+  const overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
     openPageThread,

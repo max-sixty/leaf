@@ -205,7 +205,6 @@ function createApplication({
   const pendingEntries = (get          ) => get(runtimeAtoms.unresolved);
   const hasPending = (get          ) => pendingEntries(get).length > 0;
 
-  let overlay                                                                      ;
   let items                                       ;
   let onListWalk                                     ;
   let floatingPanel                                ;
@@ -379,7 +378,7 @@ function createApplication({
     goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
-  overlay = annotationRenderer?.createMarginProjection({
+  const overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
     act: actOn,
     openPageThread,

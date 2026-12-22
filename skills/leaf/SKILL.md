@@ -133,6 +133,12 @@ most updates, so begin with what they ask and open a reference when its conditio
 **Continue after input** arises. Continue the existing page; it needs no new
 initialization or handoff.
 
+A pick made on a question's own widget ends the question at once. An answer given
+anywhere else, such as in chat or in another thread, leaves the page asking until you
+retire the question. So before you start the work the answer calls for, save a revision
+that shows the answer and no longer asks (`references/authoring-on-me.md`, "Asking and
+retiring").
+
 Whenever the user returns, the page should be the one you would write today for the
 work as it now stands. Each time the work moves on, as when the user redirects it,
 work lands, a decision is acted on or your understanding changes, reread the whole

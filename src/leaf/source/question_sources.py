@@ -12,7 +12,7 @@ Nothing here reads the log."""
 from typing import NamedTuple
 
 from leaf.source.passages import element_name
-from leaf.source.registry.contract import matches_when
+from leaf.source.registry.contract import asks
 from leaf.source.structure import SourceDocument, enclosing_widgets, shown_in
 
 
@@ -107,11 +107,11 @@ def question_sources(source, registry: dict) -> QuestionSources:
 
 def asking_ids(sources: QuestionSources, registry: dict) -> frozenset[str]:
     """The ids of the widgets in `sources` that ask the user: each outside an exhibit
-    whose authored attributes match its `awaits.when`."""
+    whose markup makes it ask (`contract.asks`)."""
     return frozenset(
         record["attrs"]["id"]
         for record, shown in sources.asking
         if not shown
         and "id" in record["attrs"]
-        and matches_when(record["attrs"], registry[record["tag"]]["awaits"].get("when"))
+        and asks(record, registry[record["tag"]])
     )

@@ -59,9 +59,8 @@ from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import drawn_readings, read_data
 from leaf.source.passages import collapse, drawn_markup
-from leaf.source.question_sources import entry_asks
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import matches_when
+from leaf.source.registry.contract import asks
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import (
     RevisionArtifact,
@@ -93,8 +92,7 @@ def asking_widget(fragment, registry: dict) -> dict | None:
         (
             rec
             for rec in fragment.lf_elements
-            if entry_asks(registry.get(rec["tag"]) or {})
-            and matches_when(rec["attrs"], registry[rec["tag"]]["awaits"].get("when"))
+            if asks(rec, registry.get(rec["tag"]) or {})
             and not shown_in(rec, registry)
         ),
         None,

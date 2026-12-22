@@ -77,7 +77,7 @@ from leaf.log.projection import (
 from leaf.log.replaced_revisions import once_asked
 from leaf.source.passages import enclosing_of
 from leaf.source.question_sources import QuestionSources, question_sources
-from leaf.source.registry.contract import matches_when
+from leaf.source.registry.contract import asks
 
 
 def question_ids(message: dict) -> list[str]:
@@ -340,7 +340,7 @@ class _QuestionReducer:
         return self._entry(record).get("awaits", {})
 
     def _local(self, record):
-        return matches_when(record["attrs"], self._declaration(record).get("when"))
+        return asks(record, self._entry(record))
 
     def _answered(self, record):
         return self.answers.get(record["attrs"].get("id"), False)

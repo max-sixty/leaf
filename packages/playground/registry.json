@@ -1,26 +1,24 @@
 {
   "lf-playground": {
-    "description": "A live preview where the user can explore settings, compare designs or submit a configuration.",
+    "description": "A form whose values drive a live preview. With a submit button it asks the user for a choice and records it; without one it is for exploring.",
     "attributes": {
       "properties": {
-        "controls": {
-          "type": "string",
-          "enum": ["rail"]
-        },
-        "explore": {
-          "type": "boolean"
-        },
-        "submit-label": {
+        "label": {
           "type": "string",
           "minLength": 1
+        },
+        "controls": {
+          "type": "string",
+          "enum": [
+            "top",
+            "rail"
+          ]
         }
       }
     },
     "awaits": {
       "value": "choose",
-      "when": {
-        "explore": [false]
-      }
+      "submits": true
     },
     "verbs": {
       "choose": {
@@ -28,9 +26,8 @@
           "properties": {
             "values": {
               "type": "object",
-              "minProperties": 1,
               "propertyNames": {
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                "pattern": "^[A-Za-z0-9_-]+$"
               },
               "additionalProperties": {}
             },
@@ -39,7 +36,9 @@
               "minLength": 1
             }
           },
-          "required": ["values", "instruction"]
+          "required": [
+            "values"
+          ]
         }
       },
       "tune": {
@@ -49,12 +48,14 @@
               "type": "object",
               "minProperties": 1,
               "propertyNames": {
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                "pattern": "^[A-Za-z0-9_-]+$"
               },
               "additionalProperties": {}
             }
           },
-          "required": ["values"]
+          "required": [
+            "values"
+          ]
         },
         "unsent": true
       }
@@ -71,10 +72,15 @@
           "minLength": 1
         }
       },
-      "required": ["id", "label"]
+      "required": [
+        "id",
+        "label"
+      ]
     },
     "content": "members",
-    "owners": ["lf-playground"],
+    "owners": [
+      "lf-playground"
+    ],
     "instructions": "A control the preset has no setting for keeps its current value.",
     "example": "<lf-playground id=\"notice\" submit-label=\"Use this style\">\n  <aside>\n    <fieldset>\n      <legend>Tone</legend>\n      <label><input type=\"radio\" name=\"tone\" value=\"calm\" checked> Calm</label>\n      <label><input type=\"radio\" name=\"tone\" value=\"urgent\"> Urgent</label>\n    </fieldset>\n    <label>Corner radius <input type=\"range\" name=\"radius\" min=\"0\" max=\"16\" value=\"8\"></label>\n    <label><input type=\"checkbox\" name=\"compact\"> Compact</label>\n  </aside>\n  <lf-playground-preset id=\"preset-incident\" label=\"Incident alert\">\n    <lf-playground-setting for=\"tone\" value=\"urgent\"></lf-playground-setting>\n    <lf-playground-setting for=\"radius\" value=\"0\"></lf-playground-setting>\n    <lf-playground-setting for=\"compact\" value=\"true\"></lf-playground-setting>\n  </lf-playground-preset>\n  <p>Checkout latency exceeded 800 ms.</p>\n  <lf-playground-output>Use <output for=\"tone\"></output> notices.</lf-playground-output>\n</lf-playground>"
   },
@@ -89,15 +95,22 @@
           "type": "string"
         }
       },
-      "required": ["for", "value"]
+      "required": [
+        "for",
+        "value"
+      ]
     },
     "content": "empty",
-    "owners": ["lf-playground-preset"],
+    "owners": [
+      "lf-playground-preset"
+    ],
     "instructions": "Set `for` to a field's name in this playground, and write `value` as the field's own `value` attribute holds it (number, true/false, radio/option value, or space-separated values for `<select multiple>`)."
   },
   "lf-playground-output": {
     "description": "The instruction sent with the chosen settings, shown in the actions bar's “Show instruction” popover.",
-    "owners": ["lf-playground"],
+    "owners": [
+      "lf-playground"
+    ],
     "instructions": "Authored markup renders as ordinary HTML: use `<p>`, `<ul>`, or `<br>` for separate lines, because bare newlines collapse. When copied or sent, Leaf preserves rendered block boundaries and preformatted whitespace, and trims leading and trailing whitespace. A page script can write words of its own into an element inside it."
   }
 }

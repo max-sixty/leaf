@@ -435,6 +435,7 @@ class SourceDocument:
         # The record of each lf-* element, by where its start tag begins, for the
         # authoring walk: the parser hands out a new object per visit of an element.
         self._records = {}
+        self._controls = []
         tree = (
             turbohtml.parse_fragment(
                 source, context="template", scripting=True, source_locations=True
@@ -447,6 +448,9 @@ class SourceDocument:
         for child in self.tree.children:
             if isinstance(child, turbohtml.Element):
                 self._index(child, holder=None, in_svg=False)
+        if self.lf_elements:
+            for control in self._controls:
+                self._submits(control)
 
     @cached_property
     def authoring(self) -> "Authoring":
@@ -519,11 +523,15 @@ class SourceDocument:
                     "text": False,
                     "body": "",
                     "holder": holder,
+                    "submits": False,
                 }
                 self.lf_elements.append(record)
                 self._records[_start(element)] = record
                 if identity:
                     self.holders[identity] = record
+
+        if located and tag in ("button", "input"):
+            self._controls.append(element)
 
         if in_svg or (located and tag == "svg"):
             for child in element.children:
@@ -539,6 +547,37 @@ class SourceDocument:
 
         if tag == "template" and "data-sample" in element.attrs:
             self._sample_resources(element)
+
+    def _submits(self, control) -> None:
+        """Mark each lf-* element round a form the user can send, by its submit button, as
+        holding one (`submits`). HTML decides what submits: a `<button>` whose type names
+        neither other kind, in the form its `form` names or else the one around it.
+        `method="dialog"` closes a dialog and sends nothing. An element inside another of
+        its own kind keeps its forms to itself. `lf-playground.ts` (`sends`) reads the
+        same fact as it draws."""
+        kind = (control.attrs.get("type") or "").lower()
+        if kind in ("button", "reset") or (control.tag == "input" and kind != "submit"):
+            return
+        forms = (
+            (at for at in self.tree.select("form") if at.attrs.get("id") == named)
+            if (named := control.attrs.get("form")) is not None
+            else (at for at in control.ancestors if at.tag == "form")
+        )
+        if (form := next(forms, None)) is None:
+            return
+        method = control.attrs.get("formmethod", form.attrs.get("method")) or ""
+        if method.lower() == "dialog":
+            return
+        within = [
+            at
+            for at in form.ancestors
+            if isinstance(at, turbohtml.Element) and self._source_element(at)
+        ]
+        if any(at.tag == "template" for at in within):
+            return
+        for at in {at.tag: at for at in reversed(within)}.values():
+            if at.tag.startswith("lf-"):
+                self._records[_start(at)]["submits"] = True
 
     @staticmethod
     def _record_direct_contents(record: dict, element) -> None:

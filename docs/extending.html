@@ -690,6 +690,10 @@ packages/signoff/
             ><code class="language-js">export default defineWidget("lf-list", List, {
   answered: (state) =&gt; Boolean(state.pick?.action), // "pick" is the verb
 });</code></pre>
+            <p id="record-done">
+              To wait until the user says they are done, record that with a verb of its
+              own and name it there instead, as <code>lf-options</code> does.
+            </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
               adds the attribute <code>restated</code> to the element it changed. Leaf declares <code>restated</code> for a widget that records a single

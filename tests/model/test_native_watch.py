@@ -362,6 +362,17 @@ def _write_during_native_wait(watch, write, monkeypatch):
             )
 
 
+def _wait_on_a_loop(changes):
+    """Wait for `changes` as an owner on an event loop does (`file_changes.changed`), on
+    a thread of its own: the browser fixture leaves Playwright's loop running on the
+    test's."""
+    from leaf.log import file_changes
+
+    looking = file_changes.changed([(changes, changes.mark())])
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(asyncio.run, asyncio.wait_for(looking, STATED_TIMEOUT)).result()
+
+
 def test_an_explicit_native_watch_follows_foreign_claim_and_lifecycle_publications(
     page_dir, monkeypatch
 ):
@@ -854,8 +865,7 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
             monkeypatch,
         )
         assert watch.changes is not None
-        looking = file_changes.changed([(watch.changes, watch.changes.mark())])
-        asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
+        _wait_on_a_loop(watch.changes)
     finally:
         watch.release()
     said = [json.loads(line) for line in capfd.readouterr().err.splitlines()]
@@ -906,8 +916,7 @@ def test_a_refused_directory_is_looked_at_while_another_keeps_changing(
     writer = threading.Thread(target=write)
     writer.start()
     try:
-        looking = file_changes.changed([(changes, changes.mark())])
-        asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
+        _wait_on_a_loop(changes)
         # The refusal costs only the waits on that directory.
         heard = file_changes.FileChanges({busy: False}, lambda _path: False)
         assert not heard.wait(heard.mark(), 2 * file_changes.REFUSED_LOOK_S)

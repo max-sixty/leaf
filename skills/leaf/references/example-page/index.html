@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Review nine synthetic latency and throughput measurements and record a configuration for the next production-like validation run.">
+  <title>Latency vs. throughput</title>
+  <script src="/page/app.js" defer></script>
+  <link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+  <main class="review">
+    <header class="masthead">
+      <div class="masthead-inner">
+        <p class="eyebrow">Service benchmark review</p>
+        <h1>Latency vs. throughput</h1>
+        <p>Nine synthetic runs to guide the next validation.</p>
+        <nav aria-label="Review sections">
+          <a href="#comparison">Chart</a>
+          <a href="#measurements">Exact measurements</a>
+          <a href="#next-run">Next run</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="review-grid">
+      <section id="comparison" class="plot-panel" aria-labelledby="plot-heading">
+        <header class="panel-heading">
+          <h2 id="plot-heading">Measured runs</h2>
+          <p>Select a point by configuration and worker count.</p>
+        </header>
+        <div class="chart-key" aria-label="Chart key">
+          <span><i class="key-dot"></i>Feasible</span>
+          <span><i class="key-dot key-fail"></i>Outside limits</span>
+          <span class="key-threshold"><i></i>700 ms p99 limit</span>
+        </div>
+        <div id="scatter" role="group" aria-label="Throughput versus p99 latency scatter plot. Point labels show configuration and worker count."></div>
+        <section id="inspection" class="inspection-panel" aria-labelledby="inspection-heading">
+          <div class="inspection-head">
+            <h2 id="inspection-heading"><label for="run-select">Inspect a run</label></h2>
+            <select id="run-select">
+              <optgroup label="Configuration A">
+                <option value="a1">A · 1 worker</option>
+                <option value="a2">A · 2 workers</option>
+                <option value="a4" selected>A · 4 workers</option>
+              </optgroup>
+              <optgroup label="Configuration B">
+                <option value="b1">B · 1 worker</option>
+                <option value="b2">B · 2 workers</option>
+                <option value="b4">B · 4 workers</option>
+              </optgroup>
+              <optgroup label="Configuration C">
+                <option value="c1">C · 1 worker</option>
+                <option value="c2">C · 2 workers</option>
+                <option value="c4">C · 4 workers</option>
+              </optgroup>
+            </select>
+          </div>
+          <div id="inspection-details" aria-live="polite" aria-atomic="true">
+            <dl class="run-details">
+              <div><dt>Configuration</dt><dd data-detail="config">A</dd></div>
+              <div><dt>Workers</dt><dd data-detail="workers">4</dd></div>
+              <div><dt>Throughput</dt><dd data-detail="throughput">1,240 <small>req/s</small></dd></div>
+              <div><dt>p99 latency</dt><dd data-detail="latency">180 <small>ms</small></dd></div>
+              <div><dt>Errors</dt><dd data-detail="errors">0.04%</dd></div>
+            </dl>
+            <p data-detail="status">Meets both screening limits</p>
+          </div>
+        </section>
+      </section>
+      <aside class="review-sidebar" aria-label="Screening and validation plan">
+        <section id="screening" class="screening" aria-labelledby="screening-heading">
+          <div class="screening-summary">
+            <p class="eyebrow">Screening result · 7 of 9 feasible</p>
+            <h2 id="screening-heading">A · 4 workers</h2>
+            <p><strong>1,240 requests/s</strong> is the highest measured throughput that meets both limits.</p>
+            <div class="limits"><span>p99 ≤ 700 ms</span><span>Errors ≤ 0.1%</span></div>
+          </div>
+          <div class="alternatives">
+            <h3>Why the faster runs failed</h3>
+            <dl class="higher-runs">
+              <div><dt>B · 4 <span>1,380 req/s</span></dt><dd>650 ms p99 passes. <strong>0.18% errors</strong> exceed the limit.</dd></div>
+              <div><dt>C · 4 <span>1,420 req/s</span></dt><dd><strong>1,460 ms p99</strong> and <strong>0.25% errors</strong> both exceed the limits.</dd></div>
+            </dl>
+            <p class="caveat">One run per cell leaves repeat-run uncertainty, production performance and SLO compliance undetermined.</p>
+          </div>
+        </section>
+        <lf-group id="next-run" class="decision-panel">
+          <h2>Next production-like run</h2>
+          <p>Record a plan in Leaf for a future run. Test execution and deployment are separate actions.</p>
+          <lf-playground id="validation-plan" submit-label="Record validation plan">
+            <div class="plan-field">
+              <label for="plan-run">Configuration and worker count</label>
+              <select id="plan-run" name="run">
+                <option>A · 1 worker</option>
+                <option>A · 2 workers</option>
+                <option selected>A · 4 workers</option>
+                <option>B · 1 worker</option>
+                <option>B · 2 workers</option>
+                <option>B · 4 workers</option>
+                <option>C · 1 worker</option>
+                <option>C · 2 workers</option>
+                <option>C · 4 workers</option>
+              </select>
+            </div>
+            <lf-playground-output>Plan the next production-like validation for configuration <output for="run"></output>. Record the plan only.</lf-playground-output>
+          </lf-playground>
+          <p id="plan-status" class="plan-status" role="status">No plan recorded yet.</p>
+        </lf-group>
+      </aside>
+    </div>
+
+    <section id="measurements" class="measurement-panel" aria-labelledby="measurements-heading">
+      <header class="panel-heading">
+        <h2 id="measurements-heading">Exact measurements</h2>
+        <p>One five-minute synthetic run per configuration and worker count. Errors are percentages.</p>
+      </header>
+      <table id="run-data" aria-labelledby="measurements-heading">
+        <thead>
+          <tr>
+            <th scope="col">Config.</th>
+            <th scope="col">Workers</th>
+            <th scope="col">Throughput <span>(req/s)</span></th>
+            <th scope="col">p99 <span>(ms)</span></th>
+            <th scope="col">Errors <span>(%)</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-run="a1"><th scope="row">A</th><td>1</td><td>680</td><td>420</td><td>0.01</td></tr>
+          <tr data-run="a2"><th scope="row">A</th><td>2</td><td>980</td><td>620</td><td>0.03</td></tr>
+          <tr data-run="a4"><th scope="row">A</th><td>4</td><td>1240</td><td>180</td><td>0.04</td></tr>
+          <tr data-run="b1"><th scope="row">B</th><td>1</td><td>760</td><td>390</td><td>0.02</td></tr>
+          <tr data-run="b2"><th scope="row">B</th><td>2</td><td>1130</td><td>590</td><td>0.04</td></tr>
+          <tr data-run="b4"><th scope="row">B</th><td>4</td><td>1380</td><td>650</td><td>0.18</td></tr>
+          <tr data-run="c1"><th scope="row">C</th><td>1</td><td>820</td><td>460</td><td>0.02</td></tr>
+          <tr data-run="c2"><th scope="row">C</th><td>2</td><td>1100</td><td>660</td><td>0.08</td></tr>
+          <tr data-run="c4"><th scope="row">C</th><td>4</td><td>1420</td><td>1460</td><td>0.25</td></tr>
+        </tbody>
+      </table>
+      <div id="method" class="method">
+        <p>A, B and C are alternative implementations of the same service. Load-generator workers run concurrently and can each have multiple requests in flight.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -31,6 +31,9 @@ with itself, or a figure is your own estimate, say so there, since a choice you 
 silence reads as a fact. Link each pull request, issue, commit and file where you name
 it.
 
+`references/example-page/` is a finished page, made with the `ui` and `playground`
+packages, at the standard to aim for: read it for how it's designed, not for its subject.
+
 ## What Leaf gives you
 
 One page can draw on every level:

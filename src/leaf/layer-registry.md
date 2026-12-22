@@ -111,9 +111,11 @@ Every reader of `layer.json` checks that protocol number before reading any fiel
 - Renewal keeps the page's event log. If this Leaf fails to read a line of that log, or
   finds an event kind it doesn't know, renewal refuses the page as unreadable
   (`refusals.PageUnreadable`), since every reading would otherwise skip that kind without
-  a word. Hooks, `watch`, and page followers then skip it and report it to the agent,
-  which moves the page to a new directory. A session's hooks and watch run the copy of
-  Leaf that its harness loaded; `session-lifetime.md`, "Which Leaf runs a session",
+  a word. It refuses a page that holds no files for its live version too. Both are
+  decided with the page still served, so the user's tab keeps the server it has, and what
+  they send there lands in the log. Hooks, `watch`, and page followers then skip it and
+  report it to the agent, which moves the page to a new directory. A session's hooks and
+  watch run the copy of Leaf that its harness loaded; `session-lifetime.md`, "Which Leaf runs a session",
   explains what another Leaf may do to pages held by that session.
 
 Any schema change to the layer record keeps `packages` as the page's selection with the

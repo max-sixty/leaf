@@ -660,8 +660,8 @@ def test_words_change_wherever_they_stand(browser, serve):
     """An element that holds words itself is a block of the comparison whatever its tag:
     a `div` of a bold label and a span, and a wrapper or list item with words beside the
     blocks inside it. Each block answers for its own words, so a wrapper and a paragraph
-    in it that both change are one change, with one bar and each word on its card once;
-    a change past an unchanged paragraph of the wrapper is another; and a paragraph's
+    in it that both change are one change, with a bar beside the words of each and each
+    word on its card once; a change past an unchanged paragraph of the wrapper is another; and a paragraph's
     change leaves the wrapper round it unmarked."""
     url = live_url(serve(WORDS_ANYWHERE))
     revise(
@@ -685,9 +685,20 @@ def test_words_change_wherever_they_stand(browser, serve):
     expect(page.locator("main [data-lf-ins-block]")).to_have_count(10)
     assert marked_ids(page) == [*blocks, "sizes"]
     bars = page.locator(".lf-change-bar:not([data-lf-gap])")
-    expect(bars).to_have_count(9)
-    barred = bars.evaluate_all("bars => bars.map(b => b.dataset.lfFor)")
-    assert set(barred) == {*blocks, "sizes"} - {"inner"}
+    expect(bars).to_have_count(10)
+    beside = bars.evaluate_all("""(bars) => Object.fromEntries(bars.map((bar) => {
+      const { top, bottom } = bar.getBoundingClientRect();
+      const lines = [...document.querySelectorAll("main p, main li, main div, main b")]
+        .filter((line) => {
+          const box = line.getBoundingClientRect();
+          return box.top < bottom - 1 && box.bottom > top + 1;
+        });
+      return [bar.dataset.lfFor, lines.map((line) => line.id || line.localName)];
+    }))""")
+    assert set(beside) == {*blocks, "sizes"}
+    assert beside["wrap"] == ["wrap", "b"]
+    assert beside["inner"] == ["wrap", "inner"]
+    assert beside["step"] == ["step"]
     # A paragraph taken out of the end of a wrapper leaves its gap at that end.
     expect(
         page.locator('.lf-change-bar[data-lf-gap="after"][data-lf-for="risks"]')

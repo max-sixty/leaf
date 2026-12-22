@@ -17,13 +17,12 @@
    panel's status. The bar leaves once the work is answered or stalls.
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
-   base, each a hunk of the block diff, and this owner draws each changed block that
-   stands in no other block of its change as a bar in the change's muted ink beside it.
-   Both kinds of bar stand in one lane, clear of the ring and reference contours Leaf
-   draws round the block and round the boxes about it (`barLeft`), so none of the user's
-   marks there touches a bar; where the agent works on a block that has already changed,
-   its bar covers the change's until the work ends, and the Change entry still names the
-   change. The user chose the lane over bars nearer the block, which ran into the user's
+   base, each a hunk of the block diff, and this owner draws each changed block as a bar
+   in the change's muted ink beside the words it holds itself. Both kinds of bar stand in
+   one lane, clear of the ring and reference contours Leaf draws round the block and
+   round the boxes about it (`barLeft`), so none of the user's marks there touches a bar;
+   where the agent works on a block that has already changed, its bar covers the change's
+   until the work ends, and the Change entry still names the change. The user chose the lane over bars nearer the block, which ran into the user's
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
@@ -101,7 +100,7 @@ import {
   comparisonChangesAtom,
   toggleChangeCard,
 } from "./version.js";
-import { changeKey, elementKey, gapHolder, outermost } from "./version-comparison.js";
+import { changeKey, elementKey, gapHolder, ownRange } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
@@ -305,8 +304,12 @@ const atWorkAtom = Atom.make((get): readonly Element[] => {
 // is drawn again as the revision shown is stamped, as the change's entry says it.
 const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
 
-// A bar beside `target`.
-const bar = (kind: "change" | "work", target: Element): Item => ({
+// A bar beside `target`, or beside `words`, the part of it that changed.
+const bar = (
+  kind: "change" | "work",
+  target: Element,
+  words: Range | null = null,
+): Item => ({
   key: `${kind} ${elementKey(target)}`,
   face: {
     key: `${kind} ${elementKey(target)}`,
@@ -318,7 +321,8 @@ const bar = (kind: "change" | "work", target: Element): Item => ({
   target,
   rect: ({ rect }) => {
     const left = barLeft(target, rect);
-    return { left, right: left + BAR, top: rect.top, bottom: rect.bottom };
+    const { top, bottom } = words?.getBoundingClientRect() ?? rect;
+    return { left, right: left + BAR, top, bottom };
   },
   watches: [target],
 });
@@ -380,7 +384,7 @@ const paintAtom = Atom.family((ringed: string | null) =>
     const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
     const items: Item[] = [
       ...changes.flatMap((change) =>
-        outermost(change.blocks).map((block) => bar("change", block)),
+        change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),

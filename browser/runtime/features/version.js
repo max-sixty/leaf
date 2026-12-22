@@ -136,7 +136,7 @@ import {
   gapHolder,
   hasChangeWords,
   loadBase,
-  outermost,
+  ownRange,
   paintedSource,
 } from "./version-comparison.js";
 
@@ -914,8 +914,8 @@ export function createVersionController({
           const widgets = readApplication().effective.widgets;
           const outgoingSource = paintedSource(outgoingNodes, widgets);
           const current = paintedSource(readPageSource(readAtom), widgets);
-          for (const block of outermost(changedSince(outgoingSource, current).changed))
-            backgroundFlash(block);
+          for (const block of changedSince(outgoingSource, current).changed)
+            if (!ownRange(block)) backgroundFlash(block);
           getService(Notifications).notice(`Updated to ${target.label}`, {
             background: true,
             about: "update",

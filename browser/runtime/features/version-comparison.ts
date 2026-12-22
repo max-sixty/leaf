@@ -36,7 +36,7 @@ import { queryAllUnder } from "../dom/shadow.js";
 import type { SourceElement, SourceNode } from "../state/page-source.js";
 import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
-import { byRenderedOrder, under } from "../lib/shadow-tree.js";
+import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
 import type { TextRun } from "../lib/text-alignment.js";
 import { counted } from "../lib/words.js";
@@ -611,13 +611,19 @@ export function changedSince(
   };
 }
 
-export function outermost(blocks: Iterable<Element>) {
-  const outer: Element[] = [];
-  for (const block of blocks) {
-    const last = outer.at(-1);
-    if (!last || !under(block, last)) outer.push(block);
-  }
-  return outer;
+/** Where the words a block holds itself stand, or null where it holds no other block, so
+ * its whole box is theirs. */
+export function ownRange(block: Element): Range | null {
+  const words = comparisonTextNodes(block).filter(({ node, start, end }) =>
+    /\S/.test(node.data.slice(start, end)),
+  );
+  const own = words.filter((segment) => blockOf(segment) === block);
+  const [first, last] = [own[0], own.at(-1)];
+  if (!first || !last || own.length === words.length) return null;
+  const range = document.createRange();
+  range.setStart(first.node, first.start);
+  range.setEnd(last.node, last.end);
+  return range;
 }
 
 // An element's part in a key: its id where it has one, so the element a revision draws

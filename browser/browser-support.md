@@ -246,6 +246,19 @@ Recheck once the notes of a Safari release list the fix: with those rules remove
 a page with a titled `lf-options` group 200px wide, widen it to 402px, and compare its
 card heights with a fresh load at 402px.
 
+### A width query inside a style query before Chrome 149
+
+In Chrome 135 to 148, `@container (width >= …)` nested in `@container style(…)` never
+matches where the two find different containers. The contents map stayed an inline list
+on a wide window there. The map puts the width query outside
+(`packages/default/styles/toc.css`), which every version reads. The nested queries left,
+for full-height tab lists and playground rails (`packages/default/styles/tabs.css` and
+`packages/playground/defaults.css`), draw nothing differently in `examples/`.
+
+Recheck: `body { container-type: inline-size } main { --a: 1 } @container style(--a: 1)
+{ @container (width >= 100px) { p { color: red } } }` with a `<p>` in `<main>`; the words
+are red in 134.0.6998.35 and 149.0.7827.55 and not in 148.0.7778.96.
+
 ### Baseline content-alignment
 
 Option cards laid across align their titles with `align-content: first baseline`

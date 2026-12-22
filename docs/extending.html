@@ -20,7 +20,10 @@
         margin-inline-start: 0;
       }
       #module-table td:first-child {
-        min-width: 11rem;
+        min-width: min(11rem, 30vw);
+      }
+      #module-table code {
+        overflow-wrap: anywhere;
       }
       .package-catalog {
         display: grid;
@@ -386,8 +389,9 @@
           widgets, a theme or both to the pages an agent writes.
         </p>
         <p id="extending-scope">
-          The first four tabs cover writing a package. The Pages and Layout tabs cover
-          what one page can hold without a package. The page on
+          The first four tabs cover writing a package, and Packages lists the ones Leaf
+          ships. Pages and Layout cover what one page can hold without a package. The
+          page on
           <a href="/internals/#package-interface">Leaf’s internals</a>
           explains one whole widget line by line.
         </p>
@@ -430,12 +434,14 @@ $ leaf package check packages/signoff --render</code></pre>
               <code>package init</code> writes a working yes-or-no widget for you to
               change. Every widget’s tag starts with <code>lf-</code>.
             </p>
-            <pre id="package-files">
-packages/signoff/
-  registry.json             the declaration: what the tag takes and records
-  widgets/lf-signoff.js     the module: what it draws, and what a press does
-  defaults.css              its styles
-</pre>
+            <dl class="package-facts" id="package-files">
+              <dt><code>registry.json</code></dt>
+              <dd>The declaration: what the tag takes and records.</dd>
+              <dt><code>widgets/lf-signoff.js</code></dt>
+              <dd>The module: what the widget draws, and what a press does.</dd>
+              <dt><code>defaults.css</code></dt>
+              <dd>The widget’s styles.</dd>
+            </dl>
             <p id="package-check-render">
               <code>--render</code> draws each widget’s <code>example</code> in Chrome,
               presses its controls, and prints where it saved the screenshots. Without

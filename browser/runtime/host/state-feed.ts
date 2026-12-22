@@ -396,7 +396,11 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
           else
             applicationState.setReach({
-              reach: runtime.keyRefused ? "refused" : "unreachable",
+              reach: runtime.keyRefused
+                ? "refused"
+                : applicationState.peek().effective.unheld
+                  ? "closed"
+                  : "unreachable",
             });
           await tick();
         }

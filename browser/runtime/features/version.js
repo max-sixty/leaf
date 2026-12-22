@@ -915,7 +915,7 @@ export function createVersionController({
           const current = paintedSource(readPageSource(readAtom), widgets);
           for (const block of changedSince(outgoingSource, current).changed)
             backgroundFlash(block);
-          getService(Notifications).notice(`Updated to ${target.label}`, {
+          getService(Notifications).notice("Page updated", {
             background: true,
             about: "update",
           });

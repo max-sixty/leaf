@@ -110,8 +110,8 @@ const after = (head        , words        , step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
-const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
+const CLOSED_ADDS =
+  "Start or resume a session in the same project and ask for this page. Keep this tab open: it reconnects by itself, and changes made here then go through.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -241,7 +241,7 @@ function statusWords({
 
 // The page's status from the server's latest answer: `state` is the reading the page
 // adopted, and `reach` how the latest read was answered (the publication's `reach`):
-// with that reading, with nothing (`unreachable`, or `refused` where the server refused
+// with that reading, with nothing (`unreachable`, `closed`, or `refused` where the server refused
 // this tab's key rather than going away), with an error of its own (`faulted`, whose
 // words are `fault`), or with a reading the page could not apply (`broken`). The
 // answer is the status's reading before the On lists join it (`statusModel`): its
@@ -294,21 +294,23 @@ export function pageStatus(
   }
   // An unreachable server is reported, not asked about: the page retries on its own, the
   // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting (host/delivery.js). When the last reading was an unheld
-  // local page (`presence: "gone"` and no `publication`, as after a session-lifetime
-  // server's `ORPHAN_GRACE_SECS` or when an unheld persistent server stops), report a
-  // calm closure instead of an alarmed reconnect loop; hosted copies (`publication`) stay
-  // on call while idle and still report a lost connection. Otherwise the Leaf icon turns red
-  // and the words stay a report (floating-panel.css).
-  if (reach !== "reached") {
-    if (state && !state.publication && state.activity.presence === "gone")
-      return {
-        kind: "closed",
-        tone: "",
-        summary: "Page closed — the agent left",
-        explanation: CLOSED_LINE,
-        adds: CLOSED_ADDS,
-      };
+  // itself that it is waiting (host/delivery.js). The Leaf icon turns red and the words
+  // stay a report (floating-panel.css). When the last reading was an unheld local page
+  // (`closed`, as after a session-lifetime server's `ORPHAN_GRACE_SECS` or when an unheld
+  // persistent server stops), report a calm closure instead of an alarmed reconnect
+  // loop; hosted copies (`publication`) stay on call while idle and still report a lost
+  // connection.
+  if (reach === "closed") {
+    const summary = `Page closed — ask ${state?.agent ?? "the agent"} to reopen it`;
+    return {
+      kind: "closed",
+      tone: "",
+      summary,
+      explanation: `${summary}. ${CLOSED_ADDS}`,
+      adds: CLOSED_ADDS,
+    };
+  }
+  if (reach === "unreachable")
     return {
       kind: "unreachable",
       tone: "blocked",
@@ -316,7 +318,6 @@ export function pageStatus(
       explanation: OFFLINE_LINE,
       adds: "",
     };
-  }
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
   const facts = activityFacts(get, state);

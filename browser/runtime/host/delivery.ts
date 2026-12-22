@@ -15,7 +15,9 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
+import { readAtom } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
+import { reachAtom } from "../state/semantic-state.js";
 import { isReaction } from "../state/thread/model.js";
 import {
   ServerClient,
@@ -132,11 +134,15 @@ function createDelivery({
         Effect.tapError(() =>
           Effect.sync(() => {
             // A refused key ends only when the user opens the link, so say that rather
-            // than promising a retry that cannot succeed on its own.
+            // than promising a retry that cannot succeed on its own. A closed page is no
+            // error: its status says so, and the gesture said that this tab keeps it
+            // (records/pending/dispatch.js, `startPost`).
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${outcome}`
-                : `Lost the connection — keep this tab open so ${outcome}`,
+                : readAtom(reachAtom).reach === "closed"
+                  ? null
+                  : `Lost the connection — keep this tab open so ${outcome}`,
             );
           }),
         ),

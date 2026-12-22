@@ -22,7 +22,7 @@
      first read fails waits on and presents on a later answer; a page declared failed
      (`lf-startup-failed`) is its readable fallback (prepaint.js) and never presents.
    - Once presented, the arrival lands: on the URL's fragment, the thread it names and
-     the entry's record, then the "Updated to" notice where the page shows a revision
+     the entry's record, then the "Page updated" notice where the page shows a revision
      the tab hadn't. The reader's snapshot starts the frame after (panel/reader.js).
 
    Each later answer, as on a reconnect or a return to a hidden page, is the feed's
@@ -338,7 +338,7 @@ export const pageStartup = ({
             deferredArrival(arrive(restoration, landArrival)),
           );
           if (arrival.showsUpdatedNotice(runtime.currentRevision))
-            notifications.notice(`Updated to ${runtime.currentLabel}`, {
+            notifications.notice("Page updated", {
               background: true,
             });
         });

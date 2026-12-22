@@ -184,7 +184,7 @@ const NO_STANDING                      = new Set();
 // would cover the page to repeat (transport/notifications.js, `about`): a thread closes
 // or opens again where they pressed it, and an edit goes, or stays marked on its
 // message. A page update flashes the blocks it changed while the Leaf icon sways. Where those
-// blocks are out of view the sway is the only sign, and "Updated to v4" would add
+// blocks are out of view the sway is the only sign, and "Page updated" would add
 // neither where the change is nor anything to press.
 const SHOWN_FOLDED                      = new Set(["resolution", "edit", "update"]);
 

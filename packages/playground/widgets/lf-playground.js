@@ -1459,22 +1459,27 @@ const showing = (host             , args          , changes                     
             for (const control of listedIn(host, form))
               control.toggleAttribute("disabled", true);
         say(values);
-        // A page's rule for one field may clear or redraw another that Leaf is setting too,
-        // so each is set again before its own events, and once more after the last.
+        // A page's script answers these events, and a value it works out stands. A field it
+        // only cleared, as one that follows another, is filled again.
         const heard = news.length > 0;
         telling = true;
         for (let pass = 0; news.length && pass < 2; pass++) {
-          for (const { field, from, to } of news) {
-            const held = fieldControls(host).get(field.name) ?? [];
-            if (!same(read(field.kind, held), to)) write(field, held, to);
-            for (const control of held.filter((each) => turns(field, each, from, to)))
+          const now = fieldControls(host);
+          const heldBy = ({ name }       ) => now.get(name) ?? [];
+          for (const { field, to } of news)
+            if (!same(read(field.kind, heldBy(field)), to))
+              write(field, heldBy(field), to);
+          for (const { field, from, to } of news)
+            for (const control of heldBy(field).filter((each) =>
+              turns(field, each, from, to),
+            ))
               for (const type of ["input", "change"])
                 control.dispatchEvent(new Event(type, { bubbles: true }));
-          }
-          const held = fieldControls(host);
-          news = news.filter(
-            ({ field, to }) => !same(read(field.kind, held.get(field.name) ?? []), to),
-          );
+          const after = fieldControls(host);
+          news = news.filter(({ field, to }) => {
+            const value = read(field.kind, after.get(field.name) ?? []);
+            return !same(value, to) && same(value, field.initial);
+          });
         }
         telling = false;
         look(heard);

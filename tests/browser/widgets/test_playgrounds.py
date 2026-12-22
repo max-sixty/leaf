@@ -825,6 +825,49 @@ def test_an_author_can_revise_a_field_the_user_left_alone(browser, serve):
     }
 
 
+def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):
+    """A total the script works out from the user's quantity follows the author's new
+    price, though the old total was recorded beside the quantity. A field the script only
+    clears as another is set comes back as the user left it."""
+
+    def source(price):
+        return leaf_page(
+            "Order",
+            f"""<h1>Order</h1><lf-playground id="order" label="How many?"><form id="order-form">
+<label>Quantity <input type="number" name="qty" value="1"></label>
+<label>Instead <input name="instead"></label><input type="hidden" name="total" value="">
+<button>Order them</button></form></lf-playground><script>
+  const {{ qty, instead, total }} = document.getElementById("order-form").elements;
+  const work = () => {{ total.value = String(qty.value * {price}); }};
+  qty.addEventListener("input", () => {{ work(); instead.value = ""; }});
+  work();
+</script>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(10))))
+    quantity, instead = page.get_by_label("Quantity"), page.get_by_label("Instead")
+    total = page.locator("[name=total]")
+    quantity.fill("3")
+    instead.fill("Two trays")
+    with sending(page, "the order so far"):
+        page.keyboard.press("Tab")
+    recorded = {"qty": 3, "instead": "Two trays", "total": "30"}
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == recorded
+
+    (serve.page_dir / "index.html").write_text(source(12))
+    expect(total).to_have_value("36")
+    expect(quantity).to_have_value("3")
+    expect(instead).to_have_value("Two trays")
+    page.reload()
+    wait_until_ready(page)
+    expect(total).to_have_value("36")
+    expect(instead).to_have_value("Two trays")
+    with sending(page, "the order"):
+        page.get_by_role("button", name="Order them").click()
+    values = actions(serve.page_dir)[-1]["detail"]["values"]
+    assert values == {**recorded, "total": "36"}
+
+
 def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     """The agent can tell the proposals the user left alone from those they changed. Each
     send is compared with the page, not with the send before it."""

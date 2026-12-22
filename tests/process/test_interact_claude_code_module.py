@@ -1085,13 +1085,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         }
     )
     message = "Should the retry limit be 3 or 5?"
-    thread = json.dumps(
-        {
-            "threads": [
-                {"ask": 1, "title": "The retry limit for uploads", "text": message}
-            ]
-        }
-    )
+    thread = f"=== 1: The retry limit for uploads\n{message}\n"
     driven = ClaudeCode(
         spawn, "cc-fork", {"forkAnswer": reply, "completeReply": thread}
     )

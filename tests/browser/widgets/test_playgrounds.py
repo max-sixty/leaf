@@ -1480,7 +1480,7 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     # The agent takes the user's answer into the page, so it is the page's value now.
     (serve.page_dir / "index.html").write_text(menu(" checked"))
     expect(page.locator("#tart input[checked]")).to_be_attached()
-    page.get_by_role("radio", name="Keep").click()
+    page.locator("#cheese-keep").click()
     assert sent()["changed"] == ["cheese"]
 
 

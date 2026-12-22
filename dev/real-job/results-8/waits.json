@@ -317,5 +317,173 @@
     "other tools": 0.1
    }
   }
+ ],
+ "plan-meals-leaf-plain-1": [
+  {
+   "side": "leaf",
+   "readable": 2.96,
+   "opened": 4.03,
+   "finished": 3.91,
+   "versions_before_finished": 2,
+   "changed_between": {
+    "gone": [
+     "Three of you",
+     "You",
+     "Three of you",
+     "You",
+     "Three of you",
+     "You",
+     "Three of you",
+     "You",
+     "Three of you",
+     "You"
+    ],
+    "new": [
+     "Meat eaters",
+     "You (veggie)",
+     "Meat eaters",
+     "You (veggie)",
+     "Meat eaters",
+     "You (veggie)",
+     "Meat eaters",
+     "You (veggie)",
+     "Meat eaters",
+     "You (veggie)"
+    ]
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "He'll do omelettes with peas on Thursday, he can manage that. Also Friday: can we have a mild veg curry with rice instead, same for everyone. And the pesto:",
+     "picked_up": 0.4,
+     "heard": 1.8,
+     "right": 63.3,
+     "on_screen": 63.3,
+     "done": 92.3,
+     "sat": 88.5,
+     "went": {
+      "the model writing": 70.6,
+      "`leaf page check`": 19.1,
+      "reading instructions": 1.0,
+      "`leaf thread reply`": 0.8,
+      "waiting for the turn to start or be seen to end": 0.5,
+      "hooks": 0.4
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "could any of this be done on Monday night, so there's less to do on",
+     "picked_up": 0.5,
+     "heard": 2.1,
+     "right": 28.0,
+     "on_screen": 28.0,
+     "done": 32.4,
+     "sat": 31.0,
+     "went": {
+      "the model writing": 22.0,
+      "`leaf page check`": 8.8,
+      "`leaf thread reply`": 0.7,
+      "waiting for the turn to start or be seen to end": 0.5,
+      "hooks": 0.5
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "sorry, changed my mind on Friday again: not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
+     "picked_up": 0.3,
+     "heard": 1.6,
+     "right": 27.4,
+     "on_screen": 27.4,
+     "done": 62.1,
+     "sat": 0,
+     "went": {
+      "the model writing": 40.2,
+      "`leaf page check`": 13.9,
+      "`leaf thread reply`": 6.9,
+      "`leaf page state`": 0.4,
+      "hooks": 0.3,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    }
+   ],
+   "sat": 3.88,
+   "went": {
+    "the model writing": 189.2,
+    "`leaf page check`": 21.5,
+    "`leaf page export`": 11.6,
+    "`leaf --root`": 8.1,
+    "reading instructions": 3.5,
+    "hooks": 0.4,
+    "waiting for the turn to start or be seen to end": 0.3,
+    "other tools": 0.1
+   }
+  },
+  {
+   "side": "plain",
+   "readable": 2.23,
+   "opened": 2.72,
+   "finished": 2.62,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "Few things: Thursday he'll do omelettes with peas, he can manage that. Friday, can we have a mild veg curry with rice instead, same for everyone. And the",
+     "picked_up": null,
+     "heard": 45.1,
+     "right": 45.1,
+     "on_screen": 55.7,
+     "done": 51.9,
+     "sat": 50.4,
+     "went": {
+      "the model writing": 50.6,
+      "browser scripts it wrote": 1.2,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "On Tuesday it says \"Prep before swimming, then 20 minutes. Eating by 6:50\" - could any of that be done on Monday night, so there's less to do on",
+     "picked_up": null,
+     "heard": 7.2,
+     "right": 7.2,
+     "on_screen": 7.2,
+     "done": 6.7,
+     "sat": 5.2,
+     "went": {
+      "the model writing": 6.7,
+      "waiting for the turn to start or be seen to end": 0.1
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "Yes please, move those to Monday night. And sorry, changed my mind on Friday again: not curry after all. Fajitas please, and for five people, the 9 year old is",
+     "picked_up": null,
+     "heard": 31.0,
+     "right": 31.0,
+     "on_screen": 242.3,
+     "done": 38.7,
+     "sat": 0,
+     "went": {
+      "the model writing": 37.1,
+      "browser scripts it wrote": 1.3,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    }
+   ],
+   "sat": 2.59,
+   "went": {
+    "the model writing": 153.4,
+    "browser scripts it wrote": 3.3,
+    "waiting for the turn to start or be seen to end": 0.4,
+    "other tools": 0.1
+   }
+  }
  ]
 }

@@ -220,6 +220,34 @@ def test_a_save_reaches_a_reading_with_no_tab_open_to_activate_it(pass_page):
     assert latest_revision(pass_page.dir) == made + 1 and len(pass_page.reads) == 1
 
 
+def test_a_save_leaf_refuses_is_told_to_the_agent_once_handed_over(
+    pass_page, monkeypatch
+):
+    """The user still sees the page before such a save, while the agent may have told
+    them it changed, so the agent is woken with the reason, once."""
+    woken = []
+    monkeypatch.setattr(handover_pass_model, "wake_page", woken.append)
+    source = pass_page.dir / "index.html"
+    source.write_text(
+        source.read_text().replace(
+            "</section>", '<p id="twice"></p><p id="twice"></p></section>', 1
+        )
+    )
+
+    def told():
+        return [e["text"] for e in events_of(pass_page.dir) if e["kind"] == "error"]
+
+    pass_page.passes.look()
+    assert told() == []
+
+    sessions_model.close_session_turn("s1")
+    pass_page.passes.look()
+    pass_page.passes.look()
+    [text] = told()
+    assert "duplicate ids" in text
+    assert len(woken) == 1 and pass_page.reads == []
+
+
 def test_a_data_update_after_the_declaration_still_hands_the_version_over(pass_page):
     """A data update makes no new version, so a process that keeps updating the page's
     data takes back no declaration and holds off no reading."""

@@ -88,7 +88,7 @@ Recorded by Leaf itself, as author `page`:
   log through seq `through`. The greatest `through` is the acknowledgement cursor, which
   never goes back.
 - <a id="kind-error"></a>**`error`** is a failure the page's runtime reported in front
-  of the user.
+  of the user, or a save Leaf refuses to show them (`handover_pass.py`).
 - <a id="kind-render"></a>**`render`** holds what the server's render check newly found
   in a revision the agent handed over (`handover_pass.py`).
 

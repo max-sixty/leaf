@@ -33,6 +33,9 @@ reading, so the page costs the deadline once. Until the alarm, its server reads 
 later revision of the page. A handover right after the last save waits 10 to 15 s for
 the revision to stand and the next look, then for the reading.
 
+A save Leaf refuses to show has no revision to read. The agent hears why at once, as an
+`error` event, since the user still sees the page before it.
+
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
 at the markup check, as the check does. Under load a reading takes as long at this
@@ -238,6 +241,27 @@ def _tell(
     return told
 
 
+def _tell_refused(page_dir: Path) -> bool:
+    """Tell the agent why Leaf refuses to show the save it handed over, whose user still
+    sees the revision before it. Whether it was refused."""
+    if not (page_dir / "index.html").is_file():
+        return False
+    with PageTransaction(page_dir) as page:
+        refused = activate_source(page_dir, transaction=page).error
+        if refused is None:
+            return False
+        append_admitted(
+            page,
+            {
+                "kind": "error",
+                "author": "page",
+                "text": f"Leaf can't show the last save of index.html: {refused}",
+            },
+        )
+        wake_page(page)
+    return True
+
+
 def _has_read(reading: dict | None, digest: str) -> bool:
     """Whether the page's latest reading, `reading`, read the revision `digest`."""
     return reading is not None and reading["digest"] == digest
@@ -303,7 +327,7 @@ class HandoverPass:
                 or time.time() - saved / 1e9 < QUIET_S
             ):
                 return
-            if (digest := _unread(page_dir)) is not None:
+            if not _tell_refused(page_dir) and (digest := _unread(page_dir)):
                 self._read(digest)
         self.settled = source
 

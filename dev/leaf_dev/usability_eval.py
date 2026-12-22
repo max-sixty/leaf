@@ -19,10 +19,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from leaf.agents.delivery import opened_input_ids
+from leaf.base.event_reader import read_events
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.sessions import turn_open
 from leaf.base.state import record_name
-from leaf.log.event_log import read_events
 from leaf.log.thread_context import thread_names
 from leaf.records.transaction import requires_agent_attention
 from leaf.source.anchor_capture import capture_anchor

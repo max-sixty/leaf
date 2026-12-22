@@ -79,7 +79,8 @@ from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
 from leaf.agents.thread_titles import name_thread, title_generator
-from leaf.base.files import latest_revision, revision_path
+from leaf.base.event_reader import read_events
+from leaf.base.files import latest_revision, revision_name
 from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
@@ -96,7 +97,6 @@ from leaf.base.sessions import (
     turn_open,
 )
 from leaf.base.state import flocked
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
@@ -1670,7 +1670,7 @@ def initial_state(
         page_dir,
         latest.document,
         revision,
-        url=f"/revisions/{revision_path(page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page_dir, revision)}.html",
         process=False,
         data=bound_data(page_dir, latest.registry, read_events(page_dir)),
     )

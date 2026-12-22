@@ -396,7 +396,7 @@ SAVED_STATE_FIXTURE = (
     SAVED_STATE_PAGE
     + r"""
 from leaf.records.event_contracts import append_admitted
-from leaf.base.files import latest_revision, revision_path
+from leaf.base.files import latest_revision, revision_name
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction
 stylesheet = "#saved-state-recall { font-weight: 600; }\n"
@@ -413,7 +413,7 @@ revision = latest_revision(page)
 with PageTransaction(page) as transaction:
     choice, _ = append_admitted(transaction, {"kind": "action", "author": "user", "revision": revision, "widget": "heat-first", "verb": "choose", "detail": {"value": ["heat-opt-window"]}, "answered": True})
     comment, _ = append_admitted(transaction, {"kind": "comment", "author": "user", "revision": revision, "text": "Saved before the container stopped."})
-print(json.dumps({"revision": revision, "revision_name": revision_path(page, revision).name, "comment": comment["id"], "choice": choice["id"], "stylesheet": stylesheet}))
+print(json.dumps({"revision": revision, "revision_name": revision_name(page, revision) + ".html", "comment": comment["id"], "choice": choice["id"], "stylesheet": stylesheet}))
 """
 )
 

@@ -18,15 +18,14 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   creates no revision, leaves the previous revision live, and shows its diagnostic in
   page state and the browser.
 
-- `revisions/rN-H.html` — the marker of one revision, a changed valid save once
-  activated, where N is the activation order and H the first 16 hex characters of the
-  artifact manifest's digest. Its sibling `revisions/rN-H/` holds everything the
-  page's author owns in that revision, durable before the marker appears: the document, its own declarations and modules, its
-  media references, and the layer selection its manifest names. The serving Leaf
-  supplies the runtime and the layer (`runtime_selection.py`). Identical artifacts
-  reuse a revision, and a bundle hard-links the resources whose bytes the previous
-  revision captured, where the filesystem has hard links, so no file is written in place
-  (`revision_artifact.py`).
+- `revisions/` — what each revision's author wrote, one file per distinct content,
+  named by the SHA-256 of its bytes, and one manifest per revision, `H.json`, naming the
+  document, the file at each path and the packages the page selected
+  (`revision_artifact.py`). A revision is a changed valid save that the log put live, in
+  an event that names it `rN-H` ([events.md](events.md), "Revisions"). Its files are
+  durable before that event, and nothing changes or removes one. A file no event leads to
+  is left from an activation that never landed and means nothing. The serving Leaf
+  supplies the runtime and the layer (`runtime_selection.py`).
 
 - `/versions/v1.html…` — virtual addresses. Each `version` event maps a stamped
   version to its immutable revision, which the server renders at the version's URL, so a pinned
@@ -162,13 +161,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 
 The live root serves the active revision, and revision and version addresses go through
 the same delivery, all naming the page root as canonical (`revision_delivery.py`). The
-revision manifest's `executable` digest decides whether an open tab patches its
-document or replaces it (`revision_artifact.py`). The browser compares the two
+revision's `executable` digest decides whether an open tab patches its
+document or replaces it (`revision_artifact.executable_identity`). The browser compares the two
 authored DOM baselines to decide which widgets a patch keeps (`features/version.js`).
-
-An activation that also changes the log stages its bundle, names it in its first
-admitted event, and writes the revision marker last, and the next page transaction
-finishes one that was interrupted (`revision_activation.py`).
 
 ## Page state
 

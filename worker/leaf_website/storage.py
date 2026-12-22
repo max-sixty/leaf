@@ -57,7 +57,14 @@ import anyio
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
-from leaf.base.files import STAGED, file_stamp, latest_revision, revision_path
+from leaf.base.files import (
+    STAGED,
+    file_stamp,
+    latest_revision,
+    revision_name,
+    version_name,
+    version_revisions,
+)
 from leaf.base.page_memory import PageMemory, memory_of
 from leaf.base.schema import (
     DATA_DIR,
@@ -388,7 +395,7 @@ async def _responses(
         page.page_dir,
         source.document,
         revision,
-        url=f"/revisions/{revision_path(page.page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page.page_dir, revision)}.html",
         transaction=page,
         process=False,
     )
@@ -421,7 +428,8 @@ async def _responses(
             if not logical.startswith(f"/{MEDIA_DIR}/"):
                 paths.add(f"{served}{logical}")
     paths.update(
-        f"versions/v{version['version']}.html" for version in snapshot.context.versions
+        f"versions/{version_name(version)}"
+        for version in version_revisions(snapshot.events())
     )
     paths.update(
         f"media/{path.name}"

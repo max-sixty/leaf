@@ -31,7 +31,7 @@ A comment on a whole element names it by id too, and a thread an agent moves nam
 the element it moves to (`anchored_element`). Admission records with each message
 whose anchor names an element what that element is in the revision the message was made
 on (`element_words`). So a thread about the element, or moved onto it off words a
-revision rewrote (`reanchor`), names it from the log (`thread_element`), after a later
+revision rewrote (`moved`), names it from the log (`thread_element`), after a later
 revision takes it away too, as a quoted passage keeps its words.
 
 An action setting a value record (`ActionWords.action`, form `set`) carries the value as

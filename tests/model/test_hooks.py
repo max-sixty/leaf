@@ -32,6 +32,7 @@ from interact_support import (
     drop_claim,
     entered_contexts,
     freeze_events,
+    fresh_process,
     handed_over,
     heard_next,
     inlined,
@@ -67,7 +68,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.json_block import read_json_block
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
@@ -79,6 +80,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
+from leaf.records.revisioning import activate_source
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
@@ -3172,6 +3174,34 @@ def test_renew_held_skips_developer_previews(claimed):
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
 
     assert vendoring_model.renew_held(claimed, "s1") is None
+    assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
+
+
+def copied_without_its_versions(page_dir: Path) -> None:
+    """Leave `page_dir` at the older protocol without the files its versions hold."""
+    assert activate_source(page_dir).created
+    shutil.rmtree(page_dir / schema_model.REVISIONS_DIR)
+    vendored_at_another_protocol(page_dir)
+
+
+@pytest.mark.parametrize(
+    "broken", [logged_under_a_renamed_type, copied_without_its_versions]
+)
+def test_a_page_this_leaf_cant_read_stays_with_the_leaf_serving_it(
+    claimed, monkeypatch, broken
+):
+    """A renewal that will be refused takes nothing down, so the user's tab keeps its
+    server, and what they send there lands in the log the agent is told to read."""
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    broken(claimed)
+    recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
+
+    def taken_down(*_args):
+        raise AssertionError("the page's server was stopped")
+
+    monkeypatch.setattr(vendoring_model, "restarting_server", taken_down)
+    with fresh_process(), pytest.raises(PageUnreadable):
+        vendoring_model.renew_held(claimed, "s1")
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
 

@@ -71,9 +71,8 @@ Done by the agent:
 
 Recorded by Leaf itself, as author `page`:
 
-- <a id="kind-activation"></a>**`activation`** and
-  <a id="kind-reanchor"></a>**`reanchor`** record a new revision and the threads it
-  moved ("Revisions").
+- <a id="kind-activation"></a>**`activation`** puts a saved source live as the page's
+  next revision ("Revisions").
 - <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
   `opened` that they were handed into the context of the turn it names, and `failed`
@@ -132,8 +131,8 @@ that a named part or held widget exists, and that the element binds `source`. An
 
 The opening comment keeps its anchor for good, as the record of what the thread is
 about. The thread's current place is the anchor of the latest reply that carries one, or
-of the latest `reanchor`, whichever came last (`events.build_threads`). Admission also
-writes an `element` field beside the anchor of each message anchored to an element and
+where the latest revision to move it left it ("Revisions"), whichever came last
+(`events.build_threads`). Admission also writes an `element` field beside the anchor of each message anchored to an element and
 no datum. It holds the element's tag, name and words, cut to fit, as they stood in the
 revision the message was made on, so a thread can still name an element that a later
 revision removed.
@@ -150,14 +149,16 @@ drawing rather than moving it to another (`annotations/composing/drawing-record.
 
 ## Revisions
 
-The event that activates a revision names the revision's immutable bundle in its
-`activation` field, and that event's seq is the revision's place in the log. It is the
-`version` or reply that activated the revision, or else an `activation` event, which
-Leaf writes when it activates a saved source because someone opened or read the page.
-When it is a page's first revision that Leaf activates that way, no event records it.
-Only `revision_activation.py` writes the field.
+A revision is live from the moment the log holds the event that names it in its
+`activation` field, and the last such event is the live page: no file says so as well.
+The event is the `version` or reply that brought the revision, or else an `activation`,
+which Leaf writes when it finds the saved source changed because someone opened or read
+the page. Its `revision` is the revision's number, one more than the last, and its `ts`
+the date the revision went live. The revision's files are on disk before the event is
+([page-storage.md](page-storage.md)). Only `revision_activation.py` writes the field.
 
-When the revision replaces another, the same event carries:
+The same event carries what the revision changes, so no reader sees the revision without
+it:
 
 - **`replaced`**, what the old revision held that the new one lacks and, where the new
   one reorders a container, the new rank of each move into it ("Position moves"). The
@@ -165,12 +166,12 @@ When the revision replaces another, the same event carries:
   held, so no reader has to parse an earlier revision (`replaced_revisions.py`).
 - **`restated`**, the ids the new revision marks `restated`, which take back the user's
   decisions resting on them ("Widget answers").
-
-A revision that drops the words or part an open thread stands on is followed by a
-`reanchor`, which moves the thread to its element where that survives, and otherwise
-detaches it. It never picks other words: only the agent knows what its rewrite did with
-them, so only a reply places the thread on a new passage. A change to data makes no
-revision and moves no thread.
+- **`moved`**, where the revision leaves each open thread whose words or part it dropped:
+  on the thread's element where that survives, and otherwise nowhere, which detaches the
+  thread. It never picks other words: only the agent knows what its rewrite did with
+  them, so only a reply places the thread on a new passage, and one that brings the
+  revision and places its own thread wins. A change to data makes no revision and moves
+  no thread.
 
 ## Undo
 

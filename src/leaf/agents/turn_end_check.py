@@ -819,11 +819,12 @@ def repaired(session_id: str, payload: dict) -> dict:
     account. Where an earlier run of this step failed (`step_failed`), the agent hears
     that the page may hold edits Leaf hasn't activated, and which revision to compare it
     with. Returns what Leaf changed and told, and a line for the module's debug log."""
-    from leaf.base.files import require_revision, revision_path
+    from leaf.base.files import require_revision
     from leaf.base.leases import page_locked
     from leaf.base.refusals import Refused
     from leaf.records.revisioning import activate_source
     from leaf.records.transaction import PageTransaction
+    from leaf.source.revision_artifact import revision_path
 
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None

@@ -27,9 +27,9 @@ from leaf.agents import codex as codex_model
 from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
 from leaf.agents.delivery import read_delivery
 from leaf.agents.presence import read_work
+from leaf.base.event_reader import read_events
 from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
-from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction
 from leaf_website import server as website_server

@@ -11,7 +11,7 @@ from interact_support import owed_answers
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.log.observation_log import read_observations
 from leaf_website import server as website_server
 

@@ -11,7 +11,7 @@ from interact_support import append_carried_log_record as append_event
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
-from leaf.base.files import revision_path
+from leaf.base.files import revision_name
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.records.revisioning import activate_source
 from leaf.source.revision_artifact import resource_type
@@ -71,7 +71,7 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
             server_id=server.httpd.server_id,
         )
         assert activation.revision is not None
-        root = "/revisions/" + revision_path(page_dir, activation.revision).stem
+        root = "/revisions/" + revision_name(page_dir, activation.revision)
         if bundled:
             bundler = Path(__file__).parents[2] / "worker" / "bundle-runtime.mjs"
             subprocess.run(

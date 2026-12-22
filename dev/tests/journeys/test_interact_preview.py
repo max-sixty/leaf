@@ -399,9 +399,9 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     tmp_path, spawn, monkeypatch, request
 ):
     """A user slot resumes its durable page rather than replaying its fixture."""
+    from leaf.base.event_reader import read_events
     from leaf.base.files import latest_revision, revision_path
     from leaf.base.harness import session_harness
-    from leaf.log.event_log import read_events
     from leaf.source.data import read_data
     from leaf.source.vocabulary import load_registry
 

@@ -175,7 +175,6 @@ import {
   markedThreadsAtom,
   markOf,
   seatedThreadsAtom,
-  setOpenMarkOutlet,
 } from "../../records/thread/outlets.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
@@ -981,8 +980,7 @@ export function createMarginProjection({
   // (`followCard`), which the next move reads to tell whether the user stood on it and
   // whether the control it hangs from changed, through a draw that replaced the
   // control's node: a control by its row and id, or a widget's mark by its outlet. The
-  // margin sets it as the card moves (`syncOpener`), with the mark outlet a widget's
-  // `<ThreadMark />` reads as open (records/thread/outlets.js).
+  // margin sets it as the card moves (`syncOpener`).
   type OpenerRef =
     | { entry: string; id: string | null; outlet?: never }
     | { entry: string; outlet: string; id?: never };
@@ -1008,13 +1006,7 @@ export function createMarginProjection({
         : ref.id !== null
           ? controlNow(ref.entry, ref.id)
           : null;
-  const syncOpener = () => {
-    const opener = openerNow(readAtom);
-    Atom.batch(() => {
-      lastOpener.set(opener);
-      setOpenMarkOutlet(opener?.outlet ?? null);
-    });
-  };
+  const syncOpener = () => lastOpener.set(openerNow(readAtom));
 
   function unfoldOpenThreadOwner(entry: Entry, carry: boolean) {
     // A newer gesture than the reactions' press, as a close is (`setOptionsOpen`).
@@ -2081,7 +2073,6 @@ export function createMarginProjection({
       };
       yield* Effect.acquireRelease(
         Effect.sync(() => [
-          () => setOpenMarkOutlet(null),
           registry.subscribe(cardFollows, followCard, { immediate: true }),
           registry.subscribe(annotationsHiddenAtom, annotationsHide),
           registry.subscribe(trace, traced, { immediate: true }),
@@ -2125,6 +2116,11 @@ export function createMarginProjection({
     accompanied: accompaniedThreadHere,
     stands: standsCard,
     standsFor: entryThread,
+    // The widget's `<ThreadMark />` the card hangs from, where one stands for its thread.
+    openMark: (get: AtomRead) => {
+      const shown = card.selection(get);
+      return shown ? entryMarkOutlet(shown.entry) : null;
+    },
     control: (id: string) => {
       const entry = threadEntry(id);
       return entry ? shownEntryControl(entry) : null;

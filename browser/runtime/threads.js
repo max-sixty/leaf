@@ -66,13 +66,13 @@ import {
 } from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import {
-  openMarkOutletAtom,
   OutletReport,
   RegisterMark,
   THREAD_CARD,
   ThreadOutlets,
 } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { openMarkOutlet } from "./records/thread/destination.js";
 import {
   AnchoredCommentBox,
   CommentSeat,
@@ -247,7 +247,9 @@ const WidgetCommentable = UiAtom.family(
   { name: "ThreadMark.commentable" },
 );
 const MarkedOutlets = UiAtom.share(markedOutletsAtom, { name: "ThreadMark.marks" });
-const OpenMarkOutlet = UiAtom.share(openMarkOutletAtom, { name: "ThreadMark.open" });
+const OpenMarkOutlet = UiAtom.share(Atom.make(openMarkOutlet), {
+  name: "ThreadMark.open",
+});
 const MarkMessage = UiSchema.TaggedEnum({ Pressed: {} });
 
 const ThreadMarkControl = Html.component({

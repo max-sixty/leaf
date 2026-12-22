@@ -146,9 +146,10 @@ export type ThreadCardOpen = () =>
  *  through `get` (`stands`), and the thread an entry stands for (`standsFor`); their
  *  geometry, as where a route lands on a part of a thread in the card (`focusTarget`)
  *  and the card accompanying the page target the user is at (`accompanied`); the
- *  opener, the margin control standing for a thread (`control`); and the card's open,
- *  which places the card for a thread, recording the opening with the reader a route
- *  asked for (`open`). */
+ *  opener, the margin control standing for a thread (`control`), and the widget's
+ *  `<ThreadMark />` the card hangs from where one stands for its thread, read through
+ *  `get` (`openMark`); and the card's open, which places the card for a thread,
+ *  recording the opening with the reader a route asked for (`open`). */
 export type MarginCard = {
   accompanied: (get: AtomRead) => Element | null;
   focusTarget: (
@@ -163,6 +164,7 @@ export type MarginCard = {
   stands: (get: AtomRead, key: string) => boolean;
   // The thread a margin entry stands for, the one its card shows first, or null.
   standsFor: (node: Element) => string | null;
+  openMark: (get: AtomRead) => string | null;
 };
 type PrimaryRequest = {
   part: ThreadPart;
@@ -274,6 +276,10 @@ export const supplyCard = (supplied: MarginCard) => {
     if (marginCard.peek() === supplied) marginCard.set(null);
   };
 };
+/** The `<ThreadMark />` outlet the margin's card hangs from, which the mark reads as
+ *  expanded, read through `get` (`MarginCard`, `openMark`). */
+export const openMarkOutlet = (get: AtomRead) =>
+  get(marginCard.atom)?.openMark(get) ?? null;
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get: AtomRead) => get(primary.atom)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating

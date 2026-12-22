@@ -39,7 +39,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import {
-  createStateAtom,
   followKeys,
   invalidateKeys,
 
@@ -368,9 +367,3 @@ export const RegisterMark = Mount.make(
     );
   },
 );
-
-// The `<ThreadMark />` outlet whose floating thread card currently stands open
-// (`aria-expanded`), updated by the margin projection as the card opens or moves.
-const openMarkOutlet = createStateAtom               (null);
-export const openMarkOutletAtom = openMarkOutlet.atom;
-export const setOpenMarkOutlet = (outlet               ) => openMarkOutlet.set(outlet);

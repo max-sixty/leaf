@@ -64,9 +64,8 @@ form.addEventListener("change", (event) => event.isTrusted && form.requestSubmit
 
 ## Let Leaf open what the page hides
 
-On Me and links go to an element by its `id`, so give one to each section and each thing the
-user might comment on. Where a tab or a script hides one, use `hidden="until-found"` in
-place of `hidden`, and show it when Leaf or the browser's search asks:
+Where a tab or a script hides something with an `id`, use `hidden="until-found"` in place of
+`hidden`, and show it when Leaf or the browser's search asks:
 
 ```js
 document.addEventListener("beforematch", (event) => show(event.target.id));

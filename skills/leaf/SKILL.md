@@ -25,8 +25,9 @@ $ARGUMENTS
    says the page will appear there.
 2. **Make the page as you would for a browser, with nothing else in mind.** Write
    `<page>/index.html`, and put each file it loads in `<page>/page/`, named by a relative
-   path such as `page/style.css`. Where the user decides something, the page then shows
-   them their whole answer in one place: each choice, its note, and what happens next. Save
+   path such as `page/style.css`. Give each section, table and figure an `id`: a link or a
+   comment lands there. Where the user decides something, the page then shows them their
+   whole answer in one place: each choice, its note, and what happens next. Save
    `index.html` once the page says what it has to say: that is when the user starts reading.
 3. **Look at it** at the user's window size, and fix what you see. Each save shows in the
    user's open tab.

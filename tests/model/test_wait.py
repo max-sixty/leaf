@@ -677,7 +677,7 @@ def test_a_wait_on_a_page_hands_over_its_input_before_another_pages(
         assert batch["page"] == str(page)
 
 
-def test_a_wait_is_acknowledged_while_leafs_module_is_paused(
+def test_a_wait_is_acknowledged_while_the_hooks_module_is_paused(
     claimed, monkeypatch, capsys
 ):
     """After a failure Leaf's module in Claude Code pauses, so no hook records the turn

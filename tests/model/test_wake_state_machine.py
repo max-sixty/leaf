@@ -967,13 +967,21 @@ def test_a_wake_that_brought_nothing_leaves_another_page_its_own(two_pages, arri
 
 
 def test_a_nudge_counts_its_wake_by_the_input_a_watch_would(two_pages):
-    """A resolved comment wakes nobody, though it is the page's newest. A nudge counts by
-    the comment still waiting, as a watch does, so the two share that comment's limit
-    (`session.MAX_INPUT_WAKES`) rather than each starting the other's count again."""
+    """An answered comment wakes nobody, though it is the page's newest input. A nudge
+    counts by the comment still waiting, as a watch does, so the two share that comment's
+    limit (`session.MAX_INPUT_WAKES`) rather than each starting the other's count again."""
     (first, _), nudged, _ = two_pages
-    waiting, settled = _comment(first), _comment(first)
+    waiting, answered = _comment(first), _comment(first)
     append_carried_log_record(
-        first, {"kind": "resolve", "author": "user", "thread": settled["id"]}
+        first,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": answered["id"],
+            "responds": answered["id"],
+            "text": "Shortened.",
+        },
     )
     assert wake_model.wake_pending_page(first) is True
     assert sessions_model.input_wakes("s1", str(first), waiting["id"]) == 1

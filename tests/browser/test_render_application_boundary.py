@@ -1685,6 +1685,136 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     ).to_be_focused()
 
 
+def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
+    browser, serve
+):
+    """Forwarding slots preserve native widgets and respect rendered inert ancestors."""
+    from render_harness import ROOT
+
+    companion = ROOT / "examples/developer/feature-gallery.page"
+    registry = {
+        "lf-conversation-workspace": json.loads(
+            (companion / "registry.json").read_text()
+        )["lf-conversation-workspace"]
+    }
+    registry["lf-nested-reader"] = {
+        "description": "A declared nested physical reader stage.",
+        "attributes": {"properties": {}},
+        "content": "empty",
+        "shadow": True,
+    }
+    module = (
+        'import { Effect } from "/vendor/effect-ui.js";\n'
+        + (companion / "widgets/lf-conversation-workspace.js").read_text()
+    )
+    # Wrap the workspace's reader region in a nested shadow stage.
+    regions = 'ReadingRegions(h, { key: "reader", view: reader })'
+    assert regions in module, "the workspace no longer draws its reader region here"
+    module = module.replace(
+        regions,
+        "NestedReader(h).attr('inert', '').onMount(NestReader()).children("
+        + regions
+        + ")",
+    )
+    module = module.replace(
+        'export default defineWidget("lf-conversation-workspace"',
+        """
+const NestedReader = Html.customElement({tag: 'lf-nested-reader'});
+// Exercise a physical shadow root inside the workspace's light-DOM view when Leaf
+// forwards the conversation's slots.
+const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
+  Effect.sync(() => {
+    const reader = host.querySelector('.reader');
+    const shadow = host.shadowRoot ?? host.attachShadow({mode: 'open'});
+    const style = document.createElement('style');
+    style.textContent = ':host { display:block; min-width:0; min-height:0 } .reader { height:100%; overflow:auto; }';
+    shadow.append(style, reader);
+    return Component.noop;
+  }));
+"""
+        + 'export default defineWidget("lf-conversation-workspace"',
+    )
+    url = serve(
+        leaf_page(
+            "Nested package reader",
+            '<h1>Nested package reader</h1><lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
+            head='<style>@import url("/page/theme.css");</style>',
+        ),
+        layer_registry=registry,
+        layer_widgets={
+            "lf-conversation-workspace.js": module,
+            "lf-nested-reader.js": (
+                WIDGET_FIXTURES / "nested-reader-stage.js"
+            ).read_text(),
+        },
+        page_files={"theme.css": (companion / "theme.css").read_text()},
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "id": "nested-question",
+            "attempt": "nested-question-key",
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": "Which channel?\n\n"
+            '<lf-group id="channel-ask" label="Channel">\n<h3 id="channel-ask-h">Channel</h3><lf-options id="channel-options"><lf-option id="email">Email</lf-option><lf-option id="chat">Chat</lf-option></lf-options></lf-group>',
+        },
+    )
+    page = open_page(browser, url)
+    workspace = page.locator("#workspace")
+    email = workspace.locator("lf-option#email")
+    expect(email).to_be_visible()
+    assert email.evaluate("node => node.getRootNode() === document")
+    assert page.evaluate(
+        "document.querySelector('#workspace').querySelector('lf-nested-reader').shadowRoot !== null"
+    )
+    workspace.get_by_role("button", name="Feed", exact=True).click()
+    expect(email).to_be_visible()
+    assert email.evaluate(
+        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
+    )
+    round_trip(page)
+    assert thread_reading.unread(page, "nested-question") == [
+        {"message": "nested-question", "version": "nested-question"}
+    ]
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "read"
+    ]
+    page.evaluate(
+        "document.querySelector('#workspace').querySelector('lf-nested-reader').inert = false"
+    )
+    workspace.get_by_role("button", name="Shelf", exact=True).click()
+    expect(
+        workspace.locator('.lf-msg[data-lf-event="nested-question"]')
+    ).not_to_have_class(re.compile(r"\blf-unread\b"))
+    round_trip(page)
+    assert [
+        event["messages"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "read"
+    ] == [[{"message": "nested-question", "version": "nested-question"}]]
+    expect(email).to_be_visible()
+    assert render_application_boundary.open_message(
+        page, "nested-question", "nested-question"
+    )
+    expect(
+        workspace.locator('.lf-msg[data-lf-event="nested-question"]')
+    ).to_be_focused()
+    # The reader the nested stage holds in its shadow tree.
+    assert render_application_boundary.holds_focus_in(
+        workspace.locator("lf-nested-reader .reader")
+    )
+    assert email.evaluate(
+        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
+    )
+    with sending(page, "answer through a nested package reader"):
+        email.click()
+    expect(workspace.locator(".counts")).to_contain_text("Email")
+
+
 @pytest.mark.parametrize("mode", ["Conversation", "Feed"])
 def test_primary_reading_holds_remote_changes_before_package_layout(
     browser, serve, mode

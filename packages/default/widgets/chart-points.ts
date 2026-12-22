@@ -73,8 +73,6 @@ const PLOT_NAMES = new Set([
   "fy",
   "fill",
   "fillOpacity",
-  "fontSize",
-  "length",
   "opacity",
   "r",
   "rotate",
@@ -84,6 +82,8 @@ const PLOT_NAMES = new Set([
   "symbol",
   "z",
 ]);
+const readerName = (channel: string) =>
+  PLOT_NAMES.has(channel) ? "" : channel.replace(/^([xy])[12]$/, "$1");
 
 export type PlotBundle = typeof import("/vendor/plot.esm.js");
 type PlotModule = PlotBundle["Plot"];
@@ -656,8 +656,7 @@ export const datumWords = (datum: string) => {
     .slice(1)
     .map((entry) => {
       const [key = "", value = ""] = entry.split("=");
-      const name = unwritten(key).replace(/^([xy])[12]$/, "$1");
-      return `${PLOT_NAMES.has(name) ? "" : name} ${unwritten(value)}`.trim();
+      return `${readerName(unwritten(key))} ${unwritten(value)}`.trim();
     });
   return [...new Set(words)].filter(Boolean).join(", ");
 };
@@ -710,7 +709,7 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
     Object.entries(sources).flatMap(([key, source]) => {
       const channel = source === true ? undefined : source;
       const label = scales[channel?.scale ?? key]?.label ?? channel?.label;
-      return PLOT_NAMES.has(key) && label == null ? [key] : [];
+      return label == null ? [key] : [];
     }),
   );
   // Plot's tip says each label once, as its drawing does.
@@ -720,7 +719,7 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).
     .map(({ label, value }) =>
-      [unnamed.has(label ?? "") ? "" : label, value]
+      [label && unnamed.has(label) ? readerName(label) : label, value]
         .map((part) => String(part ?? ""))
         .filter(Boolean)
         .join(" "),

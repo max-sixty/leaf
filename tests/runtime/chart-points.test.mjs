@@ -165,6 +165,15 @@ test("a value whose column a chart doesn't know is said without Plot's name for 
     datumWords(datumOf(point)),
     "sorting, blue team, note blue team, x Mon, y 8, 8",
   );
+  assert.deepEqual(
+    only([
+      Plot.areaY(rows, {
+        x: /** @param {any} d */ (d) => d.day,
+        y: /** @param {any} d */ (d) => d.minutes,
+      }),
+    ]),
+    ["x Mon", "y 8"],
+  );
 });
 
 test("a chart's data marks say their values unless the author picks others", () => {

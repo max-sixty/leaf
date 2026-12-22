@@ -83,15 +83,12 @@ out a question they have answered in chat. A save that leaves the script as it w
 run it again, so what a script draws from the page it draws again on the document's
 `lf-page-interface` event, looking each element up anew.
 
-Input from the page comes with its `handling`, which says how to answer it. Your answer is
-then on the page, so end the turn in chat with a line. Open a reference for what the
-handling leaves out:
+Input from the page comes with its `handling`, which says how to answer it and names any
+reference it needs. Your answer is then on the page, so end the turn in chat with a line.
+Read these when no input sends you to them:
 
-- `references/threads.md` to ask the user something or to open a thread;
 - `references/conversation-loop.md` for work that goes on after your turn;
-- `references/authoring-revisions.md` for a passage whose wording is the user's, or a page
-  another session made;
 - `references/serving-pages.md` when someone who will read the page can't reach its address,
   such as the user on their phone;
-- `references/harnesses.md` outside Claude Code before your first turn ends, before you hand
-  page work to a subagent, and when a sandbox blocks `leaf`.
+- `references/harnesses.md` outside Claude Code before your first turn ends, and before you
+  hand page work to a subagent.

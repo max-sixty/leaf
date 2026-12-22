@@ -25,9 +25,8 @@ the gaps found so far, so a feature that isn't here may still differ.
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
   slides differ as they do in Firefox.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the on-screen keyboard can cover an open comment box. Tapping the
-  floating panel's box scrolls the page to lift the box over the keyboard, and closing
-  the keyboard leaves the page there.
+  Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
+  comment box.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -481,10 +480,7 @@ reload". Both arrive in [Safari
 `interactive-widget=resizes-content`, which keeps the floating panel and an open comment
 box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Left unguarded, since current stable browsers have all three. Until then Safari
-lifts the field itself by scrolling the page. On iOS 26.5 it doesn't lift a field that a
-script focused with `preventScroll`, and on 27.2 it does, so the browser's own press
-focuses an empty text field (`text-field.ts`, `#pressPadding`). Playwright's Linux
+2026). Left unguarded, since current stable browsers have all three. Playwright's Linux
 WebKit logs the unread viewport key as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 

@@ -144,16 +144,18 @@
  * `replaceEntry`, as travel and a switch between the page's views do, is not a fragment
  * navigation and is never claimed.
  *
- * A page that shows a view for each address redraws on `popstate` or `hashchange`. The
- * browser fires both, in that order, for a step within the document that changes the
- * fragment, but leaves some out of one Leaf intercepts (Playwright's Chromium 156 and
- * Firefox 162):
+ * A page that shows a view for each address draws it on `hashchange`, which a browser
+ * fires for every step that changes the fragment, and leaves out of most that Leaf
+ * intercepts (Playwright's Chromium 160, Firefox 162 and WebKit 27.2):
  *
- *                             Chromium      Firefox
- *     Back, Forward           popstate      popstate, hashchange
- *     a followed fragment     popstate      neither
+ *                             Chromium      Firefox                   WebKit
+ *     Back, Forward           popstate      popstate, hashchange      popstate
+ *     a followed fragment     popstate      neither                   neither
  *
- * So Leaf fires them itself, and the page hears each once (`tellPageOfStep`). */
+ * So Leaf fires `hashchange` for each (`tellHashChange`) and stops the one Firefox adds,
+ * without which a page there would draw every Back and Forward twice. A page that draws
+ * on `popstate` alone still misses a followed fragment in Firefox and WebKit: firing
+ * that one too means stopping Chromium's. */
 
 import {
   drawnEnds,
@@ -1005,11 +1007,15 @@ export function mountHistory({
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();
   });
-  for (const type of ["popstate", "hashchange"]) addEventListener(type, stopTold);
+  addEventListener("hashchange", stopTold);
   window.navigation.addEventListener("navigate", (event) => {
     if (!event.destination.sameDocument || !event.canIntercept) return;
-    if (!writing) told.clear();
     const url = new URL(event.destination.url);
+    // False for `pushState` and `replaceState`, for which no browser fires `hashchange`.
+    const { hashChange, signal } = event;
+    const oldURL = location.href;
+    const tellHash = () => tellHashChange(oldURL, url.href);
+    if (hashChange) told = "";
     if (event.navigationType !== "replace")
       window.navigation.updateCurrentEntry({ state: leaving ?? readRecord() });
     // Any navigation but this document's own rename ends the restoration under way.
@@ -1107,7 +1113,8 @@ export function mountHistory({
           );
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
-      tellPageOfStep(event);
+      // Every engine fires `popstate` as it applies the step, before any `hashchange`.
+      if (hashChange) addEventListener("popstate", tellHash, { once: true, signal });
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash
@@ -1119,48 +1126,28 @@ export function mountHistory({
       scroll: "manual",
       focusReset: "manual",
       handler: async () => {
+        // The browser's own waits for the script that set the address, so this does too.
+        if (hashChange) queueMicrotask(tellHash);
         await handler();
       },
     });
-    tellPageOfStep(event);
   });
 }
 
-// Fires the events a step Leaf intercepts owes the page (the header's table), as the
-// browser would. It waits for nothing to learn what this engine fires: a step commits
-// with `currententrychange`, the browser's `popstate` follows in the same task, and its
-// `hashchange` in a task queued after that. So Leaf's come first, and the browser's own,
-// where one follows, stops at `stopTold`. Every engine fires `popstate` for a traversal,
-// so Leaf leaves that one to it and joins there, after the page's own listeners.
-function tellPageOfStep({ destination, navigationType, signal }: NavigateEvent) {
-  const oldURL = location.href;
-  const newURL = destination.url!;
-  const tell = (event: Event) => {
-    window.dispatchEvent(event);
-    told.add(event.type);
-  };
-  const tellHash = () => {
-    if (new URL(oldURL).hash !== new URL(newURL).hash)
-      tell(new window.HashChangeEvent("hashchange", { oldURL, newURL }));
-  };
-  if (navigationType === "traverse")
-    addEventListener("popstate", tellHash, { once: true, signal });
-  else
-    window.navigation.addEventListener(
-      "currententrychange",
-      () => {
-        tell(new window.PopStateEvent("popstate", { state: null }));
-        tellHash();
-      },
-      { once: true, signal },
-    );
+// The addresses of the last `hashchange` Leaf fired, until the next step.
+let told = "";
+function tellHashChange(oldURL: string, newURL: string) {
+  window.dispatchEvent(new window.HashChangeEvent("hashchange", { oldURL, newURL }));
+  told = `${oldURL} ${newURL}`;
 }
-// The events Leaf has fired for the step under way, whose own from the browser is one
-// too many. A window's listeners hear in the order they joined, in Chromium whatever
-// their phase, so `stopTold` joins as Leaf mounts, before any script of the page runs.
-const told = new Set<string>();
-const stopTold = (event: Event) => {
-  if (event.isTrusted && told.delete(event.type)) event.stopImmediatePropagation();
+// Stops the browser's own `hashchange` for the step Leaf has told the page of. It comes
+// after Leaf's, in a task the browser queues as it applies the step. A window's listeners
+// hear in the order they joined, and this one joins as Leaf mounts, before any script of
+// the page runs. It goes by the addresses, since a page that answers a step by moving to
+// another address hears of that step from the browser too.
+const stopTold = (event: HashChangeEvent) => {
+  if (event.isTrusted && told === `${event.oldURL} ${event.newURL}`)
+    event.stopImmediatePropagation();
 };
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every

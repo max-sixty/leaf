@@ -464,17 +464,18 @@ ROUTED_PAGE = leaf_page(
     "Routed by address",
     """
 <h1 id="shown">Nothing yet</h1>
-<p><a id="to-one" href="#one">One</a></p>
+<p><a id="to-one" href="#one">One</a> <a id="to-lost" href="#lost">Lost</a></p>
 <div style="height:1600px"></div>
 <section id="one"><h2>One</h2></section>
 <section id="two"><h2>Two</h2></section>
+<section id="lost"><h2>Lost</h2></section>
 """,
     head="""<script>
 window.heard = [];
-addEventListener("popstate", () => heard.push(`popstate ${location.hash}`));
 addEventListener("hashchange", (event) => {
-  heard.push(`hashchange ${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`);
-  document.querySelector("#shown").textContent = location.hash || "Nothing yet";
+  heard.push(`${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`);
+  if (location.hash === "#lost") location.hash = "first";
+  else document.querySelector("#shown").textContent = location.hash || "Nothing yet";
 });
 </script>""",
 )
@@ -482,26 +483,36 @@ addEventListener("hashchange", (event) => {
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engine):
-    """A page that shows a view for each address redraws on `popstate` or `hashchange`. For
-    every step Leaf lands it hears each once, in that order, with the new address already
-    in place, as it would without Leaf: a link and a script's address that name an element
-    of the page, and Back and Forward, for which Firefox fires both itself."""
+    """A page that shows a view for each address draws it on `hashchange`. It hears one for
+    each step that changes the fragment, as it would without Leaf, whether Leaf lands the
+    step (a link or a script's address that names an element, Back and Forward, for which
+    Firefox fires its own) or leaves it to the browser. So a page that sends an address it
+    doesn't know to another view ends on that view. `pushState` fires none."""
     page = open_page(request.getfixturevalue(engine), live_url(serve(ROUTED_PAGE)))
-    shown = page.locator("#shown")
-    for step, was, now in (
-        (page.locator("#to-one").click, "", "#one"),
-        (lambda: page.evaluate("location.hash = 'two'"), "#one", "#two"),
-        (page.go_back, "#two", "#one"),
-        (page.go_back, "#one", ""),
-        (page.go_forward, "", "#one"),
+
+    def set_address():
+        page.evaluate("() => { location.hash = 'two'; heard.push('the script goes on'); }")
+
+    def push_then_follow_unknown():
+        page.evaluate("history.pushState(null, '', '#one')")
+        page.locator("#to-lost").click()
+
+    for step, heard, shown in (
+        (page.locator("#to-one").click, [" #one"], "#one"),
+        (set_address, ["the script goes on", "#one #two"], "#two"),
+        (page.go_back, ["#two #one"], "#one"),
+        (page.go_back, ["#one "], "Nothing yet"),
+        (page.go_forward, [" #one"], "#one"),
+        (page.go_forward, ["#one #two"], "#two"),
+        (push_then_follow_unknown, ["#one #lost", "#lost #first"], "#first"),
+        (page.go_back, ["#first #lost", "#lost #first"], "#first"),
+        (page.go_back, ["#first #lost", "#lost #first"], "#first"),
     ):
         step()
-        expect(shown).to_have_text(now or "Nothing yet")
+        page.wait_for_function("count => heard.length >= count", arg=len(heard))
         page.wait_for_function("navigation.transition === null")
-        assert page.evaluate("heard.splice(0)") == [
-            f"popstate {now}",
-            f"hashchange {was} {now}",
-        ]
+        assert page.evaluate("heard.splice(0)") == heard
+        expect(page.locator("#shown")).to_have_text(shown)
 
 
 UNNAMED_PROSE = """

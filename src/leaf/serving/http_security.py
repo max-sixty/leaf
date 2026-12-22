@@ -94,8 +94,8 @@ def parse_posted_json(body: bytes | None, content_type: str) -> tuple[dict, str 
     """Decode one bounded JSON object body, or return its deterministic refusal.
 
     The body must say it is JSON. A browser lets a page of another origin send a form's
-    types unasked, but asks this server before sending this one, and it allows no other
-    origin."""
+    types unasked, but asks this server before sending this one, and only a live sample's
+    routes allow another origin (`sample_cors_headers`)."""
     if content_type.partition(";")[0].strip().lower() != "application/json":
         return {}, NOT_JSON
     if body is None:

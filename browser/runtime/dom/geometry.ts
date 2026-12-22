@@ -35,7 +35,7 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown } from "../lib/scroll-range.js";
+import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -139,18 +139,13 @@ const visibleWindow = () => {
     height,
   };
 };
-// The layout viewport, less an on-screen keyboard drawn over its foot, which shrinks the
-// visible viewport at an unchanged scale where pinch zoom changes the scale.
+// The layout viewport, less an on-screen keyboard drawn over its foot.
 const layoutRoom = () => {
-  const { right: width, bottom: height } = layoutWindow();
-  const visible = visibleWindow();
-  const keyboard =
-    Math.abs(visualViewport.scale - 1) < 0.01 && visible.height < height - 1;
-  return keyboard
-    ? { ...visible, offsetLeft: 0, width }
-    : { offsetLeft: 0, offsetTop: 0, width, height };
+  const { right: width, bottom } = layoutWindow();
+  const height = windowHeight();
+  const offsetTop = height < bottom ? visibleWindow().offsetTop : 0;
+  return { offsetLeft: 0, offsetTop, width, height };
 };
-export const windowHeight = () => layoutRoom().height;
 // The chrome standing over the page: each surface fixed over it, such as the floating
 // panel, declares the one box it covers (`declareCover`), read when asked: where it is
 // drawn now (`box`), and where it comes to rest (`rest`), which differ while it moves. A

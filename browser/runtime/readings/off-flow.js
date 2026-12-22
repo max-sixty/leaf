@@ -51,8 +51,9 @@ import { coarsePointer } from "../base/pointer.js";
 
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { seenRect, windowHeight } from "../dom/geometry.js";
+import { seenRect } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { windowHeight } from "../lib/scroll-range.js";
 import { isElement, under } from "../lib/shadow-tree.js";
 
 
@@ -155,7 +156,7 @@ export function bringBackSurfaceOf(node         , withSubject = false) {
 }
 
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
- *  on-screen keyboard makes it do (dom/geometry.js, `windowHeight`), leaving it outside
+ *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
  *  the window or covered by the floating panel. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {

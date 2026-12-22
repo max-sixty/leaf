@@ -505,10 +505,7 @@ const AXES                         = ["x", "y"];
 // chrome's covers alone do, and null where they bound it.
 // Both surfaces stand in the layout viewport, as fixed chrome and margin rows do, so
 // pinch-zooming magnifies the page without moving open cards or comment boxes into the
-// zoomed view.
-// TODO: decide how threads and new comments should work on mobile (including software
-// keyboards); narrow screens already open threads in the floating panel, and mobile may
-// want to route all threads and comments there.
+// zoomed view. An on-screen keyboard over the window's foot shortens that room.
 export function commentBoundary({
   context = null,
   scroller = context ? enclosingScroller(context) : pageScroller,

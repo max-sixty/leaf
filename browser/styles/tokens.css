@@ -374,7 +374,9 @@
      past the window's safe area at its foot, where a phone draws its home indicator. A
      phone's and a block sample's are smaller (base.css). */
   --lf-page-pad-start: 72px;
-  --lf-page-pad-end: calc(96px + var(--lf-safe-bottom));
+  /* The window's own safe area, without the keyboard: Safari lets the page scroll its
+     last lines clear of that, and a longer page would shrink under them as it does. */
+  --lf-page-pad-end: calc(96px + env(safe-area-inset-bottom, 0px));
   /* A pane's insets: its header and footer's, and its body's on every side, stepped from
      the public spacing scale so any theme tightening `--lf-sp-*` tightens panes cleanly
      without exposing private layout tokens. */

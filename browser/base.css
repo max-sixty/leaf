@@ -615,7 +615,7 @@ body {
 @media screen and (width <= 40rem) {
   :root {
     --lf-page-pad-start: 28px;
-    --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));
+    --lf-page-pad-end: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 }
 /* Media fits its container on every page, with a Layout or without, and in a thread: an

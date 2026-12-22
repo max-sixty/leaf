@@ -10,12 +10,13 @@
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
 import { coarsePointer } from "../base/pointer.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
-import { announceRoom } from "./geometry.js";
+import { windowHeight } from "../lib/scroll-range.js";
+import { announceRoom, layoutWindow } from "./geometry.js";
 
 let stated = 0;
 const stateKeyboard = (visual: VisualViewport) => {
   const covered =
-    coarsePointer.matches && Math.abs(visual.scale - 1) < 0.01
+    coarsePointer.matches && windowHeight() < layoutWindow().bottom
       ? Math.max(0, Math.round(innerHeight - visual.offsetTop - visual.height))
       : 0;
   if (covered === stated) return;

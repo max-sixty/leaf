@@ -2455,7 +2455,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     page.locator("lf-diff summary").click()
     # Evidence admission precedes listing; delay the textual drawing that selection
     # travel needs after the new closed file has been presented.
-    diff_holds.hold_diffs(page, None)
+    diff_holds.hold_diffs(page)
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2474,7 +2474,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     before = page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
     page.keyboard.press("g")
     page.keyboard.press("v")
-    diff_holds.holds.wait(page, None)
+    diff_holds.holds.wait(page, 1)
     assert (
         page.evaluate("({length:history.length,key:navigation.currentEntry.key})")
         == before

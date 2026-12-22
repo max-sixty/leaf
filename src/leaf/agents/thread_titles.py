@@ -363,6 +363,11 @@ def _title_dispatcher(claim: dict | None):
     return harness, title_generator(infer)
 
 
+def titles_answerable(claim: dict | None) -> bool:
+    """Whether the claimant can answer a background title request now."""
+    return _title_dispatcher(claim) is not None
+
+
 def start_title_inference(page_dir: Path, thread_ids: Iterable[str]) -> None:
     """Start async model title inference for `thread_ids` on `page_dir` when the
     active claiming harness can answer now, without taking `PageTransaction`. Call only
@@ -383,12 +388,9 @@ def title_untitled_threads(page_dir: Path) -> bool:
     """Start async model title inference for any open untitled threads on `page_dir`
     when the active claiming harness can answer now. Call only from a long-lived
     process (such as a page server), never from a short-lived CLI command. Returns
-    whether a live inference dispatcher was available to check the page (so callers
-    can retry once a session's follower comes up, without prematurely
-    stamping `fallback_title`)."""
-    dispatched = _title_dispatcher(page_claim(page_dir))
-    if dispatched is None:
-        return False
+    False where one still waits for a harness that can answer, as for a session's
+    follower to come up, so the caller asks again once one can
+    (`titles_answerable`), and none is stamped `fallback_title` early."""
     threads = active_threads(page_dir, read_events(page_dir))
     pending = [
         tid
@@ -397,10 +399,14 @@ def title_untitled_threads(page_dir: Path) -> bool:
         and thread["title"] is None
         and fallback_title(thread) is not None
     ]
-    if pending:
-        harness, generate = dispatched
-        for tid in pending:
-            name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
+    if not pending:
+        return True
+    dispatched = _title_dispatcher(page_claim(page_dir))
+    if dispatched is None:
+        return False
+    harness, generate = dispatched
+    for tid in pending:
+        name_admitted_thread(generate, page_dir, tid, harness.session, harness.name)
     return True
 
 

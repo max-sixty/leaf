@@ -209,6 +209,9 @@ class LeafHTTPServer:
             ws="none",
             # `http_security.apply_loopback_proxy_headers` owns loopback proxy headers.
             proxy_headers=False,
+            # uvicorn keeps its own `Date` current on a tick (`_page_uvicorn`), so each
+            # answer dates itself (`http.PageEndpoint.__call__`).
+            date_header=False,
         )
         config.load()
         config.get_loop_factory()
@@ -252,16 +255,17 @@ class LeafHTTPServer:
 
 @functools.cache
 def _page_uvicorn():
-    """Uvicorn's server, stopping when asked rather than on its next poll, and
-    never waiting on a client for longer than `STOP_GRACE_SECONDS`.
+    """Uvicorn's server, asleep until a request or a stop, and never waiting on a
+    client for longer than `STOP_GRACE_SECONDS`.
 
-    Uvicorn notices `should_exit` on a 0.1 s tick, then sleeps a fixed 0.1 s after
-    asking each connection to finish and polls every 0.1 s until they have. A page
-    server that has nothing in flight therefore took ~0.18 s to stop, and the browser
-    suite stops one per test. Here the tick also wakes on `wake()`, and the stop polls
-    at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
-    finish, and wait for the connections and their requests, unless a second signal
-    forces the exit.
+    Uvicorn wakes every 0.1 s for as long as it serves, to notice `should_exit` and
+    to keep its `Date` header current, then sleeps a fixed 0.1 s after asking each
+    connection to finish and polls every 0.1 s until they have. A page's server runs
+    all day, mostly with nobody reading, and the browser suite stops one per test. So
+    here whatever sets `should_exit` also calls `wake()`, a signal included, nothing
+    ticks, and the stop polls at 5 ms. The order is uvicorn's: close the listeners,
+    ask each connection to finish, and wait for the connections and their requests,
+    unless a second signal forces the exit.
 
     The stop first sets `ending`, which ends each answer a tab holds open for its news
     (`serving/news.py`), since uvicorn waits for every response to finish. Two
@@ -294,11 +298,14 @@ def _page_uvicorn():
         async def main_loop(self) -> None:
             self._woken = asyncio.Event()
             self._loop = asyncio.get_running_loop()
-            counter = 0
-            while not await self.on_tick(counter):
-                counter = (counter + 1) % 864000
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._woken.wait(), 0.1)
+            # One tick, which sets the headers every answer carries.
+            while not await self.on_tick(0):
+                await self._woken.wait()
+                self._woken.clear()
+
+        def handle_exit(self, sig, frame) -> None:
+            super().handle_exit(sig, frame)
+            self.wake()
 
         def wake(self) -> None:
             if self._loop is None or self._woken is None:
@@ -910,7 +917,10 @@ def cmd_serve(
                     raise Refused(f"can't serve {page_dir}: {error}") from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
-                publisher = PageListingPublisher(page_dir, httpd.server_id)
+                handover = HandoverPass(page_dir)
+                publisher = PageListingPublisher(
+                    page_dir, httpd.server_id, moved=handover.moved
+                )
                 httpd.on_admitted = publisher.nudge
                 service = _service_record(
                     access,
@@ -974,12 +984,12 @@ def cmd_serve(
         if httpd is None or not announced:
             return
         threading.Thread(target=publisher.run, daemon=True).start()
-        threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
+        threading.Thread(target=handover.run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
         threading.Thread(target=retire_dead_sessions, daemon=True).start()
         threading.Thread(
             target=stop_when_service_ends,
-            args=(page_dir,),
+            args=(page_dir, publisher.look),
             daemon=True,
         ).start()
         detail = None

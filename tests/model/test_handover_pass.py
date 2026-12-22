@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import subprocess
+import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,6 +29,7 @@ from interact_support import (
     last_deliverable_seq,
     serving,
     state_json,
+    wait_for,
     working,
     write_handover,
 )
@@ -182,6 +184,20 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     assert len(pass_page.reads) == 2
+
+
+def test_a_reading_starts_once_the_page_moves_and_its_save_has_stood(
+    pass_page, monkeypatch
+):
+    """The pass sleeps until it hears that the page or its session moved, as the turn's
+    close moves it, and then until the save has stood, with nothing else to wake it."""
+    monkeypatch.delenv(handover_pass_model.VARIABLE, raising=False)
+    monkeypatch.setattr(handover_pass_model, "QUIET_S", 0.5)
+    write_unread(pass_page.dir, "Said")
+    threading.Thread(target=pass_page.passes.run, daemon=True).start()
+    sessions_model.close_session_turn("s1")
+    pass_page.passes.moved()
+    wait_for(lambda: pass_page.reads, bool, failure="no reading followed the handover")
 
 
 def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(

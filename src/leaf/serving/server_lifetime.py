@@ -1,7 +1,7 @@
 """The serving process's lifetime: how it ends (`exit_serving`), the signals that
-end it, the check inside the server that stops it once its service ends and hands
-its restart to the copy now at its path (`stop_when_service_ends`), and the start of
-that restart under another copy (`start_follow`)."""
+end it, the server's one timer, which stops it once its service ends and hands its
+restart to the copy now at its path (`stop_when_service_ends`), and the start of that
+restart under another copy (`start_follow`)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
@@ -27,6 +28,12 @@ from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
 from leaf.log.observation_log import append_observations
 from leaf.records.transaction import PageTransaction
+
+# How often a server looks whether its service or session ended or its page moved. It
+# bounds how long `leaf server stop` waits for the server, and how far a page's
+# listing (`page_listing_publisher`) and the message to an interrupted session trail
+# what a session does.
+LOOK_S = 2.0
 
 
 def exit_serving(
@@ -118,14 +125,23 @@ def exit_serving_on_signals(page_dir: Path) -> None:
         )
 
 
-def stop_when_service_ends(page_dir: Path) -> None:
+def stop_when_service_ends(
+    page_dir: Path, look: Callable[[dict | None], None] = lambda _claim: None
+) -> None:
     """Apply desired state and session ownership from inside the server, exiting
-    as the shutdown operation (`exit_serving`), and hand the server to the copy of
-    Leaf that replaced its own in place.
+    as the shutdown operation (`exit_serving`), hand the server to the copy of
+    Leaf that replaced its own in place, and `look` whether what the server's
+    maintenance follows has moved (`page_listing_publisher.PageListingPublisher.look`).
 
-    A pass reads service and ownership at least every two seconds, since a
-    claimant that dies without ending its session writes nothing. Maintenance
-    uses this timer alone: retained pages must not each hold a native watcher.
+    This is the one timer of a server nobody is reading. Everything else it runs
+    sleeps until a request, `look` or a moment it knows of wakes it, so a pass has to
+    stay cheap: it takes no lock another process can hold for long, and what it costs
+    grows with neither the log nor the machine's pages.
+
+    It is a timer, not a native watch. A claimant that dies without ending its session
+    writes nothing, native watches are rationed (`file_changes`), and most of what the
+    pass reads stands in directories every session on the machine writes to, so a
+    server watching them would wake for each of the others' writes.
 
     A server outlives the hooks that start it. Where Codex, Pi or Antigravity
     updated the server's copy in place (`session-lifetime.md`, "Which Leaf runs a
@@ -161,12 +177,19 @@ def stop_when_service_ends(page_dir: Path) -> None:
                 )
             persistent = service["lifetime"] == "persistent"
             held = page_claim(page_dir)
-            holder = page_holder(page_dir, held, None)
+            replaced = copy.replaced()
+            # A persistent server serves whoever holds the page, and finding that nobody
+            # does searches every claim on the machine, so it asks only for a handover.
+            holder = (
+                page_holder(page_dir, held, None)
+                if replaced or not persistent
+                else None
+            )
             handover = "foreign" if isinstance(holder, str) else "owned"
             if (
-                (persistent or holder is not None)
+                replaced
+                and (persistent or holder is not None)
                 and handover not in asked
-                and copy.replaced()
             ):
                 asked.add(handover)
                 threading.Thread(
@@ -174,9 +197,8 @@ def stop_when_service_ends(page_dir: Path) -> None:
                     args=(page_dir, service["server_id"]),
                     daemon=True,
                 ).start()
-            if persistent:
-                delay = 2.0
-            else:
+            delay = LOOK_S
+            if not persistent:
                 if holder is not None:
                     orphaned_at = None
                 elif orphaned_at is None:
@@ -207,13 +229,15 @@ def stop_when_service_ends(page_dir: Path) -> None:
                         # Deleting the page removes its successful-init identity. The
                         # service has nothing left to preserve and must not recreate it.
                         exit_serving(0, page_dir, "page-removed")
-                delay = min(2.0, ORPHAN_GRACE_SECS)
+                if orphaned_at is not None:
+                    delay = min(LOOK_S, ORPHAN_GRACE_SECS)
+            look(held)
             last_error = None
         except Exception as error:
             last_error = note_server_fault(
                 page_dir, "lifetime_check_failed", error, last_error
             )
-            delay = 2.0
+            delay = LOOK_S
         time.sleep(delay)
 
 

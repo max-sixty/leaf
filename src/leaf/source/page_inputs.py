@@ -36,7 +36,6 @@ from leaf.base.schema import (
     READER_FILE,
     SESSION_FILES,
 )
-from leaf.base.service import page_claim
 from leaf.base.sessions import SESSION, SESSION_SUFFIX
 from leaf.base.state import EVENTS_FILE, flocked, record_name, session_file
 from leaf.source.file_bindings import bound_paths, observed
@@ -129,8 +128,9 @@ def _outside(page_dir: Path) -> list[tuple[str, Path]]:
 
 
 def _claimed(page_dir: Path) -> list[tuple[str, Path]]:
-    named = [("$claim", CLAIM.file(claim_path(page_dir)))]
-    claim = page_claim(page_dir)
+    payload = claim_path(page_dir)
+    named = [("$claim", CLAIM.file(payload))]
+    claim = CLAIM.read(payload)
     if claim:
         # Turn openings/closings and SessionEnd are shared session publications,
         # not rewrites of every page claim. They change each claimed page's state.

@@ -48,8 +48,8 @@ directory is one of its inputs, so hearing that report would let every diagnosti
 the server writes wake the page's followers.
 
 A page server is a process per page, so a subscription there would still be one
-per retained page; its maintenance keeps its liveness timers (`page_listing_publisher`,
-`server_lifetime.stop_when_service_ends`) instead. It subscribes to its page only while
+per retained page; its maintenance keeps one timer
+(`server_lifetime.stop_when_service_ends`) instead. It subscribes to its page only while
 a tab follows the page's news (`serving/news.py`), and waits on that from its serving
 loop (`changed`).
 

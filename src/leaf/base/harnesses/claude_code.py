@@ -3,6 +3,7 @@ confirmation, and peer messaging socket."""
 
 from __future__ import annotations
 
+import glob
 import itertools
 import json
 import mmap
@@ -567,24 +568,37 @@ def claude_code_session_records(session_id: str) -> list[dict]:
 _registry_listing = Slot()
 
 
+# Each registry record as last read, by path, beside the stamp it was read at.
+_registry_records: dict[str, tuple] = {}
+
+
 def claude_code_registry() -> list[dict]:
-    """Every record in Claude Code's session registry, read now.
+    """Every record in Claude Code's session registry, as it stands now.
 
     Each session writes `sessions/<pid>.json` in its config directory, carrying
     `sessionId`, `pid`, its live `status` and when it last changed
     (`statusUpdatedAt`, epoch milliseconds), and `messagingSocketPath`. Each
     record is another program's live file, and a session can exit between
     listing and reading it, so a file that vanished or was caught mid-write is
-    passed over."""
-    records = []
-    for record_path in claude_code_sessions().glob("*.json"):
+    passed over.
+
+    Each page's server asks this every couple of seconds for as long as it runs, and
+    the registry holds every session the user has open, so a record is read again
+    only once its stamp moves."""
+    global _registry_records
+    current = {}
+    for path in glob.iglob(f"{glob.escape(str(claude_code_sessions()))}/*.json"):
+        kept = _registry_records.get(path)
         try:
-            record = json.loads(record_path.read_text(encoding="utf-8"))
+            stat = os.stat(path)
+            stamp = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+            if kept is None or kept[0] != stamp:
+                kept = (stamp, json.loads(Path(path).read_text(encoding="utf-8")))
         except (OSError, ValueError):
             continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
+        current[path] = kept
+    _registry_records = current
+    return [record for _stamp, record in current.values() if isinstance(record, dict)]
 
 
 def desktop_session_record(host_session: str) -> Path | None:

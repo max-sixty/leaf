@@ -33,7 +33,7 @@ const scope = Scope.makeUnsafe();
 after(() => Effect.runSync(Scope.close(scope, Exit.void)));
 /** State application whose revisions `prepareActivation` admits.
  *  @param {any} prepareActivation */
-const makeStateApplication = (prepareActivation = async () => null) =>
+const makeStateApplication = (prepareActivation = () => Effect.succeed(null)) =>
   Context.get(
     Effect.runSync(
       Layer.buildWithScope(
@@ -159,9 +159,9 @@ test("concurrent state admissions serialize and release the permit on failure", 
   const events = [];
   const gate = Promise.withResolvers();
   let calls = 0;
-  const serialized = makeStateApplication(async (state) => {
+  const serialized = makeStateApplication((state) => {
     const id = ++calls;
-    return () => ({
+    return Effect.succeed(() => ({
       revision: state.active.revision,
       install: async () => {
         events.push(`start:${id}`);
@@ -173,7 +173,7 @@ test("concurrent state admissions serialize and release the permit on failure", 
         events.push(`done:${id}`);
         return null;
       },
-    });
+    }));
   });
 
   const first = serialized.receiveState(reading());

@@ -358,7 +358,11 @@ def test_a_promised_edit_lists_what_the_page_has_come_to_say(page_dir):
         *("--task", "Correct the refund", "--running", "Correcting it"),
         *("--text", "It refunds twice."),
     )
-    answer = events_model.read_events(page_dir)[-1]
+    answer = next(
+        event
+        for event in events_model.read_events(page_dir)
+        if event.get("responds") == asked["id"]
+    )
     source = page_dir / "index.html"
     line = "A second refund fails."
     source.write_text(source.read_text().replace("</main>", f"<p>{line}</p></main>"))

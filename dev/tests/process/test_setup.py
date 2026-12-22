@@ -167,7 +167,8 @@ def test_a_setup_waits_out_another_checkouts_browser_install(tmp_path, setup_pro
     entered(first, "browsers")
     waiting, second = setup_process("waiting", checkout=tmp_path / "other")
     waits_for_turn(waiting, second)
-    assert not list(second.glob("*.started"))
+    started = {path.stem for path in second.glob("*.started")}
+    assert not started - {"pnpm"}
 
     completed(installing)
     completed(waiting)
@@ -179,7 +180,8 @@ def test_setup_finishes_without_a_browser_it_cannot_install_then_names_it(
 ):
     process, events = setup_process("refused", fail="chromium")
     output = completed(process, success=False)
-    assert "could not install chromium from" in output
+    assert "could not install chromium." in output
+    assert "--no-remove firefox" in output
     assert {path.stem for path in events.glob("*.finished")} == INSTALLERS
 
 

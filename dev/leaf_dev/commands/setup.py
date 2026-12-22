@@ -3,8 +3,8 @@
 Worktrunk owns background execution and its logs; this command owns the setup
 pipeline and its success. Each run asks every installer to bring its part up to date,
 and one that finds nothing to do returns quickly, so no readiness record exists to
-invalidate. A browser that can't be installed, as where the network refuses its host,
-fails setup only after every other step has run, since most work needs no browser.
+invalidate. The browsers come last, since most work needs none and a network may refuse
+their hosts.
 
 pnpm locks its store and `pinned_assets` its cache. Setup takes a lock of its own for
 each of the other things two setups can both write:
@@ -59,6 +59,10 @@ def setup() -> None:
     before testing to wait for any install under way and verify the checkout.
     """
     try:
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+        with flocked(ROOT / ".tmp" / "node_modules.lock"):
+            run("pnpm", "install", "--frozen-lockfile")
+        click.echo(f"✓ {pinned_assets()}")
         with flocked(state_home() / "browsers.lock"):
             if sys.platform == "linux":
                 install_system_packages()
@@ -78,16 +82,10 @@ def setup() -> None:
                 for browser in (*BROWSERS, "chrome")
                 if run(*install, browser, check=False)
             ]
-        (ROOT / ".tmp").mkdir(exist_ok=True)
-        with flocked(ROOT / ".tmp" / "node_modules.lock"):
-            run("pnpm", "install", "--frozen-lockfile")
-        click.echo(f"✓ {pinned_assets()}")
         if missing:
-            # Prints the URLs Playwright downloads each browser from.
-            run(*PLAYWRIGHT, "install", "--dry-run", *missing, check=False)
             raise click.ClickException(
-                f"Playwright could not install {', '.join(missing)} from the hosts "
-                "above; the rest of setup finished"
+                f"Playwright could not install {', '.join(missing)}. Its output above "
+                "names the host each download failed from. The rest of setup finished."
             )
     except subprocess.CalledProcessError as error:
         raise click.ClickException(

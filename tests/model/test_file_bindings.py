@@ -416,7 +416,7 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
     """An editor reads its file only when the state answer's source for the binding
     names another write, so a write outside Leaf moves the reading a visible tab polls
     and that source's run, and so do rewriting the same bytes, a same-size rewrite that
-    puts the old modification time back, and a file becoming unreadable, which the
+    puts the old modification time back, and a file going missing, which the
     source then reports, and a symlink put in its path, which a read refuses, and
     taken out again."""
     folder = tmp_path / "notes"
@@ -452,9 +452,9 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
 
     assert moves(same_size_at_the_old_time)["value"]["text"] == "BRAVO\n"
     aside = tmp_path / "aside"
-    unreadable = moves(lambda: target.rename(aside))
+    missing = moves(lambda: target.rename(aside))
     assert (
-        unreadable["error"]
+        missing["error"]
         == "Could not access the bound file: No such file or directory."
     )
     assert moves(lambda: aside.rename(target))["value"]["text"] == "BRAVO\n"

@@ -21,6 +21,7 @@ from render_harness import (
     comment_note,
     expect_design_mode,
     field_press,
+    is_problem,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -32,6 +33,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    take_browser_errors,
     told,
     undo,
     wait_for_revision,
@@ -437,6 +439,9 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
                 press("Shift+t")
                 expect(thread).to_be_visible()
     expect(text_field(summer)).to_have_js_property("value", "On the hour")
+    # The words left the screen for the thread `t` went on to, in a task after the key's.
+    gone = {"code": "words-left-screen", "words": "On the hour"}
+    assert all(is_problem(problem, gone) for problem in take_browser_errors(page))
 
 
 LONG_STRIP_PAGE = leaf_page(

@@ -12,7 +12,7 @@ Your agent gives every plan, review and design an interface of its own. Explore 
 question any part, decide on the page, and watch the work change in response. Leaf works
 with Claude Code, Codex and Antigravity.
 
-<p align="center"><img width="520" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/fcc04f0d53b401d955ce038847da6b78ff8886cc/demo/demo.gif"></p>
+<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/fcc04f0d53b401d955ce038847da6b78ff8886cc/demo/demo.gif"></p>
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your own copy in about half a minute.

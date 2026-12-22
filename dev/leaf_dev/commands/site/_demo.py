@@ -70,8 +70,9 @@ DEMO_REPLY = (
 DEMO_WAIT = "20 seconds later"
 
 # A phone draws GitHub's README 358 px wide, so the GIF's window is narrow enough that
-# its words stay readable there, and just tall enough for the step and its whole thread.
-WINDOW = Window((440, 504))
+# its words stay readable there, and just tall enough to hold the plan's first step, from
+# its heading down, with the whole thread under it.
+WINDOW = Window((456, 768))
 CARD_WINDOW = Window((1200, 630))
 
 
@@ -207,7 +208,7 @@ def gif(frames: list[tuple[bytes, int]]) -> bytes:
     reel = Image.new("RGB", (width, height * len(stills)))
     for index, still in enumerate(stills):
         reel.paste(still, (0, height * index))
-    reel = reel.quantize(method=Image.Quantize.MAXCOVERAGE, kmeans=1)
+    reel = reel.quantize(colors=96, method=Image.Quantize.MAXCOVERAGE, kmeans=1)
     first, *rest = (
         reel.crop((0, top, width, top + height))
         for top in range(0, reel.height, height)
@@ -261,8 +262,8 @@ def record(
     # The page's own readiness, not the document's stamp: a gesture taken before the
     # log's replay finishes reads a half-written page.
     wait_for_listening(page, client)
-    page.locator(DEMO_STEP).evaluate(
-        "step => scrollBy(0, step.getBoundingClientRect().top - 36)"
+    page.locator("#plan-request").evaluate(
+        "step => scrollBy(0, step.getBoundingClientRect().top - 8)"
     )
     select_text(page, DEMO_STEP, "This happens in the")
     shot(250)

@@ -100,12 +100,20 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option + :is(lf-option, [part~="another"]) {
     margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
   }
-  & > :nth-child(1 of lf-option:not([data-lf-filter-hidden]), [part~="another"]) {
+  &
+    > :is(lf-option, [part~="another"]):nth-child(
+      1 of lf-option:not([data-lf-filter-hidden]),
+      [part~="another"]
+    ) {
     margin-block-start: 0;
     border-start-start-radius: var(--lf-r);
     border-start-end-radius: var(--lf-r);
   }
-  & > :nth-last-child(1 of lf-option:not([data-lf-filter-hidden]), [part~="another"]) {
+  &
+    > :is(lf-option, [part~="another"]):nth-last-child(
+      1 of lf-option:not([data-lf-filter-hidden]),
+      [part~="another"]
+    ) {
     border-end-start-radius: var(--lf-r);
     border-end-end-radius: var(--lf-r);
   }

@@ -1869,6 +1869,85 @@ def test_a_setting_added_after_the_choice_is_sent_once_the_reader_moves_it(
     expect(note).to_contain_text("✓ Sent to Claude")
 
 
+def _dinner(ask, field="id"):
+    """A page whose question `ask` takes a note, or with none, the page that follows it."""
+    note = f'<textarea name="note"{" id=note" if field == "id" else ""}></textarea>'
+    return leaf_page(
+        "Dinners",
+        f"""<h1>Dinners</h1><lf-playground id="{ask}" label="Which dinners?"><form>
+<label>Anything else? {note}</label><button>Save</button></form></lf-playground>"""
+        if ask
+        else "<h1>Dinners</h1><p>Curry is on Friday.</p>",
+    )
+
+
+def _send_note(page, words):
+    page.locator("[name=note]").fill(words)
+    with sending(page, "the choice"):
+        page.get_by_role("button", name="Save").click()
+    expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent")
+
+
+def _next_dinner(page, serve, source, revision, *, left=None):
+    """The next version, once the user has left the field. The watch of typed words
+    reports those that left the screen with their form (`left`), whether they are spent
+    or now in Leaf's own box."""
+    page.get_by_role("heading", name="Dinners").click()
+    place = page.locator("[name=note]").evaluate("field => window.lfPlace(field)")
+    stamp_page(serve.page_dir, source, f"version {revision}")
+    wait_for_revision(page, revision)
+    round_trip(page)
+    if left:
+        consume_browser_errors(
+            page, {"code": "words-left-screen", "words": left, "place": place}
+        )
+
+
+@pytest.mark.parametrize("then", ["next form", "no form", "reload"])
+@pytest.mark.parametrize("words", ["sent", "edited since", "never sent"])
+@pytest.mark.parametrize("field", ["id", "name alone"])
+def test_only_unsent_words_outlive_their_form(browser, serve, field, words, then):
+    """Words the agent has don't come back in the next form's field of the same id, nor in
+    Leaf's own box. Words it doesn't have do, in one place, and a reload keeps either in
+    their field alone."""
+    page = open_page(browser, live_url(serve(_dinner("first", field))))
+    note = page.locator("[name=note]")
+    typed = "Curry on Friday"
+    if words == "never sent":
+        note.fill(typed)
+    else:
+        _send_note(page, typed)
+    if words == "edited since":
+        typed = "Curry on Saturday"
+        note.fill(typed)
+        expect(page.locator(".lf-playground-note")).to_contain_text("Changes not sent")
+    rendered(page)
+    unsent = "" if words == "sent" else typed
+    in_field = {"reload": typed, "no form": None}.get(
+        then, unsent if field == "id" else ""
+    )
+    if then == "reload":
+        page.reload()
+        wait_until_ready(page)
+        round_trip(page)
+    else:
+        source = _dinner("second" if then == "next form" else "", field)
+        _next_dinner(page, serve, source, 2, left=None if in_field == typed else typed)
+    if in_field is not None:
+        expect(note).to_have_value(in_field)
+    draft = panel_field(page).evaluate("box => box.value")
+    assert draft.count(typed) == (1 if unsent and in_field != typed else 0), draft
+
+
+def test_words_sent_from_one_field_in_two_versions_are_both_gone(browser, serve):
+    page = open_page(browser, live_url(serve(_dinner("first"))))
+    _send_note(page, "Curry on Friday")
+    _next_dinner(page, serve, _dinner("second"), 2, left="Curry on Friday")
+    _send_note(page, "No mushrooms")
+    _next_dinner(page, serve, _dinner(""), 3, left="No mushrooms")
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
 def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
     """On Me lists each answer of a form in its order, and a digit there gives that one.
     A form whose fields start with values the reader can't see there, and an action that

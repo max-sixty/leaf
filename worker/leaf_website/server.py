@@ -28,14 +28,16 @@ so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for th
 follower interrupts the provider turn, since nothing else is reading it. Every ending
 closes the Leaf turn and gives each update the turn read or started with, and still
 owed an answer, the `turn_failed` failure answer. The ending then starts the page's next
-update owed an answer (`_continue_page`), because no other code looks for it. That can be
-one a hook handed the ended turn and its model never read.
+update owed an answer (`_continue_page`), which can be one a hook handed the ended turn
+and its model never read. A container that restores a page runs the same scan as it
+first opens it (`take_up`), for what the container before it left unanswered. No other
+code looks for an unanswered update.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
 container writes `startup_failed` for a next update it could not start and
-`turn_failed` for a turn it followed. `worker/README.md`, "Hosted turns", lists the
-records an operator reads.
+`turn_failed` for a turn it followed or an update an earlier container already took up.
+`worker/README.md`, "Hosted turns", lists the records an operator reads.
 """
 
 from __future__ import annotations
@@ -51,7 +53,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -73,7 +75,12 @@ from leaf.agents.codex import (
     record_taken,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import confirm_entered, deliverable, read_delivery
+from leaf.agents.delivery import (
+    confirm_entered,
+    deliverable,
+    read_delivery,
+    record_pickup,
+)
 from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
@@ -526,6 +533,8 @@ class AgentHarness(Protocol):
 
     def attach(self, page_dir: Path, event_id: str) -> str | None: ...
 
+    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None: ...
+
     def failure_answer(
         self, page_dir: Path, event_id: str, failure: str
     ) -> dict | None: ...
@@ -976,8 +985,9 @@ class WebsiteCodexHarness:
     def _continue_page(self, page_dir: Path, excluding: tuple[str, ...]) -> None:
         """Start the page's next unanswered move, failing each start that cannot.
 
-        This is `next_unaccepted_agent_event`'s only caller and it runs once per turn
-        ending, so a move still outstanding when it returns has no delivery holding
+        This is `next_unaccepted_agent_event`'s only caller, and it runs once per turn
+        ending and once as the container opens a page it restored (`take_up`),
+        so a move still outstanding when it returns has no delivery holding
         it, no dispatch behind it and no later scan coming: the page reads
         `ready` against that move until its user sends another one. A start
         that throws therefore cannot be the end of the chain. Its move gets the
@@ -1014,6 +1024,43 @@ class WebsiteCodexHarness:
                     settled=accepted is not None,
                 )
             excluding = (*excluding, continuation)
+
+    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
+        """Start what the container before this one left unanswered on a page this one
+        restored, as it first opens the page.
+
+        The record carries the log and no session, so a move whose turn went with that
+        container is one no turn has (`input_holders`), whatever the log says of it.
+        Each gets one start here. A `queued` pickup, which nothing else on this site
+        writes, says so in the log, and the page store holds it before the start
+        (`publish`). A move that already carries one ended the container that took it
+        up, so it gets the `turn_failed` answer instead: a move that ends every
+        container it reaches would otherwise start them for as long as a tab is open.
+        """
+        with PageTransaction(page_dir) as page:
+            holders = input_holders(page_dir, page)
+            waiting = [move for move, holder in holders.items() if holder is None]
+            marked = record_pickup(
+                page,
+                [event for event in page.events if event["id"] in waiting],
+                phase="queued",
+                session=WEBSITE_AGENT_SESSION,
+            )
+        if not waiting:
+            return
+        first = marked["events"] if marked is not None else []
+
+        def start() -> None:
+            for move in waiting:
+                log_agent("restored_update_found", eventId=move, retried=move in first)
+                if move not in first:
+                    self.failure_answer(page_dir, move, CONTAINER_FAILURE)
+            # The page's follower publishes again what the store refuses.
+            with suppress(OSError):
+                publish()
+            self._continue_page(page_dir, ())
+
+        threading.Thread(target=start, name="leaf-take-up", daemon=True).start()
 
     def _finish_turn(
         self,
@@ -1483,7 +1530,11 @@ class WebsitePageEndpoint(PageEndpoint):
         else:
 
             def published() -> Response:
-                publications.open(self.page_dir)
+                if publications.open(self.page_dir):
+                    assert self.agent_harness is not None
+                    self.agent_harness.take_up(
+                        self.page_dir, partial(publications.settle, self.page_dir)
+                    )
                 answer = route()
                 publications.settle(
                     self.page_dir, wait=self.method not in {"GET", "HEAD"}

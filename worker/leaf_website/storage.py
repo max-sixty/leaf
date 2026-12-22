@@ -399,7 +399,11 @@ async def _responses(
     snapshot = replace(
         snapshot, source_error=source_error, frozen_drafts=read_drafts(page.page_dir)
     )
-    paths = {"", "api/state", "api/news", "api/drafts", "registry.json"}
+    paths = {"", "api/state", "api/drafts", "registry.json"}
+    # Without saved news, an open tab whose container dies asks for it from the next
+    # container, which takes up what the page is still owed (`server.take_up`).
+    if not snapshot.context.work.answers:
+        paths.add("api/news")
     paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)
     page_entry = manifest["pages"][root]
     published = set(page_entry["revisions"])
@@ -577,17 +581,18 @@ class Publications:
         self.watches: dict[Path, FileChanges] = {}
         self.closing = threading.Event()
 
-    def open(self, page_dir: Path) -> None:
+    def open(self, page_dir: Path) -> bool:
         """Take `page_dir` as the store holds it, where the server hasn't yet, and
-        follow it from now on, in a thread of its own. A page the site doesn't serve
-        is left alone."""
+        follow it from now on, in a thread of its own. Return whether this is the first
+        opening of a page the server restored. A page the site doesn't serve is left
+        alone."""
         page_dir = page_dir.resolve()
         if page_dir not in self.roots:
-            return
+            return False
         page = self._page(page_dir)
         with self.lock:
             if page.followed or self.closing.is_set():
-                return
+                return False
             page.followed = True
             follower = threading.Thread(
                 target=self._follow,
@@ -597,6 +602,7 @@ class Publications:
             )
             self.followers.append(follower)
         follower.start()
+        return self.roots[page_dir] in self.restored
 
     def close(self) -> None:
         """Stop following the site's pages, as the server does when it stops, and

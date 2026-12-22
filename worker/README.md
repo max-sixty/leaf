@@ -397,5 +397,5 @@ allows twenty task starts and twenty prewarms a minute per source address, and
 the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
 out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
-(`crowded` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
+(`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
 answer will take longer (`HostedTurn.observe`).

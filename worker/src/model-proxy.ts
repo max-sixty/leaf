@@ -5,10 +5,10 @@
  * host, so the Worker's key never enters a model-visible process. The handler forwards
  * only the hosted model's Responses requests, at the model's standard rate, applies the
  * per-container model rate limit, turns a refusal for the OpenAI account's own limit into
- * a 429 that Codex waits out (`crowded`), and logs request, header, first-byte,
- * first-output and completion or cancellation timings. Of the streamed response it records
- * only the type of the first output event and its item, never content. `worker/README.md`,
- * "Sandbox and rate limits", describes the limits.
+ * a 429 that Codex waits out (`retrySeconds`), and logs request, header, first-byte,
+ * first-output and refusal, completion or cancellation timings. Of the streamed response
+ * it records only the type of the first output event and its item, never content.
+ * `worker/README.md`, "Sandbox and rate limits", describes the limits.
  */
 
 import * as Effect from "effect/Effect";
@@ -229,7 +229,7 @@ function observeModelBody(
 /** OpenAI's rate-limit error, where a streamed response says that in place of output. */
 async function refusalInStream(
   body: ReadableStream<Uint8Array>,
-): Promise<object | undefined> {
+): Promise<string | undefined> {
   const events = body
     .pipeThrough(new TextDecoderStream())
     .pipeThrough(new EventSourceParserStream());
@@ -237,22 +237,17 @@ async function refusalInStream(
     const event = jsonValue(data);
     const { type } = decodeResponseEvent(event);
     if (type !== undefined && OPENING_EVENTS.has(type)) continue;
-    return isRateLimitError(event) ? event : undefined;
+    return isRateLimitError(event) ? data : undefined;
   }
   return undefined;
 }
 
-/** A 429 whose `retry-after` Codex waits out before each try. OpenAI asks for a second,
- * in which one more request would fit, so on a crowded day every visitor's Codex comes
- * back at once and runs through its tries (`stream_max_retries`) in a minute and a half.
- * A few seconds, different each time, spreads them out and makes the tries last. */
-function crowded(body: BodyInit): Response {
-  const seconds = 3 + Math.floor(Math.random() * 7);
-  return new Response(body, {
-    status: 429,
-    headers: { "content-type": "application/json", "retry-after": String(seconds) },
-  });
-}
+/** The seconds a refused request's 429 asks for in `retry-after`, which Codex waits out
+ * before each try. OpenAI asks for one, in which one more request would fit, so on a
+ * crowded day every visitor's Codex comes back at once and runs through its tries
+ * (`stream_max_retries`) in two or three minutes. A few seconds, different each time,
+ * spreads them out and makes the tries last. */
+const retrySeconds = () => 3 + Math.floor(Math.random() * 7);
 
 // The container's only route out: Codex's Responses API request, with the dummy
 // credential the container holds replaced by the Worker's key. Every other request to
@@ -311,19 +306,30 @@ export async function proxyModelRequest(
     });
     return response;
   }
-  const observed = observeModelBody(
-    response.body,
-    modelRequest,
-    started,
-    response.status,
-    upstreamRequestId,
-  );
-  if (response.status === 429) return crowded(observed);
-  const [opening, body] = observed.tee();
-  const refusal = await refusalInStream(opening);
+  const [opening, body] = response.body.tee();
+  const refusal =
+    response.status === 429
+      ? await new Response(opening).text()
+      : await refusalInStream(opening);
   if (refusal !== undefined) {
     await body.cancel();
-    return crowded(JSON.stringify(refusal));
+    const retryAfter = retrySeconds();
+    modelLog("model_response_refused", modelRequest, {
+      durationMs: Date.now() - started,
+      status: response.status,
+      retryAfter,
+      upstreamRequestId,
+    });
+    return new Response(refusal, {
+      status: 429,
+      headers: {
+        "content-type": "application/json",
+        "retry-after": String(retryAfter),
+      },
+    });
   }
-  return new Response(body, response);
+  return new Response(
+    observeModelBody(body, modelRequest, started, response.status, upstreamRequestId),
+    response,
+  );
 }

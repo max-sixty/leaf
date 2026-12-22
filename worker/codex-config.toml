@@ -7,9 +7,9 @@ name = "OpenAI"
 requires_openai_auth = true
 supports_websockets = false
 # Codex waits as long as a rate limit's `retry-after` asks before each of these, which the
-# Worker sets (`crowded` in `src/model-proxy.ts`), so on a crowded day a visitor waits up
-# to six minutes instead of being told to send the comment again.
-stream_max_retries = 60
+# Worker sets (`retrySeconds` in `src/model-proxy.ts`), so on a crowded day a visitor
+# waits instead of being told to send the comment again. 100 is the most Codex takes.
+stream_max_retries = 100
 env_http_headers = { "OpenAI-Organization" = "OPENAI_ORGANIZATION", "OpenAI-Project" = "OPENAI_PROJECT" }
 
 [shell_environment_policy]

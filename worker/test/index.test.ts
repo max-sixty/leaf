@@ -3111,6 +3111,7 @@ describe("website page agent", () => {
       ),
     );
     const random = vi.spyOn(Math, "random");
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       const waits = [];
       for (const drawn of [0, 0.999]) {
@@ -3123,7 +3124,15 @@ describe("website page agent", () => {
         waits.push(response.headers.get("retry-after"));
       }
       expect(waits).toEqual(["3", "9"]);
+      const events = logged.mock.calls.map(([record]) => record);
+      expect(events.at(-1)).toMatchObject({
+        event: "model_response_refused",
+        status,
+        retryAfter: 9,
+      });
+      expect(events).toHaveLength(6);
     } finally {
+      logged.mockRestore();
       random.mockRestore();
       vi.unstubAllGlobals();
     }

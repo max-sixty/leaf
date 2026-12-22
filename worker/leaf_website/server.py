@@ -674,20 +674,23 @@ class HostedTurn:
         """Record what one notification said: the turn's token use, the timing of
         each item it starts and completes, and how each of the plugin's hooks ran.
 
-        The visitor reads two of them as progress messages (`say`): the first refusal
-        in a row for the model's rate limit, and the agent's first message that Codex
-        marks `commentary`, which says what it is about to do. Any other message may be the one that closes the
-        turn, so it isn't shown."""
+        The visitor reads two of them as progress messages (`say`): a refusal for the
+        model's rate limit, unless that line is the last one said, and the agent's
+        first message that Codex marks `commentary`, which says what it is about to do.
+        Any other message may be the one that closes the turn, so it isn't shown."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
             self.first_notification = True
             self.record("turn_first_notification", durationMs=self.elapsed())
         if method == "error":
-            if params["willRetry"] and rate_limited(params["error"]):
-                if not self.crowded:
-                    self.crowded = True
-                    self.say(CROWDED)
+            if (
+                params["willRetry"]
+                and rate_limited(params["error"])
+                and not self.crowded
+            ):
+                self.crowded = True
+                self.say(CROWDED)
         elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
@@ -713,7 +716,6 @@ class HostedTurn:
         ):
             item = params["item"]
             if method == "item/started":
-                self.crowded = False
                 at = params["startedAtMs"]
                 self.item_started_at[item["id"]] = at
                 self.record(
@@ -744,6 +746,7 @@ class HostedTurn:
                 and not self.announced
             ):
                 self.announced = True
+                self.crowded = False
                 self.say(collapse(item["text"]))
 
     def say(self, line: str) -> None:

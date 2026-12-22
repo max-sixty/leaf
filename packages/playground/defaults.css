@@ -233,7 +233,8 @@ lf-playground[controls] {
       margin: 0;
       --lf-top: var(--lf-playground-top);
     }
-    & > :not(form:first-of-type) ~ :not(form:first-of-type) {
+    /* Each block the author wrote after their first, past anything Leaf draws there. */
+    & > :nth-child(n + 2 of :not(form:first-of-type, [data-lf-gen])) {
       margin-block-start: var(--lf-sp-3);
     }
     row-gap: 0;

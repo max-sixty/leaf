@@ -816,7 +816,7 @@ def test_a_press_on_an_empty_box_starts_writing_and_leaves_the_page_still(
     rendered(page)
     scrolled = page.evaluate("scrollY")
     at = box.bounding_box()
-    x, y = (at["width"] / 2, at["height"] / 2) if spot == "words" else (1, 1)
+    x, y = at["width"] / 2 if spot == "words" else 1, at["height"] / 2
     page.mouse.click(at["x"] + x, at["y"] + y)
     expect(box).to_be_focused()
     page.keyboard.type("Hi")

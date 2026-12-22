@@ -716,6 +716,33 @@ test("the record holds what the user set, so the other fields follow the author"
     assert.deepEqual(s.model.values, { title: "Scree note", tone: "quiet" });
   }));
 
+for (const revised of [false, true])
+  test(`a field put back to the author's value after another was sent is the user's${revised ? ", though a revision comes before the pause" : ""}`, () => {
+    const sent = { title: "Ridge note", tone: "quiet" };
+    const state = {
+      tune: { title: "Ridge note" },
+      choose: { values: sent, changed: ["title"], instruction: "Build it." },
+    };
+    story(verbs(state), (s) => {
+      s.send(Message.Edited({ name: "title", value: "Field note" }));
+      settleKept(s);
+      if (revised) {
+        s.props((current) => ({
+          ...current,
+          children: parseChildren(`
+            <aside><input name="title" value="Ridge note"><input name="tone" value="bold"></aside>
+            <lf-playground-output>Build it.</lf-playground-output>`),
+        }));
+        s.send(Message.ReadTune());
+      }
+      s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+      assert.deepEqual(command(s, "leaf/RecordAction").args.detail.values, {
+        title: "Field note",
+      });
+      assert.equal(s.model.values.tone, revised ? "bold" : "quiet");
+    });
+  });
+
 test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {
     const fields = (title, tone, note) =>

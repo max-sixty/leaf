@@ -432,7 +432,7 @@ addEventListener(
 // comes back outside it.
 function onSelectedWords(range: Range, x: number, y: number) {
   const tree = range.startContainer.getRootNode();
-  const caret = document.caretPositionFromPoint(x, y, {
+  const caret = document.caretPositionFromPoint?.(x, y, {
     shadowRoots: isShadowRoot(tree) ? [tree] : [],
   });
   const node = caret?.offsetNode;

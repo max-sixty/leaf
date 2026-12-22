@@ -54,7 +54,7 @@ import {
   semanticNewsWords,
 } from "./semantic-news.js";
 
-
+import { Versions,                      } from "../features/version.js";
 
 
 
@@ -78,16 +78,16 @@ const writable =       (map                   , prior                   ) =>
 
 
 
-
 function buildStateApplication({
-  prepareActivation,
   accountPending,
+  versions,
   serverClock,
   notifications,
   traffic,
   serverClient,
   runPromise,
 }
+
 
 
 
@@ -168,7 +168,7 @@ function buildStateApplication({
         );
       }
     }
-    const admit = await prepareActivation(state);
+    const admit = await versions.prepareActivation(state);
 
     return runSerialized(async () => {
       // A reading that arrives while a gesture of the user's is unresolved, before the
@@ -277,6 +277,7 @@ export class StateApplication extends Context.Service
     Layer.effect(
       StateApplication,
       Effect.gen(function* () {
+        const versions = yield* Versions;
         const serverClock = yield* ServerClock;
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
@@ -285,6 +286,7 @@ export class StateApplication extends Context.Service
           yield* FiberSet.makeRuntimePromise                           ();
         return buildStateApplication({
           ...options,
+          versions,
           serverClock,
           notifications,
           traffic,

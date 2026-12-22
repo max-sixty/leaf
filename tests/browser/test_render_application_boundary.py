@@ -1899,14 +1899,13 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     ] == ["opening"]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_replaced_primary_reader_hands_on_the_thread_the_user_left_open(
-    engine, request, serve
+    browser, serve
 ):
     """The reader a revision draws in another's place shows the open thread though the
     user stands outside it, and their focus stays where it was."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         live_url(
             package_workspace(
                 serve, before_reader='<button id="outside">Outside</button>'

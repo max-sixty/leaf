@@ -15,7 +15,7 @@ asking the agent to pass `--title` on `leaf thread reply`:
   through the claimant session's own model client, which Leaf's hooks module makes
   (`completions`), for Pi a completion on the session's active model through Leaf's
   Pi extension (`hooks/pi.ts`, `completions`), an App Server of its own for Codex,
-  whichever transport carries the task's turns, and an `agy -p --json-schema` run
+  whichever transport carries the task's turns, and an `agy` run
   on Helium for Antigravity;
 - the website's host, as the Worker dispatches the user's update in the untitled
   thread to it (`name_thread`), through an ephemeral thread on the App Server it owns

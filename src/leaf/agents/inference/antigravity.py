@@ -1,5 +1,5 @@
-"""Antigravity inference provider: `agy -p --json-schema` runs in an empty scratch
-directory on the user's existing Antigravity login."""
+"""Antigravity inference provider: `agy` runs one request as an agent with no tools, in
+a scratch directory of its own, on the user's existing Antigravity login."""
 
 import json
 import shutil
@@ -10,11 +10,25 @@ from pathlib import Path
 
 from leaf.agents.inference import base
 from leaf.base.harness import scrubbed_environment
-from leaf.source.registry.schema import json_validator
 
 # Fast, low-effort model available across every Antigravity plan (Free through
 # Enterprise), named by the CLI slug `agy models` lists.
 ANTIGRAVITY_MODEL = "gemini-helium-low"
+# The agent a request runs as, defined in the directory `agy` starts in. `tools` is all
+# an agent may use, and without the default components `agy` also leaves out its own
+# tools and the prompt that describes them. The file's body is the system prompt.
+AGENT = "leaf-inference"
+AGENT_HEAD = f"""\
+---
+name: {AGENT}
+description: Answers one request as JSON.
+tools: []
+excludeDefaultComponents: true
+subagent: false
+---
+"""
+# The first `agy` that reads every field above and refuses to start without the agent.
+AGENT_SINCE = (1, 3, 4)
 _STDERR_HEAD = 180
 _STDERR_TAIL = 120
 
@@ -35,34 +49,48 @@ def antigravity_generate(
     schema: dict,
     instructions: str,
 ) -> dict:
-    """Ask Antigravity CLI (`agy -p --json-schema`) for structured JSON on the user's
-    existing Antigravity login, run in an empty temporary directory so workspace hooks
-    and project instructions do not run on it. `agy` CLI currently offers
-    `--disable-slash-commands` without a separate tool-disabling flag and takes the
-    prompt on `-p`."""
+    """Ask Antigravity CLI (`agy`) for one JSON answer on the user's existing Antigravity
+    login, as an agent with no tools (`AGENT_HEAD`). It runs in a temporary directory
+    holding only that agent, so workspace hooks and project instructions do not run on
+    it, and takes the request on stdin, which keeps the request out of the process list.
+    The schema goes in the system prompt, since with `--json-schema` this agent gave no
+    structured answer (agy 1.5.25). An `agy` older than `AGENT_SINCE` is asked nothing."""
     executable = shutil.which("agy")
     if executable is None:
         raise FileNotFoundError("no `agy` on PATH")
     started = time.monotonic()
-    prompt = "\n\n".join(filter(None, [instructions, request]))
+    installed = subprocess.run(
+        [executable, "--version"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=base.TIMEOUT,
+        check=True,
+    ).stdout.strip()
+    if tuple(map(int, installed.split("."))) < AGENT_SINCE:
+        needed = ".".join(map(str, AGENT_SINCE))
+        raise RuntimeError(f"needs agy {needed} or later; this is {installed}")
     with tempfile.TemporaryDirectory(prefix="leaf-agy-infer-") as scratch:
+        agent = Path(scratch, ".agents", "agents", AGENT, "agent.md")
+        agent.parent.mkdir(parents=True)
+        agent.write_text(
+            AGENT_HEAD + base.answering(instructions, schema), encoding="utf-8"
+        )
         try:
             completed = subprocess.run(
                 [
                     executable,
+                    "--agent",
+                    AGENT,
                     "--model",
                     ANTIGRAVITY_MODEL,
                     "--disable-slash-commands",
                     "--output-format",
                     "json",
-                    "--json-schema",
-                    json.dumps(schema),
-                    "-p",
-                    prompt,
                 ],
                 cwd=scratch,
                 env=scrubbed_environment(),
-                stdin=subprocess.DEVNULL,
+                input=request,
                 capture_output=True,
                 text=True,
                 timeout=base.TIMEOUT,
@@ -94,16 +122,11 @@ def antigravity_generate(
         ):
             raise base.RateLimited(detail)
         raise RuntimeError(f"Antigravity inference failed: {detail}")
-    if "structured_output" in envelope and envelope["structured_output"] is not None:
-        value = envelope["structured_output"]
-        json_validator(schema).validate(value)
-    else:
-        value = base.answered(
-            str(envelope.get("response") or ""), schema, "Antigravity"
-        )
     usage = envelope.get("usage") or {}
     return {
-        "value": value,
+        "value": base.answered(
+            str(envelope.get("response") or ""), schema, "Antigravity"
+        ),
         "model": ANTIGRAVITY_MODEL,
         "durationMs": round((time.monotonic() - started) * 1000),
         "usage": {

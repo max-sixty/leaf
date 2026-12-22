@@ -11,6 +11,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from email.message import Message
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -761,9 +762,13 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
 
 
-def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_path):
-    """`antigravity_generate` runs `agy -p --output-format json --json-schema`,
-    strips session identity vars, validates output, and maps 429 to `RateLimited`."""
+def test_antigravity_generate_answers_without_tools_and_maps_rate_limits(
+    monkeypatch, tmp_path
+):
+    """`antigravity_generate` runs `agy` as an agent with no tools, whose system prompt
+    holds the instructions and the schema, and hands it the request on stdin, never in
+    its arguments. It strips session identity vars, validates the answer, and maps 429
+    to `RateLimited`."""
     schema = {
         "type": "object",
         "properties": {"title": {"type": "string"}},
@@ -777,13 +782,16 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     seen = []
 
     def fake_run(cmd, **kwargs):
-        seen.append((cmd, kwargs))
+        if "--version" in cmd:
+            return SimpleNamespace(returncode=0, stdout="1.5.25\n", stderr="")
+        [agent] = Path(kwargs["cwd"]).rglob("*.md")
+        seen.append((cmd, kwargs, agent.parent.name, agent.read_text()))
         return SimpleNamespace(
             returncode=0,
             stdout=json.dumps(
                 {
                     "status": "SUCCESS",
-                    "structured_output": {"title": "Short thread title"},
+                    "response": '{"title": "Short thread title"}\n',
                     "usage": {"input_tokens": 110, "output_tokens": 9},
                 }
             ),
@@ -801,8 +809,13 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     assert result["model"] == antigravity_inference.ANTIGRAVITY_MODEL
     assert result["usage"] == {"inputTokens": 110, "outputTokens": 9}
     assert isinstance(result["durationMs"], int)
-    cmd, kwargs = seen[0]
-    assert "--json-schema" in cmd
+    [(cmd, kwargs, agent, definition)] = seen
+    assert cmd[cmd.index("--agent") + 1] == agent
+    _, head, system = definition.split("---\n", 2)
+    assert "tools: []\nexcludeDefaultComponents: true\n" in head
+    assert system == inference_base.answering("Return a concise title.", schema)
+    assert kwargs["input"] == "Comment text"
+    assert not [argument for argument in cmd if "Comment text" in argument]
     assert "ANTIGRAVITY_CONVERSATION_ID" not in kwargs["env"]
 
     # Wired into harness_generator for antigravity claims.
@@ -811,14 +824,23 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     )
     assert gen is not None
 
+    def failing(stderr, version="1.5.25"):
+        def run(cmd, **kwargs):
+            if "--version" in cmd:
+                return SimpleNamespace(returncode=0, stdout=f"{version}\n", stderr="")
+            return SimpleNamespace(returncode=1, stdout="", stderr=stderr)
+
+        return run
+
+    # An `agy` that can't run the agent is never handed the request.
+    monkeypatch.setattr(subprocess, "run", failing("asked anyway", version="1.3.3"))
+    with pytest.raises(RuntimeError, match=r"needs agy 1\.3\.4 or later"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
     # Rate limit error maps to inference_base.RateLimited.
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda cmd, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr="429 RESOURCE_EXHAUSTED"
-        ),
-    )
+    monkeypatch.setattr(subprocess, "run", failing("429 RESOURCE_EXHAUSTED"))
     with pytest.raises(inference_base.RateLimited):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
@@ -829,13 +851,7 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     long_stderr = "invalid model selection: foo\nAvailable models:\n" + "\n".join(
         f"  Gemini 4 Model {i}" for i in range(40)
     )
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda cmd, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr=long_stderr
-        ),
-    )
+    monkeypatch.setattr(subprocess, "run", failing(long_stderr))
     with pytest.raises(RuntimeError, match="invalid model selection: foo"):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""

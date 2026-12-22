@@ -316,8 +316,8 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
 ):
     """The hosted model follows a clause beside an input over its instructions, so an
     input that reaches a running turn through the plugin's hook carries the site's
-    clauses, as one that starts a turn does. A decided suggestion is told what any other
-    saved choice is."""
+    clauses, as one that starts a turn does. A decided suggestion is also told to be
+    written into the page, which `hosted-agent.md` leaves to that clause."""
     page = site_page
     threads = {
         name: send(page, kind="comment", text=f"About the {name}.")
@@ -383,29 +383,24 @@ def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
     assert in_turn == at_start
     answered = [clauses for name, clauses in in_turn.items() if name != "undo"]
     assert all("“On leaf.page”" in clauses[-1] for clauses in answered)
-    assert in_turn["suggestion"] == in_turn["option"]
+    [decide] = [
+        clause["text"]
+        for clause in kernel_registry()["$events"]["handling"]["action"]
+        if clause.get("when", {}).get("properties", {}).get("verb")
+    ]
+    assert decide in in_turn["suggestion"]
 
 
 def test_the_site_changes_only_how_a_visitor_is_answered():
-    """A package restates a kind's clauses as one list, so the site's lists repeat those
-    of Leaf's it keeps: each one for a particular case, and an action's as they would
-    read if Leaf told a decided suggestion apart from no other choice."""
-    leaf = kernel_registry()["$events"]
+    """A package restates an answer's clauses as one list, so the site's lists repeat
+    each of Leaf's for a particular case and replace only what every answer is told."""
+    leaf = kernel_registry()["$events"]["answering"]
     package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
-    site = package["$events"]
-
-    for shape, [own, *kept] in site["answering"].items():
+    assert package.keys() == {"$events"}
+    assert package["$events"].keys() == {"answering"}
+    for shape, [own, *kept] in package["$events"]["answering"].items():
         assert "“On leaf.page”" in own["text"]
-        assert kept == [each for each in leaf["answering"][shape] if "when" in each]
-
-    decided = {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}
-    action = [
-        each for each in leaf["handling"]["action"] if each.get("when") != decided
-    ]
-    [apart] = [each for each in action if "allOf" in each.get("when", {})]
-    [other] = [each for each in apart["when"]["allOf"] if each != {"not": decided}]
-    action[action.index(apart)] = {**apart, "when": other}
-    assert site["handling"] == {"action": action}
+        assert kept == [clause for clause in leaf[shape] if "when" in clause]
 
 
 def failures(page_dir) -> list[str]:

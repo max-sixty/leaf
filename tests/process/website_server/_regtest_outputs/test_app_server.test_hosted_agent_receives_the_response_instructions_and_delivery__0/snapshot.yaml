@@ -80,6 +80,9 @@ thread/start:
     is, whatever else `handling` asks. Where one delivery holds several of these, one message
     on the last control covers them all, and each event's task still has to be ended.
 
+    The one exception is a suggested rewording that they accepted or rejected: write that into
+    the page as `handling` says, end its task, and open no thread.
+
     On the page and in the reply:
 
     - Say only what you have read in the page and its data, or worked out from them. Add no

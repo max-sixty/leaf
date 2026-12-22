@@ -1,62 +1,5 @@
 {
   "$events": {
-    "handling": {
-      "action": [
-        {
-          "text": "The user already sees the action applied."
-        },
-        {
-          "when": {
-            "not": {
-              "required": ["meaning"],
-              "properties": {
-                "meaning": {
-                  "required": ["scope"],
-                  "properties": {
-                    "scope": {
-                      "const": "thread"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "text": "The log keeps this action across later revisions, so leave it out of the markup."
-        },
-        {
-          "when": {
-            "not": {
-              "required": ["meaning"],
-              "properties": {
-                "meaning": {
-                  "required": ["scope"],
-                  "properties": {
-                    "scope": {
-                      "const": "thread"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later revision, mark it `restated` and tell the user why."
-        },
-        {
-          "when": {
-            "not": {
-              "required": ["answer"]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["waiting"]
-          },
-          "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
-        }
-      ]
-    },
     "answering": {
       "reply": [
         {
@@ -93,7 +36,7 @@
       ],
       "status": [
         {
-          "text": "What they chose is in `detail`. It gives an option by its id, whose words are in `names`; for anything else, `says` holds what the page said before they chose. Tell them what would come of it in a thread on the control, as your instructions say under “On leaf.page”."
+          "text": "What they chose is in `detail`; an option's words are in `names`. Tell them what would come of it in a thread on the control, as your instructions say under “On leaf.page”. Only a suggested rewording goes into the page instead."
         },
         {
           "when": {

@@ -605,7 +605,9 @@ function readForms(children                       )              {
               [
                 node,
                 owned.flatMap((each) =>
-                  each.form === form && isField(each.node) ? [each.node.attrs.name ] : [],
+                  each.form === form && isField(each.node)
+                    ? [each.node.attrs.name ]
+                    : [],
                 ),
               ]         ,
             ]
@@ -1076,7 +1078,7 @@ const hearing = (
               },
               { signal },
             );
-          // The button that reads Undo choice takes the choice back rather than sending
+          // The button that reads Undo send takes the choice back rather than sending
           // the form. The browser itself also presses it for Enter in a field, with no
           // click count and focus still in the field, which asks for neither.
           host.addEventListener(
@@ -1501,7 +1503,9 @@ const drawButton = (
   room                   ,
 )        => {
   if (node.tag === "input")
-    return drawSource(h, node, { attrs: says === null ? attrs : { ...attrs, value: says } });
+    return drawSource(h, node, {
+      attrs: says === null ? attrs : { ...attrs, value: says },
+    });
   if (says === null && !room.length) return drawSource(h, node, { attrs });
   return drawSource(h, node, {
     attrs,
@@ -1519,9 +1523,7 @@ const drawButton = (
           ),
         says === null ? null : h.span.children(says),
         room.map((words) =>
-          h.span
-            .attrs({ "data-lf-unsaid": "", "aria-hidden": "true" })
-            .children(words),
+          h.span.attrs({ "data-lf-unsaid": "", "aria-hidden": "true" }).children(words),
         ),
       ),
   });

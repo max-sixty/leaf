@@ -17,7 +17,19 @@ Then put one element round the form and whatever should follow its values:
 
 Remove your script's own sending on submit, such as a `fetch`, and keep everything else. The page
 looks as it did. `label` is the question On Me lists; leave it out inside an `lf-group`
-whose heading asks it. With no layout of your own, add `controls="rail"` or
+whose heading asks it. Then write what the agent should do with the answer as one sentence
+beside the submit button, with each setting in it:
+
+```html
+<lf-playground-output
+  >Move the studio to the <output for="plan"></output> plan for
+  <output for="teachers"></output> teachers.</lf-playground-output
+>
+<button>Choose this plan</button>
+```
+
+The reader watches it change as they turn a setting, and it tells them whether you have it
+and what they have changed since. Without it, their names and values are sent alone. With no layout of your own, add `controls="rail"` or
 `controls="top"` (`lf-playground` in the page reference).
 
 ## What the reader is deciding
@@ -81,8 +93,8 @@ numbers, a checkbox sends a boolean, several checkboxes with one name and multip
 send arrays, and other fields send strings. An empty number and a radio group with no
 selection send `null`.
 
-Where the recorded values need words, such as where the result belongs and how to check
-it, write the task in `lf-playground-output`. After applying the recorded choice, make its
+Say in `lf-playground-output` where the result belongs and how to check it. Lead with the
+settings and keep it short. After applying the recorded choice, make its
 settings the fields' authored values so the design stays visible.
 
 ## Stateful previews
@@ -104,8 +116,8 @@ input.value = JSON.stringify(next);
 input.dispatchEvent(new Event("input", { bubbles: true }));
 ```
 
-Presets, reset, undo, reload and submission then treat it as any other field. Leave `name`
-off the editor's own controls. Store the data
+Presets, reset, undo, reload and submission then treat it as any other field. Give
+the editor's own controls `form=""`, so they aren't part of the form. Store the data
 independently of how it is drawn, with stable item keys. Convert canvas or SVG pointer input
 to model coordinates with a matching keyboard route, and dispatch `lf-layout` after geometry
 changes. Write the part of the instruction the data decides into an element of its own inside

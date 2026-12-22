@@ -4,26 +4,121 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Eight tickets from the ferry desk</title>
-    <meta name="description" content="Say what should happen to each of this week’s tickets." />
+    <meta
+      name="description"
+      content="Say what should happen to each of this week’s tickets."
+    />
     <style>
-      :root { color-scheme: light; --ink: #1d2733; --soft: #64707d; --line: #dfe4e9; --sea: #0f6b8f; }
-      * { box-sizing: border-box; }
-      body { margin: 0; background: #f4f7f9; color: var(--ink); font: 15px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
-      main { max-width: 760px; margin: 0 auto; padding: 40px 20px 120px; }
-      h1 { margin: 0 0 4px; font-size: 28px; line-height: 1.2; }
-      main > p { margin: 0 0 24px; color: var(--soft); }
-      .ticket { margin: 0 0 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
-      .ticket h2 { margin: 0; font-size: 17px; line-height: 1.3; }
-      .ticket p { margin: 2px 0 12px; color: var(--soft); }
-      .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 0; border: 0; }
-      .choices label { display: block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; cursor: pointer; }
-      .choices input { position: absolute; opacity: 0; }
-      .choices label:has(:checked) { border-color: var(--sea); background: var(--sea); color: #fff; }
-      .choices label:has(:focus-visible) { outline: 3px solid #9fd0e3; outline-offset: 2px; }
-      textarea { display: block; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: inherit; font: inherit; resize: vertical; }
-      .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
-      .bar p { margin: 0; color: var(--soft); }
-      .bar button { padding: 10px 20px; border: 0; border-radius: 8px; background: var(--sea); color: #fff; font: inherit; cursor: pointer; }
+      :root {
+        color-scheme: light;
+        --ink: #1d2733;
+        --soft: #64707d;
+        --line: #dfe4e9;
+        --sea: #0f6b8f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f7f9;
+        color: var(--ink);
+        font:
+          15px/1.5 "Avenir Next",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 40px 20px 120px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 28px;
+        line-height: 1.2;
+      }
+      main > p {
+        margin: 0 0 24px;
+        color: var(--soft);
+      }
+      .ticket {
+        margin: 0 0 12px;
+        padding: 16px 18px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+      }
+      .ticket h2 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.3;
+      }
+      .ticket p {
+        margin: 2px 0 12px;
+        color: var(--soft);
+      }
+      .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 10px;
+        padding: 0;
+        border: 0;
+      }
+      .choices label {
+        display: block;
+        padding: 6px 12px;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        cursor: pointer;
+      }
+      .choices input {
+        position: absolute;
+        opacity: 0;
+      }
+      .choices label:has(:checked) {
+        border-color: var(--sea);
+        background: var(--sea);
+        color: #fff;
+      }
+      .choices label:has(:focus-visible) {
+        outline: 3px solid #9fd0e3;
+        outline-offset: 2px;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 40px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+        resize: vertical;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 20px;
+      }
+      .bar p {
+        margin: 0;
+        color: var(--soft);
+      }
+      .bar button {
+        padding: 10px 20px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--sea);
+        color: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
@@ -31,122 +126,216 @@
       <h1>Eight tickets from the ferry desk</h1>
       <p>Say what should happen to each. A note is up to you.</p>
       <lf-group id="tickets-ask" label="What should happen to each ticket?">
-      <lf-playground id="ferry-tickets" submit-label="Send my answers">
-        <div>
-        <article class="ticket" id="t-ferry">
-          <h2>Ferry times are an hour out after the clocks change</h2>
-          <p>Reported by 6 travellers, all booking ahead.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="ferry" value="now" />This week</label>
-            <label><input type="radio" name="ferry" value="next" />Next month</label>
-            <label><input type="radio" name="ferry" value="ask" />Ask them more</label>
-            <label><input type="radio" name="ferry" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="ferry-note" rows="1" placeholder="A note, if it helps" aria-label="Note on Ferry times are an hour out after the clocks change"></textarea>
-        </article>
-        <article class="ticket" id="t-refund">
-          <h2>A refund shows the fee twice</h2>
-          <p>The amount paid back is right. The email isn’t.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="refund" value="now" />This week</label>
-            <label><input type="radio" name="refund" value="next" />Next month</label>
-            <label><input type="radio" name="refund" value="ask" />Ask them more</label>
-            <label><input type="radio" name="refund" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="refund-note" rows="1" placeholder="A note, if it helps" aria-label="Note on A refund shows the fee twice"></textarea>
-        </article>
-        <article class="ticket" id="t-dark">
-          <h2>The map can’t be read in dark mode</h2>
-          <p>Coastline and water are the same grey.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="dark" value="now" />This week</label>
-            <label><input type="radio" name="dark" value="next" />Next month</label>
-            <label><input type="radio" name="dark" value="ask" />Ask them more</label>
-            <label><input type="radio" name="dark" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="dark-note" rows="1" placeholder="A note, if it helps" aria-label="Note on The map can’t be read in dark mode"></textarea>
-        </article>
-        <article class="ticket" id="t-search">
-          <h2>Searching “St Ives” finds nothing</h2>
-          <p>“Saint Ives” does. So does “st. ives”.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="search" value="now" />This week</label>
-            <label><input type="radio" name="search" value="next" />Next month</label>
-            <label><input type="radio" name="search" value="ask" />Ask them more</label>
-            <label><input type="radio" name="search" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="search-note" rows="1" placeholder="A note, if it helps" aria-label="Note on Searching “St Ives” finds nothing"></textarea>
-        </article>
-        <article class="ticket" id="t-pets">
-          <h2>Nobody can add a second dog</h2>
-          <p>The box takes one, and the rule allows two.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="pets" value="now" />This week</label>
-            <label><input type="radio" name="pets" value="next" />Next month</label>
-            <label><input type="radio" name="pets" value="ask" />Ask them more</label>
-            <label><input type="radio" name="pets" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="pets-note" rows="1" placeholder="A note, if it helps" aria-label="Note on Nobody can add a second dog"></textarea>
-        </article>
-        <article class="ticket" id="t-print">
-          <h2>Tickets print over two pages</h2>
-          <p>Only from Firefox, and only with a long name.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="print" value="now" />This week</label>
-            <label><input type="radio" name="print" value="next" />Next month</label>
-            <label><input type="radio" name="print" value="ask" />Ask them more</label>
-            <label><input type="radio" name="print" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="print-note" rows="1" placeholder="A note, if it helps" aria-label="Note on Tickets print over two pages"></textarea>
-        </article>
-        <article class="ticket" id="t-wait">
-          <h2>The waiting list never says it moved</h2>
-          <p>People ring to ask.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="wait" value="now" />This week</label>
-            <label><input type="radio" name="wait" value="next" />Next month</label>
-            <label><input type="radio" name="wait" value="ask" />Ask them more</label>
-            <label><input type="radio" name="wait" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="wait-note" rows="1" placeholder="A note, if it helps" aria-label="Note on The waiting list never says it moved"></textarea>
-        </article>
-        <article class="ticket" id="t-cookie">
-          <h2>The cookie bar covers Pay on small phones</h2>
-          <p>Under 360 px wide.</p>
-          <fieldset class="choices" aria-label="What to do">
-            <label><input type="radio" name="cookie" value="now" />This week</label>
-            <label><input type="radio" name="cookie" value="next" />Next month</label>
-            <label><input type="radio" name="cookie" value="ask" />Ask them more</label>
-            <label><input type="radio" name="cookie" value="no" />Won’t fix</label>
-          </fieldset>
-          <textarea name="cookie-note" rows="1" placeholder="A note, if it helps" aria-label="Note on The cookie bar covers Pay on small phones"></textarea>
-        </article>
-        <p id="left"></p>
-        </div>
-        <lf-playground-output>
-          <p>Act on each ticket as marked, and use the notes:</p>
-          <ul>
-            <li>Ferry times are an hour out after the clocks change: <output for="ferry"></output>. <output for="ferry-note"></output></li>
-            <li>A refund shows the fee twice: <output for="refund"></output>. <output for="refund-note"></output></li>
-            <li>The map can’t be read in dark mode: <output for="dark"></output>. <output for="dark-note"></output></li>
-            <li>Searching “St Ives” finds nothing: <output for="search"></output>. <output for="search-note"></output></li>
-            <li>Nobody can add a second dog: <output for="pets"></output>. <output for="pets-note"></output></li>
-            <li>Tickets print over two pages: <output for="print"></output>. <output for="print-note"></output></li>
-            <li>The waiting list never says it moved: <output for="wait"></output>. <output for="wait-note"></output></li>
-            <li>The cookie bar covers Pay on small phones: <output for="cookie"></output>. <output for="cookie-note"></output></li>
-          </ul>
-        </lf-playground-output>
-      </lf-playground>
+        <lf-playground id="ferry-tickets" submit-label="Send my answers">
+          <div>
+            <article class="ticket" id="t-ferry">
+              <h2>Ferry times are an hour out after the clocks change</h2>
+              <p>Reported by 6 travellers, all booking ahead.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="ferry" value="now" />This week</label>
+                <label
+                  ><input type="radio" name="ferry" value="next" />Next month</label
+                >
+                <label
+                  ><input type="radio" name="ferry" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="ferry" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="ferry-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on Ferry times are an hour out after the clocks change"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-refund">
+              <h2>A refund shows the fee twice</h2>
+              <p>The amount paid back is right. The email isn’t.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="refund" value="now" />This week</label>
+                <label
+                  ><input type="radio" name="refund" value="next" />Next month</label
+                >
+                <label
+                  ><input type="radio" name="refund" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="refund" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="refund-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on A refund shows the fee twice"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-dark">
+              <h2>The map can’t be read in dark mode</h2>
+              <p>Coastline and water are the same grey.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="dark" value="now" />This week</label>
+                <label><input type="radio" name="dark" value="next" />Next month</label>
+                <label
+                  ><input type="radio" name="dark" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="dark" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="dark-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on The map can’t be read in dark mode"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-search">
+              <h2>Searching “St Ives” finds nothing</h2>
+              <p>“Saint Ives” does. So does “st. ives”.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="search" value="now" />This week</label>
+                <label
+                  ><input type="radio" name="search" value="next" />Next month</label
+                >
+                <label
+                  ><input type="radio" name="search" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="search" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="search-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on Searching “St Ives” finds nothing"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-pets">
+              <h2>Nobody can add a second dog</h2>
+              <p>The box takes one, and the rule allows two.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="pets" value="now" />This week</label>
+                <label><input type="radio" name="pets" value="next" />Next month</label>
+                <label
+                  ><input type="radio" name="pets" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="pets" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="pets-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on Nobody can add a second dog"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-print">
+              <h2>Tickets print over two pages</h2>
+              <p>Only from Firefox, and only with a long name.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="print" value="now" />This week</label>
+                <label
+                  ><input type="radio" name="print" value="next" />Next month</label
+                >
+                <label
+                  ><input type="radio" name="print" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="print" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="print-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on Tickets print over two pages"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-wait">
+              <h2>The waiting list never says it moved</h2>
+              <p>People ring to ask.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="wait" value="now" />This week</label>
+                <label><input type="radio" name="wait" value="next" />Next month</label>
+                <label
+                  ><input type="radio" name="wait" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="wait" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="wait-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on The waiting list never says it moved"
+              ></textarea>
+            </article>
+            <article class="ticket" id="t-cookie">
+              <h2>The cookie bar covers Pay on small phones</h2>
+              <p>Under 360 px wide.</p>
+              <fieldset class="choices" aria-label="What to do">
+                <label><input type="radio" name="cookie" value="now" />This week</label>
+                <label
+                  ><input type="radio" name="cookie" value="next" />Next month</label
+                >
+                <label
+                  ><input type="radio" name="cookie" value="ask" />Ask them more</label
+                >
+                <label><input type="radio" name="cookie" value="no" />Won’t fix</label>
+              </fieldset>
+              <textarea
+                name="cookie-note"
+                rows="1"
+                placeholder="A note, if it helps"
+                aria-label="Note on The cookie bar covers Pay on small phones"
+              ></textarea>
+            </article>
+            <p id="left"></p>
+          </div>
+          <lf-playground-output>
+            <p>Act on each ticket as marked, and use the notes:</p>
+            <ul>
+              <li>
+                Ferry times are an hour out after the clocks change:
+                <output for="ferry"></output>. <output for="ferry-note"></output>
+              </li>
+              <li>
+                A refund shows the fee twice: <output for="refund"></output>.
+                <output for="refund-note"></output>
+              </li>
+              <li>
+                The map can’t be read in dark mode: <output for="dark"></output>.
+                <output for="dark-note"></output>
+              </li>
+              <li>
+                Searching “St Ives” finds nothing: <output for="search"></output>.
+                <output for="search-note"></output>
+              </li>
+              <li>
+                Nobody can add a second dog: <output for="pets"></output>.
+                <output for="pets-note"></output>
+              </li>
+              <li>
+                Tickets print over two pages: <output for="print"></output>.
+                <output for="print-note"></output>
+              </li>
+              <li>
+                The waiting list never says it moved: <output for="wait"></output>.
+                <output for="wait-note"></output>
+              </li>
+              <li>
+                The cookie bar covers Pay on small phones:
+                <output for="cookie"></output>. <output for="cookie-note"></output>
+              </li>
+            </ul>
+          </lf-playground-output>
+        </lf-playground>
       </lf-group>
     </main>
     <script>
       const count = () => {
         const left = 8 - document.querySelectorAll("#ferry-tickets :checked").length;
-        document.querySelector("#left").textContent = left ? `${left} left to answer` : "All eight answered";
+        document.querySelector("#left").textContent = left
+          ? `${left} left to answer`
+          : "All eight answered";
       };
       const settings = new MutationObserver(count);
       document.addEventListener("lf-page-interface", () => {
-        settings.observe(document.querySelector("#ferry-tickets"), { attributes: true });
+        settings.observe(document.querySelector("#ferry-tickets"), {
+          attributes: true,
+        });
         count();
       });
     </script>

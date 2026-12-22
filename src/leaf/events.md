@@ -216,8 +216,17 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
   event.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
-  failure never have it. What such a reading advises goes out with the next delivery
-  that something else causes.
+  failure never have it.
+
+Two things without it still reach the agent, in the next delivery that something else
+causes (`delivery.deliverable`): what a render reading advises, and what the user has
+changed through a widget, such as a saved draft or a moved card. The delivery carries
+each change as it then stands, so it leaves out one the user replaced or took back before
+the agent heard of it, and it leaves out what they haven't sent
+(`delivery.changes_since`). Its pickup names them with the input they go with, so the
+page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
+goes in no delivery, since it changes nothing the agent has to do, and the next delivery
+from its thread says whether the thread is closed.
 
 ## Admission
 
@@ -226,7 +235,10 @@ transaction's lease. A transport decides only which kinds and fields it accepts.
 
 A browser retries a post whose answer it lost, so each carries an `attempt`. An attempt
 the log already holds returns the stored record and appends nothing, and the same
-attempt with another payload is refused. A refusal carries one finding and `final: true`
+attempt with another payload is refused. A draft keeps one attempt in every tab that
+shows it and across a reload, so the same message sent again from another
+revision, or with other sections in view, is the attempt the log holds
+(`event_log._attempt_payload`). A refusal carries one finding and `final: true`
 (400, or 409 for a reused attempt). An unexpected fault answers 500 without `final`,
 since the append may have happened, and the browser sends the same attempt again.
 

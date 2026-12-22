@@ -16,11 +16,11 @@ pnpm run eval:view
 ```
 
 Each arm is a version of the root text. `head` is the text in this working tree,
-uncommitted edits included, and `base` is the text at the merge base with the local
-`main`. Where the two are the same text, only `head` runs. Three samples of each
-situation is the usual run. Each sample makes two calls on the host's signed-in login:
-the subject's, which carries the root text, and the judge's. Set `EVAL_HARNESS` and
-`EVAL_JUDGE_HARNESS` to select their harnesses (`dev/leaf_dev/ask.mjs`).
+uncommitted edits included, and `base` is the text at the merge base. Where the two are
+the same text, only `head` runs. Three samples of each situation is the usual run. Each
+sample makes two calls on the host's signed-in login: the subject's, which carries the
+root text, and the judge's. Set `EVAL_HARNESS` and `EVAL_JUDGE_HARNESS` to select their
+harnesses (`dev/leaf_dev/ask.mjs`).
 
 Promptfoo's options select part of a run, such as one situation on one arm, or the
 situations of one kind:

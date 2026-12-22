@@ -56,6 +56,7 @@ from leaf.agents import codex_desktop as codex_desktop_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import codex_transcript as codex_transcript_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
@@ -169,6 +170,136 @@ def test_codex_readdresses_a_collecting_record_if_its_delivery_id_collides(
         codex_model.record_path("collision-test", "bbbbbbbbbbbbbbbb")
     ).is_file()
     assert not codex_model.RECORD.file(path).exists()
+
+
+def test_a_saved_draft_goes_to_a_codex_turn_only_with_what_opens_a_delivery(
+    page_dir, codex_loop, capsys, monkeypatch
+):
+    """A saved draft opens no delivery by any of Codex's routes: a host's start, the tool
+    hook, or a pass of the adapter or `leaf wait`, which wakes for any deliverable
+    input. A comment takes it along through the tool hook, and an edit saved after that
+    offer waits for the next comment."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+
+    def save(words):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "letter",
+                "verb": "edit",
+                "detail": {"value": words},
+                "answered": True,
+            },
+        )
+
+    def comment():
+        said = {"kind": "comment", "author": "user", "text": "Please send it."}
+        return append_carried_log_record(page_dir, said)
+
+    def hook(event):
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": event,
+                "session_id": "codex-thread",
+                "turn_id": "user-turn",
+            },
+        )
+        return capsys.readouterr().out
+
+    def offered(output):
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        [batch] = inlined(context)["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    save("Pay by 13 January.")
+    saved = save("Pay by 15 January.")
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    with pytest.raises(RuntimeError, match="no Leaf input"):
+        codex_model.prepare_codex_delivery(page_dir, host)
+    codex_loop(page_dir)
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    assert hook("PostToolUse") == ""
+    with transaction_model.PageTransaction(page_dir) as page:
+        assert delivery_model.deliverable(page) == []
+    assert codex_records("codex-thread") == []
+
+    asked = comment()
+    assert offered(hook("PostToolUse")) == [saved["id"], asked["id"]]
+    [(first, _)] = codex_records("codex-thread")
+    later = save("Pay by 17 January.")
+    assert hook("PostToolUse") == ""
+    assert [path for path, _ in codex_records("codex-thread")] == [first]
+    delivery_ack_model.cmd_delivery_ack(first.stem)
+    asked = comment()
+    assert offered(hook("PostToolUse")) == [later["id"], asked["id"]]
+
+
+@pytest.mark.parametrize("outcome", ["queued", "abandoned"])
+def test_a_saved_draft_s_mark_says_what_became_of_its_codex_delivery(page_dir, outcome):
+    """Codex's queue holds the edit with the comment it went with, so its mark reads
+    queued, past the time after which one nothing took reads still queued. A delivery
+    Leaf gave up on told Codex of neither, so the edit isn't marked delivered and goes
+    with what the user sends next."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 13 January."},
+            "answered": True,
+        },
+    )
+
+    def comment():
+        said = {"kind": "comment", "author": "user", "text": "Please send it."}
+        return append_carried_log_record(page_dir, said)
+
+    asked = comment()
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    offer = codex_model.prepare_codex_delivery(page_dir, host).payload
+    if outcome == "queued":
+        codex_model.accept_codex_delivery("hosted", offer["id"], None)
+    else:
+        codex_model.abandon_uncertain_delivery("hosted", offer)
+    events = events_model.read_events(page_dir)
+    [pickup] = [event for event in events if event["kind"] == "pickup"]
+    assert pickup["phase"] == ("queued" if outcome == "queued" else "failed")
+    assert pickup["events"] == [saved["id"], asked["id"]]
+    # What the mark's word follows (`activity._stand_workflows`).
+    [mark] = [
+        workflow["pickup"]
+        for workflow in read_work(page_dir, events).durable.workflows
+        if workflow["input"] == saved["id"]
+    ]
+    assert mark == ("queued" if outcome == "queued" else None)
+
+    again = comment()
+    with transaction_model.PageTransaction(page_dir) as page:
+        carried = [event["id"] for event in delivery_model.deliverable(page)]
+    assert carried == [
+        *([saved["id"]] if outcome == "abandoned" else []),
+        again["id"],
+    ]
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])

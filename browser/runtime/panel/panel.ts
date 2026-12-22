@@ -31,7 +31,7 @@
  *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it,
  *   or opens On Me over the fold when `opens` (leaf-press.js) points there, and either
  *   stays as it was left across pages (`rest`). Words a finger selects unfold it while they stand
- *   (panel-state.js, `wouldUnfoldToOffer`).
+ *   (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current

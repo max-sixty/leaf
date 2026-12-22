@@ -60,7 +60,6 @@ import {
   restPanel,
   restSeated,
   viewStands,
-  wouldUnfoldToOffer,
 } from "./panel-state.js";
 import { inPanel, panelNodes, shownView, until, viewStanding } from "./panel-nodes.js";
 
@@ -299,7 +298,7 @@ export function setPanelRest(rest            ) {
   const inside = inPanel();
   Atom.batch(() => {
     // Words that would unfold the panel again go with the fold.
-    if (rest === "mark" && wouldUnfoldToOffer()) letGoOfOffer();
+    if (rest === "mark" && panelRow().offers) letGoOfOffer();
     restPanel(rest);
     restRoutes(rest);
   });

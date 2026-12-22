@@ -500,7 +500,8 @@
      panel's hairline stays just outside the ring: covering it would stand the ring
      outside the card, whose clip Safari can't widen (`overflow-clip-margin`).
 
-     The row gives up its line while the ring stands. The ring is the field's slot's
+     The row gives up its hairline while the ring stands at its top, which it doesn't
+     under a newer page's line (`.lf-fp-ready`). The ring is the field's slot's
      (`.lf-fp-field`), which the editor names as its face, rather than the editor's, so
      Send, standing in the editor's corner, stays put. It
      is drawn on a box laid over what the slot holds (surfaces.css, "A focused box
@@ -533,7 +534,8 @@
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open]
+    .lf-fp-row:has(leaf-text:focus):not(:has(> .lf-fp-ready)) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just outside the box

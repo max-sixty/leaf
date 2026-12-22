@@ -156,9 +156,9 @@ tab.
 A revision that answers a message needs a look only where it rebuilt something they look
 at, such as a chart or a table ("Respond to input").
 
-A page used beyond this conversation is a record. Once the user has its URL, and before you
-end the turn, review and stamp it (`references/page-checkpoints.md`, "Review a record"). Do
-the same at later checkpoints, such as an approved plan or a settled stage of work.
+A dashboard, a shared report or another page that outlives this conversation is a record.
+Once the user has its URL, and before you end the turn, review it and stamp it, once
+(`references/page-checkpoints.md`, "Review a record").
 
 Read `references/handoff.md` to serve the page and end that turn.
 

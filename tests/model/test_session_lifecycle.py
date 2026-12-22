@@ -548,11 +548,9 @@ def test_no_page_stop_cannot_close_a_prompt_that_arrives_during_discovery(monkey
         return []
 
     monkeypatch.setattr(hooks_model, "held_pages", pages)
-    # A harness whose Stop hook looks for pages before it closes the turn.
-    claude = "leaf.base.harnesses.claude_code.ClaudeCodeHarness"
-    monkeypatch.setattr(f"{claude}.stop_continues", True)
+    # Claude Code's Stop closes the turn without looking for pages; Pi's looks first.
     hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "Stop", "session_id": "never-claimed"}
+        "pi", {"hook_event_name": "Stop", "session_id": "never-claimed"}
     )
     assert sessions_model.session_record("never-claimed") == newer[0]
 

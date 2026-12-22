@@ -121,8 +121,9 @@ export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placem
 // independently of whether the selected presentation paints a mark. A thread pointed
 // into its target is travelled to at the row its own margin row stands by
 // (readings/pointed-place.js), which a target taller than the window would otherwise
-// leave off screen. A `nearest` landing takes all of a passage where it fits. A passage
-// running into a shadow tree has only a collapsed range, so it keeps its first line.
+// leave off screen. A `nearest` landing takes all of a passage where its height and width
+// both fit, and otherwise its first line, as it does for a passage running into a shadow
+// tree, whose range is collapsed.
 export function threadDestination(id        , block                       = "center") {
   const placement = placedThread(readAtom, id);
   const passage = block === "nearest" ? targetRange(placement) : null;

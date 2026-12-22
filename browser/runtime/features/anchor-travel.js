@@ -84,7 +84,6 @@ import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import {
   targetElement,
   targetPlace,
-  targetRange,
   targetSegments,
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
@@ -263,9 +262,8 @@ export function scrollToRange(where       ) {
   return ready;
 }
 
-// A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
-// thread is travelled to (records/thread/placement.js, `threadDestination`): a search's match, the comment box
-// brought back to its passage.
+// A passage is scrolled to where its words start (readings/passage-geometry.js,
+// `passageStart`): a search's match, the comment box brought back to its passage.
 export function scrollToPassage(segments                    ) {
   const start = passageStart(segments);
   return start.length ? scrollToRange(rangeOf(start)) : undefined;
@@ -752,12 +750,6 @@ export function createAnchorTravel({
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
     if (drawn) {
-      if (
-        (anchor?.part || anchor?.datum) &&
-        !targetElement(placement) &&
-        !targetRange(placement)
-      )
-        return false;
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
       if (!landing || !mayArrive()) return false;

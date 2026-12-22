@@ -2617,7 +2617,9 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     assert card["top"] == pytest.approx(before_send["top"], abs=2), (before_send, card)
 
 
-def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(browser, serve):
+def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(
+    browser, serve, subtests
+):
     """On a phone the sent comment's thread opens over the window's foot, and the page
     brings the whole of what the comment is about above it: every line of a paragraph,
     of a code line that wraps, and of a log's line."""
@@ -2677,11 +2679,10 @@ def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(browser, se
               return [...range.getClientRects()].map(({top, bottom}) => ({top, bottom}));
             }"""
         )
-        assert len({round(at["top"]) for at in lines}) > 1, name
-        assert min(at["top"] for at in lines) >= 0, (name, lines)
-        assert max(at["bottom"] for at in lines) <= panel.bounding_box()["y"], (
-            name,
-            lines,
-        )
+        foot = panel.bounding_box()["y"]
         page.keyboard.press("Escape")
         panel_settled(page, open=False)
+        with subtests.test(name):
+            assert len({round(at["top"]) for at in lines}) > 1
+            assert min(at["top"] for at in lines) >= 0, lines
+            assert max(at["bottom"] for at in lines) <= foot, lines

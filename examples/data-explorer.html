@@ -283,21 +283,26 @@
         return row;
       }
 
+      // Write only what changed, so a screen reader hears no more than that.
+      const say = (node, words) => {
+        if (node.textContent !== words) node.textContent = words;
+      };
+      const mark = (node, name, value) => {
+        if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+      };
+
       function draw() {
         if (!playground()) return;
         const wanted = filters();
         const rows = wanted.map((filter, index) => {
           const row = rowOf(filter);
-          row.setAttribute("aria-label", `Filter ${index + 1}`);
+          mark(row, "aria-label", `Filter ${index + 1}`);
           for (const part of row.querySelectorAll("[data-part]"))
             if (part.value !== filter[part.dataset.part])
               part.value = filter[part.dataset.part];
-          row
-            .querySelector("[data-act=up]")
-            .setAttribute("aria-disabled", String(index === 0));
-          row
-            .querySelector("[data-act=down]")
-            .setAttribute("aria-disabled", String(index === wanted.length - 1));
+          const last = index === wanted.length - 1;
+          mark(row.querySelector("[data-act=up]"), "aria-disabled", String(!index));
+          mark(row.querySelector("[data-act=down]"), "aria-disabled", String(last));
           return row;
         });
         // Rows that stand in place keep their caret and typing history; moving the
@@ -305,18 +310,22 @@
         const box = byId("query-rows");
         const held = rows.find((row) => row.contains(document.activeElement));
         for (const row of [...box.children]) if (!rows.includes(row)) row.remove();
-        if (held?.isConnected) {
+        const moved = rows.some((row, index) => box.children[index] !== row);
+        if (moved && held?.isConnected) {
           const at = rows.indexOf(held);
           held.before(...rows.slice(0, at));
           held.after(...rows.slice(at + 1));
-        } else box.replaceChildren(...rows);
+        } else if (moved) box.replaceChildren(...rows);
 
         const found = RELEASES.filter((release) =>
           wanted.every((filter) => matches(release, filter)),
         ).slice(0, Number(field("limit")));
-        byId("query-result-count").textContent =
-          `${found.length} ${found.length === 1 ? "release" : "releases"} shown`;
-        byId("query-results").replaceChildren(
+        say(
+          byId("query-result-count"),
+          `${found.length} ${found.length === 1 ? "release" : "releases"} shown`,
+        );
+        const results = byId("query-results").cloneNode();
+        results.append(
           ...found.map(({ service, region, risk, owner }) => {
             const row = document.createElement("tr");
             row.id = `release-${service.toLowerCase()}`;
@@ -326,12 +335,17 @@
             return row;
           }),
         );
+        if (!results.isEqualNode(byId("query-results")))
+          byId("query-results").replaceChildren(...results.children);
         const conditions = wanted.map((each) =>
           [each.field, each.operator, each.value].join(" "),
         );
-        byId("query-task").textContent = conditions.length
-          ? `Require ${conditions.join(" and ")}`
-          : "Apply no filters";
+        say(
+          byId("query-task"),
+          conditions.length
+            ? `Require ${conditions.join(" and ")}`
+            : "Apply no filters",
+        );
       }
 
       const rowIn = (target) => target.closest?.(".query-row");
@@ -361,6 +375,7 @@
         const at = list.findIndex((each) => each.id === idOf(rowIn(act)));
         const [moved] = list.splice(at, 1);
         if (act.dataset.act === "remove") {
+          rowIn(act).remove();
           save(list);
           return focusWhenDrawn(
             () =>

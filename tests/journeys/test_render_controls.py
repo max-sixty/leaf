@@ -177,7 +177,7 @@ CONTROL_STABILITY_PAGE = leaf_page(
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  <button>Use these settings</button></form>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
   <div id="stable-playground-preview">
     <article id="stable-playground-card"><strong>Release card</strong><p>The ceiling doubles per approval.</p></article>
   </div>

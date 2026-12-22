@@ -583,7 +583,7 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
     # A slider with no `name` is no field, so what shows its value names none.
     nameless = (
         source[: source.index("  <lf-playground-preset")]
-        + source[source.index('  <p id="sample">') :]
+        + source[source.index('<label id="gap">') :]
     )
     errors = check(1, nameless.replace(' name="gap"', ""))
     assert '<output for="gap"> names no field' in errors[0]

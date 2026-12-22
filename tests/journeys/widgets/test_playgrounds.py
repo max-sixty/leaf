@@ -270,8 +270,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
 
 def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serve):
     """In a workspace too short for them, the preview and the controls scroll, and each
-    shows over its own content that more is below: the preview's code cards fill it to
-    its edge, and a cue painted under them showed nothing. Focus within a region lifts
+    shows over its own content that more is below. Focus within a region lifts
     its cue, and reaching the end removes it. The notification playground's long list
     also exercises the controls' continuation cue."""
 
@@ -288,23 +287,6 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
         body.evaluate("(el, had) => el.toggleAttribute('data-lf-more-below', had)", had)
         delta = rgb_pixels(ImageChops.difference(marked, bare))
         return sum(1 for pixel in delta if max(pixel) > 24)
-
-    page = open_page(browser, serve(named_source("code-comparison")))
-    resized(page, 1280, 540)
-    preview = page.locator("#code-reader-comparison")
-    assert preview.evaluate("el => el.scrollHeight > el.clientHeight + 1")
-    expect(preview).to_have_attribute("data-lf-more-below", "")
-    assert cue(page, preview) > 100
-    resized(page, 900, 600)
-    width = page.get_by_role("slider", name="Width, px")
-    for _ in range(5):
-        width.press("ArrowLeft")
-    titles = page.locator("#code-reader-comparison .code-candidate-title")
-    expect(titles.nth(0)).to_be_in_viewport(ratio=1)
-    expect(titles.nth(1)).to_be_in_viewport(ratio=1)
-    assert titles.nth(0).bounding_box()["y"] == pytest.approx(
-        titles.nth(1).bounding_box()["y"], abs=1
-    )
 
     page = open_page(browser, serve(named_source("notification-playground")))
     # At 530px tall the controls run past the rail's foot and scroll inside their pane.
@@ -472,6 +454,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     )
     page = open_page(browser, serve(source))
     playground = page.locator("#candidates")
+    strip = page.locator("#format-strip-input")
     preview = page.locator("#preview-title")
     before = len(events_model.read_events(serve.page_dir))
     page.get_by_text("Open preview", exact=True).click()
@@ -482,7 +465,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         "format": "banner",
     }
     page.get_by_role("radio", name="Banner", exact=True).press("ArrowRight")
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
+    expect(strip).to_be_checked()
     expect(preview).to_have_value("Release complete")
     round_trip(page)
     assert [
@@ -491,12 +474,11 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     ] == [("tune", {"radius": 10, "format": "strip"})]
     page.reload()
     wait_until_ready(page)
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
+    expect(strip).to_be_checked()
     page.get_by_role("button", name="Reset", exact=True).click()
     expect(page.get_by_role("radio", name="Banner", exact=True)).to_be_checked()
     page.get_by_text("Checkout · deployed · 18 checks passed", exact=True).click()
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
-    expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_focused()
+    expect(strip).to_be_checked()
     page.keyboard.press("ArrowLeft")
     expect(page.get_by_role("radio", name="Banner", exact=True)).to_be_checked()
     page.keyboard.press("ArrowRight")

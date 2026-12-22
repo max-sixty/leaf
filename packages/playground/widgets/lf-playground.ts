@@ -526,8 +526,12 @@ function parseForms(props: Props): ParsedForms {
     fieldFromSource(name, each, names.has(name)),
   );
 
-  // An `<output for>` names a field, or an element by its id as it does on the web.
-  const ids = new Set(found.map(({ node }) => node.attrs.id));
+  // An `<output for>` names a field, or a control by its id as it does on the web.
+  const ids = new Set(
+    found.flatMap(({ node }) =>
+      ["input", "select", "textarea"].includes(node.tag) ? [node.attrs.id] : [],
+    ),
+  );
   for (const node of tagged("output")) {
     const name = node.attrs.for?.trim();
     if (name && !/\s/.test(name) && !controls.has(name) && !ids.has(name))
@@ -1015,7 +1019,8 @@ const hearing = (
               const names = [...fieldControls(host)].flatMap(([name, [control]]) =>
                 control?.form === form ? [name] : [],
               );
-              send(Message.WasReset({ names }));
+              // The browser clears the form's controls once this event is over.
+              setTimeout(() => send(Message.WasReset({ names })));
             },
             { signal },
           );
@@ -1518,6 +1523,8 @@ export const Playground = Html.component({
     const chosen = standing?.chosen ?? false;
     const saysOn = (node: SourceElement | undefined) =>
       !standing || node !== standing.button ? null : chosen ? UNDO_WORDS : UPDATE_WORDS;
+    const ready = (said: string | null) =>
+      Boolean(said === UNDO_WORDS ? choose?.undoable : choose?.available);
     const [first] = submits;
     // Submitting answers the playground's question, by its digit wherever the user is in
     // it and on On Me.
@@ -1533,9 +1540,7 @@ export const Playground = Html.component({
               saysOn(first) ??
               (sourceText(first).replace(/\s+/g, " ").trim() ||
                 (first.attrs["aria-label"] ?? first.attrs.value ?? "Submit")),
-            when: Boolean(
-              saysOn(first) === UNDO_WORDS ? choose?.undoable : choose?.available,
-            ),
+            when: ready(saysOn(first)),
             message:
               saysOn(first) === UNDO_WORDS
                 ? Message.TookBack()
@@ -1575,7 +1580,9 @@ export const Playground = Html.component({
     const face = (node: SourceElement, role: "commit" | "word") =>
       laidOut ? { class: actionClass(role, node.attrs.class) } : {};
     if (laidOut) {
-      const blocks = children.filter((node) => typeof node !== "string");
+      const blocks = children.filter(
+        (node) => typeof node !== "string" && !Object.hasOwn(node.attrs, "hidden"),
+      ) as readonly SourceElement[];
       const deck = blocks.find(({ tag }) => tag === "form");
       const [preview, ...more] = blocks.filter(
         ({ tag }) => !["form", "lf-playground-output", "details"].includes(tag),
@@ -1632,7 +1639,7 @@ export const Playground = Html.component({
                         {
                           [STANDING]: said === null ? "" : chosen ? "chosen" : "edited",
                           "data-lf-playground-default": node === first ? "" : undefined,
-                          "aria-disabled": refused && "true",
+                          "aria-disabled": ready(said) ? undefined : "true",
                           title: refused,
                           ...face(node, "commit"),
                         },

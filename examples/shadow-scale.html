@@ -549,10 +549,7 @@
             button.querySelector(".ws-level-role").textContent;
         }
         say(byId("layer-count"), `${layers.length} of ${MAX_LAYERS}`);
-        mark(byId("add-layer"), 
-          "aria-disabled",
-          String(layers.length >= MAX_LAYERS),
-        );
+        mark(byId("add-layer"), "aria-disabled", String(layers.length >= MAX_LAYERS));
         const list = byId("layers");
         while (list.children.length < layers.length)
           list.append(byId("layer").content.cloneNode(true));
@@ -579,9 +576,10 @@
         });
         byId("colour").value = scale.colour;
         say(byId("colour-value"), scale.colour);
-        say(byId("shadow-tokens"), ["resting", "raised", "overlay"]
-          .map((key) => `--shadow-${key}: ${css(scale[key], scale.colour)});`)
+        const tokens = ["resting", "raised", "overlay"]
+          .map((key) => `--shadow-${key}: ${css(scale[key], scale.colour)};`)
           .join("\n");
+        say(byId("shadow-tokens"), tokens);
       }
 
       document.body.addEventListener("input", ({ target }) => {

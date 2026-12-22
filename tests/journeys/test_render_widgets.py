@@ -1647,7 +1647,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         if event.get("widget") == "release-query-playground"
     )
     assert action["detail"] == {
-        "instruction": instruction.inner_text(),
+        "instruction": " ".join(instruction.text_content().split()),
         "values": {
             "filters": json.dumps(
                 [
@@ -1812,7 +1812,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
       <label id="width">Width <input type="range" name="width" min="1" max="4" value="2"></label>
       <label id="dim"><input type="checkbox" name="dim" role="switch"> Dim</label>
       <label id="note">Note <input name="note" value="hi"></label>
-    <button>Use these settings</button></form>
+    <button type="reset">Reset</button><button>Use these settings</button></form>
       <button id="preview-button" type="button">A candidate button</button>
       <lf-sample id="ring-sample" label="ring sample">
         <template id="ring-page" data-sample>
@@ -1879,7 +1879,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     assert render_widgets.restore_reply(page) == {"result": False}
     expect(note).to_be_focused()
     child_button.focus()
-    playground.locator("button[type=reset]").click()
+    playground.locator("form button[type=reset]").click()
     assert values()["ring"] == "thin"
     assert child_button.evaluate(focused)
 

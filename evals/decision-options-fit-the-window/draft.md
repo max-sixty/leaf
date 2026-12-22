@@ -160,8 +160,7 @@ handoff and save it.
         <lf-playground
           id="route-playground"
           data-width="available"
-          submit-label="Build this route"
-        >
+        ><form>
           <fieldset id="route-choice">
             <legend>Route into the panel</legend>
             <div id="format-baseline" class="route">
@@ -330,14 +329,14 @@ handoff and save it.
               </section>
             </template>
           </lf-sample>
+        <button>Build this route</button></form>
           <lf-playground-output>
             Build route <output for="format"></output> from the thread-expanded-panel
             prototype into the runtime properly: the card's Open in panel press with a
             keyboard route, the reply being written carried along as Show on page
             carries it, and the panel's header comment updated. Show me a before/after
             still and the journey in Firefox.
-          </lf-playground-output>
-        </lf-playground>
+          </lf-playground-output></lf-playground>
       </lf-group>
 
       <section id="considered">

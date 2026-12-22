@@ -21,7 +21,7 @@ lf-playground {
 }
 
 /* Where the choice can't be recorded, its `title` says why. */
-[data-lf-playground-submit][aria-disabled] {
+[data-lf-playground-submit][aria-disabled][title] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -64,6 +64,10 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])),
  * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
  * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
  * the preview is seen in, and stands just above it. Below 44rem a rail stands above. */
+/* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
+:where(lf-playground[controls]) {
+  margin: var(--lf-sp-4) 0;
+}
 lf-playground[controls] {
   --lf-playground-top: var(--lf-top);
   --lf-block-frame: 1;
@@ -74,7 +78,6 @@ lf-playground[controls] {
   gap: var(--lf-sp-3);
   box-sizing: border-box;
   inline-size: 100%;
-  margin: var(--lf-sp-4) 0;
   padding: 0 0 var(--lf-sp-3);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -87,6 +90,7 @@ lf-playground[controls] {
   }
   & > :not(form, .lf-key-badge) {
     margin: 0 var(--lf-sp-3);
+    isolation: isolate;
     --lf-top: calc(
       var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
     );

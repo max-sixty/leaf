@@ -830,9 +830,7 @@ def stamp(
     )
 
 
-@page.command(
-    short_help="Export a stamped version or the saved source to one HTML file."
-)
+@page.command(short_help="Export a page to one HTML file that opens offline.")
 @page_argument(renew=False)
 @click.option(
     "-o",
@@ -920,7 +918,7 @@ def report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
 @click.option(
     "--follow",
     is_flag=True,
-    help="keep printing each event as it is appended, until stopped",
+    help="then print each new event as it is appended, until stopped",
 )
 def events(page_dir: Path, after: int, follow: bool) -> None:
     """Print the page's event log, one JSON record a line, in order of `seq`.
@@ -992,7 +990,7 @@ def observations(
 _ALONGSIDE_HELP = "hold PAGE beside the pages this session already holds"
 
 
-@page.command(short_help="Claim a page for this session.")
+@page.command(short_help="Hold a page, so its updates come to this session.")
 # Renew after claiming so taking over an older-protocol page renews it too.
 @page_argument(renew=False)
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
@@ -1016,7 +1014,7 @@ def claim(page_dir: Path, alongside: bool) -> dict:
     return {**result, **handoff_page(page_dir)}
 
 
-@page.command(short_help="Drop this session's claim on a page.")
+@page.command(short_help="Stop holding a page, whatever is left undone.")
 @page_argument(renew=False)
 def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, whatever it leaves undone.
@@ -1039,7 +1037,9 @@ def delivery() -> None:
     Acknowledging one marks its updates Delivered for the user."""
 
 
-@delivery.command("read", short_help="Print a delivery, confirming on the final part.")
+@delivery.command(
+    "read", short_help="Print a delivery, acknowledging it with the last part."
+)
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 @click.option(
     "--part",
@@ -1082,7 +1082,10 @@ def thread() -> None:
     does; `edit` prints a list of them in `records`."""
 
 
-@thread.command("summarize", short_help="Summarize a contiguous message range.")
+@thread.command(
+    "summarize",
+    short_help="Fold a run of messages under a summary, to shorten a thread.",
+)
 @page_argument(renew=True)
 @click.option(
     "--from",
@@ -1126,12 +1129,12 @@ def thread_summarize(
     )
 
 
-@cli.group(short_help="Manage a page's access to local files.")
+@cli.group(short_help="Show and edit local files on a page.")
 def file() -> None:
     """Let a page read and edit local text files."""
 
 
-@file.command("bind", short_help="Grant a page read/write access to one file.")
+@file.command("bind", short_help="Show a local file on a page, following its changes.")
 @page_argument(renew=True)
 @click.argument("binding", metavar="ID")
 @click.argument("path", type=click.Path(path_type=Path), metavar="PATH")
@@ -1147,7 +1150,7 @@ def file_bind(page_dir: Path, binding: str, path: Path) -> dict:
     return bind_file(page_dir, binding, path)
 
 
-@file.command("unbind", short_help="Withdraw a page's access to one bound file.")
+@file.command("unbind", short_help="Take a bound file off a page.")
 @page_argument(renew=True)
 @click.argument("binding", metavar="ID")
 def file_unbind(page_dir: Path, binding: str) -> dict:
@@ -1247,12 +1250,12 @@ def connection_unbind(page_dir: Path, name: str) -> dict:
     return unbind(page_dir, name)
 
 
-@cli.group(short_help="Set or clear page-bound external data.")
+@cli.group(short_help="Set or clear the values a page's data sources hold.")
 def data() -> None:
     """Set or remove the values a page's data sources hold."""
 
 
-@data.command("set", short_help="Store a source's value.")
+@data.command("set", short_help="Store a copy of a value, kept until set again.")
 @page_argument(renew=True)
 @click.argument("source", metavar="SOURCE")
 @body_options("the value (JSON, or text with --raw)")
@@ -1277,9 +1280,9 @@ def data_set(
     """Store a copy of a value as SOURCE, the name an element's `source` attribute gives,
     replacing the one there.
 
-    The value must fit the source's contract. `data_bindings` in `leaf page state` names
-    each source's, and `$data.contracts` in `leaf page reference` gives its shape. To
-    follow a file as it changes, use `leaf file bind`.
+    A value that doesn't fit the source's contract is refused, saying where. The contract's
+    shape is under `$data.contracts` in `leaf page reference`. The page keeps this copy
+    whatever becomes of the file it came from; `leaf file bind` follows a file instead.
     """
     from leaf.records.page_data import cmd_data_set
 
@@ -1295,7 +1298,7 @@ def data_set(
     return cmd_data_set(page_dir, source, value, contract=contract)
 
 
-@data.command("clear", short_help="Remove one source's current value.")
+@data.command("clear", short_help="Remove a source's value.")
 @page_argument(renew=True)
 @click.argument("source", metavar="SOURCE")
 def data_clear(page_dir: Path, source: str) -> dict:
@@ -1502,7 +1505,7 @@ def stop(page_dir: Path) -> dict:
     return {"stopped": cmd_stop(page_dir)}
 
 
-@page.command("close", short_help="Finish a page and drop this session's claim.")
+@page.command("close", short_help="Stop holding a page whose work is done.")
 @page_argument(renew=True)
 def page_close(page_dir: Path) -> dict:
     """Drop this session's claim on a page whose work is done.
@@ -1577,7 +1580,7 @@ def _with_drawn_visuals(call):
 
 
 @thread.command(
-    "create", short_help="Create an agent thread — on a passage, or on the page whole."
+    "create", short_help="Open a thread on words, an element or the whole page."
 )
 @page_argument(renew=True)
 @click.option("--quote", help="the exact words on the page to anchor the thread to")

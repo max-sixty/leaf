@@ -788,7 +788,7 @@ def post_reply(
             )
     if activated is not None:
         # Read apart from the page lease, so the user's page sees the reply at once.
-        note(*_revision_advice(page_dir, activated))
+        note(*_revision_advice(page_dir, activated, record.get("responds")))
     return record
 
 
@@ -803,7 +803,9 @@ class _Activated(NamedTuple):
     settled_thread: str | None
 
 
-def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
+def _revision_advice(
+    page_dir: Path, activated: _Activated, responds: str | None
+) -> list[Finding]:
     """What `page check` would advise on the revisions activated since the agent's
     last successful reply, which the first successful reply on a revision reports
     beside its result. Failure reports can name the active revision without checking
@@ -815,7 +817,11 @@ def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
     place it settles itself, the threads those revisions moved
     (`authored_checks.source.moved_threads`), and, on every reply, since a change to
     data makes no revision, those whose data dropped their words
-    (`source.dropped_quotes`)."""
+    (`source.dropped_quotes`).
+
+    A reply that answers the update `responds` also lists the lines the page has gained
+    since the later of that update and the agent's last reply (`new-words`). A later
+    message that corrects the answer answers nothing, so it brings no second list."""
     events, checked = activated.events, activated.checked
     last = max(
         (
@@ -836,7 +842,31 @@ def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
         )
         if finding.values["thread"] != activated.settled_thread
     ]
-    return [*placements, *(source_advice(page_dir, checked) if fresh else ())]
+    if not fresh:
+        return placements
+    advice = [*placements, *source_advice(page_dir, checked)]
+    asked = next(
+        (event.get("revision", 0) for event in events if event["id"] == responds), 0
+    )
+    since = max(last, asked)
+    if (
+        asked
+        and since < activated.revision
+        and (gained := _gained_lines(page_dir, events, since, activated.revision))
+    ):
+        advice.append(Finding("new-words", values={"lines": gained}))
+    return advice
+
+
+def _gained_lines(page_dir: Path, events: list, since: int, revision: int) -> list[str]:
+    from leaf.agents.page_repair import lines, reading
+
+    before, now = (
+        lines(reading(page_dir, events, shown).passages()).split("\n")
+        for shown in (since, revision)
+    )
+    kept = set(before)
+    return [line.strip() for line in now if line.strip() and line not in kept]
 
 
 def _repeated_reply(

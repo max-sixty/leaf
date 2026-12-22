@@ -4874,8 +4874,8 @@ def test_an_owned_animation_that_ended_unsampled_reports_no_ending(browser):
 <button id="control">Retained control</button></div>
 <p id="trigger" style="position:absolute;left:10px;top:400px">Paint checkpoint</p>
 <script>
-start.onpointerdown = () => panel.classList.add('sliding');
-start.onpointerup = () => panel.classList.remove('sliding');
+start.onpointerup = () => panel.classList.add('sliding');
+start.onclick = () => panel.classList.remove('sliding');
 </script></body>""")
     )
     paint(page)

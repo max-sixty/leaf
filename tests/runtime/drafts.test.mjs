@@ -302,6 +302,19 @@ test("leaving asks first while words wait that no write carries", async () => {
   assert.equal(leave(), true);
 });
 
+// A pick or a sent comment lives in this document alone until the log answers for it.
+test("leaving asks first while a gesture has no answer", async () => {
+  await writesSettled();
+  assert.equal(leave(), true);
+  applicationState.enqueue(
+    { kind: "comment", text: "Sent as the connection died.", attempt: "unanswered" },
+    "2026-12-01T00:00:00Z",
+  );
+  assert.equal(leave(), false);
+  applicationState.refuse("unanswered");
+  assert.equal(leave(), true);
+});
+
 // Pressing Send while the server is out of reach masks the box while the send retries,
 // so leaving before the server takes the draft or the send must still ask first.
 test("leaving asks first while an unsaved draft is waiting to send offline", async () => {

@@ -72,7 +72,7 @@ def test_each_failure_is_placed_at_the_landing_it_came_in_with(tmp_path, monkeyp
     )
 
     assert result.exit_code == 0, result.output
-    found = {}
+    found, heading = {}, None
     for line in result.output.splitlines():
         if line.startswith("- "):
             found.setdefault(heading, []).append(line.partition("::")[2].strip("`"))

@@ -2338,20 +2338,22 @@ def test_a_tables_rows_span_the_prose_and_its_outer_words_stand_in_alike(
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_an_unbreakable_label_stays_in_its_metric_tile_or_facts(request, serve, engine):
+def test_an_unbreakable_label_stays_in_its_header_tile_or_facts(request, serve, engine):
     url = "https://metrics.example.com/d/9f8b7c6d5e4a3b2c1d0e/payments-api_checkout_p95"
     page = open_page(
         request.getfixturevalue(engine),
         serve(
             leaf_page(
                 "long labels",
-                '<h1>This week</h1><div class="cells">'
+                f"<header><h1>This week</h1><p>{url}</p></header>"
+                '<div><div class="cells">'
                 f'<dl id="long" class="lf-metric"><dt>{url}</dt><dd><strong>1</strong> '
                 f"<small>{url}</small></dd></dl>"
                 '<dl id="next" class="lf-metric"><dt>errors</dt><dd><strong>2</strong>'
                 "</dd></dl></div>"
-                f'<dl id="facts" class="lf-facts"><dt>{url}</dt><dd>Imani</dd></dl>',
+                f'<dl id="facts" class="lf-facts"><dt>{url}</dt><dd>Imani</dd></dl></div>',
                 head=CELLS,
+                layout="workspace",
             )
         ),
     )

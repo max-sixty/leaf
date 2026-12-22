@@ -16,7 +16,7 @@
  * Every answer names its release (`Leaf-Release`), and a tab reloads at one that names
  * another than its document's (`transport/server-client.js`). A deploy carries the
  * release it replaces, and the edge answers a request that names a release it holds as
- * that release, so a tab on the published page reads on through a deploy. A document
+ * that release, so a tab still opening as a deploy lands isn't reloaded. A document
  * request names none, and gets the release the edge serves now (`answeringRelease`). A
  * visitor's own page moves to the deployed release as their container does
  * (`LeafSession`), and a saved response serves only the release whose container
@@ -843,8 +843,7 @@ function settling(env: Env): boolean {
 }
 
 /** The release that answers a request: the one it names, as every request a tab makes
- * names its document's, so an upload reloads no tab; and otherwise the one this version
- * serves now. */
+ * names its document's, and otherwise the one this version serves now. */
 function answeringRelease(
   request: Request,
   env: Env,

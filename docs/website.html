@@ -220,9 +220,8 @@ sequenceDiagram
             </summary>
             <p id="releases-refusal">
               The browser sends its release id on every API call. The edge answers as
-              that release while it holds it, which is until the second deploy after the
-              page loaded; after that its answer names a newer release, and the page
-              reloads.
+              that release while it holds it. An answer from any other release makes the
+              browser say that Leaf updated, and reload.
             </p>
             <p id="releases-settling">
               A deploy reaches Cloudflare’s edges over several seconds, when one

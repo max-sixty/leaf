@@ -213,8 +213,8 @@ against the rate limits below.
 
 Revert the change on `main` and land the revert. The revert touches the same files, so
 its push runs `publish-site`, which deploys it as a new release through the same checks.
-A tab reading a published page stays on the release it opened until its visitor reloads
-or acts, or until a second deploy, so a fix reaches it no sooner than that.
+A deploy reaches an open tab only once its visitor reloads or acts, and for its first two
+minutes a reload still gets the release it replaces.
 As on any deploy, visitors keep their private pages unless the revert moves the page
 protocol or the session store's format (`STORE_FORMAT`).
 

@@ -921,6 +921,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     (plugin / ".antigravity-plugin" / "plugin.json").write_text('{"name":"leaf"}\n')
     (plugin / "src" / "leaf" / "source").mkdir(parents=True)
     (plugin / "src" / "leaf" / "source" / "layer.py").write_text("# v1\n")
+    (plugin / "src/leaf/source/archived.txt").write_text("$Format:%H %cI$\n")
     (plugin / ".venv").mkdir()
 
     # 1. Provenance omits `commit` and formats `installed <ts>`.

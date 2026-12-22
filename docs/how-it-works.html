@@ -498,10 +498,14 @@
         <p id="machine-update">
           Leaf stays at the version you installed until you update it. In Claude Code,
           run <code>claude plugin update leaf@leaf</code>, then
-          <code>/reload-plugins</code> in an open session. In Codex, run
-          <code>git -C ~/.codex/leaf pull && codex plugin add leaf@leaf</code>, start
-          Codex again and choose “Trust all and continue”.
+          <code>/reload-plugins</code> in an open session. To update in Codex, quit it
+          and run the command below, which replaces <code>~/.codex/leaf</code> once the
+          new copy has unpacked. Then start Codex again straight away and choose “Trust
+          all and continue”.
         </p>
+        <pre
+          id="machine-update-codex"
+        ><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-main ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
         <p id="machine-removal">
           To remove it, run <code>/plugin marketplace remove leaf</code> in Claude Code,
           <code

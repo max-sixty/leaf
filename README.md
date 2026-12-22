@@ -40,14 +40,17 @@ later:
 <summary>Codex</summary>
 
 ```
-git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
-codex plugin marketplace add ~/.codex/leaf
+mkdir -p ~/.codex/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &&
+codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
 
 When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks can pass on
 your comments while the agent works. The first time it asks to run Leaf’s tool, choose
 “Allow for this session”, or it asks again at every step.
+
+The download holds only what Leaf runs. To update it, see
+[How it works](https://leaf.page/how-it-works/#machine-update).
 
 </details>
 

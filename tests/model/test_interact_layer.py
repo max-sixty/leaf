@@ -2169,7 +2169,7 @@ def test_payload_provenance_belongs_to_the_plugin_repo_without_changing_git_stat
     tmp_path, monkeypatch
 ):
     """An enclosing repo is not the payload, and reading the payload leaves Git alone.
-    Codex's copy in its plugin cache is a clone, whose commit Git reads, since Codex
+    Codex's copy of a Git marketplace is a clone, whose commit Git reads, since Codex
     updates it in place under one name, and which reads clean whatever Codex strips
     from it or adds."""
 
@@ -2286,6 +2286,19 @@ def test_payload_provenance_reads_claude_codes_git_versioned_plugin_cache(
         .astimezone()
         .isoformat(timespec="seconds"),
     }
+
+
+def test_payload_provenance_reads_the_commit_git_writes_into_an_archive(tmp_path):
+    archive = subprocess.run(
+        ["git", "-C", ROOT, "archive", "HEAD", "src/leaf/source"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    subprocess.run(["tar", "-x", "-C", tmp_path], input=archive, check=True)
+
+    checkout = layer_model.payload_provenance(root=ROOT)
+    archived = layer_model.payload_provenance(root=tmp_path)
+    assert archived == {**checkout, "dirty": False}
 
 
 def test_fresh_page_state_points_only_to_readable_authorities(tmp_path, monkeypatch):

@@ -144,9 +144,7 @@ import click
 import psutil
 
 from leaf.agents.delivery import (
-    DELIVERY_ID,
     INLINE_OPENING,
-    delivery_pointer_xml,
     inline_delivery,
 )
 from leaf.base.event_reader import read_events
@@ -1123,14 +1121,8 @@ def deliveries(records: list[dict], update: str) -> list[int]:
 def hands_over(context: str) -> bool:
     """Whether a hook's `context` hands a delivery over, inline
     (`inline_delivery`) or by pointer (`pointer_context`), rather than reminding
-    the turn of input it already holds. A hand-over opens the context; a reminder
-    opens with `ATTENTION_OPENING` and may carry pointer blocks of owed
-    deliveries after it."""
-    if inline_delivery(context) is not None:
-        return True
-    opening, _, rest = context.partition("\n\n")
-    pointer = re.search(f"`leaf delivery read ({DELIVERY_ID.pattern})`", opening)
-    return pointer is not None and rest.startswith(delivery_pointer_xml(pointer[1]))
+    the turn of input it already holds."""
+    return inline_delivery(context) is not None or "<leaf-delivery " in context
 
 
 def stop_continued(records: list[dict]) -> bool:

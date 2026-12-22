@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shutil
-from xml.etree import ElementTree
 
 import pytest
 from click.testing import CliRunner
@@ -1086,14 +1085,9 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         )
         reason = json.loads(capsys.readouterr().out)["reason"]
         if history == "lost-pointer":
-            [pointer_xml] = re.findall(r"<leaf-delivery\b[^>]*?/>", reason)
-            pointer = ElementTree.fromstring(pointer_xml)
-            assert pointer.attrib["operation"] == "delivery read"
-            read = CliRunner().invoke(
-                cli_model.cli, ["delivery", "read", pointer.attrib["id"]]
-            )
-            assert read.exit_code == 0, read.output
-            envelope = json.loads(read.output)
+            [ref] = re.findall(r"`leaf thread reply (\S+)`", reason)
+            [thread] = state_json(page_dir, latest["id"])["threads"]
+            assert latest["text"] in [said["text"] for said in thread["messages"]]
         else:
             # The new owner is offered the update as Codex offers new input.
             envelope = inlined(reason)
@@ -1101,18 +1095,19 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
                 delivery_model.read_delivery(envelope["id"])
             )
             assert envelope["id"] != original["id"]
+            [batch] = envelope["batches"]
+            [event] = batch["events"]
+            assert event["id"] == latest["id"]
+            assert event["text"] == latest["text"]
+            ref = event["answer"]["ref"]
         assert acknowledged_through(page_dir) == cursor
-        [batch] = envelope["batches"]
-        [event] = batch["events"]
-        assert event["id"] == latest["id"]
-        assert event["text"] == latest["text"]
         reply = CliRunner().invoke(
             cli_model.cli,
             [
                 "thread",
                 "reply",
                 "--done",
-                event["answer"]["ref"],
+                ref,
                 "--text",
                 "Here, next week.",
             ],

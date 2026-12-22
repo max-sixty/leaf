@@ -444,16 +444,13 @@ def wait_acknowledgement(
     and clears lingering starts). A reader with no harness
     session names the page again, since it has no ownership set for an unnamed
     wait to watch, and its wait named one page, so the delivery carries that
-    page alone. It is stated once for the delivery, ahead of the batches, where
-    output cut off partway still shows it."""
+    page alone."""
     rearm = "leaf wait" if harness else shlex.join(["leaf", "wait", str(page_dir)])
     run_ack = (harness or Harness).run_ack
 
     return (
-        "If the output was cut off, read it again with "
-        f"`leaf delivery read {delivery_id} --no-ack > <file>` and read the file. "
-        f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
-        f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
+        f"Before any other work, run `leaf delivery ack {delivery_id}` to acknowledge "
+        f"it. Once the batch is handled, {run_ack(rearm)}."
     )
 
 
@@ -470,7 +467,9 @@ def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
         )
     payload = record_delivery([batch])
     return presented(
-        payload, wait_acknowledgement(harness, reading.page_dir, payload["id"])
+        payload,
+        wait_acknowledgement(harness, reading.page_dir, payload["id"]),
+        printed=True,
     )
 
 

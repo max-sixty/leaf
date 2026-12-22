@@ -1084,9 +1084,9 @@ def delivery() -> None:
 )
 def delivery_read(delivery_id: str, no_ack: bool) -> dict:
     """Print DELIVERY_ID as its page now stands, and acknowledge it: each update with
-    the `answer` it still owes, if any, and its thread.
-
-    If your harness cuts a long one short, write it to a file and read that."""
+    the `answer` it still owes, if any, and its thread. `replaced` lists the updates that
+    no longer stand, since the user or a revision changed them. If your harness cuts a
+    long one short, `leaf page state PAGE MESSAGE` prints one thread."""
     from leaf.commands.delivery_ack import cmd_delivery_read
 
     return cmd_delivery_read(delivery_id, no_ack=no_ack)

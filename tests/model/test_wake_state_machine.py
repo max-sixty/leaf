@@ -329,7 +329,7 @@ def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
         work = presence_model.read_work(page_dir, page.events)
         batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
         frozen = delivery_model.record_delivery([batch])["batches"][0]
-    delivery_model.receive_one(frozen, prior_sid)
+        delivery_model.receive_one(page, frozen, prior_sid)
 
     # Transfer page to Codex session `sid`.
     record_claim(page_dir, id=sid, harness="codex", agent="Codex")

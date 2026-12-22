@@ -2555,17 +2555,14 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
     fits = codex_harness_model.CodexHarness.fits_hook_context
     assert fits(reason)
     assert "Leaf needs attention:" in reason
-    [older] = older_delivery["batches"][0]["events"]
-    reminded = delivery_model.read_delivery(
-        re.findall(r'<leaf-delivery id="(\w+)"', reason)[-1]
-    )
-    assert [event["id"] for event in reminded["batches"][0]["events"]] == [older["id"]]
+    [older] = answer_refs(older_delivery)
+    assert f"`leaf thread reply {older}`" in reason
     if mode == "inline":
         inline = delivery_model.inline_delivery(reason)
         assert inline is not None
         envelope, after = inline
         assert envelope["batches"][0]["events"][0]["text"] == new_text
-        assert reminded["id"] in after
+        assert older in after
     else:
         # The inline envelope fits on its own; only combining it with
         # the owed reminder pushes it past Codex's spill limit.

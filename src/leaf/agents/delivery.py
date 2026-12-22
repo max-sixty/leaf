@@ -64,6 +64,7 @@ import re
 import secrets
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager, nullcontext
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from xml.etree import ElementTree
@@ -72,7 +73,7 @@ from leaf.base.claims import held_claims
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness
 from leaf.base.json_block import json_block, read_json_block
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.service import may_receive
 from leaf.base.sessions import session_lock_path, session_record, turn_closed
 from leaf.base.state import (
@@ -429,6 +430,68 @@ def recorded_delivery(delivery_id: str) -> dict:
     return recorded
 
 
+def as_they_stand(
+    page: PageTransaction, work: "WorkState", named: list[dict]
+) -> list[dict]:
+    """What to read of the page's events `named` now, in log order: each that still
+    stands, what replaced or withdrew one that doesn't, and the update that owes the
+    answer in the same thread or on the same widget."""
+    from leaf.log.events import (
+        InForce,
+        event_coordinate,
+        turn_message,
+        withdrawn_ids,
+    )
+
+    def place(event: dict) -> tuple | str:
+        if event["kind"] == "action":
+            return event_coordinate(event)
+        return turn_message(event)
+
+    def about(event: dict) -> set:
+        acted = by_id[event.get("undoes", event["id"])]
+        threads = work.durable.memberships.get(event["id"], [])
+        return {*threads, acted.get("widget")} - {None}
+
+    by_id = {event["id"]: event for event in page.events}
+    withdrawn = withdrawn_ids(page.events)
+    walk = InForce(work.durable.within)
+    said = {}
+    for event in page.events:
+        walk.step(event)
+        if event["kind"] != "action" and withdrawn.isdisjoint(
+            (event["id"], place(event))
+        ):
+            said[place(event)] = event
+    standing = walk.winners() | said
+    ids = {event["id"] for event in named}
+    subjects = set().union(*map(about, named))
+    owed = (by_id[item["input"]] for item in work.answers)
+    shown = [
+        *(standing[at] for at in map(place, named) if at in standing),
+        *(event for event in page.events if event.get("undoes") in ids),
+        *(event for event in owed if subjects & about(event)),
+    ]
+    return sorted({event["id"]: event for event in shown}.values(), key=itemgetter("seq"))
+
+
+def read_batch(page: PageTransaction, named: list[dict]) -> dict:
+    """The page's events `named` as an agent reads them now (`as_they_stand`), with the
+    ids of those that no longer stand as `replaced`."""
+    from leaf.agents.presence import read_work
+
+    with reading_page(page.page_dir):
+        work = read_work(page.page_dir, page.events)
+        events = as_they_stand(page, work, named)
+        ids = {event["id"] for event in events}
+        replaced = [event["id"] for event in named if event["id"] not in ids]
+        return {
+            "page": str(page.page_dir),
+            **({"replaced": replaced} if replaced else {}),
+            **batch_data(page.page_dir, page, events, work=work),
+        }
+
+
 def read_delivery(delivery_id: str) -> dict:
     """The delivery with this id as its events now read, less each page it can't read
     them from, which it notes."""
@@ -437,11 +500,11 @@ def read_delivery(delivery_id: str) -> dict:
         page_dir = Path(batch["page"])
         named = {event["id"] for event in batch["events"]}
         try:
-            with reading_page(page_dir), PageTransaction(page_dir) as page:
+            with PageTransaction(page_dir) as page:
                 events = [event for event in page.events if event["id"] in named]
                 if not events:
                     raise DeliveryRefused("its log has been replaced")
-                batches.append(batch_data(page_dir, page, events))
+                batches.append(read_batch(page, events))
         except (FileNotFoundError, Refused) as error:
             note(
                 Finding(
@@ -454,71 +517,63 @@ def read_delivery(delivery_id: str) -> dict:
     return {"id": delivery_id, "batches": batches}
 
 
-def presented(delivery: dict, acknowledge: str | None = None) -> dict:
+# What recovers a delivery whose reader's harness cut its output, as Codex cuts the
+# middle out of a long one. It stands before the batches, and names no redirection,
+# since Codex's sandbox runs `leaf` without a shell (`mcp_tool`).
+CUT_SHORT = (
+    "If your harness cut this output short, `leaf page state <page>` lists the answers "
+    "you owe, and `leaf page state <page> <message>` prints one thread whole."
+)
+
+
+def presented(
+    delivery: dict, acknowledge: str | None = None, *, printed: bool = False
+) -> dict:
     """`delivery` as an agent reads it: `acknowledge` is what the reader must do to
-    confirm it, or None where Leaf records the ack itself."""
+    confirm it, or None where Leaf records the ack itself. `printed` says a command
+    prints it, at any length (`CUT_SHORT`)."""
     return {
         "id": delivery["id"],
         "ack": "required" if acknowledge else "confirmed",
         "acknowledge": acknowledge,
+        **({"cut_short": CUT_SHORT} if printed else {}),
         "batches": delivery["batches"],
     }
 
 
-def earlier_pickup(payload: dict, session_id: str, pages: list[Path]):
-    """The note saying that an earlier turn of `session_id` already picked up the
-    delivery `payload` on any of `pages`, or None where none did.
+def earlier_pickup(
+    page: PageTransaction, named: list[dict], session_id: str
+) -> tuple[set, list[str]]:
+    """The earlier turns of `session_id` that already picked up the page's events
+    `named`, and what answers each update they still owe.
 
     `codex queue` takes no message id, so a failure after it returns and before
     Leaf records that it took the input queues the input again, and Codex runs a
-    turn for each (`codex_adapter.Offers`). The page log's opened
-    pickups name the turns that took the delivery, and the note names them with
-    the answers its updates still owe, read from the page rather than the
-    agent's memory, so the turn acknowledging it again repeats no work and still
-    answers what the earlier turn left owed."""
+    turn for each (`codex_adapter.Offers`). The answers are read from the page rather
+    than the agent's memory, so the turn acknowledging it again repeats no work and
+    still answers what the earlier turn left owed."""
     from leaf.agents.presence import read_work
     from leaf.records.activity import answer_command
 
     record = session_record(session_id)
     assert record is not None
-    turn = record["turn"]
-    turns, answers = set(), []
-    for batch in payload["batches"]:
-        page_dir = Path(batch["page"])
-        if page_dir not in pages:
-            continue
-        named = {event["id"] for event in batch["events"]}
-        with PageTransaction(page_dir) as page:
-            inputs = {
-                event["id"]
-                for event in page.events
-                if event["id"] in named and requires_agent_attention(event)
-            }
-            earlier = {
-                pickup["turn"]
-                for pickup in select_pickups(page.events, phase="opened")
-                if pickup["session"] == session_id
-                and pickup["turn"] != turn
-                and inputs.intersection(pickup["events"])
-            }
-            if not earlier:
-                continue
-            turns |= earlier
-            answers += [
-                answer_command(item["answer"], page_dir)
-                for item in read_work(page_dir, page.events).answers
-                if item["input"] in inputs
-            ]
+    inputs = {event["id"] for event in named if requires_agent_attention(event)}
+    turns = {
+        pickup["turn"]
+        for pickup in select_pickups(page.events, phase="opened")
+        if pickup["session"] == session_id
+        and pickup["turn"] != record["turn"]
+        and inputs.intersection(pickup["events"])
+    }
     if not turns:
-        return None
-    return Finding(
-        "delivery-repeated",
-        values={
-            "delivery": payload["id"],
-            "turns": sorted(turns, key=str),
-            "answers": answers,
-        },
-    )
+        return turns, []
+    work = read_work(page.page_dir, page.events)
+    ids = {event["id"] for event in as_they_stand(page, work, named)}
+    return turns, [
+        answer_command(item["answer"], page.page_dir)
+        for item in work.answers
+        if item["input"] in ids
+    ]
 
 
 def select_pickups(
@@ -1024,12 +1079,12 @@ class DeliveryRefused(Refused):
 
 
 class PartlyReceived(DeliveryRefused):
-    """Some of a delivery's pages refused it, and the others (`pages`) recorded that the
-    agent has their input, so whoever was to show it still does."""
+    """Some of a delivery's pages refused it, and the others (`batches`) recorded that
+    the agent has their input, so whoever was to show it still does."""
 
-    def __init__(self, refusal: str, pages: list[Path]):
+    def __init__(self, refusal: str, batches: list[dict]):
         super().__init__(refusal)
-        self.pages = pages
+        self.batches = batches
 
 
 @contextmanager
@@ -1101,11 +1156,16 @@ def record_ack(page: PageTransaction, through: int) -> None:
 
 
 def receive(
-    payload: dict, session_id: str | None, *, unseen: bool = False
-) -> list[Path]:
-    """Confirm one complete delivery and record its entry into `session_id`'s turn.
-    `unseen` says that no hook records that session's turns, so the closed turn its
-    record holds isn't the one confirming.
+    payload: dict,
+    session_id: str | None,
+    *,
+    unseen: bool = False,
+    reads: bool = False,
+) -> list[dict]:
+    """Confirm one complete delivery, record its entry into `session_id`'s turn and
+    return its batches, each as `receive_one` does. `unseen` says that no hook records
+    that session's turns, so the closed turn its record holds isn't the one confirming.
+    A delivery an earlier turn already picked up is noted as a repeat.
 
     Each page uses its own transaction. An interrupted multi-page ack can be
     retried against the same events; no ack transfers ownership.
@@ -1115,16 +1175,44 @@ def receive(
     recorded, and its refusal is raised once they are, as `PartlyReceived` where some
     were.
     """
-    pages = []
-    refusal: Exception | None = None
+    batches: list[dict] = []
+    refusals: list[Refused] = []
+    turns, answers = set(), []
     for batch in payload["batches"]:
         try:
-            pages.append(receive_one(batch, session_id, unseen=unseen))
-        except (FileNotFoundError, Refused) as error:
-            refusal = refusal or error
-    if refusal is not None:
-        raise PartlyReceived(str(refusal), pages) if pages else refusal
-    return pages
+            with PageTransaction(Path(batch["page"])) as page:
+                batches.append(
+                    receive_one(page, batch, session_id, unseen=unseen, reads=reads)
+                )
+                if session_id:
+                    named = {event["id"] for event in batch["events"]}
+                    earlier, owed = earlier_pickup(
+                        page,
+                        [event for event in page.events if event["id"] in named],
+                        session_id,
+                    )
+                    turns |= earlier
+                    answers += owed
+        except FileNotFoundError as error:
+            refusals.append(Refused(str(error)))
+        except PageUnreadable as error:
+            refusals.append(Refused(f"{batch['page']}: {error}"))
+        except Refused as error:
+            refusals.append(error)
+    if turns:
+        note(
+            Finding(
+                "delivery-repeated",
+                values={
+                    "delivery": payload["id"],
+                    "turns": sorted(turns, key=str),
+                    "answers": answers,
+                },
+            )
+        )
+    if refusals:
+        raise PartlyReceived(str(refusals[0]), batches) if batches else refusals[0]
+    return batches
 
 
 def receive_held(
@@ -1148,13 +1236,8 @@ def receive_held(
     recorded = []
     for batch in payload["batches"]:
         try:
-            receive_one(
-                batch,
-                session_id,
-                deadline=deadline,
-                expected=expected,
-                confirm=confirm,
-            )
+            with PageTransaction(Path(batch["page"]), deadline=deadline) as page:
+                receive_one(page, batch, session_id, expected=expected, confirm=confirm)
         except (FileNotFoundError, Refused, TimeoutError):
             continue
         recorded.append(batch)
@@ -1162,27 +1245,23 @@ def receive_held(
 
 
 def receive_one(
+    page: PageTransaction,
     batch: dict,
     session_id: str | None,
     *,
-    deadline: float | None = None,
     expected: dict | None = None,
     confirm: bool = True,
     unseen: bool = False,
-) -> Path:
-    """Confirm one consumer-read batch under its current page ownership, into the
-    session lifecycle `expected` where the caller names one; `confirm` as
-    `receive_batch` takes it, and `unseen` as `receive` does."""
-    page_dir = Path(batch["page"])
-    with (
-        PageTransaction(page_dir, deadline=deadline) as page,
-        receive_batch(
-            page,
-            batch,
-            session_id=session_id,
-            confirm=confirm,
-        ) as events,
-    ):
+    reads: bool = False,
+) -> dict:
+    """Confirm one consumer-read batch under its page's current ownership, into the
+    session lifecycle `expected` where the caller names one, and return it; `confirm` as
+    `receive_batch` takes it, and `unseen` as `receive` does. `reads` returns the batch as
+    its events now read (`read_batch`), and confirms every event that reading holds."""
+    with receive_batch(page, batch, session_id=session_id, confirm=confirm) as events:
+        if reads:
+            batch = read_batch(page, events)
+            events = [*events, *batch["events"]]
         turn = None
         if session_id:
             observed = session_record(session_id)
@@ -1195,4 +1274,6 @@ def receive_one(
             # boundary can open an unnamed turn; hooks and providers cannot.
             turn = observed["turn"]
         record_pickup(page, events, session=session_id, turn=turn)
-    return page_dir
+    if reads:
+        receive_passed(page, {event["id"] for event in events})
+    return batch

@@ -142,8 +142,9 @@ In the state home:
 
 - `<state-home>/deliveries/<id>.json` — the events one delivery handed an agent, by id
   (`delivery.py`). It is outside pages because one can carry input from several. It never
-  changes. `leaf delivery read` reads the events themselves, with their threads and the
-  answers they owe, from each page's log as it stands.
+  changes. `leaf delivery read` reads the events from each page's log as they now stand,
+  with their threads, and any update since that owes the answer in their place
+  (`delivery.as_they_stand`).
 
 The page listings, render readings and drawn visuals are disposable: no question, task
 or widget state rests on them. `<state-home>/sessions/` holds each session's own files

@@ -38,7 +38,7 @@ adapter would open one on a pointer Codex shows as the user's own message, which
 noisier than the extra message, so Stop hands the input in there too.
 
 For an update already picked up and still owed an answer, the hook reminds the
-agent with the command that answers it and a delivery that reads it again. An update the
+agent with the command that answers it and the one that reads its thread. An update the
 page's current owner has not been handed, as when another session received it
 before the page changed hands, is deliverable again (`delivery.deliverable`), so
 it is input rather than a reminder: the hook hands it over with the owner's other
@@ -149,7 +149,6 @@ from leaf.agents.agent_queue import heard, queued
 from leaf.agents.delivery import (
     batch_data,
     deliverable,
-    delivery_pointer_xml,
     inline_context,
     pointed_delivery,
     pointer_context,
@@ -749,21 +748,6 @@ def carry_turn(
         if reasons
         else []
     )
-    reminders = [
-        {
-            "page": str(plan.page),
-            "events": [{"id": item["input"], "seq": item["seq"]} for item in plan.owed],
-        }
-        for plan in reminding
-        if plan.owed and not plan.unwritable
-    ]
-    if reminders:
-        attention.extend(
-            [
-                "Read these unanswered updates again with `leaf delivery read <id>`:",
-                f"\n{delivery_pointer_xml(record_delivery(reminders)['id'])}",
-            ]
-        )
     attention = [*attention, *renewals, *told]
     if batches:
         assert event is not None and expected is not None

@@ -19,7 +19,6 @@ from playwright.sync_api import BrowserContext
 from playwright.sync_api import Page as BrowserPage
 
 from leaf.agents.delivery import (
-    delivery_pointer_xml,
     inline_context,
     pointer_context,
 )
@@ -644,11 +643,6 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
 
     quiet = [
         hook("Stop", f"{ATTENTION_OPENING}\n- reply to f4a21046"),
-        hook(
-            "Stop",
-            f"{ATTENTION_OPENING}\n- reply to f4a21046\nRead these unanswered "
-            f"updates:\n\n{delivery_pointer_xml(delivery['id'])}",
-        ),
         hook("UserPromptSubmit", hand_over(delivery)),
     ]
     assert not journey_claude_code.stop_continued(quiet)

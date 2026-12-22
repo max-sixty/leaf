@@ -15,11 +15,9 @@ note of the refusal. Hooks (`delivery.receive_held`) and Codex's provider acks
 (`codex.record_taken`) observe an already-open turn instead.
 """
 
-from pathlib import Path
-
 from leaf.agents.delivery import (
+    DeliveryRefused,
     PartlyReceived,
-    earlier_pickup,
     presented,
     read_delivery,
     receive,
@@ -31,67 +29,48 @@ from leaf.base.refusals import Refused
 from leaf.base.sessions import open_session_turn
 
 
-def receive_delivery(payload: dict) -> list[Path]:
+def receive_delivery(payload: dict, *, reads: bool = False) -> list[dict]:
     """Confirm a reader's complete input and record its entry into that turn."""
     harness = session_harness()
     if harness:
         harness.reconcile_turn({}, None)
         open_session_turn(harness.session)
-        return receive(payload, harness.session, unseen=harness.hooks_silent())
-    return receive(payload, None)
-
-
-def confirm_delivery(payload: dict) -> list[Path]:
-    """Acknowledge `payload`, converting missing pages to `Refused`, and
-    noting if an earlier turn of this session already picked it up."""
-    refusal = None
-    try:
-        received = receive_delivery(payload)
-    except FileNotFoundError as error:
-        raise Refused(str(error)) from error
-    except PartlyReceived as error:
-        received, refusal = error.pages, error
-    harness = session_harness()
-    if harness and (repeat := earlier_pickup(payload, harness.session, received)):
-        note(repeat)
-    if refusal:
-        raise refusal
-    return received
+        return receive(
+            payload, harness.session, unseen=harness.hooks_silent(), reads=reads
+        )
+    return receive(payload, None, reads=reads)
 
 
 def cmd_delivery_read(delivery_id: str, *, no_ack: bool = False) -> dict:
     """The delivery as its pages now read, acknowledged unless `no_ack` is set. It
     leaves out a page that refuses the ack, as one another session has taken, since
     nothing on it is this reader's to answer."""
-    payload = read_delivery(delivery_id)
     if no_ack:
         return presented(
-            payload,
+            read_delivery(delivery_id),
             f"Acknowledge this delivery with `leaf delivery ack {delivery_id}` before "
             "handling its input.",
+            printed=True,
         )
     try:
-        received = confirm_delivery(payload)
+        batches = receive_delivery(recorded_delivery(delivery_id), reads=True)
+        note(Finding("delivery-acknowledged", values={"delivery": delivery_id}))
     except PartlyReceived as error:
-        received = error.pages
+        batches = error.batches
         note(
             Finding(
                 "delivery-partly-acknowledged",
                 values={"delivery": delivery_id, "refusal": str(error)},
             )
         )
-    except Refused as error:
+    except DeliveryRefused as error:
         raise Refused(f"{error}; pass `--no-ack` to read without confirming") from error
-    else:
-        note(Finding("delivery-acknowledged", values={"delivery": delivery_id}))
-    batches = [b for b in payload["batches"] if Path(b["page"]) in received]
-    return presented({**payload, "batches": batches})
+    return presented({"id": delivery_id, "batches": batches}, printed=True)
 
 
 def cmd_delivery_ack(delivery_id: str) -> dict:
     """Accept the reader's attestation that the delivery reached its context, and
     return the delivery's id and `ack` as `delivery read` names them. A page the
-    delivery names that has gone refuses it in the system's own words. A delivery an
-    earlier turn already picked up is noted as a repeat (`delivery.earlier_pickup`)."""
-    confirm_delivery(recorded_delivery(delivery_id))
+    delivery names that has gone refuses it in the system's own words."""
+    receive_delivery(recorded_delivery(delivery_id))
     return {"id": delivery_id, "ack": "confirmed"}

@@ -63,7 +63,8 @@ def test_an_ack_uses_an_immutable_delivery_and_advances_monotonically(page_dir):
     assert "unknown delivery" in missing.output
     assert acknowledged_through(page_dir) == 0
     for payload in (newer, newer, older):
-        assert delivery_ack_model.receive_delivery(payload) == [page_dir]
+        [batch] = delivery_ack_model.receive_delivery(payload)
+        assert batch["page"] == str(page_dir)
         assert acknowledged_through(page_dir) == 2
     pickups = [
         event
@@ -144,7 +145,8 @@ def test_receiving_a_delivery_keeps_each_pages_response_question(page_dir, tmp_p
     later = append_carried_log_record(
         other, {"kind": "comment", "author": "user", "text": "Later"}
     )
-    assert delivery_ack_model.receive_delivery(payload) == [page_dir, other]
+    received = delivery_ack_model.receive_delivery(payload)
+    assert [batch["page"] for batch in received] == [str(page_dir), str(other)]
     for page in (page_dir, other):
         assert acknowledged_through(page) == 1
         answers = owed_answers(page)
@@ -195,7 +197,7 @@ delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
         item["kind"] == "pickup" for item in events_model.read_events(page_dir)
     )
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "successor")
-    assert delivery_ack_model.receive_delivery(payload) == [page_dir]
+    delivery_ack_model.receive_delivery(payload)
     assert acknowledged_through(page_dir) == 1
 
 
@@ -530,6 +532,34 @@ def test_a_reference_on_a_page_path_with_spaces_is_one_shell_word(tmp_path):
     ref = tasks_model.answer_ref(page_dir, asked["id"], None)
     assert shlex.split(ref) == [ref]
     assert thread_model.answer_address(ref)["page"] == page_dir
+
+
+def test_a_reference_that_names_nothing_says_where_the_right_one_is(claimed):
+    """An agent that copied a reference wrongly, or holds one its harness cut, is told
+    the command that lists the references it can answer at."""
+    asked = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "Answer"}
+    )
+    ref = tasks_model.answer_ref(claimed, asked["id"], None)
+    for wrong in (ref[:-3], f"/gone{ref}", ref.replace(asked["id"], "00000000")):
+        refused = leaf("thread", "reply", wrong, "--no-reply")
+        assert refused.exit_code == 1, refused.output
+        assert "`leaf page state <page>`" in refused.output
+
+
+def test_a_reading_says_how_to_get_what_a_harness_cut(claimed):
+    """Codex cuts the middle out of a command's long output, so what recovers the rest
+    stands before the batches, and works where the command is run without a shell."""
+    asked = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "x" * 50_000}
+    )
+    payload = freeze_events(claimed, [asked])
+    for flags in ([], ["--no-ack"]):
+        read = leaf("delivery", "read", payload["id"], *flags)
+        assert read.exit_code == 0, read.output
+        opening = read.stdout[:1000]
+        assert "`leaf page state <page> <message>`" in opening
+        assert " > " not in opening
 
 
 def test_a_standalone_wait_names_a_page_path_with_spaces_as_one_argument(tmp_path):

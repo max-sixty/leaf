@@ -20,6 +20,8 @@ you have already done, so check before you repeat an edit or an outside action.
 - An event without `answer` needs no reply from you. It may be something the user
   changed before they wrote to you, such as a draft they saved, whose `detail` holds its
   words as they now stand.
+- `replaced` lists updates of the delivery that no longer stand, because the user or a
+  revision changed them. Don't act on them: `events` holds what stands in their place.
 - `says` holds the words of each element the event names, as they stood on the revision
   the user saw, and `names` what each is called. The list a card moved to is only named.
 - `elided` counts the messages left out of a long thread.

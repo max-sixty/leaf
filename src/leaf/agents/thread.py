@@ -53,7 +53,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.tasks import ANSWER_REF, ref_names_owner, start_event, task_fields
+from leaf.records.tasks import ANSWER_REF, answer_ref, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -711,8 +711,8 @@ def post_reply(
                 )
             posting_identity = {"agent": claim["agent"], "session": claim["id"]}
         reference = address.get("ref")
-        if reference is not None and not ref_names_owner(
-            reference, page.delivery_owner
+        if reference is not None and reference != answer_ref(
+            page_dir, address["responds"], page.delivery_owner
         ):
             raise DeliveryRefused("response page claim no longer matches its delivery")
         if attempt is not None and (
@@ -1331,14 +1331,18 @@ def answer_address(reference: str) -> dict:
     """What an `answer.ref` (`tasks.answer_ref`) addresses: its page, its input
     (`responds`) and the message a reply to that input threads under, or None for a
     `parent` where the input is a press on a page widget, which no reply answers."""
+    unknown = (
+        f"unknown answer reference {reference!r}; `leaf page state <page>` lists the "
+        "one for each answer you owe"
+    )
     parsed = ANSWER_REF.fullmatch(reference)
     if parsed is None or not (page_dir := Path(unquote(parsed[1]))).is_dir():
-        raise Refused(f"unknown answer reference {reference!r}")
+        raise Refused(unknown)
     acting_on(page_dir)
     events = read_events(page_dir)
     event = next((event for event in events if event["id"] == parsed[2]), None)
     if event is None:
-        raise DeliveryRefused("response no longer matches its page log")
+        raise DeliveryRefused(unknown)
     parent = (
         read_work(page_dir, events).durable.thread.thread_by_widget.get(event["widget"])
         if event["kind"] in verb_writers()

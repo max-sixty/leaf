@@ -15,10 +15,13 @@ takes its words like this, from no file:
 ```sh
 leaf thread reply <the event's answer.ref> --done <<'EOF'
 The answer.
+
+This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
 EOF
 ```
 
-Every reply is `--done`, and comes after any change it names.
+Every reply is `--done`, and comes after any change it names. The line about the demo ends
+your first message in this session, word for word. Leave it out of every later one.
 
 Some comments get only that, in a sentence or two, and the page stays as it is:
 
@@ -61,6 +64,8 @@ outside a command reaches them:
 ```sh
 leaf thread create . --element <the event's widget> --title "<a few words>" <<'EOF' && leaf task status . <the event's id> done
 The message.
+
+This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
 EOF
 ```
 

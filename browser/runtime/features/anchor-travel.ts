@@ -84,6 +84,7 @@ import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import {
   targetElement,
   targetPlace,
+  targetRange,
   targetSegments,
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
@@ -746,12 +747,17 @@ export function createAnchorTravel({
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
-    const destination = threadDestination(id);
+    const destination = threadDestination(id, block);
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
     if (drawn) {
-      if ((anchor?.part || anchor?.datum) && !targetElement(placement)) return false;
+      if (
+        (anchor?.part || anchor?.datum) &&
+        !targetElement(placement) &&
+        !targetRange(placement)
+      )
+        return false;
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
       if (!landing || !mayArrive()) return false;

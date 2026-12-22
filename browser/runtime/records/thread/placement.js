@@ -40,6 +40,7 @@ import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
 import {
   targetElement,
   targetPlace,
+  targetRange,
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
@@ -120,13 +121,18 @@ export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placem
 // independently of whether the selected presentation paints a mark. A thread pointed
 // into its target is travelled to at the row its own margin row stands by
 // (readings/pointed-place.js), which a target taller than the window would otherwise
-// leave off screen.
-export function threadDestination(id        ) {
+// leave off screen. A `nearest` landing takes all of a passage where it fits. A passage
+// running into a shadow tree has only a collapsed range, so it keeps its first line.
+export function threadDestination(id        , block                       = "center") {
   const placement = placedThread(readAtom, id);
+  const passage = block === "nearest" ? targetRange(placement) : null;
   const start = passageStart(targetSegments(placement));
-  const where = start.length
-    ? rangeOf(start)
-    : (targetElement(placement) ?? targetPlace(placement));
+  const where =
+    passage && !passage.collapsed && fitsWhole(passage)
+      ? passage
+      : start.length
+        ? rangeOf(start)
+        : (targetElement(placement) ?? targetPlace(placement));
   return (
     livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
     where
@@ -146,7 +152,7 @@ export function threadLanding(
   target                         ,
   block                       = "center",
 ) {
-  const where = threadDestination(id);
+  const where = threadDestination(id, block);
   if (!where) return null;
   const at = target && focusElement(target);
   const scroll                    = [];

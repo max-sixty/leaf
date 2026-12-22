@@ -42,9 +42,10 @@ anywhere in the playground.
 
 CSS can draw a preview from `--lf-playground-field-NAME` and
 `data-lf-playground-field-NAME` on `lf-playground`; a name may have hyphens. A script
-fills fields and draws once as it starts, and draws again on the form's `input` event,
-which Leaf also sends when it fills a field in. A value a script sets later, as after a
-`fetch`, counts as the reader's edit.
+draws once as it starts and again on the form's `input` event, which Leaf also sends
+when it fills a field in. Fill a field as the script starts, before any `await` or
+`fetch`, for example from JSON in the page. A value a script sets later counts as the
+reader's edit, and replaces theirs after a reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change. Show a change to an existing design

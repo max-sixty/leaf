@@ -37,8 +37,8 @@ from leaf.source.passages import collapse, created_words, element_name, fitted
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import created_child
 
-# Bound excerpts attached to threads on a whole element without a quote so an agent
-# sees what a bare element id points at without pulling a multi-KB element.
+# Bound what an event says of a whole element it names or a thread stands on, so an agent
+# sees what a bare id points at without pulling a multi-KB element, such as a form.
 SECTION_EXCERPT_CHARS = 400
 
 
@@ -147,9 +147,12 @@ def _said(
 ) -> dict:
     """What `ids`, elements an event names, say and are called. `written` holds the
     words of the children the user wrote, by id. An element in `named_only` or
-    enclosing another of `ids` says nothing."""
+    enclosing another of `ids` says nothing, and a long one, such as a form, says an
+    excerpt."""
     spoken = reading.spoken
-    words = {i: spoken[i].words for i in ids if i in spoken}
+    words = {
+        i: fitted(spoken[i].words, SECTION_EXCERPT_CHARS) for i in ids if i in spoken
+    }
     words |= {i: written[i] for i in ids if i in written and i not in words}
     named_only = named_only.union(*(spoken[i].within[:-1] for i in ids if i in spoken))
     says = {i: said for i, said in words.items() if said and i not in named_only}

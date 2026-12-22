@@ -52,7 +52,7 @@ def test_a_turn_follower_releases_its_seat_before_continuing(page_dir, monkeypat
     def next_event(target, *, excluding):
         assert "hosted-thread" not in harness.following_threads
         rescans.append((target, excluding))
-        return "next-event"
+        return None if "next-event" in excluding else "next-event"
 
     monkeypatch.setattr(website_server, "next_unaccepted_agent_event", next_event)
     continued = []

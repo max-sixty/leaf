@@ -294,6 +294,7 @@ def test_a_later_release_restores_a_visitors_page_as_they_left_it(
         entry = manifest["pages"]["/example"]
         entry["assets"] = f"/_leaf-release/{release}/example"
         entry["revisions"] = [revision_name(page, 1)]
+        entry["layer"] = page_layer(page, 1)["identity"]
         manifest_path.write_text(json.dumps(manifest))
         return site, entry
 
@@ -394,7 +395,10 @@ def test_a_session_that_swaps_an_image_goes_on_saving(page_dir, tmp_path, monkey
     write_manifest(site, {"/example": ("page", "example")})
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
-    manifest["pages"]["/example"]["revisions"] = [revision_name(private, 1)]
+    manifest["pages"]["/example"].update(
+        revisions=[revision_name(private, 1)],
+        layer=page_layer(private, 1)["identity"],
+    )
     manifest_path.write_text(json.dumps(manifest))
     with durable_page_store() as (store_url, stored):
         monkeypatch.setenv("LEAF_PAGE_STORE_URL", store_url)

@@ -2534,17 +2534,19 @@ function draw(
               // zooms it.
               h.span
                 .class("lf-trace-input-point")
-                .attrs({
-                  hidden: pointShown ? undefined : "",
-                  "data-lf-x":
-                    pointShown && coordinate && inputViewport
-                      ? String(coordinate.x / inputViewport.width)
-                      : undefined,
-                  "data-lf-y":
-                    pointShown && coordinate && inputViewport
-                      ? String(coordinate.y / inputViewport.width)
-                      : undefined,
-                })
+                .attrs({ hidden: pointShown ? undefined : "" })
+                .style(
+                  pointShown && coordinate && inputViewport
+                    ? {
+                        "--lf-trace-point-x": String(
+                          coordinate.x / inputViewport.width,
+                        ),
+                        "--lf-trace-point-y": String(
+                          coordinate.y / inputViewport.width,
+                        ),
+                      }
+                    : {},
+                )
                 .attr("title", pointShown && action ? inputLabel(action) : undefined),
             ),
         )

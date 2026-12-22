@@ -891,14 +891,30 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         return live
 
     monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "live_turn", live_turn)
-    passed = threading.Event()
-    await_news = session_model.Watch.await_news
+    # However late this test starts the successor, the watch leaves it the input.
+    monkeypatch.setattr(session_model, "SUCCESSOR_S", STATED_TIMEOUT)
+    # When the session's turn had closed as each finished pass began, and whether Claude
+    # Code had been asked by its end.
+    passes = []
+    began = None
+    mark, await_news = session_model.Watch.mark, session_model.Watch.await_news
 
-    def after_a_pass(watch, mark, *args, **kwargs):
-        passed.set()
-        return await_news(watch, mark, *args, **kwargs)
+    def closed():
+        record = sessions_model.session_record("s1")
+        assert record is not None
+        return record["turn_closed"]
 
-    monkeypatch.setattr(session_model.Watch, "await_news", after_a_pass)
+    def pass_begins(watch):
+        nonlocal began
+        began = closed()
+        return mark(watch)
+
+    def pass_ends(watch, *args, **kwargs):
+        passes.append((began, asked.is_set()))
+        return await_news(watch, *args, **kwargs)
+
+    monkeypatch.setattr(session_model.Watch, "mark", pass_begins)
+    monkeypatch.setattr(session_model.Watch, "await_news", pass_ends)
     outcome = []
     watch = threading.Thread(
         target=lambda: outcome.append(
@@ -908,21 +924,24 @@ def test_a_watch_leaves_input_to_a_later_turn_while_it_runs(
         )
     )
     watch.start()
-    assert passed.wait(STATED_TIMEOUT), "the watch never made a pass"
+    wait_for(lambda: passes, bool, failure="the watch never made a pass")
     sessions_model.prompt_turn("s1")
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "during"}
     )
-    assert asked.wait(STATED_TIMEOUT), "the watch never read the comment"
-    passed.clear()
-    assert passed.wait(STATED_TIMEOUT), (
-        f"the watch never went back to waiting: {outcome}"
+    wait_for(
+        lambda: passes[-1][1],
+        bool,
+        failure=lambda: f"the watch read no comment and went on waiting: {outcome}",
     )
     assert outcome == []
     if ending == "Stop":
         sessions_model.close_session_turn("s1")
-        passed.clear()
-        assert passed.wait(STATED_TIMEOUT), "the watch never read the closed turn"
+        wait_for(
+            lambda: passes[-1][0] == closed(),
+            bool,
+            failure=lambda: f"no pass began after the turn closed: {outcome}",
+        )
         assert outcome == []
         successor = hooks_model.cmd_watch(
             "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}

@@ -461,7 +461,6 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                     shown = listed
                 if not held:
                     return
-                end_if_terminated()
                 wait(marks, max(0.0, presence_due - time.monotonic()))
                 if time.monotonic() >= presence_due:
                     break

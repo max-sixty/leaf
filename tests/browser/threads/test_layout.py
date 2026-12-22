@@ -735,7 +735,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
     its own controls and prose. They stop at the chrome and at the controls a widget
     builds in the document, which roll a page rule for a bare element back to Leaf's
-    own faces (styles/chrome-guard.css): without that, a page's `button` rule turned the
+    own faces, and leave a drawing the author wrote to the page's `svg` rule (styles/chrome-guard.css): without that, a page's `button` rule turned the
     panel's buttons and a draft's cursive and red. A rule scoped to a widget still
     restyles that widget's controls, and a class still styles the control of a widget the
     page brings itself. In Chromium, a single-line select in the chrome
@@ -750,6 +750,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         '<lf-toc id="contents" open></lf-toc>'
         '<lf-filter id="find" by="state"><p data-state="Open">Either works.</p></lf-filter>'
         '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p></lf-group>'
+        '<svg class="lf-drawing" id="own-drawing" viewBox="0 0 9 9"></svg>'
         '<p>See <a href="#d">the draft</a>.</p>'
     )
     page = open_page(
@@ -786,7 +787,8 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         const face = el => { const cs = getComputedStyle(el);
             return [el.className, cs.fontFamily, cs.color, cs.fontStyle, cs.letterSpacing]; };
         const drawn = [...document.querySelectorAll(
-            'main :is(a, button, input, label, summary, svg):not(p > a)'
+            'main :is(a, button, input, label, summary, svg)'
+            + ':not(p > a, #own-drawing)'
         )];
         const own = document.createElement('button');
         own.className = 'mine lf-ui';
@@ -797,6 +799,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         return {
             controls: drawn.map(face),
             own: getComputedStyle(own).color,
+            drawing: getComputedStyle(document.querySelector('#own-drawing')).color,
             scoped: getComputedStyle(document.querySelector('#ask button')).textTransform,
             chrome: [...document.querySelectorAll('.lf-chrome button')].map(face),
             chromeSelect: [
@@ -821,6 +824,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     ]
     assert faces["scoped"] == "uppercase", faces
     assert faces["own"] == "rgb(0, 128, 0)", faces
+    assert faces["drawing"] == "rgb(255, 0, 0)", faces
     assert faces["controls"], "the widgets built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
     # A widget's link or row takes the body's letter spacing by inheritance, as the words
@@ -888,7 +892,7 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
     """A package's overrides, even beside a widget, outrank the Layouts and
     every widget package's defaults (layer.py, `lf-overrides`), so its `main` padding beats
     the column Layout's and its plain `lf-card` rule beats the board's own `lf-card`
-    rule. Like the page's own rules, its `button` rule dresses the page's buttons and the
+    rule. Its `button` rule dresses the page's buttons and the
     controls a widget builds in the document, as a draft's, and its rule on a part
     dresses the control a widget names as that part, as a card's grip."""
     theme = tmp_path / "theme"
@@ -1238,9 +1242,8 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
     The chrome sheet reaches the page only through the classes its owner declares
     shared (`chromeSharedClasses`, runtime/base/stylesheets.js): a rule written outside the
     block that names any other class is a private rule leaking out, not a widening. The
-    guard against page rules (styles/chrome-guard.css) stands outside the block and names
-    only `lf-chrome`, the chrome's own root, which no authored element may wear since
-    the `lf-` namespace is Leaf's; it reaches nothing in the page. Those classes, and the faces the authored theme states for a private name at
+    guard against page rules (styles/chrome-guard.css) stands outside the block and in
+    the page reaches only controls and icons, which the probe is neither of. Those classes, and the faces the authored theme states for a private name at
     document level, stay off the probe, since the movement their rules cause is the
     reach they were given on purpose."""
     page = open_page(

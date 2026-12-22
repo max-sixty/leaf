@@ -709,9 +709,9 @@ flowchart TD
                 such as <code>main { padding-top: 28px; }</code>.
               </p>
               <p id="styles-controls-leaf">
-                A bare <code>button</code> or <code>input</code> rule styles every one
-                in the document, the controls a widget builds there included, so name
-                the widget to aim a rule at its controls. A widget names as parts the
+                A bare <code>button</code> or <code>input</code> rule styles the page's
+                own and stops at the controls a widget builds, so name the widget to aim
+                a rule at its controls. A widget names as parts the
                 controls a page may style, as a board's card names its grip, which a
                 rule reaches as <code>[part~="grip"]</code>, or through
                 <code>::part()</code> where the widget draws in a shadow root of its
@@ -2202,8 +2202,9 @@ $ leaf page check PAGE --render</code></pre>
                 A page's own CSS goes in one of four places, and each ranks against
                 Leaf's tiers as below. Unlayered rules, and rules in a layer of any name
                 but
-                <code>base</code> or <code>reset</code>, outrank everything Leaf draws,
-                so a page restyles a widget there.
+                <code>base</code> or <code>reset</code>, outrank a widget's own
+                styles, so a page restyles a widget there. An unlayered rule for a bare
+                control, such as <code>button</code>, stops at the ones Leaf draws.
               </p>
               <figure id="cascade-figure" class="gist" data-width="wide">
                 <div class="lf-scroll" id="cascade-scroll">
@@ -2333,7 +2334,8 @@ $ leaf page check PAGE --render</code></pre>
                   <strong>The page's document, highest first.</strong> Leaf's tiers are
                   tinted. Leaf's panel and thread cards are unlayered too, after the
                   page's rules, and keep their look against a selector as light as one
-                  class. <code>!important</code> reverses the order.
+                  class, as a widget's controls do against a bare element's.
+                  <code>!important</code> reverses the order.
                 </figcaption>
               </figure>
               <details id="styles-tailwind">

@@ -18,6 +18,7 @@ lf-chart .lf-chart-drawing {
   html[data-lf-interactive]
     lf-chart:not(:has(> .lf-chart-drawing:not(:empty), > .lf-error)) {
     box-sizing: border-box;
+    block-size: 400px;
     block-size: attr(data-height px, 400px);
     overflow: clip;
   }

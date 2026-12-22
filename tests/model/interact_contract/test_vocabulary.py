@@ -8,6 +8,7 @@ from pathlib import Path
 
 import model_folds as model
 import pytest
+import tinycss2
 from interact_support import (
     PAGE,
     append_command,
@@ -34,6 +35,7 @@ from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import runtime_selection as runtime_model
 from leaf.source import structure as structure_model
+from leaf.source import styles
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry import contract as registry_contract
 from leaf.source.registry import layer as registry_layer
@@ -755,8 +757,6 @@ def test_a_fresh_server_does_not_revalidate_the_active_revisions_inputs(
     declaring its own widget has the revision's own composition validated once under
     this Leaf's layer, though its candidate's authored entry is unstamped where the
     revision's composed one is stamped."""
-    from leaf.source import styles
-
     if declares:
         (page_dir / "page").mkdir(exist_ok=True)
         (page_dir / "page" / "registry.json").write_text(
@@ -764,9 +764,9 @@ def test_a_fresh_server_does_not_revalidate_the_active_revisions_inputs(
         )
     (page_dir / "index.html").write_text(styled("main { color: red; }"))
     assert revisioning_model.activate_source(page_dir).error is None
-    validated, linted = [], []
+    validated, parsed = [], []
     real_validate = registry_validation.validate_registry
-    real_lint = styles.dropped_css
+    real_parse = tinycss2.parse_stylesheet
     monkeypatch.setattr(
         registry_validation,
         "validate_registry",
@@ -776,17 +776,19 @@ def test_a_fresh_server_does_not_revalidate_the_active_revisions_inputs(
     )
     # The source check reads the document's sheets and each file under page/.
     monkeypatch.setattr(
-        styles,
-        "dropped_css",
-        lambda css, where, **kw: linted.append(where) or real_lint(css, where, **kw),
+        tinycss2,
+        "parse_stylesheet",
+        lambda css, **kw: parsed.append(css) or real_parse(css, **kw),
     )
 
     # What a newly started server holds: none of this test's readings.
+    styles._read_css.cache_clear()
+    styles.package_css.cache_clear()
     with fresh_process():
         assert revisioning_model.activate_source(page_dir).error is None
     # The revision composes with the default source; the candidate names its file.
     assert validated == (["page/registry.json"] if declares else [])
-    assert linted == ["page <style> (line 5)"]
+    assert parsed == ["main { color: red; }"]
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,9 @@
         "controls": {
           "type": "string",
           "enum": ["top", "rail"]
+        },
+        "settled": {
+          "type": "boolean"
         }
       }
     },
@@ -20,7 +23,10 @@
     },
     "awaits": {
       "value": "choose",
-      "submits": true
+      "submits": true,
+      "when": {
+        "settled": [false]
+      }
     },
     "verbs": {
       "choose": {

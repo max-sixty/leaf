@@ -270,8 +270,8 @@ def test_notifications_before_start_response_reach_the_turn_follower(
     )
     monkeypatch.setattr(
         website_server,
-        "open_app_server_delivery",
-        lambda *args: "leaf-turn",
+        "record_taken",
+        lambda *args: [page_dir],
     )
     monkeypatch.setattr(
         website_server, "next_unaccepted_agent_event", lambda *args, **kwargs: None

@@ -217,9 +217,10 @@ class Adapter:
 
 @pytest.fixture
 def task(page_dir, codex_loop, monkeypatch, tmp_path):
-    """A Codex task holding the page, with its adapter and the transcript its hooks
-    name."""
+    """An idle Codex task holding the page, with its adapter and the transcript its
+    hooks name."""
     codex_loop(page_dir)
+    sessions_model.close_session_turn("codex-thread")
     rollout = CodexRollout(tmp_path / "rollout.jsonl")
     codex_transcript_model.sync_transcript_turn("codex-thread", rollout.path)
     adapter = Adapter(monkeypatch)

@@ -1417,19 +1417,16 @@ def confirm_entered(harness, payload: dict) -> None:
 
     An input the record shows and no pickup names takes its pickup here too: a turn the
     desktop app started and never confirmed (`codex_adapter.Offers`)."""
-    entered: dict[str, dict[str, dict]] = {}
+    entered, refs = set(), {}
     for context in harness.entered_context(payload, INLINE_OPENING):
         if (inline := inline_delivery(context)) is None:
             continue
         for batch in inline[0]["batches"]:
-            refs = batch_refs(batch)
-            entered.setdefault(batch["page"], {}).update(
-                {event["id"]: refs.get(event["id"]) for event in batch["events"]}
-            )
+            entered.update(event["id"] for event in batch["events"])
+            refs.update(batch_refs(batch))
     if not entered:
         return
     for page_dir in held_pages(harness.session):
-        shown = entered.get(str(page_dir), {})
         try:
             with (
                 reading_page(),
@@ -1441,7 +1438,7 @@ def confirm_entered(harness, payload: dict) -> None:
                 read = [
                     event
                     for event in unacknowledged(page.events, page.cursor)
-                    if event["id"] in shown
+                    if event["id"] in entered
                 ]
                 if not read:
                     continue
@@ -1455,7 +1452,7 @@ def confirm_entered(harness, payload: dict) -> None:
                     page,
                     [event for event in read if event["id"] not in handed],
                     session=harness.session,
-                    refs={event_id: ref for event_id, ref in shown.items() if ref},
+                    refs=refs,
                 )
                 receive_passed(page, {event["id"] for event in read})
         except FileNotFoundError:

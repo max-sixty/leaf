@@ -65,7 +65,7 @@ export type SeatOffer = typeof SeatOffer.Type;
 /** What a primary reader's part offers (threads.js, `ThreadPart`; primary-reader.js):
  *  an id of its own, and the part of a thread, by the thread's key, it draws: the whole
  *  thread, one message of it, by the message's key, or its reply box. */
-export const PartOffer = Schema.Struct({
+const PartOffer = Schema.Struct({
   outlet: Schema.String,
   part: Schema.Literals(["thread", "message", "reply"]),
   thread: Schema.String,

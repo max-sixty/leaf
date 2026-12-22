@@ -520,7 +520,12 @@ const PrimaryReaderMount = Mount.makeStream(
                 told = ++tokens;
                 owed ??= claims.hold({ region: true });
                 registry.set(laidOut, false);
-                Queue.offerUnsafe(queue, { _tag: "Threads", token: told, phase, threads });
+                Queue.offerUnsafe(queue, {
+                  _tag: "Threads",
+                  token: told,
+                  phase,
+                  threads,
+                });
               },
               { immediate: true },
             ),

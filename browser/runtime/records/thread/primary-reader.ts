@@ -365,14 +365,12 @@ const ReplyPart = Html.component({
             PressedStop: () => undefined,
           },
         }),
-        h.div
-          .key("news")
-          .children(
-            PartNews(h, {
-              key: "news",
-              props: { news: notice ? shown.news : null, thread },
-            }),
-          ),
+        h.div.key("news").children(
+          PartNews(h, {
+            key: "news",
+            props: { news: notice ? shown.news : null, thread },
+          }),
+        ),
       );
   },
 });

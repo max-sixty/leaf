@@ -97,7 +97,7 @@ const partsMove = (
 /** Tells the parts place of the thread `reading` reads (`PARTS`) what the drawing `by`
  *  measured of its parts `parts` against what they draw: whether its news would move
  *  what the reader sees of them (`partsMove`). */
-export const measureParts = (
+const measureParts = (
   by: string,
   reading: ThreadReading,
   parts: readonly { node: Element; message: string | null }[],
@@ -155,7 +155,7 @@ export const watchHeldParts = (view: Element, again: () => void) => {
  *  nothing: the hold would keep the controls below it still, and so move what the user
  *  arrived on up by the news. A drop leaves the user in the thread, for its owner to
  *  put them back in, and a return measures nothing. Returns the end of following. */
-export const followPartArrivals = (
+const followPartArrivals = (
   partAt: (node: Element) => { box: Element; key: string } | null,
   held: (key: string) => boolean,
   measure: (key: string, keep: () => void) => void,

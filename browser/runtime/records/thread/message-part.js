@@ -97,7 +97,7 @@ const partsMove = (
 /** Tells the parts place of the thread `reading` reads (`PARTS`) what the drawing `by`
  *  measured of its parts `parts` against what they draw: whether its news would move
  *  what the reader sees of them (`partsMove`). */
-export const measureParts = (
+const measureParts = (
   by        ,
   reading               ,
   parts                                                      ,
@@ -155,7 +155,7 @@ export const watchHeldParts = (view         , again            ) => {
  *  nothing: the hold would keep the controls below it still, and so move what the user
  *  arrived on up by the news. A drop leaves the user in the thread, for its owner to
  *  put them back in, and a return measures nothing. Returns the end of following. */
-export const followPartArrivals = (
+const followPartArrivals = (
   partAt                                                         ,
   held                          ,
   measure                                         ,
@@ -244,7 +244,8 @@ const PartBox = Mount.make(
       let { replies, thread } = args;
       nameDrawing(node, args.scope);
       declareThreadParts(node, {
-        reply: () => (replies ? partsReply(drawingWidget(node) ?? document, thread) : null),
+        reply: () =>
+          replies ? partsReply(drawingWidget(node) ?? document, thread) : null,
         resolution: () => null,
         move: () => null,
         whole: (part) => part,
@@ -375,7 +376,11 @@ export const MessagePart = Html.component({
  *  drawing leaves the place. Runs until its scope closes. */
 export const measuringParts =    (
   view         ,
-  threads                                                                                     ,
+  threads
+
+
+
+   ,
   { shows }                    ,
 ) =>
   Effect.gen(function* () {
@@ -404,7 +409,9 @@ export const measuringParts =    (
       watch();
     });
     const watch = () => watchHeld([...drawing.keys()].some(held));
-    const follow = (next                                                            ) => {
+    const follow = (
+      next                                                            ,
+    ) => {
       const now = new Map                 ();
       for (const { thread: key, messages } of next) {
         const was = drawing.get(key);

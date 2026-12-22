@@ -41,7 +41,20 @@
    head keeps for it, so news arriving moves none of the head's words, else in the reply
    part. The earliest is by the thread's order rather than the view's, which a view
    laying turns out newest first sees at its foot. */
-import { Atom, Command, Component, Effect, Html, Mount, Option, Renderer, Schema, Stream, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -65,14 +78,7 @@ import {
   wholeThread,
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
-import {
-  PartNews,
-  PARTS,
-  placesAtom,
-  READER,
-  showHeld,
-  shownIn,
-} from "./held-news.js";
+import { PartNews, PARTS, placesAtom, READER, showHeld, shownIn } from "./held-news.js";
 import {
   drawnParts,
   MessagePart,
@@ -120,7 +126,10 @@ export const readerPartsAtom = Atom.family((widget        ) =>
     // The part that draws each thread's message, by the thread's key and the message's.
     const messages = new Map                             ();
     for (const { outlet, part, thread, message } of offers) {
-      if ((part !== "thread" && whole.has(thread)) || (part === "message" && message === null)) {
+      if (
+        (part !== "thread" && whole.has(thread)) ||
+        (part === "message" && message === null)
+      ) {
         idle.add(outlet);
         continue;
       }
@@ -144,7 +153,8 @@ export const readerPartsAtom = Atom.family((widget        ) =>
         const byMessage = messages.get(key);
         const first = byMessage && thread.turns.find(({ key }) => byMessage.has(key));
         const reply = offers.find(
-          (offer) => offer.thread === key && offer.part === "reply" && draws.has(offer.outlet),
+          (offer) =>
+            offer.thread === key && offer.part === "reply" && draws.has(offer.outlet),
         );
         const at = first ? byMessage.get(first.key) : reply?.outlet;
         if (at) notice.set(key, at);
@@ -155,9 +165,17 @@ export const readerPartsAtom = Atom.family((widget        ) =>
       parted,
       replies,
       notice,
-      signature: JSON.stringify([[...idle], [...whole], [...parted], [...replies], [...notice]]),
+      signature: JSON.stringify([
+        [...idle],
+        [...whole],
+        [...parted],
+        [...replies],
+        [...notice],
+      ]),
     };
-  }).pipe(Atom.withEquality((a             , b             ) => a.signature === b.signature)),
+  }).pipe(
+    Atom.withEquality((a             , b             ) => a.signature === b.signature),
+  ),
 );
 // What the part a reader's view offers as `outlet` of the thread `thread` draws, by the
 // three in JSON: whether it draws, whether it says the notice of what the thread's parts
@@ -228,7 +246,9 @@ const readerCommandsAtom = Atom.family((at        ) =>
     const view = () => elementById(widget) ?? document;
     return partCommands(getService(ThreadActions).commands, {
       messages: () => {
-        const drawn = new Set(drawnParts(view(), key).map((part) => part.dataset.lfMessage));
+        const drawn = new Set(
+          drawnParts(view(), key).map((part) => part.dataset.lfMessage),
+        );
         return (shown?.messages ?? []).filter(
           (message) => drawn.has(message.key) && !message.progress,
         );
@@ -345,11 +365,12 @@ const ReplyPart = Html.component({
             PressedStop: () => undefined,
           },
         }),
-        h.div
-          .key("news")
-          .children(
-            PartNews(h, { key: "news", props: { news: notice ? shown.news : null, thread } }),
-          ),
+        h.div.key("news").children(
+          PartNews(h, {
+            key: "news",
+            props: { news: notice ? shown.news : null, thread },
+          }),
+        ),
       );
   },
 });
@@ -497,7 +518,9 @@ export function readerAt(owner         ) {
           wholeThread(card) === node ||
           threadPart(card, "reply") === node,
       ) ||
-      [...owner.querySelectorAll("[data-lf-part-of]")].some((part) => under(node, part)),
+      [...owner.querySelectorAll("[data-lf-part-of]")].some((part) =>
+        under(node, part),
+      ),
   });
 }
 /** The page's primary reader as a route reaches it (records/thread/destination.js). */

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Which board?</title>
+<meta name="description" content="Today's card board and a smaller one, each with the same twenty cards to drag.">
+<link rel="stylesheet" href="/page/choice.css">
+</head>
+<body>
+<main class="layout-column">
+<lf-group id="board-q">
+<h1>Which board should Leaf keep?</h1>
+<p id="ask">Drag a few cards on each. I'd take the new one, as did both agents who sorted these cards without being told which was which. If you pick it, I'll open its pull request.</p>
+<lf-options id="board" across data-width="wide">
+<lf-option id="board-today" label="Keep today's board"><strong>Keep today's board</strong> The cards move aside as you drag.</lf-option>
+<lf-option id="board-new" label="Take the new board"><strong>Take the new board</strong> The cards stay put, and a line shows where yours will land.</lf-option>
+</lf-options>
+</lf-group>
+
+<section id="today" class="board" data-width="available">
+<h2>Today's board</h2>
+<p>Drag a card slowly down through Fix now, and watch the others make room.</p>
+<iframe title="Today's board" src="{{today}}"></iframe>
+<div class="beside">
+<figure id="today-phone"><img src="/page/today-phone.png" alt="Today's board on a phone, with a card held over Fix now" width="390" height="560"><figcaption>Held over Fix now</figcaption></figure>
+<section id="today-gains"><h3>Gains</h3><ul>
+<li>You see the card in its place before you let go.</li>
+<li>Moves glide, by mouse and by keys.</li>
+</ul></section>
+<section id="today-loses"><h3>Loses</h3><ul>
+<li>Cards shift while you aim, so on a phone one can land in the wrong place or group.</li>
+<li>Let go outside, and the card stays in the last column it crossed.</li>
+</ul></section>
+<section id="today-cost"><h3>Code</h3><p>2,023 lines.</p></section>
+</div>
+</section>
+
+<section id="new" class="board" data-width="available">
+<h2>The new board</h2>
+<p>Scroll down, drag a card from the foot of the Inbox into Won't do, and read the words under the pointer.</p>
+<iframe title="The new board" src="{{new}}"></iframe>
+<div class="beside">
+<figure id="new-phone"><img src="/page/new-phone.png" alt="The new board on a phone, with a card held over Fix now" width="390" height="560"><figcaption>Held over Fix now</figcaption></figure>
+<section id="new-gains"><h3>Gains</h3><ul>
+<li>Nothing moves while you aim, so a card lands where you point.</li>
+<li>Let go outside, and nothing changes.</li>
+</ul></section>
+<section id="new-loses"><h3>Loses</h3><ul>
+<li>Cards don't make room, and nothing glides.</li>
+<li>Far down a long column the line is out of view, and only the words say where.</li>
+<li>After a wheel scroll the line waits for the pointer to move.</li>
+</ul></section>
+<section id="new-cost"><h3>Code</h3><p>1,634 lines, and 2.4 KB more on every page.</p></section>
+</div>
+</section>
+</main>
+</body>
+</html>

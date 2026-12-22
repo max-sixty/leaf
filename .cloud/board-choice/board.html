@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Twenty reports</title>
+<meta name="description" content="Twenty invented bug reports to sort into columns.">
+</head>
+<body>
+<main>
+<h1 id="title">Sort twenty reports</h1>
+<lf-board id="reports">
+  <lf-column id="inbox" label="Inbox">
+    <lf-card id="report-1" label="Login page rejects emails with a plus sign"><strong>Login page rejects emails with a plus sign</strong> A user can't sign in as sam+shop@example.com.</lf-card>
+    <lf-card id="report-2" label="Export skips the last row"><strong>Export skips the last row</strong> A CSV of 200 orders has 199.</lf-card>
+    <lf-card id="report-3" label="Receipts show the wrong time zone"><strong>Receipts show the wrong time zone</strong> Everything prints in UTC.</lf-card>
+    <lf-card id="report-4" label="Upgrade the image library"><strong>Upgrade the image library</strong> The current one is two major versions behind.</lf-card>
+    <lf-card id="report-5" label="Search ignores accents"><strong>Search ignores accents</strong> “cafe” doesn't find “café”.</lf-card>
+    <lf-card id="report-6" label="Sign-out leaves the cart badge"><strong>Sign-out leaves the cart badge</strong> The count stays until a reload.</lf-card>
+    <lf-card id="report-7" label="Slow report for large accounts"><strong>Slow report for large accounts</strong> Forty seconds for 10,000 orders.</lf-card>
+    <lf-card id="report-8" label="Typo on the pricing page"><strong>Typo on the pricing page</strong> “Anually” should be “Annually”.</lf-card>
+    <lf-card id="report-9" label="Let people rename a saved view"><strong>Let people rename a saved view</strong> Today they delete it and start again.</lf-card>
+    <lf-card id="report-10" label="Password reset email arrives twice"><strong>Password reset email arrives twice</strong> Both links work.</lf-card>
+    <lf-card id="report-11" label="Footer link to Careers is dead"><strong>Footer link to Careers is dead</strong> Careers goes to a 404.</lf-card>
+    <lf-card id="report-12" label="Avatar upload fails over 5 MB"><strong>Avatar upload fails over 5 MB</strong> No message says why.</lf-card>
+    <lf-card id="report-13" label="Remember the last filter"><strong>Remember the last filter</strong> It resets on each visit.</lf-card>
+    <lf-card id="report-14" label="Print view cuts off totals"><strong>Print view cuts off totals</strong> The last column is clipped.</lf-card>
+  </lf-column>
+  <lf-column id="now" label="Fix now" tone="danger">
+    <lf-card id="report-15" label="Card payments fail in Safari"><strong>Card payments fail in Safari</strong> One in twenty since Tuesday.</lf-card>
+    <lf-card id="report-16" label="Order total rounds down"><strong>Order total rounds down</strong> A cent goes missing on split orders.</lf-card>
+    <lf-card id="report-17" label="Admin page loads without a sign-in"><strong>Admin page loads without a sign-in</strong> Only the page frame shows, no data.</lf-card>
+  </lf-column>
+  <lf-column id="next" label="Next month" tone="warn">
+    <lf-card id="report-18" label="Dark mode flashes white on load"><strong>Dark mode flashes white on load</strong> The page paints light for a frame first.</lf-card>
+    <lf-card id="report-19" label="Add a shortcut for archive"><strong>Add a shortcut for archive</strong> Requested by three teams.</lf-card>
+  </lf-column>
+  <lf-column id="wont" label="Won't do">
+    <lf-card id="report-20" label="Animate the empty inbox"><strong>Animate the empty inbox</strong> A drawing that waves back.</lf-card>
+  </lf-column>
+</lf-board>
+</main>
+</body>
+</html>

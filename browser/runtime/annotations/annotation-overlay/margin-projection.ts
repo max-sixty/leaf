@@ -68,6 +68,7 @@
    geometry. */
 
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
+import { floatingEditorFollows } from "./floating.js";
 import {
   placeCard,
   readCard,
@@ -2111,12 +2112,13 @@ export function createMarginProjection({
     Layer.effectDiscard(registered(() => supplyFocus(roving.focusForNavigation))),
   );
   // What the margin follows on a live page, for as long as its root stands: the margin's
-  // layout, where the user is, presses away from the card and its options, and the room.
+  // layout, where the user is, presses away from the card and its options, the room, and
+  // whether the user is in an editor a floating box holds (floating.js).
   const unfolded = () => {
     const key = optionsOpen.peek();
     return key === null ? null : (rows.get(key)?.element ?? null);
   };
-  const following = Layer.merge(
+  const following = Layer.mergeAll(
     Layer.effectDiscard(
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
@@ -2156,6 +2158,7 @@ export function createMarginProjection({
       }),
     ),
     roving.watching,
+    floatingEditorFollows,
   );
   return {
     releaseForMap: (entry: Entry) => {

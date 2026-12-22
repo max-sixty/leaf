@@ -359,6 +359,9 @@ The landings, in order:
   closure state. The Send growth keeps its
   `SendFrame` route and frame reservation, since a step view transition snapshots the
   box after Send has emptied its field; the maintainer has the options.
+- **3d′. Margin layout** (`annotation-overlay/margin-layout.ts`,
+  `margin-carriers.ts`). The packing algorithm stays; its state carried between passes,
+  its row registry and its observers move into one owner scoped to the rail.
 - **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
   Revision admission and continuity rebuild around Effect state, a thread is restored
   through 3c's decision, and the construction cycles left in `application.ts` go.

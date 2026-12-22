@@ -464,6 +464,74 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
         page.context.close()
 
 
+def test_a_copy_on_a_phone_fits_its_drawings_and_shows_typed_words_alone(
+    browser, serve, tmp_path
+):
+    """The file is drawn once, on a desktop, so on a phone a chart keeps no blank room
+    round it, a comparison shows both of its captures whole, and words typed over a
+    placeholder replace it."""
+    before, after = (
+        solid_png(1600, 800, rgb) for rgb in ((40, 90, 160), (160, 90, 40))
+    )
+    media = {
+        f"/media/{hashlib.sha256(image).hexdigest()[:16]}.png": image
+        for image in (before, after)
+    }
+    shots = list(media)
+    serve(
+        leaf_page(
+            "On a phone",
+            '<h1>On a phone</h1><lf-chart id="load"><pre>{ariaLabel: "Load by plan", '
+            "marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart>"
+            f'<lf-shot id="runs" alt="the runs" before="{shots[0]}" '
+            f'after="{shots[1]}"></lf-shot>'
+            f'<lf-shot id="pair" view="pair" alt="the pair" before="{shots[0]}" '
+            f'after="{shots[1]}"></lf-shot>'
+            '<lf-group id="ask"><h2>Which?</h2><lf-options id="pick">'
+            '<lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option>'
+            "</lf-options></lf-group>",
+        ),
+        media=media,
+    )
+    out = tmp_path / "phone.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    # Playwright reads into a shadow root only where it is open.
+    out.write_text(
+        out.read_text(encoding="utf-8-sig").replace(
+            'shadowrootmode="closed"', 'shadowrootmode="open"'
+        ),
+        encoding="utf-8",
+    )
+    page = browser.new_context(
+        java_script_enabled=False, viewport={"width": 390, "height": 844}
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    drawing = page.locator("#load .lf-chart-drawing").bounding_box()
+    chart = page.locator("#load svg[role=img]")
+    assert drawing["height"] == pytest.approx(chart.bounding_box()["height"], abs=1)
+    width, height = chart.evaluate("svg => [svg.clientWidth, svg.clientHeight]")
+    view = chart.evaluate(
+        "svg => [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height]"
+    )
+    assert width / height == pytest.approx(view[0] / view[1], rel=0.02)
+
+    for shot in ("#runs", "#pair"):
+        stage = page.locator(f"{shot} .lf-shotstage").bounding_box()
+        pictures = page.locator(f"{shot} .lf-shotviewport")
+        expect(pictures).to_have_count(2)
+        for picture in pictures.all():
+            box = picture.bounding_box()
+            assert stage["x"] <= box["x"]
+            assert box["x"] + box["width"] <= stage["x"] + stage["width"]
+            assert box["width"] / box["height"] == pytest.approx(2, rel=0.02)
+
+    placeholder = page.locator("#pick .lf-field-placeholder")
+    expect(placeholder).to_be_visible()
+    page.locator("#pick .lf-field-rest").fill("Later")
+    expect(placeholder).to_be_hidden()
+
+
 def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):
     """Nothing in the default file can open another tab or card, so it shows them all, one
     after another under their names, each with what its content draws once shown, and

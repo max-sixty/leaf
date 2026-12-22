@@ -764,20 +764,34 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
 def test_a_standing_copy_runs_nothing_and_takes_no_input():
     """A host that shows the page before its runtime loads delivers the body a second
     time, after the template: its scripts would run twice, and what a reader typed into
-    it would go with it."""
+    it would go with it. A set of views shows its first, and a link to another site has
+    its arrow, as the runtime will draw them."""
     body = (
         '<main id="m"><p>Hello</p><script>document.title = "x"</script>'
         '<input id="town"><button type="submit">Go</button>'
-        '<p contenteditable="true">Notes</p></main>'
+        '<p contenteditable="true">Notes <a href="https://example.com/">out</a> '
+        '<a href="/in">in</a></p>'
+        '<lf-tabs id="t"><lf-tab id="a">A</lf-tab><lf-tab id="b">B</lf-tab></lf-tabs>'
+        "</main>"
     )
     source = f"<!doctype html><html><head></head><body>{body}</body></html>"
-    served = wrap_source_template(SourceDocument(source), shows_source=True)
-    assert served == (
-        '<!doctype html><html><head></head><body><template id="lf-source">'
-        f"{body}</template>"
+    registry = {"lf-tabs": {"views": {"members": "lf-tab"}}}
+    served = wrap_source_template(SourceDocument(source), copy=registry)
+    head, _, copy = served.partition("</template>")
+    assert head == (
+        f'<!doctype html><html><head></head><body><template id="lf-source">{body}'
+    )
+    assert copy == (
+        "<noscript><style>[data-lf-view][hidden] { display: block !important; }"
+        "</style></noscript>"
         '<main id="m"><p>Hello</p><input inert id="town">'
         '<button inert type="submit">Go</button>'
-        '<p inert contenteditable="true">Notes</p></main></body></html>'
+        '<p inert contenteditable="true">Notes '
+        '<a data-lf-external href="https://example.com/">out</a> '
+        '<a href="/in">in</a></p>'
+        '<lf-tabs data-lf-views data-lf-standing id="t"><lf-tab data-lf-view id="a">A'
+        '</lf-tab><lf-tab data-lf-view hidden id="b">B</lf-tab></lf-tabs></main>'
+        "<script data-lf-runtime>lfStandingCopy.land()</script></body></html>"
     )
 
 

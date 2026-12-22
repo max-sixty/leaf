@@ -189,11 +189,13 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
      * finger or a trackpad scrolls the strip itself, and an opened tab brings itself
      * into view. */
     /* Native layout keeps the strip's room while its controls load, as the set's
-     * loading view (`[inert]`) stands in for it. The same stated row height sizes
+     * loading view (`[inert]`) stands in for it, or a published page's copy shown
+     * before the runtime arrives (`[data-lf-standing]`, `standing_copy` in
+     * revision_delivery.py). The same stated row height sizes
      * both; side columns reserve no additional row. A set whose module failed draws
      * its panels beside the failure box (`.lf-error`, a child of the set) and no
      * strip, so it keeps no room for one and its panels keep their names (below). */
-    lf-tabs[data-lf-views][inert]::before {
+    lf-tabs[data-lf-views]:is([inert], [data-lf-standing])::before {
       content: "";
       display: block;
       min-block-size: var(--lf-tabstrip-h);

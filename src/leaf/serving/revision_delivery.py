@@ -58,6 +58,7 @@ from leaf.source.structure import (
     script_kind,
     source_index,
     splice,
+    view_members,
 )
 from leaf.source.styles import rewrite_css
 
@@ -339,8 +340,16 @@ def rebase_document(
 # The elements that take typing or a press.
 _CONTROLS = frozenset({"button", "input", "select", "textarea"})
 
+# Shows every view to a reader whose browser runs no script, since nothing opens one.
+_ALL_VIEWS = (
+    "<noscript><style>[data-lf-view][hidden] { display: block !important; }"
+    "</style></noscript>"
+)
 
-def standing_copy(doc: SourceDocument, start: int, end: int) -> str:
+
+def standing_copy(
+    doc: SourceDocument, start: int, end: int, registry: Mapping
+) -> str:
     """The body markup `doc` holds from `start` to `end`, to show until the runtime
     draws the page.
 
@@ -349,32 +358,68 @@ def standing_copy(doc: SourceDocument, start: int, end: int) -> str:
     (`browser/runtime/document-root.ts`, `mountDocument`), and a page that can't start
     keeps it. It runs no script, since the runtime runs the page's own, and its controls
     are inert, since nothing typed or pressed in it would reach the page that replaces
-    it."""
+    it.
+
+    What the page shows here has to stand where the runtime will draw it, so the copy
+    wears the marks that change how tall the page is: a set of views shows its first, as
+    its loading view does (`browser/runtime/host/widget-seat.ts`, `drawLoadingAuthored`),
+    and a link to another site keeps the room of its arrow
+    (`browser/runtime/base/links.ts`)."""
     edits: list[tuple[int, int, str]] = []
+    marks: dict[int, dict[str, str | Literal[True]]] = {}
+
+    def mark(element, **attributes: str | Literal[True]) -> None:
+        if element.source_location is not None:
+            opens = doc.offsets(element.source_location.start_tag)[0]
+            at = opens - start + len(f"<{element.tag}")
+            marks.setdefault(at, {}).update(
+                {name.replace("_", "-"): value for name, value in attributes.items()}
+            )
+
     for element in doc.tree.find_all(True):
         location = element.source_location
         if location is None:
             continue
         opens = doc.offsets(location.start_tag)[0]
-        if not start <= opens < end:
+        if not start <= opens < end or element.closest("template") is not None:
             continue
         if element.tag == "script":
             closes = doc.offsets(location.end_tag or location.start_tag)[1]
             edits.append((opens - start, closes - start, ""))
-        elif element.tag in _CONTROLS or "contenteditable" in element.attrs:
-            named = opens - start + len(f"<{element.tag}")
-            edits.append((named, named, " inert"))
-    return splice(doc.html[start:end], edits)
+            continue
+        if element.tag in _CONTROLS or "contenteditable" in element.attrs:
+            mark(element, inert=True)
+        if (
+            element.tag == "a"
+            and urlsplit(element.attrs.get("href") or "").scheme in {"http", "https"}
+            and element.text.strip()
+        ):
+            mark(element, data_lf_external=True)
+        if members := view_members(element.tag, registry):
+            views = [
+                child
+                for child in element.children
+                if isinstance(child, turbohtml.Element) and child.matches(members)
+            ]
+            mark(element, data_lf_views=True, data_lf_standing=True)
+            for at, view in enumerate(views):
+                mark(view, data_lf_view=True, **({"hidden": True} if at else {}))
+    edits += [(at, at, _attributes(added)) for at, added in marks.items()]
+    return (
+        _ALL_VIEWS
+        + splice(doc.html[start:end], edits)
+        + runtime_element("script", {}, "lfStandingCopy.land()")
+    )
 
 
-def wrap_source_template(doc: SourceDocument, *, shows_source: bool = False) -> str:
+def wrap_source_template(doc: SourceDocument, copy: Mapping | None = None) -> str:
     """Wrap authored body markup and executable head scripts inside `<template id="lf-source">`.
 
     The runtime mounts one Effect UI tree from `<template id="lf-source">.content` and
     then runs authored scripts into `<head>` in document order once the first draw commits.
     Data blocks (`application/json`, `importmap`, `speculationrules`), `nomodule` scripts,
-    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched. With
-    `shows_source`, the page's `standing_copy` follows the template.
+    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched. Given
+    the page's registry as `copy`, its `standing_copy` follows the template.
     """
     source = doc.html
     tree = doc.tree
@@ -409,8 +454,8 @@ def wrap_source_template(doc: SourceDocument, *, shows_source: bool = False) -> 
             break
     opening = '<template id="lf-source">' + "".join(moved_scripts)
     closing = "</template>"
-    if shows_source:
-        closing += standing_copy(doc, open_at, close_at)
+    if copy is not None:
+        closing += standing_copy(doc, open_at, close_at, copy)
     if open_at == close_at:
         edits.append((open_at, open_at, opening + closing))
     else:
@@ -705,7 +750,9 @@ def compose_document(
     if "head" not in document.authoring.wrapper_tags:
         raise ValueError("document has no explicit <head>")
     if delivery.runtime is not None:
-        source = wrap_source_template(document, shows_source=delivery.shows_source)
+        source = wrap_source_template(
+            document, copy=registry if delivery.shows_source else None
+        )
     theme_css = (
         delivery.inline_stylesheet("/theme.css") if delivery.inline_stylesheet else None
     )

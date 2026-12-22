@@ -127,6 +127,7 @@ import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
+import { leaveCopy } from "./records/standing-copy.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, offlineInteractive } from "./state/context.js";
@@ -747,8 +748,9 @@ type TreeProvided = AuthoredRequirements | Component.Shared.Any;
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
  *  complete context once with the root's own Layers (`rootLayers`), then removes what
- *  the body held as parsed (the source template, and where an early fault revealed it,
- *  the locked copy of the authored content and the notice of the fault), then builds
+ *  the body held as parsed (the source template, the copy of the page a published page
+ *  shows first or an early fault revealed, and the notice of the fault), leaving the
+ *  reader where they were on that copy (records/standing-copy.js), then builds
  *  `startup` in the same scope and context, the page's startup over the page the root
  *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
  *  of what the root requires (`RootRequirements`), so a page whose application leaves
@@ -813,7 +815,10 @@ export async function mountDocument<Provided = never>(
           // Emptied as it goes: the root's own closures share this function's scope, and
           // would hold what the body held as parsed for as long as the page stands.
           Effect.sync(() => {
-            for (const node of parsed.splice(0)) node.remove();
+            const copy = parsed.splice(0);
+            const arrive = leaveCopy(copy);
+            for (const node of copy) node.remove();
+            arrive();
           }),
         ),
         Effect.andThen(Layer.buildWithMemoMap(startup, memoMap, scope)),

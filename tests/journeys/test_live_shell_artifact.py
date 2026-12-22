@@ -138,55 +138,123 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
         )
 
 
-def test_a_published_page_reads_before_its_runtime_loads(page_dir, tmp_path, browser):
+@pytest.fixture
+def published(page_dir, tmp_path, browser):
+    """Publishes a page holding `body`, and gives a browser page that asks for its files
+    as they are published, with the address of its first version."""
+    with TemporaryPageServer(page_dir) as server, browser.new_context(
+        viewport={"width": 390, "height": 700}
+    ) as context:
+
+        def publish(body):
+            (page_dir / "index.html").write_text(leaf_page("Arriving", body))
+            activation = activate_source(page_dir)
+            assert activation.error is None, activation.error
+            append_event(
+                page_dir,
+                {
+                    "kind": "version",
+                    "author": "agent",
+                    "version": 1,
+                    "revision": activation.revision,
+                    "text": "Published",
+                },
+            )
+            destination = tmp_path / "public"
+            write_live_shell(page_dir, destination, server_id=server.httpd.server_id)
+            assert context.request.get(server.url).ok
+
+            def public_files(route):
+                path = urlsplit(route.request.url).path
+                if path.startswith("/api/"):
+                    route.continue_()
+                    return
+                route.fulfill(
+                    body=(destination / path.lstrip("/")).read_bytes(),
+                    content_type=resource_type(path),
+                )
+
+            context.route(server.origin + "/**", public_files)
+            return context.new_page(), server.origin + "/versions/v1.html"
+
+        yield publish
+
+
+def test_a_published_page_reads_before_its_runtime_loads(published):
     """A visitor on a slow connection reads the page while the runtime is on its way,
     and the runtime's own drawing then takes its place."""
-    (page_dir / "index.html").write_text(
-        leaf_page(
-            "Arriving",
-            '<h1>Arriving</h1><p>Words to read. <a href="#more">More</a></p>'
-            '<p><label>Town <input id="town"></label></p>'
-            '<h2 id="more">More</h2>'
-            "<script>window.ran = (window.ran ?? 0) + 1;</script>",
+    page, url = published(
+        '<h1>Arriving</h1><p>Words to read. <a href="#more">More</a></p>'
+        '<p><label>Town <input id="town"></label></p>'
+        '<h2 id="more">More</h2>'
+        "<script>window.ran = (window.ran ?? 0) + 1;</script>"
+    )
+    with hold_routes(page, "**/leaf.js"):
+        page.goto(url, wait_until="commit")
+        expect(page.get_by_text("Words to read.")).to_be_visible()
+        page.get_by_role("link", name="More").click()
+        expect(page).to_have_url(url + "#more")
+        expect(page.locator("#town")).to_have_js_property("inert", True)
+        assert page.evaluate("() => window.ran") is None
+    wait_until_ready(page)
+    expect(page.get_by_text("Words to read.")).to_have_count(1)
+    page.locator("#town").fill("Leeds")
+    assert page.evaluate("() => window.ran") == 1
+
+
+LONG = "".join(f'<p id="p{n}">Paragraph {n} says a little.</p>' for n in range(40))
+
+
+def test_the_runtime_leaves_a_reader_where_they_were(published):
+    """A reader scrolls, opens a disclosure and selects words before the runtime loads.
+    Its drawing keeps all three, though the page above them draws taller than the copy
+    did."""
+    page, url = published(
+        '<h1>Arriving</h1><script id="grows">'
+        "document.getElementById('late').style.height = '300px';</script>"
+        '<lf-tabs id="views"><lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
+        '<lf-tab id="two" label="Two"><p>Second view.</p></lf-tab></lf-tabs>'
+        '<details id="aside"><summary>Aside</summary><p>Within.</p></details>' + LONG
+    )
+    top = "() => document.getElementById('p20').getBoundingClientRect().top"
+    with hold_routes(page, "**/leaf.js"):
+        page.goto(url, wait_until="commit")
+        expect(page.get_by_text("First view.")).to_be_visible()
+        expect(page.get_by_text("Second view.")).to_be_hidden()
+        page.get_by_text("Aside").click()
+        page.locator("#p20").evaluate(
+            """node => {
+              scrollBy(0, node.getBoundingClientRect().top - 150);
+              getSelection().setBaseAndExtent(node.firstChild, 10, node.firstChild, 17);
+            }"""
         )
-    )
-    activation = activate_source(page_dir)
-    assert activation.error is None, activation.error
-    append_event(
-        page_dir,
-        {
-            "kind": "version",
-            "author": "agent",
-            "version": 1,
-            "revision": activation.revision,
-            "text": "Published",
-        },
-    )
-    destination = tmp_path / "public"
-    with TemporaryPageServer(page_dir) as server, browser.new_context() as context:
-        write_live_shell(page_dir, destination, server_id=server.httpd.server_id)
-        assert context.request.get(server.url).ok
+        said = page.evaluate("() => String(getSelection())")
+        before = page.evaluate(top)
+    page.wait_for_function("() => document.body.hasAttribute('data-lf-upgraded')")
+    assert abs(page.evaluate(top) - before) <= 1
+    assert page.evaluate("() => String(getSelection())") == said != ""
+    expect(page.locator("#aside")).to_have_js_property("open", True)
 
-        def public_files(route):
-            path = urlsplit(route.request.url).path
-            if path.startswith("/api/"):
-                route.continue_()
-                return
-            route.fulfill(
-                body=(destination / path.lstrip("/")).read_bytes(),
-                content_type=resource_type(path),
+
+@pytest.mark.parametrize("moves", [False, True])
+def test_a_published_page_lands_on_its_fragment_before_its_runtime_loads(
+    published, moves
+):
+    """An address naming a section shows it at once, and the runtime's arrival pulls no
+    reader back who has since moved on."""
+    page, url = published("<h1>Arriving</h1>" + LONG)
+    with hold_routes(page, "**/leaf.js"):
+        page.goto(url + "#p20", wait_until="commit")
+        expect(page.locator("#p20")).to_be_in_viewport()
+        if moves:
+            page.mouse.move(100, 300)
+            page.mouse.wheel(0, -500)
+            expect(page.locator("#p20")).not_to_be_in_viewport()
+            page.wait_for_function(
+                """() => new Promise(done => {
+                  const at = scrollY; setTimeout(() => done(at === scrollY), 100);
+                })"""
             )
-
-        context.route(server.origin + "/**", public_files)
-        page = context.new_page()
-        with hold_routes(page, "**/leaf.js"):
-            page.goto(server.origin + "/versions/v1.html", wait_until="commit")
-            expect(page.get_by_text("Words to read.")).to_be_visible()
-            page.get_by_role("link", name="More").click()
-            expect(page).to_have_url(server.origin + "/versions/v1.html#more")
-            expect(page.locator("#town")).to_have_js_property("inert", True)
-            assert page.evaluate("() => window.ran") is None
-        wait_until_ready(page)
-        expect(page.get_by_text("Words to read.")).to_have_count(1)
-        page.locator("#town").fill("Leeds")
-        assert page.evaluate("() => window.ran") == 1
+        at = page.evaluate("scrollY")
+    wait_until_ready(page)
+    assert abs(page.evaluate("scrollY") - at) <= 1

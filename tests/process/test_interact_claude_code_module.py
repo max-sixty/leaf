@@ -591,6 +591,20 @@ def test_the_band_says_why_a_pages_follower_fails_until_one_works(
     driven.quit()
 
 
+def test_native_windows_is_told_that_leaf_cannot_run_there(
+    spawn, sessionless, tmp_path
+):
+    """Native Windows can't start the launcher, so the band says where Leaf runs."""
+    driven = ClaudeCode(
+        spawn, "cc-windows", {"pluginRoot": str(tmp_path), "env": {"OS": "Windows_NT"}}
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    drawn = driven.bands.get(timeout=STATED_TIMEOUT)
+    [[said]] = band_lines(drawn["terminal"], "terminal")
+    assert "native Windows can't run it" in said
+    driven.quit()
+
+
 def test_a_follower_terminated_from_outside_stays_out_of_the_conversation(
     spawn, sessionless, tmp_path
 ):

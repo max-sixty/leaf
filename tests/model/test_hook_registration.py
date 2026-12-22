@@ -83,6 +83,20 @@ def test_a_copy_that_lost_its_project_refuses_naming_the_reload(tmp_path):
     assert "has lost its files; run /reload-plugins" in refused.stderr
 
 
+def test_native_windows_is_told_that_leaf_cannot_run_there():
+    """The launcher refuses on native Windows, saying where Leaf runs."""
+    refused = subprocess.run(
+        [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+        env=os.environ | {"OS": "Windows_NT"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (refused.returncode, refused.stdout) == (1, ""), refused.stderr
+    assert "native Windows can't run it" in refused.stderr
+
+
 def _registrations(harness):
     path = PLUGIN_ROOT / REGISTRATIONS[harness]
     raw = json.loads(path.read_text())

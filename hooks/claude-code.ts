@@ -280,10 +280,11 @@ let turning = false;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
-// The last line of the pages follower's error where the last one failed, which the band
-// shows until one works; and how many times the session has ended, which dates each
-// instruction's result.
+// What the band says in place of the pages while no follower works: why the last one
+// failed, or why none can run on this machine, read once by `sessionOf`. And how many
+// times the session has ended, which dates each instruction's result.
 let failing: string | undefined;
+let unsupported: string | undefined;
 let endings = 0;
 
 // What the first hook after a load or reload reads once, which every later one awaits.
@@ -294,6 +295,11 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
+    if ((await $.env.get("OS")) === "Windows_NT") {
+      unsupported =
+        "Leaf runs on macOS and Linux, and native Windows can't run it. You could try Claude Code and Leaf inside WSL 2, which is untested.";
+      return;
+    }
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();
@@ -327,8 +333,14 @@ function stopFollower() {
 function failed($: EngineInterface, error: string) {
   $.ui.log(`Leaf: the pages follower failed: ${error}`, { to: "debug" });
   const lines = error.trim().split("\n");
-  failing = lines.at(error.includes("Traceback (most recent call last)") ? -1 : 0);
-  // The session may hold its pages still, so its step limit stays (`limitSteps`).
+  const why = lines.at(error.includes("Traceback (most recent call last)") ? -1 : 0);
+  say($, `Leaf can't show its pages here, and tries again at your next prompt. ${why}`);
+}
+
+/** Have the band say `line` in place of the pages. The session may hold them still, so
+ * its step limit stays (`limitSteps`). */
+function say($: EngineInterface, line: string) {
+  failing = line;
   leaves = [];
   $.ui.invalidate("ui.render");
 }
@@ -353,16 +365,16 @@ async function openPage(
     if (remote) {
       const copied = await $.ui.copy({ text: url, surface });
       if (copied.isCopied) $.ui.toast(`Copied the link to ${title}`);
-      else $.ui.log(`Leaf: the link to ${title} was not copied (${copied.reason})`);
+      else $.ui.log(`the link to ${title} was not copied (${copied.reason})`);
       return;
     }
     const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url], {
       cwd: $.plugin.root,
     });
     if (ran.exitCode !== 0)
-      $.ui.log(`Leaf: opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
+      $.ui.log(`opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
   } catch (error) {
-    $.ui.log(`Leaf: opening ${title} failed: ${error}`);
+    $.ui.log(`opening ${title} failed: ${error}`);
   }
 }
 
@@ -438,6 +450,8 @@ function rename($: EngineInterface) {
 
 /** Start the follower of the session's pages, or once the running one exits. */
 function follow($: EngineInterface, session: string) {
+  // `bin/leaf` says this too, but Windows can't start a shell script.
+  if (unsupported !== undefined) return say($, unsupported);
   if (following) {
     followAgain = true;
     return;
@@ -948,7 +962,7 @@ export const register: Register = (on, options) => {
         h(
           Text,
           { color: "warning" },
-          `Leaf can't show its pages here, and tries again at your next prompt. ${failing}`,
+          failing,
         ),
         beneath,
       ) as RenderElement;

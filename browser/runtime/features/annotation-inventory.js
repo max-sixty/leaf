@@ -848,12 +848,12 @@ export function createAnnotationInventory({
       });
     }
 
-    // One entry per change (version.js, `changeRuns`), beside the block the change starts
-    // with, or the block beside its gap where it only took blocks out, so a section
-    // rewritten whole gets one entry rather than one per paragraph. It says what the
-    // change did in blocks (`changeAccount`): "2 paragraphs replaced by 3". Its words
-    // and card read the comparison the reading holds (`changes`, `comparedTo`,
-    // `openedChange`, `currentStamp`).
+    // One entry per change (version-comparison.js, `changeRuns`), beside the block the
+    // change starts with, or the block beside its gap where it only took blocks out, so
+    // a section rewritten whole gets one entry rather than one per paragraph. It says
+    // what the change did in blocks (`changeAccount`): "2 paragraphs replaced by 3".
+    // Its words and card read the comparison the reading holds (`changes`,
+    // `comparedTo`, `openedChange`, `currentStamp`).
     const comparing = {
       base: reading.comparedTo,
       opened: reading.openedChange,

@@ -1179,8 +1179,9 @@ def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):
 def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
     browser, serve, kind, sends
 ):
-    """A page's script fills a box and ticks another each time the page loads, and the form,
-    its sentence and Reset start from that. Emptying one and unticking the other, as the
+    """A page's script fills a box, saying so with an event as it draws from it, and ticks
+    another without one, each time the page loads. The form, its sentence and Reset start
+    from that. Emptying one and unticking the other, as the
     markup has them, is the user's doing: it is recorded, and stands after a reload, where
     the script works the rest out from it."""
     tag = '<script type="module">' if kind == "module" else "<script>"
@@ -1195,11 +1196,12 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
 <button>Book it</button><button type="reset">Reset</button></form>
 <p id="cost"></p></lf-playground>{tag}
   const {{ packers, lift }} = document.getElementById("van-form").elements;
-  const work = () => {{ cost.textContent = `£${{packers.value * 100}}`; }};
-  packers.addEventListener("input", work);
+  packers.addEventListener("input", () => {{
+    cost.textContent = `£${{packers.value * 100}}`;
+  }});
   packers.value = 5;
+  packers.dispatchEvent(new Event("input", {{ bubbles: true }}));
   lift.checked = true;
-  work();
 </script>""",
     )
     page = open_page(browser, live_url(serve(source)))
@@ -1290,43 +1292,80 @@ def test_a_new_scripts_value_fills_only_what_the_user_left_alone(browser, serve)
     }
 
 
-def test_words_typed_while_a_page_script_loads_outlast_those_a_reload_kept(
-    browser, serve
-):
-    """The user reloads before their words are saved, and writes others while the page's
-    script is still loading. The later words stand once the script has run."""
+def _slow_van(serve):
+    """A form that one of the page's scripts fills as it loads, before another arrives."""
     source = leaf_page(
         "Van",
-        """<h1>Van</h1><lf-playground id="van" label="Which van?"><form>
+        """<h1>Van</h1><lf-playground id="van" label="Which van?"><form id="van-form">
+<label>Packers <input type="number" name="packers"></label>
 <label>Note <input name="note"></label>
 <label><input type="checkbox" name="lift"> Tail lift</label>
-<button>Book it</button></form></lf-playground><script src="page/held.js"></script>""",
+<lf-playground-output>Book <output for="packers"></output> packers.</lf-playground-output>
+<button>Book it</button><button type="reset">Reset</button></form></lf-playground>
+<script>
+  const { packers } = document.getElementById("van-form").elements;
+  packers.value = 5;
+  packers.dispatchEvent(new Event("input", { bubbles: true }));
+</script><script src="page/held.js"></script>""",
     )
-    page = open_page(browser, live_url(serve(source, page_files={"held.js": ""})))
-    note = page.get_by_label("Note")
+    return live_url(serve(source, page_files={"held.js": ""}))
 
-    def saved():
-        return [each["detail"]["values"] for each in actions(serve.page_dir)][-1:]
 
+def _last_values(page_dir):
+    return [each["detail"]["values"] for each in actions(page_dir)][-1:]
+
+
+def test_words_typed_while_a_page_script_loads_are_the_users(browser, serve):
+    """The user reloads before their words are saved, and writes others while one of the
+    page's scripts is still loading. The later words stand once it has run, and what the
+    script before it filled is where that field starts, for the sentence and Reset too."""
+    page = open_page(browser, _slow_van(serve))
+    note, packers = page.get_by_label("Note"), page.get_by_label("Packers")
     page.route("**/api/event", refuse)
     note.fill("Side door")
     with hold_routes(page, "**/held.js") as held:
         page.reload(wait_until="commit")
         holding(page, held, 1, "the page's script")
+        expect(packers).to_have_value("5")
         expect(note).to_have_value("Side door")
         page.unroute("**/api/event", refuse)
         note.fill("Back gate")
         note.press("Tab")
         wait_for(
-            saved,
+            lambda: _last_values(serve.page_dir),
             lambda last: last == [{"note": "Back gate"}],
-            failure="the later words were never saved",
+            failure="the later words were never saved alone",
         )
     wait_until_ready(page)
     expect(note).to_have_value("Back gate")
+    expect(page.locator("lf-playground-output")).to_contain_text("Book 5 packers.")
     with sending(page, "the lift"):
         page.get_by_label("Tail lift").check()
-    assert saved() == [{"note": "Back gate", "lift": True}]
+    assert _last_values(serve.page_dir) == [{"note": "Back gate", "lift": True}]
+    with sending(page, "the reset"):
+        page.get_by_role("button", name="Reset").click()
+    expect(packers).to_have_value("5")
+    expect(note).to_have_value("")
+    assert _last_values(serve.page_dir) == [{}]
+
+
+def test_a_form_sent_while_a_page_script_loads_sends_what_it_shows(browser, serve):
+    url = _slow_van(serve)
+    page = open_page(browser, url)
+    with hold_routes(page, "**/held.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        expect(page.get_by_label("Packers")).to_have_value("5")
+        page.get_by_role("button", name="Book it").click()
+        sent = {"packers": 5, "note": "", "lift": False}
+        wait_for(
+            lambda: _last_values(serve.page_dir),
+            lambda last: last == [sent],
+            failure="what the form showed was never sent",
+        )
+    wait_until_ready(page)
+    expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent to Claude")
+    assert actions(serve.page_dir)[-1]["detail"]["changed"] == []
 
 
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):

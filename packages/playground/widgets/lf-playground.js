@@ -74,6 +74,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
+  afterPresentation,
   agentName,
   drawnFrom,
   focusDestination,
@@ -1275,10 +1276,23 @@ const ShowArgs = Schema.Struct({
 
 
 
+
+
+
 // The user's edits and presses anywhere in the playground, its controls and preview.
 const hearing = (
   host             ,
-  { signal, send, typed, look, start, instruction, telling, focusedSample }         ,
+  {
+    signal,
+    send,
+    typed,
+    look,
+    settle,
+    start,
+    instruction,
+    telling,
+    focusedSample,
+  }         ,
 ) => {
   const ownForm = (event       ) =>
     event.target instanceof window.HTMLFormElement && belongsTo(host, event.target)
@@ -1302,9 +1316,10 @@ const hearing = (
       (event) => {
         const { target } = event;
         if (telling() || !ours(event) || !(target instanceof Element)) return;
-        if (type === "input" && event.isTrusted && isControl(target)) typed(target);
+        const set = type === "input" && event.isTrusted && isControl(target);
+        if (set) typed(target);
         // A press on a field sends its `input` once the browser has kept the change.
-        if (type !== "click" || !isControl(target)) look();
+        if (type !== "click" || !isControl(target)) look(set ? target.name : undefined);
         if (type !== "input" && target !== host) send(Message.Ended());
       },
       { signal },
@@ -1402,7 +1417,7 @@ const hearing = (
       // A dialog's form closes it; any other would leave the page.
       if (!closes || method.toLowerCase() !== "dialog") event.preventDefault();
       if (closes || !sender || form !== submitOf(host)?.form) return;
-      look();
+      settle();
       send(
         Message.Submitted({
           name: sender.name,
@@ -1559,12 +1574,15 @@ const showing = (host             , args          , changes                     
       // The fields as the model has them, or is about to.
       let { fields: reported } = args;
 
-      const look = (adopt = true) => {
+      // While the page's scripts still load, only the field the user is setting is theirs.
+      // `ranScripts` reads the rest, which the scripts are filling.
+      const look = (adopt = true, set         ) => {
         if (telling || !latest.interactive) return;
         const form = readForm(host, reported);
-        const moved = adopt
-          ? form.filter(({ field, value }) => !same(knew(field), value))
-          : [];
+        const moved = form.filter(
+          ({ field, value }) =>
+            adopt && (latest.loaded || field.name === set) && !same(knew(field), value),
+        );
         const edits = Object.fromEntries(
           moved.map(({ field, value }) => [field.name, value]),
         );
@@ -1605,7 +1623,9 @@ const showing = (host             , args          , changes                     
           const anew = held.some((control) => known.get(control) !== field.name);
           for (const control of held) known.set(control, field.name);
           const isNews = !same(from, value);
-          if ((isNews || anew) && !same(read(field.kind, held), value))
+          // One a script draws as the page loads holds what the script gave it.
+          const draws = anew && (latest.loaded || !same(value, field.initial));
+          if ((isNews || draws) && !same(read(field.kind, held), value))
             write(field, held, value);
           told.set(field.name, value);
           if (isNews) news.push({ field, from, to: value });
@@ -1660,6 +1680,24 @@ const showing = (host             , args          , changes                     
         look(heard);
         readPage();
         keepFocus();
+      };
+      // The page's scripts have run, or the user sends the form first: what they left in a
+      // field, other than what Leaf or the user set, is what it starts on.
+      const ranScripts = () => {
+        if (latest.loaded) return syncDom();
+        const form = readForm(host, reported);
+        const left = form.filter(({ field, value }) => !same(knew(field), value));
+        send(
+          Message.RanScripts({
+            fields: form.map(({ field }) => field),
+            filled: Object.fromEntries(
+              left.map(({ field: { name, initial }, value }) => [
+                name,
+                { from: initial, to: value },
+              ]),
+            ),
+          }),
+        );
       };
       // The note takes focus from the button it stands in for, rather than Undo, which a
       // second Enter would press. The button takes it back as the note or its Undo goes.
@@ -1744,37 +1782,23 @@ const showing = (host             , args          , changes                     
             },
             { signal },
           );
-          // And once the page's own scripts have run, which may fill a field or draw it
-          // again. Later the same event follows a revision, over which no script runs.
-          const ranScripts = () => {
-            if (signal.aborted) return;
-            if (latest.loaded) return syncDom();
-            const form = readForm(host, reported);
-            const left = form.filter(({ field, value }) => !same(knew(field), value));
-            send(
-              Message.RanScripts({
-                fields: form.map(({ field }) => field),
-                filled: Object.fromEntries(
-                  left.map(({ field: { name, initial }, value }) => [
-                    name,
-                    { from: initial, to: value },
-                  ]),
-                ),
-              }),
-            );
-          };
+          // And once the page's own scripts have run. Later the same event follows a
+          // revision, over which no script runs.
           document.addEventListener(
             "lf-page-interface"                                 ,
-            () => queueMicrotask(ranScripts),
+            () => queueMicrotask(() => signal.aborted || ranScripts()),
             { signal },
           );
+          // A playground drawn since, as one a thread shows, has no script to wait for.
+          void afterPresentation(() => signal.aborted || latest.loaded || ranScripts());
           const stopFollowing = onCurrentLocation(follow);
           const stop = args.interactive
             ? hearing(host, {
                 signal,
                 send,
                 typed: (control) => (control ? typed.add(control.name) : typed.clear()),
-                look,
+                look: (set) => look(true, set),
+                settle: () => (latest.loaded ? look() : ranScripts()),
                 start(names) {
                   for (const { field, controls, value } of readForm(host, reported))
                     if (names.includes(field.name) && !same(value, field.initial))

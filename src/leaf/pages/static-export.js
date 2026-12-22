@@ -296,7 +296,8 @@
     /** @param {string} url */
     const body = (url) => {
       let read = bodies.get(url);
-      if (!read) bodies.set(url, (read = fetch(url).then((answer) => answer.blob())));
+      if (!read)
+        bodies.set(url, (read = window.fetch(url).then((answer) => answer.blob())));
       return read;
     };
     // The stylesheets object URLs hold, which the markup or another of them imports.

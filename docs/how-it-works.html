@@ -478,11 +478,13 @@
           </li>
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,
-            <code>observations.jsonl</code>. It records how you used the page, including
-            the words you type and select there, except in password fields. Leaf doesn’t
-            send it anywhere or hand it to the agent, though the agent can read it like
-            any other file. There is no setting to turn it off, and you can delete the
-            file.
+            <code>observations.jsonl</code>. It records which kind of control you used
+            and when, but not the words you type, paste or select. Each time Leaf starts
+            serving a page, it deletes such records older than 14 days. It doesn’t send
+            them anywhere or hand them to the agent, though the agent can read them like
+            any other file. Setting <code>full_trace = true</code> in
+            <code>~/.config/leaf/config.toml</code>
+            keeps the words too, except in password fields, and stops the deletion.
           </li>
         </ul>
         <p id="machine-network">

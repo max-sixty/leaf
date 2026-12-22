@@ -1117,9 +1117,9 @@ def floating_places():
     the pointer resting on Resolve at the box's head, with and without words in the
     reply box, in a thread whose next message answers the user (`asked`) and, in the
     panel, in one whose next message is news (`told`). The panel's view makes room
-    for an answer at once (`answersAtOnce`), so it reads both threads; in the card the
-    two threads place the reply box, Send and Resolve alike. Firefox reads the reply
-    box an answer grows each box around."""
+    for an answer at once (records/thread/answers.js), so it reads both threads; in the
+    card the two threads place the reply box, Send and Resolve alike. Firefox reads the
+    reply box an answer grows each box around."""
     for box, threads, put, reply, resolve, send in (
         ("card", ("asked",), put_card, CARD_REPLY, CARD_RESOLVE, CARD_SEND),
         ("panel", ("told", "asked"), put_panel, PANEL_REPLY, PANEL_RESOLVE, PANEL_SEND),

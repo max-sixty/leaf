@@ -282,7 +282,7 @@ def _module_urls(
     """Embed the module graph this file can reach, and no other module.
 
     The computed imports an exported page makes are widget modules, asked for only
-    where the widget's tag stands in markup about to be upgraded (`importWidgets` in
+    where the widget's tag stands in markup about to be upgraded (`lazyWidgetFor` in
     `runtime/records/widget-loader.js`). Offline that markup is the captured page, since the
     embedded reading never activates another revision and holds no message. Every
     other import is literal, so the runtime entry, the page's own modules, and the

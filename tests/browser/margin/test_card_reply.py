@@ -2904,9 +2904,9 @@ def test_a_press_on_a_cards_news_leaves_the_caret_in_its_reply(browser, serve):
 def test_a_card_offers_next_unread_for_a_reply_its_opening_left_unread(browser, serve):
     """A card that opens on a reply too long to show whole leaves it unread, so Next
     unread stands on its head line, drawn by the thread as in the floating panel's view
-    (thread-card.js, `settled`). A press on it, or a key, lands on that reply; once
-    every reply reads a card draws nothing for it, since nothing on its line moves for
-    the press."""
+    (records/thread/card.js, `hasUnread`). A press on it, or a key, lands on that reply;
+    once every reply reads a card draws nothing for it, since nothing on its line moves
+    for the press."""
     short_reply = {
         **LONG_THREAD[1],
         "text": "Landed: the first two now close to the page.",
@@ -3012,7 +3012,7 @@ def test_a_wheel_up_a_card_as_its_answer_arrives_goes_where_it_takes_the_reader(
 ):
     """A reader at the card's end who wheels up its transcript as the answer to their
     turn arrives goes where the wheel takes them, New reply standing for the answer
-    (thread-card.js, `#fitAnswer`). Firefox applies the wheel's scroll a frame or more
+    (records/thread/answers.js). Firefox applies the wheel's scroll a frame or more
     after the wheel, and the answer's placement, reading the reader at the end in
     between, moved their turn into sight and cancelled the wheel."""
     page, preview, transcript = open_long_thread(request.getfixturevalue(engine), serve)

@@ -57,21 +57,23 @@ For any other comment, a question too, do these four in order:
    `[the introduction](#intro)`.
 
 An event whose `answer.kind` is `status` is something they saved or picked with a control
-instead of writing. There is no project here to change, and a reply is refused, so write
-what would come of it into the page, where they will see it: with `apply_patch`, a
-paragraph in `index.html` right under the heading above that control. A second choice
-there replaces the paragraph of the first. Then end each event's task:
+instead of writing. There is no project here to change, and a reply is refused, so show
+them on the page what would come of it. With `apply_patch`, put a paragraph like this in
+`index.html`, right under the heading above that control:
+
+```html
+<p id="demo-choice">You chose …. In your own project, the agent would now …. This page has
+no project behind it, so nothing else changes here. This is a demo.
+<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.</p>
+```
+
+Fill in what they chose, in a few words, and what the agent would do next because of it,
+going by what this page says. Keep the rest word for word, and change nothing else on the
+page. Another choice later rewrites the same paragraph. Then end each event's task:
 
 ```sh
 leaf task status . <the event's id> done
 ```
-
-In two or three short sentences, the paragraph says what they chose, in a few words; what
-the agent in their own project would do next because of it, going by what this page says;
-and that this page has no project behind it, so nothing else changes here. If it is your
-first message in this session, end it with
-`This is a demo. <a href="https://leaf.page/#install">Get Leaf for your own agent</a>.`
-Change nothing else on the page.
 
 The one exception is a suggested rewording that they accepted or rejected: write that into
 the page as `handling` says, end its task, and add no paragraph.

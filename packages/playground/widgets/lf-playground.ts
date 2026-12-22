@@ -32,6 +32,8 @@
  *   `--lf-playground-field-*`) and reaches live samples through `SampleHostShare`. Where
  *   Leaf sets a control itself (a preset, a reload, Undo, another tab), it sends the
  *   control's `input` and `change`, so a page script listening to its form follows.
+ * - A control starts on the value its author's markup gives it, or the one the page's own
+ *   scripts leave there as the page loads (`filled`).
  * - What a person set or typed is theirs, and an author's value fills only a control they
  *   never touched. A control put back to the author's value counts as untouched,
  *   unless they last sent another value for it.
@@ -142,6 +144,9 @@ const shown = (value: Json | undefined) =>
 export const same = (left: unknown, right: unknown) =>
   configurationJSON(left) === configurationJSON(right);
 
+/** Whether a field holding `value` reads as empty. */
+const blank = (value: Json) => !words(value === false ? null : value).trim();
+
 const words = (value: Json | undefined, between = " ") =>
   value === null || value === undefined
     ? ""
@@ -183,6 +188,11 @@ const Field = Schema.Struct({
   initial: Schema.Json,
 });
 type Field = typeof Field.Type;
+/** Each field a page's script set as the page loaded: its markup's value and the script's. */
+const Filled = Schema.Record(
+  Schema.String,
+  Schema.Struct({ from: Schema.Json, to: Schema.Json }),
+);
 type FieldControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 type Attributes = Readonly<Record<string, string>>;
 
@@ -730,6 +740,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     instruction: Schema.String,
   },
   WasReset: { names: Schema.Array(Schema.String) },
+  /** The page's scripts have run: the form's fields as its markup starts them, and what
+   *  the scripts have left in those they set. */
+  RanScripts: { fields: Schema.Array(Field), filled: Filled },
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
   // The keys for a submit button and Reset, and an answer given from On Me, which act on
@@ -794,6 +807,10 @@ const Model = Schema.Struct({
   controlsHeight: Schema.NullOr(Schema.Number),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
+  // What the page's scripts left in fields as the page loaded, or null until they have run.
+  filled: Schema.NullOr(Filled),
+  // The unsent edits the page opened with, kept until then.
+  arrived: Configuration,
   // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
   aimed: Schema.NullOr(Configuration),
   // What the last reset cleared, until the user sets something or sends.
@@ -844,10 +861,21 @@ const differing = (values: Configuration, defaults: Configuration): Configuratio
     Object.keys(values).filter((name) => !same(values[name], defaults[name])),
   );
 
-const fieldsOf = (props: Props, model: Pick<Model, "live">): readonly Field[] =>
-  model.live?.children === props.children && model.live
-    ? model.live.fields
-    : parseForms(props).fields;
+/** The fields the form has, each starting on what the page's scripts left in it while its
+ *  markup still gives the value they replaced. */
+const fieldsOf = (
+  props: Props,
+  { live, filled }: Pick<Model, "live" | "filled">,
+): readonly Field[] =>
+  (live?.children === props.children && live
+    ? live.fields
+    : parseForms(props).fields
+  ).map((field) => {
+    const left = filled?.[field.name];
+    return left && same(left.from, field.initial)
+      ? { ...field, initial: left.to }
+      : field;
+  });
 
 const sentNames = (props: Props, model: Model) =>
   fieldsOf(props, model).flatMap(({ name, sent }) => (sent ? [name] : []));
@@ -1210,6 +1238,8 @@ const ShowArgs = Schema.Struct({
   // What the fields are drawn from, so a revision that draws one anew writes its value.
   children: SourceNodes,
   values: Configuration,
+  // Whether the page's scripts have run.
+  loaded: Schema.Boolean,
   aimed: Schema.NullOr(Configuration),
   // The values last sent, which each one changed since is shown beside.
   sent: Schema.NullOr(Configuration),
@@ -1228,6 +1258,8 @@ type Hearing = Readonly<{
   typed: (control: FieldControl | null) => void;
   /** Reads the form, and tells the model what the user or a page script changed. */
   look: () => void;
+  /** Puts the form's fields back to what they start on. */
+  start: (names: readonly string[]) => void;
   instruction: () => string;
   /** Whether Leaf is sending a field's events itself. */
   telling: () => boolean;
@@ -1237,7 +1269,7 @@ type Hearing = Readonly<{
 // The user's edits and presses anywhere in the playground, its controls and preview.
 const hearing = (
   host: HTMLElement,
-  { signal, send, typed, look, instruction, telling, focusedSample }: Hearing,
+  { signal, send, typed, look, start, instruction, telling, focusedSample }: Hearing,
 ) => {
   const ownForm = (event: Event) =>
     event.target instanceof window.HTMLFormElement && belongsTo(host, event.target)
@@ -1381,7 +1413,10 @@ const hearing = (
       const names = namesIn(host, form);
       // The browser clears the form's controls once this event is over, those a
       // page script draws from a field among them.
-      setTimeout(() => send(Message.WasReset({ names })));
+      setTimeout(() => {
+        start(names);
+        send(Message.WasReset({ names }));
+      });
     },
     { signal },
   );
@@ -1536,7 +1571,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           send(Message.ReadForm({ fields: changed ? fields : null, edits }));
       };
 
-      const syncDom = (adopt = true) => {
+      const syncDom = () => {
         const { fields, values, aimed, sent, settled, interactive } = latest;
         const controls = fieldControls(host);
         let news: { field: Field; from: Json; to: Json }[] = [];
@@ -1603,7 +1638,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             );
           news = news.filter(({ field, to }) => {
             const value = read(field.kind, after.get(field.name) ?? []);
-            return !same(value, to) && same(value, field.initial);
+            return !same(value, to) && blank(value);
           });
         }
         telling = false;
@@ -1613,7 +1648,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           if (field.selectionStart !== from || field.selectionEnd !== to)
             field.setSelectionRange(from, to);
         }
-        look(heard && adopt);
+        look(heard);
         readPage();
         keepFocus();
       };
@@ -1673,8 +1708,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             shut: submits.map((button) => !enabled(button)),
             startsEmpty:
               readForm(host, reported).every(
-                ({ field: { sent, initial } }) =>
-                  !sent || !words(initial === false ? null : initial).trim(),
+                ({ field: { sent, initial } }) => !sent || blank(initial),
               ) &&
               !(submits[0]?.form ? elementsIn(submits[0].form) : []).some((each) =>
                 each.matches(":required"),
@@ -1701,17 +1735,28 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             },
             { signal },
           );
-          // And once the page's own scripts have run, which may draw their fields again or
-          // fill one the user has set. They hear what the user set now they listen, and
-          // what they work out from it is recorded with the user's next edit.
-          const tellAgain = () => {
+          // And once the page's own scripts have run, which may fill a field or draw it
+          // again. Later the same event follows a revision, over which no script runs.
+          const ranScripts = () => {
             if (signal.aborted) return;
-            told.clear();
-            syncDom(false);
+            if (latest.loaded) return syncDom();
+            const form = readForm(host, reported);
+            const left = form.filter(({ field, value }) => !same(knew(field), value));
+            send(
+              Message.RanScripts({
+                fields: form.map(({ field }) => field),
+                filled: Object.fromEntries(
+                  left.map(({ field: { name, initial }, value }) => [
+                    name,
+                    { from: initial, to: value },
+                  ]),
+                ),
+              }),
+            );
           };
           document.addEventListener(
             "lf-page-interface" satisfies keyof DocumentEventMap,
-            () => queueMicrotask(tellAgain),
+            () => queueMicrotask(ranScripts),
             { signal },
           );
           const stopFollowing = onCurrentLocation(follow);
@@ -1721,6 +1766,11 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
                 send,
                 typed: (control) => (control ? typed.add(control.name) : typed.clear()),
                 look,
+                start(names) {
+                  for (const { field, controls, value } of readForm(host, reported))
+                    if (names.includes(field.name) && !same(value, field.initial))
+                      write(field, controls, field.initial);
+                },
                 telling: () => telling,
                 focusedSample: () => latest.focusedSample,
                 instruction: () => {
@@ -1741,7 +1791,10 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       let said: string | null = null;
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          if (next.children !== latest.children) reported = next.fields;
+          if (next.children !== latest.children || next.loaded !== latest.loaded)
+            reported = next.fields;
+          // The page's scripts listen by now, so they hear all that the user has set.
+          if (next.loaded !== latest.loaded) told.clear();
           latest = next;
           syncDom();
           const key = configurationJSON(next.values);
@@ -1936,6 +1989,8 @@ export const Playground = Html.component({
       labels: [],
       shut: [],
       startsEmpty: false,
+      filled: null,
+      arrived: keptUnsent(props.kept),
       controlsHeight: null,
       focusedSample: false,
       restoreSampleFocus: 0,
@@ -1959,6 +2014,21 @@ export const Playground = Html.component({
         ...(hasUnsent(next) ? [Pause.make()] : []),
         ...keepUnsent(props, next),
       );
+    },
+    RanScripts: ($, { fields, filled }) => {
+      const { props } = $;
+      const model = {
+        ...$.model,
+        filled,
+        live: { children: props.children ?? [], fields },
+      };
+      const unsent = { ...model.arrived, ...unrecorded(props, $.model) };
+      const { next } = restore(
+        { ...model, defaults: fieldDefaults(fieldsOf(props, model)), keptKey: "" },
+        { ...props, kept: { unsent } },
+      );
+      const keptKey = configurationJSON(keptUnsent(props.kept));
+      return $.set({ ...next, keptKey }).run(...keepUnsent(props, next));
     },
     Ended: ($) => {
       if (!hasUnsent($.model)) return $;
@@ -2165,6 +2235,7 @@ export const Playground = Html.component({
       fields,
       children,
       values: model.values,
+      loaded: model.filled !== null,
       aimed: model.aimed,
       sent: standing?.values ?? null,
       settled: settled(props),

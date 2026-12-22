@@ -21,9 +21,10 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 `null` for a number or a radio group with none picked. A checkbox with no `value` is
 `true` or `false`, in CSS and presets too, and a multiple choice or the boxes of one
 name, each with its own `value`, are a list. A password field sends nothing. `changed`
-lists the fields that differ from your markup, a script's values included. It doesn't
-say what the reader decided: go ahead with the others and name them in your reply. Where
-you need a decision on each row, write radio buttons with none picked.
+lists the fields that differ from what your markup and scripts gave them as the page
+loaded, those a script set later included. It doesn't say what the reader decided: go
+ahead with the others and name them in your reply. Where you need a decision on each row,
+write radio buttons with none picked.
 
 A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same

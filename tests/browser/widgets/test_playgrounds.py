@@ -1159,42 +1159,75 @@ def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):
     assert values == {**recorded, "total": "36"}
 
 
+@pytest.mark.parametrize("sends", [True, False])
 @pytest.mark.parametrize("kind", ["classic", "module"])
-def test_a_script_that_fills_a_field_at_load_leaves_what_the_user_set(
-    browser, serve, kind
+def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
+    browser, serve, kind, sends
 ):
-    """A page's script gives a field its first value each time the page loads. What the
-    user set there stands after a reload, the script works out the rest from it, and the
-    user's next edit records nothing of the script's over it."""
+    """A page's script fills a box and ticks another each time the page loads, and the form,
+    its sentence and Reset start from that. Emptying one and unticking the other, as the
+    markup has them, is the user's doing: it is recorded, and stands after a reload, where
+    the script works the rest out from it."""
     tag = '<script type="module">' if kind == "module" else "<script>"
     source = leaf_page(
         "Van",
         f"""<h1>Van</h1><lf-playground id="van" label="Which van?"><form id="van-form">
 <label>Packers <input type="number" name="packers"></label>
-<label>Note <input name="note"></label><button>Book it</button></form>
+<label><input type="checkbox" name="lift"> Tail lift</label>
+<label>Note <input name="note"></label>
+<lf-playground-output>Book <output for="packers"></output> packers, with the tail lift
+<output for="lift"></output>.</lf-playground-output>
+<button>Book it</button><button type="reset">Reset</button></form>
 <p id="cost"></p></lf-playground>{tag}
-  const {{ packers }} = document.getElementById("van-form").elements;
+  const {{ packers, lift }} = document.getElementById("van-form").elements;
   const work = () => {{ cost.textContent = `£${{packers.value * 100}}`; }};
   packers.addEventListener("input", work);
   packers.value = 5;
+  lift.checked = true;
   work();
 </script>""",
     )
     page = open_page(browser, live_url(serve(source)))
-    packers, note = page.get_by_label("Packers"), page.get_by_label("Note")
-    expect(packers).to_have_value("5")
-    packers.fill("9")
-    with sending(page, "nine packers"):
+    packers, lift = page.get_by_label("Packers"), page.get_by_label("Tail lift")
+    note, sentence = page.get_by_label("Note"), page.locator("lf-playground-output")
+
+    def shows(number, ticked, words, cost):
+        expect(packers).to_have_value(number)
+        expect(lift).to_be_checked(checked=ticked)
+        expect(sentence).to_contain_text(words)
+        expect(page.locator("#cost")).to_have_text(cost)
+
+    filled = ("5", True, "Book 5 packers, with the tail lift on.", "£500")
+    shows(*filled)
+    stamp_page(serve.page_dir, source.replace("<h1>Van<", "<h1>The van<"), "Titled")
+    wait_for_revision(page, 2)
+    shows(*filled)
+    if sends:
+        with sending(page, "the form as the script filled it"):
+            page.get_by_role("button", name="Book it").click()
+        sent = actions(serve.page_dir)[-1]["detail"]
+        assert sent["values"] == {"packers": 5, "lift": True, "note": ""}
+        assert sent["changed"] == []
+    with sending(page, "no lift"):
+        lift.uncheck()
+    packers.fill("")
+    with sending(page, "no packers"):
         packers.press("Tab")
+    theirs = {"packers": None, "lift": False}
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == theirs
     page.reload()
     wait_until_ready(page)
-    expect(packers).to_have_value("9")
-    expect(page.locator("#cost")).to_have_text("£900")
+    shows("", False, "packers, with the tail lift off.", "£0")
     note.fill("Side door")
     with sending(page, "the note"):
         note.press("Tab")
     values = actions(serve.page_dir)[-1]["detail"]["values"]
-    assert values == {"packers": 9, "note": "Side door"}
+    assert values == {**theirs, "note": "Side door"}
+    if not sends:
+        with sending(page, "the reset"):
+            page.get_by_role("button", name="Reset").click()
+        shows(*filled)
+        assert actions(serve.page_dir)[-1]["detail"]["values"] == {}
 
 
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):

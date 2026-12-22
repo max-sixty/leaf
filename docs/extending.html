@@ -458,7 +458,7 @@ packages/signoff/
             </p>
             <pre id="verdict-registry"><code class="language-json">{
   "lf-verdict": {
-    "description": "A ship-or-hold decision. Put it in an `lf-group` whose label asks the question.",
+    "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
     "attributes": {
       "properties": { "verdict": { "enum": ["ship", "hold"] } },
       "required": ["id"]
@@ -469,7 +469,7 @@ packages/signoff/
     },
     "awaits": { "value": "decide" },
     "visual": { "prefixes": ["choice:"] },
-    "example": "&lt;lf-group id=\"release\" label=\"Ship 4.2 today?\"&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
+    "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
 }</code></pre>
             <dl class="package-facts" id="declaration-keys">
@@ -502,7 +502,8 @@ packages/signoff/
               <dd>
                 Puts the question on the user’s On Me list until <code>decide</code> has
                 a value. The page’s author puts an <code>lf-group</code> around the widget, and its
-                label or heading is the question. Leave it
+                heading is the question. A <code>label</code> on the group gives On Me
+                other words for it, which the page doesn’t show. Leave it
                 out for a widget that records without asking.
               </dd>
               <dt><code>visual</code></dt>
@@ -753,7 +754,8 @@ h3 {
   &lt;body&gt;
     &lt;main class="layout-column"&gt;
       &lt;h1&gt;Release 4.2&lt;/h1&gt;
-      &lt;lf-group id="release" label="Ship 4.2 today?"&gt;
+      &lt;lf-group id="release"&gt;
+        &lt;h2&gt;Ship 4.2 today?&lt;/h2&gt;
         &lt;lf-signoff id="ship"&gt;&lt;/lf-signoff&gt;
       &lt;/lf-group&gt;
     &lt;/main&gt;

@@ -7208,7 +7208,8 @@ flowchart LR
               </p>
               <pre
                 id="verdict-markup"
-              ><code class="language-html">&lt;lf-group id="release" label="Ship 4.2 today?"&gt;
+              ><code class="language-html">&lt;lf-group id="release"&gt;
+  &lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;
   &lt;lf-verdict id="verdict"&gt;&lt;/lf-verdict&gt;
 &lt;/lf-group&gt;</code></pre>
               <p id="verdict-use">
@@ -7229,7 +7230,7 @@ flowchart LR
                   <pre><code class="language-json">
 {
   "lf-verdict": {
-    "description": "A ship-or-hold decision. Put it in an `lf-group` whose label asks the question.",
+    "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
     "attributes": {
       "properties": { "verdict": { "enum": ["ship", "hold"] } },
       "required": ["id"]
@@ -7240,7 +7241,7 @@ flowchart LR
     },
     "awaits": { "value": "decide" },
     "visual": { "prefixes": ["choice:"] },
-    "example": "&lt;lf-group id=\"release\" label=\"Ship 4.2 today?\"&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
+    "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
 }
 </code></pre>
@@ -7279,7 +7280,7 @@ flowchart LR
                   >
                   <lf-note at="12"
                     >The widget asks the user something, where one that only records
-                    would leave <code>awaits</code> out. The question is the label of
+                    would leave <code>awaits</code> out. The question is the heading of
                     the group around the widget, and it stays on On Me, the user’s list
                     of everything waiting on them, until it is answered.
                     <code>value</code> names the verb whose value is the answer, so the

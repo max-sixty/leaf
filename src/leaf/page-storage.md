@@ -18,7 +18,9 @@ In the page directory:
 
 - `page/` — the page's own modules, styles, assets, `page/registry.json` and
   `page/widgets/`. Each revision captures every file here but hidden ones
-  (`revision_artifact.page_files`), and delivery reads the captured copies.
+  (`revision_artifact.page_files`), and delivery reads the captured copies. A script's
+  request for `/page/…` answers from the revision its document's address names, or from
+  the active one for the document at the page root (`http_routes._serve_page_file`).
 
 - `revisions/rN-H.html` — the marker of one revision, where N is the order of activation
   and H the start of its manifest's digest. `revisions/rN-H/` beside it holds what the

@@ -255,7 +255,7 @@ lf-board:has(> * > .lf-inhand) {
   position: relative;
   z-index: 1;
   /* The fade at a scrolling board's sides would cut the words by the pointer there. */
-  --lf-more-mask: none;
+  mask-image: none;
 }
 lf-column.lf-lands-in {
   anchor-name: --lf-lands;
@@ -295,7 +295,7 @@ lf-card.lf-lands-after::after {
 }
 /* Beside the pointer that drags a card (`TrackCards`), where the card would land, or its
    name where it would not move: on the side the grip was not, clear of the arrow or the
-   finger, and moved back in where the window or the floating panel's row would cover it. */
+   finger, and moved back in where the window would cut it. */
 lf-column:has(> lf-card.lf-inhand),
 lf-card.lf-inhand {
   z-index: 1;
@@ -312,9 +312,9 @@ lf-card.lf-inhand::after {
   text-wrap: balance;
   position: fixed;
   inset: 0 auto auto 0;
-  translate: clamp(0px, var(--lf-hand-x) - var(--lf-grip-room) / 2 - 100%, 100vw - 100%)
-    clamp(0px, var(--lf-hand-y) - 50%, 100dvh - var(--lf-foot-room) - 100%);
-  max-inline-size: 75cqi;
+  translate: clamp(0px, var(--lf-hand-x) - var(--lf-grip-room) - 100%, 100vw - 100%)
+    clamp(0px, var(--lf-hand-y) - 50%, 100dvh - 100%);
+  max-inline-size: 18rem;
   box-sizing: border-box;
   padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);

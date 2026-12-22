@@ -3638,8 +3638,8 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
     ],
 )
 def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
-    """It starts with room for its `rows`, whatever its sizing, in Leaf's layout too, where
-    the box beside it stays put as it fills. A height the page sets stays."""
+    """It starts with room for its `rows`, whatever its sizing, in Leaf's layout too and on
+    a phone, where the box beside it stays put as it fills. A height the page sets stays."""
     page = open_page(
         browser,
         serve(
@@ -3654,22 +3654,28 @@ def test_a_text_box_grows_with_its_words(browser, serve, controls, style, fits):
     )
     box = page.get_by_label("Condition")
     size = "box => [box.offsetWidth, box.offsetHeight, box.scrollHeight - box.clientHeight]"
-    width, height, _ = box.evaluate(size)
-    beside = page.get_by_label("By").bounding_box()
-    if controls:
-        assert width > 100 and height >= 3 * box.evaluate(
-            "box => parseFloat(getComputedStyle(box).lineHeight)"
-        )
-    if fits:
-        # Three lines typed into it leave it as it was.
-        box.fill("Only if\nDana agrees\nby noon")
-        assert box.evaluate(size) == [width, height, 0]
+    line = "box => parseFloat(getComputedStyle(box).lineHeight)"
+    beside = """box => {
+      const [one, two] = [box, box.form.elements.by].map((each) => each.getBoundingClientRect());
+      return [two.x - one.x, two.y - one.y];
+    }"""
+    for window in ((1280, 800), (390, 844)):
+        resized(page, *window)
+        box.fill("")
+        width, height, _ = box.evaluate(size)
+        apart = box.evaluate(beside)
         if controls:
-            assert page.get_by_label("By").bounding_box() == beside
-    box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
-    after, taller, hidden = box.evaluate(size)
-    assert after == width
-    assert (taller > height, hidden <= 1) == (fits, fits)
+            assert width > 100 and height >= 3 * box.evaluate(line)
+        if fits:
+            # Three lines typed into it leave it, and the box beside it, as they were.
+            box.fill("Only if\nDana agrees\nby noon")
+            assert box.evaluate(size) == [width, height, 0]
+            assert box.evaluate(beside) == apart
+        box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
+        after, taller, hidden = box.evaluate(size)
+        assert after == width
+        assert (taller > height, hidden <= 1) == (fits, fits)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_words_beside_an_answer_are_part_of_it(browser, serve):

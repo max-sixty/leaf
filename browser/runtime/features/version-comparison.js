@@ -75,6 +75,16 @@ import { getService } from "../base/document-context.js";
 
 
 
+/** A comparison's base, built from a stamped version's entry: the revision the page is
+ *  compared with, its document's address, and its name in what the comparison says. */
+export const revisionBase = ({
+  revision,
+  version,
+  url,
+}                                   ) =>
+  Object.freeze({ revision, url, name: `v${version}` });
+
+
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the

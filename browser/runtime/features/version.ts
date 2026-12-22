@@ -65,7 +65,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
@@ -125,6 +124,7 @@ import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   VersionLoadError,
+  revisionBase,
   buildChangeRedline,
   changeKey,
   changedSince,
@@ -135,16 +135,8 @@ import {
   loadBase,
   paintedSource,
 } from "./version-comparison.js";
-import type { Change, ComparisonWords } from "./version-comparison.js";
+import type { Change, ComparisonBase, ComparisonWords } from "./version-comparison.js";
 import { createVersionContinuity } from "./version-continuity.js";
-import {
-  bindComparisonSelection,
-  revisionBase,
-  stamped,
-  versionToken,
-  versionsAtom,
-} from "./version-picker.js";
-import type { ComparisonBase, VersionRow } from "./version-picker.js";
 import type { ServedRevision } from "../../types/contract.js";
 
 export type { Change };
@@ -335,50 +327,16 @@ function activateHead(
   return nextHeadNodes;
 }
 
+// A stamped version's entry, as the accepted application reading lists it.
+const stamped = (version: number) =>
+  runtime.versions.find((candidate) => candidate.version === version);
+
+/** The one token that names a revision shown: its version, or Draft where none is
+ *  stamped (version-picker.js says why the picker's closed control holds to it). */
+export const versionToken = (currentStamp: number | null) =>
+  currentStamp === null ? "Draft" : `v${currentStamp}`;
+
 // ---------- live comparison state ----------
-// What is being compared, and whether the comparison is active. Every rendering of
-// the pair — the picker's word and paint, each row's press, the rail down the span —
-// comes from the immutable picker model and is read back by nothing. The comparison
-// owns the marked identities; the CSS marks are only their rendering.
-type ComparisonState = Readonly<{
-  on: boolean;
-  base: ComparisonBase | null;
-  pendingBase: ComparisonBase | null;
-  changes: readonly Change[];
-  opened: Change | null;
-}>;
-const NO_CHANGES: readonly Change[] = Object.freeze([]);
-const comparisonState = createStateAtom<ComparisonState>(
-  Object.freeze({
-    on: false,
-    base: null,
-    pendingBase: null,
-    changes: NO_CHANGES,
-    opened: null,
-  }),
-);
-const comparisonSelectionAtom = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return Object.freeze({
-    base: state.pendingBase ?? (state.on ? state.base : null),
-    on: state.on,
-  });
-});
-export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
-  (get) => get(comparisonSelectionAtom).base,
-);
-export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.base : null;
-});
-export const comparisonChangesAtom: Atom.Atom<readonly Change[]> = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.changes : NO_CHANGES;
-});
-export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.opened : null;
-});
 // The comparison's reading on the page (`diffWith`): the blocks it marks; the marked
 // blocks the base held an element of the same id for (`paired`), each with where that
 // element stood among the base's blocks, or null where it is not one of them; and what
@@ -398,13 +356,66 @@ const NOTHING_COMMITTED: Committed = Object.freeze({
   paired: new Map<Element, number | null>(),
   words: new Map<Element, ComparisonWords>(),
 });
-let committed = NOTHING_COMMITTED;
+// What is being compared, whether the comparison is active, and its reading on the page
+// (`reading`). Every rendering of the pair — the picker's word and paint, each row's
+// press, the rail down the span — comes from the immutable picker model and is read
+// back by nothing. The comparison owns the marked identities; the CSS marks are only
+// their rendering.
+type ComparisonState = Readonly<{
+  on: boolean;
+  base: ComparisonBase | null;
+  pendingBase: ComparisonBase | null;
+  changes: readonly Change[];
+  opened: Change | null;
+  reading: Committed;
+}>;
+const NO_CHANGES: readonly Change[] = Object.freeze([]);
+const comparisonState = createStateAtom<ComparisonState>(
+  Object.freeze({
+    on: false,
+    base: null,
+    pendingBase: null,
+    changes: NO_CHANGES,
+    opened: null,
+    reading: NOTHING_COMMITTED,
+  }),
+);
+/** What the comparison has selected, which the picker shows lit (version-picker.js): the
+ *  base asked for or standing, and whether its marks are on. */
+export type ComparisonSelection = Readonly<{
+  base: ComparisonBase | null;
+  on: boolean;
+}>;
+export const comparisonSelectionAtom: Atom.Atom<ComparisonSelection> = Atom.make(
+  (get) => {
+    const state = get(comparisonState.atom);
+    return Object.freeze({
+      base: state.pendingBase ?? (state.on ? state.base : null),
+      on: state.on,
+    });
+  },
+);
+export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
+  (get) => get(comparisonSelectionAtom).base,
+);
+export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.base : null;
+});
+export const comparisonChangesAtom: Atom.Atom<readonly Change[]> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.changes : NO_CHANGES;
+});
+export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.opened : null;
+});
 // The comparison being loaded, from its fetches to its marks: a reading of the base the
 // user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
 // (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
 // revision the root draws, reads it again, and the read before it is interrupted, which
 // aborts its fetches and lets go of its rendering hold. A comparison standing keeps its
-// marks until the new reading replaces them (`commitDiff`). A load that fails ends the
+// marks until the new reading replaces them (`setDiff`). A load that fails ends the
 // comparison, so no later revision reads it again. It is an effect atom rather than an
 // `Atom.fn`, since an `Atom.fn` runs again only when written, never when an atom it reads
 // through `get` changes, so a revision could not read it again.
@@ -434,12 +445,11 @@ const comparisonLoad = Atom.make((get) => {
       // The card the user had open stays open on the same change as now read.
       const { opened } = comparisonState.peek();
       const key = opened && changeKey(opened);
-      commitDiff(diff);
       setDiff(
         true,
         base,
         null,
-        diff.changes,
+        diff,
         diff.changes.find((change) => changeKey(change) === key) ?? null,
       );
       return diff.changes.length;
@@ -488,20 +498,12 @@ export function servedElements() {
   return served;
 }
 
-// Put a comparison's reading on the page in place of the one it stood on, if any, so a
-// block that stays marked across a revision is written once.
-function commitDiff(next: Committed) {
-  for (const block of committed.marked)
-    if (!next.marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-  for (const block of next.marked) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
-  committed = next;
-}
-
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
 export function changeAccount(change: Change) {
-  return formatChangeAccount(change, committed.paired, committed.words);
+  const { paired, words } = comparisonState.peek().reading;
+  return formatChangeAccount(change, paired, words);
 }
 
 /** What a change's words and card say of the comparison: the version the page is
@@ -526,18 +528,13 @@ export const changeSince = (change: Change, { base }: Comparing) =>
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change: Change, { base, stamp }: Comparing) {
   if (!base) return null;
-  return buildChangeRedline(
-    change,
-    base,
-    versionToken(stamp),
-    committed.paired,
-    committed.words,
-  );
+  const { paired, words } = comparisonState.peek().reading;
+  return buildChangeRedline(change, base, versionToken(stamp), paired, words);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
 export const changeCard = (change: Change, { base, opened, stamp }: Comparing) =>
-  base && hasChangeWords(change, committed.words)
+  base && hasChangeWords(change, comparisonState.peek().reading.words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
@@ -566,27 +563,35 @@ export function closeChangeCard() {
 
 // Whether the comparison is active and what against, or which base a stopped one is
 // waiting on — the only thing that decides it, the marks and the paint being renderings
-// rather than a second copy.
+// rather than a second copy. Its reading's marks go on the page in place of the ones it
+// stood on, so a block that stays marked across a revision is written once.
 function setDiff(
   on: boolean,
   base: ComparisonBase | null = null,
   pendingBase: ComparisonBase | null = null,
-  changes: readonly Change[] = NO_CHANGES,
+  diff: Committed & { changes: readonly Change[] } = {
+    ...NOTHING_COMMITTED,
+    changes: NO_CHANGES,
+  },
   opened: Change | null = null,
 ) {
-  if (!on) {
-    if (pendingBase === null) leavePageMode("changes");
-    commitDiff(NOTHING_COMMITTED);
-  }
+  if (!on && pendingBase === null) leavePageMode("changes");
   const current = comparisonState.peek();
+  const reading = on ? diff : NOTHING_COMMITTED;
+  for (const block of current.reading.marked)
+    if (!reading.marked.has(block))
+      keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
+  for (const block of reading.marked)
+    keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
   // Publish after both the selection and its marked DOM have settled.
   comparisonState.set(
     Object.freeze({
       on,
       base: on ? base : current.base,
       pendingBase,
-      changes: on ? changes : NO_CHANGES,
+      changes: on ? diff.changes : NO_CHANGES,
       opened,
+      reading: { marked: reading.marked, paired: reading.paired, words: reading.words },
     }),
   );
 }
@@ -651,8 +656,6 @@ export const pressComparison = (version: number | null) => {
     ? endComparison()
     : showComparison(revisionBase(entry));
 };
-
-bindComparisonSelection(comparisonSelectionAtom);
 
 const underSource = (
   node: SourceElement | null,
@@ -726,7 +729,7 @@ function goVersion(version: number) {
 /** Show the version a Versions row names: the one shown ends any comparison, the live
  *  latest installs or opens, and any other opens pinned. */
 export function showVersion(
-  entry: Readonly<Pick<VersionRow, "version" | "current" | "active">>,
+  entry: Readonly<{ version: number | null; current: boolean; active: boolean }>,
 ) {
   if (entry.current) {
     endComparison();
@@ -734,19 +737,6 @@ export function showVersion(
   } else if (entry.active) showLatest();
   else if (entry.version !== null) goVersion(entry.version);
 }
-
-// Versions' button for the live latest, as a row of the page's controls.
-registerPageControl({
-  key: "latest",
-  rank: PAGE_CONTROL_RANK.latest,
-  // Read only while offered, when the latest reading has words.
-  label: (get) => get(versionsAtom).latest.label ?? "",
-  offered: (get) => get(versionsAtom).latest.news,
-  disabled: (get) => get(versionsAtom).latest.disabled,
-  urgent: "new",
-  press: showLatest,
-  group: "page",
-});
 
 // ---------- live revisions ----------
 

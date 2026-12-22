@@ -72,9 +72,19 @@ import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
-import type { ComparisonBase } from "./version-picker.js";
-import type { ServedViewResponse } from "../../types/contract.js";
+import type { ServedReading, ServedViewResponse } from "../../types/contract.js";
 import type { ProjectionEntry } from "../../types/domain.js";
+
+/** A comparison's base, built from a stamped version's entry: the revision the page is
+ *  compared with, its document's address, and its name in what the comparison says. */
+export const revisionBase = ({
+  revision,
+  version,
+  url,
+}: ServedReading["versions"][number]) =>
+  Object.freeze({ revision, url, name: `v${version}` });
+
+export type ComparisonBase = ReturnType<typeof revisionBase>;
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the

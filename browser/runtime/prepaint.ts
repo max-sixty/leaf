@@ -218,11 +218,8 @@
       event.detail?.page === true,
     ),
   );
-  // A browser with no anchor positioning, by which Leaf places every pin, card, box and
-  // menu, is too old for Leaf (browser/browser-support.md). It gets the readable fallback,
-  // a notice naming the versions that would start the page (bootstrap.js) and no boot
-  // (leaf.js). No server answers this fault either, so it is reported as the page's own.
-  if (!CSS.supports("anchor-name", "--a")) {
+  // Leaf reads every link with `URL.parse`, so a page can't start without it.
+  if (!("parse" in URL)) {
     root.toggleAttribute("data-lf-outdated", true);
     fault("the browser is older than Leaf needs", true, null, true);
   }

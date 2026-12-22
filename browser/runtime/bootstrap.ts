@@ -116,8 +116,7 @@ import type {
   // server alone: the same server would serve the same bytes, so if the page upgrades it
   // has started with everything it is going to get. A fault that is the page's own
   // (`page`) is answered by no server: the page holds what its author wrote, so the
-  // notice says the page has a problem and waits for nothing. So does the notice in a
-  // browser too old for Leaf (prepaint.js), which only its user can update.
+  // notice says the page has a problem and waits for nothing.
   function recover(page: boolean) {
     if (recovering) return;
     recovering = true;
@@ -136,7 +135,7 @@ import type {
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
     status.textContent = root.hasAttribute("data-lf-outdated")
-      ? "This browser is too old for Leaf, which needs iOS 26, Safari 26, Chrome 132 or Firefox 147. You can read this page, but not comment or answer on it."
+      ? "This browser is too old for Leaf, which needs iOS 18, Safari 18, Chrome 132 or a current Firefox. You can read this page, but not comment or answer on it."
       : page
         ? "Leaf couldn't start: this page has a problem its author needs to fix."
         : "Leaf couldn't start. Waiting for Leaf to update.";

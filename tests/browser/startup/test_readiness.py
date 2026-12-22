@@ -2687,15 +2687,12 @@ def test_an_older_safari_answers_comments_and_hears_back(webkit_browser, serve):
 
 
 def test_a_browser_older_than_leaf_needs_is_told_what_would_start_it(browser, serve):
-    """A browser with no anchor positioning gets the page to read and a notice naming
-    the versions Leaf starts in, by a link that carries its key as by an ordinary
-    address. Leaf doesn't boot there, so nothing asks for a reload, which couldn't
-    help."""
+    """A browser with no `URL.parse`, as Safari before 18, gets the page to read and a
+    notice naming the versions Leaf starts in, by a link that carries its key as by an
+    ordinary address. Leaf doesn't boot there, so nothing asks for a reload, which
+    couldn't help."""
     page = browser.new_page(viewport={"width": 390, "height": 844})
-    page.add_init_script("""
-      const supports = CSS.supports.bind(CSS);
-      CSS.supports = (...asked) => asked[0] !== "anchor-name" && supports(...asked);
-    """)
+    page.add_init_script("delete URL.parse;")
     states = []
     page.on(
         "request",

@@ -33,6 +33,10 @@
               },
               "additionalProperties": {}
             },
+            "changed": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
             "says": {
               "type": "object",
               "additionalProperties": { "type": "string" }

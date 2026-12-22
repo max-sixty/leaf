@@ -3,9 +3,10 @@ output constraints (`outputSchema`).
 
 A request can't write a file, because its thread is read-only (`_open_thread`). Leaf
 turns off each tool Codex has a setting for (`CODEX_CONFIG`), but Codex still offers the
-model the ones its model catalog gives it: in codex-cli 0.177.4, `exec`, which runs
-JavaScript, and inside it `apply_patch`, the MCP-resource tools and a clock. Every
-thread also gets the `AGENTS.md` in the user's Codex home, which no App Server setting
+model the ones its model catalog gives it. In codex-cli 0.177.4, Luna gets `exec`, which
+runs JavaScript and reaches `apply_patch`, the MCP-resource tools and a clock, and `wait`,
+which follows an `exec` call. Every thread also gets the account's configured developer
+instructions and the `AGENTS.md` in the user's Codex home, which no App Server setting
 leaves out.
 
 Each call site imports the App Server transport (`app_server.py`) itself, since

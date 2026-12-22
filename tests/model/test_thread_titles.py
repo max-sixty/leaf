@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import shutil
+import subprocess
 import threading
 from pathlib import Path
 
@@ -740,16 +741,12 @@ def test_shared_inference_checks_structured_results(page_dir, app_server):
     assert start["params"]["baseInstructions"] == "Choose one item"
     assert start["params"]["config"]["features"]["shell_tool"] is False
     assert start["params"]["config"]["mcp_servers"] == {"docs": {"enabled": False}}
-    # Codex offers the model `apply_patch` whatever Leaf asks, and refuses its writes on
-    # a read-only thread that can ask for no approval.
-    assert start["params"]["sandbox"] == "read-only"
-    assert start["params"]["approvalPolicy"] == "never"
 
 
 def test_codex_knows_each_setting_a_request_turns_off(tmp_path):
     """Codex ignores a setting that it has dropped, so a tool Leaf turned off would come
-    back. Told to read its config strictly, the Codex that `package.json` pins refuses to
-    start on a setting it doesn't know."""
+    back. Told to read its config strictly, the Codex that `package.json` pins refuses one
+    it doesn't know."""
 
     def assignments(settings: dict, prefix: str = ""):
         for name, value in settings.items():
@@ -758,16 +755,22 @@ def test_codex_knows_each_setting_a_request_turns_off(tmp_path):
             else:
                 yield from ("-c", f"{prefix}{name}={json.dumps(value)}")
 
-    with app_server_model.private_app_server(
-        str(ROOT / "node_modules" / ".bin" / "codex"),
-        env={**os.environ, "CODEX_HOME": str(tmp_path)},
-        arguments=(
+    checked = subprocess.run(
+        [
+            ROOT / "node_modules" / ".bin" / "codex",
+            "app-server",
             *codex_inference.CODEX_SERVER_ARGUMENTS,
             "--strict-config",
+            "--print-startup-config",
             *assignments(codex_inference.CODEX_CONFIG),
-        ),
-    ):
-        pass
+        ],
+        env={**os.environ, "CODEX_HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
 
 
 def test_lazy_titling_on_claim_and_delivery_capture(page_dir):

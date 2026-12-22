@@ -65,11 +65,10 @@ The title wrappers own their prompt, schema and rate-limit retry policy.
 
 Every harness is sent the same request (`title_request`): a system prompt saying to
 title the thread, then the passage the thread is on and its first spoken message,
-each between tags of its own, and a last line asking for the title. That is the
-request's whole context: none of the task's transcript, and none of the tools or
-the context the harness loads by default, except what Codex gives every thread
-(`inference.codex`) and the identity block Claude Code puts before the system
-prompt. Every harness answers in the same
+each between tags of its own, and a last line asking for the title. Leaf sends nothing
+of the task's transcript. The harness adds only what Leaf can't leave out: the identity
+block Claude Code puts before the system prompt, and what Codex gives every thread
+(`inference.codex`). Every harness answers in the same
 schema, which Claude Code and Pi are told at the end of the system prompt
 (`inference.base.answering`). The request runs beside the agent's work and never delays
 it.

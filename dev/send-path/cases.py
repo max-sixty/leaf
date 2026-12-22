@@ -439,6 +439,11 @@ def send_with_a_reload_owed_failing(w):
     _send_with_a_reload_owed(w, "drop_before")
 
 
+WHERE = """() => { let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return [at?.localName, at?.getAttribute?.('name') ?? null, String(at?.value ?? '')]; }"""
+
+
 @case
 def sent_then_waiting(w):
     """A comment sent as a reload is owed: the reload follows with nothing more done."""
@@ -451,14 +456,34 @@ def sent_then_waiting(w):
     page.wait_for_timeout(1500)
     check("the words hold the reload", page.evaluate("performance.timeOrigin") == old)
     page.keyboard.press("ControlOrMeta+Enter")
-    where = page.evaluate("[document.activeElement?.localName, document.activeElement?.getAttribute('name')]")
+    where = page.evaluate(WHERE)
     reloaded = w.until(lambda: page.evaluate("performance.timeOrigin") != old, 10)
     w.ready(page)
     page.wait_for_timeout(1000)
     s = show(page, "after")
-    print("   focus after Send", where, "reloaded", reloaded, "fields", s["fields"], "log", w.made())
+    print("   focus after Send", where, "after the reload", page.evaluate(WHERE), "reloaded", reloaded, "fields", s["fields"], "log", w.made())
     check("Send reaches the log", w.made() == ["Sent from the page's box, finished later"])
     check("the page reloads once it has", reloaded is not None)
+
+
+@case
+def empty_box_over_an_update(w):
+    """A box opened on a passage, nothing typed in it, as Leaf updates."""
+    page = w.tab()
+    w.until(lambda: w.count("news"), 8)
+    old = page.evaluate("performance.timeOrigin")
+    ui.comment_on(page, "#p2", "", send=False)
+    before = page.evaluate(WHERE)
+    w.update(page)
+    reloaded = w.until(lambda: page.evaluate("performance.timeOrigin") != old, 10)
+    w.ready(page)
+    page.wait_for_timeout(1500)
+    after = page.evaluate(WHERE)
+    page.keyboard.insert_text("Typed after it")
+    page.wait_for_timeout(300)
+    print("   focus before", before, "after", after, "reloaded", reloaded, "fields", ui.snap(page)["fields"])
+    check("the page takes the update", reloaded is not None)
+    check("and returns the user to the empty box", after == before)
 
 
 @case

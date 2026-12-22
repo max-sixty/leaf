@@ -532,13 +532,6 @@ def test_a_page_command_takes_the_pages_index_html(tmp_path):
     assert json.loads(read.stdout)["page"] == str(page_dir.resolve())
 
 
-def test_every_command_that_prints_json_takes_the_flag_that_asks_for_it():
-    """`--json` asks a `leaf` command for what it prints anyway."""
-    plain, flagged = leaf("package", "list"), leaf("package", "list", "--json")
-    assert plain.exit_code == flagged.exit_code == 0, flagged.output
-    assert json.loads(flagged.stdout) == json.loads(plain.stdout)
-
-
 @pytest.mark.parametrize(
     ("guess", "named"),
     [

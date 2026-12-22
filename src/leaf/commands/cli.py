@@ -154,17 +154,6 @@ def _stdout_records(invocation: dict) -> Callable[[dict], None]:
     return write
 
 
-class PrintsResult(click.Command):
-    """A command whose result prints as JSON, so `--json` asks for what it does
-    anyway."""
-
-    def get_params(self, ctx: click.Context) -> list[click.Parameter]:
-        json_option = click.Option(
-            ["--json"], is_flag=True, hidden=True, expose_value=False
-        )
-        return [*super().get_params(ctx), json_option]
-
-
 class PrintsItself(click.Command):
     """A command whose stdout carries something other than a result, such as a
     stream, a hook's answer or a script's output, so nothing on stdout carries what it
@@ -221,7 +210,6 @@ class LeafGroup(click.Group):
     """
 
     group_class = type
-    command_class = PrintsResult
 
     def resolve_command(self, ctx, args):
         try:

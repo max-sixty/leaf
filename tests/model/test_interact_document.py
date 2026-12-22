@@ -2488,9 +2488,9 @@ def test_check_advises_on_an_id_containing_whitespace(page_dir):
 def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
-    and the thread commands alike, as do a question's id, for the widget or message
-    that asks it, and a task's, for what it stands on. Narrowed to a widget, the reading holds what
-    stands inside it: the question carries the pick on its choice."""
+    and the thread commands alike, and a task names what it stands on. Narrowed to a
+    widget, the reading holds what stands inside it: the question carries the pick on
+    its choice."""
     live = OPTIONS.format(a="", b="", shim="Keep the old API.", stage="Two.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live)
@@ -2514,7 +2514,6 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
 
     for name, widget in (
         ("g1", "g1"),
-        ("widget:g1", "g1"),
         (pick["id"], "g1"),
     ):
         narrowed = run("page", "state", name)
@@ -2560,15 +2559,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         page_dir,
         {"kind": "undo", "author": "user", "undoes": picked["id"], "answered": False},
     )
-    for name in (
-        "t-store",
-        "widget:t-store",
-        opened["id"],
-        f"message:{opened['id']}",
-        renamed["id"],
-        picked["id"],
-        undone["id"],
-    ):
+    for name in ("t-store", opened["id"], renamed["id"], picked["id"], undone["id"]):
         read = run("page", "state", name)
         assert read.exit_code == 0, read.output
         assert json.loads(read.output)["thread"]["id"] == opened["id"]

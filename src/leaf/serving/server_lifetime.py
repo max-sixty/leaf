@@ -14,7 +14,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 from leaf.base import state
 from leaf.base.detached import retry_delay, starting_detached
@@ -27,6 +27,9 @@ from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
 from leaf.log.observation_log import append_observations
 from leaf.records.transaction import PageTransaction
+
+if TYPE_CHECKING:
+    from leaf.base.record_types import ServiceRecord
 
 
 def exit_serving(
@@ -118,10 +121,21 @@ def exit_serving_on_signals(page_dir: Path) -> None:
         )
 
 
-def stop_when_service_ends(page_dir: Path) -> None:
-    """Apply desired state and session ownership from inside the server, exiting
-    as the shutdown operation (`exit_serving`), and hand the server to the copy of
-    Leaf that replaced its own in place.
+def service_ended(service: ServiceRecord | None, server_id: str) -> str | None:
+    """Why the server `server_id` names should end, by the page's `service`, or None
+    while it should serve: its page was stopped, or another server is to take its place
+    (`hosting._end_for_replacement`)."""
+    if service is None:
+        return "service-removed"
+    if not service["enabled"]:
+        return "disabled"
+    return None if service["server_id"] == server_id else "replaced"
+
+
+def stop_when_service_ends(page_dir: Path, server_id: str) -> None:
+    """Apply desired state and session ownership from inside the server `server_id`
+    names, exiting as the shutdown operation (`exit_serving`), and hand the server to
+    the copy of Leaf that replaced its own in place.
 
     A pass reads service and ownership at least every two seconds, since a
     claimant that dies without ending its session writes nothing. Maintenance
@@ -141,10 +155,9 @@ def stop_when_service_ends(page_dir: Path) -> None:
     copy declines the first time, since it can read no holder, and can restart
     the server only once the session takes the page under the new shape
     (`reconnect`, `leaf page claim`). A server whose session has ended retires on
-    its copy after its grace, which leaves its service enabled for a resumed
-    session's prompt to serve again; a restart would instead disable it
-    (`hosting.restarting_server`). A server another Leaf started is moved by the
-    hooks of the session holding its page (`reconnect`)."""
+    its copy after its grace, for a resumed session's prompt to serve again. A server
+    another Leaf started is moved by the hooks of the session holding its page
+    (`reconnect`)."""
 
     copy = LoadedCopy()
     asked: set[str] = set()
@@ -153,12 +166,9 @@ def stop_when_service_ends(page_dir: Path) -> None:
     while True:
         try:
             service = read_service(page_dir)
-            if not service or not service["enabled"]:
-                exit_serving(
-                    0,
-                    page_dir,
-                    "disabled" if service is not None else "service-removed",
-                )
+            if ended := service_ended(service, server_id):
+                exit_serving(0, page_dir, ended)
+            assert service is not None
             persistent = service["lifetime"] == "persistent"
             held = page_claim(page_dir)
             holder = page_holder(page_dir, held, None)
@@ -171,7 +181,7 @@ def stop_when_service_ends(page_dir: Path) -> None:
                 asked.add(handover)
                 threading.Thread(
                     target=follow_server,
-                    args=(page_dir, service["server_id"]),
+                    args=(page_dir, server_id),
                     daemon=True,
                 ).start()
             if persistent:
@@ -188,14 +198,9 @@ def stop_when_service_ends(page_dir: Path) -> None:
                     try:
                         with PageTransaction(page_dir) as page:
                             service = read_service(page_dir)
-                            if not service or not service["enabled"]:
-                                exit_serving(
-                                    0,
-                                    page_dir,
-                                    "disabled"
-                                    if service is not None
-                                    else "service-removed",
-                                )
+                            if ended := service_ended(service, server_id):
+                                exit_serving(0, page_dir, ended)
+                            assert service is not None
                             if (
                                 service["lifetime"] == "persistent"
                                 or page.holder(None) is not None
@@ -254,9 +259,8 @@ def start_follow(
 ) -> None:
     """Start `server _follow`, which restarts the server `server_id` names under the
     copy it runs (`vendoring.follow_copy`), through `launcher` or else this
-    process's interpreter, and return once it has taken the restart on; one not
-    started by `deadline`, a `time.monotonic()` reading, is refused
-    (`detached.starting_detached`).
+    process's interpreter, and return once it has taken the restart on, or leave it to
+    at `deadline`, a `time.monotonic()` reading (`detached.StillStarting`).
 
     The child's environment names no session, as a server a hook starts runs; it
     reads the session from the page's claim."""

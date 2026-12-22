@@ -699,6 +699,8 @@ def canonical_activity(
 
     # A dialog in the agent's own window holds whatever its turn has in hand: the
     # user's answer there is the move that frees it, while the turn stays `running`.
+    # It holds each update the agent has not started too, since nothing reaches the
+    # agent before that answer.
     terminal = bool(observed and observed["kind"] == TERMINAL)
     if terminal:
         for item in (*workflows, *own_tasks):
@@ -711,7 +713,12 @@ def canonical_activity(
                 and start.get("session") == present.get("claim_session")
                 and start.get("turn") == present["turn"]
             ):
-                item["reason"] = "terminal"
+                item["reason"] = TERMINAL
+        for item in workflows:
+            if item["reason"] == "undelivered" or (
+                item["state"] == "waiting" and item["reason"] is None
+            ):
+                item["state"], item["reason"] = "waiting", TERMINAL
 
     # Every moment at which some belief above lapses, each as a moment and the
     # grace that runs from it. Consumers decide nothing locally and ask this fold

@@ -85,7 +85,7 @@ pi install git:github.com/max-sixty/leaf
 
 </details>
 
-Then ask: “Use Leaf to write up the options for this change.”
+Then ask: “Use Leaf to suggest three improvements to this project, and let me pick one.”
 
 ## Documentation
 

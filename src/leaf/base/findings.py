@@ -1589,10 +1589,6 @@ _TEXT = {
         f" {_blocks(v)}; write each as <code>, <strong> or <a href>, or, where the"
         " syntax is itself the text, put it in <code>, <samp> or <pre>"
     ),
-    "measurement-lag": lambda at, v: (
-        f"measurement behind its source: {_line(at, v)} pins source {v['source']!r}"
-        f" run {v['run']}, but that source now holds run {v['current_run']}"
-    ),
     "unreadable-data": lambda at, v: f"data source unreadable: {v['error']}",
     "relocated-anchor": lambda at, v: (
         f"open thread {v['thread']} anchor no longer resolves; its revision moves it"
@@ -1770,24 +1766,6 @@ _TEXT = {
         ),
         keeps=None,
     ),
-    "measured-source": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) declares `measured` but no required"
-            " `source` attribute"
-            + (f" (`{v['attr']}` is optional)" if v["attr"] else "")
-            + ", so an instance without one is never compared with its source's"
-            " latest run"
-        ),
-        keeps=None,
-    ),
-    "measured-run": _declared(
-        lambda v: (
-            f"input `{v['input']}` (`inputs`) names `{v['attr']}` as `measured`,"
-            " which is not a required nonempty string, so an instance without it is"
-            " never compared with its source's latest run"
-        ),
-        keeps=None,
-    ),
     # Its conditions, read against its own attributes.
     "predicate-attribute": _declared(
         lambda v: f"`{v['key']}` names undeclared attribute `{v['attr']}`"
@@ -1803,12 +1781,6 @@ _TEXT = {
         lambda v: (
             "`inputs` binding attributes are authored, but"
             f" {json_value(v['attrs'])} are written by value records"
-        )
-    ),
-    "run-written": _declared(
-        lambda v: (
-            f"`inputs` `measured` attribute `{v['attr']}` is an authored source"
-            " receipt, but is written by a value record"
         )
     ),
     # Its interactions: its question, and the state its verbs write.
@@ -2697,24 +2669,31 @@ _TEXT = {
             f" stands and write again: {v['held']}"
         ),
     ),
-    # What `thread.post_reply` notes beside a message that answers nothing: an
-    # answer at a reference whose earlier answer opened a task still open, and
-    # an answer the thread it joins still owes.
+    # What `thread.post_reply` notes beside a message: a task of the agent's still
+    # open after `--done`, and an answer the thread it joins still owes, or refuses
+    # `--done` for.
     "open-own-task": lambda at, v: (
-        f"event {v['event']!r} was already answered by {v['task']!r}, whose task"
-        f" {v['title']!r} is still open, so this reply answers nothing new;"
+        f"your task {v['title']!r} is still open, since a reply ends no task;"
         f' `leaf task status {v["page"]} {v["task"]} done --text "<where the result is>"`'
-        " ends the task"
+        " ends it"
     ),
     "owed-response": lambda at, v: (
         f"thread {v['thread']!r} still owes the user an answer, which this message"
         f" doesn't give; {v['answer']} answers it"
     ),
+    "done-while-owed": _refuses(
+        _SHOWN,
+        lambda at, v: (
+            f"thread {v['thread']!r} still owes the user an answer, which a reply at PAGE"
+            " MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or"
+            f" answer it with them: {v['answer']}"
+        ),
+    ),
     "no-reply-nothing-owed": _refuses(
         _IN_THREAD,
         lambda at, v: (
-            f"thread {v['thread']!r} has no unanswered update at that reference —"
-            " `--no-reply` only settles an update you owe an answer"
+            f"thread {v['thread']!r} has no unanswered update there, and `--no-reply`"
+            " only settles an update you owe an answer"
         ),
     ),
     "not-a-reply": _refuses(

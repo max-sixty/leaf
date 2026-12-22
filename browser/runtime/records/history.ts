@@ -142,7 +142,18 @@
  * fragment placement rule once travel has cleared and revealed the way; any other fragment
  * keeps native landing. An entry this document writes through `pushEntry` or
  * `replaceEntry`, as travel and a switch between the page's views do, is not a fragment
- * navigation and is never claimed. */
+ * navigation and is never claimed.
+ *
+ * A page that shows a view for each address redraws on `popstate` or `hashchange`. The
+ * browser fires both, in that order, for a step within the document that changes the
+ * fragment, but leaves some out of one Leaf intercepts (Playwright's Chromium 156 and
+ * Firefox 162):
+ *
+ *                             Chromium      Firefox
+ *     Back, Forward           popstate      popstate, hashchange
+ *     a followed fragment     popstate      neither
+ *
+ * So Leaf fires them itself, and the page hears each once (`tellPageOfStep`). */
 
 import {
   drawnEnds,
@@ -996,6 +1007,10 @@ export function mountHistory({
   });
   window.navigation.addEventListener("navigate", (event) => {
     if (!event.destination.sameDocument || !event.canIntercept) return;
+    if (!writing) {
+      nextStep.abort();
+      nextStep = new AbortController();
+    }
     const url = new URL(event.destination.url);
     if (event.navigationType !== "replace")
       window.navigation.updateCurrentEntry({ state: leaving ?? readRecord() });
@@ -1094,21 +1109,59 @@ export function mountHistory({
           );
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
+      tellPageOfStep(event);
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash
     // change, and still a navigation step: its target may have been shut since.
     if (writing || event.formData || !url.hash) return;
     const handler = followFragment(url);
-    if (handler)
-      event.intercept({
-        scroll: "manual",
-        focusReset: "manual",
-        handler: async () => {
-          await handler();
-        },
-      });
+    if (!handler) return;
+    event.intercept({
+      scroll: "manual",
+      focusReset: "manual",
+      handler: async () => {
+        await handler();
+      },
+    });
+    tellPageOfStep(event);
   });
+}
+
+// Aborts as the next step within the document begins.
+let nextStep = new AbortController();
+// Fires the events a step Leaf intercepts owes the page (the header's table), as the
+// browser would. It waits for nothing to learn what this engine fires: a step commits
+// with `currententrychange`, the browser's `popstate` follows in the same task, and its
+// `hashchange` in a task queued after that. So Leaf's come first, and the browser's own,
+// where one follows, stops before the page's listeners. Every engine fires `popstate`
+// for a traversal, so Leaf leaves that one to it and joins there.
+function tellPageOfStep({ destination, navigationType, signal }: NavigateEvent) {
+  const [oldURL, newURL] = [location.href, destination.url];
+  const tell = (event: Event) => {
+    dispatchEvent(event);
+    const own = { capture: true, once: true, signal: nextStep.signal };
+    addEventListener(
+      event.type,
+      (native) => native.isTrusted && native.stopImmediatePropagation(),
+      own,
+    );
+  };
+  const tellHash = () => {
+    if (new URL(oldURL).hash !== new URL(newURL).hash)
+      tell(new HashChangeEvent("hashchange", { oldURL, newURL }));
+  };
+  if (navigationType === "traverse")
+    addEventListener("popstate", tellHash, { once: true, signal });
+  else
+    window.navigation.addEventListener(
+      "currententrychange",
+      () => {
+        tell(new PopStateEvent("popstate", { state: null }));
+        tellHash();
+      },
+      { once: true, signal },
+    );
 }
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every

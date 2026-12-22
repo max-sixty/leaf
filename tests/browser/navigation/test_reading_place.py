@@ -460,6 +460,50 @@ def test_history_returns_a_selection_with_its_trailing_space(request, serve, eng
     page.wait_for_function("() => getSelection().toString() === 'keeps the '")
 
 
+ROUTED_PAGE = leaf_page(
+    "Routed by address",
+    """
+<h1 id="shown">Nothing yet</h1>
+<p><a id="to-one" href="#one">One</a></p>
+<div style="height:1600px"></div>
+<section id="one"><h2>One</h2></section>
+<section id="two"><h2>Two</h2></section>
+""",
+    head="""<script>
+window.heard = [];
+addEventListener("popstate", () => heard.push(`popstate ${location.hash}`));
+addEventListener("hashchange", (event) => {
+  heard.push(`hashchange ${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`);
+  document.querySelector("#shown").textContent = location.hash || "Nothing yet";
+});
+</script>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engine):
+    """A page that shows a view for each address redraws on `popstate` or `hashchange`. It
+    hears each once, in that order, for every step Leaf lands, as it would without Leaf,
+    so a router bound to both draws once a step: a link and a script's address that name
+    an element of the page, and Back and Forward, for which Firefox fires both itself."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(ROUTED_PAGE)))
+    shown = page.locator("#shown")
+    for step, was, now in (
+        (page.locator("#to-one").click, "", "#one"),
+        (lambda: page.evaluate("location.hash = 'two'"), "#one", "#two"),
+        (page.go_back, "#two", "#one"),
+        (page.go_back, "#one", ""),
+        (page.go_forward, "", "#one"),
+    ):
+        step()
+        expect(shown).to_have_text(now or "Nothing yet")
+        page.wait_for_function("navigation.transition === null")
+        assert page.evaluate("heard.splice(0)") == [
+            f"popstate {now}",
+            f"hashchange {was} {now}",
+        ]
+
+
 UNNAMED_PROSE = """
 <h1>Unnamed prose</h1>
 <div><p>The passage without a name carries the words to select and more after them.</p></div>

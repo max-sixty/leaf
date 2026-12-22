@@ -112,7 +112,7 @@ def revision_moves(
 def predecessor_reading(
     page_dir: Path, artifact: RevisionArtifact | None
 ) -> PredecessorReading:
-    """What a source captured as `artifact`, or None where it has errors, would
+    """What a source captured as `artifact`, or None where none could be taken, would
     replace."""
     active = latest_revision(page_dir)
     if active is None:

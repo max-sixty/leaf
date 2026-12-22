@@ -652,10 +652,8 @@ PAGE = f"""<!doctype html>
 # question (`question_sources.widget_groups`); a test opening the section matches
 # this.
 PLAN_OPENING = '<section id="plan">'
-# PAGE places no widget whose module only a browser can judge, so `page check` on it
-# and on the versions built from it never starts one (`needs_browser`). A test about a
-# data widget's body, its visual parts, or the section one supplies starts from
-# FLOW_PAGE, which closes the Plan section with a diagram.
+# A test about a data widget's body, its visual parts, or the section one supplies
+# starts from FLOW_PAGE, which closes the Plan section with a diagram.
 FLOW_PAGE = PAGE.replace(
     "</section>",
     """  <lf-diagram id="flow"><pre>

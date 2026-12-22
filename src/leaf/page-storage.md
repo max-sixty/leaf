@@ -38,15 +38,17 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   Every Leaf that reads the page composes its registry, theme, instructions, widgets
   and package modules from it; none of them is a file in the page.
 
-- `packages/<name>/` — the page's copy of each package it selects by path, which
-  `layer.json` names as `./packages/<name>` (`vendoring`). A path names a directory
+- `package-copies/<name>/` — the page's copy of each package it selects by path, which
+  `layer.json` names as `./package-copies/<name>` (`vendoring`). A path names a directory
   relative to where `page init` ran, so init copies the package's layer files here,
   and every reader composes the copy. The next `page init --package` replaces it.
 
 - `page/` — the page's own browser-ready modules, styles, assets, `page/registry.json`
   and `page/widgets/`. These are candidate inputs only: each revision captures every
   file here but hidden ones (`revision_artifact.page_files`), and delivery reads the
-  revision's captured copies.
+  revision's captured copies. A page script's request for `/page/…` answers from the
+  revision its document's address pins, or from the active one for the document at the
+  page root (`http_routes._serve_page_file`).
 
 - `media/` — content-addressed media shared across revisions (`media.py`). A name is
   always the one `media.media_name` mints for its bytes, and `page check` and the

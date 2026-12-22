@@ -11,12 +11,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from starlette.responses import Response
 
 from leaf.base.files import (
     missing_revision,
     stamped_version,
+    version_name,
     version_num,
     version_revisions,
 )
@@ -36,6 +38,7 @@ from leaf.serving.http_assets import (
     IMMUTABLE_CACHE_CONTROL,
     addressed_execution,
     assets_root,
+    execution_for_revision,
     resource_response,
     scope_page_urls,
     serve_file_beside,
@@ -236,9 +239,49 @@ def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
     return response
 
 
+def _document_revision(endpoint: RouteEndpoint) -> int | None:
+    """The revision shown by the document that made this request: the one its address
+    pins, which the browser sends as the referrer, or else the active one, which the
+    document at the page root follows. Nothing in that document's requests names what it
+    shows, so while it holds an arriving revision off what the user is doing, its
+    scripts already read the new revision's files."""
+    source = endpoint.source
+    pinned = {f"/revisions/{name}": n for n, name in source.revision_names.items()} | {
+        f"/versions/{version_name(version)}": revision
+        for version, revision in version_revisions(source.events()).items()
+    }
+    address = urlsplit(endpoint.headers.get("Referer", "")).path
+    return pinned.get(
+        address.removeprefix(endpoint.page_root), source.active_revision()
+    )
+
+
+def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
+    """A file the page ships, at the path the page names it by (`/page/…`).
+
+    Delivery sends each reference it can read, such as a link or an import, to the
+    file's address under its revision. An address a page's script builds, as for a
+    `fetch` or an image it draws, reaches the server as written, so the file is found
+    here in the revision of the document that asked."""
+    revision = _document_revision(endpoint)
+    if revision is None:
+        return None
+    return endpoint.revision_resource(
+        endpoint.source.artifact(revision),
+        endpoint.path,
+        assets_root(
+            endpoint.page_root,
+            execution_for_revision(endpoint.page_dir, endpoint.source, revision),
+        ),
+    )
+
+
 def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
-    """Resolve one non-API page path: revision assets, documents, registry, data, or media."""
+    """Resolve one non-API page path: revision assets, documents, registry, data, media,
+    or a file the page ships."""
     path = endpoint.path
+    if path.startswith("/page/"):
+        return _serve_page_file(endpoint)
     if (served := _serve_artifact_resource(endpoint)) is not None:
         return served
     if path.startswith("/versions/"):
@@ -382,7 +425,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     # worth asserting on (the browser render suite).
     if path == "/favicon.ico":
         return endpoint.content(204, "image/x-icon", b"")
-    if path.startswith("/revisions/") or SERVED_PATH.fullmatch(path):
+    if path.startswith(("/page/", "/revisions/")) or SERVED_PATH.fullmatch(path):
         if (served := _serve_page_path(endpoint)) is not None:
             # The one media type that is a document opens as a picture, as a bound
             # file's neighbors do (`http_assets.serve_file_beside`). A recording's own

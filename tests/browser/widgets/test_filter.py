@@ -206,9 +206,7 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
 
     # Done still records the group's selection normally.
     page.get_by_role("button", name=re.compile(r"Done")).click()
-    expect(
-        page.get_by_role("button", name=re.compile(r"Take back Done"))
-    ).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile(r"Undo Done"))).to_be_visible()
 
 
 def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):

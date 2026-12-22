@@ -88,7 +88,7 @@ def test_a_registry_that_never_arrives_releases_every_authored_tab(browser, serv
     page.route("**/registry.json", lambda route: route.abort())
     page.goto(asked_again(serve(source)), wait_until="load")
     expect(
-        page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+        page.get_by_text("Leaf couldn't start. This page reloads when it can.")
     ).to_be_visible()
     expect(page.locator("#prose")).to_be_visible()
     expect(page.locator("#first-panel")).to_be_visible()

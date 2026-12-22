@@ -41,12 +41,18 @@
               },
               "additionalProperties": {}
             },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "instruction": {
               "type": "string",
               "minLength": 1
             }
           },
-          "required": ["values", "instruction"]
+          "required": ["values", "changed", "instruction"]
         }
       },
       "tune": {

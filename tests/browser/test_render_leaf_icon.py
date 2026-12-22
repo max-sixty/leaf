@@ -687,7 +687,7 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         rendered(page)
 
     select_intro()
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel\b"))
     leaf.tap() if touch else leaf.click()
 
     expect(panel).to_have_attribute("data-lf-rest", "row")

@@ -30,7 +30,6 @@ from leaf.source.data import (
     read_contracts,
     read_data,
 )
-from leaf.source.data_contracts import measurement_lag
 from leaf.source.layer import PAGE_BASE_LAYER, PAGE_RESET_LAYER, other_serving_leaf
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import RegistryError
@@ -223,7 +222,6 @@ def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:
             if checked.registry is not None and checked.declarations
             else ()
         ),
-        *measurement_lag(parser.lf_elements, checked.registry or {}, stored_data),
         *(
             Finding(
                 "unreadable-data",

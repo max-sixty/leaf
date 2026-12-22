@@ -56,7 +56,9 @@ delivery whose context the harness wouldn't show the model whole goes as a point
 (`Harness.fits_hook_context`), as does one the hook recorded none of; reading the final
 part of `leaf delivery read` confirms it. A pointer never follows a recorded batch, whose
 opened pickup would read as handed into the turn, and under Pi as received, though
-the model read none of it.
+the model read none of it. Only a delivery is measured, with the lines that go beside
+it. The lines a hook prints without one, or beside a pointer, such as what the agent
+owes and what Leaf queued, can pass the harness's limit.
 
 A pointer's input stays unconfirmed until its reader confirms it via `leaf delivery
 read` (or `leaf delivery ack`), so a later tool boundary of the same turn would freeze

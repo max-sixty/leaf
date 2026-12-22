@@ -64,7 +64,7 @@ class Harness:
       the session (for example, Antigravity's `agentapi`, a turn whose prompt
       ran before the session held a page, or a retired background-job worker).
 
-    The envelope states what the transport decides (`../../../../skills/leaf/references/conversation-loop.md`).
+    The envelope states what the transport decides (`../../agents/delivery.py`).
     """
 
     session: str

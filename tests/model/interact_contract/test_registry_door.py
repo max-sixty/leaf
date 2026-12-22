@@ -419,7 +419,7 @@ def test_composition_writes_the_grammar_of_each_name_leaf_looks_up(page_dir):
         shape={"type": "string"},
     )
     named["refers"] = {"about": {}}
-    named["inputs"] = {"feed": {"contract": "measured-scalar", "source": "source"}}
+    named["inputs"] = {"feed": {"contract": "text-document", "source": "source"}}
     named["verbs"] = {
         "submit": {
             "unit": "widget",

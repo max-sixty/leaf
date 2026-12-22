@@ -282,6 +282,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         waiting["intervention"],
         waiting["observed_kind"],
     ) == ("running", None, "terminal", "terminal")
+    assert _standing(waiting["answers"][0]) == ("waiting", "terminal")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.

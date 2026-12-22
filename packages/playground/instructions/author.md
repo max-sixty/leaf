@@ -1,8 +1,10 @@
-Use `lf-playground` for an interactive comparison or live preview. The reader
-can tune settings, step alternatives through the same states or drag a width,
-then pick with the same controls. With `explore` the reader can try settings
-without making a choice. You can use `lf-options` when still pictures and words
-let the reader judge each option.
+Use `lf-playground` for a form, an interactive comparison or a live preview.
+Write the fields as ordinary HTML (text boxes, numbers, dates, ticks), and Leaf
+keeps what the reader enters and sends it to you when they submit. In a
+comparison or preview, the reader can tune settings, step alternatives through
+the same states or drag a width, then pick with the same controls. With
+`explore` the reader can try settings without making a choice. You can use
+`lf-options` when still pictures and words let the reader judge each option.
 
 ## What the reader is deciding
 
@@ -80,7 +82,8 @@ across options rather than recording a choice.
 Name submitted fields with lowercase letters, digits and hyphens,
 starting with a letter or digit. Range and number inputs send numbers,
 checkboxes send booleans, multiple selects send arrays, and other fields
-send strings. A radio group with no selection sends `null`. Place
+send strings. A radio group with no selection and an empty number box send
+`null`, and a number box can send a number outside its `min` and `max`. Place
 `<output for="NAME">` beside the label. For a working CSS preview see
 the `lf-playground` example in `leaf page reference <page>`.
 
@@ -96,8 +99,8 @@ Stage CSS can transition smoothly between field values using `var(--lf-motion-ma
 and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
 A preview that computes results from the fields needs only a page script that
-reads `data-lf-playground-field-NAME` on `<lf-playground>` and observes it with
-`{ attributes: true }` (`references/page-behavior.md`, "Follow widget state").
+reads `data-lf-playground-field-NAME` on `<lf-playground>`
+(`references/page-behavior.md`, "Follow widget state").
 
 Where the user edits something a field can't hold, such as filter rows or a graph, write a
 declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,

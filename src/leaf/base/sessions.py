@@ -163,8 +163,9 @@ SESSION_RUNTIME = Record(
         "One harness session's hook and runtime observations, in the state home's "
         "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
         "instance, the Leaf root its hooks last ran, when its tool boundaries last "
-        "checked status lines, the pages a hook pointed its open turn at, and what a "
-        "watch last woke it for.",
+        "checked status lines, the pages a hook pointed its open turn at, what a watch "
+        "last woke it for, and since when a dialog in its own terminal has held its "
+        "turn.",
         object_schema(
             {},
             {
@@ -204,10 +205,15 @@ SESSION_RUNTIME = Record(
                         ),
                     },
                 ),
+                "dialog": described(
+                    "When a dialog the user answers in the session's own terminal was "
+                    "first seen open, absent while none is (`note_dialog`).",
+                    TIME,
+                ),
             },
         ),
     ),
-    since=72,
+    since=73,
 )
 
 
@@ -387,6 +393,20 @@ def note_pointed(
         }
 
     _update_runtime(session_id, add_pages, deadline=deadline)
+
+
+def note_dialog(session_id: str, shown: bool) -> None:
+    """Record whether a dialog in the session's own terminal holds its turn now, for a
+    harness whose watcher asks (`codex_dialog.py`). An unchanged answer costs a single
+    read and takes no lock."""
+    if shown == bool((session_runtime(session_id) or {}).get("dialog")):
+        return
+
+    def change(cur: dict) -> dict:
+        rest = {key: value for key, value in cur.items() if key != "dialog"}
+        return {**rest, "dialog": now_iso()} if shown else rest
+
+    _update_runtime(session_id, change)
 
 
 def session_record(session_id: str) -> dict | None:

@@ -9,6 +9,7 @@
  * brings that much of the window's foot back into view. Pinch zoom shrinks the visible
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
+import { nextAnimation } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { layoutWindow } from "./geometry.js";
 
@@ -28,9 +29,15 @@ const stateKeyboard = (visual: VisualViewport) => {
 export function watchOnScreenKeyboard() {
   const visual = window.visualViewport;
   if (!visual) return;
-  // The page's scroll too: Safari moves what is fixed as it scrolls to a field, and tells
-  // the visible viewport of the last of it only sometimes.
-  for (const type of ["resize", "scroll", "scrollend"])
-    for (const target of [visual, document])
-      target.addEventListener(type, () => stateKeyboard(visual), { passive: true });
+  // Safari can move the window behind the keyboard after the last event it sends, so while
+  // one is up each frame reads where it stands.
+  let following = false;
+  const follow = () => {
+    stateKeyboard(visual);
+    following = windowHeight() < layoutWindow().bottom;
+    if (following) nextAnimation(follow);
+  };
+  visual.addEventListener("resize", () => {
+    if (!following) follow();
+  });
 }

@@ -266,6 +266,6 @@ def usage(since: str | None, as_json: bool) -> None:
         ]
     )
     click.echo(
-        "The `package` commands, `page init` and `page list` never record a run, so"
-        " their 0 says nothing."
+        "A run that opens no page, such as `leaf package list`, `leaf page init` or a bare"
+        " `leaf wait`, isn't recorded, so a low count may not mean little use."
     )

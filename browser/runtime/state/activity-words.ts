@@ -15,7 +15,7 @@ import type {
   ServedWorkKind,
 } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
-import { isClosed } from "./page-closed.js";
+import { isUnheld } from "./unheld.js";
 import type { CurrentOnListItem, Reach } from "./semantic-application.js";
 import type { Said as VoiceSaid } from "../base/voice.js";
 
@@ -112,8 +112,7 @@ const after = (head: string, words: string, step = false) =>
 // The page's status for an unreachable server or a state the page cannot apply, in
 // Leaf's voice like every sentence the agent didn't write (glossary.md,
 // "Reader-facing words").
-const OFFLINE_LINE =
-  "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
+const KEEP_OPEN = "Keep this tab open so changes made here go through.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -288,7 +287,7 @@ export function pageStatus(
       tone: "blocked",
       summary: "This tab lost access — open the link again",
       explanation: KEY_REFUSED_LINE,
-      adds: "Keep this tab open so changes made here go through.",
+      adds: KEEP_OPEN,
       asks: true,
     };
   // A server answering with an error of its own is up and failing, which nothing the
@@ -306,27 +305,26 @@ export function pageStatus(
   }
   // An unreachable server is reported, not asked about: the page retries on its own, the
   // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting. The Leaf icon turns red and the words stay a report
-  // (floating-panel.css), except on a closed page, which reports itself calmly.
+  // itself that it is waiting. A tab can't tell a session that ended while the tab was
+  // hidden from a dropped network, so a local page's words are true of both. No session
+  // of the user's can bring back a hosted copy (`publication`). The Leaf icon turns red
+  // and the words stay a report (floating-panel.css), except where the last reading had
+  // already said that no session holds the page.
   if (reach !== "reached") {
-    if (isClosed({ reach: options, authoritative: state })) {
-      const agent = state?.agent ?? "the agent";
-      const summary = `Page closed — ask ${agent} for it`;
-      const adds = `Start ${agent}, ask for this page, and this tab reconnects. Keep it open so changes made here go through.`;
-      return {
-        kind: "closed",
-        tone: "",
-        summary,
-        explanation: `${summary}. ${adds}`,
-        adds,
-      };
-    }
+    const local = state && !state.publication;
+    const agent = state?.agent ?? "the agent";
+    const summary = local
+      ? `Page offline — ask ${agent} for it`
+      : "Lost the connection — reconnecting";
+    const adds = local
+      ? `This tab reconnects once the page is back. If ${agent} has quit, start it and ask for this page. ${KEEP_OPEN}`
+      : "";
     return {
       kind: "unreachable",
-      tone: "blocked",
-      summary: "Lost the connection — reconnecting",
-      explanation: OFFLINE_LINE,
-      adds: "",
+      tone: isUnheld(state) ? "" : "blocked",
+      summary,
+      explanation: `${summary}. ${adds || KEEP_OPEN}`,
+      adds,
     };
   }
   if (!state) throw new Error("A reached page status needs its accepted reading");
@@ -465,13 +463,7 @@ function onListWords({ on_user: onUser, on_agent: onAgent }: OnLists, agent: str
     ...onAgentParts,
   ]);
 }
-const WITHOUT_ON_LISTS = new Set([
-  "broken",
-  "refused",
-  "faulted",
-  "unreachable",
-  "closed",
-]);
+const WITHOUT_ON_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,
 // since a change of name is what the status announces (panel/page-status.js): the agent at

@@ -11,7 +11,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
-import { isUnheld } from "./page-closed.js";
+import { isUnheld } from "./unheld.js";
 export { widgetReadingIn } from "./semantic-application.js";
 
 export const applicationState = createSemanticApplication({

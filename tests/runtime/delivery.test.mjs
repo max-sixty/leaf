@@ -269,14 +269,8 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
   assert.equal((await second.answer).attempt, second.event.attempt);
 });
 
-test("a send on a closed page waits without an error", async (t) => {
+test("a send while the server can't be reached waits without an error", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
-  const held = servedState({ taken: ++seq, reading: `held-${seq}` });
-  applicationState.adopt({
-    ...held,
-    taken: ++seq,
-    activity: { ...held.activity, presence: "gone" },
-  });
   applicationState.setReach({ reach: "unreachable" });
   let calls = 0;
   let handle;
@@ -287,7 +281,7 @@ test("a send on a closed page waits without an error", async (t) => {
     if (calls === 1) throw new TypeError("Failed to fetch");
     return accepts(handle.event.attempt);
   });
-  handle = ledger.enqueue({ kind: "comment", text: "while closed" });
+  handle = ledger.enqueue({ kind: "comment", text: "while offline" });
   await Effect.runPromise(
     Effect.gen(function* () {
       const fiber = yield* Effect.forkChild(delivery.drainEffect);

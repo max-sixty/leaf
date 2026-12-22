@@ -16,6 +16,7 @@ from render_cases_interaction import QUESTION_PAGE, live_url
 from render_harness import (
     LONG_PAGE,
     SETTLED_PAGE,
+    SHOW_AS,
     TOKEN,
     ChromiumSays,
     compare_with,
@@ -46,7 +47,7 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     record_claim(serve.page_dir)
     page = open_page(browser, url)
     status = page.locator(".lf-fp-leaf")
-    offline = re.compile("Lost the connection")
+    offline = re.compile("Page offline")
     port = serve.httpd.server_address[1]
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
     expect(status).to_have_attribute("aria-label", offline)
@@ -163,28 +164,35 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     )
 
 
-def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
-    """A tab that has read that its session ended says, once its server stops, that the
-    page is closed and how to get it back, in the calm tone. A pick made then says that
-    this tab keeps it, and a comment's receipt that it sends when the page reopens, with
-    no error and no title on its way. Both reach the log once a server answers again."""
+@pytest.mark.parametrize("watched", [True, False], ids=["watched", "hidden"])
+def test_a_page_whose_session_ended_keeps_what_the_user_did(browser, serve, watched):
+    """A tab whose session ended says, once its server stops, how to get the page back,
+    whether it read that the session had ended or was hidden behind the terminal and
+    couldn't. A pick made then says that this tab keeps it, and a comment's receipt that
+    it sends when the page reconnects, with no error and no title on its way. Both reach
+    the log once a server answers again."""
     url = serve(QUESTION_PAGE)
     with subprocess.Popen(["sleep", "600"]) as session:
         record_claim(serve.page_dir, pid=session.pid)
         page = open_page(browser, url)
         port = serve.httpd.server_address[1]
+        if not watched:
+            page.evaluate(SHOW_AS, "hidden")
         session.kill()
-    told(page)
-    expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
-    )
+    if watched:
+        told(page)
+        expect(panel_field(page)).to_have_attribute(
+            "placeholder", re.compile(r"^Not on this page right now\b")
+        )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
-    closed = re.compile("Page closed — ask Claude for it")
+    if not watched:
+        page.evaluate(SHOW_AS, "visible")
+    offline = re.compile("Page offline — ask Claude for it")
     leaf = page.locator(".lf-fp-leaf")
-    expect(leaf).to_have_attribute("aria-label", closed)
+    expect(leaf).to_have_attribute("aria-label", offline)
 
     page.locator("#br-steel .lf-pick").click()
-    expect_panel_says(page, "Kept in this tab until the page reopens")
+    expect_panel_says(page, "Kept in this tab until the page reconnects")
     # Only this tab holds the pick, so leaving it asks first.
     assert not page.evaluate(
         "dispatchEvent(new Event('beforeunload', { cancelable: true }))"
@@ -194,11 +202,10 @@ def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
     write(page_comment(page), words)
     page.keyboard.press("ControlOrMeta+Enter")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "Sends when the page reopens"
+        "Sends when the page reconnects"
     )
     expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
-    expect(leaf).to_have_attribute("aria-label", closed)
-    expect(leaf).not_to_have_attribute("data-lf-tone", re.compile(r".+"))
+    expect(leaf).to_have_attribute("aria-label", offline)
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_have_count(0)
 
     server = hosting_model.TemporaryPageServer(
@@ -213,5 +220,5 @@ def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
         ),
         failure="what the user did never reached the reopened page",
     )
-    expect(leaf).not_to_have_attribute("aria-label", closed)
+    expect(leaf).not_to_have_attribute("aria-label", offline)
     consume_browser_errors(page, ChromiumSays("net::ERR"))

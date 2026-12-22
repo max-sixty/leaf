@@ -211,12 +211,16 @@
             <em>Not answered</em>: Leaf couldn’t get an answer. Send the comment again.
           </li>
           <li>
-            <em>No session holding page</em>, <em>Not on this page right now</em>,
-            <em>Page closed — ask Claude for it</em> or
-            <em>Sends when the page reopens</em>: the agent’s session has ended. Resume
-            it and send it any message, or start a new one and ask it for the page. Once
-            the page has closed, keep this browser tab open until then, because anything
-            you do is saved only in the tab.
+            <em>No session holding page</em> or <em>Not on this page right now</em>: the
+            agent’s session has ended. Resume it and send it any message, or start a new
+            one and ask it for the page.
+          </li>
+          <li>
+            <em>Page offline — ask Claude for it</em> or
+            <em>Sends when the page reconnects</em>: the tab can’t reach the page, most
+            often because the agent has quit. Start it and ask it for the page. Keep
+            this browser tab open until then, because anything you do is saved only in
+            the tab.
           </li>
         </ul>
       </section>

@@ -18,7 +18,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
-import { isClosed } from "../state/page-closed.js";
 import { readApplication } from "../state/semantic-state.js";
 import { isReaction } from "../state/thread/model.js";
 import {
@@ -132,12 +131,12 @@ function createDelivery({
         Effect.tapError(() =>
           Effect.sync(() => {
             // A refused key ends only when the user opens the link, so say that rather
-            // than promising a retry that cannot succeed on its own. A closed page is no
-            // error: its status and the gesture itself say when the gesture goes.
+            // than promising a retry that cannot succeed on its own. While the server
+            // can't be reached, the status and the gesture itself say when it goes.
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${through}`
-                : isClosed(readApplication())
+                : readApplication().reach.reach === "unreachable"
                   ? null
                   : `Lost the connection — keep this tab open so ${through}`,
             );

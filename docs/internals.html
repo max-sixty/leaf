@@ -3528,11 +3528,11 @@ flowchart TD
                       session claims it. The update stays saved.
                     </td>
                   </tr>
-                  <tr id="stages-closed">
-                    <th scope="row"><em>Sends when the page reopens</em></th>
+                  <tr id="stages-unsent">
+                    <th scope="row"><em>Sends when the page reconnects</em></th>
                     <td>
-                      The page’s server stopped before it took the update. The browser
-                      tab keeps it, and sends it once an agent reopens the page.
+                      The tab can’t reach the page’s server. The tab keeps the update
+                      and sends it once the server answers.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -3732,10 +3732,12 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">
-                    <th scope="row">Lost the connection — reconnecting</th>
+                    <th scope="row">Page offline — ask Claude for it</th>
                     <td>
-                      The tab can’t reach the page’s server. The tab keeps its changes
-                      and sends them once the server answers.
+                      The tab can’t reach the page’s server, because the session ended
+                      or the network dropped. The tab keeps its changes and sends them
+                      once the server answers. On leaf.page it reads
+                      <em>Lost the connection — reconnecting</em>.
                     </td>
                   </tr>
                 </tbody>

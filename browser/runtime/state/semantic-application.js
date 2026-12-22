@@ -19,7 +19,7 @@ import {
 
 } from "./work/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
-import { isClosed, isUnheld } from "./page-closed.js";
+import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
@@ -955,7 +955,6 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
-    const closed = isClosed({ reach, authoritative: state });
     // A send this tab has not delivered, in the served workflow's shape, naming the
     // record it serves once `localUpdates` publishes it.
     const localWorkflow = (entry             )                  => {
@@ -987,7 +986,7 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
-        closed: closed && SENDING.has(entry.state),
+        unsent: reach.reach === "unreachable" && SENDING.has(entry.state),
         subject: { kind: "thread", id: thread },
         revision: entry.event.revision ?? document.revision,
       };

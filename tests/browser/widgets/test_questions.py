@@ -145,10 +145,9 @@ PICTURED_QUESTION_PAGE = leaf_page(
 )
 
 
-def test_every_option_stands_apart_as_a_framed_card(browser, serve):
-    """A live group draws its options as framed cards a gap apart, whatever they hold:
-    a drawing, a capture, a titled case or bare words. So every question looks alike,
-    and an author's `label` changes what Leaf calls an option, not how it looks.
+def test_titled_options_stand_apart_and_names_alone_join(browser, serve):
+    """A live group draws titled options as framed cards a gap apart, and options that are
+    names alone as one list, each sharing an edge with the next.
 
     The cards read down unless the author asks for `across`, so each picture stands at
     the size its author gave it, in the reading column or a group given `data-width`;
@@ -168,7 +167,7 @@ def test_every_option_stands_apart_as_a_framed_card(browser, serve):
               tops: [yes, no].map((r) => Math.round(r.top)),
               lefts: [yes, no].map((r) => Math.round(r.left)),
               gap: Math.round(
-                no.top >= yes.bottom ? no.top - yes.bottom : no.left - yes.right),
+                no.top > yes.top ? no.top - yes.bottom : no.left - yes.right),
               spacing: parseFloat(getComputedStyle(group).rowGap),
               edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s)))},
               pictures: ['yes', 'no'].map((s) =>
@@ -178,7 +177,8 @@ def test_every_option_stands_apart_as_a_framed_card(browser, serve):
     )
     for id in ("pictured", "widened", "across", "captured", "rowed", "worded"):
         assert at[id]["edges"] == {"group": 0, "options": [1, 1]}, (id, at)
-        assert at[id]["gap"] == at[id]["spacing"] > 0, (id, at)
+        joined = id == "rowed"
+        assert at[id]["gap"] == (-1 if joined else at[id]["spacing"]), (id, at)
     for id in ("pictured", "widened", "captured", "rowed", "worded"):
         assert at[id]["tops"][0] < at[id]["tops"][1], (id, at)
         assert at[id]["lefts"][0] == at[id]["lefts"][1], (id, at)

@@ -3,8 +3,8 @@
  * digit, the § reference and the option the user writes; without it the markup still
  * reads as a list of alternatives.
  *
- * Every option takes this one form, whatever it holds. A `label` changes what Leaf calls
- * an option, not how it looks: an option without one is its name and nothing else.
+ * Every option takes this one form, whatever it holds, and options that are names alone
+ * join into a list. An option without a `label` is its name and nothing else.
  *
  * - The mark leads, one gap from the name, in the size Leaf draws every choice's
  *   (`--lf-choice-mark`, controls.css).
@@ -94,6 +94,26 @@ lf-option {
   lf-options:not(:where([data-lf-exhibit]) *) > lf-option,
   lf-options:has(> lf-option > [part~="mark"]) > lf-option {
     padding-inline-start: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+  }
+}
+
+/* Options that are names alone are a list, each sharing an edge with the next. */
+lf-options:not([across]):not(:has(> lf-option[label])) > lf-option {
+  --lf-option-pad: 8px;
+  border-radius: 0;
+  &:first-of-type {
+    border-start-start-radius: var(--lf-r);
+    border-start-end-radius: var(--lf-r);
+  }
+  &:last-of-type {
+    border-end-start-radius: var(--lf-r);
+    border-end-end-radius: var(--lf-r);
+  }
+  & + lf-option {
+    margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
+  }
+  &:is([selected], :hover) {
+    z-index: 1;
   }
 }
 

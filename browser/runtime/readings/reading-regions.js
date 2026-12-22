@@ -89,7 +89,7 @@ import {
   renderedParent,
 } from "../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { pageScroller } from "../dom/scrolling.js";
+import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import { holdReach, reachReadingScroller } from "../dom/reach.js";
 import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
@@ -260,6 +260,13 @@ export const unconcealedReadingRegions = () =>
   [...regions.values()]
     .filter((region) => live(region) && !concealed(region) && !skipped(region.body))
     .map(regionRecord);
+
+// Take the page and every region a landing may move from a scroll the browser drives
+// (dom/scrolling.js, `stopBrowserScroll`), before the landing reads where things stand.
+export const stopReadingScrolls = () =>
+  stopBrowserScroll(
+    new Set([pageScroller, ...unconcealedReadingRegions().map(({ body }) => body)]),
+  );
 
 // The region whose host is nearest around `node`: the first its climb meets.
 const regionAt = (node                         ) =>

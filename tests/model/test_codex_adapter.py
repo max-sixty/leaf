@@ -20,7 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from conftest import CLAUDE_IDENTITY, HOOKED_SESSIONS, LEAF_COMMAND
+from conftest import HOOKED_SESSIONS, LEAF_COMMAND
 from interact_support import (
     EVERY_TURN_DEPENDENCIES,
     PAGE,
@@ -56,6 +56,7 @@ from leaf.agents import codex_desktop as codex_desktop_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import codex_transcript as codex_transcript_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
@@ -76,6 +77,9 @@ from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+
+# The task whose adapter a test runs in its own process.
+CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
 
 
 def codex_start_announcement(process) -> str:
@@ -166,6 +170,136 @@ def test_codex_readdresses_a_collecting_record_if_its_delivery_id_collides(
         codex_model.record_path("collision-test", "bbbbbbbbbbbbbbbb")
     ).is_file()
     assert not codex_model.RECORD.file(path).exists()
+
+
+def test_a_saved_draft_goes_to_a_codex_turn_only_with_what_opens_a_delivery(
+    page_dir, codex_loop, capsys, monkeypatch
+):
+    """A saved draft opens no delivery by any of Codex's routes: a host's start, the tool
+    hook, or a pass of the adapter or `leaf wait`, which wakes for any deliverable
+    input. A comment takes it along through the tool hook, and an edit saved after that
+    offer waits for the next comment."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+
+    def save(words):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "letter",
+                "verb": "edit",
+                "detail": {"value": words},
+                "answered": True,
+            },
+        )
+
+    def comment():
+        said = {"kind": "comment", "author": "user", "text": "Please send it."}
+        return append_carried_log_record(page_dir, said)
+
+    def hook(event):
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": event,
+                "session_id": "codex-thread",
+                "turn_id": "user-turn",
+            },
+        )
+        return capsys.readouterr().out
+
+    def offered(output):
+        context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+        [batch] = inlined(context)["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    save("Pay by 13 January.")
+    saved = save("Pay by 15 January.")
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    with pytest.raises(RuntimeError, match="no Leaf input"):
+        codex_model.prepare_codex_delivery(page_dir, host)
+    codex_loop(page_dir)
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    assert hook("PostToolUse") == ""
+    with transaction_model.PageTransaction(page_dir) as page:
+        assert delivery_model.deliverable(page) == []
+    assert codex_records("codex-thread") == []
+
+    asked = comment()
+    assert offered(hook("PostToolUse")) == [saved["id"], asked["id"]]
+    [(first, _)] = codex_records("codex-thread")
+    later = save("Pay by 17 January.")
+    assert hook("PostToolUse") == ""
+    assert [path for path, _ in codex_records("codex-thread")] == [first]
+    delivery_ack_model.cmd_delivery_ack(first.stem)
+    asked = comment()
+    assert offered(hook("PostToolUse")) == [later["id"], asked["id"]]
+
+
+@pytest.mark.parametrize("outcome", ["queued", "abandoned"])
+def test_a_saved_draft_s_mark_says_what_became_of_its_codex_delivery(page_dir, outcome):
+    """Codex's queue holds the edit with the comment it went with, so its mark reads
+    queued, past the time after which one nothing took reads still queued. A delivery
+    Leaf gave up on told Codex of neither, so the edit isn't marked delivered and goes
+    with what the user sends next."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 13 January."},
+            "answered": True,
+        },
+    )
+
+    def comment():
+        said = {"kind": "comment", "author": "user", "text": "Please send it."}
+        return append_carried_log_record(page_dir, said)
+
+    asked = comment()
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    offer = codex_model.prepare_codex_delivery(page_dir, host).payload
+    if outcome == "queued":
+        codex_model.accept_codex_delivery("hosted", offer["id"], None)
+    else:
+        codex_model.abandon_uncertain_delivery("hosted", offer)
+    events = events_model.read_events(page_dir)
+    [pickup] = [event for event in events if event["kind"] == "pickup"]
+    assert pickup["phase"] == ("queued" if outcome == "queued" else "failed")
+    assert pickup["events"] == [saved["id"], asked["id"]]
+    # What the mark's word follows (`activity._stand_workflows`).
+    [mark] = [
+        workflow["pickup"]
+        for workflow in read_work(page_dir, events).durable.workflows
+        if workflow["input"] == saved["id"]
+    ]
+    assert mark == ("queued" if outcome == "queued" else None)
+
+    again = comment()
+    with transaction_model.PageTransaction(page_dir) as page:
+        carried = [event["id"] for event in delivery_model.deliverable(page)]
+    assert carried == [
+        *([saved["id"]] if outcome == "abandoned" else []),
+        again["id"],
+    ]
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
@@ -919,9 +1053,6 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
         sessions_model.SESSION_RUNTIME.remove(
             cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
         )
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     monkeypatch.setattr(codex_run_model, "held_pages", lambda _session: [])
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     persistent = tmp_path / "persistent"
@@ -969,7 +1100,7 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
         )
     codex_adapter_model.adapter_log_path("codex-thread").write_text("started\n")
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     kept = codex_state_model.delivery_dir("codex-thread")
     assert not codex_state_model.delivery_dir("ended-task").exists()
     assert not codex_adapter_model.adapter_log_path("codex-thread").exists()
@@ -987,17 +1118,15 @@ def test_a_codex_adapter_retiring_with_no_page_leaves_only_records_a_page_needs(
 
 def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch):
     """A failed start keeps the original error and releases both listening proofs."""
-    harness = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
-    monkeypatch.setattr(codex_run_model, "session_harness", lambda: harness)
 
     def unsupported(_path):
         raise Refused("queue unsupported")
 
     monkeypatch.setattr(codex_run_model, "check_queue_command", unsupported)
     with pytest.raises(Refused, match="queue unsupported"):
-        codex_run_model.run_adapter("codex")
-    assert not leases_model.adapter_is_live(harness.session)
-    assert not leases_model.wait_is_live(None, harness.session)
+        codex_run_model.run_adapter(CODEX_TASK, "codex")
+    assert not leases_model.adapter_is_live(CODEX_TASK.session)
+    assert not leases_model.wait_is_live(None, CODEX_TASK.session)
 
 
 class _NextPass(BaseException):
@@ -1014,9 +1143,6 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     successor through the new copy's launcher once its own leases are gone, while it
     holds the start lock that keeps a claim from starting another adapter meanwhile,
     and tries again when the successor refuses. An unreplaced copy goes on."""
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
     for directory in (".git", ".venv"):
         (root / directory).mkdir(parents=True)
@@ -1056,12 +1182,14 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     monkeypatch.setattr(codex_adapter_model, "starting_detached", starting)
     if not replaced:
         with pytest.raises(_NextPass):
-            codex_run_model.run_adapter("codex")
+            codex_run_model.run_adapter(CODEX_TASK, "codex")
         assert started == []
         return
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     launcher = (root / "bin" / "leaf").resolve()
-    assert started == [(["codex", "run", "--codex-path", "codex"], launcher)] * 2
+    task = harness_model.harness_argument(CODEX_TASK)
+    arguments = ["codex", "run", "--codex-path", "codex", "--harness", task]
+    assert started == [(arguments, launcher)] * 2
 
 
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
@@ -2776,7 +2904,6 @@ def test_a_comment_behind_a_codex_approval_says_where_it_waits(
         env=codex_env
         | {
             "CODEX_HOME": str(socket_dir),
-            "CODEX_THREAD_ID": "codex-thread",
             "FAKE_CODEX_LOG": str(log),
         },
     )
@@ -2830,6 +2957,8 @@ def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
             "run",
             "--codex-path",
             str(program),
+            "--harness",
+            harness_model.harness_argument(CODEX_TASK),
             "--handshake",
             str(end.fileno()),
         ],

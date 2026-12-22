@@ -3919,7 +3919,7 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
         started.set()
         assert release.wait(COMPOSITE_TIMEOUT)
         assert fetch(state_url, token=None) == (200, before)
-        return RenderReading([])
+        return RenderReading([], [])
 
     monkeypatch.setattr(
         browser_command,
@@ -3928,7 +3928,7 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
     )
     monkeypatch.setattr(browser_command, "run_page_code", lambda *args: [])
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command.PageScreens, "save", lambda *args: None)
+    monkeypatch.setattr(browser_command, "save_screens", lambda *args: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:

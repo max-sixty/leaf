@@ -88,7 +88,7 @@ together).
 Plain `page check` runs one browser reading as well. Every page is run once at its
 reader's window, and fails on each `error` event its runtime posts, the same events
 `leaf wait` delivers (`pages/render_check/page_code.py`). The same run saves one screen,
-the window as the page opens (`screens.PageScreens.opening`). Most faults a reader meets
+the window as the page opens (`screens.save_opening`). Most faults a reader meets
 first, such as a chart with no line or a decision pushed off the window, break no rule a
 check states, and the author sees them in the picture before serving the page. A thread
 command runs message markup placing a data widget, a page widget or a widget naming page
@@ -170,8 +170,8 @@ description (`pages/render_check/command.py`). A screen is taken of a ready page
 stopped early, as at a page that cannot start, or that found the page never got ready,
 gets none, because the page would be no readier for a screen. A page that is not ready
 when the check opens it for a screen, as one whose module fails only on a phone, fails
-the check with a `not-ready` finding, and the check saves the screens it had taken by
-then. Screens are the command's, so the suite takes none.
+the check with a `not-ready` finding, and the check saves no screens. Screens are the
+command's, so the suite takes none.
 
 The gate serves its probe modules and the runtime they import from the Leaf running
 the command (`runtime_selection.py`), so the probes always meet the runtime they were

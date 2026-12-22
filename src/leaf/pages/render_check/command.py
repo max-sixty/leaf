@@ -15,7 +15,7 @@ from leaf.pages.page_snapshot import PageSnapshot
 from leaf.pages.render_check.browser import browser_hint, launch_browser
 from leaf.pages.render_check.page_code import run_page_code
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.screens import PageScreens, ScreenFailed
+from leaf.pages.render_check.screens import ScreenFailed, save_opening, save_screens
 from leaf.pages.render_check.version import RenderReading, render_revision
 from leaf.serving.reader import read_reader
 from leaf.source.render_probes import RENDER_VIEWPORT
@@ -155,8 +155,8 @@ class BrowserCheck:
     was not asked for, and where the page's code kept it from getting ready, so `ran`
     names only the gates that read the page. `screens` is the directory and each saved
     screen with what it shows, including where a gate found failures, and None where
-    none was asked for or the page never got ready for one (`browser_check`).
-    `desktop` is the reader's window, which the gates read the page at."""
+    none was asked for or the page was not ready for them (`browser_check`). `desktop`
+    is the reader's window, which the gates read the page at."""
 
     gates: list[str]
     desktop: Desktop
@@ -245,45 +245,56 @@ def browser_check(
     the screens, since it would be no readier for them and the check would only wait for
     it again. A page that is not ready, or reports an error it hadn't at the desktop
     window, when opened for a screen, as one with a widget whose module fails only on a
-    phone, fails the check: the reading gains findings that say which screens, and the
-    screens taken before it are saved."""
+    phone, fails the check: the reading gains findings that say which screens, and no
+    screens are saved."""
     artifact = snapshot.artifact(snapshot.active_revision())
     gates = ["page code", "render check"] if render else ["page code"]
     desktop = desktop_viewport(page_dir)
     scheme = user_scheme(page_dir)
 
     def read(browser, url: str):
-        with PageScreens(page_dir, desktop.viewport, scheme) as shots:
-            if not render:
-                code = run_page_code(
-                    browser, url, scheme, desktop.viewport, shots if screens else None
+        saved = None
+        if not render:
+
+            def picture(page):
+                nonlocal saved
+                saved = save_opening(page, page_dir)
+
+            then = picture if screens else None
+            code = run_page_code(browser, url, scheme, desktop.viewport, then)
+            return code, None, saved
+        # The render's page takes the page-code reading, so the page loads once for
+        # both.
+        errors: list[Finding] = []
+        reading = render_revision(
+            browser,
+            url,
+            desktop=desktop.viewport,
+            scheme=scheme,
+            page_declarations=artifact.page_declarations,
+            page_code=errors,
+        )
+        if errors and not reading.complete:
+            return errors, None, None
+        ready = reading.complete and not any(
+            found.code == "not-ready" for found in reading.findings
+        )
+        if screens and ready:
+            try:
+                saved = save_screens(
+                    browser,
+                    url,
+                    reading,
+                    page_dir,
+                    desktop.viewport,
+                    scheme,
+                    quiet=not errors,
                 )
-                return code, None, shots.save()
-            # The render's page takes the page-code reading and the desktop's screens,
-            # so the page loads once for all three.
-            errors: list[Finding] = []
-            reading = render_revision(
-                browser,
-                url,
-                desktop=desktop.viewport,
-                scheme=scheme,
-                page_declarations=artifact.page_declarations,
-                page_code=errors,
-                screens=shots if screens else None,
-            )
-            if errors and not reading.complete:
-                return errors, None, None
-            ready = reading.complete and not any(
-                found.code == "not-ready" for found in reading.findings
-            )
-            if screens and ready:
-                try:
-                    shots.others(browser, url, quiet=not errors)
-                except ScreenFailed as failed:
-                    reading = replace(
-                        reading, findings=[*reading.findings, *failed.findings]
-                    )
-            return errors, reading, shots.save()
+            except ScreenFailed as failed:
+                reading = replace(
+                    reading, findings=[*reading.findings, *failed.findings]
+                )
+        return errors, reading, saved
 
     with preview_server(page_dir, snapshot) as url:
         try:
@@ -296,7 +307,7 @@ def browser_check(
                 gates,
                 desktop,
                 page_code=missed,
-                render=RenderReading(missed, complete=False) if render else None,
+                render=RenderReading(missed, [], complete=False) if render else None,
             )
     return BrowserCheck(gates, desktop, browser_name, errors, reading, saved)
 

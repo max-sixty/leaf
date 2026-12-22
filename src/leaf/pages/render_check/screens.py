@@ -2,27 +2,26 @@
 
 The gate's findings say what is broken; they cannot say whether the page reads well,
 which is the author's judgment of a picture. Plain `page check` takes one, of the page
-its code ran in (`page_code.run_page_code`): the reader's window as the page opens
-(`PageScreens.opening`), so its author sees the page before serving it. With
-`--render`, the check takes its desktop screens of the page its render reading drives
-(`version._render_revision_attempt`), each at the step
-where the reading leaves the page as the screen needs it (`PageScreens`): the page as it
-opened, then the resized desktop at the widest window the sweep reaches and at the
-widths where the page's arrangement is at its tightest before it changes. These are
-resized desktop views, not fresh arrivals at each width; page code that depends on its
-initial window keeps the desktop's startup state. A separate fresh phone supplies mobile
-input capabilities from startup.
+its code ran in: the reader's window as the page opens (`save_opening`), so its author
+sees the page before serving it. With `--render`, the check captures a fresh desktop
+arrival, then resizes that desktop through selected expansion views: the widest
+window the sweep reaches, followed by the widths where the page's arrangement is
+at its tightest before it changes or its margin content changes. These are resized
+desktop views, not fresh arrivals at each width or a replay of every sweep width;
+page code that depends on its initial window keeps the desktop's startup state.
+A separate fresh phone supplies mobile input capabilities from startup.
 
 Desktop and phone captures each cover the first eight screens at most, with the label
 saying how many of the page's screens they are. The widest-window capture takes one
 top-of-page screen, at least `WIDEST_MIN_HEIGHT` tall, when the desktop is narrower,
 and arrangement captures keep at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread
 widest to narrowest, showing the first box that changed. When the page has items
-waiting on the user (`on_lists.on_user`), the reading walks the first eight open
-questions with `m` once it has read everything the walk's opened disclosures could
-change, opening the view that holds each one; a page with nothing waiting on the user
-skips the walk. `m` walks everything waiting on the user, so a thread or a handed-back
-widget action it stops at on the way gets no screen.
+waiting on the user (`on_lists.on_user`), the same desktop returns to its initial size
+and top afterward and walks the first eight open questions with `m`, opening the view
+that holds each one; running the walk after the expansion views keeps its opened
+disclosures out of them, and a page with nothing waiting on the user skips the walk.
+`m` walks everything waiting on the user, so a thread or a handed-back widget action
+it stops at on the way gets no screen.
 
 Every screen is drawn in a browser preferring the reader's color scheme
 (`command.user_scheme`). When the root declares both `light` and `dark`
@@ -44,7 +43,7 @@ a page no taller than the window, is named on that one instead.
 The screens go to one directory per page or package under the state home's screens/,
 which the check names; a check writes a fresh directory beside it and then puts it in
 its place, so a reader never meets half of one check's screens and half of another's
-(`_beside`, `_put`). The page directory is the page's record, and a file there would
+(`_fresh_screens`). The page directory is the page's record, and a file there would
 count as activity on the page.
 
 A screen is the window as the reader sees it, fixed chrome included, scrolled by most
@@ -117,7 +116,7 @@ def _open(
     that reports an error on its way to ready, as a widget whose module fails only on
     a phone does, raises `ScreenFailed`. The render reading found the page ready at the
     desktop window, and `quiet` where `quiet`, so its author needs to know where it was
-    not. One that reported errors there has said what it would say again here, so its
+    not. One whose code failed there has said what it would say again here, so its
     errors raise nothing."""
     context = open_render_context(
         browser,
@@ -162,9 +161,12 @@ def _open(
     return context, page
 
 
-def _down_the_page(page, into: Path, stem: str, most: int) -> tuple[list[Path], int]:
-    """The page's first screens, `most` of them at most, and how many screens the whole
-    page takes."""
+def _down_the_page(
+    page, into: Path, name: str, most: int = MOST_SCREENS
+) -> list[tuple[Path, str]]:
+    """The page's first screens, `most` of them at most, each with what they show: the
+    view's `name`, how many of the page's screens they are, and the regions that scroll
+    past them."""
     height = page.viewport_size["height"]
     tall = page.evaluate("document.documentElement.scrollHeight")
     step = int(height * 0.85)
@@ -173,10 +175,15 @@ def _down_the_page(page, into: Path, stem: str, most: int) -> tuple[list[Path], 
     for k in range(min(most, total)):
         page.evaluate("top => window.scrollTo(0, top)", k * step)
         rendered(page)
-        shot = into / f"{stem}-{k + 1}.png"
+        shot = into / f"{name}-{page.viewport_size['width']}px-{k + 1}.png"
         page.screenshot(path=shot)
         shots.append(shot)
-    return shots, total
+    label = name
+    if total > len(shots):
+        first = "first" if len(shots) == 1 else f"first {len(shots)}"
+        label = f"{label}, the {first} of the page's {total} screens"
+    label = _with_overflowing(page, label)
+    return [(shot, label) for shot in shots]
 
 
 # Where a press of `m` left the user: the question they stand in, as the runtime marks it
@@ -235,18 +242,20 @@ def screens_dir(page_dir: Path) -> Path:
     return page_files("screens", page_dir)
 
 
-def _beside(final: Path) -> tempfile.TemporaryDirectory:
-    """A fresh directory beside `final` to take screens into, removed as its block ends
-    unless `_put` has moved it."""
+@contextmanager
+def _fresh_screens(final: Path):
+    """A fresh directory beside `final` to take screens into, which replaces `final`
+    once the block ends. A raise in the block removes it and leaves `final` as it
+    was."""
     final.parent.mkdir(exist_ok=True)
-    return tempfile.TemporaryDirectory(dir=final.parent, prefix=f".{final.name}-")
-
-
-def _put(fresh: Path, final: Path) -> None:
-    """Replace `final` with the screens in `fresh`."""
-    if final.exists():
-        shutil.rmtree(final)
-    fresh.rename(final)
+    # After the rename below, the block finds no directory here and removes nothing.
+    with tempfile.TemporaryDirectory(
+        dir=final.parent, prefix=f".{final.name}-"
+    ) as fresh:
+        yield Path(fresh)
+        if final.exists():
+            shutil.rmtree(final)
+        Path(fresh).rename(final)
 
 
 # Scroll the first element `s` selects to the window's top, and say whether there is one.
@@ -277,156 +286,124 @@ def _selected_arrangements(
     ]
 
 
-@contextmanager
-def _still(page):
-    """Turn off, for the screens the block takes, the motion a reader can ask a page to
-    do without, so none shows a glide half way. Read in Chromium only, as
-    `readings._unreduced_motion` is and for its reason."""
-    chromium = page.context.browser.browser_type.name == "chromium"
-    if chromium:
-        page.emulate_media(reduced_motion="reduce")
-    yield
-    if chromium:
-        page.emulate_media(reduced_motion="null")
-
-
-class PageScreens:
-    """The screens one page check saves, in the order it lists them, for the page at
-    `page_dir` in `scheme`, with desktop and arrangement screens at the `desktop`
-    window's height and the widest-window screen at least `WIDEST_MIN_HEIGHT` tall.
-
-    Plain `page check` hands the page its code ran in to `opening`. The render reading
-    hands its settled page to `arrival`, `expansions` and `questions` in turn, and
-    `others` opens the pages the reading has none of. `save` replaces the last check's
-    screens. A page that never got ready saves none."""
-
-    def __init__(self, page_dir: Path, desktop: dict, scheme: str):
-        self.final = screens_dir(page_dir)
-        self.desktop = desktop
-        self.scheme = scheme
-        self.other = OTHER_SCHEME[scheme]
-        self.both_schemes = False
-        self.views: dict[str, list[tuple[Path, str]]] = {
-            view: []
-            for view in ("desktop", "questions", "expansions", "scheme", "phone")
-        }
-
-    def __enter__(self) -> "PageScreens":
-        self._fresh = _beside(self.final)
-        self.into = Path(self._fresh.name)
-        return self
-
-    def __exit__(self, *_exc) -> None:
-        self._fresh.cleanup()
-
-    def _shoot(self, view: str, page, name: str, label: str) -> None:
-        shot = self.into / name
-        page.screenshot(path=shot)
-        self.views[view].append((shot, label))
-
-    def _shoot_scheme(self, page) -> None:
-        self._shoot(
-            "scheme",
-            page,
-            f"{self.other}-{self.desktop['width']}px.png",
-            f"desktop, preferring the {self.other} scheme;"
-            f" every other screen prefers {self.scheme}",
-        )
-
-    def _whole(self, view: str, page, most: int = MOST_SCREENS) -> None:
-        shots, total = _down_the_page(
-            page, self.into, f"{view}-{page.viewport_size['width']}px", most
-        )
-        label = view
-        if total > len(shots):
-            first = "first" if len(shots) == 1 else f"first {len(shots)}"
-            label = f"{label}, the {first} of the page's {total} screens"
-        label = _with_overflowing(page, label)
-        self.views[view] = [(shot, label) for shot in shots]
-
-    def opening(self, page) -> None:
-        """The desktop window as the page opens, for plain `page check`."""
+def save_opening(page, page_dir: Path) -> tuple[Path, list[tuple[Path, str]]]:
+    """Save the window as the ready `page` opens, replacing the last check's screens;
+    return their directory and the file with what it shows."""
+    final = screens_dir(page_dir)
+    with _fresh_screens(final) as into:
         finish_at_top(page)
-        self._whole("desktop", page, most=1)
+        saved = _down_the_page(page, into, "desktop", most=1)
+    return final, [(final / shot.name, label) for shot, label in saved]
 
-    def arrival(self, page) -> None:
-        """The page as it opened, at the desktop window and standing at its top."""
-        with _still(page):
+
+def save_screens(
+    browser,
+    url: str,
+    reading,
+    page_dir: Path,
+    desktop: dict,
+    scheme: str,
+    quiet: bool = True,
+) -> tuple[Path, list[tuple[Path, str]]]:
+    """Save the screens for `reading`'s page, replacing the last check's, in `scheme`,
+    plus one desktop screen in the other scheme when the root declares both `light`
+    and `dark`, with desktop and arrangement screens at the `desktop` window's height
+    and the widest-window screen at least `WIDEST_MIN_HEIGHT` tall; return their
+    directory and each file with what it shows. Raises `ScreenFailed` where the page
+    fails when opened for a screen (`_open`), which on a page whose code failed the
+    reading, and so isn't `quiet`, means only that it never got ready there."""
+    final = screens_dir(page_dir)
+    other = OTHER_SCHEME[scheme]
+    saved = []
+    with _fresh_screens(final) as into:
+        context, page = _open(
+            browser, url, desktop, scheme, "desktop screens", quiet=quiet
+        )
+        other_shot = None
+        other_label = (
+            f"desktop, preferring the {other} scheme;"
+            f" every other screen prefers {scheme}"
+        )
+        try:
             schemes = page.evaluate(
                 "() => getComputedStyle(document.documentElement)"
                 ".colorScheme.split(/\\s+/)"
             )
-            self.both_schemes = {"light", "dark"} <= set(schemes)
-            # Firefox WebDriver BiDi rejects `emulation.setMediaFeaturesOverride` on
-            # pages holding an iframe ("is not top-level"), so `save` opens a fresh
-            # desktop for the other scheme in every engine but Chromium.
-            if (
-                self.both_schemes
-                and page.context.browser.browser_type.name == "chromium"
-            ):
-                page.emulate_media(color_scheme=self.other)
+            both_schemes = {"light", "dark"} <= set(schemes)
+            # Capture the alternate scheme on Chromium at arrival before scrolling or
+            # resizing. Firefox WebDriver BiDi rejects
+            # `emulation.setMediaFeaturesOverride` on pages holding an iframe
+            # ("is not top-level"), so non-Chromium engines open a fresh desktop
+            # context below instead (`readings._unreduced_motion`).
+            if both_schemes and browser.browser_type.name == "chromium":
+                page.emulate_media(color_scheme=other)
                 rendered(page)
                 finish_at_top(page)
-                self._shoot_scheme(page)
-                page.emulate_media(color_scheme=self.scheme)
+                shot = into / f"{other}-{desktop['width']}px.png"
+                page.screenshot(path=shot)
+                other_shot = (shot, other_label)
+                page.emulate_media(color_scheme=scheme)
                 rendered(page)
                 finish_at_top(page)
-            self._whole("desktop", page)
-
-    def expansions(self, page, changes: list[tuple[int, str, str]]) -> None:
-        """The desktop resized to the widest window the sweep reaches, unless it is
-        already as wide, and to the widths before the page's arrangement `changes`."""
-        with _still(page):
-            if self.desktop["width"] < max(SWEEP_WIDTHS):
+            saved.extend(_down_the_page(page, into, "desktop"))
+            after_desktop = len(saved)
+            # A desktop already at or past the widest swept width needs no widest pass.
+            if desktop["width"] < max(SWEEP_WIDTHS):
                 width = max(SWEEP_WIDTHS)
-                settle_at(page, width, max(self.desktop["height"], WIDEST_MIN_HEIGHT))
-                label = _with_overflowing(page, "resized desktop, the widest window")
-                self._shoot("expansions", page, f"widest-{width}px.png", label)
-            for width, selector, said in _selected_arrangements(changes):
-                settle_at(page, width, self.desktop["height"])
+                settle_at(page, width, max(desktop["height"], WIDEST_MIN_HEIGHT))
+                shot = into / f"widest-{width}px.png"
+                page.screenshot(path=shot)
+                saved.append(
+                    (
+                        shot,
+                        _with_overflowing(page, "resized desktop, the widest window"),
+                    )
+                )
+            for width, selector, said in _selected_arrangements(reading.arrangement):
+                settle_at(page, width, desktop["height"])
                 page.evaluate(SCROLL_TO, selector)
                 rendered(page)
-                label = f"resized desktop, the tightest before {said}"
-                self._shoot("expansions", page, f"{width}px-arrangement.png", label)
-
-    def questions(self, page) -> None:
-        """The walk through the page's open questions, from the desktop's top."""
-        with _still(page):
-            shots, more = _questions_in_turn(page, self.into)
-        label = "desktop, each press of `m` from the top, at the next open question"
-        if more:
-            label = f"{label}, the first {len(shots)} of the page's open questions"
-        self.views["questions"] = [(shot, label) for shot in shots]
-
-    def others(self, browser, url: str, *, quiet: bool) -> None:
-        """Take the phone's screens, and the other scheme's where the reading's engine
-        couldn't. Raises `ScreenFailed` where the page fails when opened for a screen
-        (`_open`), which on a page that isn't `quiet` at the desktop window means only
-        that it never got ready there."""
-        if self.both_schemes and not self.views["scheme"]:
-            which = f"{self.other} desktop screen"
-            context, page = _open(
-                browser, url, self.desktop, self.other, which, quiet=quiet
-            )
-            self._shoot_scheme(page)
+                shot = into / f"{width}px-arrangement.png"
+                page.screenshot(path=shot)
+                saved.append((shot, f"resized desktop, the tightest before {said}"))
+            if reading.has_on_user:
+                if page.viewport_size != desktop:
+                    settle_at(page, desktop["width"], desktop["height"])
+                else:
+                    finish_at_top(page)
+                question_shots, more = _questions_in_turn(page, into)
+                question_label = (
+                    "desktop, each press of `m` from the top, at the next open question"
+                )
+                if more:
+                    question_label = (
+                        f"{question_label}, the first {len(question_shots)}"
+                        " of the page's open questions"
+                    )
+                saved[after_desktop:after_desktop] = [
+                    (shot, question_label) for shot in question_shots
+                ]
+        finally:
             context.close()
+        if other_shot is not None:
+            saved.append(other_shot)
+        elif both_schemes:
+            which = f"{other} desktop screen"
+            context, page = _open(browser, url, desktop, other, which, quiet=quiet)
+            try:
+                shot = into / f"{other}-{desktop['width']}px.png"
+                page.screenshot(path=shot)
+                saved.append((shot, other_label))
+            finally:
+                context.close()
         context, page = _open(
-            browser, url, PHONE, self.scheme, "phone screens", phone=True, quiet=quiet
+            browser, url, PHONE, scheme, "phone screens", phone=True, quiet=quiet
         )
-        self._whole("phone", page)
-        context.close()
-
-    def save(self) -> tuple[Path, list[tuple[Path, str]]] | None:
-        """Put the directory in place of the last check's, and return it and each file
-        with what it shows; None, leaving the last check's, where nothing was taken."""
-        if not any(self.views.values()):
-            return None
-        _put(self.into, self.final)
-        return self.final, [
-            (self.final / shot.name, label)
-            for view in self.views.values()
-            for shot, label in view
-        ]
+        try:
+            saved.extend(_down_the_page(page, into, "phone"))
+        finally:
+            context.close()
+    return final, [(final / shot.name, label) for shot, label in saved]
 
 
 def save_example_screens(
@@ -447,8 +424,7 @@ def save_example_screens(
     final = page_files("screens", package)
     saved = []
     taken = set()
-    with _beside(final) as fresh:
-        into = Path(fresh)
+    with _fresh_screens(final) as into:
         for layout, url, _ in served_examples(package, pages):
             which = f"screens of the worked examples in the {layout} layout"
             context, page = _open(browser, url, RENDER_VIEWPORT, "light", which)
@@ -471,7 +447,6 @@ def save_example_screens(
                     saved.append((shot, [tag], layout))
             finally:
                 context.close()
-        _put(into, final)
     return final, [
         (
             final / shot.name,

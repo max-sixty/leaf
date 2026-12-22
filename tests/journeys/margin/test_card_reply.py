@@ -13,7 +13,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 def test_a_card_says_new_reply_for_an_answer_past_its_transcript_s_foot(browser, serve):
     """The answer the user waits for, arriving past the card's capped transcript's foot,
-    says New reply there, by the floating panel's rule (thread-card.js, `#fitAnswer`). A
+    says New reply there, by the floating panel's rule (records/thread/answers.js). A
     reader who read back keeps their place. One at the transcript's end keeps their turn
     in sight above the answer, unless the two fit together, when the end shows both. A
     press, a key on the press, or scrolling to the answer's start takes it away, and so

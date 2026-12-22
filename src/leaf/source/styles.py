@@ -562,11 +562,6 @@ def css_syntax_errors(
     ]
 
 
-# What a stylesheet writes where it may load a file (`_css_references`). A data URL
-# loads none, and it is the only URL most sheets of Leaf's write.
-_MAY_LOAD = re.compile(r"url\(\s*[\"']?(?!data:|[\s\"'])|image-set\(|@import", re.I)
-
-
 def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
     """Re-address every URL `source` loads through `address`, the rest byte-for-byte.
 
@@ -575,11 +570,8 @@ def rewrite_css(source: str, address, *, declarations: bool = False) -> str:
     declarations, including the enclosing layout rules, remain.
     Delivery and export re-address through this, and capture collects its
     dependencies from the same `_css_references`, so all three agree on which URLs a
-    sheet has. A stylesheet whose text names no file it could load is not parsed, since
-    a page's own was read when it was captured and the layer's when it was composed.
+    sheet has.
     """
-    if not declarations and not _MAY_LOAD.search(source):
-        return source
     from tinycss2.serializer import serialize_string_value
 
     reading = _read_css(source, declarations)

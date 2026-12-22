@@ -3,7 +3,7 @@
 The check runs the exact candidate once: through upgrade, authoritative presentation,
 and one rendering frame after it, in the reader's color scheme (`command.user_scheme`)
 at the reader's window (`command.desktop_viewport`), and photographs the window as the
-page opens (`screens.PageScreens.opening`). A page with no code of its own is run for
+page opens (`screens.save_opening`). A page with no code of its own is run for
 its picture, which costs the run whatever the page holds. With `--render` the render
 check's page takes this reading (`PageCode`), and its screens include the picture.
 
@@ -208,12 +208,11 @@ def run_page_code(
     url: str,
     scheme: str = "light",
     window: dict = RENDER_VIEWPORT,
-    screens=None,
+    then=None,
 ) -> list[Finding]:
     """Every error the served page reports while it upgrades and first presents, in a
-    page of its own at `window`, drawn in `scheme`. `screens`, where given, takes the
-    window as the page opened (`screens.PageScreens`), failures and all, so long as the
-    page got ready.
+    page of its own at `window`, drawn in `scheme`. `then`, where given, is handed the
+    page once it is ready, whatever its code reported.
 
     Returns the reports, each in the words the runtime gave it, then any stage the page
     never reached; [] is a pass."""
@@ -236,8 +235,8 @@ def run_page_code(
         except PageNotReady as error:
             unready = error
         found = code.findings(page, unready)
-        if screens is not None and unready is None:
-            screens.opening(page)
+        if then is not None and unready is None:
+            then(page)
         return found
     except PlaywrightError as error:
         # A wait that timed out names what never arrived; any other browser error

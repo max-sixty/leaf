@@ -586,23 +586,27 @@ function createServerClient({
     return answer;
   };
 
+  const request =    (
+    url        ,
+    init             ,
+    read                                    ,
+  )                            =>
+    executeHttp(url, { ...init, headers: documentHeadersFn(init.headers) }, (response) =>
+      Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
+    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+
   const requestJsonEffectFn =    (
     url        ,
     init             ,
     what        ,
   )                            =>
-    executeHttp(url, { ...init, headers: documentHeadersFn(init.headers) }, (response) =>
-      Effect.tryPromise({
-        try: () => {
-          if (!admitResponseFn(response))
-            throw new LayerRefused({
-              message: `Leaf's layer changed while requesting ${what}`,
-            });
-          return jsonOf   (response, what);
-        },
-        catch: (error) => error,
-      }),
-    ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+    request(url, init, async (response) => {
+      if (!admitResponseFn(response))
+        throw new LayerRefused({
+          message: `Leaf's layer changed while requesting ${what}`,
+        });
+      return jsonOf   (response, what);
+    });
 
   const requestJsonFn =    (url        , init             , what        )             =>
     runPromise(requestJsonEffectFn   (url, init, what));
@@ -705,21 +709,13 @@ function createServerClient({
       throw new Error("no agent or server is available in an interactive export");
     await layerReady;
     traffic.count("sends");
-    const headers = documentHeadersFn({ "Content-Type": file.type });
+    const init = { method: "POST", headers: { "Content-Type": file.type }, body: file };
     try {
       const answer = await runPromise(
-        executeHttp(
-          urlFor("api/media"),
-          { method: "POST", headers, body: file },
-          (response) =>
-            Effect.tryPromise({
-              try: () => {
-                admitResponseFn(response);
-                return jsonOf                     (response, "image upload");
-              },
-              catch: (error) => error,
-            }),
-        ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient)),
+        request(urlFor("api/media"), init, (response) => {
+          admitResponseFn(response);
+          return jsonOf                     (response, "image upload");
+        }),
       );
       return answer.path;
     } finally {

@@ -68,6 +68,7 @@
    geometry. */
 
 import { CARD_SCOPE, createMarginCard,                       } from "./margin-card.js";
+import { floatingEditorFollows } from "./floating.js";
 import {
   placeCard,
   readCard,
@@ -278,17 +279,22 @@ export function createMarginProjection({
   const entryNamed = (key               ) =>
     key === null ? undefined : railNow().byKey.get(key);
 
-  // The rows the rail drew, by entry, each with the entry it last registered for, and by
-  // their element, which a node in a row finds its row by (`rowOf`).
-  const rows                   = new Map();
-  const rowsByElement                        = new WeakMap();
+  // The rows the rail drew, by entry, each with the entry it last registered for, which
+  // each row's own Mount adds and takes away (`follow`); and by their element, which a
+  // node in a row finds its row by (`rowOf`).
+  const drawnRows = createStateAtom                          (new Map());
+  const rows = () => drawnRows.peek();
+  const rowElements = Atom.make(
+    (get)                            =>
+      new Map([...get(drawnRows.atom).values()].map((row) => [row.element, row])),
+  ).pipe(Atom.keepAlive);
   const rowOf = (node                         ) => {
     const element = closestAcross(node ?? null, ".lf-margin-cluster");
-    return (element && rowsByElement.get(element)) || null;
+    return (element && readAtom(rowElements).get(element)) || null;
   };
   const threadIdOf = (choice              ) => choice.items[0].thread.id;
   // The rows in the inventory's order, which the walk and the rail's way in read.
-  const rowsInOrder = () => railNow().keys.flatMap((key) => rows.get(key) ?? []);
+  const rowsInOrder = () => railNow().keys.flatMap((key) => rows().get(key) ?? []);
   // Whether the layout stands the row for `key` folded (`foldedRowsAtom`).
   const foldedAt = (get          , key        ) => get(foldedRow(key));
   // Whether the layout stands one row folded, which follows the layout's folded rows
@@ -296,7 +302,7 @@ export function createMarginProjection({
   const foldedRow = Atom.family((key        ) =>
     Atom.make((get) => {
       const folded = get(foldedRowsAtom);
-      const row = rows.get(key);
+      const row = get(drawnRows.atom).get(key);
       return row ? folded.has(row.element) : false;
     }),
   );
@@ -693,7 +699,8 @@ export function createMarginProjection({
 
   // Where the layout stands each row, by the row's key, for the rail to draw.
   const railHomes = Atom.make((get) => {
-    const key = (row             ) => rowsByElement.get(row)?.key ?? [];
+    const elements = get(rowElements);
+    const key = (row             ) => elements.get(row)?.key ?? [];
 
     const keyed = (items                   )         =>
       items.flatMap((item)         => {
@@ -715,9 +722,7 @@ export function createMarginProjection({
   function follow(drawnRow         ) {
     const entry = entryNamed(drawnRow.key) ;
     const row      = { ...drawnRow, entry, target: targetFor(entry) };
-    rows.set(row.key, row);
-    rowsByElement.set(row.element, row);
-    roving.observeMarker(row.marker);
+    drawnRows.set(new Map(rows()).set(row.key, row));
     const takePointerOwnership = (event              ) => {
       const control = document
         .elementFromPoint(event.clientX, event.clientY)
@@ -756,8 +761,11 @@ export function createMarginProjection({
       row.element.removeEventListener("click", pressed, { capture: true });
       leftRow();
       unregisterMarginRow(row.element);
-      roving.unobserveMarker(row.marker);
-      if (rows.get(row.key) === row) rows.delete(row.key);
+      if (rows().get(row.key) === row) {
+        const left = new Map(rows());
+        left.delete(row.key);
+        drawnRows.set(left);
+      }
     };
     return { registered, release };
   }
@@ -816,7 +824,7 @@ export function createMarginProjection({
   }
 
   const marginEntryHost = (target                ) =>
-    [...rows.values()].find((row) => row.target === target) ?? null;
+    [...rows().values()].find((row) => row.target === target) ?? null;
 
   function marginEntryContextContains(target                , node                ) {
     return (
@@ -929,11 +937,12 @@ export function createMarginProjection({
   }
 
   // The rail's nav, once the rail draws it (`mountRail`).
-  let railNav                     = null;
+  const railNav = createStateAtom                    (null);
   const roving = createMarginRoving({
-    nav: () => railNav,
+    nav: () => railNav.peek(),
+    drawn: drawnRows.atom,
     rows: rowsInOrder,
-    row: (key) => rows.get(key),
+    row: (key) => rows().get(key),
     rowOf,
     entryPlace,
     optionsOpen: openOptions,
@@ -1220,7 +1229,8 @@ export function createMarginProjection({
     // A row the rail hasn't drawn has no control to hand back to; a ThreadMark owns its
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
-    const back = to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
+    const back =
+      to === "entry" && opener?.id && rows().has(opener.entry) ? opener : null;
     const markBack =
       to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : null;
     Atom.batch(() => {
@@ -1312,7 +1322,7 @@ export function createMarginProjection({
       // is still standing at the card's target: the card is theirs to take down.
       const active = focused(get);
       const nowhere = !active || active === document.body;
-      const cluster = rows.get(selected.entry.key)?.keyScope;
+      const cluster = rows().get(selected.entry.key)?.keyScope;
       const onOpener = active !== null && active === card.opener(get);
       if (
         !nowhere &&
@@ -1488,7 +1498,7 @@ export function createMarginProjection({
   // The margin control standing for a thread where the margin shows one: the thread's
   // own entry, else the marker of the cluster folded over it.
   const shownEntryControl = (entry       ) =>
-    shown(threadMarginEntry(entry)) ?? shown(rows.get(entry.key)?.marker);
+    shown(threadMarginEntry(entry)) ?? shown(rows().get(entry.key)?.marker);
   function openInlineThread(
     id        ,
     {
@@ -1505,7 +1515,7 @@ export function createMarginProjection({
     if (!found || designModeActive()) return null;
     const { entry, choice, item } = found;
     const marker = unfold ? null : shownEntryControl(entry);
-    if (!unfold && !marker && !shown(rows.get(entry.key)?.element)) return null;
+    if (!unfold && !marker && !shown(rows().get(entry.key)?.element)) return null;
     const button = marker ?? threadMarginEntry(entry);
     const positioned = showPreview(entry, choice, button, item.id, {
       origin,
@@ -1719,7 +1729,7 @@ export function createMarginProjection({
       : [
           preview(),
           selected ? threadMarginEntry(selected.entry) : null,
-          selected ? rows.get(selected.entry.key)?.element : null,
+          selected ? rows().get(selected.entry.key)?.element : null,
           targetFor(selected?.entry),
         ];
     if (currentTargets.some((node) => node && path.includes(node))) return false;
@@ -1749,7 +1759,7 @@ export function createMarginProjection({
   // key and owner, now where it stands, else as the row draws it again (`landing`),
   // while the intent holds.
   function restoreEntryFocus(entry       , focus            , intent            ) {
-    const control = clusterMarginEntries(rows.get(entry.key)?.element).find(
+    const control = clusterMarginEntries(rows().get(entry.key)?.element).find(
       (candidate) =>
         contributionEntryRecord(candidate).key === focus.key &&
         (contributionEntryRecord(candidate).owner ?? null) === focus.owner,
@@ -1801,11 +1811,11 @@ export function createMarginProjection({
       return roving.focusForNavigation(control, cause);
     },
     mountRail: (toolbar, nav) => {
-      railNav = nav;
+      railNav.set(nav);
       const unmount = mountMarginLayer(toolbar, nav);
       return () => {
         unmount();
-        if (railNav === nav) railNav = null;
+        if (railNav.peek() === nav) railNav.set(null);
       };
     },
     registration,
@@ -1876,7 +1886,7 @@ export function createMarginProjection({
         const prevShown = card.selection(readAtom);
         const prevTarget =
           (prevShown ? targetFor(prevShown.entry) : null) ??
-          rows.get(prevIntent.entryKey)?.target ??
+          rows().get(prevIntent.entryKey)?.target ??
           null;
         const prevOpener = lastOpener.peek();
         const prevControl = openerNode(prevOpener);
@@ -1904,7 +1914,7 @@ export function createMarginProjection({
           }
           const faces = facesOf(entry);
           const thread = faces ? threadControl(entry, faces) : null;
-          const row = rows.get(entry.key);
+          const row = rows().get(entry.key);
           const withheld = Boolean(row && standsWithheld(row.element));
           const visible = (id               ) =>
             id !== null && Boolean(faces) && shows(faces , id) && !withheld;
@@ -1966,7 +1976,7 @@ export function createMarginProjection({
                 return !threadMarginEntry(entry)?.checkVisibility();
               const faces = facesOf(entry);
               const thread = faces ? threadControl(entry, faces) : null;
-              const row = rows.get(entry.key);
+              const row = rows().get(entry.key);
               return !(
                 thread &&
                 faces &&
@@ -2111,12 +2121,13 @@ export function createMarginProjection({
     Layer.effectDiscard(registered(() => supplyFocus(roving.focusForNavigation))),
   );
   // What the margin follows on a live page, for as long as its root stands: the margin's
-  // layout, where the user is, presses away from the card and its options, and the room.
+  // layout, where the user is, presses away from the card and its options, the room, and
+  // whether the user is in an editor a floating box holds (floating.js).
   const unfolded = () => {
     const key = optionsOpen.peek();
-    return key === null ? null : (rows.get(key)?.element ?? null);
+    return key === null ? null : (rows().get(key)?.element ?? null);
   };
-  const following = Layer.merge(
+  const following = Layer.mergeAll(
     Layer.effectDiscard(
       Effect.gen(function* () {
         const signal = yield* Effect.abortSignal;
@@ -2156,13 +2167,14 @@ export function createMarginProjection({
       }),
     ),
     roving.watching,
+    floatingEditorFollows,
   );
   return {
     releaseForMap: (entry       ) => {
       closeOtherOptions(entry);
       closePreview();
     },
-    mapFocusTarget: (entry       ) => rows.get(entry.key)?.marker ?? null,
+    mapFocusTarget: (entry       ) => rows().get(entry.key)?.marker ?? null,
     targetFor,
     // The margin's chrome, its thread card and rail, which the document's root draws
     // (annotations/margin-chrome.js).

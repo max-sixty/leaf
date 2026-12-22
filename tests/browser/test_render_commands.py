@@ -119,6 +119,10 @@ def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_pa
     silent = tmp_path / "not-a-node"
     silent.write_text("#!/bin/sh\nexit 1\n")
     silent.chmod(0o755)
+    lacking = "node: error while loading shared libraries: libatomic.so.1"
+    unlinked = tmp_path / "node-without-its-library"
+    unlinked.write_text(f"#!/bin/sh\necho '{lacking}' >&2\nexit 127\n")
+    unlinked.chmod(0o755)
     missing = tmp_path / "no-node-here"
 
     def answered(result, reason):
@@ -127,9 +131,9 @@ def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_pa
         assert report["status"] == 0
         assert report["browser"]["asked"] == ["render check"]
         assert report["browser"]["ran"] == []
-        unavailable = no_browser(report)
-        assert "Playwright's driver did not start: " in unavailable
-        assert reason in unavailable
+        [said] = [f["text"] for f in report["findings"] if f["code"] == "no-browser"]
+        assert said.startswith("Playwright's driver did not start: ")
+        assert f"{reason}. The browser checks did not run" in said
 
     def ran(node, *command):
         return subprocess.run(
@@ -142,10 +146,9 @@ def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_pa
 
     ended = "Connection closed while reading from the driver"
     answered(ran(silent, "page", "check", str(d), "--render"), ended)
-    answered(
-        ran(missing, "page", "check", str(d), "--render"),
-        "No such file or directory",
-    )
+    answered(ran(unlinked, "page", "check", str(d), "--render"), lacking)
+    gone = f"[Errno 2] No such file or directory: '{missing}'"
+    answered(ran(missing, "page", "check", str(d), "--render"), gone)
 
 
 UNLINKED = {

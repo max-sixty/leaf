@@ -388,7 +388,7 @@ def _page_data(page_dir: Path, document: SourceDocument, registry: dict) -> dict
     return data_of(read_data(page_dir, registry), bound)
 
 
-def _page_file_fetch(resources: Mapping[str, str]) -> str:
+def _page_file_fetch(resources: Mapping[str, str | None]) -> str:
     """The script that answers a page script's `fetch` of a file the page ships, by the
     path the page names it by (`/page/…`), from the copy the file carries, since no
     server is there to answer it (`http_routes._serve_page_file`)."""

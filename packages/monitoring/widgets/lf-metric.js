@@ -276,7 +276,9 @@ export const Metric = Html.component({
               readings && drawn(series),
               (["warn", "danger"]         )
                 .filter((tone) => tones.includes(tone))
-                .map((tone) => drawn(reaching(tone)).key(tone).attr("data-lf-tone", tone)),
+                .map((tone) =>
+                  drawn(reaching(tone)).key(tone).attr("data-lf-tone", tone),
+                ),
             ),
         ),
       );

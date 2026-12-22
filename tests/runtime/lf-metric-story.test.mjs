@@ -144,11 +144,9 @@ test("a bar fills to its max in the reading's tone, and a sparkline draws the se
     // reading between two gaps is a dot.
     assert.deepEqual(paths(s), [[undefined, "M0,1L0,1L1,0.5M3,0L3,0M5,0.75L5,0.75"]]);
   });
-  // A quiet series lies low on a scale that takes in the threshold.
   const lag = { key: "lag", view: "spark", warn: "5", danger: "30" };
   scene(lag, { value: 1, series: [0, 1, 0, 1] }, (s) => {
     assert.deepEqual(paths(s), [[undefined, "M0,1L0,1L1,0.8L2,1L3,0.8"]]);
-    // A spike an operator missed keeps its colour once the reading is back to normal.
     s.props(props(lag, { value: 0, series: [0, 40, 0, 0, 10, 0, 0] }));
     assert.deepEqual(paths(s), [
       [undefined, "M0,1L0,1L1,0L2,1L3,1L4,0.75L5,1L6,1"],

@@ -322,7 +322,9 @@ Then locks are taken in this order, and nothing is taken under the last:
 1. the page's serving lock (`leases.serving_locked`). Whatever changes the page's server
    or the session holding the page takes it before reading the state it decides from,
    and keeps it until the change is complete, so a second change starts from what the
-   first left. Only a start that a hook left goes on without it;
+   first left. The process it starts holds the lock too, until it is serving or has
+   exited, so a start whose starter was killed or left at its deadline is still the
+   only change under way;
 2. the page lock (`leases.page_locked`), for service changes, for `page init`, and for a
    command that checks the page and then appends to its log, which holds the lock across
    both. A start holds it from before its socket is bound until it is accepted or
@@ -334,6 +336,4 @@ Then locks are taken in this order, and nothing is taken under the last:
 
 A page's own server never takes the serving lock, since a restart holding it waits for
 that server to exit. A hook that needs the serving lock waits no longer than its own
-deadline allows. A start that a hook left holds no serving lock. It decides under the
-page lock whether the page is still to be served, for that session, and by no other
-server yet.
+deadline allows.

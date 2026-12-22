@@ -711,14 +711,13 @@ flowchart TD
               <p id="styles-controls-leaf">
                 A bare <code>button</code> or <code>input</code> rule styles the page's
                 own and stops at the controls a widget builds, so name the widget to aim
-                a rule at its controls. A widget names as parts the
-                controls a page may style, as a board's card names its grip, which a
-                rule reaches as <code>[part~="grip"]</code>, or through
-                <code>::part()</code> where the widget draws in a shadow root of its
-                own. Leaf’s panel and thread cards keep their own look against a rule as
-                light as one class, and inherit theme inputs such as
-                <code>--lf-accent</code> and <code>--lf-sans</code> from
-                <code>:root</code>.
+                a rule at its controls. A widget names as parts the controls a page may
+                style, as a board's card names its grip, which a rule reaches as
+                <code>[part~="grip"]</code>, or through <code>::part()</code> where the
+                widget draws in a shadow root of its own. Leaf’s panel and thread cards
+                keep their own look against a rule as light as one class, and inherit
+                theme inputs such as <code>--lf-accent</code> and
+                <code>--lf-sans</code> from <code>:root</code>.
               </p>
             </details>
 
@@ -2202,9 +2201,9 @@ $ leaf page check PAGE --render</code></pre>
                 A page's own CSS goes in one of four places, and each ranks against
                 Leaf's tiers as below. Unlayered rules, and rules in a layer of any name
                 but
-                <code>base</code> or <code>reset</code>, outrank a widget's own
-                styles, so a page restyles a widget there. An unlayered rule for a bare
-                control, such as <code>button</code>, stops at the ones Leaf draws.
+                <code>base</code> or <code>reset</code>, outrank a widget's own styles,
+                so a page restyles a widget there. An unlayered rule for a bare control,
+                such as <code>button</code>, stops at the ones Leaf draws.
               </p>
               <figure id="cascade-figure" class="gist" data-width="wide">
                 <div class="lf-scroll" id="cascade-scroll">

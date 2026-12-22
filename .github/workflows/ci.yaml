@@ -7,10 +7,10 @@ name: ci
 #   `journeys` tests it edits, and the website gate;
 # - a push to main runs every product test, split over parallel runners. When some fail,
 #   `culprits` names the landing each failure came in with;
-# - the daily schedule and a manual dispatch run every product test on one runner;
-#   `test-macos` runs them on macOS too, and `test-firefox` runs those that take the
-#   `browser` fixture in Firefox. The daily schedule also runs the benchmark (`bench`),
-#   whose readings gate nothing;
+# - the daily schedule and a manual dispatch run every product test on one runner, and
+#   `test-firefox` runs those that take the `browser` fixture in Firefox. The daily
+#   schedule also runs every product test on macOS (`test-macos`), and the benchmark
+#   (`bench`), whose readings gate nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
 # The daily schedule also runs the developer-tool tests in dev/tests and a new user's
@@ -33,12 +33,13 @@ on:
 # as a cancelled run with no jobs, which tend-ci-failures doesn't report. The run ahead
 # is never cancelled, since its verdict covers every landing since the last one.
 #
-# A pull request cancels its own earlier run. Every other run has a slot of its own: a
-# dispatch is the control a session judges a branch or a base SHA against, and two
-# sessions need both answers.
+# A pull request cancels its own earlier run, and so does a branch's dispatch, whose
+# commit the branch has moved past. A session that needs a base's answer beside a
+# branch's dispatches each from a branch of its own. A daily run and a `flake` dispatch
+# each have a slot of their own, since several probes may run from one branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && !inputs.flake && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   test:
@@ -404,14 +405,14 @@ jobs:
           summary-always: true
 
   # Every product test on macOS, the platform Leaf's local sessions run on. Only the
-  # daily schedule and a dispatch run it, since it adds a runner for as long as the
-  # nightly suite takes, and a failure turns the run red for tend like `test`'s. The
-  # Linux job's gates, website checks and profiles are platform-independent or
+  # daily schedule runs it, since GitHub gives the account five macOS runners, and it
+  # holds one for up to six hours. A failure turns the run red for tend like `test`'s.
+  # The Linux job's gates, website checks and profiles are platform-independent or
   # Linux-only, so this job runs the suite alone. A failure only this job shows is
   # reproduced here too, by a dispatch on a branch that names its tests in `flake`
   # (dev/leaf_dev/commands/suite/flake.py), so nobody edits this file to probe one.
   test-macos:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ github.event_name == 'schedule' || inputs.flake }}
     runs-on: macos-15
     env:
       PYTEST_ADDOPTS: --durations=25 --durations-min=1

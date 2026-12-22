@@ -89,10 +89,12 @@ work. While iterating, run the browser tests you name in Chromium alone, unless 
 change is about how engines differ, and check CPU, memory pressure and other running
 suites before widening a selection or its parallelism. For anything wider, such as a
 whole browser file, a tier, or the other engines on the head you hand over, dispatch
-`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs
-every test, with a macOS job beside it, on GitHub's runners, which cost nothing for this
-public repository, and leaves the host free. `pnpm run check` runs the gates pre-commit and pytest don't: the
-`worker/src/` and `browser/types/` type checks and the bundle lock check. The website's
+`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs every
+test in Chromium, and the browser tests again in Firefox, on two of the runners all pull
+requests share, for up to six hours. So dispatch it once the branch has stopped
+changing; a second dispatch on the branch ends the first. On macOS, only the daily run
+takes the whole suite, and a dispatch can run the tests you name ("Races"). `pnpm run
+check` runs the gates pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the bundle lock check. The website's
 delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site verify
 website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.
 

@@ -432,8 +432,11 @@ export function partOver(get: AtomRead, node: Element) {
   followFiling(get);
   const outline = outlineOf(node);
   const scope = authoredScope(node);
-  for (let at = holder(node); at; at = at === scope ? null : holder(at)) {
-    const container = at;
+  for (
+    let container = node === scope ? null : holder(node);
+    container;
+    container = container === scope ? null : holder(container)
+  ) {
     const heading = headingBefore(outline, container, node);
     if (heading) return heading;
     if (!namesWhatItHolds(container, scope)) continue;

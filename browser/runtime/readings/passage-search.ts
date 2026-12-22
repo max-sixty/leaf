@@ -16,7 +16,7 @@ import {
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
-import { pageText, spanIn } from "./passages.js";
+import { spanIn, wholePage } from "./passages.js";
 import type { PageReading, Segment } from "./passages.js";
 import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
 
@@ -154,7 +154,7 @@ function* findText(text: PageReading, query: string): Generator<Segment[] | null
 // that matches a great many times is one the page shows (`searchableWords`) can take
 // seconds. The matches are of the page's reading as it stood when the search began, and
 // its reader asks again once the page's words have changed.
-export const pageMatches = (query: string) => findText(pageText(document.body), query);
+export const pageMatches = (query: string) => findText(wholePage(), query);
 
 // How many characters of the words on each side of something a description of it
 // says.

@@ -736,7 +736,10 @@ const textContext = (text: Text, ctx: ReadingContext): ReadingContext =>
 // place in that string — not appended from a second walk, which would put a diff's lines
 // after the page's last paragraph and every neighbour of theirs a lie.
 //
-// A slotted node reads in its light context, which is its host's (`contextAt`).
+// A slotted node reads in its light context, which is its host's: the hosts and slots the
+// walk passed keep the context they carried, what the root starts over included, and a
+// node assigned from anywhere else (a flattened fallback, a host above the root) is asked
+// where it stands.
 // A visible <br> contributes a separator even though it has no text node of its own.
 //
 // `readingParent`, below, climbs the tree this walk comes down, so a root or a slot this
@@ -764,6 +767,11 @@ function walk(
   entered: ReadingContext | null = null,
   backwards = false,
 ) {
+  const passed = new Map<Element, ReadingContext>();
+  const contextOver = (node: Node) => {
+    const over = elementOver(node);
+    return passed.get(over) ?? contextAt(over, frame);
+  };
   const visitElement = (child: Element, ctx: ReadingContext) => {
     if (!skip?.(child, ctx)) enterElement(child, enter(ctx, child));
   };
@@ -776,11 +784,12 @@ function walk(
     } else if (isHTML(child, "slot") && shadowHost(child.getRootNode())) {
       // A slot draws what is assigned to it only in a shadow tree; anywhere else it is
       // an ordinary element, and its children are what it draws.
+      passed.set(child, inner);
       onElement?.(child, inner, true);
       // In its light context, but read among the words, and in the part, where the slot
       // draws it.
       const drawn = (node: Node) => ({
-        ...contextAt(elementOver(node), frame),
+        ...contextOver(node),
         words: inner.words,
         part: inner.part,
       });
@@ -796,6 +805,7 @@ function walk(
       // children do. An undeclared root remains opaque to the page reading.
       const declared = declaredRoot(child);
       if (declared && !refusesBareText(declared)) {
+        passed.set(child, inner);
         visit(declared, crossed(inner), child);
       } else visit(child, inner);
     }
@@ -1379,7 +1389,7 @@ function sourceElement(
   });
   return parent.lastChild as Element;
 }
-const inertDocument = () => document.implementation.createHTMLDocument("");
+const inert = document.implementation.createHTMLDocument("");
 
 /** Pure inline reading of authored `Source` prose (for a widget echoing its own
  *  `children`, such as a gloss's phrase/card or an option's description), read as one
@@ -1389,7 +1399,7 @@ export const sourceInline = (target: SourceNode | readonly SourceNode[]): Inline
   const element = sourceElement(
     "tag" in nodes ? nodes : { tag: "span", key: "", attrs: {}, children: nodes },
     null,
-    inertDocument().createElement("p"),
+    inert.createElement("p"),
   );
   return inlineOfSegments(textNodesUnder(element), element);
 };
@@ -1406,7 +1416,7 @@ export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
   if (drawn) followWords(get, el);
   const node = drawn
     ? el
-    : sourceElement(el, settlementsWith(get), inertDocument().createDocumentFragment());
+    : sourceElement(el, settlementsWith(get), inert.createDocumentFragment());
   return inlineOfSegments(textNodesUnder(node, "named"), node);
 };
 
@@ -1425,8 +1435,7 @@ export const named = (get: AtomRead, el: Node | SourceElement): Inline => {
 // records are not read.
 //
 // `class` is in the filter for `.lf-ui`. `slot` and `name` are in it for slot
-// assignment, and `name` assigns only on a `<slot>`: a chrome that rewrites the
-// `name` of its `<details>` rows on every paint says nothing about any words. `id` says
+// assignment, though `name` assigns only on a `<slot>`. `id` says
 // nothing about them either, but an anchor's section is found by it, so its changes
 // are heard and reported apart from the reading (`hear`). The attributes a part of the
 // page is named by (addressable-names.js, `ownNaming`) say nothing about the words
@@ -1770,7 +1779,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
       !surfacesOnly(record);
     if (reads) touched.push(at);
     for (const node of record.addedNodes)
-      if (isElement(node) && !taken.has(node) && !takenOver(node)) {
+      if (isElement(node) && !takenOver(node)) {
         taken.add(node);
         take(node, at);
       }
@@ -2487,7 +2496,8 @@ export const headed = (heading: Element) => {
 export function pageRuns(reads: (part: Element) => boolean): BlockRun[] {
   const page = pageWalk().page();
   page.runs ??= runsOf(page.segments);
-  return page.runs.filter(({ part }) => !part || reads(part));
+  const read = new Set(page.parts.filter(reads));
+  return page.runs.filter(({ part }) => !part || read.has(part));
 }
 function runsOf(segments: readonly Segment[]) {
   const runs: BlockRun[] = [];

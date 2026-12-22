@@ -305,11 +305,6 @@ function placeCreated(
     }
 }
 
-// A revision's source as that revision shows with `widgets`' state: a copy in a
-// document of its own, its Markdown formatted, its body records painted and the
-// children its actions created placed. `sourceOf` maps each copied element to the
-// source element it copies, read before formatting replaces a Markdown body's <pre>;
-// what the painting made has none.
 /** Build an on-demand map from `SourceElement` to live DOM `Element` (`drawnFrom`). */
 function liveElementsBySource(
   root: Element = pageDocument(),
@@ -346,6 +341,11 @@ function formatDeclaredMarkdown(doc: Document, root: Element) {
   }
 }
 
+// A revision's source as that revision shows with `widgets`' state: a copy in a
+// document of its own, its Markdown formatted, its body records painted and the
+// children its actions created placed. `sourceOf` maps each copied element to the
+// source element it copies, read before formatting replaces a Markdown body's <pre>;
+// what the painting made has none.
 export function paintedSource(
   source: Element | readonly SourceNode[],
   widgets: ReturnType<typeof readApplication>["effective"]["widgets"],

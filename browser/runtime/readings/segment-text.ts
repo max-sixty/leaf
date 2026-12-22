@@ -44,7 +44,7 @@ export type Visit = (node: Text, offset: number, length: number) => void;
 
 // The first index from `from` whose item passes `test`, where `test` fails for every
 // item before that index and passes for every one after it. The reading holds its
-// segments, and the frame its marks, in `readingOrder`, so a test of whether one falls
+// segments in `readingOrder`, so a test of whether one falls
 // after a point in that order has this form, and a binary search answers it in about
 // twenty comparisons on a page of two million segments.
 export function firstPassing<T>(
@@ -83,7 +83,7 @@ export const shownApart = (segment: RawSegment, previous: RawSegment) =>
     !CLOSING.has(segment.node.data[segment.start] ?? "") &&
     !OPENING.has(previous.node.data[previous.end - 1] ?? ""));
 
-export const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
+const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 
 // The normalized reading and, when requested, one DOM span for each character in it.
 // A block boundary or explicit line break contributes the same collapsed space as

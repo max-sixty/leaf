@@ -54,10 +54,6 @@ export const sealed =                   (value   )    => {
   return Object.freeze(value);
 };
 
-const NAMESPACES                                   = {
-  svg: "http://www.w3.org/2000/svg",
-  math: "http://www.w3.org/1998/Math/MathML",
-};
 /** Appends `nodes` to `parent` as elements of its document, hearing each `made`, less
  *  those `omit` names, given the element holding each. */
 export function sourceElements(
@@ -68,7 +64,6 @@ export function sourceElements(
 
     = {},
   holder                       = null,
-  ns                = null,
 ) {
   const doc = parent.ownerDocument ;
   for (const node of nodes) {
@@ -77,11 +72,8 @@ export function sourceElements(
       continue;
     }
     if (each.omit?.(node, holder)) continue;
-    const own =
-      NAMESPACES[node.tag] ??
-      (ns === NAMESPACES.svg && node.tag === "foreignObject" ? null : ns);
-    const element = own
-      ? doc.createElementNS(own, node.tag)
+    const element = node.ns
+      ? doc.createElementNS(node.ns, node.tag)
       : doc.createElement(node.tag);
     for (const [name, value] of Object.entries(node.attrs)) {
       try {
@@ -92,7 +84,7 @@ export function sourceElements(
     }
     each.made?.(element, node);
     if (node.markup !== undefined) element.innerHTML = node.markup;
-    else sourceElements(node.children, element, each, node, own);
+    else sourceElements(node.children, element, each, node);
     parent.appendChild(element);
   }
 }

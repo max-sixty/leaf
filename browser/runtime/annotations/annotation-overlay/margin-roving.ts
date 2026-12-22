@@ -11,7 +11,6 @@
    moves off its host and target. */
 
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { standsWithheld } from "./margin-layout.js";
 import { foldedRowsAtom, standsFolded } from "./pin-seating.js";
@@ -36,7 +35,7 @@ import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
-import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
@@ -138,50 +137,52 @@ export function createMarginRoving({
   // (`layer`), and each marker joins the rail out of the Tab order until the rail's stop
   // reaches it (`holdTabStop`).
   const nearRows = createStateAtom<ReadonlySet<HTMLElement>>(new Set());
-  const watchNear = Effect.acquireRelease(
-    Effect.sync(() => {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const near = new Set(nearRows.peek());
-          for (const { target, isIntersecting } of entries) {
-            const row = target as HTMLElement;
-            if (isIntersecting) near.add(row);
-            else near.delete(row);
-          }
-          nearRows.set(near);
-          scheduleRoving();
-        },
-        { root: document, rootMargin: "100% 0px" },
-      );
-      let watched = new Set<HTMLElement>();
-      const stop = documentRuntime.registry.subscribe(
-        drawn,
-        (now) => {
-          const markers = new Set([...now.values()].map((row) => row.marker));
-          for (const marker of markers)
-            if (!watched.has(marker)) {
-              marker.tabIndex = -1;
-              observer.observe(marker);
-            }
-          const gone = [...watched].filter((marker) => !markers.has(marker));
-          for (const marker of gone) observer.unobserve(marker);
-          if (gone.length) {
+  const watchNear = Effect.flatMap(AtomRegistry.AtomRegistry, (registry) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const observer = new IntersectionObserver(
+          (entries) => {
             const near = new Set(nearRows.peek());
-            for (const marker of gone) near.delete(marker);
+            for (const { target, isIntersecting } of entries) {
+              const row = target as HTMLElement;
+              if (isIntersecting) near.add(row);
+              else near.delete(row);
+            }
             nearRows.set(near);
             scheduleRoving();
-          }
-          watched = markers;
-        },
-        { immediate: true },
-      );
-      return () => {
-        stop();
-        observer.disconnect();
-        nearRows.set(new Set());
-      };
-    }),
-    (release) => Effect.sync(release),
+          },
+          { root: document, rootMargin: "100% 0px" },
+        );
+        let watched = new Set<HTMLElement>();
+        const stop = registry.subscribe(
+          drawn,
+          (now) => {
+            const markers = new Set([...now.values()].map((row) => row.marker));
+            for (const marker of markers)
+              if (!watched.has(marker)) {
+                marker.tabIndex = -1;
+                observer.observe(marker);
+              }
+            const gone = [...watched].filter((marker) => !markers.has(marker));
+            for (const marker of gone) observer.unobserve(marker);
+            if (gone.length) {
+              const near = new Set(nearRows.peek());
+              for (const marker of gone) near.delete(marker);
+              nearRows.set(near);
+              scheduleRoving();
+            }
+            watched = markers;
+          },
+          { immediate: true },
+        );
+        return () => {
+          stop();
+          observer.disconnect();
+          nearRows.set(new Set());
+        };
+      }),
+      (release) => Effect.sync(release),
+    ),
   );
 
   // Of `rows`, those shown whole in front of the user, the rows the walk and the rail's

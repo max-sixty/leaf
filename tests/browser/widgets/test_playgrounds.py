@@ -2409,8 +2409,8 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
 def test_an_author_can_take_away_what_was_sent(
     browser, serve, sent, revised, pick, picked
 ):
-    """Once a field can't hold the value the agent has, the user has nothing to send, until
-    they set the field themselves."""
+    """Once a field can't hold the value the agent has, what the form shows isn't sent, and
+    a press sends it."""
 
     def source(friday):
         return leaf_page(
@@ -2427,11 +2427,13 @@ def test_an_author_can_take_away_what_was_sent(
     page.get_by_role("heading", name="Dinners").click()
     stamp_page(serve.page_dir, source(revised), "fajitas on Friday")
     wait_for_revision(page, 2)
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(note).to_contain_text("Changes not sent to Claude yet")
     page.reload()
     wait_until_ready(page)
+    expect(note).to_contain_text("Changes not sent to Claude yet")
+    with sending(page, "what the form shows"):
+        save.click()
     expect(note).to_contain_text("✓ Sent to Claude")
-    expect(page.locator("[data-lf-playground-changed]")).to_have_count(0)
 
     pick(page)
     expect(note).to_contain_text("Changes not sent to Claude yet")
@@ -2441,6 +2443,45 @@ def test_an_author_can_take_away_what_was_sent(
         "friday": picked,
         "note": "Fajitas on Friday, please",
     }
+
+
+@pytest.mark.parametrize("sends", [True, False])
+def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, sends):
+    regions = ("us-east", "eu-west", "ap-south")
+
+    def source(*offered):
+        ticks = "".join(
+            f'<label><input type="checkbox" name="ticked" value="{at}"> {at}</label>'
+            for at in offered
+        )
+        options = "".join(f"<option>{at}</option>" for at in offered)
+        return leaf_page(
+            "Regions",
+            f"""<h1>Regions</h1><lf-playground id="regions" label="Which?"><form>{ticks}
+<select name="listed" aria-label="Listed" multiple>{options}</select>
+<button>Send them</button></form></lf-playground>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(*regions))))
+    listed, note = page.get_by_label("Listed"), page.locator(".lf-playground-note")
+    for region in ("us-east", "ap-south"):
+        page.get_by_label(region).check()
+    listed.select_option(["us-east", "ap-south"])
+    if sends:
+        with sending(page, "both"):
+            page.get_by_role("button", name="Send them").click()
+    page.get_by_role("heading", name="Regions").click()
+    round_trip(page)
+    stamp_page(serve.page_dir, source(*regions[:2]), "no ap-south")
+    wait_for_revision(page, 2)
+    for _ in range(2):
+        expect(page.get_by_label("us-east")).to_be_checked()
+        expect(page.get_by_label("eu-west")).not_to_be_checked()
+        expect(listed).to_have_values(["us-east"])
+        if sends:
+            expect(note).to_contain_text("Changes not sent")
+        page.reload()
+        wait_until_ready(page)
 
 
 def test_a_settled_form_says_nothing_is_unsent(browser, serve):

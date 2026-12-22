@@ -118,8 +118,9 @@ Options:
                                   kept up across sessions  [default: session]
   --host NAME                     bind every interface and put NAME in the URL,
                                   for a user the derived address can't reach;
-                                  recorded in service.json. A page with no
-                                  service.json takes NAME from `host` in
+                                  localhost or a loopback address binds only
+                                  this machine; recorded in service.json. A page
+                                  with no service.json takes NAME from `host` in
                                   ~/.config/leaf/config.toml where that is set
   --port PORT                     listen on PORT instead of an OS-assigned port;
                                   recorded in service.json  [1<=x<=65535]

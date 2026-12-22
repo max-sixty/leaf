@@ -3008,8 +3008,8 @@ class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
     `readable` installs the error collector and interception arm.
-    `unwatched` exposes the underlying browser for product gates that deliberately
-    open faulty pages and report those faults themselves. Ordinary clean-page
+    `unwatched` exposes the underlying browser for an agent's visit, such as a product
+    gate's, which reports a faulty page's faults itself. Ordinary clean-page
     journeys use the wrapped browser. Fixture policy lives in `tests/AGENTS.md`,
     "Browser errors"."""
 

@@ -450,7 +450,7 @@ def capture_gate(endpoint: RouteEndpoint) -> Response | None:
     a page shown from a capture (`page_snapshot.PageSnapshot`), which records nothing, or
     from one of its samples. The answer isn't an error status, because Chrome reports a
     failed fetch as a console error, which a check of the page would count against it.
-    Any other event meets `writable_gate`'s refusal."""
+    Any other event goes on to `writable_gate`, which refuses the capture's own."""
     if (
         endpoint.interaction_owner().source.writable
         or endpoint.posted.get("kind") != "error"

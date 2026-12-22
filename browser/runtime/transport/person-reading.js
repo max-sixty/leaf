@@ -4,10 +4,10 @@
    snapshot (panel/reader.js).
 
    A browser that a script drives (`navigator.webdriver`), such as the one an agent
-   opens to check its work, shows the page to nobody. A visitor to leaf.page has no
-   private page to record anything in until they act, so theirs counts once the session
-   is active (server-client.js, `onSessionActive`), and the edge refuses what is sent
-   before.
+   opens to check its work, shows the page to nobody. So messages it shows stay marked
+   unread there, and it names no changes since the user's last visit. A visitor to
+   leaf.page has no private page to record anything in until they act, so theirs counts
+   once the session is active (server-client.js, `onSessionActive`).
 
    What anyone does on the page, such as a comment or a choice, is sent whatever this
    says, since an agent may act for the user from a browser it drives. The interaction

@@ -93,13 +93,14 @@ def visits(
 
     `source` is an authored page, served from the arm (the base's own copy when
     `authored`, `arm_source`, with `log`'s events admitted), or a URL, opened as it
-    is, whose messages the visit leaves unread, since a user may be reading there. The tab opens in `window` and `scheme`, at `scale` device pixels to a CSS
-    pixel and with `motion`, unless `browser` is the simulator's Safari. After the
-    state's input, each of `steps` runs, then `run`, whose return is the reading's
-    `result`, and once the page has settled, `read(arm, visit)`. `record(page, arm)`
-    wraps the interaction once the page is ready when the visit runs inputs or `run`,
-    or wraps from before navigation when neither is given so startup itself is recorded;
-    `throttle` slows Chromium's CPU from before the page loads."""
+    is, whose messages the visit leaves unread, since a user may be reading there. The
+    tab opens in `window` and `scheme`, at `scale` device pixels to a CSS pixel and with
+    `motion`, unless `browser` is the simulator's Safari. After the state's input, each
+    of `steps` runs, then `run`, whose return is the reading's `result`, and once the
+    page has settled, `read(arm, visit)`. `record(page, arm)` wraps the interaction once
+    the page is ready when the visit runs inputs or `run`, or wraps from before
+    navigation when neither is given so startup itself is recorded; `throttle` slows
+    Chromium's CPU from before the page loads."""
     ios = isinstance(browser, WebDriver)
     leaf = not isinstance(source, str)
     inputs = [*([(state.name, state.drive)] if state.drive else []), *steps]

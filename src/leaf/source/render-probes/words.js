@@ -1,6 +1,11 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { closings, holdingElement, renderedParent, upFrom } from "/runtime/lib/shadow-tree.js";
+import {
+  closings,
+  holdingElement,
+  renderedParent,
+  upFrom,
+} from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, place, unique } from "./locate.js";

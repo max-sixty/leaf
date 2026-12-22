@@ -604,10 +604,18 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
   const ids = new Set(
     found.flatMap(({ node }) => (isField(node) ? [node.attrs.id] : [])),
   );
+  const within = (node: SourceNode): SourceNode[] =>
+    typeof node === "string" ? [] : [node, ...node.children.flatMap(within)];
+  const inSentence = new Set(output && within(output));
   for (const node of tagged("output")) {
     const name = node.attrs.for?.trim();
     if (name && !/\s/.test(name) && !controls.has(name) && !ids.has(name))
       throw new Error(`<output for="${name}"> names no field`);
+    // What the agent was told would change with no choice to send again.
+    if (sent && name && controls.has(name) && !names.has(name) && inSentence.has(node))
+      throw new Error(
+        `<output for="${name}"> in lf-playground-output names a field the form doesn't send`,
+      );
   }
 
   return {
@@ -1149,17 +1157,19 @@ const hearing = (
               if (!button) return;
               const at = document.activeElement;
               const entered =
+                button === submitOf(host) &&
                 event.isTrusted &&
                 event.detail === 0 &&
                 at !== button &&
                 at instanceof HTMLInputElement &&
                 inControls(host, at);
-              const stands = entered
-                ? submitsOf(host).some((each) => each.getAttribute(STANDING))
-                : button.getAttribute(STANDING) === "chosen";
-              if (!stands) return;
+              const standing = submitsOf(host).find((each) =>
+                each.getAttribute(STANDING),
+              );
+              if (entered ? !standing : button.getAttribute(STANDING) !== "chosen")
+                return;
               event.preventDefault();
-              if (entered) button.form?.requestSubmit();
+              if (entered) button.form?.requestSubmit(standing);
               else send(Message.Withdrew());
             },
             { signal },

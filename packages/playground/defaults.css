@@ -138,7 +138,8 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  *
  * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
  * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
- * the preview is seen in, and stands just above it. Below 44rem both stand below it. */
+ * the preview is seen in, and stands just above it. Below 44rem, in a window 30rem high,
+ * the first form stands below the preview. */
 /* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
 :where(lf-playground[controls]) {
   margin: var(--lf-sp-4) 0;

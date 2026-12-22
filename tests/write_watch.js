@@ -434,10 +434,15 @@
   // words again where they already are its default.
   const resetting = new Set();
   const { listen, later } = window.lfWatchPlatform;
-  listen(window, "reset", ({ target }) => {
-    resetting.add(target);
-    later(() => resetting.delete(target));
-  });
+  listen(
+    window,
+    "reset",
+    ({ target }) => {
+      resetting.add(target);
+      later(() => resetting.delete(target));
+    },
+    true,
+  );
   const nativeReset = ({ target }) => {
     const element = target instanceof Element ? target : target.parentElement;
     return resetting.has(element?.closest("output")?.form);
@@ -490,7 +495,7 @@
         valueOf(record) === record.oldValue &&
         !reflected(record) &&
         !nativeTransition(record) &&
-        !nativeReset(record) &&
+        !(record.type === "characterData" && nativeReset(record)) &&
         !(through.length && putBack(write))
       )
         report(record.attributeName ?? "text", record.target);

@@ -334,6 +334,11 @@ test("a playground its author got wrong says what to change", async () => {
     ],
     ['<form><output for="gone"></output></form>', '<output for="gone"> names no field'],
     [
+      '<form><button>A</button></form><form><input name="wide"></form>' +
+        '<lf-playground-output><output for="wide"></output></lf-playground-output>',
+      "names a field the form doesn't send",
+    ],
+    [
       `<input type="radio" name="pick" value="a" checked><input type="radio" name="pick" value="a">${output}`,
       "field pick repeats radio value a",
     ],

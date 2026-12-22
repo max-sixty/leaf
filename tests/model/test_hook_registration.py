@@ -469,7 +469,8 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     tmp_path, without_uv
 ):
     """A command and each launch of Claude Code's module, which reports the first to
-    fail, refuse naming uv's installer. The same process's next launch finds what that
+    fail, refuse naming uv's installer and where Leaf looks for uv, for an agent that
+    installs it some other way. The same process's next launch finds what that
     installer puts in `~/.local/bin`, which no PATH set before the install names, so a
     retry needs no restart."""
 
@@ -488,6 +489,9 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
         assert (refused.returncode, refused.stdout) == (127, "")
         assert refused.stderr.count("\n") == 1 and INSTALL_UV in refused.stderr
+        assert (
+            "in ~/.local/bin or on the PATH your agent started with" in refused.stderr
+        )
     uv = tmp_path / "home/.local/bin/uv"
     uv.parent.mkdir(parents=True)
     uv.write_text("#!/bin/sh\necho started\n")

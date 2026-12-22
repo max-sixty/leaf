@@ -1561,7 +1561,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     with sending(page, "the newer words"):
         team.click()
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(note).to_contain_text("✓ Sent “Choose Team” to Claude")
     detail = actions(serve.page_dir)[-1]["detail"]
     assert detail["values"]["email"] == "grace@example.com"
 
@@ -1574,6 +1574,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     undo(page)
     expect(team).to_have_attribute("aria-pressed", "true")
     expect(solo).to_have_attribute("aria-pressed", "false")
+    expect(note).to_contain_text("✓ Sent “Choose Team” to Claude")
     page.get_by_role("button", name="Start again").click()
     expect(total).to_have_text("£24")
     expect(playground).to_have_attribute("data-lf-playground-field-email", "")
@@ -1861,7 +1862,7 @@ again</button></footer></form><div>{"<p>The preview runs past the window.</p>" *
     expect(sends.first).to_have_attribute("aria-pressed", "true")
     note = page.locator(".lf-playground-note")
     expect(note).to_have_text(
-        re.compile(r"✓ Sent to Claude\s+Undo"), use_inner_text=True
+        re.compile(r"✓ Sent “Approve it.*” to Claude\s+Undo"), use_inner_text=True
     )
     assert note.evaluate(IN_WINDOW)
     assert in_reach() == before

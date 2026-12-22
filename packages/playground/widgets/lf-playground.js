@@ -688,7 +688,11 @@ function verbOf(state                         , verb                   ) {
 function recordedChoice(state                         ) {
   const choice = verbOf(state, "choose");
   if (!choice?.action || !isRecord(choice.detail.values)) return null;
-  return { values: choice.detail.values                  };
+  const { values, says } = choice.detail;
+  return {
+    values: values                 ,
+    says: isRecord(says) ? String(Object.values(says)[0]) : null,
+  };
 }
 
 function tuneValues(state                         ) {
@@ -975,10 +979,11 @@ function standingChoice(props       , model       , forms             ) {
   const { fields, submits } = forms;
   const recorded = recordedChoice(props.state);
   if (!recorded) return null;
-  const { values } = recorded;
+  const { values, says } = recorded;
   const against = sentOf(model, fields, values);
   return {
     values,
+    says,
     against,
     chosen: fields.every(
       ({ name, sent }) =>
@@ -1868,7 +1873,14 @@ export const Playground = Html.component({
     const refused = first && choose?.unavailable;
     // A copy with nobody to send to says so here, where a finger reads it too.
     const note =
-      refused && !chosen ? `Can’t send: ${refused}` : standing ? stands : null;
+      refused && !chosen
+        ? `Can’t send: ${refused}`
+        : chosen && standing?.says
+          ? `✓ Sent “${standing.says}” to ${agent}`
+          : standing
+            ? stands
+            : null;
+    const saidAbove = model.showsOutput && !(refused && !chosen);
     const undoable = chosen && ready && Boolean(choose?.undoable);
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
@@ -1957,11 +1969,7 @@ export const Playground = Html.component({
             .attrs({
               "data-lf-gen": "1",
               "data-lf-playground-note":
-                note === null
-                  ? "none"
-                  : note === stands && model.showsOutput
-                    ? "said"
-                    : "",
+                note === null ? "none" : saidAbove ? "said" : "",
             })
             .children(
               h.span.children(note ?? stands),

@@ -95,6 +95,12 @@ lf-playground {
   font: var(--lf-font-small);
 }
 /* The sentence's own line says it, so Undo stands alone. */
+.lf-playground-note > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .lf-playground-note[data-lf-playground-note="said"] {
   & > span {
     display: none;

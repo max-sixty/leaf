@@ -45,6 +45,7 @@ import * as Schema from "effect/Schema";
 import type {
   Event,
   ServedEventResponse,
+  ServedNewsEvent,
   ServedSampleResponse,
   ServedState,
 } from "../../browser/types/contract.js";
@@ -138,7 +139,10 @@ const CONTAINER_ENV = {
 // account's limit of 1,500 concurrent vCPU bounds how many run at once, the dev site's
 // included.
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
-// How long a container keeps running after its session's last request.
+// How long a container keeps running after its visitor last did something, or their agent
+// last asked the model something (`LeafSession.alarm`). It is also the inactivity timeout,
+// which Cloudflare counts from when the object goes inactive, and without which it stops
+// the container soon after that.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
@@ -181,8 +185,8 @@ declare global {
  * then. The maintainer chose this over letting that container run until it idles. The
  * previous image's server and the deployed Worker share no version for what they send
  * each other, so its saves could fail with no reload to rescue the visitor; a page the
- * deploy added is one the previous image doesn't have; and an open tab keeps its
- * container busy, so the visitor would never reach the deployed release.
+ * deploy added is one the previous image doesn't have; and a visitor who keeps their
+ * container busy would never reach the deployed release.
  */
 export class LeafSession extends DurableObject<Env> {
   private pages: PageStore;
@@ -201,6 +205,20 @@ export class LeafSession extends DurableObject<Env> {
         await container.setInactivityTimeout(CONTAINER_IDLE_MS);
         this.watch();
       });
+  }
+
+  /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
+   * only scroll, or their agent asked the model something. */
+  async stay(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + CONTAINER_IDLE_MS);
+  }
+
+  /** Stop the container once `CONTAINER_IDLE_MS` have passed since the last `stay`. A tab
+   * in front holds a request for news, so its object is never inactive. */
+  async alarm(): Promise<void> {
+    const container = this.ctx.container!;
+    if (container.running)
+      await this.ctx.blockConcurrencyWhile(() => container.destroy());
   }
 
   // Hear the container stop, however it stops, so that `running` reads false at once
@@ -291,6 +309,7 @@ export class LeafSession extends DurableObject<Env> {
         catch: (error) => error,
       });
       self.ctx.storage.kv.put(CONTAINER_RELEASE, release);
+      yield* Effect.promise(() => self.stay());
       yield* Effect.tryPromise({
         try: () => self.routeOutbound(),
         catch: (error) => error,
@@ -458,6 +477,7 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   private async forward(request: Request): Promise<Response> {
+    if (!tabAsks(request)) await this.stay();
     // A connection lost while the container starts or restarts says nothing about
     // the request, so a request Python answers the same way twice gets one more
     // attempt, once the container answers its health route again or a new one has
@@ -531,6 +551,11 @@ export class LeafSession extends DurableObject<Env> {
         // deployed release's container answers in its place.
         const response = await this.pages.response(route.root, path, request, manifest);
         if (response !== null) return response;
+        const unsent = tabAsks(request)
+          ? this.pages.unsentDrafts(route.root, manifest)
+          : null;
+        if (unsent !== null)
+          return staticState(request, this.env, manifest, route, undefined, unsent);
       }
     }
     return this.forward(request);
@@ -544,6 +569,14 @@ type HttpFailure =
 interface Attempt {
   response: Response;
   failure: HttpFailure | null;
+}
+
+// Whether an open tab makes this request with nobody using it.
+function tabAsks(request: Request): boolean {
+  return (
+    request.method === "GET" &&
+    /\/api\/(news|state)$/.test(new URL(request.url).pathname)
+  );
 }
 
 // A container that failed to start or dropped the connection, as the visitor's 503
@@ -616,6 +649,11 @@ export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
           });
         }
       case MODEL_HOST:
+        // A turn asks the model something every few seconds, so one that runs on after
+        // its visitor went quiet keeps its container.
+        this.ctx.waitUntil(
+          this.env.PAGES.get(this.env.PAGES.idFromString(session)).stay(),
+        );
         return proxyModelRequest(request, this.env, session);
       default:
         return new Response("Origin is disallowed", { status: 520 });
@@ -824,12 +862,15 @@ function stampedStaticResponse(
   return answer;
 }
 
+// A page's published state, or its news where the tab asks for that, which names the
+// visitor's own `drafts`.
 async function staticState(
   request: Request,
   env: Env,
   manifest: SiteManifest,
   route: PageRoute,
-  reference: string,
+  reference?: string,
+  drafts?: ServedNewsEvent["drafts"],
 ): Promise<Response> {
   const viewRevision =
     new URL(request.url).searchParams.get("revision") ||
@@ -846,13 +887,21 @@ async function staticState(
   // Stored and asked for again before each reuse, as every Leaf server's state answer
   // is (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`), so it names the request headers its body
   // turns on.
-  const answer = Response.json(state, {
-    headers: {
-      "Cache-Control": "no-cache",
-      Vary: "Leaf-Data-Version, Leaf-View-Revision",
-      "Leaf-Session": "passive",
-    },
-  });
+  const headers = {
+    "Cache-Control": "no-cache",
+    Vary: "Leaf-Data-Version, Leaf-View-Revision",
+    "Leaf-Session": "passive",
+  };
+  const news: ServedNewsEvent | undefined = drafts && {
+    reading: state.reading,
+    drafts: { store: drafts.store, version: drafts.version },
+  };
+  const answer =
+    news && route.inside === "api/news"
+      ? new Response(`event: news\ndata: ${JSON.stringify(news)}\n\n`, {
+          headers: { ...headers, "Content-Type": "text/event-stream" },
+        })
+      : Response.json(state, { headers });
   stampDelivery(answer.headers, route, manifest, reference);
   return answer;
 }
@@ -968,6 +1017,8 @@ export default {
         { reference },
         manifest.release,
         (batch) => {
+          if (active && batch.entries.some(({ trusted }) => trusted))
+            ctx.waitUntil(env.PAGES.getByName(privateContainer).stay());
           if (startsTyping(batch))
             ctx.waitUntil(
               prewarmContainer(env, privateContainer, reference, route.root, sourceId),

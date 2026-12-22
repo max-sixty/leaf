@@ -153,7 +153,9 @@
  *     a followed fragment     popstate      neither                   neither
  *
  * So Leaf fires `hashchange` for each (`tellHashChange`) and stops the one Firefox adds,
- * without which a page there would draw every Back and Forward twice. A page that draws
+ * without which a page there would draw every Back and Forward twice. Where a page
+ * answers the step by moving to another address Leaf lands, that one still gets through,
+ * and the page draws the view it moved to twice. A page that draws
  * on `popstate` alone still misses a followed fragment in Firefox and WebKit: firing
  * that one too means stopping Chromium's. */
 

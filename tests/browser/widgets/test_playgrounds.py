@@ -1860,7 +1860,9 @@ again</button></footer></form><div>{"<p>The preview runs past the window.</p>" *
         sends.first.dblclick()
     expect(sends.first).to_have_attribute("aria-pressed", "true")
     note = page.locator(".lf-playground-note")
-    expect(note).to_have_text(re.compile("✓ Sent to Claude.*Undo"), use_inner_text=True)
+    expect(note).to_have_text(
+        re.compile(r"✓ Sent to Claude\s+Undo"), use_inner_text=True
+    )
     assert note.evaluate(IN_WINDOW)
     assert in_reach() == before
 

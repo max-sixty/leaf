@@ -14,11 +14,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from leaf.agents.presence import read_work
-from leaf.base.findings import Finding, Rejected
+from leaf.agents.thread import Activated, revision_advice, valid_source
+from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
 from leaf.log.event_log import new_event_id, read_events
 from leaf.records.event_contracts import append_admitted, append_all_admitted
+from leaf.records.revision_activation import activate_checked_source
 from leaf.records.revisioning import activate_source
 from leaf.records.tasks import PAGE_SUBJECT, start_event, task_fields
 from leaf.records.transaction import PageTransaction
@@ -134,10 +136,20 @@ def cmd_status(
       given, replaces the widget questions gated off On Me.
     - `done` / `failed` / `dropped`: end an open own task (`task_status`), or — with
       `done` — settle the task a press on a page widget opened, with optional `text`
-      as `detail`.
+      as `detail`. `done` checks the saved source as a reply does, so it is refused
+      while the source has an error, and says which threads an edit moved.
     """
     with PageTransaction(page_dir) as page:
-        activate_source(page_dir, transaction=page)
+        edited = None
+        # A task can end before its page has a first save.
+        if status == "done" and (page_dir / "index.html").is_file():
+            events = page.events
+            checked = valid_source(page_dir, events, "end a task")
+            revision = activate_checked_source(page, checked).revision
+            assert revision is not None
+            edited = Activated(events, revision, checked)
+        else:
+            activate_source(page_dir, transaction=page)
         if status == "running":
             assert text is not None
             return take_in_hand(page, item, text, message_identity())
@@ -151,7 +163,10 @@ def cmd_status(
                 **({"following": following} if following is not None else {}),
             },
         )
-        return record
+    if edited is not None:
+        # Read apart from the page lease, as a reply's advice is.
+        note(*revision_advice(page_dir, edited))
+    return record
 
 
 @contract_writer

@@ -2100,6 +2100,8 @@ def task_status(
     ID is a task you opened, or the id of an update from the user. A message of theirs you
     owe an answer takes only running, since `leaf thread reply` ends it; a press on a page
     widget takes running and done. A status replaces the one before, its --text included.
+    done is refused while the page's source has an error `leaf page check` finds without
+    a browser.
     """
     from leaf.commands.tasks import cmd_status
 

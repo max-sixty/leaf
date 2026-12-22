@@ -150,6 +150,17 @@ class _Document:
         return self.reading.kept(("authored", widget, verb), read)
 
 
+def answers_in_detail(event: dict) -> bool:
+    """Whether the action's own detail holds what the user answered, as a sent form's
+    values do, so the page's words don't state it."""
+    meaning = event.get("meaning") or {}
+    return bool(
+        "answer" in meaning
+        and event.get("detail")
+        and not (meaning.get("state") or {}).get("record")
+    )
+
+
 class ActionWords:
     """Readings of each document a page's actions name, parsed once per document.
 
@@ -329,11 +340,14 @@ class ActionWords:
         (`_voice`). A child a user wrote says the words its creating action gave
         it, and its sender encloses it. An element that only encloses another named
         one is left out: its words repeat theirs, and a list would otherwise travel
-        whole with every row pressed in it."""
+        whole with every row pressed in it. So would a whole page round a form, so a
+        widget whose answer is in the action's detail says its name (`answers_in_detail`)."""
         event, depends = self._voice(event)
         document = self._document(event)
         if document is None:
             return {}
+        if answers_in_detail(event):
+            return {event["widget"]: self.name(event, event["widget"])}
         named = {
             identity: said
             for identity in depends

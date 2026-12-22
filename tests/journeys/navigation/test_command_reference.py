@@ -65,8 +65,11 @@ def test_the_reference_runs_the_commands_that_work_where_it_opened(browser, serv
     # moves the pips to the command it chose.
     stops = page.locator(".lf-fp-field .lf-stops")
     chosen = help_el.locator('[role=option][aria-selected="true"]')
-    page.keyboard.press("ArrowDown")
-    page.keyboard.press("ArrowDown")
+    # "On this page" lists the commands Leaf runs in the order their owners report them
+    # (key-reading.ts, `commands`), so the test counts the presses from the first command.
+    listed = commands.locator(".lf-command-reference-title-words").all_inner_texts()
+    for _ in range(listed.index("Next thread or draft")):
+        page.keyboard.press("ArrowDown")
     expect(chosen).to_contain_text("Next thread or draft")
     search.type("thread")
     expect(chosen).to_contain_text("Next thread or draft")

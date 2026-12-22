@@ -439,7 +439,9 @@ class PageEndpoint:
         if self._post_route is None:
             return {}, None
         route, _ = self._post_route
-        return route.decode(self.read_body(MAX_POSTED_BYTES))
+        return route.decode(
+            self.read_body(MAX_POSTED_BYTES), self.headers.get("Content-Type", "")
+        )
 
     def _speaks_events(self) -> bool:
         """Whether this request's route answers in the event door's shape."""

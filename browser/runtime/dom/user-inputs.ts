@@ -37,8 +37,16 @@
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
+import { TEXT_FIELD } from "./control-selectors.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
+
+// Leaf's own box sends an `input` of its own for each of the user's edits, and it is the
+// only one for words they dictate, drop or paste from a menu.
+function isUsers(event: Event) {
+  const from = event.composedPath()[0];
+  return event.isTrusted || (from instanceof Element && from.matches(TEXT_FIELD));
+}
 
 // Hears each of the user's inputs as it goes down, in the capture phase at the window,
 // before any command or drawing handler consumes it, until `signal` aborts. Firefox can
@@ -50,7 +58,7 @@ function hearInputs(read: (event: Event) => void, signal: AbortSignal) {
   const hear = (event: Event) => {
     if (
       event instanceof Event &&
-      event.isTrusted &&
+      isUsers(event) &&
       (event.type !== "blur" || (event.target === window && !document.hasFocus()))
     )
       read(event);

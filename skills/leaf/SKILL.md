@@ -56,15 +56,17 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
    `.leaf/<slug>` in the project where a sandbox can't write there. Where `leaf`
    isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
-   `user_instructions` it prints as the user's own. Give the user the `url`, and say that the
-   page will appear there.
+   `user_instructions` it prints as the user's own: they come from `instructions` in
+   `~/.config/leaf/config.toml`, where a preference the user states for every page goes once
+   they agree. Give the user the `url`, and say that the page will appear there.
 
 2. **Make the page as you would for a browser, with nothing else in mind.** Before you write,
    work out what you have been asked to do once the user has read the page. If that waits on
    their choice or approval, or they may change some of what you propose, the page takes it.
    Otherwise it asks them nothing. On the first screen, show the answer or state of things, what
-   it rests on, and what you ask of the user; background comes after. Write `<page>/index.html`
-   with its style and script inside it, so that one save changes the whole page. A file it loads
+   it rests on, and what you ask of the user; background comes after. Let size, weight and
+   space say what matters most, not a coloured edge on a box. Write `<page>/index.html` with
+   its style and script inside it, so that one save changes the whole page. A file it loads
    goes in `<page>/page/`. Give each section, table and figure an `id`: a link or a comment
    lands there. Where a tab or a script hides one, use `hidden="until-found"` and show it on
    `beforematch`.
@@ -111,14 +113,21 @@ then on the page, so end the turn in chat with a line.
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs
 no copy, check or reading first. Look at the page again where it could upset the layout.
-Where they answered a question in chat, take it out before you start the work. Where they
-may still change the answer, write `settled` on its `lf-playground` instead: it no longer
-asks, and its button still sends you a change.
+
+**Once they answer in chat or a comment,** an approval included, first say what they
+decided, in your reply and on the page, so that it no longer reads as waiting for them.
+Write `settled` on the widget that asked, such as its `lf-playground`: the question leaves
+their list, and its button still sends you a change. Keep every choice they didn't mention,
+and take the form out only where none is left.
+
 A save that leaves the script as it was doesn't run it again, so what a script draws from
 the page it draws again on the document's `lf-page-interface` event, looking each element up
 anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
-you hand page work to a subagent; `references/serving-pages.md` when someone who will read
-the page can't reach its address, such as a colleague, or the user on their phone; and
+you hand page work to a subagent; `references/serving-pages.md` when the user wants the page
+on another device, such as their phone, or wants to send it to someone; and
 `references/conversation-loop.md` for work that goes on after your turn.
+
+Where Leaf itself gets in your way, tell the user what you wanted to do, and offer to file an
+issue in its repository.

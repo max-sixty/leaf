@@ -1043,13 +1043,15 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
             "Files",
             """
 <h1>Files</h1>
-<p><a id="notes" href="page/notes.txt">The notes</a></p>
+<p><a id="notes" href="page/notes.txt">The notes</a>,
+<a id="style" href="page/report.css">the report's stylesheet</a></p>
 <iframe id="report" title="Report" src="page/report.html"></iframe>
 """,
         ),
         page_files={
             "notes.txt": "Kept beside the page ✓",
             "report.html": "<!doctype html><title>Report</title><p>All passed ✓</p>",
+            "report.css": "p { color: green }",
         },
     )
     interactive, static = tmp_path / "interactive.html", tmp_path / "static.html"
@@ -1069,6 +1071,9 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
         page.locator("#notes").click()
     assert saved.value.suggested_filename == "notes.txt"
     assert saved.value.path().read_text(encoding="utf-8") == "Kept beside the page ✓"
+    with page.expect_download() as saved:
+        page.locator("#style").click()
+    assert saved.value.path().read_text() == "p { color: green }"
 
 
 def test_a_gloss_keeps_its_explanation_in_print(browser, serve):

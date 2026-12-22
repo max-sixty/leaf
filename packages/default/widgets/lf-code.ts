@@ -45,6 +45,7 @@ import { onUserInput, scrollerFor } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import {
+  codePieces,
   hangColumns,
   sourceCodeLanguage,
   syntax,
@@ -119,7 +120,6 @@ const Token = Schema.Struct({
   text: Schema.String,
   style: Schema.String,
 });
-type Token = typeof Token.Type;
 const Lines = Schema.Array(Schema.Array(Token));
 type Lines = typeof Lines.Type;
 
@@ -183,22 +183,6 @@ const addressOf = (row: Row) =>
 
 const plain = (source: string): Lines =>
   source.split("\n").map((text) => [{ text, style: "" }]);
-
-function cutAfterIndent(tokens: Lines[number]) {
-  let left =
-    tokens
-      .map(({ text }) => text)
-      .join("")
-      .match(/^\s+\S/u)?.[0].length ?? 0;
-  const indent: Token[] = [];
-  const rest: Token[] = [];
-  for (const { text, style } of tokens) {
-    if (left > 0) indent.push({ text: text.slice(0, left), style });
-    if (text.length > left) rest.push({ text: text.slice(left), style });
-    left = Math.max(0, left - text.length);
-  }
-  return { indent, rest };
-}
 
 // The address of the first row holding a line of `key`, such as `3-5`.
 function addressed(props: Props, key: string) {
@@ -365,11 +349,6 @@ function drawRow(
       .map((idx) => notes[idx]?.node.attrs.id)
       .filter((id): id is string => Boolean(id))
       .join(" ") || undefined;
-  const { indent, rest } = cutAfterIndent(row.tokens);
-  const draw = (tokens: readonly Token[]) =>
-    tokens.map(({ text, style }) =>
-      style ? h.span.attr("data-lf-syn", "").attr("style", style).children(text) : text,
-    );
   return [
     drawn
       .attr("data-lf-line", String(from))
@@ -377,8 +356,14 @@ function drawRow(
       .attr("style", inset)
       .children(
         quiet,
-        indent.length > 0 && h.span.class("lf-code-indent").children(draw(indent)),
-        draw(rest),
+        codePieces(row.tokens, row.hang).flatMap((piece, n) => [
+          n > 0 && h.wbr,
+          ...piece.map(({ text, style }) =>
+            style
+              ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
+              : text,
+          ),
+        ]),
         "\n",
       ),
     ...noteIndices.map((idx) => drawNote(h, idx, "note", notes[idx]?.node, inset)),

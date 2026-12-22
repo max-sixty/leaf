@@ -2085,8 +2085,8 @@ def ceiling(limit):
 
 
 def test_a_long_first_word_starts_beside_its_line_number(browser, serve):
-    """A word too long for the room its indent leaves breaks where the row ends, rather
-    than leaving the numbered row empty and starting on the next."""
+    """A word too long for the room its indent leaves breaks between the parts of its
+    names, rather than leaving the numbered row empty and starting on the next."""
     word = "reconcile_settlement_ledger_for_every_region_and_processor"
     url = serve(
         leaf_page(

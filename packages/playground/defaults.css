@@ -1,12 +1,13 @@
 /* A playground draws no box, so the page keeps its own layout. Leaf's rules reach the
- * author's nodes in two places: the submit button whose choice stands, and, where the
- * author asks for it with `controls`, Leaf's own layout below. */
+ * author's nodes where they say how the choice stands, on the form's buttons, its changed
+ * fields and the words the agent gets, and, where the author asks for it with `controls`,
+ * in Leaf's own layout below. */
 lf-playground {
   display: contents;
   anchor-scope: --lf-playground-submit;
 }
 
-/* The words a submit button shows in place of its own, which keep their room under them. */
+/* The words a button shows in place of its own, over the room of those it may show. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: center;
@@ -15,15 +16,53 @@ lf-playground {
   & > * {
     grid-area: 1 / 1;
   }
-  & > :first-child {
+  & > [data-lf-unsaid] {
     visibility: hidden;
   }
 }
-
-/* Where the choice can't be recorded, its `title` says why. */
-[data-lf-playground-submit][aria-disabled][title] {
-  opacity: 0.5;
+[data-lf-playground-submit="refused"] {
+  opacity: 0.6;
   cursor: not-allowed;
+
+  & > .lf-playground-says {
+    white-space: normal;
+  }
+}
+
+/* The words the agent gets, under a line that says whether it has them. The box is there
+ * before the choice is sent, so sending colours it and moves nothing. */
+:where(lf-playground-output[data-lf-playground-lead]) {
+  box-sizing: border-box;
+  padding: 0.5em 0.75em;
+  border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+  border-radius: var(--lf-r);
+
+  &::before {
+    content: attr(data-lf-playground-lead);
+    display: block;
+    font-size: 0.9em;
+    opacity: 0.75;
+  }
+  &[data-lf-playground-sent] {
+    border-color: color-mix(in srgb, var(--lf-ok) 45%, transparent);
+    background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
+  }
+  & output {
+    font-weight: 600;
+  }
+  /* A value changed since it was sent stands after the one that was. */
+  & output[data-lf-playground-was]::before {
+    content: attr(data-lf-playground-was) / "was " attr(data-lf-playground-was) ", now ";
+    margin-inline-end: 0.35em;
+    font-weight: 400;
+    text-decoration: line-through;
+    opacity: 0.75;
+  }
+}
+/* A field the user has changed since they sent the choice. */
+[data-lf-playground-changed]:not([type="hidden"]) {
+  outline: 2px dotted var(--lf-accent);
+  outline-offset: 2px;
 }
 
 /* The digit that submits stands on the corner of the form's default button. */
@@ -94,12 +133,6 @@ lf-playground[controls] {
       var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
     );
   }
-  & > lf-playground-output {
-    order: 1;
-    color: var(--lf-ink-2);
-    font: var(--lf-font-widget);
-  }
-
   & > form {
     --lf-ground: var(--lf-card);
     --lf-holds-edge: 1;
@@ -266,14 +299,45 @@ lf-playground[controls] {
     color: var(--lf-ink-2);
     font: var(--lf-font-status);
   }
-  /* The submit button stays in reach where the form scrolls. */
-  :where([data-lf-playground-submit]) {
+  /* The finish: the words the agent gets beside the buttons, or over them where the form
+   * is too narrow for both. It stays in reach where the form scrolls. */
+  :where(footer) {
     position: sticky;
-    inset-block-end: 0;
+    inset-block-end: calc(-1 * var(--lf-sp-3));
     z-index: 1;
-    background-color: var(--lf-ground);
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    margin: 0 calc(-1 * var(--lf-sp-3)) calc(-1 * var(--lf-sp-3));
+    padding: var(--lf-sp-3);
+    border-block-start: 1px solid var(--lf-border);
+    background: var(--lf-ground);
+  }
+  :where(lf-playground-output[data-lf-playground-lead]) {
+    flex: 999 1 22rem;
+    max-block-size: clamp(4lh, 100dvh - 33rem, 12lh);
+    overflow-y: auto;
+    --lf-holds-height: 1;
+    background-color: var(--lf-card);
+    color: var(--lf-ink-2);
+    font: var(--lf-font-widget);
+  }
+  :where([data-lf-playground-submit]) {
+    flex: 1 0 auto;
     justify-content: center;
-    margin-inline-start: auto;
+    text-align: center;
+  }
+  :where(
+    [data-lf-playground-submit]:not(
+      [data-lf-playground-submit="chosen"],
+      [aria-disabled]
+    )
+  ) {
+    border-color: var(--lf-accent);
+    background-color: var(--lf-accent);
+    color: var(--lf-card);
   }
 }
 @container (width >= 44rem) {
@@ -281,10 +345,6 @@ lf-playground[controls] {
     :where(:scope > label:has(> input[type="range"])) {
       flex: none;
       max-inline-size: none;
-    }
-    :where([data-lf-playground-submit]) {
-      margin-inline-start: 0;
-      inline-size: 100%;
     }
   }
 }

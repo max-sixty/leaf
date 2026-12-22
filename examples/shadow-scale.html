@@ -423,8 +423,18 @@
                 </label>
               </div>
             </div>
-            <button type="reset">Reset</button>
-            <button>Save scale</button>
+            <footer>
+              <lf-playground-output id="shadow-instruction">
+                <p>Set the shadow tokens in <code>src/styles/tokens.css</code> to:</p>
+                <pre id="shadow-tokens"></pre>
+                <p>
+                  Then show me the DecisionCard at all three elevations in light and
+                  dark.
+                </p>
+              </lf-playground-output>
+              <button>Save scale</button>
+              <button type="reset">Reset</button>
+            </footer>
           </form>
           <div class="ws-stage" id="shadow-stage">
             <div>
@@ -473,16 +483,6 @@
               </button>
             </div>
           </div>
-          <details>
-            <summary>Instruction to agent</summary>
-            <lf-playground-output id="shadow-instruction">
-              <p>Set the shadow tokens in <code>src/styles/tokens.css</code> to:</p>
-              <pre id="shadow-tokens"></pre>
-              <p>
-                Then show me the DecisionCard at all three elevations in light and dark.
-              </p>
-            </lf-playground-output>
-          </details>
         </lf-playground>
       </lf-group>
     </main>

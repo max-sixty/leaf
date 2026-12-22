@@ -4,55 +4,185 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Autumn retreat</title>
-    <meta name="description" content="Six questions about the choir’s autumn retreat, before the house is booked." />
+    <meta
+      name="description"
+      content="Six questions about the choir’s autumn retreat, before the house is booked."
+    />
     <style>
-      :root { color-scheme: light; }
-      body { margin: 0; background: #eef1f8; color: #1c2340; font: 17px/1.55 "Gill Sans", "Trebuchet MS", sans-serif; }
-      header { padding: 64px 24px 88px; background: #26306b; color: #fff; }
-      header h1 { max-width: 620px; margin: 0 auto; font-size: 40px; line-height: 1.1; }
-      header p { max-width: 620px; margin: 12px auto 0; color: #c5cdf5; }
-      form { max-width: 620px; margin: -48px auto 80px; }
-      ol { margin: 0; padding: 0; list-style: none; counter-reset: q; }
-      li { position: relative; margin-bottom: 14px; padding: 24px 28px 24px 72px; background: #fff; border-radius: 4px; counter-increment: q; }
-      li::before { content: counter(q); position: absolute; left: 26px; top: 18px; color: #e8604c; font-size: 30px; line-height: 1.2; }
-      li > label:first-child, legend { display: block; margin-bottom: 10px; padding: 0; font-weight: 700; }
-      fieldset { margin: 0; padding: 0; border: 0; }
-      fieldset label { display: block; }
-      input[type="text"], input[type="date"], select, textarea { width: 100%; box-sizing: border-box; padding: 9px 0; border: 0; border-bottom: 2px solid #c6cde6; border-radius: 0; background: none; color: inherit; font: inherit; }
-      :is(input, select, textarea):focus { outline: 0; border-color: #e8604c; }
-      .actions { display: flex; align-items: center; gap: 22px; padding: 10px 0 0 72px; }
-      .actions button { padding: 13px 26px; border: 0; background: #e8604c; color: #fff; font: 700 17px/1.2 "Gill Sans", "Trebuchet MS", sans-serif; cursor: pointer; }
-      .actions button[type="reset"] { padding: 0; background: none; color: #26306b; font-weight: 400; text-decoration: underline; }
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        background: #eef1f8;
+        color: #1c2340;
+        font:
+          17px/1.55 "Gill Sans",
+          "Trebuchet MS",
+          sans-serif;
+      }
+      header {
+        padding: 64px 24px 88px;
+        background: #26306b;
+        color: #fff;
+      }
+      header h1 {
+        max-width: 620px;
+        margin: 0 auto;
+        font-size: 40px;
+        line-height: 1.1;
+      }
+      header p {
+        max-width: 620px;
+        margin: 12px auto 0;
+        color: #c5cdf5;
+      }
+      form {
+        max-width: 620px;
+        margin: -48px auto 80px;
+      }
+      ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: q;
+      }
+      li {
+        position: relative;
+        margin-bottom: 14px;
+        padding: 24px 28px 24px 72px;
+        background: #fff;
+        border-radius: 4px;
+        counter-increment: q;
+      }
+      li::before {
+        content: counter(q);
+        position: absolute;
+        left: 26px;
+        top: 18px;
+        color: #e8604c;
+        font-size: 30px;
+        line-height: 1.2;
+      }
+      li > label:first-child,
+      legend {
+        display: block;
+        margin-bottom: 10px;
+        padding: 0;
+        font-weight: 700;
+      }
+      fieldset {
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      fieldset label {
+        display: block;
+      }
+      input[type="text"],
+      input[type="date"],
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 0;
+        border: 0;
+        border-bottom: 2px solid #c6cde6;
+        border-radius: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+      }
+      :is(input, select, textarea):focus {
+        outline: 0;
+        border-color: #e8604c;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        padding: 10px 0 0 72px;
+      }
+      .actions button {
+        padding: 13px 26px;
+        border: 0;
+        background: #e8604c;
+        color: #fff;
+        font:
+          700 17px/1.2 "Gill Sans",
+          "Trebuchet MS",
+          sans-serif;
+        cursor: pointer;
+      }
+      .actions button[type="reset"] {
+        padding: 0;
+        background: none;
+        color: #26306b;
+        font-weight: 400;
+        text-decoration: underline;
+      }
       @media (max-width: 560px) {
-        header { padding: 40px 18px 76px; }
-        header h1 { font-size: 32px; }
-        form { margin-inline: 10px; }
-        li { padding: 20px 18px 20px 52px; }
-        li::before { left: 16px; top: 14px; }
-        .actions { padding-left: 52px; }
+        header {
+          padding: 40px 18px 76px;
+        }
+        header h1 {
+          font-size: 32px;
+        }
+        form {
+          margin-inline: 10px;
+        }
+        li {
+          padding: 20px 18px 20px 52px;
+        }
+        li::before {
+          left: 16px;
+          top: 14px;
+        }
+        .actions {
+          padding-left: 52px;
+        }
       }
     </style>
   </head>
   <body>
     <header>
       <h1>Before I book the house</h1>
-      <p>Six questions about the choir’s autumn retreat. The booking has to be in by Friday.</p>
+      <p>
+        Six questions about the choir’s autumn retreat. The booking has to be in by
+        Friday.
+      </p>
     </header>
     <main>
       <form id="answers" action="/answers" method="post">
         <ol>
-          <li><label for="leader">Who leads the workshops?</label><input type="text" id="leader" name="leader" required /></li>
+          <li>
+            <label for="leader">Who leads the workshops?</label
+            ><input type="text" id="leader" name="leader" required />
+          </li>
           <li>
             <fieldset>
               <legend>Which house?</legend>
-              <label><input type="radio" name="house" value="Ardmay" required /> Ardmay, by the loch</label>
-              <label><input type="radio" name="house" value="Crossways" /> Crossways, ten minutes from the station</label>
+              <label
+                ><input type="radio" name="house" value="Ardmay" required /> Ardmay, by
+                the loch</label
+              >
+              <label
+                ><input type="radio" name="house" value="Crossways" /> Crossways, ten
+                minutes from the station</label
+              >
             </fieldset>
           </li>
-          <li><label for="arrive">When do we arrive?</label><input type="date" id="arrive" name="arrive" value="2026-10-16" /></li>
+          <li>
+            <label for="arrive">When do we arrive?</label
+            ><input type="date" id="arrive" name="arrive" value="2026-10-16" />
+          </li>
           <li>
             <label for="nights">How many nights?</label>
-            <select id="nights" name="nights"><option>2</option><option selected>3</option><option>4</option></select>
+            <select id="nights" name="nights">
+              <option>2</option>
+              <option selected>3</option>
+              <option>4</option>
+            </select>
           </li>
           <li>
             <fieldset>
@@ -61,9 +191,15 @@
               <label><input type="checkbox" name="gluten-free" /> No gluten</label>
             </fieldset>
           </li>
-          <li><label for="notes">Anything else I should ask the house?</label><textarea id="notes" name="notes" rows="3"></textarea></li>
+          <li>
+            <label for="notes">Anything else I should ask the house?</label
+            ><textarea id="notes" name="notes" rows="3"></textarea>
+          </li>
         </ol>
-        <div class="actions"><button type="submit">Send my answers</button><button type="reset">Clear</button></div>
+        <div class="actions">
+          <button type="submit">Send my answers</button
+          ><button type="reset">Clear</button>
+        </div>
       </form>
     </main>
   </body>

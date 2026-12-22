@@ -1284,7 +1284,7 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     with sending(page, "the notification configuration"):
         playground.get_by_role("button", name="Create notification").click()
     # The control says the configuration is sent, and offers to withdraw it.
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
+    expect(playground.get_by_role("button", name="Undo send")).to_be_enabled()
     action = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))

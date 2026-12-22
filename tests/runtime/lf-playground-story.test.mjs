@@ -292,10 +292,10 @@ test("the button that sent the choice says what a press now does, and the others
   chosen.expect(Locator.className("lf-playground-says")).toHaveCount(1);
   chosen
     .expect(Locator.className("lf-playground-says"))
-    .toHaveText("Choose TeamUndo choice");
+    .toHaveText("Choose TeamUndo send");
   start({ seats: "9", plan: "team" })
     .expect(Locator.className("lf-playground-says"))
-    .toHaveText("Choose TeamUpdate choice");
+    .toHaveText("Choose TeamSend changes");
 });
 
 test("a refused tune keeps edited values across intervening clicks and consecutive edits without retry loops, and clears Kept once admitted", () =>

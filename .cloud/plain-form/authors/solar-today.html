@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Battery for the co-op roof</title>
-    <meta name="description" content="Size the battery for the co-op’s roof and see how much of each day it covers." />
+    <meta
+      name="description"
+      content="Size the battery for the co-op’s roof and see how much of each day it covers."
+    />
     <style>
       :root {
         color-scheme: dark;
@@ -16,38 +19,167 @@
         --sun: #f5c451;
         --cell: #63c79a;
       }
-      * { box-sizing: border-box; }
-      body { margin: 0; background: var(--night); color: var(--ink); font: 15px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--night);
+        color: var(--ink);
+        font:
+          15px/1.5 "Avenir Next",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
       /* The playground's action bar takes the row under the chart; the settings run full height beside both. */
-      #sizing { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: 1fr auto; gap: 0; min-height: 100vh; }
-      #sizing > section { grid-area: 1 / 1; padding: 40px 48px; }
-      #sizing > aside { display: block; position: static; grid-area: 1 / 2 / span 2; align-self: stretch; padding: 40px 28px; background: var(--panel); border-left: 1px solid var(--line); }
-      h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -0.02em; line-height: 1.15; }
-      .lede { margin: 0 0 32px; max-width: 34em; color: var(--dim); }
-      .numbers { display: flex; gap: 36px; margin: 0 0 24px; }
-      .numbers dt { color: var(--dim); font-size: 13px; }
-      .numbers dd { margin: 0; font-size: 28px; font-variant-numeric: tabular-nums; }
-      #chart { display: block; width: 100%; height: auto; }
-      .load { fill: none; stroke: var(--ink); stroke-width: 2; }
-      .solar { fill: var(--sun); opacity: 0.85; }
-      .stored { fill: var(--cell); }
-      .grid { fill: #3a4a43; }
-      .axis { fill: var(--dim); font-size: 11px; }
-      .key { display: flex; gap: 20px; margin: 12px 0 0; padding: 0; list-style: none; color: var(--dim); font-size: 13px; }
-      .key li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; background: var(--c); }
-      #sizing > aside h2 { margin: 0 0 20px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
-      .field { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; margin-bottom: 24px; }
-      .field input, .field select { grid-column: 1 / -1; width: 100%; accent-color: var(--cell); }
-      .field select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--night); color: inherit; font: inherit; }
-      .field span { color: var(--cell); font-variant-numeric: tabular-nums; }
-      .check { display: flex; gap: 10px; margin-bottom: 28px; }
-      .check input { accent-color: var(--cell); }
+      #sizing {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        grid-template-rows: 1fr auto;
+        gap: 0;
+        min-height: 100vh;
+      }
+      #sizing > section {
+        grid-area: 1 / 1;
+        padding: 40px 48px;
+      }
+      #sizing > aside {
+        display: block;
+        position: static;
+        grid-area: 1 / 2 / span 2;
+        align-self: stretch;
+        padding: 40px 28px;
+        background: var(--panel);
+        border-left: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 30px;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+      }
+      .lede {
+        margin: 0 0 32px;
+        max-width: 34em;
+        color: var(--dim);
+      }
+      .numbers {
+        display: flex;
+        gap: 36px;
+        margin: 0 0 24px;
+      }
+      .numbers dt {
+        color: var(--dim);
+        font-size: 13px;
+      }
+      .numbers dd {
+        margin: 0;
+        font-size: 28px;
+        font-variant-numeric: tabular-nums;
+      }
+      #chart {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .load {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 2;
+      }
+      .solar {
+        fill: var(--sun);
+        opacity: 0.85;
+      }
+      .stored {
+        fill: var(--cell);
+      }
+      .grid {
+        fill: #3a4a43;
+      }
+      .axis {
+        fill: var(--dim);
+        font-size: 11px;
+      }
+      .key {
+        display: flex;
+        gap: 20px;
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+        color: var(--dim);
+        font-size: 13px;
+      }
+      .key li::before {
+        content: "";
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 7px;
+        border-radius: 2px;
+        background: var(--c);
+      }
+      #sizing > aside h2 {
+        margin: 0 0 20px;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--dim);
+      }
+      .field {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        row-gap: 8px;
+        margin-bottom: 24px;
+      }
+      .field input,
+      .field select {
+        grid-column: 1 / -1;
+        width: 100%;
+        accent-color: var(--cell);
+      }
+      .field select {
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--night);
+        color: inherit;
+        font: inherit;
+      }
+      .field span {
+        color: var(--cell);
+        font-variant-numeric: tabular-nums;
+      }
+      .check {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 28px;
+      }
+      .check input {
+        accent-color: var(--cell);
+      }
       @media (max-width: 800px) {
-        #sizing { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-        #sizing > section { padding: 28px 20px; }
-        #sizing > aside { grid-area: 2 / 1; padding: 28px 20px; border-left: 0; border-top: 1px solid var(--line); }
-        .numbers { gap: 22px; }
-        .numbers dd { font-size: 22px; }
+        #sizing {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: none;
+        }
+        #sizing > section {
+          padding: 28px 20px;
+        }
+        #sizing > aside {
+          grid-area: 2 / 1;
+          padding: 28px 20px;
+          border-left: 0;
+          border-top: 1px solid var(--line);
+        }
+        .numbers {
+          gap: 22px;
+        }
+        .numbers dd {
+          font-size: 22px;
+        }
       }
     </style>
   </head>
@@ -57,13 +189,30 @@
         <lf-playground id="sizing" controls="rail" submit-label="Order this size">
           <section>
             <h1>How big a battery should the co-op buy?</h1>
-            <p class="lede">A clear day in April on the shop roof. Panels fill the battery by day, and the freezers run on it after dark.</p>
+            <p class="lede">
+              A clear day in April on the shop roof. Panels fill the battery by day, and
+              the freezers run on it after dark.
+            </p>
             <dl class="numbers">
-              <div><dt>Covered by the roof</dt><dd id="covered"></dd></div>
-              <div><dt>Bought from the grid</dt><dd id="bought"></dd></div>
-              <div><dt>Pays back in</dt><dd id="payback"></dd></div>
+              <div>
+                <dt>Covered by the roof</dt>
+                <dd id="covered"></dd>
+              </div>
+              <div>
+                <dt>Bought from the grid</dt>
+                <dd id="bought"></dd>
+              </div>
+              <div>
+                <dt>Pays back in</dt>
+                <dd id="payback"></dd>
+              </div>
             </dl>
-            <svg id="chart" viewBox="0 0 720 300" role="img" aria-label="Where each hour’s electricity comes from"></svg>
+            <svg
+              id="chart"
+              viewBox="0 0 720 300"
+              role="img"
+              aria-label="Where each hour’s electricity comes from"
+            ></svg>
             <ul class="key">
               <li style="--c: var(--sun)">Panels</li>
               <li style="--c: var(--cell)">Battery</li>
@@ -72,46 +221,84 @@
           </section>
           <aside>
             <h2>Settings</h2>
-            <label class="field" id="battery-setting">Battery <span><output for="battery"></output> kWh</span>
-              <input type="range" id="battery" name="battery" min="0" max="40" step="5" value="15" />
+            <label class="field" id="battery-setting"
+              >Battery <span><output for="battery"></output> kWh</span>
+              <input
+                type="range"
+                id="battery"
+                name="battery"
+                min="0"
+                max="40"
+                step="5"
+                value="15"
+              />
             </label>
-            <label class="field" id="panels-setting">Panels <span><output for="panels"></output> panels</span>
-              <input type="range" id="panels" name="panels" min="6" max="30" step="2" value="16" />
+            <label class="field" id="panels-setting"
+              >Panels <span><output for="panels"></output> panels</span>
+              <input
+                type="range"
+                id="panels"
+                name="panels"
+                min="6"
+                max="30"
+                step="2"
+                value="16"
+              />
             </label>
-            <label class="field" id="tariff-setting">Tariff
+            <label class="field" id="tariff-setting"
+              >Tariff
               <select name="tariff">
                 <option value="flat">Flat, 27p</option>
                 <option value="night" selected>Cheap nights, 12p to 34p</option>
               </select>
             </label>
-            <label class="check" id="oven-setting"><input type="checkbox" name="oven" /> Bake bread in the evening</label>
+            <label class="check" id="oven-setting"
+              ><input type="checkbox" name="oven" /> Bake bread in the evening</label
+            >
           </aside>
           <lf-playground-output>
             <p>Order the battery for the co-op’s roof at this size:</p>
             <ul>
               <li>Battery: <output for="battery"></output> kWh</li>
               <li>Panels: <output for="panels"></output></li>
-              <li>Tariff: <output for="tariff"></output> (“flat” is 27p; “night” is cheap nights, 12p to 34p)</li>
+              <li>
+                Tariff: <output for="tariff"></output> (“flat” is 27p; “night” is cheap
+                nights, 12p to 34p)
+              </li>
               <li>Bake bread in the evening: <output for="oven"></output></li>
             </ul>
-            <p>Check the order against these four settings, then show me on this page what was ordered.</p>
+            <p>
+              Check the order against these four settings, then show me on this page
+              what was ordered.
+            </p>
           </lf-playground-output>
         </lf-playground>
       </lf-group>
     </main>
     <script>
       const playground = document.getElementById("sizing");
-      const BASE = [4, 4, 4, 4, 4, 4, 5, 6, 7, 7, 7, 8, 8, 7, 7, 7, 8, 9, 8, 7, 5, 4, 4, 4];
-      const SUN = [0, 0, 0, 0, 0, 0, 0.05, 0.18, 0.35, 0.55, 0.72, 0.84, 0.88, 0.84, 0.72, 0.55, 0.35, 0.18, 0.05, 0, 0, 0, 0, 0];
+      const BASE = [
+        4, 4, 4, 4, 4, 4, 5, 6, 7, 7, 7, 8, 8, 7, 7, 7, 8, 9, 8, 7, 5, 4, 4, 4,
+      ];
+      const SUN = [
+        0, 0, 0, 0, 0, 0, 0.05, 0.18, 0.35, 0.55, 0.72, 0.84, 0.88, 0.84, 0.72, 0.55,
+        0.35, 0.18, 0.05, 0, 0, 0, 0, 0,
+      ];
 
       function draw() {
-        const field = (name) => playground.getAttribute(`data-lf-playground-field-${name}`);
+        const field = (name) =>
+          playground.getAttribute(`data-lf-playground-field-${name}`);
         if (field("battery") === null) return; // Leaf has not set the fields yet
         const battery = Number(field("battery"));
         const panels = Number(field("panels"));
-        let held = battery / 2, bought = 0, total = 0, bars = "", line = "";
+        let held = battery / 2,
+          bought = 0,
+          total = 0,
+          bars = "",
+          line = "";
         for (let hour = 0; hour < 24; hour++) {
-          const load = BASE[hour] + (field("oven") === "true" && hour >= 17 && hour < 21 ? 5 : 0);
+          const load =
+            BASE[hour] + (field("oven") === "true" && hour >= 17 && hour < 21 ? 5 : 0);
           const sun = SUN[hour] * panels * 0.8;
           const direct = Math.min(load, sun);
           held = Math.min(battery, held + sun - direct);
@@ -122,19 +309,26 @@
           total += load;
           const x = 10 + hour * 29.5;
           let y = 270;
-          for (const [part, kind] of [[direct, "solar"], [stored, "stored"], [grid, "grid"]]) {
+          for (const [part, kind] of [
+            [direct, "solar"],
+            [stored, "stored"],
+            [grid, "grid"],
+          ]) {
             const height = part * 17;
             y -= height;
             bars += `<rect class="${kind}" x="${x}" y="${y}" width="25" height="${height}"/>`;
           }
-          if (hour % 6 === 0) bars += `<text class="axis" x="${x}" y="290">${String(hour).padStart(2, "0")}:00</text>`;
+          if (hour % 6 === 0)
+            bars += `<text class="axis" x="${x}" y="290">${String(hour).padStart(2, "0")}:00</text>`;
         }
         document.getElementById("chart").innerHTML = bars;
         const price = field("tariff") === "flat" ? 0.27 : 0.29;
         const saved = (total - bought) * price * 290;
-        document.getElementById("covered").textContent = `${Math.round((1 - bought / total) * 100)}%`;
+        document.getElementById("covered").textContent =
+          `${Math.round((1 - bought / total) * 100)}%`;
         document.getElementById("bought").textContent = `${Math.round(bought)} kWh`;
-        document.getElementById("payback").textContent = `${((battery * 380 + panels * 310) / saved).toFixed(1)} years`;
+        document.getElementById("payback").textContent =
+          `${((battery * 380 + panels * 310) / saved).toFixed(1)} years`;
       }
 
       new MutationObserver(draw).observe(playground, { attributes: true });

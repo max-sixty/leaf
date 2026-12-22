@@ -58,7 +58,7 @@ FILTERS_PAGE = leaf_page(
 
   <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
   <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
-  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text"></div>
+  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
   <button type="reset">Reset</button><button>Use these settings</button></form>
   <p>Preview</p>
   <lf-playground-output><span id="task"></span></lf-playground-output>
@@ -169,7 +169,7 @@ def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
         "values": {"filters": '{"region":"ap-south-1"}'},
         "instruction": instruction,
     }
-    playground.get_by_role("button", name="Undo choice").click()
+    playground.get_by_role("button", name="Undo send").click()
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(field).to_have_value("ap-south-1")
 
@@ -653,7 +653,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     }
 
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
     expect(playground).to_have_attribute("data-lf-playground-chosen", "")
 
     page.reload()
@@ -662,11 +662,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     assert _field_values(playground)["title"] == "Ridge note; alert"
     # The playground keeps the words typed in its fields, so none join the page's draft.
     expect(panel_field(page)).to_have_js_property("value", "")
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
     expect(playground).to_have_attribute("data-lf-playground-chosen", "")
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
-    expect(playground.get_by_role("button", name="Update choice")).to_be_visible()
+    expect(playground.get_by_role("button", name="Send changes")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     title.fill("Ridge note; alert")
@@ -680,12 +680,12 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     )
     with sending(page, "the refused withdrawal"):
-        playground.get_by_role("button", name="Undo choice").click()
-    expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+        playground.get_by_role("button", name="Undo send").click()
+    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     with sending(page, "withdraw the playground choice"):
-        playground.get_by_role("button", name="Undo choice").click()
+        playground.get_by_role("button", name="Undo send").click()
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
@@ -869,7 +869,7 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     with page.expect_request("**/api/event"):
         choose.press("Enter")
     holding(page, held, 1, "the playground choice")
-    expect(choose).to_have_accessible_name("Undo choice")
+    expect(choose).to_have_accessible_name("Undo send")
     expect(choose).to_be_enabled()
     expect(choose).not_to_have_attribute("aria-busy", "true")
     expect(choose).to_be_focused()
@@ -1273,9 +1273,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     # workspace; a pointer press at the button's visible middle reaches it all the
     # same.
     choose.click()
-    expect(choose).to_have_accessible_name("Undo choice")
+    expect(choose).to_have_accessible_name("Undo send")
     round_trip(page)
-    expect(choose).to_have_accessible_name("Undo choice")
+    expect(choose).to_have_accessible_name("Undo send")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == values
 
 
@@ -1467,26 +1467,26 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
             "plan": "team",
         }
     }
-    expect(team).to_have_accessible_name("Undo choice")
+    expect(team).to_have_accessible_name("Undo send")
     expect(solo).to_have_accessible_name("Choose Solo")
     after = team.bounding_box()
     assert (after["height"], after["width"]) == pytest.approx(
         (size["height"], size["width"]), abs=1
     )
-    # A second Enter in the field is not a press on Undo choice.
+    # A second Enter in the field is not a press on Undo send.
     email.press("Enter")
-    expect(team).to_have_accessible_name("Undo choice")
+    expect(team).to_have_accessible_name("Undo send")
 
     # The reader's settings, and what the page's script draws from them, outlast a reload.
     page.reload()
     wait_until_ready(page)
     expect(total).to_have_text("£32")
     expect(form.locator("output")).to_have_text("4 seats")
-    expect(team).to_have_accessible_name("Undo choice")
+    expect(team).to_have_accessible_name("Undo send")
     with sending(page, "the other plan"):
         solo.click()
     assert actions(serve.page_dir)[-1]["detail"]["values"]["plan"] == "solo"
-    expect(solo).to_have_accessible_name("Undo choice")
+    expect(solo).to_have_accessible_name("Undo send")
     expect(team).to_have_accessible_name("Choose Team")
     with sending(page, "the withdrawal"):
         solo.click()

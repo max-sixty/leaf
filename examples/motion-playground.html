@@ -238,17 +238,16 @@
               </fieldset>
             </div>
           </lf-motion>
-          <button type="reset">Reset</button>
-          <button>Use this timing</button>
-        </form>
-        <details>
-          <summary>Instruction to agent</summary>
-          <lf-playground-output
-            >Set the floating panel’s fold and unfold movement to
-            <output for="timing"></output>. Keep its size and position, and check that
-            turning back midway stays smooth.</lf-playground-output
-          >
-        </details></lf-playground
+          <footer>
+            <lf-playground-output
+              >Set the floating panel’s fold and unfold movement to
+              <output for="timing"></output>. Keep its size and position, and check that
+              turning back midway stays smooth.</lf-playground-output
+            >
+            <button>Use this timing</button>
+            <button type="reset">Reset</button>
+          </footer>
+        </form></lf-playground
       >
       <details id="motion-method">
         <summary>How these were recorded</summary>

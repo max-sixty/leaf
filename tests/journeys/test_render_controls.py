@@ -224,7 +224,7 @@ CONTROL_ARCHETYPES = (
     },
     {
         # A playground's Reset and send, beside each other after its fields. The send is the press with something to prove — it posts the
-        # configuration and turns to Undo choice, and a control that changes its own
+        # configuration and turns to Undo send, and a control that changes its own
         # words on the press is where a neighbour moves.
         "name": "playground-actions",
         "target": "#stable-playground [data-lf-playground-submit]",

@@ -217,9 +217,8 @@ CODEX_INSTRUCTIONS = (
 HOSTED_CLAUSES = {
     "reply": "Post one line of progress first, then change the page and answer, each as "
     "your instructions say under “On leaf.page”.",
-    "status": "What they chose is in `detail`; an option's words are in `names`. Tell "
-    "them what would come of it in a thread on the control, as your instructions say "
-    "under “On leaf.page”.",
+    "status": "What they chose is in `detail`; an option's words are in `names`. Handle "
+    "it as your instructions say under “On leaf.page”.",
 }
 
 

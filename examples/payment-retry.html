@@ -911,7 +911,7 @@
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Who knows</th>
+                  <th scope="col">Where</th>
                   <th scope="col">After the failure</th>
                   <th scope="col">After the retry</th>
                 </tr>
@@ -928,7 +928,7 @@
       <p id="retry-map-reading">
         The pull request does fix the last two steps: once the transaction commits, a
         lost reply no longer costs a second charge. A failure between the charge and the
-        commit still does.
+        commit still does, and the pull request adds two statements there.
       </p>
 
       <section id="retry-key">
@@ -1213,9 +1213,9 @@ index 6285503..c7bf323 100644
           This one commits the key, gives the connection back, charges, and saves the
           payment in a second transaction. It sends the key on too, so a retry that
           finds a key with no response can ask the processor again. The cost is that the
-          processor, not our database, now stops a double tap. Of twenty copies at once,
-          15 reached it, and it charged once. When it refused a key that was still in
-          use, as Stripe does, 19 of the twenty got a 500.
+          processor, not our database, now stops a double tap. In one run of twenty
+          copies at once, 15 reached it, and it charged once. In a run where it refused a
+          key still in use, as Stripe does, 19 of the twenty got a 500.
         </p>
         <details id="retry-fix-save-details">
           <summary>Fix 2 as a patch on the pull request, +27 −22</summary>
@@ -1453,9 +1453,9 @@ index 8c50c26..962de2d 100644
           I recommend fix 2. Both fixes stopped the second charge in every failure I
           tried, unless the processor had forgotten the key. Only fix 2 gives the
           database connection back while the processor works, and only fix 2 leaves a
-          record of an attempt that nobody retried. It isn’t ready to merge: it still
-          has to handle a key in use and a declined card. Either fix should ship with
-          the timeout test.
+          record of an attempt that nobody retried. Neither is ready to merge: both
+          still have to handle a key in use and a declined card, and either should ship
+          with the timeout test and a test that reads the payments table.
         </p>
         <lf-options id="retry-decision-options" across data-width="wide">
           <lf-option id="retry-decision-merge" label="Merge it as it is"
@@ -1478,9 +1478,9 @@ index 8c50c26..962de2d 100644
             </dl></lf-option
           >
           <lf-option id="retry-decision-send" label="Send the key on"
-            ><strong>Send the key on</strong> Fix 1. It is small enough to ship first,
-            with fix 2 to follow. Each payment still holds a database connection until
-            the processor answers.
+            ><strong>Send the key on</strong> Fix 1. It is the smaller change, so
+            it could go first, with fix 2 to follow. Each payment still holds a database
+            connection until the processor answers.
             <dl class="lf-facts">
               <div>
                 <dt>Steps that charge twice</dt>
@@ -1500,9 +1500,8 @@ index 8c50c26..962de2d 100644
             id="retry-decision-save"
             label="Save the key first, and send it on"
             recommended
-            ><strong>Save the key first, and send it on</strong> Fix 2, once it handles
-            a key in use and a declined card. The processor, not our database, then
-            stops a double tap.
+            ><strong>Save the key first, and send it on</strong> Fix 2. The processor,
+            not our database, then stops a double tap.
             <dl class="lf-facts">
               <div>
                 <dt>Steps that charge twice</dt>

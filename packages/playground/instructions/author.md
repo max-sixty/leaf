@@ -35,6 +35,10 @@ With no layout of your own, add `controls="rail"` or
 
 ## What the reader is deciding
 
+A control that starts on your proposal, such as each dinner in a week you have planned, is
+a setting: put all the settings in one form, whose button accepts them together, and ask a
+separate question only where there is no answer yet.
+
 Let the reader see the result while their hand is still on the control.
 Someone tuning a line of type for a book cover needs to see the whole
 cover. Which word wraps first on the smaller paperback? A single

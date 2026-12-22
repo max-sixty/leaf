@@ -265,10 +265,11 @@ test("a choice records what the form sends: its enabled fields, the button press
         <input type="submit" name="plan" value="team">
       </form>`);
     const s = yield* Story.make(Playground, props(verbs(), children));
-    s.send(Message.ReadInstruction({ text: "Build it." }));
-    s.send(Message.Submitted({ left: ["tone"], button: 1 }));
+    s.send(Message.ReadWords({ instruction: "Build it.", labels: ["Solo", "Team"] }));
+    s.send(Message.Submitted({ left: ["tone"], button: 1, says: "Team, for £24" }));
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: { title: "Field note", plan: "team" },
+      says: { plan: "Team, for £24" },
       instruction: "Build it.",
     });
     settle(s);
@@ -289,7 +290,7 @@ test("an answer keeps its words and reads pressed, and an action says what a pre
     return s;
   };
   const answers = `<button name="plan" value="solo">Solo</button>
-    <button name="plan" value="team">Team <kbd aria-hidden="true">2</kbd></button>`;
+    <button name="plan" value="team">Team</button>`;
   for (const seats of ["3", "9"]) {
     const s = start({ seats, plan: "team" }, answers);
     s.expect(Locator.className("lf-playground-says")).toHaveCount(0);

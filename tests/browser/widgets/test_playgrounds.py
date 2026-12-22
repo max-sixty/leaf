@@ -11,6 +11,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
+    command_reference_rows,
     consume_browser_errors,
     displayed,
     holding,
@@ -1464,7 +1465,8 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
             "extras": ["cards"],
             "note": "",
             "plan": "team",
-        }
+        },
+        "says": {"plan": "Choose Team"},
     }
     expect(team).to_have_attribute("aria-pressed", "true")
     expect(solo).to_have_attribute("aria-pressed", "false")
@@ -1799,10 +1801,10 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
         expect(third).to_have_attribute("aria-pressed", str(bool(detail)).lower())
         assert len(on_lists.on_lists(page)["onUser"]) == (3 if detail else 4)
 
-    answer = {"values": {"note": "", "act": "escalate"}}
+    answer = {"values": {"note": "", "act": "escalate"}, "says": {"act": "Escalate"}}
     offered("ticket").nth(0).focus()
     give(lambda: page.keyboard.press("3"), answer)
-    expect(card.filter(has_text="The ticket?")).to_contain_text("act: escalate")
+    expect(card.filter(has_text="The ticket?")).to_contain_text("Escalate")
     give(lambda: page.keyboard.press("3"), {})
     give(lambda: offered("ticket").nth(2).click(), answer)
     with sending(page, "the undo"):
@@ -1819,6 +1821,75 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
         "pounds": 5,
         "act": "fix",
     }
+
+
+def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
+    """A button whose styles choose its words by whether it is pressed has one name at a
+    time: On Me, the record and the undo notice each say the words on the page, those of a
+    tab put away included, and an `aria-label` stands for a button's words. The digit
+    answers on the page, which leaves it to `?` to list."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Dinners",
+                """<h1>Dinners</h1><style>
+  #monday:not([aria-pressed="true"]) .back, #monday[aria-pressed="true"] .to { display: none }
+  #friday small { display: block }
+  [hidden] { display: none }
+</style><div id="dinners">
+<lf-playground id="swap" label="Swap Monday’s dinner?"><form>
+  <button id="monday" name="swap" value="rice">Swap for <span class="to">rice</span><span
+    class="back">potatoes</span></button></form></lf-playground>
+<lf-playground id="order" label="And Friday’s?"><form>
+  <button id="friday" name="cook" value="us">Pizza<small>from <i aria-hidden="true">★</i>
+    scratch</small></button>
+  <button aria-label="Order pizza" name="cook" value="them">☎</button></form></lf-playground>
+</div>""",
+            )
+        ),
+    )
+    monday = page.locator("#monday")
+    says = page.locator(".lf-live")
+
+    def offered(question):
+        card = open_on_me(page).locator(".lf-fp-on-item")
+        return card.filter(has_text=question).locator(".lf-fp-answer")
+
+    expect(offered("Friday")).to_have_text(["Pizza from scratch", "Order pizza"])
+    expect(offered("Monday")).to_have_text(["Swap for rice"])
+    page.keyboard.press("Escape")
+
+    # Each press records the words it was made on, and the button then shows its others.
+    monday.focus()
+    with sending(page, "the swap"):
+        page.keyboard.press("1")
+    answer = {"values": {"swap": "rice"}, "says": {"swap": "Swap for rice"}}
+    assert actions(serve.page_dir)[-1]["detail"] == answer
+    expect(monday).to_have_text("Swap for potatoes", use_inner_text=True)
+    expect(page.locator("#dinners .lf-key-badge")).to_have_count(0)
+    page.keyboard.press("?")
+    row = command_reference_rows(page, "In a playground").locator(
+        '[data-lf-command="playground.choose"]'
+    )
+    expect(row).to_contain_text("1")
+    expect(row).to_contain_text("Swap for potatoes")
+    page.keyboard.press("Escape")
+    with sending(page, "its withdrawal"):
+        monday.click()
+    undo(page)
+    expect(says).to_contain_text("Undone: Withdrew “Swap for rice”")
+    undo(page)
+    expect(says).to_contain_text("Undone: Chose “Swap for rice”")
+
+    # A tab put away draws none of its buttons, and On Me still names each as it would.
+    page.locator("#dinners").evaluate("dinners => { dinners.hidden = true; }")
+    with sending(page, "the swap from On Me"):
+        offered("Monday").click()
+    assert actions(serve.page_dir)[-1]["detail"] == answer
+    done = page.locator(".lf-fp-on-item").filter(has_text="Monday")
+    expect(done).to_contain_text("Swap for rice")
+    page.keyboard.press("Escape")
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):

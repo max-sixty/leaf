@@ -103,15 +103,8 @@ lf-playground {
   pointer-events: none;
 }
 
-/* The digit that submits stands on the corner of the form's one submit button. */
 lf-playground [data-lf-playground-submit] {
   anchor-name: --lf-playground-submit;
-}
-lf-playground > .lf-key-badge {
-  position: absolute;
-  position-anchor: --lf-playground-submit;
-  inset: anchor(top) auto auto anchor(left);
-  translate: -50% -50%;
 }
 
 lf-playground-preset {
@@ -164,7 +157,7 @@ lf-playground[controls] {
     box-sizing: border-box;
     min-inline-size: 0;
   }
-  & > :not(form, .lf-key-badge, .lf-playground-note) {
+  & > :not(form, .lf-playground-note) {
     margin: 0 var(--lf-sp-3);
     isolation: isolate;
     --lf-top: calc(
@@ -437,7 +430,7 @@ lf-playground[controls] {
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
       }
-      & > :not(form, .lf-key-badge, .lf-playground-note) {
+      & > :not(form, .lf-playground-note) {
         --lf-top: var(--lf-playground-top);
 
         &,

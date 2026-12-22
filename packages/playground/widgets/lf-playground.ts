@@ -14,8 +14,9 @@
  * `<lf-playground>` draws no box (`display: contents`), and the author's nodes are drawn
  * where they wrote them, so the page keeps its layout. `controls` opts into Leaf's
  * (`../defaults.css`). Leaf says where the choice stands on what the author wrote:
- * - A submit button with a `name` is an answer: it keeps its words, reads pressed while
- *   its value is the choice in force, and a second press takes that back. Once a setting
+ * - A submit button with a `name` is an answer: it keeps its words, which On Me, the undo
+ *   notice and the record call it by as the page shows them (`labelOn`). It reads pressed
+ *   while its value is the choice in force, and a second press takes that back. Once a setting
  *   has moved on, a note over that field's edge says to press it again. One with no name
  *   is an action, which reads Withdraw choice once pressed, and Send changes once a setting has
  *   moved on from what it sent.
@@ -1838,6 +1839,7 @@ export const Playground = Html.component({
     // there that they haven't seen: an answer whose form starts empty, since anything in
     // it since is theirs, and an action whose form has no fields, since they are what it
     // sends. Otherwise On Me leads to the page, and the digit works in the playground.
+    // The page's own buttons show no digit, which `?` lists.
     const rows: DrawnRow<Msg>[] = !first
       ? []
       : [
@@ -1934,7 +1936,7 @@ export const Playground = Html.component({
         })
         .onMount(show)
         .children(
-          withKeys(h, { title: "In a playground", rows, at: "host" }, (keys) =>
+          withKeys(h, { title: "In a playground", rows, at: "host" }, () =>
             SampleHostScope(h, {
               props: {
                 appearance: { attributes, properties },
@@ -1994,10 +1996,6 @@ export const Playground = Html.component({
                       );
                     },
                   ),
-                  // Several digits would each need a place on the page's own buttons.
-                  interactive && submits.length === 1
-                    ? keys.badge(h.span, "playground.choose")
-                    : null,
                   interactive && note
                     ? h.span
                         .class("lf-playground-note")

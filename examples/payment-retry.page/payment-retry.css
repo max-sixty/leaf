@@ -342,6 +342,9 @@ label.retry-line {
   padding-inline-start: 20px;
   color: var(--retry-pink-ink);
   rotate: 1.6deg;
+}
+/* A pick slides the second slip out from under the first. */
+.retry-slips.changed > .copy {
   animation: retry-copy 260ms ease-out;
 }
 @keyframes retry-copy {
@@ -352,7 +355,7 @@ label.retry-line {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .retry-slip.copy {
+  .retry-slips.changed > .copy {
     animation: none;
   }
 }

@@ -1,8 +1,19 @@
 /* Shows the recorded run for the version and the failure chosen in the listing. The
- * playground keeps both choices in its own attributes; this reads them and draws. */
+ * playground keeps both choices in its own attributes; this reads them and draws. The
+ * markup holds the run the page opens on, so the page reads whole before this runs, and
+ * RUNS holds the others. */
 import { RUNS } from "/page/payment-retry-runs.js";
 
+const PARTS = [
+  ".retry-heading",
+  ".retry-slips",
+  ".retry-after tbody",
+  ".retry-after .retry-log",
+];
 const PLACES = ["The customer’s app", "idempotency_keys", "payments", "Card processor"];
+
+// The parts as the markup has them, kept to draw again when the reader comes back.
+let opening;
 
 const make = (tag, className, ...children) => {
   const element = document.createElement(tag);
@@ -10,15 +21,6 @@ const make = (tag, className, ...children) => {
   element.append(...children);
   return element;
 };
-
-// Writes only what differs, so a part that two failures share stays as it is drawn.
-function show(element, ...children) {
-  const next = make(element.localName, "", ...children);
-  const same =
-    next.childNodes.length === element.childNodes.length &&
-    [...next.childNodes].every((node, n) => node.isEqualNode(element.childNodes[n]));
-  if (!same) element.replaceChildren(...next.childNodes);
-}
 
 function failure(stop) {
   if (stop === "late") return "The processor’s reply came too late";
@@ -44,53 +46,66 @@ function slip([id, at], index) {
   );
 }
 
-function draw() {
-  const runs = document.getElementById("retry-runs");
-  const setting = (name) => runs?.getAttribute(`data-lf-playground-field-${name}`);
-  const version = setting("version");
-  const stop = setting(`stop-${version}`);
-  const run = RUNS[version]?.[stop];
-  if (!run) return;
-
+// One run's drawing, an element for each of PARTS holding what that part shows.
+function drawing(stop, run) {
   const twice = run.charges.length > 1;
-  show(
-    runs.querySelector(".retry-heading"),
+  const heading = make(
+    "p",
+    "",
     twice ? "The card is charged twice" : "The card is charged once",
     make("small", "", `${failure(stop)}.`),
   );
-  show(runs.querySelector(".retry-slips"), ...run.charges.map(slip));
-  show(
-    runs.querySelector(".retry-after tbody"),
-    ...PLACES.map((place, row) => {
-      const isTable = row === 1 || row === 2;
-      const head = make("th", "", isTable ? make("code", "", place) : place);
-      head.scope = "row";
-      const second = twice && run.retry[row].includes("ch_2");
+  const rows = PLACES.map((place, row) => {
+    const isTable = row === 1 || row === 2;
+    const head = make("th", "", isTable ? make("code", "", place) : place);
+    head.scope = "row";
+    const second = twice && run.retry[row].includes("ch_2");
+    return make(
+      "tr",
+      "",
+      head,
+      make("td", "", run.first[row]),
+      make("td", second ? "second" : "", run.retry[row]),
+    );
+  });
+  const log = run.log
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [, at, who, text] = /^(\S+) (\S+) (.*)$/.exec(line);
       return make(
-        "tr",
-        "",
-        head,
-        make("td", "", run.first[row]),
-        make("td", second ? "second" : "", run.retry[row]),
+        "li",
+        text.startsWith("charge ch_2") ? "copy" : "",
+        make("span", "", at),
+        make("span", "", who),
+        make("span", "", text),
       );
-    }),
-  );
-  show(
-    runs.querySelector(".retry-after .retry-log"),
-    ...run.log
-      .trim()
-      .split("\n")
-      .map((line) => {
-        const [, at, who, text] = /^(\S+) (\S+) (.*)$/.exec(line);
-        return make(
-          "li",
-          text.startsWith("charge ch_2") ? "copy" : "",
-          make("span", "", at),
-          make("span", "", who),
-          make("span", "", text),
-        );
-      }),
-  );
+    });
+  return [
+    heading,
+    make("div", "", ...run.charges.map(slip)),
+    make("tbody", "", ...rows),
+    make("ol", "", ...log),
+  ];
+}
+
+function draw() {
+  const runs = document.getElementById("retry-runs");
+  const setting = (name) => runs.getAttribute(`data-lf-playground-field-${name}`);
+  const version = setting("version");
+  if (!version) return;
+  const stop = setting(`stop-${version}`);
+  const run = RUNS[version][stop];
+
+  const parts = PARTS.map((part) => runs.querySelector(part));
+  opening ??= parts.map((part) => part.cloneNode(true));
+  const next = run ? drawing(stop, run) : opening;
+  parts.forEach((part, n) => {
+    // A part that two failures share stays as it is drawn.
+    if (part.innerHTML === next[n].innerHTML) return;
+    part.replaceChildren(...next[n].cloneNode(true).childNodes);
+    if (!part.classList.contains("changed")) part.classList.add("changed");
+  });
 }
 
 const choices = new MutationObserver(draw);

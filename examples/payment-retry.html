@@ -91,8 +91,35 @@
         </fieldset>
         <div class="retry-stage">
           <div class="retry-result" id="retry-result">
-            <p class="retry-heading" role="status"></p>
-            <div class="retry-slips"></div>
+            <p class="retry-heading" role="status">
+              The card is charged twice<small
+                >The processor’s reply came too late.</small
+              >
+            </p>
+            <div class="retry-slips">
+              <div class="retry-slip">
+                <span>Charge</span><strong>$84.00</strong>
+                <dl>
+                  <dt>order</dt>
+                  <dd>1042</dd>
+                  <dt>charge</dt>
+                  <dd>ch_1</dd>
+                  <dt>at</dt>
+                  <dd>0.004 s</dd>
+                </dl>
+              </div>
+              <div class="retry-slip copy">
+                <span>Second charge</span><strong>$84.00</strong>
+                <dl>
+                  <dt>order</dt>
+                  <dd>1042</dd>
+                  <dt>charge</dt>
+                  <dd>ch_2</dd>
+                  <dt>at</dt>
+                  <dd>6.020 s</dd>
+                </dl>
+              </div>
+            </div>
           </div>
           <div class="retry-listings">
             <fieldset
@@ -916,11 +943,68 @@
                   <th scope="col">After the retry</th>
                 </tr>
               </thead>
-              <tbody></tbody>
+              <tbody>
+                <tr>
+                  <th scope="row">The customer’s app</th>
+                  <td>504 after 5.0 s</td>
+                  <td class="second">201, ch_2</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>idempotency_keys</code></th>
+                  <td>empty</td>
+                  <td>key and response</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>payments</code></th>
+                  <td>empty</td>
+                  <td class="second">ch_2</td>
+                </tr>
+                <tr>
+                  <th scope="row">Card processor</th>
+                  <td>ch_1</td>
+                  <td class="second">ch_1, ch_2</td>
+                </tr>
+              </tbody>
             </table>
             <details id="retry-log" open>
               <summary>Recorded log</summary>
-              <ol class="retry-log"></ol>
+              <ol class="retry-log">
+                <li><span>0.000</span><span>app</span><span>POST /payments</span></li>
+                <li><span>0.002</span><span>postgres</span><span>BEGIN</span></li>
+                <li>
+                  <span>0.002</span><span>postgres</span
+                  ><span>INSERT INTO idempotency_keys …</span>
+                </li>
+                <li>
+                  <span>0.004</span><span>processor</span
+                  ><span>charge ch_1, $84.00</span>
+                </li>
+                <li><span>5.009</span><span>postgres</span><span>ROLLBACK</span></li>
+                <li><span>5.011</span><span>app</span><span>504 after 5.0 s</span></li>
+                <li>
+                  <span>6.016</span><span>app</span
+                  ><span>retry POST /payments, same key</span>
+                </li>
+                <li><span>6.018</span><span>postgres</span><span>BEGIN</span></li>
+                <li>
+                  <span>6.019</span><span>postgres</span
+                  ><span>INSERT INTO idempotency_keys …</span>
+                </li>
+                <li class="copy">
+                  <span>6.020</span><span>processor</span
+                  ><span>charge ch_2, $84.00</span>
+                </li>
+                <li>
+                  <span>6.021</span><span>postgres</span
+                  ><span>INSERT INTO payments …</span>
+                </li>
+                <li>
+                  <span>6.021</span><span>postgres</span
+                  ><span>UPDATE idempotency_keys …</span>
+                </li>
+                <li><span>6.021</span><span>postgres</span><span>COMMIT</span></li>
+                <li><span>6.023</span><span>app</span><span>201, ch_2</span></li>
+              </ol>
             </details>
           </div>
         </div>

@@ -1,7 +1,8 @@
 /* What each run in payment-retry.html recorded: a version of the handler, then where the
  * first request failed. `first` and `retry` hold what the customer's app got back and what
  * the idempotency_keys table, the payments table and the card processor held after each
- * request; `log` is each process's own log, merged by time in seconds. */
+ * request; `log` is each process's own log, merged by time in seconds. The run the page
+ * opens on, the pull request's late reply, is in the page's markup. */
 export const RUNS = {
   before: {
     12: {
@@ -449,29 +450,6 @@ export const RUNS = {
 1.576 postgres SELECT … FROM idempotency_keys
 1.576 postgres COMMIT
 1.578 app 201, ch_1`,
-    },
-    late: {
-      charges: [
-        ["ch_1", "0.004"],
-        ["ch_2", "6.020"],
-      ],
-      first: ["504 after 5.0 s", "empty", "empty", "ch_1"],
-      retry: ["201, ch_2", "key and response", "ch_2", "ch_1, ch_2"],
-      log: `
-0.000 app POST /payments
-0.002 postgres BEGIN
-0.002 postgres INSERT INTO idempotency_keys …
-0.004 processor charge ch_1, $84.00
-5.009 postgres ROLLBACK
-5.011 app 504 after 5.0 s
-6.016 app retry POST /payments, same key
-6.018 postgres BEGIN
-6.019 postgres INSERT INTO idempotency_keys …
-6.020 processor charge ch_2, $84.00
-6.021 postgres INSERT INTO payments …
-6.021 postgres UPDATE idempotency_keys …
-6.021 postgres COMMIT
-6.023 app 201, ch_2`,
     },
     lost: {
       charges: [["ch_1", "0.003"]],

@@ -1069,8 +1069,8 @@ class LeafText extends HTMLElement {
     );
     // An empty field has no editor yet, and the browser's own press focuses the empty
     // line's place, which builds it. The caret stands at the start wherever the press
-    // lands. Safari lifts a field clear of the on-screen keyboard only where the press
-    // focuses it, and leaves it covered where a script does with `preventScroll`.
+    // lands. Safari on iOS 26 leaves a field that a script focused with `preventScroll`
+    // behind the on-screen keyboard, and lifts one the press focused.
     if (event.button !== 0 || onSlot || !this.#view) return;
     const area = this.#view.scrollDOM.getBoundingClientRect();
     const { clientX: x, clientY: y } = event;

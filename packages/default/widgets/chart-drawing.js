@@ -55,6 +55,11 @@ const axisGroup = (node         ) => {
   return group && scale && kind ? { group, scale, kind } : null;
 };
 
+// What a reader hears an axis called. A facet's is the labels of the chart's rows or
+// columns.
+export const axisName = (scale        ) =>
+  ({ fx: "column labels", fy: "row labels" })[scale] ?? `${scale} axis`;
+
 // What a text says, a line apart from the next, without the arrow Plot sets beside an
 // axis's title.
 const said = (text         ) => {
@@ -516,7 +521,7 @@ export class ChartDrawing {
         around.prepend(box);
         if (axes.has(axis.scale)) continue;
         const title = titles.find((text) => axisGroup(text)?.scale === axis.scale);
-        const label = `${axis.scale} axis${title ? `, ${said(title)}` : ""}`;
+        const label = `${axisName(axis.scale)}${title ? `, ${said(title)}` : ""}`;
         axes.set(axis.scale, { id: AXIS + axis.scale, element: around, label });
       }
     }

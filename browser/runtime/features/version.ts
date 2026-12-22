@@ -802,6 +802,8 @@ export type VersionsService = Readonly<{
    *  its hold has ended, or the user asked for the latest over it. */
   rereads: Stream.Stream<void>;
   installArrival: ReturnType<typeof createVersionContinuity>["installArrival"];
+  /** Where the user stands, as a departure records it (records/history.js). */
+  captureView: ReturnType<typeof createVersionContinuity>["captureView"];
   /** What a departure carries of the page's controls (records/history.js). */
   captureControls: () => ReturnType<
     ReturnType<typeof createVersionContinuity>["departing"]
@@ -1180,6 +1182,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           prepareActivation,
           rereads,
           installArrival: continuity.installArrival,
+          captureView: continuity.captureView,
           captureControls: () =>
             continuity.departing(pageState(pageDocument(), shown.source)),
         };

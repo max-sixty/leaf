@@ -808,6 +808,8 @@ export class RevisionHost extends Context.Service                               
 
 
 
+
+
 /** Version travel and live revisions for as long as the document's root stands: each
  *  state's admission of a newer revision (`prepareActivation`), which state application
  *  commits (host/state-application.js); the reads a revision kept out asks for as its
@@ -1180,6 +1182,7 @@ export class Versions extends Context.Service                           ()(
           prepareActivation,
           rereads,
           installArrival: continuity.installArrival,
+          captureView: continuity.captureView,
           captureControls: () =>
             continuity.departing(pageState(pageDocument(), shown.source)),
         };

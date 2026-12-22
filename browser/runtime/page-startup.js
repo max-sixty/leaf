@@ -222,6 +222,7 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
+          place: versions.captureView,
           controls: versions.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,

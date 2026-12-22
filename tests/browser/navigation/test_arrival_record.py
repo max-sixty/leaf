@@ -17,6 +17,7 @@ from render_harness import (
     LONG_PAGE,
     holding,
     leaf_page,
+    let_window_focus_go,
     margin_control,
     open_latest,
     open_page,
@@ -37,7 +38,7 @@ from render_harness import (
 
 from browser.test_render_drawing import draw_over
 from browser.threads import open_panel_thread
-from leaf.source.render_probes import wait_until_ready
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import (
     PANEL_THREAD,
     on_tab,
@@ -70,6 +71,41 @@ def reload(page):
     page.wait_for_function("navigation.transition === null")
     page.reload()
     wait_until_ready(page)
+
+
+LINES = "".join(f"<p>Line {n}. Its own words, {n}.</p>" for n in range(80))
+TABS_PAGE = leaf_page(
+    "Tabs that fill the window",
+    '<header><h1>Title</h1></header><lf-tabs id="views">'
+    '<lf-tab id="first" label="First"><p>A short view.</p></lf-tab>'
+    f'<lf-tab id="second" label="Second">{LINES}</lf-tab></lf-tabs>',
+    layout="workspace",
+)
+PANE_PAGE = leaf_page(
+    "A pane whose control has no name",
+    '<header><h1>Title</h1></header><lf-pane id="reading" label="Reading">'
+    f"<header><button>Refresh</button></header><div>{LINES}</div></lf-pane>",
+    layout="workspace",
+)
+# How far the box around the lines is scrolled, what holds focus, and whether it is
+# shown there.
+READING = """() => {
+  let box = [...document.querySelectorAll('p')].find(p => p.textContent.startsWith('Line 0.'));
+  while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement;
+  const at = document.activeElement;
+  return [Math.round(box?.scrollTop ?? 0), at === document.body ? null : at.textContent,
+          at.matches(':focus-visible')];
+}"""
+
+
+def read_down(page):
+    """Scroll the lines with the wheel, and answer what `READING` says once they rest."""
+    line = page.locator("p", has_text="Line 3.").first
+    line.hover()
+    page.mouse.wheel(0, 600)
+    page.wait_for_function(f"() => ({READING})()[0] === 600")
+    rendered(page)
+    return page.evaluate(READING)
 
 
 def long_card(serve, extra=""):
@@ -898,3 +934,119 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
         )
     finally:
         release(page, held)
+
+
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+@pytest.mark.parametrize("asked", ["user", "version"])
+def test_a_reload_keeps_a_tab_panels_place_and_the_tab_the_user_was_on(
+    request, serve, engine, asked
+):
+    """A tab's panel that scrolls in place of the document comes back where the user read
+    it to, whether they reload or a version changes the page's script. Focus comes back
+    to their tab, showing a ring only where the keyboard had put them there."""
+    source = executable_revision(TABS_PAGE, "one")
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+
+    def renew(mark):
+        if asked == "user":
+            reload(page)
+        else:
+            stamped = stamp_page(
+                serve.page_dir, executable_revision(TABS_PAGE, mark), mark
+            )
+            wait_for_revision(page, stamped["revision"])
+            wait_until_ready(page)
+        rendered(page)
+
+    page.get_by_role("tab", name="Second").click()
+    assert read_down(page) == [600, "Second", False]
+    renew("two")
+    assert page.evaluate(READING) == [600, "Second", False]
+
+    page.keyboard.press("ArrowLeft")
+    expect(page.get_by_role("tab", name="First")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("tab", name="Second")).to_be_focused()
+    page.wait_for_function(f"() => ({READING})()[0] === 0")
+    assert read_down(page) == [600, "Second", True]
+    renew("three")
+    assert page.evaluate(READING) == [600, "Second", True]
+
+
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_reload_keeps_a_panes_place_and_rings_no_box_around_a_control(
+    request, serve, engine
+):
+    """A pane comes back where the user read it to. A control nothing names takes focus
+    again on the user's own reload, unringed as the press left it. A version may have put
+    another control in its place, so there the user stands at nothing rather than on the
+    pane around it."""
+    source = executable_revision(PANE_PAGE, "one")
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    page.get_by_role("button", name="Refresh").click()
+    assert read_down(page) == [600, "Refresh", False]
+    reload(page)
+    rendered(page)
+    assert page.evaluate(READING) == [600, "Refresh", False]
+    stamp_page(serve.page_dir, executable_revision(PANE_PAGE, "two"), "Revise")
+    wait_for_revision(page, 2)
+    wait_until_ready(page)
+    rendered(page)
+    assert page.evaluate(READING) == [600, None, False]
+
+
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_reload_keeps_the_place_in_a_block_whose_tab_is_shut(request, serve, engine):
+    """A bounded block read down in one tab stands where the user left it when they come
+    back to that tab, though a version reloaded the page while they were on another."""
+    source = leaf_page(
+        "A bounded block in each tab",
+        '<h1>Logs</h1><lf-tabs id="views">'
+        + "".join(
+            f'<lf-tab id="view-{name}" label="{name}">'
+            f'<div id="{name}" data-bound="start">{LINES}</div></lf-tab>'
+            for name in ("build", "deploy")
+        )
+        + "</lf-tabs>",
+    )
+    url = live_url(serve(executable_revision(source, "one")))
+    page = open_page(request.getfixturevalue(engine), url)
+    build = page.locator("#build")
+    build.hover()
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("() => document.getElementById('build').scrollTop === 400")
+    page.get_by_role("tab", name="deploy").click()
+    expect(build).to_be_hidden()
+    stamp_page(serve.page_dir, executable_revision(source, "two"), "Revise")
+    wait_for_revision(page, 2)
+    wait_until_ready(page)
+    page.get_by_role("tab", name="build").click()
+    page.wait_for_function("() => document.getElementById('build').scrollTop === 400")
+
+
+@pytest.mark.parametrize("ringed", [True, False])
+def test_a_version_arriving_while_the_window_is_away_keeps_the_ring_as_it_was(
+    window_focus_browser, serve, ringed
+):
+    """The user is often talking to the agent in another window as its version reloads
+    the page, when no engine says whether the focus they left showed."""
+    context = window_focus_browser.new_context()
+    url = live_url(serve(executable_revision(TABS_PAGE, "one")))
+    page = open_page(window_focus_browser, url, context=context)
+    page.get_by_role("tab", name="Second").click()
+    if ringed:
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowRight")
+    second = page.get_by_role("tab", name="Second")
+    expect(second).to_be_focused()
+    rendered(page)
+    assert second.evaluate("tab => tab.matches(':focus-visible')") is ringed
+    let_window_focus_go(page)
+    context.new_page().bring_to_front()
+    page.wait_for_function("() => !document.hasFocus()")
+    stamp_page(serve.page_dir, executable_revision(TABS_PAGE, "two"), "Revise")
+    wait_for_revision(page, 2)
+    wait_until_ready(page)
+    page.bring_to_front()
+    expect(second).to_be_focused()
+    assert second.evaluate("tab => tab.matches(':focus-visible')") is ringed

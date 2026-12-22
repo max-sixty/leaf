@@ -678,6 +678,7 @@ const Tab = (
         : selectableAttributes("tab", "lf-tab-btn"),
     )
     .attr("id", tabId(panel.id))
+    .attr("data-lf-carry", panel.id)
     .attr("aria-controls", panel.id)
     .attr("aria-label", panel.face === null ? undefined : panel.label)
     .attr("aria-selected", open ? "true" : "false")

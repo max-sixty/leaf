@@ -28,9 +28,11 @@
  * entry's state (prepaint.js, `lfCheckpoint`).
  *
  * The record holds the page, by what stood on screen (readings/reading-place.js,
- * `capturePlace`); the reply or summary at the top of the open thread's view and how far
- * into it (thread/reply-landing.js, `readingIn`), since the view a return opens is a
- * new drawing of the thread; focus, where it is in a draft's own box, as a new
+ * `capturePlace`), and, leaving the document, each reading region's place as an
+ * in-place revision reads it (features/version-continuity.js, `captureView`); the reply
+ * or summary at the top of the open thread's view and how far into it
+ * (thread/reply-landing.js, `readingIn`), since the view a return opens is a new drawing
+ * of the thread; whether focus showed, and focus, where it is in a draft's own box, as a new
  * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
@@ -77,10 +79,10 @@
  * Every reload returns to this one record, the checkpoint, whoever asked for it: the
  * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
  * the root's own failure (`reloadAt`, transport/server-client.js `reloadDocument`). What
- * the record doesn't hold, such as a reading region's own place, an open popover, the
- * comparison or the pointer, a reload loses whoever asked for it (the maintainer's
- * pick). The record's thread opens where the user stands, moving
- * no scroller, so a card whose passage the revision hid opens in the floating panel
+ * the record doesn't hold, such as an open popover, the comparison or the pointer, a
+ * reload loses whoever asked for it (the maintainer's pick). The record's thread opens
+ * where the user stands, moving no scroller, so a card whose passage the revision hid
+ * opens in the floating panel
  * (thread/address.js, `claim`). The panel's hold of where the user stepped in from
  * (`readPlace`) reads the same page place, focus identity and thread reading, and stays
  * apart from this record: it is read as the user steps into the panel and used while
@@ -115,7 +117,7 @@
  * `history.scrollRestoration = "manual"`, under which Firefox put a traversal Leaf had
  * no record for at the top of the page.
  * Nested reading regions stop with that placement but keep their current offsets;
- * a record restores the document viewport.
+ * a record restores the document viewport on a step within the document.
  *
  * Without a record, the browser restores its saved offset, except that
  * Chrome answers a traversal to an entry whose fragment names an element by scrolling to that element
@@ -166,7 +168,14 @@ import {
 import { setScroll } from "../dom/arrivals.js";
 import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
 import { entryInputCount } from "../dom/user-inputs.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  onCurrentLocation,
+  onPressTurn,
+  resumePress,
+  visibleFocus,
+} from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -243,6 +252,15 @@ import { ServerClient } from "../transport/server-client.js";
 
 
 
+
+
+
+
+
+
+
+// Where the user stands on the page and in each reading region
+// (features/version-continuity.js, `captureView`).
 
 
 
@@ -346,12 +364,21 @@ function returnEnd([ref, offset]                  )                      {
 }
 
 // ---------- an entry's record ----------
+// Whether the user's focus shows, or did as the window last held focus: no engine
+// matches `:focus-visible` while the window is away, as while the user talks to the agent.
+let showed = false;
+const focusShows = () => {
+  if (document.hasFocus()) showed = visibleFocus() !== null;
+  return showed;
+};
 // Before the page's words can be anchored, the page has no place to read, and
 // its entry comes back where the browser restores it. While a restoration still owes the
 // user its record, that record is where they are (`beginRestoration`).
-function readRecord()              {
+function readRecord(
+  readView                     = () => ({ page: capturePlace(null) }),
+)              {
   if (restoring?.owes()) return restoring.record               ;
-  const page = anchoringIsReady() ? capturePlace(null) : null;
+  const view = anchoringIsReady() ? readView() : { page: null };
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   const reading = drawing && readingIn(drawing);
@@ -360,9 +387,10 @@ function readRecord()              {
   // as its route reopens it; its words stay in the drafts store.
   const focus = draftFocus(at) ?? focusKey(at);
   return {
-    page,
+    ...view,
     // The open view's thread is the one the entry's URL names (the header).
     focus: unnamed(focus, open),
+    shown: focusShows(),
     selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
@@ -914,17 +942,23 @@ export const arrivedControls = (navigation                ) =>
 // calls for it (`returnToRecord`), then settled.
 export const arrive = (
   restoration             ,
-  land                                                        ,
-) => restoration.run(() => land(() => returnToRecord(restoration)));
+  land                                                                                ,
+) => restoration.run(() => land((restore) => returnToRecord(restoration, restore)));
 
 // Return to an arrival's record once the page has presented, as a traversal within the
-// document returns to its destination's: the page placed by its record, the thread or
+// document returns to its destination's: the page and its reading regions placed by its
+// record (features/version-continuity.js, `restoreView`), the thread or
 // list the entry shows opened by the URL's claim (thread/address.js), then where the user
 // was in it (`returnTo`).
-async function returnToRecord({ record, intent }             ) {
+
+async function returnToRecord(
+  { record, intent }             ,
+  restoreView             ,
+) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;
-  if (record.page && placesPage(record.page)) restorePlace(record.page, null, intent);
+  if ((record.focus || record.list) && !record.shown) resumePress();
+  restoreView(record, intent);
   await claimAndReturn(new URL(location.href), record, intent);
 }
 // The thread view `url` names opened or put away by its claim (thread/address.js), then
@@ -953,8 +987,10 @@ export function mountHistory({
   thread,
   list,
   draft,
+  place,
   controls,
 }
+
 
 
 
@@ -993,8 +1029,13 @@ export function mountHistory({
   // each writes the checkpoint, the record with the page's controls (never during a
   // step within the document, where live controls stay mounted), whether or not the
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
+  showed = (window.lfCheckpoint.arrived                      )?.shown ?? false;
+  const readShown = () => nextRender(focusShows);
+  onCurrentLocation(readShown);
+  onPressTurn(readShown);
+  addEventListener("focus", readShown);
   readCheckpoint = () => {
-    const record = readRecord();
+    const record = readRecord(place);
     const held = controls();
     return held.length ? { ...record, controls: held } : record;
   };

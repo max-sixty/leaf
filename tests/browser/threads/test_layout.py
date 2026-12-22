@@ -1412,6 +1412,11 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
             parts,
         )
         assert 0 <= part["top"] < part["bottom"] <= height, (bounds, parts)
+    # Nothing standing near the choices or Send takes a press meant for them.
+    presses = bar.locator(".lf-compose-submit, .lf-response-action:visible")
+    assert presses.count() >= 7
+    for at in range(presses.count()):
+        presses.nth(at).click(trial=True)
     resized(page, width, 120)
     # Unscaled, the box stays on screen. A chrome the page scales still stands it out of
     # a window this short.

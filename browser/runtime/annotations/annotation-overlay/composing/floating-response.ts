@@ -475,7 +475,9 @@ export function placeComment(boxElement: HTMLElement) {
   }
   // The passage remains the exact anchor, but its resolved place is not spare space: a
   // short selection cannot lend the words around it to the response field. Keep the box
-  // beside that whole place, or above/below it when the rail is too narrow.
+  // beside that whole place, or above/below it when the rail is too narrow. A window too
+  // narrow for cards keeps only the words themselves clear (comment-placement.js,
+  // `commentAttachment`).
   function placeBox() {
     const anchor = subject();
     // An open box on no subject, as a capture of no target opens, stands at the window's

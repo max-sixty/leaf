@@ -1783,13 +1783,71 @@ OVERLAID_KEYBOARD = """(() => {
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
+def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
+    iphone, serve, keyboard
+):
+    """However the panel's row lands over a two-line selection as an on-screen keyboard
+    lifts it, both lines end up in view, clear of the row and of the comment box."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Two lines",
+                "<h1>Two lines</h1><div id='gap'></div><p id='words'>The kiln held its heat "
+                "through the night, so the second firing started warm.</p>"
+                "<div style='height: 1200px'></div>",
+            )
+        ),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    lines = """() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("#words"));
+      return [...range.getClientRects()].map((line) => {
+        const hit = document.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2);
+        return { top: line.top, bottom: line.bottom, shown: hit?.id === "words" };
+      });
+    }"""
+    # Where the lines stand as the box opens: over, across and under the lifted row.
+    for top in (250, 285, 300, 420):
+        page.evaluate(
+            """(top) => {
+              scrollTo(0, 0);
+              const gap = document.querySelector("#gap");
+              gap.style.height = "0px";
+              gap.style.height = `${top - document.querySelector("#words").getBoundingClientRect().top}px`;
+            }""",
+            top,
+        )
+        page.locator("#words").evaluate(
+            "(node) => getSelection().selectAllChildren(node)"
+        )
+        selection_field(page).tap()
+        expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
+        if keyboard == "shortens the window":
+            page.set_viewport_size({"width": 402, "height": 367})
+        else:
+            page.evaluate("window.__cover(347)")
+        page.wait_for_function(f"() => ({lines})().every((line) => line.shown)")
+        assert len(page.evaluate(lines)) == 2
+        page.keyboard.press("Escape")
+        if keyboard == "shortens the window":
+            page.set_viewport_size({"width": 402, "height": 714})
+        else:
+            page.evaluate("window.__cover(0)")
+        rendered(page)
+
+
+@pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
 def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     iphone, serve, keyboard
 ):
     """An on-screen keyboard, whether it shortens the window or stands over the page,
-    brings back a focused anchored editor the panel now covers, leaves scroll alone when re-placement flips the editor clear above its
-    passage, and leaves scroll alone once the user has scrolled away from the editor,
-    however the viewport changes after."""
+    brings back a focused anchored editor the panel now covers, and the words it is
+    about, moving the page no further than those take, and leaves scroll alone once the
+    user has scrolled away from the editor, however the viewport changes after."""
     source = leaf_page(
         "phone shrink",
         "<h1 id='t'>Phone</h1>"
@@ -1841,7 +1899,10 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     assert before_flip["y"] + before_flip["height"] > 367 - panel_h - 14, before_flip
     leave(367)
     page.wait_for_function(editor_clear)
-    assert page.evaluate("Math.round(scrollY)") == 0
+    # The panel's row now stands over the words, so the page moves by that much alone.
+    words = page.locator("#mid p").bounding_box()
+    assert words["y"] + words["height"] <= panel.bounding_box()["y"], words
+    assert page.evaluate("Math.round(scrollY)") <= 40
 
     # Lower down, flipping still leaves it below the rising panel, so the page scrolls it clear.
     page.keyboard.press("Escape")

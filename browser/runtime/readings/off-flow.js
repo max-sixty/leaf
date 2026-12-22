@@ -55,6 +55,7 @@ import { seenRect } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { isElement, under } from "../lib/shadow-tree.js";
+import { alreadyShown, landTarget } from "./landing-scroll.js";
 
 
 
@@ -78,10 +79,6 @@ const unseen = (node         , surface         ) => {
   );
 };
 
-// Whether the window shows none of what the surface is about.
-const subjectUnseen = (subject                        ) =>
-  subject !== null && !seenRect(subject, new Map());
-
 function follow(
   { surface, floats, standing, subject, bringBack }                ,
   node         ,
@@ -89,7 +86,10 @@ function follow(
 ) {
   const judge = () => {
     if (!floats()) return;
-    if (unseen(node, surface) || (withSubject && subjectUnseen(subject()))) bringBack();
+    const about = withSubject ? subject() : null;
+    if (about && !alreadyShown(about))
+      landTarget(about, { block: "nearest", sideways: false });
+    else if (unseen(node, surface)) bringBack();
   };
   const landing = floats() ? standing() : null;
   if (landing) void landing.then((stood) => stood && judge());

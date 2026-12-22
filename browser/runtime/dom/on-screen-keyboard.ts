@@ -8,17 +8,16 @@
  * Safari can also pan the window up behind the keyboard, as when the user scrolls, which
  * brings that much of the window's foot back into view. Pinch zoom shrinks the visible
  * viewport with no keyboard up, so while it is zoomed nothing is stated. */
-import { coarsePointer } from "../base/pointer.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { announceRoom, layoutWindow } from "./geometry.js";
+import { layoutWindow } from "./geometry.js";
 
 let stated = 0;
 const stateKeyboard = (visual: VisualViewport) => {
-  const covered =
-    coarsePointer.matches && windowHeight() < layoutWindow().bottom
-      ? Math.max(0, Math.round(innerHeight - visual.offsetTop - visual.height))
-      : 0;
+  const covered = Math.max(
+    0,
+    Math.round(layoutWindow().bottom - windowHeight() - visual.offsetTop),
+  );
   if (covered === stated) return;
   stated = covered;
   const root = document.documentElement;
@@ -31,11 +30,7 @@ export function watchOnScreenKeyboard() {
   if (!visual) return;
   // The page's scroll too: Safari moves what is fixed as it scrolls to a field, and tells
   // the visible viewport of the last of it only sometimes.
-  for (const type of ["scroll", "scrollend"])
+  for (const type of ["resize", "scroll", "scrollend"])
     for (const target of [visual, document])
       target.addEventListener(type, () => stateKeyboard(visual), { passive: true });
-  visual.addEventListener("resize", () => {
-    stateKeyboard(visual);
-    announceRoom();
-  });
 }

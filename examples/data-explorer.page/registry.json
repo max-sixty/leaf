@@ -7,7 +7,7 @@
           "type": "string"
         },
         "color": {
-          "description": "What the chart’s dots are colored by: `star`, the star’s color, as when it is left out, or `how`, the way the planet was found. The Star color list or the Found by list then says what each color means.",
+          "description": "What the chart’s dots are colored by: `star`, the star’s color, which is the default, or `how`, the way the planet was found. The Star color list or the Found by list beside the chart then says what each color means.",
           "enum": ["star", "how"]
         },
         "dots": {

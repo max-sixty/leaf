@@ -33,7 +33,7 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
 
 The row reads "Requested" until you answer this way, whatever you have said in Threads. When the request later stands differently, as once you launch it again after the user fixes what stopped it, reply in its thread and run the script again with the new words alone: `leaf package run fleet answer.py <page> <action id> "<words>"`.
 
-The row stands until its thread is resolved, and the user seldom opens a thread whose row already says how the request ended. So when your answer settles the request, as once a session has started, ended or been sent its message, resolve the thread too (`leaf thread resolve <page> <thread>`, with the id `answer.py` prints): the row leaves the sidebar, and the answer stays in Threads. A request that failed or waits on the user keeps its thread open until it is settled.
+The user seldom opens a thread whose row already says how the request ended, so when your answer settles the request, as once a session has started, ended or been sent its message, resolve the thread too (`leaf thread resolve <page> <thread>`, with the id `answer.py` prints): the row then leaves the sidebar, and the answer stays in Threads. A request that failed or waits on the user keeps its thread open until it is settled.
 
 A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`leaf package run fleet sessions.py list`).
 

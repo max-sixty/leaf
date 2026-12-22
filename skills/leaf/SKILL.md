@@ -84,10 +84,11 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    </lf-playground>
    ```
 
-   Leave a clear line under the button, where Leaf says whether you have the answer and
-   offers Undo. After a reload it fills the fields in again and sends the form's `input`
-   event, on which the page draws whatever follows from them, the condition included. So the
-   page needs no `submit` handler, saved copy or “sent” of its own.
+   Once it is sent, Leaf says so in the button's place, with Undo; where each choice is a
+   button, it says so under the form, so leave a clear line there. After a reload it fills
+   the fields in again and sends the form's `input` event, on which the page draws whatever
+   follows from them, the condition included. So the page needs no `submit` handler, saved
+   copy or “sent” of its own.
 
    A question the user can answer by itself has a form of its own. Settings that start on what
    you propose share one form, with one button to accept them all. Say in words which answer you
@@ -117,8 +118,9 @@ no copy, check or reading first. Look at the page again where it could upset the
 **Once they answer in chat or a comment,** an approval included, first say what they
 decided, in your reply and on the page, so that it no longer reads as waiting for them.
 Write `settled` on the widget that asked, such as its `lf-playground`: the question leaves
-their list, and its button still sends you a change. Keep every choice they didn't mention,
-and take the form out only where none is left.
+their list, and its button still sends you a change. Change what they asked for and leave
+everything else where it was, the other choices included. Where the change has to move
+something else, say what you moved. Take the form out only where no choice is left.
 
 A save that leaves the script as it was doesn't run it again, so what a script draws from
 the page it draws again on the document's `lf-page-interface` event, looking each element up

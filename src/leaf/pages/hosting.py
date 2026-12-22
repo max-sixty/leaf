@@ -51,7 +51,6 @@ from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
     SERVICE,
     host_key,
-    loopback_only,
     page_access,
     page_origin,
     page_url,
@@ -469,11 +468,6 @@ def server_reading(page_dir: Path) -> dict:
 
 
 def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
-    """A started server's URL and reading (`server_reading`) as one object, noting
-    an address that stays on this machine (`server.loopback_only`), and adding the
-    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
-    if loopback_only(page_dir):
-        note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:
@@ -663,7 +657,7 @@ def hide_from_git(page_dir: Path) -> None:
     virtual environment does, so Git never offers the user's comments for a commit,
     and lists the user's own files in `.leaf/` as before."""
     ignore = page_dir / ".gitignore"
-    if ".leaf" in page_dir.parts and not ignore.exists():
+    if ".leaf" in page_dir.parts and not ignore.exists(follow_symlinks=False):
         ignore.write_text("*\n")
 
 

@@ -509,7 +509,8 @@ const LeafDocument = Html.component({
     },
     waiting: {
       provider: Waiting,
-      onChange: (waiting        ) => DocumentMessage.Counted({ waiting }),
+      onChange: (waiting        ) =>
+        DocumentMessage.Counted({ waiting: offlineInteractive ? 0 : waiting }),
     },
   },
 }).make({

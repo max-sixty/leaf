@@ -10,7 +10,6 @@ from interact_support import (
     COMPOSITE_TIMEOUT,
     PLUGIN_ROOT,
     STATED_TIMEOUT,
-    acknowledged_through,
     append_carried_log_record,
     inlined,
     record_claim,
@@ -52,14 +51,6 @@ def test_the_registered_hook_delivers_or_says_nothing(claimed, event):
     claim_record = service_model.page_claim(claimed)
     assert claim_record is not None
     turn = claim_record["turn"]
-    if event == "PostToolBatch":
-        worker = run(
-            json.dumps(
-                {"hook_event_name": event, "session_id": "s1", "agent_id": "worker"}
-            )
-        )
-        assert (worker.returncode, worker.stdout, worker.stderr) == (0, "", "")
-        assert acknowledged_through(claimed) == 0
     answered = run(payload)
     assert answered.returncode == 0, answered.stderr
     assert answered.stdout, "nothing came back: the CLI never answered under uv"

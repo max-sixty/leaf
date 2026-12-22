@@ -652,7 +652,7 @@ CONTRAST = """([selector, property]) => {
 # What a control's face draws, as `getComputedStyle` names it.
 FACE = (
     "el => Object.fromEntries(['paddingTop', 'paddingLeft', 'height', 'borderTopWidth',"
-    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color', 'textAlign']"
+    " 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'color']"
     ".map(p => [p, getComputedStyle(el)[p]]))"
 )
 
@@ -672,7 +672,8 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
     Leaf's control roles"), so the page's controls and Leaf's read as one set, a label's
     words stand on the line beside them in their face and on their baseline, and a
     label holding a checkbox at any depth is a choice whose ring stands on the label;
-    a page that takes no theme keeps the browser's. A page taking these faces only by
+    a page that takes no theme keeps the browser's. The page's own buttons keep the
+    browser's centred label either way, as a button given a width shows. A page taking these faces only by
     writing Leaf's class names, `lf-btn`, `lf-btn lf-commit`, `lf-field` and
     `lf-choice`, would leave a pressed submit button with the selected toggle's accent
     and a mark wrapped in a span with no face."""
@@ -711,10 +712,10 @@ def test_a_theme_gives_a_page_s_own_controls_leaf_s_faces(browser, serve, readin
             assert drawn["paddingLeft"] != leaf["paddingLeft"], (own, drawn)
         else:
             assert drawn == leaf, own
-    if reading:
-        assert faces["#own-submit"][0]["textAlign"] == "center"
     mark = page.locator("#own-mark")
     style = "(el, p) => getComputedStyle(el)[p]"
+    for own in ("#own", "#own-submit"):
+        assert page.locator(own).evaluate(style, "textAlign") == "center", own
     if not reading:
         assert mark.evaluate(style, "appearance") == "auto"
         return

@@ -1,7 +1,9 @@
 # Page storage
 
 A page is a directory. The author writes `index.html` and what is under `page/`, and
-Leaf owns every other file named below. What Leaf keeps outside the page, about a page
+Leaf owns every other file named below. Leaf makes none of its own files or directories
+there a symbolic link, and refuses a page where one is (`files.stray_link`), since
+it would write wherever the link leads. What Leaf keeps outside the page, about a page
 or a session, is in the state home, `$XDG_STATE_HOME/leaf` or `~/.local/state/leaf`
 (`state.state_home`). A record about one page is named by a key made from the page's
 resolved path (`state.page_key`). The module that owns each file is named beside it, and
@@ -49,7 +51,8 @@ In the page directory:
 - `files.json` — which local text files the page may show and save, as `leaf file bind`
   granted them (`file_bindings.py`). The files themselves stay where they are, outside
   revisions and the log. A grant on a file inside the page directory is kept relative to
-  it, so it moves with the page.
+  it, so it moves with the page; one on any other file stands only while this machine's
+  own record holds it too.
 
 - `layer.json` — the packages the page selects, and the page protocol it was written at
   ([layer-registry.md](layer-registry.md)). The layer they make is stored nowhere.
@@ -120,6 +123,10 @@ In the state home:
   `leaf connection bind` has let the page make, with the credential for each
   (`http_connections.py`). It is outside the page so that copying or publishing a page
   confers no access.
+
+- `<state-home>/file-bindings/<page-key>.json` — which text files outside the page
+  directory `leaf file bind` gave the page on this machine (`file_bindings.py`). Copying
+  or publishing a page confers none of them.
 
 - `<state-home>/page-listings/<page-key>.json` — what a served page tells its neighbours
   and `leaf page list` about itself (`page_listing_publisher.py`).

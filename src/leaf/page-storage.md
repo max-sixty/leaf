@@ -182,9 +182,7 @@ event in the log already has.
 
 Deliveries live outside page directories, at `<state-home>/deliveries/<id>.json`,
 because one envelope can hold batches from several pages and must resolve the same in
-every harness. Once written, a delivery never changes (`delivery.py`); Codex's mutable
-delivery records are separate, and archiving them leaves the delivery
-`leaf delivery read <id>` addresses in place.
+every harness. Once written, a delivery never changes (`delivery.py`).
 
 ## Recording outcomes
 

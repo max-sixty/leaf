@@ -7,6 +7,7 @@ Run from the repo root:
 
 import difflib
 import fcntl
+import html
 import http.cookiejar
 import json
 import os
@@ -28,6 +29,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
+from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
@@ -53,7 +55,6 @@ from websockets.sync.server import unix_serve as serve_unix_websocket
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import codex as codex_model
-from leaf.agents import codex_state as codex_state_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
@@ -3109,14 +3110,66 @@ def app_server_fixture():
     )
 
 
-def codex_records(session_id: str) -> list[tuple[Path, dict]]:
-    """Each of the task's live delivery records, by the path its readers name it
-    (`codex.RECORD`), whose stem is its delivery id."""
-    directory = codex_state_model.delivery_dir(session_id)
-    return [
-        (path, files_model.read_json(codex_model.RECORD.file(path)))
-        for path in sorted(codex_model.RECORD.glob(directory))
-    ]
+class CodexRollout:
+    """A Codex task's transcript at `path`, in the records Codex writes. Each method
+    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
+
+    def __init__(self, path: Path, session: str = "codex-thread"):
+        self.path = path
+        self.session = session
+        self.write("session_meta", id=session)
+
+    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
+        written = (at or datetime.now(UTC)).astimezone(UTC)
+        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with self.path.open("a") as stream:
+            stream.write(
+                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
+                + "\n"
+            )
+
+    def started(self, turn: str, at: datetime | None = None) -> None:
+        self.write("event_msg", at=at, type="task_started", turn_id=turn)
+
+    def completed(self, turn: str) -> None:
+        self.write("event_msg", type="task_complete", turn_id=turn)
+
+    def aborted(self, turn: str) -> None:
+        self.write("event_msg", type="turn_aborted", turn_id=turn)
+
+    def hooked(self, output: str) -> None:
+        """What a hook printed, `output`, entering the model's context, in the records
+        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
+        Stop hook's reason as a user message holding a `hook_prompt` element."""
+        answer = json.loads(output)
+        stopped = "decision" in answer
+        text = (
+            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
+            if stopped
+            else answer["hookSpecificOutput"]["additionalContext"]
+        )
+        self.write(
+            "response_item",
+            type="message",
+            role="user" if stopped else "developer",
+            content=[{"type": "input_text", "text": text}],
+        )
+
+    def tool_output(self, turn: str, output: str) -> None:
+        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
+        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        self.write(
+            "event_msg",
+            type="item_completed",
+            thread_id=self.session,
+            turn_id=turn,
+            item={
+                "type": "FunctionCallOutput",
+                "id": f"fco_{turn}",
+                "name": "leaf_delivery",
+                "output": output,
+            },
+        )
 
 
 def _codex_delivery(page_dir, text="Answer this"):

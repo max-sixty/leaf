@@ -23,9 +23,7 @@ from interact_support import (
 )
 from interact_support import append_carried_log_record as append_event
 
-from leaf.agents import codex as codex_model
-from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
-from leaf.agents.delivery import read_delivery
+from leaf.agents.codex import delivery_owed_updates
 from leaf.agents.presence import read_work
 from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
@@ -135,16 +133,14 @@ def _message(page_dir: Path) -> dict:
     )
 
 
-@pytest.mark.parametrize("acknowledgement", ["whole", "cut_short"])
 def test_a_comment_the_turn_took_while_it_ran_gets_a_failure_answer_with_it(
-    page_dir, capsys, monkeypatch, acknowledgement
+    page_dir, capsys
 ):
     """A comment the user sends while a turn runs reaches it through the plugin's
-    tool hook, and the agent acknowledges it there. A turn that then fails without
+    tool hook. A turn that then fails without
     answering it leaves that comment as it would leave the one that started the
     turn: picked up by a turn that is gone, which no later turn will deliver again.
-    So does an acknowledgement cut short after it accepted the offer and before it
-    wrote the pickup, and the visitor's next comment still starts a turn. The
+    The visitor's next comment still starts a turn. The
     turn's record counts only the failure answers it couldn't write as outstanding, not
     the comment the agent did answer."""
     append_event(
@@ -171,18 +167,8 @@ def test_a_comment_the_turn_took_while_it_ran_gets_a_failure_answer_with_it(
     # The follower's records print before the hook's output.
     *_, hook_output = capsys.readouterr().out.splitlines()
     context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
-    offered = inlined(context)
-    if acknowledgement == "whole":
-        confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
-    else:
-
-        def cut_short(*args):
-            raise KeyboardInterrupt
-
-        with monkeypatch.context() as patch:
-            patch.setattr(codex_model, "finish_codex_batch", cut_short)
-            with pytest.raises(KeyboardInterrupt):
-                confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
+    [batch] = inlined(context)["batches"]
+    assert [event["id"] for event in batch["events"]] == [later["id"]]
     answer_as_the_agent(prepared.payload["id"], "Done.")
 
     turn.commit({"id": "app-server-turn", "status": "failed", "error": None})
@@ -208,16 +194,15 @@ def test_a_comment_the_turn_took_while_it_ran_gets_a_failure_answer_with_it(
     assert [update["responds"] for update in owed] == [newest["id"]]
 
 
-@pytest.mark.parametrize("held", ["offered", "collected"])
+@pytest.mark.parametrize("taken", [False, True])
 def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
-    page_dir, capsys, held
+    page_dir, capsys, taken
 ):
-    """The Worker can turn a comment away, as its rate limiter does, while the
-    running turn's tool hook holds it unacknowledged: offered to the agent, or
-    collected behind an earlier offer the agent has not acknowledged yet. The
-    agent is not then asked to answer it, and the visitor's next comment still
-    reaches the turn at its next tool call, rather than waiting behind the offer
-    for the turn to end."""
+    """The Worker can turn a comment away, as its rate limiter does, while a turn runs.
+    Before the turn's tool hook hands it over, the comment gets its failure answer and
+    the agent is not asked to answer it. Once the turn has it, the turn answers it, so
+    no failure answer comes. The visitor's next comment reaches the turn at its next
+    tool call either way."""
     append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
     )
@@ -228,39 +213,36 @@ def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
     turn.begin()
-    tool_hook = {
-        "hook_event_name": "PostToolUse",
-        "session_id": "hosted-thread",
-        "turn_id": "app-server-turn",
-    }
 
-    def offered_at_tool_hook() -> dict:
-        hooks_model.cmd_hook("codex", tool_hook)
+    def handed_at_tool_hook() -> dict:
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "PostToolUse",
+                "session_id": "hosted-thread",
+                "turn_id": "app-server-turn",
+            },
+        )
         *_, hook_output = capsys.readouterr().out.splitlines()
         context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
-        offered = inlined(context)
-        return offered
+        return inlined(context)
 
-    if held == "collected":
-        append_event(
-            page_dir, {"kind": "comment", "author": "user", "text": "and the title"}
-        )
-        taken = offered_at_tool_hook()
     denied = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "and the colours"}
     )
-    hooks_model.cmd_hook("codex", tool_hook)
-    capsys.readouterr()
-    assert website_server.write_failure_answer(page_dir, denied["id"], "rate_limited")
-    if held == "collected":
-        confirm_codex_pointer("hosted-thread", read_delivery(taken["id"]))
+    if taken:
+        owed = delivery_owed_updates(handed_at_tool_hook())
+        assert [update["responds"] for update in owed] == [denied["id"]]
+    refused = website_server.write_failure_answer(
+        page_dir, denied["id"], "rate_limited"
+    )
+    assert (refused is None) == taken
     later = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "and the footer"}
     )
 
-    offered = offered_at_tool_hook()
+    owed = delivery_owed_updates(handed_at_tool_hook())
 
-    owed = delivery_owed_updates(offered)
     assert [update["responds"] for update in owed] == [later["id"]]
 
 
@@ -473,11 +455,11 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
     website_server.WebsiteCodexHarness("codex")._finish_turn(
         page_dir,
         "hosted-thread",
@@ -598,12 +580,12 @@ def test_a_failure_answer_waits_for_external_turn_acceptance_to_be_recorded(
     monkeypatch.setattr(harness, "_ensure_server", lambda: process)
 
     def start_thread(page, process, event_id):
-        website_server.prepare_codex_delivery(
+        prepared = website_server.prepare_codex_delivery(
             page, website_server.website_harness("hosted-thread", process.pid)
         )
         turn_started.set()
         record_acceptance.wait(timeout=STATED_TIMEOUT)
-        accept_in_turn("hosted-thread")
+        accept_in_turn(prepared, "hosted-thread")
         return "hosted-thread"
 
     monkeypatch.setattr(harness, "_start_thread", start_thread)

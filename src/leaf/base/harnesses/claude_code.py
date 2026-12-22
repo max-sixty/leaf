@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from leaf.base.files import read_json
-from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.harnesses.base import EnvironmentHarness, lines_holding
 from leaf.base.machine import pid_alive, process_argv
 from leaf.base.page_memory import REGISTRY_READ_S, Slot
 from leaf.base.refusals import Refused
@@ -315,31 +315,9 @@ def claude_code_entered(transcript: Path, marker: str) -> list[str]:
     the conversation, and none for a prompt Escape dropped with its hooks' output;
     Escape during a tool boundary's hooks keeps that boundary's context and its
     record (measured at 2.1.310). So the record, not a later hook running, says the
-    model read a handover. A missing or unreadable transcript shows nothing.
-
-    Every hook of a session holding a page reads it, and a long session's
-    transcript runs to hundreds of MB, so this maps the file and parses only the
-    lines holding `marker`: 34 ms on a 200 MB transcript, where reading and
-    splitting it took 105 ms and 500 MB of memory."""
-    found = marker.encode()
-    lines = []
-    try:
-        with (
-            transcript.open("rb") as file,
-            mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
-        ):
-            at = 0
-            while (hit := mapped.find(found, at)) != -1:
-                start = mapped.rfind(b"\n", 0, hit) + 1
-                end = mapped.find(b"\n", hit)
-                end = len(mapped) if end == -1 else end
-                lines.append(mapped[start:end])
-                at = end
-    except (OSError, ValueError):
-        # mmap refuses an empty file with ValueError.
-        return []
+    model read a handover. A missing or unreadable transcript shows nothing."""
     entered = []
-    for line in lines:
+    for line in lines_holding(transcript, marker):
         if b'"hook_additional_context"' not in line:
             continue
         try:

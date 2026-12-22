@@ -3258,8 +3258,8 @@ def adopted_sheet_findings(page):
     order alone. Zero of them is the contract: what the runtime lays over the page has
     to beat page and widget alike, and it must do that on its selectors rather than on
     where it is delivered. The chrome's guard (styles/chrome-guard.css) is the one rule
-    built to win by delivery: it weighs one class and rolls back a page rule of that
-    weight by standing after it.
+    built to win by delivery: it rolls back a page rule of its own weight by standing
+    after it.
 
     Layer order is the one other thing the move could reverse. A module sheet adopted
     first names `lf-base` before chrome.css names `lf-reset`, so the copy opens with the

@@ -77,6 +77,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { holdsSecret } from "/runtime/lib/secret-field.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
 import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
@@ -99,7 +100,9 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-const UNHELD = new Set(["button", "submit", "reset", "image", "file", "password"]);
+const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
+const unheld = (type: string, autocomplete?: string | null) =>
+  UNHELD.has(type) || holdsSecret(type, autocomplete ?? "");
 const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 const UNDO_WORDS = "Undo choice";
 const UPDATE_WORDS = "Update choice";
@@ -515,7 +518,7 @@ function parseFormFromSource(props: Props): ParsedForm {
           child.attrs.name
         ) {
           const type = (child.attrs.type ?? "text").toLowerCase();
-          if (child.tag !== "input" || !UNHELD.has(type)) {
+          if (child.tag === "select" || !unheld(type, child.attrs.autocomplete)) {
             const name = child.attrs.name;
             if (options.owned || !controls.has(name))
               options.target.set(name, [...(options.target.get(name) ?? []), child]);
@@ -1163,7 +1166,11 @@ function fieldControls(host: HTMLElement, member = memberOf(host), name?: string
   for (const control of host.querySelectorAll<FieldControl>(selector)) {
     if (isGenerated(host, control)) continue;
     if (!member(control)) continue;
-    if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
+    if (
+      !(control instanceof HTMLSelectElement) &&
+      unheld(control.type, control.getAttribute("autocomplete"))
+    )
+      continue;
     found.set(control.name, [...(found.get(control.name) ?? []), control]);
   }
   return found;

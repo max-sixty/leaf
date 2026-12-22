@@ -347,6 +347,9 @@ class _DeployedContainer:
     def set_default_timeout(self, timeout: int) -> None:
         pass
 
+    def add_init_script(self, script: str) -> None:
+        pass
+
     def new_page(self) -> _DeployedPage:
         self.page.context = self
         return self.page
@@ -391,6 +394,9 @@ class _PreviousImageContainer:
         self.closed = False
 
     def set_default_timeout(self, timeout: int) -> None:
+        pass
+
+    def add_init_script(self, script: str) -> None:
         pass
 
     def new_page(self) -> _DeployedPage:

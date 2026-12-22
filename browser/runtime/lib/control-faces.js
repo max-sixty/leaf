@@ -54,11 +54,10 @@
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the
-     user's where it is the user's location (`aria-current="location"`). A step
-     still ahead of it (`data-lf-ahead`) stands in the muted ink, and the row of the
-     thread whose passage the pointer is on (`.lf-mark-hover`) in that passage's
-     wash. A row that is its group's band (`data-lf-band`), as Done and Resolved are,
-     takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
+     user's where it is the user's location (`aria-current="location"`). The row
+     of the thread whose passage the pointer is on (`.lf-mark-hover`) stands in that
+     passage's wash. A row that is its group's band (`data-lf-band`), as Done and
+     Resolved are, takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
      sidebar beside coloured status marks, drops the left stripe for rounded corners and
      a neutral current fill (softened via `data-lf-soft` while another surface holds
      focus) with instant tonal press. A thread's row on the user's turn says so in its

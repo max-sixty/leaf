@@ -43,7 +43,7 @@ import {
 } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
-import { currentLocationIn, focused } from "../dom/focus.js";
+import { currentLocationIn } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -54,10 +54,12 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
-import type {
-  OpenPrimary,
-  createThreadDestinations,
-  ShowElement,
+import {
+  drawn as whereDrawn,
+  record,
+  type OpenPrimary,
+  type createThreadDestinations,
+  type ShowElement,
 } from "../records/thread/destination.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -143,10 +145,7 @@ export function createPanelThread({
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
-  threadOpening: Pick<
-    ReturnType<typeof createThreadDestinations>,
-    "drawn" | "record" | "showsOnPage"
-  >;
+  threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
   // Show in message, and Show on page, which moves the thread to the page
   // (features/thread-routes.js, `showElement`, `moveThread`).
   showElement: ShowElement;
@@ -314,12 +313,10 @@ export function createPanelThread({
     key: string,
     {
       focus = true,
-      message = null,
       part = "reply",
       travel = true,
     }: {
       focus?: boolean;
-      message?: string | null;
       part?: "reply" | "thread";
       travel?: boolean;
     } = {},
@@ -329,7 +326,6 @@ export function createPanelThread({
     return threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
       focus,
-      message,
       travel,
     });
   }
@@ -401,7 +397,7 @@ export function createPanelThread({
     // here before the route, or the one the thread arrives in place of, whose reply's
     // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
     const standing = drawnThreadId(shownView());
-    const drawn = threadOpening.drawn(readAtom);
+    const drawn = whereDrawn(readAtom);
     const again = standing !== null && standing === drawn?.id;
     const before = panelNow().under?.thread;
     if (standing && !again && before && before !== key) dismissReply(before);
@@ -427,7 +423,7 @@ export function createPanelThread({
       return Promise.resolve(
         openInPackage(key, { part: "thread", focus, travel: false }),
       ).then(() => true);
-    threadOpening.record(key, "primary");
+    record(key, "primary");
     const route = panelTop();
     if (
       !route?.thread ||
@@ -479,22 +475,6 @@ export function createPanelThread({
       { beside: true },
     );
     const registered = registerChromeThreadPresentation(host, {
-      // A reader the page's package registers later takes the thread open here, and
-      // the user's place in it where they were in the panel, read before the panel's
-      // reader, and the message they were on, goes. The thread moves where the user
-      // stands, which is no step of theirs (records/history.js).
-      yielded: () => {
-        const top = panelTop();
-        if (!top?.thread) return null;
-        const focus = currentLocationIn(readAtom, host);
-        const message = focus
-          ? (closestAcross(focused(readAtom), ".lf-msg")?.getAttribute(
-              "data-lf-message",
-            ) ?? null)
-          : null;
-        const key = top.thread;
-        return () => openInPackage(key, { focus, message, travel: false });
-      },
       // A thread about the whole page opens here, and so does one about a passage once
       // the user has chosen the panel for threads (records/thread/threads-in-panel.js;
       // the rule is records/thread/destination.js's), even where a widget's seat draws

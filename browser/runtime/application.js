@@ -67,8 +67,12 @@ import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
 import {
+  attachPrimary,
   createThreadDestinations,
-  ThreadOpening,
+  drawn,
+  record,
+  release,
+  supplyCard,
 } from "./records/thread/destination.js";
 import {
   createThreadActions,
@@ -462,8 +466,8 @@ function createApplication({
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
     openInPanel: (id) => anchorTravel.moveThread(id, "panel"),
-    drawn: threadDestinations.drawn,
-    opening: threadDestinations,
+    drawn,
+    opening: { record, release, supplyCard },
     supplyFocus: anchorTravel.supplyFocus,
     // The reactions are made with the chrome's controllers, after the margin they
     // stand in.
@@ -471,7 +475,7 @@ function createApplication({
   });
   const threadPresenter = createThreadPresentation({
     surfaceView,
-    attachPrimary: threadDestinations.attachPrimary,
+    attachPrimary,
   });
   // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
   // until the page has drawn the answer, so no place of the thread takes the gesture's
@@ -779,7 +783,6 @@ function createApplication({
   // The chrome's controllers that the Layers below reach, each as the application made
   // it.
   const controllers = Layer.mergeAll(
-    Layer.succeed(ThreadOpening, threadDestinations),
     Layer.succeed(ResponseSurface, responseSurface),
     Layer.succeed(SelectMode, targets),
     Layer.succeed(OnListWalk, onListWalk),

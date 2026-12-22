@@ -76,10 +76,7 @@ import { landSent } from "../../records/thread/landing.js";
 import type { AnchoredCommentBoxDraft } from "../../records/drafts.js";
 import type { OptionsOpen } from "./anchored-comment-box.js";
 import type { EventMap } from "../../../types/contract.js";
-import type {
-  SendFrame,
-  OpenThread,
-} from "../../records/thread/destination.js";
+import type { SendFrame, OpenThread } from "../../records/thread/destination.js";
 import type { BoxFocusHandoff } from "./surface.js";
 import type {
   CreateComment,

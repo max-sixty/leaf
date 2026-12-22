@@ -6,7 +6,6 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
 import { heldHeight, letGoHeight } from "/runtime/panel/box-motion.js";
 import {
   closePanel,
@@ -14,7 +13,7 @@ import {
   openPanel,
   viewArrival,
 } from "/runtime/panel/panel-nav.js";
-import { panelNodes, standView } from "/runtime/panel/panel-nodes.js";
+import { standView } from "/runtime/panel/panel-nodes.js";
 import {
   INITIAL_PANEL_STATE,
   composed,

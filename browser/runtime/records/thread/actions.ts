@@ -19,7 +19,7 @@ import type { createCommandDispatch } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
 import type { OpenThread } from "./destination.js";
 import type { ThreadRegion } from "./placement.js";
-import type { PresentationSpec, ThreadPresentationHandle } from "./presentation.js";
+import type { PresentationSpec } from "./presentation.js";
 import type { ThreadCollection } from "./state.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
@@ -164,9 +164,7 @@ export function createThreadActions({
       {
         message = null,
         ...options
-      }: { message?: string | null } & Parameters<
-        OpenThread
-      >[1] = {},
+      }: { message?: string | null } & Parameters<OpenThread>[1] = {},
     ) {
       const thread = threadNamed(key, readAtom(threadStateAtom));
       if (!thread) return null;
@@ -224,10 +222,9 @@ export class ThreadActions extends Context.Service<
     /** Toggle the thread card or resume a put-away draft owned by `widget`'s
      *  `ThreadMark`; false when none stands so the mark can open the comment box. */
     pressMark: (widget: string) => boolean;
-    registerThreadPresentation: (
-      owner: Element,
-      spec: PresentationSpec,
-    ) => ThreadPresentationHandle;
+    /** Make the package's view under `owner` the page's primary thread reader until the
+     *  returned end (records/thread/presentation.js). */
+    registerThreadPresentation: (owner: Element, spec: PresentationSpec) => () => void;
     startThread: (command: CreateComment) => ReturnType<ThreadActionMethods["create"]>;
     threadActions: ThreadActionMethods;
     commands: ThreadCommands;

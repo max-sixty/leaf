@@ -1,19 +1,19 @@
-/* The thread opening with the routes anchor travel takes through it
-   (features/thread-routes.js), for a test: travel's own steps stand in for `steps`,
-   each landing at once unless the test says otherwise, and one navigation supersedes
-   the one before, as anchor travel's do (`navigate`). The opening is the document's, so
-   what a test attached or opened goes with `end`. */
+/* The thread opening, its readings and acts in one record, with the routes anchor travel
+   takes through it (features/thread-routes.js), for a test: travel's own steps stand in
+   for `steps`, each landing at once unless the test says otherwise, and one navigation
+   supersedes the one before, as anchor travel's do (`navigate`). The opening is the
+   document's, so what a test attached or opened goes with `end`. */
 import { Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { restrictUserIntent } from "/runtime/dom/user-intent.js";
 import { createThreadRoutes } from "/runtime/features/thread-routes.js";
-import { createThreadDestinations } from "/runtime/records/thread/destination.js";
+import * as opening from "/runtime/records/thread/destination.js";
 
 export function threadRouter(
   /** @type {any} */ options = {},
   /** @type {any} */ steps = {},
 ) {
-  const opening = createThreadDestinations({
+  const readings = opening.createThreadDestinations({
     placeFirst: () => {},
     threadIdsAt: () => [],
     ...options,
@@ -30,7 +30,7 @@ export function threadRouter(
       end() {},
     };
   };
-  const routes = createThreadRoutes(opening, {
+  const routes = createThreadRoutes(readings, {
     navigate,
     travellingTo: () => false,
     arrive: async () => true,
@@ -42,8 +42,9 @@ export function threadRouter(
   const ends = [];
   return {
     ...opening,
+    ...readings,
     ...routes,
-    layer: Layer.merge(opening.layer, routes.layer),
+    layer: Layer.merge(readings.layer, routes.layer),
     // The opening's readers, withdrawn as the test ends.
     attachPrimary: (/** @type {any} */ primary) => {
       const detach = opening.attachPrimary(primary);

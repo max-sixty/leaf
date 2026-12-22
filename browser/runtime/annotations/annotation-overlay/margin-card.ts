@@ -280,9 +280,9 @@ import type {
   ThreadDrawn,
   ThreadPart,
   ThreadReader,
-  createThreadDestinations,
   OpenThread,
 } from "../../records/thread/destination.js";
+import type * as Opening from "../../records/thread/destination.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { Side } from "./comment-placement.js";
 
@@ -487,10 +487,7 @@ export function createMarginCard({
   // The opening the card's own acts change: a card shown for no route records its
   // thread and a close lets it go; and where the margin reports what its card can draw
   // (`supplyCard`).
-  opening: Pick<
-    ReturnType<typeof createThreadDestinations>,
-    "record" | "release" | "supplyCard"
-  >;
+  opening: Pick<typeof Opening, "record" | "release" | "supplyCard">;
 }) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the

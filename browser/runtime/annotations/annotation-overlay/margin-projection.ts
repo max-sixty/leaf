@@ -1485,13 +1485,12 @@ export function createMarginProjection({
   // the reading asks it only of a thread no widget seats. The card keeps a thread it
   // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
   // it (`followCard`), as when Resolve takes its thread from the inventory and
-  // the card goes on to the next thread at its passage; so it keeps one whose passage
-  // the document hides, withheld until it is drawn again (margin-card.js), and a
-  // resolved one it holds for a reply or draft (replies.js, `standsOnPage`). It takes a
-  // thread up only beside a drawn passage, and only an open one, so writing in a resolved
-  // thread where Leaf placed it in the floating panel keeps it there. The reading of
-  // where the open thread is drawn reads it through `get` (records/thread/destination.js,
-  // `drawnAtom`).
+  // the card goes on to the next thread at its passage, and so keeps a resolved one it
+  // holds for a reply or draft (replies.js, `standsOnPage`), while its passage is drawn.
+  // It takes a thread up only beside a drawn passage, and only an open one, so writing
+  // in a resolved thread where Leaf placed it in the floating panel keeps it there. The
+  // reading of where the open thread is drawn reads it through `get`
+  // (records/thread/destination.js, `drawnAtom`).
   const standsCard = (get: AtomRead, key: string) => {
     if (!windowHoldsCardWith(get) || designModeActive(get)) return false;
     // The card holding its place for the thread stands it as the inventory moves, until

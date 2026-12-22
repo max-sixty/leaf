@@ -49,6 +49,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
+import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
@@ -64,6 +65,7 @@ import {
   urlThreadId,
   type OpenThread,
 } from "./records/thread/address.js";
+import { AnchorTravel } from "./features/anchor-travel.js";
 import { Versions, type InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
@@ -156,15 +158,9 @@ export const pageStartup = ({
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
       const versions = yield* Versions;
+      const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
-      const {
-        anchorTravel,
-        floatingPanel,
-        items,
-        writingResume,
-        threadDestinations,
-        overlay,
-      } = app;
+      const { floatingPanel, items, writingResume, threadDestinations, overlay } = app;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -189,7 +185,7 @@ export const pageStartup = ({
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
         const openThreadAtom: Atom.Atom<OpenThread | null> = Atom.make((get) => {
-          const open = threadDestinations.drawn(get);
+          const open = whereDrawn(get);
           return open?.at === "primary" || open?.at === "card"
             ? { id: open.id, reader: open.at }
             : null;
@@ -200,8 +196,7 @@ export const pageStartup = ({
             overlay?.inlineThreadView.dismiss();
             return floatingPanel.putThreadAway(list, from);
           },
-          openPageThread: (id, options) =>
-            threadDestinations.openPageThread(id, options),
+          openPageThread: anchorTravel.openPageThread,
         });
         mountHistory({
           followFragment: (url) =>

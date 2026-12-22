@@ -49,6 +49,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
+import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
@@ -64,7 +65,8 @@ import {
   urlThreadId,
 
 } from "./records/thread/address.js";
-import { Versions,                      } from "./features/version.js";
+import { AnchorTravel } from "./features/anchor-travel.js";
+
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
 import {
@@ -155,10 +157,10 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
-      const versions = yield* Versions;
+      const anchorTravel = yield* AnchorTravel;
       const read           = (atom) => registry.get(atom);
       const {
-        anchorTravel,
+        version,
         floatingPanel,
         items,
         writingResume,
@@ -189,7 +191,7 @@ export const pageStartup = ({
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
         const openThreadAtom                               = Atom.make((get) => {
-          const open = threadDestinations.drawn(get);
+          const open = whereDrawn(get);
           return open?.at === "primary" || open?.at === "card"
             ? { id: open.id, reader: open.at }
             : null;
@@ -200,8 +202,7 @@ export const pageStartup = ({
             overlay?.inlineThreadView.dismiss();
             return floatingPanel.putThreadAway(list, from);
           },
-          openPageThread: (id, options) =>
-            threadDestinations.openPageThread(id, options),
+          openPageThread: anchorTravel.openPageThread,
         });
         mountHistory({
           followFragment: (url) =>
@@ -227,7 +228,7 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
-          controls: versions.captureControls,
+          controls: version.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,
         // `beginArrival`), whose intent every route it starts runs under, and which the
@@ -249,7 +250,7 @@ export const pageStartup = ({
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
-          versions.installArrival({
+          version.installArrival({
             offline: offlineInteractive,
             navigation: navigationKind,
             restoration,

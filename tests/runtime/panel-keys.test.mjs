@@ -4,18 +4,15 @@
    search names and the row the user stands on, so no key reads the panel again as it
    goes down. */
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { Atom, Component, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { settled } from "./keyboard-host.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
-
-// The keyboard the document's root hosts, which the panel's own root reports to.
-await hostKeyboard({ after });
 
 /** @param {object} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -80,7 +77,8 @@ async function panel(props) {
     ),
     Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
   );
-  const root = mountChrome(view, host, Atom.make({}));
+  // The panel's view beside the keyboard, as the document's root draws both.
+  const root = mountChrome(withKeyboard(view), host, Atom.make({}));
   await settled();
   // The keys an element of the view says it takes, `<leaf-floating-panel>` where
   // `selector` is null.

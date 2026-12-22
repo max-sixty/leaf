@@ -481,9 +481,9 @@ authored blocks trims the adjacent top margin itself
 ### Leaf's chrome
 
 Chrome inherits role tokens, colour scheme, and text direction from `:root` or `body`.
-An unlayered page rule for a bare control (`button`, `a`, `summary`) stops at those it and
-the widgets draw. A heavier selector, an `!important` or a rule in a cascade layer reaches
-them, so scope those to page elements. Target a chrome surface by its `part`:
+A page rule for a bare control (`button`, `a`, `summary`) stops at those Leaf draws. A
+heavier selector, `!important` or a rule in a layer reaches them, so scope it to page
+elements. Target a chrome surface by its `part`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |

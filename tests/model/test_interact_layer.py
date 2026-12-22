@@ -448,24 +448,35 @@ def test_page_state_refuses_a_layer_this_leaf_cannot_serve(claimed):
     assert interact_files.list_revisions(page_dir) == revisions
 
 
-def test_the_skill_routes_every_reference_it_ships():
-    """A reference SKILL.md never links is a file no session opens.
+def test_an_agent_is_sent_to_every_reference_the_skill_ships():
+    """A reference nothing names is a file no session opens. SKILL.md names one, or what
+    Leaf hands an agent as it works does: a delivery's handling, an element's entry, a
+    package's instructions, or another reference it was sent to.
 
     The set comes from the directory rather than a list here, because a list is the
     second copy: adding a reference and forgetting to route it would leave it green.
     """
-    skill_dirs = sorted(p.parent for p in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
-    assert skill_dirs, "no shipped skills found"
-    for root in skill_dirs:
-        ref_dir = root / "references"
-        if not ref_dir.is_dir():
-            continue
-        skill = (root / "SKILL.md").read_text()
-        references = sorted(ref_dir.rglob("*.md"))
-        assert references, f"empty references dir under {root}"
-        for path in references:
-            relative = path.relative_to(root).as_posix()
-            assert relative in skill, f"{root.name}: {relative}"
+    skill = PLUGIN_ROOT / "skills" / "leaf"
+    unread = {path.name: path.read_text() for path in skill.glob("references/*.md")}
+    assert unread, "no references found"
+    handed = [
+        (skill / "SKILL.md").read_text(),
+        *(
+            path.read_text()
+            for pattern in (
+                "browser/registry.json",
+                "browser/runtime/kernel-registry.json",
+                "packages/*/registry.json",
+                "packages/*/instructions/*.md",
+            )
+            for path in PLUGIN_ROOT.glob(pattern)
+        ),
+    ]
+    while handed:
+        text = handed.pop()
+        for name in [name for name in unread if name in text]:
+            handed.append(unread.pop(name))
+    assert unread == {}, sorted(unread)
 
 
 def test_the_skill_approves_only_the_commands_a_page_needs():

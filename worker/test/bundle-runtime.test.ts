@@ -4,12 +4,36 @@ import { dirname, join } from "node:path";
 import { URL, fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
+import { parse } from "acorn";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runtimeEntries } from "../../build/runtime-bundle.mjs";
+import { publicRuntimeEntries, runtimeEntries } from "../../build/runtime-bundle.mjs";
 import { bundleLayer, bundleSite } from "../bundle-runtime.mjs";
 
 const temporary: string[] = [];
+
+/** The names a module exports, as its own text states them. */
+async function exportsOf(path: string) {
+  const module = parse(await readFile(path, "utf8"), {
+    ecmaVersion: "latest",
+    sourceType: "module",
+  });
+  return module.body
+    .flatMap((node) => {
+      if (node.type !== "ExportNamedDeclaration") return [];
+      const declared = node.declaration;
+      if (declared?.type === "VariableDeclaration")
+        return declared.declarations.map(
+          ({ id }) => id.type === "Identifier" && id.name,
+        );
+      return declared
+        ? [declared.id.name]
+        : node.specifiers.map(
+            ({ exported }) => exported.type === "Identifier" && exported.name,
+          );
+    })
+    .sort();
+}
 
 afterEach(async () => {
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true })));
@@ -51,15 +75,11 @@ describe("published runtime bundle", () => {
       );
       await writeFile(
         join(layer, "widgets", "lf-study.js"),
-        `import { state } from "${root}/page/state.js"; import { Html } from "../vendor/effect-ui.js"; console.log(state, Html);`,
+        `import { state } from "${root}/page/state.js"; console.log(state);`,
       );
       await writeFile(
         join(layer, "page", "state.js"),
         `export const state = { revision: "${revision}" };`,
-      );
-      await writeFile(
-        join(layer, "vendor", "effect-ui.js"),
-        "export const Html = 1;\n",
       );
     }
 
@@ -91,10 +111,6 @@ describe("published runtime bundle", () => {
         moduleUrl: `https://leaf.invalid${root}/runtime/url.js`,
         prose: "import.meta.url",
       });
-      // A relative import of a vendor module keeps the page's one copy.
-      expect(await readFile(join(layer, "widgets", "lf-study.js"), "utf8")).toContain(
-        `from"${root}/vendor/effect-ui.js"`,
-      );
       expect(await readFile(join(layer, "page", "state.js"), "utf8")).toBe(
         `export const state = { revision: "${revision}" };`,
       );
@@ -182,24 +198,41 @@ describe("published runtime bundle", () => {
         ).toBeTruthy();
       }
       expect(bundled).not.toMatch(/from"\.\/runtime\/(?!bundle-)/);
-      // The page still shares one Effect UI, which the revision's import map sends to
-      // its own vendor directory.
-      const kernel = (
-        await Promise.all(
-          (await readdir(join(output, "runtime")))
-            .filter((file) => file.endsWith(".js"))
-            .map((file) => readFile(join(output, "runtime", file), "utf8")),
-        )
-      ).join("\n");
-      expect(kernel).toContain('from"/vendor/effect-ui.js"');
-      expect(kernel).not.toContain("/vendor/lit.js");
-      expect(kernel).not.toContain("/vendor/signals-core.js");
+      const modules = (directory: string) =>
+        readdir(directory, { recursive: true }).then((files) =>
+          files.filter((file) => file.endsWith(".js")),
+        );
+      const effectImport = /from ?"[^"]*effect-ui\.js"/;
+      for (const file of await modules(output))
+        expect(
+          await readFile(join(output, file), "utf8"),
+          `${file} loads a second Effect UI`,
+        ).not.toMatch(effectImport);
+      // Nothing on this page names Effect UI, so none of it is published whole.
+      await expect(readFile(join(output, "vendor", "effect-ui.js"))).rejects.toThrow();
       // A widget's runtime imports are compiled chunks, never the public module URL.
       // The compiled widget-api.js entry can be one of them, holding modules the
       // compiler merged into it.
       expect(
         await readFile(join(output, "widgets", "lf-suggestion.js"), "utf8"),
       ).not.toMatch(/"(?:\/published\/layer)?\/runtime\//);
+
+      // A page's own module is published as written, so each public module it may import
+      // answers at its address with every export the unbundled one has.
+      await mkdir(join(runtime, "page"), { recursive: true });
+      await writeFile(
+        join(runtime, "page", "own.js"),
+        'import { Effect } from "/vendor/effect-ui.js"; window.own = Effect;',
+      );
+      const own = join(directory, "own");
+      await bundleLayer(runtime, "/published/layer", own);
+      for (const path of [...publicRuntimeEntries, "vendor/effect-ui.js"])
+        expect(await exportsOf(join(own, path)), path).toEqual(
+          await exportsOf(join(runtime, path)),
+        );
+      // The runtime shares that page's one instance.
+      for (const file of await modules(own))
+        expect(await readFile(join(own, file), "utf8"), file).not.toMatch(effectImport);
     } finally {
       // Keep the build inputs until the operation finishes, even if the test times out.
       await rm(directory, { recursive: true });

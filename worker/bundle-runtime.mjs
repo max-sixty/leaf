@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
-import { bundleRuntime, runtimeEntries } from "../build/runtime-bundle.mjs";
+import { EFFECT_UI, bundleRuntime, runtimeEntries } from "../build/runtime-bundle.mjs";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,8 +101,26 @@ async function preloadDocuments(pageRoot, layers) {
   }
 }
 
+/** Whether a page's own script or module, or a vendored one, names Effect UI's public
+ * address. The site serves those as written, so the bundle then keeps the whole module
+ * at that address, sharing the runtime's one instance. */
+async function namesEffectUi(layerRoot) {
+  const documents = [`${layerRoot}.html`];
+  for (const directory of ["page", "vendor"])
+    for (const name of await readdir(join(layerRoot, directory), {
+      recursive: true,
+    }).catch(() => []))
+      if (/\.m?js$/.test(name) && `${directory}/${name}` !== EFFECT_UI)
+        documents.push(join(layerRoot, directory, name));
+  for (const path of documents)
+    if ((await readFile(path, "utf8").catch(() => "")).includes("/effect-ui.js"))
+      return true;
+  return false;
+}
+
 export async function bundleLayer(layerRoot, assetRoot, outputRoot = layerRoot) {
   const entries = [...runtimeEntries];
+  if (await namesEffectUi(layerRoot)) entries.push(EFFECT_UI);
   for (const file of await readdir(join(layerRoot, "widgets"))) {
     if (file.endsWith(".js")) entries.push(`widgets/${file}`);
   }

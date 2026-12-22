@@ -418,7 +418,7 @@
     "example": "<h3>The option cards</h3>\n<p>The chips now sit above the title, so a scanning eye reads cost before prose.</p>\n<lf-shot id=\"shot-cards\" alt=\"the decision page's option cards\" before=\"/media/0f2c91a4b7de3105.png\" after=\"/media/6b40ac7719ee5d82.png\"></lf-shot>"
   },
   "lf-board": {
-    "description": "Cards grouped into columns for scanning work and status, with movement and reordering available.",
+    "description": "Cards grouped into columns for scanning work and status, that the user can move and reorder.",
     "content": "members",
     "space": "available",
     "verbs": {
@@ -568,7 +568,7 @@
     "example": "<lf-draft id=\"note-cli\"><pre>\nAdds --dry-run to every mutating command.</pre></lf-draft>"
   },
   "lf-sample": {
-    "description": "A sample: quoted content, interactive content on this page, or an isolated child Leaf page.",
+    "description": "Something quoted from elsewhere, such as another page’s markup, or a small Leaf page the reader can operate.",
     "attributes": {
       "properties": {
         "label": {

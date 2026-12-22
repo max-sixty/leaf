@@ -878,7 +878,8 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
       const heard = listenEvents<never>((_send, signal) => {
         host.addEventListener(
           "pointerdown",
-          ({ target, pointerType, timeStamp }) => {
+          ({ target, pointerType, timeStamp, isPrimary }) => {
+            if (!isPrimary) return;
             rested = pointerType === "touch" ? timeStamp + REST : 0;
             if (!(target as Element).closest(`[${Sortable.handle}]`)) refuse();
           },
@@ -887,6 +888,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
         document.addEventListener(
           "pointermove",
           (moved) => {
+            if (!moved.isPrimary) return;
             latest = moved;
             if (dragging) follow(moved);
           },
@@ -907,7 +909,8 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
             }
             if (!dragging) return;
             Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
-            if (event._tag === "Dropped" || event._tag === "Cancelled") dragging = false;
+            const ended = event._tag === "Dropped" || event._tag === "Cancelled";
+            if (ended) dragging = false;
             const grip = host.querySelector<HTMLElement>(
               `#${CSS.escape(event.id)} > .lf-grip`,
             );
@@ -917,7 +920,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
               focusDestination(grip, "press");
               grip.blur();
             }
-            if (event._tag === "Dropped" || event._tag === "Cancelled")
+            if (ended)
               returning = nextFrame(() => {
                 if (document.activeElement === document.body)
                   focusDestination(grip, "return");

@@ -717,7 +717,7 @@ HAND = """card => {
   const box = document.createElement("div");
   for (const name of ["position", "inset", "translate", "width", "height", "box-sizing"])
     box.style.setProperty(name, drawn.getPropertyValue(name));
-  document.body.append(box);
+  card.append(box);
   const { right, bottom, height } = box.getBoundingClientRect();
   box.remove();
   const inset = parseFloat(drawn.paddingInlineEnd);
@@ -800,7 +800,7 @@ FINGER = """async (grip, rests) => {
 
 def test_a_swipe_that_starts_on_a_grip_moves_nothing(browser, serve):
     """A phone's user scrolls with a thumb that often comes down on a grip. A finger drags
-    a card only once it has rested on its grip."""
+    a card only once it has rested on its grip, and a second finger leaves it in hand."""
     page = open_page(browser, serve(TALL_BOARD_PAGE))
     grip = page.locator("#sq-card-0 .lf-grip")
     grip.evaluate(FINGER, False)
@@ -811,7 +811,15 @@ def test_a_swipe_that_starts_on_a_grip_moves_nothing(browser, serve):
         "pointerup", {"pointerId": 7, "pointerType": "touch", "isPrimary": True}
     )
     grip.evaluate(FINGER, True)
-    expect(page.locator("#sq-card-0.lf-inhand")).to_have_count(1)
+    held = page.locator("#sq-card-0.lf-inhand")
+    expect(held).to_have_count(1)
+    words = held.evaluate(HAND)
+    second = {"pointerId": 8, "pointerType": "touch", "buttons": 1, "clientX": 5}
+    page.locator("#sq-card-3").dispatch_event("pointerdown", second)
+    page.locator("#sq-card-3").dispatch_event("pointermove", second)
+    rendered(page)
+    expect(held).to_have_count(1)
+    assert held.evaluate(HAND) == words
     page.keyboard.press("Escape")
     expect(page.locator(".lf-lift")).to_have_count(0)
 

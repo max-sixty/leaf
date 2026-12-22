@@ -218,6 +218,22 @@ def test_a_waiting_server_reads_once_its_listing_hears_the_handover(
     wait_for(lambda: pass_page.reads, bool, failure="no reading followed the handover")
 
 
+def test_a_handover_while_its_listing_is_made_wakes_the_pass(pass_page, monkeypatch):
+    """A turn that closes as the listing is made is in that listing, so no later look
+    finds it moved, and the pass has to hear of it then."""
+    publisher = PageListingPublisher(pass_page.dir, "fixture-server")
+    fold = publisher.service.page_listing
+
+    def handed_over_meanwhile():
+        publisher.moved.clear()  # as the pass does before it looks
+        sessions_model.close_session_turn("s1")
+        return fold()
+
+    monkeypatch.setattr(publisher.service, "page_listing", handed_over_meanwhile)
+    publisher.refresh()
+    assert publisher.moved.is_set()
+
+
 def test_work_in_hand_waits_and_leaf_wait_hands_over_in_its_turn(
     pass_page, monkeypatch
 ):

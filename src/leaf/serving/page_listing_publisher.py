@@ -131,7 +131,6 @@ class PageListingPublisher:
             and PAGE_LISTING.file(self.path).is_file()
         ):
             return
-        self.moved.set()
         # Read before the fold, so that a deadline passing during it is due at once.
         now = time.time()
         # Only an idle harness record with no watcher can mean an interrupted turn
@@ -139,6 +138,8 @@ class PageListingPublisher:
         assert live is not None
         wake_interrupted(self.page_dir, live)
         listing, self.reading, self.live = self.service.page_listing()
+        # Once the fold has taken a change in, no later look finds it moved.
+        self.moved.set()
         deadline = listing["activity"]["next_transition_at"]
         activity_due = (
             datetime.fromisoformat(deadline).timestamp() if deadline else None

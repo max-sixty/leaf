@@ -806,7 +806,10 @@ def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
             "revision": 1,
             "widget": "week",
             "verb": "choose",
-            "detail": {"values": {"note": "Curry  on Friday"}},
+            "detail": {
+                "values": {"note": "Curry  on Friday"},
+                "changed": ["note"],
+            },
             "answered": True,
         },
     )
@@ -816,7 +819,8 @@ def test_a_sent_form_reaches_the_agent_as_its_values_not_the_page_round_it(
     _, _, shown = delivered(capsys)
     assert shown[0]["says"] == {"week": "Which dinners?"}
     assert delivery_model.quoted_input(page_dir, events, [sent]) == (
-        'The user sent “Which dinners?: {"values": {"note": "Curry  on Friday"}}”'
+        'The user sent “Which dinners?: {"values": {"note": "Curry  on Friday"},'
+        ' "changed": ["note"]}”'
     )
 
     taken_back = append_command(
@@ -1529,8 +1533,12 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     round_ = tune("notify", 12)
     user({"kind": "undo", "undoes": tune("notify", 4)["id"], "answered": False})
     # The submission the agent got already is sent work, so it isn't carried again.
-    submit = {"values": {"radius": 12}, "instruction": "Build it."}
-    user(
+    submit = {
+        "values": {"radius": 12},
+        "changed": ["radius"],
+        "instruction": "Build it.",
+    }
+    sent = user(
         {
             "kind": "action",
             "widget": "notify",
@@ -1540,6 +1548,8 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         }
     )
     submitted["notify"] = True
+    [batch] = freeze_events(page_dir, [sent])["batches"]
+    assert batch["events"][0]["detail"] == submit
     comment = {"kind": "comment", "text": "Too round."}
     opened = user({**comment, "anchor": {"element": "card"}})
     sharper = tune("notify", 6)

@@ -813,7 +813,11 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
         {
             **action,
             "verb": "choose",
-            "detail": {"values": {"tone": "urgent"}, "instruction": "Build it."},
+            "detail": {
+                "values": {"tone": "urgent"},
+                "changed": ["tone"],
+                "instruction": "Build it.",
+            },
             "answered": True,
         }
     )

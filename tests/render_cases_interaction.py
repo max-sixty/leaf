@@ -1073,6 +1073,7 @@ ACTIONS_IN_FORCE = [
         "choose",
         {
             "values": {"radius": 20, "tone": "bold"},
+            "changed": ["radius", "tone"],
             "instruction": "Use a 20px corner radius and a bold tone.",
         },
         ANSWERED,

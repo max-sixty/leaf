@@ -99,6 +99,12 @@ send arrays, and other fields send strings. An empty number and a radio group wi
 selection send `null`. The browser holds back a form with a number outside its `min` and
 `max`, or an empty `required` field, and tells the reader why.
 
+A submission also lists in `changed` the fields whose value differs from the page's markup.
+The others stand as the markup set them: the reader may have agreed with one or never
+looked at it, so go ahead with those and name them in your reply. Where each row needs a
+decision, write radio buttons with none picked, since an unticked box looks the same
+whether the reader decided or not.
+
 Say in `lf-playground-output` where the result belongs and how to check it. Lead with the
 settings and keep it short. After applying the recorded choice, make its
 settings the fields' authored values so the design stays visible.

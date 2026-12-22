@@ -31,6 +31,8 @@
  *   `--lf-playground-field-*`) and reaches live samples through `SampleHostShare`. Where
  *   Leaf sets a control itself (a preset, a reload, Undo, another tab), it sends the
  *   control's `input` and `change`, so a page script listening to its form follows.
+ * - What a person set or typed is theirs, and an author's value fills only a control they
+ *   never touched. A control put back to the author's value counts as untouched.
  * - What the log doesn't hold lives in `Kept` (`kept: ["unsent"]`), shared across mounted
  *   copies and surviving a reload: edits until the log's `tune` holds them, and the
  *   settings of a form that isn't sent. */
@@ -802,6 +804,13 @@ const picked = (values               , names                   )                
     ),
   );
 
+/** The values that aren't the page's own, which are the user's or a script's. */
+const differing = (values               , defaults               )                =>
+  picked(
+    values,
+    Object.keys(values).filter((name) => !same(values[name], defaults[name])),
+  );
+
 const fieldsOf = (props       , model                     )                   =>
   model.live?.children === props.children && model.live
     ? model.live.fields
@@ -860,7 +869,7 @@ function restore(model       , props       ) {
   const fields = fieldsOf(props, model);
   const defaults = fieldDefaults(fields);
   const sent = fields.filter((field) => field.sent).map(({ name }) => name);
-  const recorded = tuneValues(props.state) ?? picked(defaults, sent);
+  const recorded = { ...picked(defaults, sent), ...tuneValues(props.state) };
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
@@ -894,8 +903,10 @@ function commit(props       , model       ) {
       commands: [stop, ...keepUnsent(props, model)],
     };
   const names = sentNames(props, model);
-  const values = picked(model.values, names);
-  const recorded = tuneValues(props.state) ?? picked(model.defaults, names);
+  const held = picked(model.values, names);
+  // A field the user left alone isn't recorded, so it follows the page's next version.
+  const values = differing(held, model.defaults);
+  const recorded = tuneValues(props.state) ?? {};
   if (same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
@@ -928,7 +939,9 @@ function commit(props       , model       ) {
         says: "Changed the playground's settings",
       }).pipe(
         Command.map((delivery) =>
-          delivery === "admitted" ? Message.TuneAdmitted({ values }) : Component.noop,
+          delivery === "admitted"
+            ? Message.TuneAdmitted({ values: held })
+            : Component.noop,
         ),
       ),
     ],
@@ -1448,22 +1461,27 @@ const showing = (host             , args          , changes                     
             for (const control of listedIn(host, form))
               control.toggleAttribute("disabled", true);
         say(values);
-        // A page's rule for one field may clear or redraw another that Leaf is setting too,
-        // so each is set again before its own events, and once more after the last.
+        // A page's script answers these events, and a value it works out stands. A field it
+        // only cleared, as one that follows another, is filled again.
         const heard = news.length > 0;
         telling = true;
         for (let pass = 0; news.length && pass < 2; pass++) {
-          for (const { field, from, to } of news) {
-            const held = fieldControls(host).get(field.name) ?? [];
-            if (!same(read(field.kind, held), to)) write(field, held, to);
-            for (const control of held.filter((each) => turns(field, each, from, to)))
+          const now = fieldControls(host);
+          const heldBy = ({ name }       ) => now.get(name) ?? [];
+          for (const { field, to } of news)
+            if (!same(read(field.kind, heldBy(field)), to))
+              write(field, heldBy(field), to);
+          for (const { field, from, to } of news)
+            for (const control of heldBy(field).filter((each) =>
+              turns(field, each, from, to),
+            ))
               for (const type of ["input", "change"])
                 control.dispatchEvent(new Event(type, { bubbles: true }));
-          }
-          const held = fieldControls(host);
-          news = news.filter(
-            ({ field, to }) => !same(read(field.kind, held.get(field.name) ?? []), to),
-          );
+          const after = fieldControls(host);
+          news = news.filter(({ field, to }) => {
+            const value = read(field.kind, after.get(field.name) ?? []);
+            return !same(value, to) && same(value, field.initial);
+          });
         }
         telling = false;
         look(heard);
@@ -1814,13 +1832,15 @@ export const Playground = Html.component({
       const answer = Object.fromEntries(name ? [[name, value]] : []);
       const standing = standingChoice(props, model);
       if (standing?.chosen && same(answer, standing.answer)) return $;
+      const values = sending(props, model);
       const { retained, commands } = commit(props, model);
       return $.evolve({ retained, cleared: null }).run(
         ...commands,
         RecordAction.make({
           verb: "choose",
           detail: {
-            values: { ...sending(props, model), ...answer },
+            values: { ...values, ...answer },
+            changed: Object.keys(differing(values, model.defaults)),
             ...(name && { says: Object.fromEntries([[name, says]]) }),
             ...(instruction && { instruction }),
           },

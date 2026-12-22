@@ -114,6 +114,7 @@ import {
   standingReactions,
 } from "./margin-reactions.js";
 import { putAwayBox, targetAt } from "./composing/box-acts.js";
+import { pageSelection, selectsPageWords } from "./composing/capture.js";
 import { commentTarget } from "./composing/comment-target.js";
 import {
   commentOnWords,
@@ -480,7 +481,7 @@ const openKeys = Atom.make((get): readonly KeyScope[] => {
     : reactionAvailable(get) &&
         reactionEmoji().length > 0 &&
         named &&
-        (anchoringIsReady(get) || !holdsSelectedWords(get))
+        (anchoringIsReady(get) || !selectsPageWords(get))
       ? ("runs" as const)
       : ("unavailable" as const);
   return [
@@ -510,14 +511,13 @@ export const reactionsLayer = Layer.effectDiscard(
         // A fast `e` may arrive before the queued step that raises a completed
         // selection's box, so capture it now, or the command would advertise reactions
         // while opening none.
-        const words = holdsSelectedWords(readAtom);
-        if (words && !draftNow()) raiseSelection();
+        if (pageSelection() && !draftNow()) raiseSelection();
         // Where the selected words are offered to the panel's field rather than raised
         // in a box beside them, as on a page that draws its own annotations, the press
         // opens the box on them.
-        if (words && !draftNow()) commentOnWords();
+        if (pageSelection() && !draftNow()) commentOnWords();
         if (draftNow()) openOptions({ focus: "reaction", method: "keyboard" });
-        else if (!words) raise();
+        else if (!pageSelection()) raise();
         sayRan(row, binding);
       }),
     );

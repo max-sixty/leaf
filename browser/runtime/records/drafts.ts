@@ -886,7 +886,7 @@ export type AnchoredCommentBoxDraft = {
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
 // now. DRAFT_FORMAT identifies the record's complete current shape, which
-// `isAnchoredCommentBoxDraft` checks before its box is restored.
+// `anchoredCommentBoxRecord` checks before restoring its box.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));
 export const anchoredCommentBoxPayload = (

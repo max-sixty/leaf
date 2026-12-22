@@ -1201,11 +1201,7 @@ export function createVersionContinuity({
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
-          arrival.restoresSavedView(
-            Boolean(aimedAt),
-            runtime.currentRevision,
-            wasDraftOpened?.(),
-          )
+          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
           restoreView(savedView, currentIntent);
         } else landDefaultFocus();

@@ -121,7 +121,6 @@ test("savedView uses live currentRevision for restore and updated notice", () =>
   // Initial state read advances in place to revision 6: both evaluate against live revision.
   assert.equal(arrival.restoresSavedView(false, 6), true);
   assert.equal(arrival.restoresSavedView(true, 6), false);
-  assert.equal(arrival.restoresSavedView(false, 6, true), false);
   assert.equal(arrival.showsUpdatedNotice(6), true);
   // Navigating to an older pinned version (revision 3 < savedView 5): restores view, no Updated notice.
   assert.equal(arrival.restoresSavedView(false, 3), true);

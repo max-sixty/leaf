@@ -52,8 +52,8 @@ from leaf.source.structure import (
 #               is once its module has drawn a picture.
 #   `retired-when`  the outcome under which this element leaves the page: a
 #               decided suggestion's losing slot. The browser builds its anchor pass's
-#               skip list from this key too (`quotable` in readings/passages.js), so a
-#               reading given the log's outcomes drops here what drops there — and a
+#               skip list from this key too (`retiredSlot` in readings/passages.js), so
+#               a reading given the log's outcomes drops here what drops there — and a
 #               widget whose decision leaves nothing showing goes with its slots
 #               (settledAway there, `gone` here). Its values are also the vocabulary's
 #               decision verbs, which is where `questions` reads them from.
@@ -465,15 +465,15 @@ class _Reader:
 
     `decided` is the outcome each suggestion stands under (`retirement_outcomes`). A
     decision retires a slot — the registry's `retired-when` names which outcome —
-    and the browser's anchor pass reads the same key (`quotable` in readings/passages.js), so
-    this reading drops it the same way. A decision that leaves its widget with nothing —
-    a deletion accepted, an insertion refused — empties the wrapper too (`gone`),
-    because an element showing nothing is one nobody can point at, however present its
-    markup. `rewrites` is the user's current text per element whose element declaration
-    records a verb as the body (`rewritten_bodies`): their words stand in the authored
-    body's place, because replay writes exactly that into the DOM. Without either, the
-    reading is the document as authored — every slot pending, every body Claude's.
-    `additions` supplies the generated children in force from the same projection. They
+    and the browser's anchor pass reads the same key (`retiredSlot` in
+    readings/passages.js), so this reading drops it the same way. A decision that leaves
+    its widget with nothing — a deletion accepted, an insertion refused — empties the
+    wrapper too (`gone`), because an element showing nothing is one nobody can point at,
+    however present its markup. `rewrites` is the user's current text per element whose
+    element declaration records a verb as the body (`rewritten_bodies`): their words
+    stand in the authored body's place, because replay writes exactly that into the DOM.
+    Without either, the reading is the document as authored — every slot pending, every
+    body Claude's. `additions` supplies the generated children in force from the same projection. They
     pass through the ordinary element reading at the end of their declared owner,
     including retirement, ancestry, and the fences around opaque widgets.
 

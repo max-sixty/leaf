@@ -304,6 +304,16 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
+    // `bin/leaf` says this too, but native Windows can't start a shell script. A
+    // reload reads this again, and says it again.
+    if ((await $.env.get("OS")) === "Windows_NT") {
+      initialized = undefined;
+      pause(
+        $,
+        "Leaf runs on macOS and Linux, and native Windows can't run it. You could try Claude Code and Leaf inside WSL 2, which is untested.",
+      );
+      return;
+    }
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();
@@ -445,16 +455,16 @@ async function openPage(
     if (remote) {
       const copied = await $.ui.copy({ text: url, surface });
       if (copied.isCopied) $.ui.toast(`Copied the link to ${title}`);
-      else $.ui.log(`Leaf: the link to ${title} was not copied (${copied.reason})`);
+      else $.ui.log(`the link to ${title} was not copied (${copied.reason})`);
       return;
     }
     const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url], {
       cwd: $.plugin.root,
     });
     if (ran.exitCode !== 0)
-      $.ui.log(`Leaf: opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
+      $.ui.log(`opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
   } catch (error) {
-    $.ui.log(`Leaf: opening ${title} failed: ${error}`);
+    $.ui.log(`opening ${title} failed: ${error}`);
   }
 }
 
@@ -553,7 +563,7 @@ function follow($: EngineInterface, session: string) {
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
   } catch (error) {
-    pause($, `Leaf: the pages follower could not start: ${error}`);
+    pause($, `the pages follower could not start: ${error}`);
     return;
   }
   const current = { stop: () => stream.return(undefined as never) };
@@ -584,17 +594,17 @@ function follow($: EngineInterface, session: string) {
       const result = await stream.result;
       renewed = result.code === 75;
       if (result.code !== 0 && !renewed && following === current) {
-        const diagnostic = `Leaf: the pages follower ${exited(result.code, stderr)}`;
+        const diagnostic = `the pages follower ${exited(result.code, stderr)}`;
         // A wrapper can relay cancellation as 128 + HUP, INT, KILL or TERM.
         if (
           result.signal ||
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
-          $.ui.log(diagnostic, { to: "debug" });
+          $.ui.log(`Leaf: ${diagnostic}`, { to: "debug" });
         else pause($, diagnostic);
       }
     } catch (error) {
-      if (following === current) pause($, `Leaf: the pages follower failed: ${error}`);
+      if (following === current) pause($, `the pages follower failed: ${error}`);
     } finally {
       // It exits once the session holds no page, or never starts in one holding none,
       // and to be started again under a Leaf that moved on.

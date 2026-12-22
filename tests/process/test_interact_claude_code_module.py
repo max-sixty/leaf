@@ -563,17 +563,37 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
     diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "spawn":
         assert diagnostic == (
-            "Leaf: the pages follower could not start: Error: host cannot spawn"
+            "the pages follower could not start: Error: host cannot spawn"
         )
     elif failure == "startup":
-        assert diagnostic.startswith("Leaf: the pages follower failed: "), diagnostic
+        assert diagnostic.startswith("the pages follower failed: "), diagnostic
         assert "bin/leaf" in diagnostic, diagnostic
     else:
         assert diagnostic == (
-            "Leaf: the pages follower exited with code 255: "
-            "error: launcher failed\nhint: try"
+            "the pages follower exited with code 255: error: launcher failed\nhint: try"
         )
     wait_for_pause(driven)
+    driven.quit()
+
+
+def test_native_windows_is_told_that_leaf_cannot_run_there(
+    spawn, sessionless, tmp_path
+):
+    """Native Windows can't start the launcher, so the module says where Leaf runs, once
+    for the session."""
+    driven = ClaudeCode(
+        spawn, "cc-windows", {"pluginRoot": str(tmp_path), "env": {"OS": "Windows_NT"}}
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    driven.emit(
+        "classic.UserPromptSubmit",
+        {"hook_event_name": "UserPromptSubmit", "session_id": driven.session},
+    )
+    assert "native Windows can't run it" in driven.diagnostics.get(
+        timeout=STATED_TIMEOUT
+    )
+    driven.settle()
+    assert driven.diagnostics.empty()
     driven.quit()
 
 

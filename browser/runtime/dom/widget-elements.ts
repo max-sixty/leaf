@@ -315,7 +315,7 @@ const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
  * suggestion's old and new words or a playground's preview pane: the verbs a widget
  * declares (`verbs`) say what it records, not that a press on its content acts.
  * A thread's words preview the thread only where nothing does (annotations/comment-marks.js,
- * `aims`); presses don't ask, so a press on a thread's words acts as it always
+ * `pointMark`); presses don't ask, so a press on a thread's words acts as it always
  * has. */
 export function aimableAt(node: Node | null): Element | null {
   for (

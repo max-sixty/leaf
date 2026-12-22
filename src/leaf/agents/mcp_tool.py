@@ -39,6 +39,7 @@ import sys
 import threading
 
 from leaf.base.machine import SANDBOX_REMEDIES
+from leaf.base.output_streams import STDERR_APART
 from leaf.base.state import PLUGIN_ROOT, launcher
 
 LAUNCHER = launcher()
@@ -103,6 +104,8 @@ def run(
     environment = {
         key: value for key, value in os.environ.items() if key not in SANDBOX_REMEDIES
     }
+    # The result holds both streams, so a refusal needs saying on only one of them.
+    environment[STDERR_APART] = "0"
     if extra_env:
         environment.update(extra_env)
     stdin = arguments.get("stdin")

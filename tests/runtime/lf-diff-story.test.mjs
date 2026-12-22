@@ -266,7 +266,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   }));
 
 // The tab keeps `filter` and `expanded` as the Model holds its query and expansions,
-// and `folds` as `foldsOf` gives them (lf-diff.ts, `members`).
+// and `folds` as `foldsOf` gives them (lf-diff.ts, `keepDiff`).
 test("the filter's words and the user's folds are kept in the tab, and start the diff", () => {
   story((s) => {
     s.send(DiffMessage.Searched({ query: "b.py", hold: "" })).expectNone();

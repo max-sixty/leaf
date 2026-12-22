@@ -3,12 +3,15 @@
    so a star's colour reads the same in each. */
 
 :root {
+  --lf-accent: light-dark(#2563c9, #7db0ff);
+}
+#explorer {
   --line: light-dark(#dfe2e8, #2a2e37);
   --quiet: light-dark(#5d6470, #a0a7b4);
   --track: light-dark(#cbd0da, #434a57);
   --field: light-dark(#fff, #1b1e25);
   --hover: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
-  --on: light-dark(#2563c9, #7db0ff);
+  --on: var(--lf-accent);
   --on-wash: light-dark(rgb(37 99 201 / 0.12), rgb(125 176 255 / 0.17));
   --sky: #0c1122;
   --star-0: #ff6b4f;
@@ -16,10 +19,6 @@
   --star-2: #ffe27d;
   --star-3: #f1f4ff;
   --star-4: #83aaff;
-  --lf-accent: var(--on);
-}
-
-#explorer {
   padding: 16px 24px calc(var(--lf-foot-room, 60px) + 12px);
   font: 400 14px/1.4 var(--lf-sans);
 }
@@ -450,6 +449,9 @@ lf-planet-explorer .run {
   width: calc(100% * (var(--to) - var(--from)) / var(--bins));
   border-inline: 2px solid var(--on);
   background: var(--on-wash);
+  pointer-events: none;
+}
+lf-planet-explorer .bin[aria-selected="true"] {
   cursor: grab;
 }
 lf-planet-explorer .bars .earth {
@@ -689,6 +691,11 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .nothing p {
     padding-block: 10px 8px;
+  }
+  lf-planet-explorer .change {
+    gap: 8px;
+    padding-inline: 10px;
+    font-size: 13px;
   }
   lf-planet-explorer .value {
     width: 100%;

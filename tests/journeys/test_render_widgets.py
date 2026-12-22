@@ -1611,6 +1611,14 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     explorer.get_by_role("button", name="Clear all").click()
     expect(showing).to_have_text("5,840")
 
+    # A reload keeps the filters, whatever the name typed holds.
+    name = explorer.get_by_role("searchbox", name="Name")
+    name.fill("b & size=c")
+    expect(showing).to_have_text("0")
+    page.reload()
+    wait_until_ready(page)
+    expect(name).to_have_value("b & size=c")
+
     page.goto(f"{live_url(url)}&thread={asked['id']}")
     wait_until_ready(page)
     expect(showing).to_have_text("12")

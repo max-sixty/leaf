@@ -307,10 +307,10 @@ export function nearest(filters, { counts, without }) {
 /** The spelling of every filter off. */
 export const ALL = "all";
 
-/** The one spelling of a set of filters. An open end of a range is left empty. */
+/** The one spelling of a set of filters. An open end of a range is left empty, and the
+ *  name comes last, so it may hold any character. */
 export function spell(filters) {
   const parts = [];
-  if (filters.name.trim()) parts.push(`name=${filters.name.trim()}`);
   filters.facets.forEach((chosen, at) => {
     const { key, values } = FACETS[at];
     if (chosen.length)
@@ -328,6 +328,7 @@ export function spell(filters) {
           : edges[run[1] + 1];
     parts.push(`${key}=${low}..${high}`);
   });
+  if (filters.name.trim()) parts.push(`name=${filters.name.trim()}`);
   return parts.join("&") || ALL;
 }
 
@@ -335,14 +336,16 @@ export function spell(filters) {
  *  takes the nearest. */
 export function parse(spelling) {
   if (spelling === ALL) return NONE;
-  let filters = NONE;
-  for (const part of spelling.split("&")) {
+  // The name runs from its key to the end.
+  const named = `&${spelling}`.indexOf("&name=");
+  const fields = named < 0 ? spelling : spelling.slice(0, Math.max(0, named - 1));
+  let filters = { ...NONE, name: named < 0 ? "" : spelling.slice(named + 5) };
+  for (const part of fields ? fields.split("&") : []) {
     const at = part.indexOf("=");
     const key = part.slice(0, at);
     const value = part.slice(at + 1);
     if (at < 1 || !value) return null;
-    if (key === "name") filters = { ...filters, name: value };
-    else if (FACET.has(key)) {
+    if (FACET.has(key)) {
       const facet = FACETS[FACET.get(key)];
       const chosen = value
         .split(",")

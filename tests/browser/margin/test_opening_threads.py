@@ -394,6 +394,9 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     def pick_from_threads():
         press("g", "Shift+t")
         page.locator('.lf-fp-thread[data-lf-key="winter01"]').press("Enter")
+        # The row opens the thread with the caret in its reply box.
+        expect(text_field(winter)).to_be_focused()
+        press("Escape")
 
     def type_a_reply():
         press("c")

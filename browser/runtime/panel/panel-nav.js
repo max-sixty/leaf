@@ -8,7 +8,6 @@
    lands the user in it goes to the view as a `PanelAct` (panel-events.js). The box
    moves as the state these acts leave changes (box-motion.js), so no act here moves it. */
 import { Atom } from "/vendor/effect-ui.js";
-import { letGoOfOffer } from "../annotations/composing/page-selection.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -297,8 +296,6 @@ export function setPanelRest(rest            ) {
   // keeps them on the Leaf icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
-    // Words that would unfold the panel again go with the fold.
-    if (rest === "mark" && panelRow().offers) letGoOfOffer();
     restPanel(rest);
     restRoutes(rest);
   });

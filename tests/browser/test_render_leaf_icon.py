@@ -712,7 +712,7 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
 
 def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, serve):
     """Words a finger selects clear of a seated Leaf icon unfold the row to offer them,
-    and pressing the Leaf icon folds it and lets go of them."""
+    and pressing the Leaf icon folds it and leaves them selected."""
     context = browser.new_context(
         has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
     )
@@ -729,9 +729,13 @@ def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, se
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
 
+    words = page.evaluate("() => getSelection().toString()")
+    assert words
     leaf.tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    assert page.evaluate("() => getSelection().toString()") == ""
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate("() => getSelection().toString()") == words
 
 
 def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):

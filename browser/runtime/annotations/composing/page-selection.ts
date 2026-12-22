@@ -91,11 +91,6 @@ export const selectedBox = () => {
   const selection = pageSelection();
   return selection && placeBox(pageRange(selection));
 };
-/** Lets go of the selected words and their offer. */
-export const letGoOfOffer = () => {
-  clearSelection(pageSelection());
-  offered.set(null);
-};
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */

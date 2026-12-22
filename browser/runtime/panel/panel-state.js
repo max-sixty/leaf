@@ -28,9 +28,11 @@ import { panelNodes, viewStanding } from "./panel-nodes.js";
 import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
+import { sameAnchor } from "../base/anchor-coordinate.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import {
+  offeredWords,
   offersToFinger,
   selectedBox,
 } from "../annotations/composing/page-selection.js";
@@ -550,9 +552,13 @@ const restAtom                            = Atom.writable(
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
+// The words the user folded the panel over, which don't unfold it again.
+const foldedOver = createStateAtom                                      (null);
 /** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
-export const restPanel = (rest            ) =>
+export const restPanel = (rest            ) => {
+  foldedOver.set(rest === "mark" ? offeredWords.peek() : null);
   documentRuntime.registry.set(restAtom, rest);
+};
 /** The same for a panel seated in the page, now or once its seat returns. */
 export const restSeated = (rest            ) => anchoredRest.set(rest);
 
@@ -645,12 +651,13 @@ export const panelSearch = (get           = readAtom)             =>
 // its gap where it opens above or below a seated Leaf icon rather than on the icon's line.
 const HANDLE_REACH = 32;
 const SEATED_REACH = HANDLE_REACH + 62;
-// Whether a folded panel unfolds to offer a finger the words it selects: not where the row
-// would cover them, nor with a draft in the field, however tall. A press on the Leaf icon
+// Whether words a finger selects may unfold a folded panel to offer them: not where the
+// row would cover them, nor where the user folded it over them. A press on the Leaf icon
 // unfolds it for those. Read as words are offered rather than as they scroll, so the row
 // doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get) || hasFieldDraft(get)) return false;
+  if (!offersToFinger(get) || sameAnchor(get(offeredWords.atom), get(foldedOver.atom)))
+    return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();
   if (!leaf || !words) return true;
@@ -667,15 +674,16 @@ export const panelRow = (get           = readAtom) => {
   // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
   // disturbs nothing, leaves a fold as it stands.
   const held = pageModesStand(get);
-  const offers = get(unfoldsToOffer);
-  const folded = get(restAtom) === "mark" && bare && !held && !offers;
+  // Not with a draft in the field, whose lines can make the row tall enough to cover them.
+  const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
+  const folded = get(restAtom) === "mark" && bare && !held && !offersWords;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
     ? !folded &&
-      (Boolean(panelTop(get)) || bareAnchored || response || (offers && canClose))
+      (Boolean(panelTop(get)) || bareAnchored || response || (offersWords && canClose))
     : onViewStands(get);
-  return { anchored, response, held, canClose, folded, offers, bareAnchored, leafCloses };
+  return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

@@ -5671,11 +5671,12 @@ def test_menu_comment_on_the_page_taps_into_field_without_key_badge(browser, ser
 def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     """A page with no Layout starts folded, and the panel's field is a finger's only way
     to comment on selected words, so the panel unfolds to offer them and folds again
-    once they go: let go on the page, let go by folding the panel by hand, or taken by
-    the comment box."""
+    once they are let go or the comment box takes them. Folding it by hand leaves them
+    selected and stays folded until other words are."""
     html = leaf_page(
         "ferry",
-        '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>',
+        '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>'
+        '<p id="other">The tide turns at four.</p>',
         layout=None,
     )
     context = browser.new_context(
@@ -5683,40 +5684,42 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     )
     page = open_page(browser, serve(html), context=context)
     panel = page.locator(".lf-floating-panel")
-    passage = page.locator("#passage")
     selected = "() => getSelection().toString()"
     # A finger's hold selects no words under emulation, so the tap's click does.
-    passage.evaluate(
-        """node => node.addEventListener('click', () =>
-          getSelection().setBaseAndExtent(node.firstChild, 4, node.firstChild, 16))"""
+    page.locator("main").evaluate(
+        """main => main.querySelectorAll('p').forEach(node =>
+          node.addEventListener('click', () =>
+            getSelection().selectAllChildren(node)))"""
     )
 
-    def select():
-        passage.tap()
+    def select(paragraph, words):
+        page.locator(paragraph).tap()
         expect(panel).to_have_attribute("data-lf-rest", "row")
         expect(selection_field(page)).to_have_attribute(
-            "placeholder", "Comment on “ferry leaves”"
+            "placeholder", f"Comment on “{words}”"
         )
-        assert page.evaluate(selected) == "ferry leaves"
+        assert page.evaluate(selected) == words
 
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    select()
+    select("#passage", "The ferry leaves at noon.")
 
     page.locator("#title").tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    select()
+    select("#passage", "The ferry leaves at noon.")
     panel_menu(page, touch=True).locator(
         '[data-lf-row="command:panel.floating.fold"]'
     ).tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    assert page.evaluate(selected) == ""
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate(selected) == "The ferry leaves at noon."
 
-    select()
+    select("#other", "The tide turns at four.")
     selection_field(page).tap()
     expect(page.locator(".lf-response-control")).to_be_focused()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    assert pending_text(page) == "ferry leaves"
+    assert pending_text(page) == "The tide turns at four."
 
 
 def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):

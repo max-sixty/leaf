@@ -1646,7 +1646,7 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
 def test_a_send_its_closed_tab_never_delivered_comes_back_unsent(serve, one_user):
     """A comment and a reply under it, sent once the page's server has stopped, outlive
     their tab: the page's next load says so and puts both back as unsent words, and
-    sending the comment again opens its thread with the reply in its box."""
+    sending the comment again, edited, opens its thread with the reply in its box."""
     url = serve(NOTED_PAGE)
     page = open_page(None, url, context=one_user)
     port = serve.httpd.server_address[1]
@@ -1676,6 +1676,7 @@ def test_a_send_its_closed_tab_never_delivered_comes_back_unsent(serve, one_user
     box = page.locator(".lf-response-control")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "About the first passage.")
+    page.keyboard.insert_text(" Edited.")
     page.keyboard.press("ControlOrMeta+Enter")
 
     def said():
@@ -1688,4 +1689,4 @@ def test_a_send_its_closed_tab_never_delivered_comes_back_unsent(serve, one_user
     wait_for(said, bool, failure="the comment was never sent again")
     reply = page.locator('leaf-text[name="reply"]:visible')
     expect(reply).to_have_js_property("value", "A reply under it.")
-    assert said() == ["About the first passage."]
+    assert said() == ["About the first passage. Edited."]

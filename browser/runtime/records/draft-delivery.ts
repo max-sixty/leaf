@@ -51,7 +51,7 @@ import {
   firstEditorForContext,
   watchDraft,
 } from "./draft-editors.js";
-import type { ActiveDraft, DraftPayload, Undelivered } from "./drafts.js";
+import type { ActiveDraft, DraftPayload, Sending } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
 export type Discarded = {
@@ -302,19 +302,27 @@ export function giveBackWords(
 }
 
 /** Put back as unsent the words this page's closed tabs were still sending that
- * `logged`, the log's events, doesn't hold. Words keep their attempt where their draft
- * holds nothing newer, so the server settles any that arrived or were put away since. */
+ * `logged`, the log's events, doesn't hold, less any this document is sending itself,
+ * as one the browser's page cache restored is. Words keep their attempt where their draft
+ * holds none but theirs, so the server settles any that arrived or were put away since. */
 export function takeUndelivered(logged: readonly { attempt?: string | null }[]) {
-  const arrived = new Set(logged.map(({ attempt }) => attempt));
-  const left = takeLeft() as Undelivered[];
-  const lost = left.filter(({ words }) => !arrived.has(words.attempt));
+  const lost = (takeLeft() as Sending[]).filter(
+    ({ words: { attempt } }) =>
+      !sendingOf(attempt) && !logged.some((event) => event.attempt === attempt),
+  );
   // Newest first, since words given back go ahead of those a draft holds.
-  for (const { ctx, words, apart, over } of lost.toReversed()) {
-    const holds = activeDraftRecord(ctx)?.attempt ?? null;
-    if ([null, words.attempt, over].includes(holds)) {
+  for (const { ctx, words } of lost.toReversed()) {
+    // A draft is often the start of these words, saved before the server stopped.
+    if (words.text.includes(activeDraftRecord(ctx)?.text ?? "")) {
       keepDraft(ctx, words);
       keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
-    } else if (apart) giveBackWords(ctx, words.text, words.payload);
+    } else giveBackWords(ctx, words.text, words.payload);
+  }
+  // A reply sent under a comment that comes back too is that draft's (`keepRefusedWords`).
+  for (const { ctx, words } of lost) {
+    const under = replyContext(words.attempt);
+    const reply = activeDraftRecord(under);
+    if (reply && holdReply(ctx, reply.text, reply.attempt, true)) clearDraft(under);
   }
   if (lost.length) noticeDraftKept("Not sent before its tab closed — draft kept");
 }

@@ -700,12 +700,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       const onPageHide = () => {
         if (config.offlineInteractive) return;
         // The page's next load gives these back (draft-delivery.js, `takeUndelivered`).
-        leaveBehind(
-          [...sending.values()].map((sent)              => ({
-            ...sent,
-            over: draftCache.get(sent.ctx)?.pending?.attempt ?? null,
-          })),
-        );
+        leaveBehind([...sending.values()]);
         const waiting                           = [];
         for (const ctx of new Set([...draftCache.keys(), ...inherited.keys()])) {
           const copy = draftCache.get(ctx);
@@ -977,10 +972,6 @@ export const takeSending = (attempt        ) => {
   publish(sent.ctx);
   return sent;
 };
-
-/** What a page going away leaves of each generation it is still sending: with it, the
- * one its own write would have replaced on the server (`over`). */
-
 
 const unsettledDraftRecord = (ctx        ) => {
   const record = rawDraftRecord(ctx);

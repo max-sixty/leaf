@@ -304,9 +304,13 @@ test("a closed tab's sends come back in the order they were sent, less any that 
   await writesSettled();
   const half = server.get(ctx);
   unreachable = true;
-  const sends = ["Arrived.", "Half, now whole.", "And another."].map((text) =>
+  const sends = ["Arrived.", "One reply.", "Half, now whole."].map((text) =>
     sendUnanswered(ctx, text),
   );
+  window.dispatchEvent(new Event("pagehide"));
+  // A tab the browser restores whole is still sending them, so it takes none back.
+  takeUndelivered([]);
+  assert.equal(loadDraft(ctx), null);
   window.dispatchEvent(new Event("pagehide"));
   for (const { answer } of sends) answer();
   await writesSettled();
@@ -322,7 +326,7 @@ test("a closed tab's sends come back in the order they were sent, less any that 
 
   takeUndelivered([{ attempt: sends[0]?.attempt ?? null }]);
   await writesSettled();
-  assert.equal(server.get(ctx)?.text, "Half, now whole.\n\nAnd another.");
+  assert.equal(server.get(ctx)?.text, "One reply.\n\nHalf, now whole.");
 
   // Taken once: put away here, they stay away on the next load.
   clearDraft(ctx);

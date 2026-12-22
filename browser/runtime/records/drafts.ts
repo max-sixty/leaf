@@ -700,12 +700,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       const onPageHide = () => {
         if (config.offlineInteractive) return;
         // The page's next load gives these back (draft-delivery.js, `takeUndelivered`).
-        leaveBehind(
-          [...sending.values()].map((sent): Undelivered => ({
-            ...sent,
-            over: draftCache.get(sent.ctx)?.pending?.attempt ?? null,
-          })),
-        );
+        leaveBehind([...sending.values()]);
         const waiting: [string, WaitingDraft][] = [];
         for (const ctx of new Set([...draftCache.keys(), ...inherited.keys()])) {
           const copy = draftCache.get(ctx);
@@ -961,7 +956,7 @@ export const isReply = (ctx: string) => threadDraft(ctx)?.part === "reply";
 // (`adopt`, `heardWrite`). `apart` says whether words written in the draft after the
 // send are composed apart from these, as in a message's box, which the send empties,
 // rather than written over them, as a rewrite of a message is.
-type Sending = { ctx: string; words: ActiveDraft; apart: boolean };
+export type Sending = { ctx: string; words: ActiveDraft; apart: boolean };
 const sending = new Map<string, Sending>();
 export const startSending = (sent: Sending) => {
   sending.set(sent.words.attempt, sent);
@@ -977,10 +972,6 @@ export const takeSending = (attempt: string) => {
   publish(sent.ctx);
   return sent;
 };
-
-/** What a page going away leaves of each generation it is still sending: with it, the
- * one its own write would have replaced on the server (`over`). */
-export type Undelivered = Sending & { over: string | null };
 
 const unsettledDraftRecord = (ctx: string) => {
   const record = rawDraftRecord(ctx);

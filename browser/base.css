@@ -289,7 +289,7 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a
+ * `page check --render` tells the author (`page-scrolls`). Document layouts keep a
  * scrollbar to prevent a later height change from recentering the page; a workspace
  * scrolls its own regions and needs a root scrollbar only when it flows. A served
  * page's delivery marks it live on its root (`page_delivery` in
@@ -623,13 +623,15 @@ body {
  * their size from the icon rule (controls.css), which this one would outrank,
  * unsizing a 16px icon's height. An image sized by its `height` alone keeps that
  * height, as a README's logo does on GitHub, rather than drawing at the size of its
- * file. Its border and padding count in its width, or one drawn at the full width would
- * run out by them. */
+ * file. */
 img,
 svg:where(:not([data-lf-icon])),
 video {
-  box-sizing: border-box;
   max-width: 100%;
+}
+/* Counted outside the width, an image's border would run past a column it fills. */
+img {
+  box-sizing: border-box;
 }
 img:where(:not([height]:not([width]))),
 svg:where(:not([data-lf-icon])),

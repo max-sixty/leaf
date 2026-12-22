@@ -112,6 +112,7 @@ const pageField = {
   },
   hintLead: null,
   reopens: false,
+  ready: null,
   saves: { title: "save draft", does: "unavailable" },
 };
 

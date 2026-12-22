@@ -52,7 +52,7 @@ test("a reload the user takes while typing still waits for what they sent", asyn
   );
 
   // With nothing owed there is nothing to take.
-  serverClient.takeReload();
+  assert.equal(serverClient.takeReload(), false);
   assert.equal(owed(), false);
   serverClient.admitResponse(
     new Response("{}", {
@@ -60,7 +60,7 @@ test("a reload the user takes while typing still waits for what they sent", asyn
     }),
   );
   assert.equal(owed(), true);
-  serverClient.takeReload();
+  assert.equal(serverClient.takeReload(), true);
   // A wait of the reload's own kind (`onceIdle`), ended by a later change, ends after a
   // reload that didn't wait for the send would have come.
   const { registry } = documentRuntime;

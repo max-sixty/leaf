@@ -75,6 +75,7 @@ from leaf.base.refusals import Refused
 from leaf.commands import agent_state as agent_state_model
 from leaf.log import event_log as events_model
 from leaf.log import projection as projection_model
+from leaf.records import event_contracts as event_contracts_model
 from leaf.records import page_data as page_data_model
 from leaf.records import reports as reports_model
 from leaf.records import revisioning as revisioning_model
@@ -4832,6 +4833,43 @@ def test_revisions_change_edited_drafts_without_retracting_the_user_edit(page_di
     assert not [
         item for item in state_json(page_dir)["state"] if item["verb"] == "edit"
     ]
+
+
+def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
+    """An agent rewrites a draft the user edited, marks it `restated` and forgets the
+    mark. What the user saves after that stands through each revision still carrying
+    it, one rewriting the draft included, until the agent takes the mark off and adds
+    it back."""
+
+    def edits():
+        return [
+            item["detail"]["value"]
+            for item in state_json(page_dir)["state"]
+            if item["verb"] == "edit"
+        ]
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.", attrs=" restated")
+    assert edits() == []
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "d1",
+            "verb": "edit",
+            "detail": {"value": "Ship it on Monday."},
+            "answered": True,
+        },
+    )
+    for words, attrs, standing in (
+        ("Ship it to a tenth.", " restated", ["Ship it on Monday."]),
+        ("Ship it to a tenth.", "", ["Ship it on Monday."]),
+        ("Ship it to a tenth.", " restated", []),
+    ):
+        write(words, attrs=attrs)
+        assert edits() == standing
 
 
 def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_dir):

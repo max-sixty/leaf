@@ -52,7 +52,7 @@ only the size, so the face tells the user who is speaking (`base/voice.ts`):
 
 The page's work is a question on the user (`src/leaf/log/questions.py`) or a task on the
 agent (`src/leaf/records/tasks.py`). No word names both: to speak of them together, say
-the On lists. `src/leaf/records/goals.py` owns goals and their steps.
+the On lists. `src/leaf/records/goals.py` owns goals.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -68,9 +68,9 @@ the On lists. `src/leaf/records/goals.py` owns goals and their steps.
 | **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
 | **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back; it waits for the user to send the update again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
-| **Goal** | An own task that other records opened under, which owns none of them | `parent_task`, `--parent`, `steps` | *parent*, which on a reply is the message it answers; *heading* |
-| **Step** | A task or question opened under a goal; a task can be a step of one goal and the goal of others | `steps` | |
-| **Plan** | The page's goals with their steps, as the page draws them; nothing in the log | `planAtom`, `lf-work-plan`; “Plan”, “Not in the plan” | *outline* |
+| **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `steps` | *parent*, *heading* |
+| **Step** | A task or question opened under a goal | `steps` | |
+| **Plan** | The page's goals with their steps, as drawn; not in the log | `planAtom`, `lf-work-plan`; “Plan”, “Not in the plan” | *outline* |
 | **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 on Claude” | *progress indicator*, *counter* |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` | |
 
@@ -163,7 +163,7 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
-| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, “Draft is ready” | *new version available*, *update available* |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number | *Draft is ready*, *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 
 ## Versions and identities

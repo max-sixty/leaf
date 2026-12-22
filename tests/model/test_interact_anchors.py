@@ -1812,32 +1812,6 @@ def test_a_restated_draft_takes_the_pen_back_whichever_command_publishes_it(
     assert unplaced(kept) is None
 
 
-def test_repeating_restatement_retracts_a_new_edit_without_blocking_revision(page_dir):
-    """Each revision may restate its draft, including after a fresh user edit."""
-    drafted(page_dir)
-    edit(page_dir, "Adds --dry-run to purge and rebuild only.")
-    (page_dir / "index.html").write_text(RESTATED)
-    assert stamp(page_dir, "took the pen back").exit_code == 0
-    edit(page_dir, "Keep a fresh dry-run choice.", version=2)
-    assert (
-        unplaced(comment(page_dir, "--quote", "fresh dry-run choice", "--text", "x"))
-        is None
-    )
-
-    (page_dir / "index.html").write_text(
-        RESTATED.replace("<title>t</title>", "<title>t · again</title>")
-    )
-    repeated = stamp(page_dir, "again")
-    assert repeated.exit_code == 0, repeated.output
-    assert files_model.latest_revision(page_dir) == 3
-    assert (
-        unplaced(comment(page_dir, "--quote", "the rest apply live", "--text", "x"))
-        is None
-    )
-    gone = comment(page_dir, "--quote", "fresh dry-run choice", "--text", "x")
-    assert unplaced(gone) == 0
-
-
 def test_a_record_without_captured_state_does_not_block_or_rewrite_a_revision(page_dir):
     """Unusable historical state stays in the log without becoming current state."""
     drafted(page_dir)

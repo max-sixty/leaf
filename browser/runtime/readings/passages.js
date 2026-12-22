@@ -207,7 +207,11 @@ import { keptQuotes, spellingOf,              } from "./quote-search.js";
 
 
 
+import {
+  sourceElements,
 
+
+} from "../state/page-source.js";
 
 
 
@@ -467,34 +471,10 @@ function refusesBareText(root            ) {
   pageWalk().refuse(bareTextRefusal(bare));
   return true;
 }
-// Startup asks every declared root the page reading would cross into before the page
-// upgrades, so a page whose module staged bare text never presents even when nothing
-// has read the page's words yet: a reading is taken only when something needs one, and
-// a page with no comment to find again presents without one. Like the walk, it crosses
-// into a root only once every root over it is admitted, outer first; a refused root's
-// host reads by its light children, so the stages inside that root are never asked.
-// One pass over the stages, each root's answer kept, so startup stays linear in them.
+// Startup reads a page that stages trees before the page upgrades, so a page whose module
+// staged bare text never presents even when nothing else has read its words yet.
 export function refuseBareText() {
-  const admitted = new Map               ();
-  const reached = (host         ) => {
-    const over = host.getRootNode();
-    return over === document ? document.body.contains(host) : admits(over);
-  };
-  const admits = (tree      )          => {
-    let answer = admitted.get(tree);
-    if (answer === undefined) {
-      const host = shadowHost(tree);
-      answer =
-        host !== null &&
-        declaredRoot(host) === tree &&
-        reached(host) &&
-        !leafSurface(host) &&
-        !refusesBareText(tree              );
-      admitted.set(tree, answer);
-    }
-    return answer;
-  };
-  for (const stage of liveStages()) admits(stage);
+  if (liveStages().length) pageWalk().page();
 }
 // What a reading carries down to the text under an element. Every question the walk
 // asks of a text node is a question about the elements over it, and each is one rule
@@ -911,37 +891,25 @@ const BREAKS_KEPT = ["preserve", "break-spaces", "preserve-breaks"];
 // readings never ask the browser for these styles.
 // `drawn` keeps only the words the page draws now (`drawsWithin`), asked of each word and
 // break as the walk meets it, so a break before a word left out still stands before the
-// next; `until` ends the reading where that element starts. A reader that shows no more
-// than the start of what it reads bounds it (`excerpt`): `upTo` characters other than
-// whitespace, and in the lines format `lines` line breaks. The reading ends where either is
-// met, cutting the text it ends in there, so a long block costs what the reader shows
-// rather than what the block holds; and where a word still follows, the segment it ended
-// in says so (`cut`), found by reading on to that one word.
+// next; `until` ends the reading where that element starts; and `upTo` ends it at that many
+// characters other than whitespace, so a long block costs what its reader shows
+// (`excerpt`). Where a word still follows, the last segment says so (`cut`).
 export function textNodesUnder(
   root      ,
   reading          = "says",
   boundary                                                        = null,
   format                    = "prose",
-  only                                                                             = {},
+  only                                                             = {},
 )            {
   const keeps = READINGS[reading];
   const draws = only.drawn ? drawnHere() : null;
   let ended = false;
-  // What the reader's bounds still allow: characters other than whitespace, and line
-  // breaks; and whether one was met, after which the next word says the reading was cut.
   let wanted = only.upTo ?? Infinity;
-  let breaks = format === "lines" ? (only.lines ?? Infinity) : Infinity;
-  let met = false;
   const segments            = [];
-  // A word after `from` in `text`, which says a bound met there cut the reading short.
-  const wordAfter = (text        , from        ) => {
-    const word = /\S/gu;
-    word.lastIndex = from;
-    return word.test(text);
-  };
-  const cutShort = () => {
+  const wordsPast = (text        ) => {
     const last = segments.at(-1);
-    if (last) last.cut = true;
+    if (!last || !/\S/.test(text)) return;
+    last.cut = true;
     ended = true;
   };
   let breakBefore = false;
@@ -967,36 +935,18 @@ export function textNodesUnder(
       if (ended || !keeps(ctx) || (draws && !draws(node))) return;
       // Read once: an engine may copy a long node's text on every read of `data`.
       const text = node.data;
-      if (met) {
-        if (wordAfter(text, 0)) cutShort();
-        return;
-      }
+      if (wanted <= 0) return wordsPast(text);
       const whiteSpace =
         format === "lines"
           ? style(node.assignedSlot ?? elementOver(node)).whiteSpaceCollapse
           : "";
       let end = text.length;
-      if (
-        breaks !== Infinity &&
-        lineBefore === "\n" &&
-        segments.length &&
-        --breaks === 0
-      ) {
-        met = true;
-        if (wordAfter(text, 0)) cutShort();
-        return;
-      }
-      const newlines = breaks !== Infinity && BREAKS_KEPT.includes(whiteSpace);
-      if (wanted !== Infinity || newlines) {
-        const marks = newlines ? /\S|\n/gu : /\S/gu;
-        for (let mark; (mark = marks.exec(text));) {
-          const line = mark[0] === "\n";
-          if (line ? --breaks > 0 : --wanted > 0) continue;
-          end = line ? mark.index : marks.lastIndex;
-          met = true;
-          break;
-        }
-      }
+      if (wanted !== Infinity)
+        for (const { 0: letter, index } of text.matchAll(/\S/gu))
+          if (--wanted === 0) {
+            end = index + letter.length;
+            break;
+          }
       segments.push({
         ...segmentIn(node, ctx, breakBefore),
         end,
@@ -1004,7 +954,7 @@ export function textNodesUnder(
       });
       breakBefore = false;
       lineBefore = "";
-      if (met && wordAfter(text, end)) cutShort();
+      if (wanted === 0) wordsPast(text.slice(end));
     },
     (child) =>
       (ended ||= child === only.until) ||
@@ -1330,18 +1280,11 @@ export const saysWith = (get          , el      , options              = {}) => 
   return saying(el, options);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
- * more than that: read no further than `upTo` characters other than whitespace and, in
- * the lines format, `lines` line breaks (`textNodesUnder`). `cut` is whether a bound ended
- * it with words still to follow, so the reader can say the place runs on. */
+ * more than that: read no further than `upTo` characters other than whitespace. `cut` is
+ * whether words still follow, so the reader can say the place runs on. */
 export function excerpt(
   el      ,
-  options
-
-
-
-
-
-   ,
+  options                                 ,
 )                                 {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return {
@@ -1439,29 +1382,25 @@ export function drawsWithin(element         , visibility          = true) {
   }
   return false;
 }
-// `Source` as inert elements, which the walk reads as it reads a drawn one, less the slots
-// a decision retired (`settled`).
+// `Source` as inert elements under `parent`, which the walk reads as it reads a drawn
+// one, less the slots a decision retired (`settled`).
 function sourceElement(
-  { tag, attrs, children, markup }               ,
+  source               ,
   settled                    ,
-  inert = document.implementation.createHTMLDocument(""),
+  parent      ,
 )          {
-  const element = inert.createElement(tag);
-  for (const [name, value] of Object.entries(attrs))
-    if (SOURCE_READ.has(name)) element.setAttribute(name, value);
-  if (markup !== undefined) {
-    element.innerHTML = markup;
-    return element;
-  }
-  const own = attrs.id ? settled?.get(attrs.id) : undefined;
-  const retires = own?.tag === tag ? own.retires : [];
-  for (const child of children)
-    if (typeof child === "string") element.append(child);
-    else if (!SKIP_TAGS.has(child.tag) && !retires.includes(child.tag))
-      element.append(sourceElement(child, settled, inert));
-  return element;
+  sourceElements([source], parent, {
+    omit: (node, holder) => {
+      const own = holder?.attrs.id ? settled?.get(holder.attrs.id) : undefined;
+      return (
+        SKIP_TAGS.has(node.tag) ||
+        (own?.tag === holder?.tag && Boolean(own?.retires.includes(node.tag)))
+      );
+    },
+  });
+  return parent.lastChild           ;
 }
-const SOURCE_READ = new Set(["class", "popover", "data-lf-gen", "dir", "lang"]);
+const inertDocument = () => document.implementation.createHTMLDocument("");
 
 /** Pure inline reading of authored `Source` prose (for a widget echoing its own
  *  `children`, such as a gloss's phrase/card or an option's description), read as one
@@ -1471,8 +1410,8 @@ export const sourceInline = (target                                    )        
   const element = sourceElement(
     "tag" in nodes ? nodes : { tag: "span", key: "", attrs: {}, children: nodes },
     null,
+    inertDocument().createElement("p"),
   );
-  element.ownerDocument.createElement("p").append(element);
   return inlineOfSegments(textNodesUnder(element), element);
 };
 
@@ -1486,7 +1425,9 @@ export const sourceInline = (target                                    )        
 export const named = (get          , el                      )         => {
   const drawn = "nodeType" in el;
   if (drawn) followWords(get, el);
-  const node = drawn ? el : sourceElement(el, settlementsWith(get));
+  const node = drawn
+    ? el
+    : sourceElement(el, settlementsWith(get), inertDocument().createDocumentFragment());
   return inlineOfSegments(textNodesUnder(node, "named"), node);
 };
 
@@ -1574,10 +1515,9 @@ const readsIn = (scope         )                                  => {
   const frame = frameOf(scope);
   return (element) => READINGS.says(contextAt(element, frame));
 };
-// Whether a record moves what a walk reads where it lands (`hear`), given the
-// settlements the reading was made under (`held`).
-const movesWalk = (record                , held                    ) =>
-  record.type !== "attributes" || namesSettlement(record, held) || markerMoves(record);
+// Whether a record moves what a walk reads where it lands (`hear`).
+const movesWalk = (record                ) =>
+  record.type !== "attributes" || namesDecided(record) || markerMoves(record);
 // Whether a record changes only text that no reading reads, as the key a text box's
 // frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
@@ -1606,46 +1546,26 @@ function textNoneRead(record                ) {
 const surfacesOnly = (record                ) =>
   movesOnlyLeaf(record) &&
   !declaresHost(isElement(record.target) ? record.target : null);
-// A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
-// going, moves what the holder's slots say: one in force now, or one the reading was made
-// under (`held`).
-const namesSettlement = (record                , held                    ) => {
-  const { target } = record;
-  if (record.attributeName !== "id" || !isElement(target)) return false;
-  const named = [target.id, record.oldValue];
-  return [settlementsWith(readAtom), held].some((settled) =>
-    named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
-  );
-};
-// Whether an attribute record moves what the walk reads, wherever the target stands. A
-// marker the walk reads at the element moves it (`enter`); a node's `slot` only among a
-// declared host's children, and a `name` only on a slot of a declared tree, where each
-// moves which slot shows which of the host's children. An id and the attributes a part
-// is named by move none of its words (`renames`), nor do the marks naming a datum
-// (`DATA_MARKS`).
-const markerMoves = (record                ) => {
-  const { target } = record;
-  if (
-    !isElement(target) ||
-    renames(record) ||
-    DATA_MARKS.includes(record.attributeName ?? "")
-  )
+// A settlement is found by its holder's id (`retiredSlot`), so an id coming or going on an
+// element whose slots a decision can retire can move what they say.
+const namesDecided = ({ attributeName, target }                ) =>
+  attributeName === "id" &&
+  isElement(target) &&
+  Boolean(registry.$decisions?.[target.localName]);
+// Whether an attribute record moves what the walk reads: a class only where it puts
+// `.lf-ui` on or takes it off, any other marker the walk reads always, and an id, the
+// attributes a part is named by (`renames`) or the marks naming a datum (`DATA_MARKS`)
+// never.
+function markerMoves(record                ) {
+  const { target, attributeName, oldValue } = record;
+  if (!isElement(target) || renames(record) || DATA_MARKS.includes(attributeName ?? ""))
     return false;
-  switch (record.attributeName) {
-    case "class": {
-      const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
-      return was.includes("lf-ui") !== target.classList.contains("lf-ui");
-    }
-    case "slot":
-      return declaresHost(target.parentElement);
-    case "name":
-      return (
-        target.localName === "slot" && declaresHost(shadowHost(target.getRootNode()))
-      );
-    default:
-      return true;
-  }
-};
+  const was = (oldValue ?? "").split(/[\t\n\f\r ]+/);
+  return (
+    attributeName !== "class" ||
+    was.includes("lf-ui") !== target.classList.contains("lf-ui")
+  );
+}
 const declaresHost = (host                ) =>
   host !== null && declaredRoot(host) !== null;
 
@@ -1710,24 +1630,15 @@ export const dataOwner = (node         ) => {
 
 // The data `source` draws as it stands, found in one search of the widget.
 function drawnData(source         )            {
-  const byKey = new Map                   ();
-  const byIdentity = new Map                   ();
-  const file = (
-    index                        ,
-    value               ,
-    datum         ,
-  ) => {
-    if (value === null) return;
-    const filed = index.get(value);
-    if (filed) filed.push(datum);
-    else index.set(value, [datum]);
-  };
-  for (const datum of queryAllUnder(source, DATUM))
-    if (dataOwner(datum) === source) {
-      file(byKey, datum.getAttribute("data-lf-datum"), datum);
-      file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
-    }
-  return { byKey, byIdentity };
+  const datums = queryAllUnder(source, DATUM).filter(
+    (datum) => dataOwner(datum) === source,
+  );
+  const by = (mark        ) =>
+    Map.groupBy(
+      datums.filter((datum) => datum.hasAttribute(mark)),
+      (datum) => datum.getAttribute(mark) ,
+    );
+  return { byKey: by("data-lf-datum"), byIdentity: by("data-lf-identity") };
 }
 
 /** What one batch of the page's changes changed, as the walk tells whoever keeps a
@@ -1870,7 +1781,7 @@ function hear(walker      , records                           ) {
     const { target } = record;
     const at = isShadowRoot(target) ? target.host : target;
     const reading = readingDocument(target);
-    const moves = movesWalk(record, walker.holders);
+    const moves = movesWalk(record);
     const reads =
       reading !== null &&
       (moves ||
@@ -2101,7 +2012,8 @@ function textOf(walker      , within                )              {
     const page = pageState(walker);
     return (page.prose ??= indexed(page.segments, "prose"));
   }
-  if (within !== pageDocument()) return indexed(collect(within).segments, "cells");
+  if (within !== pageDocument())
+    return indexed(inPage(within) ? collect(within).segments : [], "cells");
   const page = pageState(walker);
   return (page.whole ??= indexed(page.segments, "cells"));
 }
@@ -2337,9 +2249,9 @@ export function watchPassageRoot(root            ) {
 // reaches, as a datum is: under a shadow root the page doesn't read, its reading would
 // hold words the page skips, whose changes the walk doesn't hear.
 export const pageText = (within                 = null) => pageWalk().text(within);
-// The reading of the piece a node stands in: its part's, or the frame's.
-export const readingHolding = (node      ) =>
-  pageText(inPage(node) ? readingPart(node) : null);
+/** All the page's words, its data's among them, each datum a passage cell of its own, for
+ * a reader that already holds the segments it asks about. */
+export const wholePage = () => pageText(pageDocument());
 // The words from datum `first` through `last`, a later datum its widget drew from the
 // same value, read as one passage cell: a passage across a widget's data, as a drag
 // across lines of a diff holds, is captured and found again in these words
@@ -2435,23 +2347,20 @@ export const elementReading = (
   followWords(get, element);
   return quoteFrom(textNodesUnder(element, reading));
 };
-export const elementInlineReading = (
-  get          ,
-  element         ,
-  reading          = "says",
-)         => {
+/** `saysInline`, read through `get` as `elementReading` is. */
+export const saysInlineWith = (get          , element         )         => {
   followWords(get, element);
-  return inlineOfSegments(textNodesUnder(element, reading), element);
+  return saysInline(element);
 };
-// The walk itself, over the page's words under `root`, by the page's rules for any root
-// the page reading reaches: each word's segment, the parts and the headings. A root
-// outside the page, such as a widget in a message the panel shows, holds none of the
-// page's words. A root starts in the context the page reads it in, a popover over it
-// included, so an element read alone says what the page says there.
+// The walk itself, over the words of a document or an element of one: each word's
+// segment, the parts, and the headings of the outline, of which Leaf's chrome holds none.
+// An element of the page starts in the context the page reads it in, a popover over it
+// included, so read alone it says what the page says there.
 function collect(root         )            {
-  const collected            = { segments: [], parts: [], headings: [] };
-  if (!inPage(root)) return collected;
-  const { segments, parts, headings } = collected;
+  const segments            = [];
+  const parts            = [];
+  const headings            = [];
+  const ofPage = inPage(root);
   let breakBefore = false;
   const keeps = READINGS.says;
   walk(
@@ -2468,12 +2377,12 @@ function collect(root         )            {
     (element, ctx, entering) => {
       if (!entering) return;
       if (ctx.part === element) parts.push(element);
-      if (isHeading(element, ctx)) headings.push(element);
+      if (element.matches(HEADING) && !ctx.chrome) headings.push(element);
     },
-    null,
-    contextAt(root, null),
+    ofPage ? null : undefined,
+    ofPage ? contextAt(root, null) : null,
   );
-  return collected;
+  return { segments, parts, headings };
 }
 // A segment's cell: the nearest candidate over it that fences. Generated page-words are
 // their own cells: the generated element a word of the reading stands in (`own`), since
@@ -2523,10 +2432,6 @@ function indexed(
   if (previousCell || passedPart) fences.push(length);
   return { raw: texts.join(""), positions, fences, segments: placed };
 }
-// A heading of the outline: Leaf's chrome holds none, and a slot's fallback replaced by
-// what is assigned to it is never reached.
-const isHeading = (element         , ctx                ) =>
-  element.matches(HEADING) && !ctx.chrome;
 /** The outline of the document `scope` (`authoredScope`): the page's, kept with its
  * words, or a message's, walked as it is asked. */
 export function documentOutline(scope         )          {
@@ -2534,17 +2439,7 @@ export function documentOutline(scope         )          {
     const page = pageWalk().page();
     return (page.outline ??= outlineFrom(page.headings));
   }
-  const headings            = [];
-  walk(
-    scope,
-    () => {},
-    null,
-    null,
-    (element, ctx, entering) => {
-      if (entering && isHeading(element, ctx)) headings.push(element);
-    },
-  );
-  return outlineFrom(headings);
+  return outlineFrom(collect(scope).headings);
 }
 function outlineFrom(headings                    )          {
   const heads = new Map                           ();

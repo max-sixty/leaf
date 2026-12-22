@@ -59,7 +59,7 @@ import {
   partsUnder,
   readingFrom,
   runReading,
-  readingHolding,
+  wholePage,
   segmentsIn,
   textNodesUnder,
   quoteFrom,
@@ -1000,8 +1000,7 @@ function designTargetAt(
           ) {
             // A repeated control’s announcement and its durable anchor share the same
             // distinguishing context, including neighbouring table cells.
-            const at = resolved.segments[0]?.node ?? face;
-            const context = contextAround(readingHolding(at), resolved.segments, {
+            const context = contextAround(wholePage(), resolved.segments, {
               before: [...(captured.prefix ?? "")].length,
               after: [...(captured.suffix ?? "")].length,
             });

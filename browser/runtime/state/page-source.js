@@ -54,6 +54,49 @@ export const sealed =                   (value   )    => {
   return Object.freeze(value);
 };
 
+const NAMESPACES                                   = {
+  svg: "http://www.w3.org/2000/svg",
+  math: "http://www.w3.org/1998/Math/MathML",
+};
+/** Appends `nodes` to `parent` as elements of its document, hearing each `made`, less
+ *  those `omit` names, given the element holding each. */
+export function sourceElements(
+  nodes                       ,
+  parent      ,
+  each
+
+
+    = {},
+  holder                       = null,
+  ns                = null,
+) {
+  const doc = parent.ownerDocument ;
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      parent.appendChild(doc.createTextNode(node));
+      continue;
+    }
+    if (each.omit?.(node, holder)) continue;
+    const own =
+      NAMESPACES[node.tag] ??
+      (ns === NAMESPACES.svg && node.tag === "foreignObject" ? null : ns);
+    const element = own
+      ? doc.createElementNS(own, node.tag)
+      : doc.createElement(node.tag);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      try {
+        element.setAttribute(name, value);
+      } catch {
+        // The parser admits names in authored source that this refuses.
+      }
+    }
+    each.made?.(element, node);
+    if (node.markup !== undefined) element.innerHTML = node.markup;
+    else sourceElements(node.children, element, each, node, own);
+    parent.appendChild(element);
+  }
+}
+
 export const EMPTY_SOURCE                        = sealed([]);
 
 const indexParents = new WeakMap

@@ -33,7 +33,11 @@ import { Effect, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
+import {
+  sourceElements,
 
+
+} from "../state/page-source.js";
 import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -306,46 +310,6 @@ function placeCreated(
 // children its actions created placed. `sourceOf` maps each copied element to the
 // source element it copies, read before formatting replaces a Markdown body's <pre>;
 // what the painting made has none.
-const SVG_NS = "http://www.w3.org/2000/svg";
-const MATH_NS = "http://www.w3.org/1998/Math/MathML";
-
-function materializeNodes(
-  doc          ,
-  nodes                       ,
-  parent         ,
-  sourceOf                                 ,
-  ns                = null,
-) {
-  for (const node of nodes) {
-    if (typeof node === "string") {
-      parent.append(doc.createTextNode(node));
-      continue;
-    }
-    const nextNs =
-      node.tag === "svg"
-        ? SVG_NS
-        : node.tag === "math"
-          ? MATH_NS
-          : ns === SVG_NS && node.tag === "foreignObject"
-            ? null
-            : ns;
-    const el = nextNs
-      ? doc.createElementNS(nextNs, node.tag)
-      : doc.createElement(node.tag);
-    for (const [name, value] of Object.entries(node.attrs)) {
-      try {
-        el.setAttribute(name, value);
-      } catch {
-        // Ignore invalid attribute names in authored source.
-      }
-    }
-    sourceOf.set(el, node);
-    if (node.markup !== undefined) el.innerHTML = node.markup;
-    else materializeNodes(doc, node.children, el, sourceOf, nextNs);
-    parent.append(el);
-  }
-}
-
 /** Build an on-demand map from `SourceElement` to live DOM `Element` (`drawnFrom`). */
 function liveElementsBySource(
   root          = pageDocument(),
@@ -391,7 +355,7 @@ export function paintedSource(
   let root             ;
   if (Array.isArray(source)) {
     root = doc.body;
-    materializeNodes(doc, source, root, sourceOf);
+    sourceElements(source, root, { made: (el, node) => sourceOf.set(el, node) });
   } else {
     root = doc.importNode(source           , true)               ;
     doc.body.replaceWith(root);

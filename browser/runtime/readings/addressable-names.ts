@@ -35,12 +35,12 @@ import { registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
-  elementInlineReading,
   elementReading,
   followFiling,
   followOwn,
   HEADING,
   named,
+  saysInlineWith,
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
@@ -352,7 +352,7 @@ export function addressableLabelWith(
   if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
     excerptInline(
-      drawn(node) ? elementInlineReading(get, node) : named(get, node),
+      drawn(node) ? saysInlineWith(get, node) : named(get, node),
       LABEL_WORDS,
     );
   if (saysItself(node)) {

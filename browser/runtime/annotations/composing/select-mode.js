@@ -44,7 +44,7 @@ import {
 import {
   PageWalk,
   pageText,
-  readingHolding,
+  wholePage,
   quoteFrom,
 } from "../../readings/passages.js";
 import {
@@ -1130,10 +1130,7 @@ function moveMatch(direction      ) {
 // at a text node's edge is parted by a space, as words in separate nodes most often
 // are.
 function matchDescription(segments       ) {
-  const { before, after } = contextAround(
-    readingHolding(segments[0]?.node ?? document.body),
-    segments,
-  );
+  const { before, after } = contextAround(wholePage(), segments);
   const first = segments[0];
   const last = segments.at(-1);
   const inWord = (a                    , b                    ) =>

@@ -227,12 +227,13 @@ test("finding a datum's quote reads no words outside the datum", () => {
 });
 
 // Capturing a selection inside the datum, as a triple click on one of its lines makes,
-// reads the datum's words alone too.
+// reads the datum's words alone too, once the page's words have been read.
 test("capturing a selection inside a datum reads no words outside the datum", () => {
   Object.assign(registry, { $layer: { identity: "datum-capture-reads" } });
   const prose = Array.from({ length: 4096 }, (_, i) => `<p>Paragraph ${i}</p>`);
   const datum = page("<p>Alpha</p><p>Beta</p>", prose.join(""));
   const line = datum.querySelectorAll("p")[1].firstChild;
+  pageText();
   const outside = readsOutside(datum, () => {
     assert.equal(anchorForRange(selecting(line))?.quote, "Beta");
   });

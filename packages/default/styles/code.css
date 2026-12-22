@@ -77,9 +77,6 @@ lf-code[inert][aria-busy] > pre {
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
   background: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   &::after {
     content: none;
   }
@@ -238,10 +235,6 @@ lf-code[inert][aria-busy] > lf-note {
    span only where something inside it other than a span is a block. */
 :is(.lf-code-note, .lf-code-caption, lf-code[inert][aria-busy]) > lf-note {
   display: block;
-}
-/* Before the module draws its card, a note stands on the code's own ground. */
-lf-code[inert][aria-busy] > lf-note {
-  background: var(--lf-pre-bg);
 }
 :is(.lf-code-note, lf-code[inert][aria-busy]) > lf-note {
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px

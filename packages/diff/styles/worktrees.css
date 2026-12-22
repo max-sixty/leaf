@@ -115,7 +115,6 @@ lf-worktree-diffs lf-worktree + lf-worktree {
  * a closed one folds away stays folded. */
 lf-worktree-diffs[inert][aria-busy]::before {
   content: "";
-  grid-column: 1 / -1;
   block-size: 1lh;
   padding-block-end: var(--lf-sp-3);
   font: var(--lf-font-title);
@@ -124,7 +123,6 @@ lf-worktree[inert][aria-busy] {
   &::before {
     content: attr(label);
     display: block;
-    box-sizing: border-box;
     align-content: center;
     min-block-size: max(4rem, var(--lf-aim-floor));
     padding-inline-start: calc(

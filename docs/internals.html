@@ -2814,8 +2814,7 @@ flowchart TD
                 verbs and the question it asks.
               </p>
               <lf-code id="options-verbs">
-                <pre><code class="language-json">
-"verbs": {
+                <pre><code class="language-json">"verbs": {
   "choose": {
     "record": {"kind": "attribute", "attr": "selected"}
   },
@@ -2976,8 +2975,7 @@ flowchart TD
                to paste here, when the door would store anything different:
                tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
                 <lf-code id="captured-log">
-                  <pre><code class="language-json">
-{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
+                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "add",
  "detail": {"option": "ship-option-1f82bf7ba6828718a418aa6076e29c63",
    "text": "After the canary is healthy"},
  "answered": false, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
@@ -7199,8 +7197,7 @@ flowchart LR
                   module, so every attribute, verb, and question rule lives here.
                 </p>
                 <lf-code id="verdict-declaration">
-                  <pre><code class="language-json">
-{
+                  <pre><code class="language-json">{
   "lf-verdict": {
     "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
     "attributes": {
@@ -7276,8 +7273,7 @@ flowchart LR
                   component issues <code>RecordAction</code>.
                 </p>
                 <lf-code id="verdict-module">
-                  <pre><code class="language-js">
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+                  <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
@@ -7440,8 +7436,7 @@ export default defineWidget("lf-verdict", Verdict);
                   tokens.
                 </p>
                 <lf-code id="verdict-stylesheet">
-                  <pre><code class="language-css">
-lf-verdict {
+                  <pre><code class="language-css">lf-verdict {
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);

@@ -35,8 +35,8 @@ Effect UI anti-idioms:
 parser and ESLint scope analysis. Without `--check`, the command prints the current
 table; `--check` compares each class's total against `EFFECT_CENSUS_BASE` on the fly
 (and prints any added declarations offset by removals), with no committed inventory file. CI sets it to the pull request's base commit; by
-default it is where the branch left `origin/main`, so a local check covers every commit
-on the branch rather than only uncommitted changes.
+default it is the merge base (`leaf_dev.arms.merge_base`), so a local check covers every
+commit on the branch rather than only uncommitted changes.
 """
 
 import json
@@ -49,6 +49,7 @@ from pathlib import Path
 import click
 
 from leaf_dev import ROOT
+from leaf_dev.arms import merge_base
 
 HEADER = ("class", "file", "declaration", "sites")
 
@@ -133,16 +134,7 @@ def effect_census(check: bool) -> None:
     if not check:
         click.echo(render(current), nl=False)
         return
-    base = (
-        os.environ.get("EFFECT_CENSUS_BASE")
-        or subprocess.run(
-            ["git", "-C", str(ROOT), "merge-base", "HEAD", "origin/main"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    )
-    baseline = census_at(base)
+    baseline = census_at(os.environ.get("EFFECT_CENSUS_BASE") or merge_base())
     grown = growth(baseline, current)
     if grown:
         raise click.ClickException(

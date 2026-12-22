@@ -85,6 +85,7 @@ export const pointWords = (point       ) => {
 };
 
 const ringRound = (mark                  , point       ) => {
+  keeps(mark, "display", null);
   keeps(mark, "cx", String(point.x));
   keeps(mark, "cy", String(point.y));
 };
@@ -219,7 +220,8 @@ function drawPlot(
   // Plot writes a mark's `title` channel as each shape's <title>, the platform's
   // tooltip, which would stand beside the chart's own.
   for (const title of drawing.querySelectorAll("title")) title.remove();
-  // Comment anchors sit behind the reader’s ring, in the same viewport.
+  // Comment anchors sit behind the reader’s ring, in the same viewport. The aim's stands
+  // round the point Leaf last asked for that Plot drew no box for (`partAt`).
   const marks = document.createElementNS(SVG, "g");
   marks.setAttribute("class", "lf-chart-marks");
   const aim = document.createElementNS(SVG, "circle");
@@ -236,10 +238,10 @@ function drawPlot(
   ring.append(rule, dot);
   drawing.append(marks, ring);
   const reading = points.done();
-  // The reach of the reading's point, round its ring and along each line, as wide as
-  // the smallest box a user aims at (chart.css): shapes that draw nothing and take no
-  // pointer, which the browser asks whether the pointer is within. A line's copy
-  // stands in the line's own transforms.
+  // The reach of a point, round it and along each line, as wide as the smallest box a
+  // user aims at (chart.css): shapes that draw nothing and take no pointer, which
+  // `pointAt` asks the browser whether the pointer is within. A line's copy stands in
+  // the line's own transforms.
   const reach = document.createElementNS(SVG, "g");
   reach.setAttribute("class", "lf-chart-reach");
   const around = document.createElementNS(SVG, "circle");
@@ -374,12 +376,13 @@ export class ChartDrawing {
   }
 
   // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
-  // box Plot drew as the node, or else `near`, the reading's point, where the pointer
-  // is within what Plot drew for it, a dot filled or not or an area through it, or
-  // within its reach round its ring or along its line.
+  // box Plot drew as the node, or else `near`, where the pointer is within what Plot
+  // drew for it, a dot filled or not or an area through it, or within its reach round it
+  // or along its line.
   pointAt(node         , x        , y        , near              ) {
     const boxed = boxPoint(this.reading, node);
     if (boxed || !near) return boxed;
+    ringRound(this.nodes.around, near);
     const shape = drawnOf(this.reading, near);
     const run = runOf(this.reading, near);
     const area = run?.kind === "area" ? run.path : null;
@@ -416,9 +419,11 @@ export class ChartDrawing {
   }
 
   partAt(point       ) {
+    const shape = shapeOf(this.reading, point);
+    if (!shape) ringRound(this.nodes.aim, point);
     return {
       id: POINT + datumOf(point),
-      element: shapeOf(this.reading, point) ?? this.nodes.aim,
+      element: shape ?? this.nodes.aim,
       label: pointWords(point),
     };
   }
@@ -532,8 +537,9 @@ export class ChartDrawing {
     return mark;
   }
 
-  present(at              , away              ) {
-    const { ring, rule, aim, around } = this.nodes;
+  // Stand the ring, and the rule to the axis, at `at`, or at no point.
+  present(at              ) {
+    const { ring, rule } = this.nodes;
     keeps(ring, "display", at ? null : "none");
     if (at) {
       keeps(ring, "transform", `translate(${at.x} ${at.y})`);
@@ -541,11 +547,5 @@ export class ChartDrawing {
       keeps(rule, "x2", String(across ? at.drawn.left - at.x : 0));
       keeps(rule, "y2", String(across ? 0 : at.drawn.bottom - at.y));
     }
-    const point = at ?? away;
-    keeps(around, "display", point ? null : "none");
-    if (point) ringRound(around, point);
-    const ringed = point && !shapeOf(this.reading, point) ? point : null;
-    keeps(aim, "display", ringed ? null : "none");
-    if (ringed) ringRound(aim, ringed);
   }
 }

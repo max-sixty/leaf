@@ -240,6 +240,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      # Ubuntu 24.04's AppArmor refuses user namespaces to programs it has no profile
+      # for, Bubblewrap among them, so the sandbox eval authors run in on Linux
+      # (`leaf_dev.sandbox.linux_sandbox`) fails here until the runner allows them.
+      - name: Let Bubblewrap make user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: 🧪 Python developer-tool tests
         timeout-minutes: 60
         run: uv run pytest dev/tests -n 3 -v

@@ -32,8 +32,9 @@ fork (`fork_outcome`, `summary_fork`, `turn_end_check`), and the check notes wha
 came of the repair fork it started (`page_repair`), all through `note`.
 
 A browser batch is admitted whole by `interaction-batch.schema.json`, the schema
-leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed lines,
-deduplicates retries and reports sequence gaps before selection. Stored ts belongs
+leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed lines
+and browser records that name no `tab`, as an earlier Leaf's do, deduplicates retries
+and reports sequence gaps before selection. Stored ts belongs
 to the host clock; observed_at and monotonic_ms belong to one browser tab.
 
 A page's trace keeps entered values, draft text and selections for debugging;
@@ -398,6 +399,8 @@ def read_observations(
         if until is not None and stamp >= until:
             continue
         if row["source"] == "client":
+            if "tab" not in row:
+                continue
             key = (row["tab"], row["sequence"])
             if key in seen:
                 continue

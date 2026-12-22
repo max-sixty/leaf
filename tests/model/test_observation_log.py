@@ -105,6 +105,19 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     ]
 
 
+def test_the_reader_passes_over_browser_records_that_name_no_tab(tmp_path):
+    """A trace holds every record its page ever had. One an earlier Leaf wrote before
+    tabs had a `tab` names none, and doesn't keep the rest from being read."""
+    [current] = append_observations(
+        tmp_path, client_records("tab", "/", [observation(1)])
+    )
+    earlier = {**current, "session": current["tab"]}
+    del earlier["tab"]
+    append_observations(tmp_path, [earlier])
+    assert read_observations(tmp_path) == [current]
+    assert read_observations(tmp_path, types=("keydown",), gaps=False) == [current]
+
+
 def test_cli_queries_canonical_records_without_changing_the_log(tmp_path, monkeypatch):
     # Process inspection may be refused by the test runner's sandbox; this test
     # exercises command recording against a known launch time.

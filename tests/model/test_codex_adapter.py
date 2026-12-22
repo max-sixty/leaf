@@ -2827,6 +2827,8 @@ def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:
             "run",
             "--codex-path",
             str(program),
+            "--harness",
+            harness_model.harness_argument(CODEX_TASK),
             "--handshake",
             str(end.fileno()),
         ],

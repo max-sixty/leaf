@@ -449,8 +449,12 @@ html:not([data-lf-interactive]) [data-lf-view] {
           pointer-events: auto;
         }
       }
+      /* The rows hold only the labels, which stand out of flow in the layer, so each is a
+       box of no height. `display: contents` would do the same, but Safari 26 loses this
+       block's container query for a label as its row restyles. */
       lf-toc .lf-toc-labels :is(.lf-toc-start, ol, li) {
-        display: contents;
+        display: block;
+        position: static;
       }
       /* A label clips only its block axis, for its two-line clamp, so its pointer strip
        (below) can reach back over the spine. So a word wider than the label, such as a

@@ -21,6 +21,7 @@ from leaf.pages.render_check.command import (
     BrowserCheck,
     Desktop,
     WidgetQuality,
+    browser_check,
     desktop_viewport,
     user_engine,
     user_scheme,
@@ -313,6 +314,7 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
         asked.append(args)
         return page_dir, []
 
+    monkeypatch.setattr(render_check_command, "browser_check", browser_check)
     monkeypatch.setattr(
         render_check_command,
         "run_in_browser",
@@ -783,7 +785,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
         def screenshot(self, *, path):
             path.write_bytes(b"png")
 
-    def fake_open(browser, url, viewport, scheme, which, phone=False):
+    def fake_open(browser, url, viewport, scheme, which, phone=False, quiet=True):
         opened.append((scheme, which, phone))
         return FakeContext(), FakePage(viewport)
 

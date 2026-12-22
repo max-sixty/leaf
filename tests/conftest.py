@@ -572,12 +572,16 @@ def fast_checks_open_no_browser(request, monkeypatch):
     """In `model/` and `process/`, an in-process check's browser finds nothing and saves
     no screens. `page check` draws every page, which costs more seconds than a test there
     has, and those tests are about what the markup says. A test of the browser's part
-    puts its own reading in place of this one, or stands in a later tier."""
+    puts the real `browser_check` back, or its own in place of this one, or stands in a
+    later tier. Both callers read the name as they call it, so nothing keeps this one."""
     if any(request.path.is_relative_to(TESTS / fast) for fast in ("model", "process")):
-        monkeypatch.setattr(
-            "leaf.pages.render_check.command.run_in_browser",
-            lambda read, engine: (([], None, None), "none, in the fast tests"),
-        )
+        from leaf.pages.render_check import command
+
+        def drawn(page_dir, snapshot, *, render, screens=True):
+            window = command.Desktop(1280, 720, "none, in the fast tests")
+            return command.BrowserCheck(["page code"], window, "none")
+
+        monkeypatch.setattr(command, "browser_check", drawn)
 
 
 @pytest.fixture(autouse=True)

@@ -101,6 +101,7 @@ from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
+from leaf.pages.render_check.command import browser_check
 from leaf.records import activity as activity_model
 from leaf.records import document_reading as document_reading_model
 from leaf.records import page_data as page_data_model
@@ -3921,14 +3922,14 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
         assert fetch(state_url, token=None) == (200, before)
         return RenderReading([], [])
 
+    monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
         "run_in_browser",
         lambda read, engine: (read(None), "held browser"),
     )
-    monkeypatch.setattr(browser_command, "run_page_code", lambda *args: [])
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args: None)
+    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:

@@ -80,7 +80,7 @@ from leaf.agents.delivery import (
     read_delivery,
     record_pickup,
 )
-from leaf.agents.inference.codex import app_server_generate
+from leaf.agents.inference.codex import app_server_generate, rate_limited
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer, post_answer
 from leaf.agents.thread_titles import name_thread, title_generator
@@ -280,25 +280,6 @@ def fault_fields(error: BaseException) -> dict:
     """
     message = bounded_detail(str(error))
     return {"error": type(error).__name__, **({"detail": message} if message else {})}
-
-
-def waits_out_rate_limit(message: dict) -> bool:
-    """Whether App Server says the model refused a request for its rate limit and Codex
-    will ask again."""
-    match message:
-        case {
-            "method": "error",
-            "params": {
-                "willRetry": True,
-                "error": {
-                    "codexErrorInfo": {
-                        "responseStreamDisconnected": {"httpStatusCode": 429}
-                    }
-                },
-            },
-        }:
-            return True
-    return False
 
 
 def agent_event_fields(event_ids: tuple[str, ...]) -> dict:
@@ -690,21 +671,20 @@ class HostedTurn:
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
-        each item it starts and completes, and how each of the plugin's hooks ran.
-
-        Tell the visitor when the model's rate limit holds the turn up, once a wait. No
-        notification says how long Codex will wait, so the second refusal in a row is
-        what tells a wait worth a line from one of a second or two."""
+        each item it starts and completes, and how each of the plugin's hooks ran. The
+        second refusal in a row for the model's rate limit tells the visitor, since no
+        notification says how long Codex will wait."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
             self.first_notification = True
             self.record("turn_first_notification", durationMs=self.elapsed())
-        if waits_out_rate_limit(message):
-            self.refusals += 1
-            if self.refusals == 2:
-                self.say_crowded()
-        if method == "thread/tokenUsage/updated":
+        if method == "error":
+            if params["willRetry"] and rate_limited(params["error"]):
+                self.refusals += 1
+                if self.refusals == 2:
+                    self.say_crowded()
+        elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
             for field in ("inputTokens", "cachedInputTokens", "outputTokens"):
@@ -759,14 +739,11 @@ class HostedTurn:
         """Post `CROWDED` on each comment this turn holds, as the agent posts its own
         progress, so the agent's next line or answer there replaces it."""
         with PageTransaction(self.page_dir) as page:
-            work = read_work(self.page_dir, page.events)
-        held = {
-            item["answer"].get("ref")
-            for item in work.answers
-            if item["delivery_session"] == self.session_id
-            and item["answer"]["kind"] == "reply"
-        }
-        for reference in held - {None}:
+            answers = read_work(self.page_dir, page.events).answers
+        for item in answers:
+            reference = item["answer"].get("ref")
+            if reference is None or item["delivery_session"] != self.session_id:
+                continue
             # The visitor can write in the thread again before the line goes in.
             with suppress(Refused):
                 post_answer(

@@ -3,15 +3,16 @@ website's real server process and Codex on the site's own configuration, against
 stand-in for the model."""
 
 import json
-import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from interact_support import ROOT, STATED_TIMEOUT, running_http_server
 from journeys.website_server.test_container_loss import Containers
+from process.website_server import get
 from process.website_server.test_saved_records import durable_page_store
 
+from leaf.agents.delivery import answer_addresses, inline_delivery
 from leaf_website import server as website_server
 
 ANSWER = "Here is your answer."
@@ -25,10 +26,17 @@ class Model:
         self.free = threading.Event()
         self.asked = 0
 
-    def output(self, request: str) -> dict | None:
+    def output(self, request: dict) -> dict | None:
         """The item the model answers `request` with, or None to refuse it."""
-        named = re.search(r'ref\\*": ?\\*"([^"\\]+)', request)
-        if named is None or '"type":"custom_tool_call_output"' in request:
+        delivered = [
+            item["output"]
+            for item in request["input"]
+            if item.get("name") == "leaf_delivery"
+        ]
+        ran = any(
+            item["type"] == "custom_tool_call_output" for item in request["input"]
+        )
+        if ran or not delivered:
             return {
                 "type": "message",
                 "id": "msg_1",
@@ -39,7 +47,9 @@ class Model:
         if self.asked <= 2:
             return None
         assert self.free.wait(STATED_TIMEOUT)
-        command = f"leaf thread reply {named[1]} --done --text '{ANSWER}'"
+        delivery, _ = inline_delivery(delivered[0])
+        [address] = answer_addresses(delivery)
+        command = f"leaf thread reply {address['ref']} --done --text '{ANSWER}'"
         return {
             "type": "custom_tool_call",
             "id": "ctc_1",
@@ -54,7 +64,7 @@ class Model:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 length = int(self.headers["Content-Length"])
-                item = model.output(self.rfile.read(length).decode())
+                item = model.output(json.loads(self.rfile.read(length)))
                 if item is None:
                     self.send_response(429)
                     self.send_header("Retry-After", "1")
@@ -116,13 +126,24 @@ def test_a_visitor_reads_that_their_comment_is_in_line_while_the_rate_limit_hold
     def refused_twice():
         return model.asked == 3 and container.replies()
 
+    def shown():
+        state = json.loads(get(f"{container.page}/api/state")[0])
+        [view] = state["browser"]["views"].values()
+        [thread] = view["thread"]["threads"]
+        return [
+            (message["text"], message.get("completed_by"))
+            for message in thread["msgs"]
+            if message["author"] == "agent"
+        ]
+
     [line] = container.wait(refused_twice)
-    assert (line["parent"], line["text"]) == (comment, website_server.CROWDED)
-    assert line["ephemeral"] is True
+    assert line["parent"] == comment
+    assert shown() == [(website_server.CROWDED, None)]
 
     model.free.set()
     [_, answer] = container.wait(
         lambda: len(container.replies()) == 2 and container.replies()
     )
-    assert (answer["responds"], answer["text"]) == (comment, ANSWER)
+    assert answer["responds"] == comment
+    assert shown() == [(website_server.CROWDED, answer["id"]), (ANSWER, None)]
     container.wait(container.saves_news)

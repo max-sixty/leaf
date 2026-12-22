@@ -605,9 +605,9 @@ def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
     assert not posts
 
 
-def test_a_scroll_under_a_still_pointer_moves_the_mark(browser, serve):
-    """While a pointer drags a card, the slot under it follows the page as it scrolls,
-    though the pointer itself stays put, and the card lands at the mark the user sees."""
+def test_a_card_lands_under_the_pointer_after_a_scroll(browser, serve):
+    """A user can scroll the page with a card in hand. Let go without another move, the
+    card lands where the pointer is now, not where it was before the scroll."""
     page = open_page(browser, serve(TALL_BOARD_PAGE))
     resized(page, 390, 500)
     x, y = centre(page.locator("#sq-card-0 .lf-grip"))
@@ -616,19 +616,19 @@ def test_a_scroll_under_a_still_pointer_moves_the_mark(browser, serve):
     # Into the middle of the window, clear of the edges that scroll by themselves.
     page.mouse.move(x, 250, steps=8)
     expect(page.locator(".lf-inhand")).to_have_count(1)
-    mark = page.locator(".lf-lands-before, .lf-lands-after")
-    expect(mark).to_have_count(0)
-
-    page.mouse.wheel(0, 400)
+    page.mouse.wheel(0, 300)
+    page.wait_for_function("scrollY > 0")
     scroll_settled(page)
-    expect(mark).to_have_count(1)
-    rendered(page)
-    beside = mark.get_attribute("id")
-    after = page.locator(".lf-lands-after").count()
+    above = page.locator("#sq-col-0 > lf-card").evaluate_all(
+        """cards => cards.slice(1).filter(card => {
+          const box = card.getBoundingClientRect();
+          return box.top + box.height / 2 < 250;
+        }).length"""
+    )
+    assert above > 1
     with sending(page, "the drop"):
         page.mouse.up()
-    order = page.locator("#sq-col-0 > lf-card").evaluate_all("c => c.map(c => c.id)")
-    assert order.index("sq-card-0") == order.index(beside) + (1 if after else -1)
+    expect(page.locator("#sq-col-0 > lf-card").nth(above)).to_have_id("sq-card-0")
 
 
 def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):

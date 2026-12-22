@@ -854,15 +854,16 @@ const REST = 120;
  *  to a focused card as it moves (browser-support.md, "State-preserving content
  *  reordering").
  *
- *  Works around Effect: what starts a drag in `Sortable`, and what moves its slot.
+ *  Works around Effect: what starts a drag in `Sortable`.
  *  - A mouse selects a card's words, which `Sortable` takes as a drag of the card.
  *  - A finger's swipe that starts on a grip moves nothing, where `Sortable` drags at once.
- *  - The mark stays under a still pointer as the wheel scrolls, where `Sortable` reads the
- *    slot again only as the pointer moves.
  *
- *  Changed args let go of a press, so the first two change them (`refuse`), and a scroll
- *  repeats the last move as it ends, since in WebKit a move sooner cuts it short. The first goes if a card drags by its words too, and the others
- *  if a swipe may drag and the mark may lag. */
+ *  Changed args let go of a press, so the board changes them for these (`refuse`). The
+ *  first goes if a card drags by its words too, and the second if a swipe may drag.
+ *
+ *  `Sortable` reads the slot as the pointer moves and as it lets go, so after a wheel's
+ *  scroll the mark stays where it was until the pointer moves. A scroll that repeated the
+ *  last move would cut the scroll short in WebKit. */
 const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =>
   Stream.callback         ((queue) =>
     Effect.gen(function* () {
@@ -872,8 +873,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
       const refuse = () =>
         void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
       let rested = 0;
-      let dragging = false;
-      let last                      = null;
+      let moved = 0;
       const heard = listenEvents       ((_send, signal) => {
         host.addEventListener(
           "pointerdown",
@@ -883,14 +883,13 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
           },
           { signal },
         );
-        host.addEventListener("pointermove", (event) => void (last = event), {
-          signal,
-        });
-        const again = () => {
-          if (dragging && last)
-            document.dispatchEvent(new PointerEvent("pointermove", last));
-        };
-        window.addEventListener("scrollend", again, { signal, capture: true });
+        host.addEventListener(
+          "pointermove",
+          ({ timeStamp }) => {
+            moved = timeStamp;
+          },
+          { signal },
+        );
       });
       // `Sortable` listens first, so a press it is to let go of is one it has taken.
       yield* Stream.merge(
@@ -899,8 +898,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
       ).pipe(
         Stream.runForEach((event) =>
           Effect.sync(() => {
-            dragging = event._tag !== "Dropped" && event._tag !== "Cancelled";
-            if (event._tag === "Started" && last && last.timeStamp < rested) {
+            if (event._tag === "Started" && moved < rested) {
               refuse();
               return;
             }

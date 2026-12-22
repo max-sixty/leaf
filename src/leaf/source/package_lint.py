@@ -51,7 +51,10 @@ def package_lint_context(package: Package) -> PackageLintContext:
         page_side=package.sheets(*PACKAGE_PAGE_SIDE_ENTRIES),
         shadow_sheets=package.sheets("widget-shadow.css"),
         chrome_sheets=package.sheets("chrome.css"),
-        motion_vars=motion_vars_from_css(css_texts, shipped_motion_vars()),
+        # Only a sheet's rules read these, and a page's own `page/` holds none.
+        motion_vars=motion_vars_from_css(css_texts, shipped_motion_vars())
+        if css_texts
+        else frozenset(),
         bound_end=frozenset(
             tag
             for tag, entry in package_declarations(package).items()

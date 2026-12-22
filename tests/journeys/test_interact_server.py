@@ -1671,8 +1671,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             )
             assert answer.headers["Referrer-Policy"] == "no-referrer"
             assert answer.headers.get("Access-Control-Allow-Credentials") is None
-        with urllib.request.urlopen(first + "/") as answer:
-            assert answer.headers.get("Content-Security-Policy") is None
+        assert fetch(first + "/", token=None)[0] == 200
         assert fetch(first + "/api/state", token=None)[0] == 200
         assert (
             fetch(

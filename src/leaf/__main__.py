@@ -17,7 +17,8 @@ from leaf.commands.cli import cli
 
 
 def main() -> None:
-    # The interpreter's last collections would only free memory the system takes back.
+    # The interpreter's last collections then have nothing to free, so close every
+    # file: one left open in a reference cycle loses its unwritten buffer.
     atexit.register(gc.freeze)
     cli(prog_name="leaf")
 

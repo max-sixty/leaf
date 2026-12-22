@@ -754,6 +754,10 @@ for (const explore of [true, false])
         attrs: { id: "settings", ...(explore && { explore: "" }) },
         kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
       });
-      assert.deepEqual(s.model.values, { title: "Ridge note", tone: "calm", size: "8" });
+      assert.deepEqual(s.model.values, {
+        title: "Ridge note",
+        tone: "calm",
+        size: "8",
+      });
       settle(s);
     }).pipe(Effect.scoped, Effect.runSync));

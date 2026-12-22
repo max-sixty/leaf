@@ -44,9 +44,9 @@
 .lf-ui,
 [data-lf-icon],
 :is(a, button, input, label, select, summary, textarea):where(
-    [class^="lf-"],
-    [class*=" lf-"]
-  ) {
+  [class^="lf-"],
+  [class*=" lf-"]
+) {
   all: revert-layer;
 }
 /* Chromium 152, which Antigravity Desktop embeds, crashes its renderer when it

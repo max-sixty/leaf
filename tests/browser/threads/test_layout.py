@@ -734,15 +734,15 @@ def test_opening_message_reactions_does_not_reflow_the_thread(browser, serve):
 def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
     its own controls and prose. They stop at the chrome and at the controls a widget
-    builds in the document, which roll a page rule as light as one class back to Leaf's
+    builds in the document, which roll a page rule for a bare element back to Leaf's
     own faces (styles/chrome-guard.css): without that, a page's `button` rule turned the
     panel's buttons and a draft's cursive and red. A rule scoped to a widget still
     restyles that widget's controls. In Chromium, a single-line select in the chrome
     keeps `overflow: clip` and `overflow-clip-margin: content-box` under
     `appearance: base-select`, where Chromium 152 crashes resolving the guard's
     `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
-    on body reaches prose by inheritance and stops at controls and chrome, which state
-    their own. A token set on :root, a condition on an ancestor and a pseudo-element
+    on body reaches prose by inheritance and stops at the chrome, which states its
+    own. A token set on :root, a condition on an ancestor and a pseudo-element
     keep working as page CSS does."""
     draft = (
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
@@ -816,14 +816,13 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     assert faces["scoped"] == "uppercase", faces
     assert faces["controls"], "the widgets built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
+    # A widget's link or row takes the body's letter spacing by inheritance, as the words
+    # beside it do.
     reached = [
         face
         for face in [*faces["chrome"], *faces["controls"]]
-        if "cursive" in face[1]
-        or face[2] == "rgb(255, 0, 0)"
-        or face[3] == "italic"
-        or face[4] == "3px"
-    ]
+        if "cursive" in face[1] or face[2] == "rgb(255, 0, 0)"
+    ] + [face for face in faces["chrome"] if face[3] == "italic" or face[4] == "3px"]
     assert not reached, reached
     if engine == "browser":
         chromium_alone(page, "draws a select with appearance: base-select")

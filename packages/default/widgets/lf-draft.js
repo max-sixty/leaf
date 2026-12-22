@@ -330,8 +330,9 @@ const drawBody = (h                  , saved        , id        ) =>
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
 // - Saved words that change under the open editor, as in a new version of the page, are
 //   taken in but for sentences the user has changed too (`mergeSaved`), and there once
-//   they undo that. An unsent edit opened again, after a reload or a discard taken back,
-//   merges from the words saved then, since the draft store doesn't keep its start.
+//   they undo that and their typing rests (`held`). An unsent edit opened again, after a
+//   reload or a discard taken back, merges from the words saved then, since the draft
+//   store doesn't keep its start.
 // - Closing the editor snapshots `editor.held` into Mount-local `history`; reopening on
 //   the same words adopts that history (`beforeCommit`, before `ArriveInEditor` places
 //   any caret), while opening on other words starts afresh.
@@ -348,6 +349,7 @@ const HostDraft = Mount.makeStream(
       available: Schema.Boolean,
       editing: Schema.Boolean,
       typing: Schema.Boolean,
+      held: DraftModel.fields.held,
       submitted: Schema.NullOr(Schema.String),
       fold: DraftModel.fields.fold,
     },
@@ -471,7 +473,6 @@ const HostDraft = Mount.makeStream(
             const text = editor.value;
             if (edit.read()?.text !== text) edit.save(text);
             send(DraftMessage.TypedInEditor({ text }));
-            mergeSaved();
           },
           { signal },
         );
@@ -1049,7 +1050,16 @@ export const Draft = Html.component({
               armed && !editing && available && submitted === null ? "" : undefined,
             )
             .onMount(
-              HostDraft({ id, saved, available, editing, typing, submitted, fold }),
+              HostDraft({
+                id,
+                saved,
+                available,
+                editing,
+                typing,
+                held: model.held,
+                submitted,
+                fold,
+              }),
             )
             .children(
               body,

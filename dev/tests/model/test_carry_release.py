@@ -22,7 +22,7 @@ def trees(tmp_path):
 
 def test_an_upload_holds_the_live_release_beside_its_own(trees):
     assets, live = trees
-    assert carry.carry_release(assets, live) == "old"
+    carry.carry_release(assets, live)
     manifest = json.loads((assets / "_leaf" / "site.json").read_text())
     assert manifest["release"] == "new"
     carried = assets / manifest["carried"].lstrip("/")

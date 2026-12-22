@@ -98,10 +98,10 @@ def file_count(tree: Path) -> int:
     return sum(1 for path in tree.rglob("*") if path.is_file())
 
 
-def carry_release(assets: Path, live: Path) -> str:
-    """Move the `live` release's asset tree into `assets`, name it in the manifest the
-    Worker reads, and return it. Where the two exceed Cloudflare's limit this refuses,
-    leaving `assets` to deploy alone."""
+def carry_release(assets: Path, live: Path) -> None:
+    """Move the `live` release's asset tree into `assets`, and name it in the manifest the
+    Worker reads. Where the two exceed Cloudflare's limit this refuses, leaving `assets`
+    to deploy alone."""
     if (count := file_count(assets) + file_count(live)) > MAX_FILES:
         raise click.ClickException(
             f"the two releases hold {count:,} files, and Cloudflare takes {MAX_FILES:,}"
@@ -112,23 +112,16 @@ def carry_release(assets: Path, live: Path) -> str:
     manifest = assets / SITE_MANIFEST
     site = json.loads(manifest.read_text(encoding="utf-8"))
     manifest.write_text(json.dumps({**site, "carried": carried}), encoding="utf-8")
-    return release
 
 
 @click.command()
-@click.option(
-    "--tree",
-    type=click.Path(path_type=Path, exists=True, file_okay=False),
-    help="The live release's asset tree, where this machine has it "
-    "(default: the one its publish-site run saved).",
-)
-def carry(tree: Path | None) -> None:
+def carry() -> None:
     """Add the live release's files to the built site."""
     assets = asset_site(SITE)
+    release = live_release()
     with tempfile.TemporaryDirectory(prefix="live-", dir=assets.parent) as scratch:
-        if tree is None:
-            tree = Path(scratch) / "tree"
-            release = live_release()
-            if not download(release, tree):
-                raise click.ClickException(f"no publish-site run saved {release}")
-        click.echo(f"✓ Carrying release {carry_release(assets, tree)}")
+        tree = Path(scratch) / "tree"
+        if not download(release, tree):
+            raise click.ClickException(f"no publish-site run saved {release}")
+        carry_release(assets, tree)
+    click.echo(f"✓ Carrying release {release}")

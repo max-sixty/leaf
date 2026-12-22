@@ -2155,6 +2155,36 @@ ROUNDS = [
 ]
 
 
+def test_a_form_sends_what_the_browser_would(browser, serve):
+    """A disabled member of a group is left out, a list nobody chose from has no value, and
+    a field elsewhere on the page joins with `form=`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Box",
+                """<h1>Box</h1><lf-playground id="box" label="Which box?"><form id="box-form">
+<label><input type="checkbox" name="food" value="veg" checked disabled> Veg</label>
+<label><input type="checkbox" name="food" value="fruit" checked> Fruit</label>
+<label><input type="radio" name="day" value="mon" checked disabled> Monday</label>
+<label><input type="radio" name="day" value="tue"> Tuesday</label>
+<select name="size" size="3" aria-label="Size"><option>Small</option><option>Big</option></select>
+<button>Order it</button></form></lf-playground>
+<label>Leave it at <input name="porch" form="box-form" value="The porch"></label>""",
+            )
+        ),
+    )
+    page.get_by_label("Leave it at").fill("The back door")
+    with sending(page, "the box"):
+        page.get_by_role("button", name="Order it").click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "food": ["fruit"],
+        "day": None,
+        "size": "",
+        "porch": "The back door",
+    }
+
+
 @pytest.mark.parametrize("send", ["the button", "On Me"])
 @pytest.mark.parametrize("when", ["input", "submit", "neither"])
 def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, send):
@@ -2448,15 +2478,16 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     page.keyboard.press("Escape")
 
 
+@pytest.mark.parametrize("width", ["auto", "100%"])
 @pytest.mark.parametrize(
-    "sentence", ["", "<details><summary>Task</summary>{}</details>"]
+    "sentence", ["", "<details><summary>Task</summary>{}</details>", "{}"]
 )
-def test_a_button_says_under_it_where_the_choice_stands_and_takes_it_back(
-    browser, serve, sentence
+def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
+    browser, serve, sentence, width
 ):
-    """Where the page shows no sentence that says it, words under the button do. The button
-    keeps its words and place. Undo beside them, clear of the button so the second click of
-    a double click misses it, takes the choice back, after a reload too."""
+    """Once all of the form is sent its button has nothing to do, so the note and Undo take
+    its box, which holds its place, and nothing below moves. A second Enter or the second
+    click of a double click leaves the answer. A change, or Undo, brings the button back."""
     output = (
         '<lf-playground-output>Set <output for="size"></output></lf-playground-output>'
     )
@@ -2465,48 +2496,74 @@ def test_a_button_says_under_it_where_the_choice_stands_and_takes_it_back(
         serve(
             leaf_page(
                 "Card",
-                f"""<h1>Card</h1><lf-playground id="card" label="Which size?"><form>
-<label>Size <input name="size" value="3"></label><button>Save</button>
-<button type="reset">Start again</button>{sentence.format(output)}</form></lf-playground>""",
+                f"""<style>#save {{ width: {width}; }}</style>
+<h1>Card</h1><lf-playground id="card" label="Which size?"><form>
+<label>Size <input name="size" value="3"></label>
+<div style="display: flex"><button id="save">Save</button><button type="reset">Start again</button></div>
+{sentence.format(output)}</form></lf-playground><p id="after">After</p>""",
             )
         ),
     )
-    save, note = (
-        page.get_by_role("button", name="Save"),
-        page.locator(".lf-playground-note"),
-    )
-    where = save.bounding_box()
-    expect(note).to_have_count(0)
-    for press, stands in (
-        (save.click, "✓ Sent to Claude"),
-        (
-            lambda: page.get_by_label("Size", exact=True).fill("4"),
-            "Changes not sent to Claude yet",
-        ),
-        (save.click, "✓ Sent to Claude"),
-    ):
-        press()
-        expect(note).to_contain_text(stands)
-        assert note.evaluate(IN_WINDOW)
-        assert save.bounding_box() == where
-    round_trip(page)
+    save, note = page.locator("#save"), page.locator(".lf-playground-note")
+    after = page.locator("#after")
+    back = note.get_by_role("button", name="Undo")
+    said = "" if sentence == "{}" else "✓ Sent to Claude "
+
+    def box(node):
+        return {key: round(value) for key, value in node.bounding_box().items()}
+
+    def stands_in():
+        expect(save).to_be_hidden()
+        expect(note).to_have_text(re.compile(rf"^{said}Undo$"), use_inner_text=True)
+        held, over = box(save), box(note)
+        assert (held["x"], held["y"], held["height"]) == (
+            over["x"],
+            over["y"],
+            over["height"],
+        )
+        assert held["width"] >= over["width"]
+        assert box(after) == below
+
+    where, below = box(save), box(after)
+    save.focus()
+    with sending(page, "the size"):
+        page.keyboard.press("Enter")
+        page.keyboard.press("Enter")
+    stands_in()
+    expect(note).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(back).to_be_focused()
     page.reload()
     wait_until_ready(page)
-    expect(note).to_contain_text("✓ Sent to Claude")
-    recorded = actions(serve.page_dir)
-    save.click()
+    stands_in()
+
+    page.get_by_label("Size", exact=True).fill("4")
+    expect(save).to_be_visible()
+    held = box(save)
+    assert (held["x"], held["y"], held["height"]) == (
+        where["x"],
+        where["y"],
+        where["height"],
+    )
+    if said:
+        expect(note).to_contain_text("Changes not sent to Claude yet")
+    with sending(page, "the new size"):
+        save.dblclick(position={"x": held["width"] - 12, "y": held["height"] / 2})
+    stands_in()
     round_trip(page)
-    expect(note).to_contain_text("✓ Sent to Claude")
-    assert actions(serve.page_dir) == recorded
-    back = note.get_by_role("button", name="Undo")
-    bottom = where["y"] + where["height"]
-    assert back.bounding_box()["y"] >= bottom
+    assert [each["verb"] for each in actions(serve.page_dir)].count("choose") == 2
+
+    # The choice before it stands again, and the button has the focus Undo had.
+    back.focus()
     with sending(page, "the undo"):
-        back.click()
-    # The choice before it stands again.
-    expect(note).to_contain_text("Changes not sent to Claude yet")
-    expect(back).to_have_count(0)
+        page.keyboard.press("Enter")
     expect(save).to_be_focused()
+    expect(back).to_have_count(0)
+    with sending(page, "the size again"):
+        page.keyboard.press("Enter")
+    with sending(page, "the undo by pointer"):
+        back.click()
+    expect(save).to_be_visible()
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):

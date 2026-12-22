@@ -81,31 +81,71 @@ lf-playground {
 /* Where the choice stands, on a line of its own after the playground's child that holds the
  * form, so it covers nothing and moves none of the buttons. */
 .lf-playground-note {
-  position: relative;
-  display: flex;
-  gap: 0.6em;
+  display: block;
   box-sizing: border-box;
   inline-size: fit-content;
   max-inline-size: 100%;
   grid-column: 1 / -1;
   margin-block-start: 6px;
-  padding: 1px 8px;
-  border: 1px solid var(--lf-accent);
-  border-radius: var(--lf-r);
-  background: var(--lf-card);
-  color: var(--lf-ink);
-  font: var(--lf-font-small);
 
-  & > span {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  & > .lf-chrome {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    box-sizing: border-box;
+    block-size: 100%;
+    padding: 1px 8px;
+    border: 1px solid var(--lf-accent);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+    color: var(--lf-ink);
+    font: var(--lf-font-small);
+
+    & > span {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
   /* The sentence's own line says it, so Undo stands alone. */
-  &[data-lf-playground-note="said"] > span,
+  &[data-lf-playground-note="said"] > .lf-chrome > span,
   &[data-lf-playground-note="said"]:not(:has(button)) {
     display: none;
+  }
+}
+/* A form sent whole has nothing for its button to do, so the note stands in the button's
+ * box, which holds its place in the page's layout and the room for the note. */
+lf-playground {
+  anchor-scope: --lf-playground-sent;
+}
+[data-lf-playground-submit="chosen"]:not([aria-pressed]) {
+  visibility: hidden;
+  anchor-name: --lf-playground-sent;
+}
+[data-lf-playground-submit]:is(
+    [data-lf-playground-submit="chosen"],
+    [data-lf-playground-submit="edited"]
+  ):not([aria-pressed]) {
+  min-inline-size: var(--lf-playground-note-width);
+}
+.lf-playground-note[data-lf-playground-placed] {
+  position: absolute;
+  position-anchor: --lf-playground-sent;
+  /* The browser hides a box whose anchor is hidden. */
+  position-visibility: always;
+  inset: anchor(top) auto auto anchor(left);
+  z-index: 1;
+  inline-size: max-content;
+  max-inline-size: none;
+  block-size: anchor-size(height);
+  margin: 0;
+
+  & > .lf-chrome {
+    padding-inline: 0;
+    border-color: transparent;
+    background: none;
   }
 }
 .lf-playground-undo {
@@ -375,7 +415,7 @@ lf-playground[controls] {
     min-inline-size: 0;
   }
   :where(footer > .lf-playground-sends) {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
   }
   /* A line break before the note, which so moves no button as it comes. */
   :where(.lf-playground-sends)::before {
@@ -383,28 +423,37 @@ lf-playground[controls] {
     order: 1;
     flex: 1 0 100%;
   }
-  .lf-playground-sends > .lf-playground-note {
+  .lf-playground-sends > .lf-playground-note:not([data-lf-playground-placed]) {
     order: 2;
     margin-block: calc(-1 * var(--lf-sp-2)) 0;
 
     &[data-lf-playground-note="none"],
     &[data-lf-playground-note="said"]:not(:has(button)) {
-      display: flex;
+      display: block;
       visibility: hidden;
 
-      & > span {
+      & > .lf-chrome > span {
         display: block;
       }
     }
   }
+  /* The line keeps its room while the note stands in the button's. */
+  :where(.lf-playground-sends:has(> [data-lf-playground-placed]))::after {
+    content: "\200b";
+    order: 2;
+    flex: 1 0 100%;
+    margin-block-start: calc(-1 * var(--lf-sp-2));
+    padding-block: 2px;
+    font: var(--lf-font-small);
+  }
   :where(.lf-playground-part) {
     display: contents;
   }
-  /* The buttons fill a line of their own, and keep to their words beside the sentence. */
+  /* The buttons stand side by side at the width of their words. */
   :where(footer > button),
   :where(.lf-playground-part > button),
   :where(.lf-playground-sends > button) {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-inline-size: 0;
     white-space: normal;
     justify-content: center;
@@ -494,7 +543,7 @@ lf-playground[controls] {
       }
     }
     /* The buttons that send stay in reach on a strip of the deck, with the line that says
-     * where the choice stands. The sentence and the reset scroll with the settings. */
+     * where the choice stands. The sentence scrolls with the settings. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
       :where(footer) {
         display: contents;
@@ -509,15 +558,20 @@ lf-playground[controls] {
         margin-inline: calc(-1 * var(--lf-sp-3));
         padding: var(--lf-sp-2) var(--lf-sp-3);
         background: var(--lf-ground);
+        box-shadow: 0 -8px 8px var(--lf-ground);
       }
-      :where(.lf-playground-sends > button) {
-        flex-basis: 6.5rem;
+      :where(.lf-playground-sends > [data-lf-playground-submit]) {
+        flex: 1 1 6.5rem;
       }
-      /* The sentence scrolls away from the button just pressed. */
+      /* The sentence scrolls away from the button just pressed, so the strip says where the
+       * choice stands, and the sentence doesn't. */
+      :where(lf-playground-output[data-lf-playground-lead])::before {
+        display: none;
+      }
       .lf-playground-sends > .lf-playground-note[data-lf-playground-note="said"] {
         visibility: visible;
 
-        & > span {
+        & > .lf-chrome > span {
           display: block;
         }
       }

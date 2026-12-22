@@ -244,9 +244,8 @@ def with_deck_keys(source: str, *, spares: tuple[str, ...] = ()) -> str:
     """`source` with a slide deck's shortcut code on the document, as a page's inline
     script adds it. Leaf runs a page's scripts once it has drawn the page
     (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, whether or not Leaf prevented it,
-    as a deck that asks nothing of the key does, and prevents it unless `spares` names
-    it."""
+    It records each key it hears in `window.deckHeard`, as a deck that asks nothing of
+    the key does, and prevents it unless `spares` names it."""
     script = f"""<script>
 window.deckHeard = [];
 document.addEventListener('keydown', (event) => {{

@@ -1839,16 +1839,23 @@ def test_a_question_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, ser
     pane_scroll_behavior(page, page.locator("#ask-detail"), "bounded")
     page.evaluate("""() => {
       const pane = document.querySelector("#ask-detail > :not(header, footer)");
-      window.addEventListener("keydown", () => { window.atPress = pane.scrollTop; },
-        {once: true});
+      // The walk runs in the press's own task, so the next frame shows what it did.
+      window.addEventListener("keydown", () => requestAnimationFrame(() => {
+        window.afterPress = [document.activeElement.id, pane.scrollTop];
+      }), {capture: true, once: true});
     }""")
     page.keyboard.press("m")
-    assert page.evaluate("window.atPress") == 0
     item = page.locator("#pane-decision")
     expect(item).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
     scroll_settled(page, "#ask-detail > :not(header, footer)")
     expect(item).to_be_in_viewport()
+    # The question had the user at once, while the pane still glided to it.
+    focused, scrolled = page.evaluate("window.afterPress")
+    landed = page.locator("#ask-detail > :not(header, footer)").evaluate(
+        "pane => pane.scrollTop"
+    )
+    assert focused == "pane-decision" and scrolled < landed, (focused, scrolled, landed)
     ring = item.evaluate(MARK)
     pane_top = item.evaluate(
         """ask => {

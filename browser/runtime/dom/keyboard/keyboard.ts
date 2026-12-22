@@ -200,8 +200,8 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    own listener around the focused element, `body` among them, hears a key aimed at the
    page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
-   page's listeners on the document stand after this one, and hear a key Leaf took,
-   prevented. */
+   page's listeners on the document and the window stand after this one, and hear only the
+   keys Leaf leaves (`hearing`). */
 const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
@@ -249,9 +249,11 @@ const KeyListener = Html.component({
   view: (h) => contents(h, []),
 });
 /* The host's own source, with the keys handed over from short of the document heard as a
-   key on the document is. A `native` listener takes its keys and leaves the browser its
-   own answer as well, as Tab goes on from a list a command closes. The taking listener
-   stands first, so a key it takes is prevented by the time the native one reads it.
+   key on the document is. A key the taking listener takes stops there, short of the
+   `native` listener, which stands after it, and of the page's. Effect UI hands a listener
+   no event, so `note`, just ahead of it, holds the one to stop; a page's own global named
+   `event` replaces `window.event`. A `native` listener takes its keys and leaves the
+   browser its own answer as well, as Tab goes on from a list a command closes.
    A row's command runs after the listener returns, and Firefox's Tab doesn't go on
    from a node focused that late, as Chromium's does, so the command of a `native` row
    leaves focus where the browser's answer starts. */
@@ -264,14 +266,21 @@ const hearing = (native: boolean) =>
           const host = yield* HtmlSubscription.GlobalEvents;
           return {
             listen: (target, event, options, listener) => {
-              const off = host.listen(
-                target,
-                event,
-                options,
-                native ? (payload) => listener(payload, () => {}) : listener,
-              );
+              let pressed: Event | null = null;
+              const note = (heard: Event) => void (pressed = heard);
+              document.addEventListener(event, note, options);
+              const off = host.listen(target, event, options, (payload, prevent) => {
+                const press = pressed;
+                pressed = null;
+                listener(payload, () => {
+                  if (native) return;
+                  prevent();
+                  press?.stopImmediatePropagation();
+                });
+              });
               const offHanded = hearHandedKeys(listener, native);
               return () => {
+                document.removeEventListener(event, note, options);
                 off();
                 offHanded();
               };

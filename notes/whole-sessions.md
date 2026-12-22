@@ -28,22 +28,22 @@ The requests:
 Each cell reads with Leaf / without. Minutes count only the agent's work, over the whole
 session. Dollars are at list prices and include the model calls Leaf makes itself.
 
-| Request | Went first | Minutes | Times as long | Dollars | Times the cost |
-| --- | --- | --- | --- | --- | --- |
-| Services | Leaf | 5.3 / 1.9 | 2.8 | 1.76 / 0.59 | 3.0 |
-| Services | plain | 3.1 / 1.8 | 1.7 | 1.23 / 0.58 | 2.1 |
-| Dinners | Leaf | 7.0 / 4.2 | 1.7 | 2.41 / 1.06 | 2.3 |
-| Dinners | plain | 7.7 / 8.3 | 0.9 | 2.46 / 1.71 | 1.4 |
-| Patch | Leaf | 7.8 / 5.3 | 1.5 | 2.78 / 1.64 | 1.7 |
-| Patch | plain | 4.7 / 5.4 | 0.9 | 2.27 / 1.68 | 1.4 |
+| Request  | Went first | Minutes   | Times as long | Dollars     | Times the cost |
+| -------- | ---------- | --------- | ------------- | ----------- | -------------- |
+| Services | Leaf       | 5.3 / 1.9 | 2.8           | 1.76 / 0.59 | 3.0            |
+| Services | plain      | 3.1 / 1.8 | 1.7           | 1.23 / 0.58 | 2.1            |
+| Dinners  | Leaf       | 7.0 / 4.2 | 1.7           | 2.41 / 1.06 | 2.3            |
+| Dinners  | plain      | 7.7 / 8.3 | 0.9           | 2.46 / 1.71 | 1.4            |
+| Patch    | Leaf       | 7.8 / 5.3 | 1.5           | 2.78 / 1.64 | 1.7            |
+| Patch    | plain      | 4.7 / 5.4 | 0.9           | 2.27 / 1.68 | 1.4            |
 
 The mean of each request's two sessions, as recorded:
 
-| Request | Times as long | Times the cost |
-| --- | --- | --- |
-| Services | 2.3 | 2.6 |
-| Dinners | 1.2 | 1.8 |
-| Patch | 1.2 | 1.5 |
+| Request  | Times as long | Times the cost |
+| -------- | ------------- | -------------- |
+| Services | 2.3           | 2.6            |
+| Dinners  | 1.2           | 1.8            |
+| Patch    | 1.2           | 1.5            |
 
 **Two delays that had nothing to do with either page move two of those times.** In the first
 services session, the agent with Leaf waited 83 seconds on a download that never finished.

@@ -27,9 +27,9 @@
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
      shows only in part (`data-lf-partial`), as the Skim control's Skim once the reader
      opens a gap it folded, steps its border back.
-   - `commit`: the one press on a surface that commits the user's work, framed in the
-     accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
-     tone.
+   - `commit`: the one press a surface waits for, which commits the user's work or, as a
+     player's Play does, starts what the surface shows, framed in the accent; pressed
+     (`aria-pressed`), as a question's Done once answered, in the ok tone.
    - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
      block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone
@@ -108,10 +108,8 @@
      which nothing but the keys or assistive technology reaches, so any focus on it
      rings its target and brings the target into view (features/details-shelf.js).
 
-   A holder whose presses join into one control says so with `data-lf-joined`, as a
-   block's toolbar of marks does: each press in it is square
-   where it meets the next, rings inside its edge, and takes the holder's rounding where
-   it meets the holder's corners (controls.css).
+   A toolbar whose marks join into one control says so with `data-lf-joined`, as a
+   block's does (controls.css).
 
    A difference that was only a past choice is not a role: a symbol once came bordered
    in some widgets and quiet in others, a word framed in some, quiet in others and a

@@ -833,9 +833,6 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(.lf-icon-action) {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-/* A word of Leaf's that wraps starts each line on its start edge, beside siblings that
-   fit on one (above). A page's own button keeps the browser's centred label, which its
-   author sees as soon as they give the button a width. */
 :where(.lf-btn:not(.lf-commit)) {
   text-align: start;
 }

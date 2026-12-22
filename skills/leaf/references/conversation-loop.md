@@ -17,7 +17,9 @@ the commands to run. Work through the events in order, and read current state ag
 where a later one could change the work. An event delivered a second time may be work
 you have already done, so check before you repeat an edit or an outside action.
 
-- An event without `answer` needs no reply from you.
+- An event without `answer` needs no reply from you. It may be something the user
+  changed before they wrote to you, such as a draft they saved, whose `detail` holds its
+  words as they now stand.
 - `says` holds the words of each element the event names, as they stood on the revision
   the user saw, and `names` what each is called. The list a card moved to is only named.
 - `elided` counts the messages left out of a long thread.

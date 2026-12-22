@@ -380,7 +380,8 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         assert f'data-lf-page-root="{child["url"].rstrip("/")}"'.encode() in document
         assert b"sitenote.js" not in document
         assert b"data-lf-release=" not in document
-        assert headers.get("Content-Security-Policy") is None
+        assert headers["Content-Security-Policy"].startswith("sandbox ")
+        assert "allow-same-origin" not in headers["Content-Security-Policy"]
         assert headers["Cache-Control"] == "no-cache"
         assert headers["Access-Control-Allow-Origin"] == "*"
         assert headers["Referrer-Policy"] == "no-referrer"

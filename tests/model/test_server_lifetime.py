@@ -56,6 +56,7 @@ from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.page_listings import PAGE_LISTING, page_listing_path
 from leaf.base.refusals import Refused
+from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -869,6 +870,8 @@ sys.addaudithook(refuse)
             f"{base}{path}", data=json.dumps(posted).encode(), token=token
         )
         assert status == 200, (path, body)
+    # A comment refused for its layer answers 200 too, so the log says it landed.
+    assert read_events(page_dir)[-1]["text"] == "Is **this** `kept`?"
     source = page_dir / "index.html"
     source.write_text(source.read_text().replace("</main>", "<p>Saved.</p></main>"))
     status, body = fetch(f"{base}/api/state", token=token)

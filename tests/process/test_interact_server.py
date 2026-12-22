@@ -1818,7 +1818,7 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
         except urllib.error.HTTPError as error:
             answer = error
         with answer:
-            assert len(answer.headers.get_all("Date")) == 1
+            assert len(answer.headers.get_all("Date", [])) == 1
             return answer.status, answer.headers["Cache-Control"]
 
     immutable = "private, max-age=31536000, immutable"

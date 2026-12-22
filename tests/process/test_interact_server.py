@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import resource
 import shutil
 import socket
 import stat
@@ -3585,6 +3586,41 @@ def test_a_torn_tail_is_isolated_and_the_log_keeps_reading(page_dir):
         "after",
         "again",
     ]
+
+
+def test_a_page_opens_on_the_full_disk_that_tore_its_log(page_dir):
+    """A full disk takes part of an append and refuses the rest. The page still opens
+    while the disk is full, since reading it writes nothing, and the same words sent
+    again once there is room land once. A limit on the file's size stands for the
+    disk: it cuts a write short the same way."""
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "before"}
+    )
+    log = page_dir / "events.jsonl"
+    sent = {"kind": "comment", "author": "user", "text": "words " * 40}
+
+    def send():
+        with transaction_model.PageTransaction(page_dir) as page:
+            page._append_record(dict(sent))
+
+    def texts():
+        with transaction_model.PageTransaction(page_dir) as page:
+            return [event["text"] for event in page.events]
+
+    unlimited = resource.getrlimit(resource.RLIMIT_FSIZE)
+    full = log.stat().st_size + 50
+    resource.setrlimit(resource.RLIMIT_FSIZE, (full, unlimited[1]))
+    try:
+        with pytest.raises(OSError):
+            send()
+        torn = log.read_bytes()
+        assert len(torn) == full, "the disk took part of the append"
+        assert texts() == ["before"]
+        assert log.read_bytes() == torn
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, unlimited)
+    send()
+    assert texts() == ["before", sent["text"]]
 
 
 def test_a_record_torn_before_its_newline_still_answers_its_retry(page_dir):

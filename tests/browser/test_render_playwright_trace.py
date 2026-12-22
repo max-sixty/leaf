@@ -154,7 +154,7 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
         assert picture.bounding_box()["height"] == pytest.approx(
             canvas["height"], abs=3
         )
-        place = page.evaluate("scrollY")
+        place = [canvas, listed.bounding_box()]
         shown = picture.get_attribute("data-lf-datum")
         # The rows stand in time order, two to a capture, so every other one changes it.
         for row in (2, 4, 0, 2):
@@ -166,7 +166,10 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
             expect(picture).not_to_have_attribute("data-lf-datum", shown)
             rendered(page)
             shown = picture.get_attribute("data-lf-datum")
-            assert page.evaluate("scrollY") == place
+            assert [
+                widget.locator(".lf-trace-canvas").bounding_box(),
+                listed.bounding_box(),
+            ] == place
 
 
 def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser, serve):

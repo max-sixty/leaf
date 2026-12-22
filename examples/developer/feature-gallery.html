@@ -3510,7 +3510,7 @@ switch --readers checkout-api,orders-api</code></pre>
           </section>
           <section id="bg-external-data">
             <hgroup>
-              <p class="bg-feature-elements">lf-text-document · lf-num</p>
+              <p class="bg-feature-elements">lf-text-document</p>
               <h2>
                 <strong>External data</strong
                 ><span class="bg-feature-detail">: live values and provenance</span>
@@ -3607,28 +3607,6 @@ flag or command it touches, such as `--config`.
                 before="gallery-first-note"
                 for="bg-document-producer"
               ></lf-diff>
-            </section>
-
-            <section id="bg-measurement-lag">
-              <hgroup>
-                <p class="bg-feature-elements">lf-num</p>
-                <h3>
-                  <strong>Num</strong
-                  ><span class="bg-feature-detail">: provenance and stale data</span>
-                </h3>
-              </hgroup>
-              <p id="bg-measurement-guide">
-                This Num stores
-                <lf-num
-                  id="bg-latency"
-                  source="gallery-latency"
-                  run="a41f103e236c985b"
-                  via="uv run bench-gallery"
-                  >184 ms</lf-num
-                >, its run receipt, and the command that produced it. Because the source
-                has a newer value, <code>page check</code> reports that the measurement
-                is behind its source.
-              </p>
             </section>
           </section>
 

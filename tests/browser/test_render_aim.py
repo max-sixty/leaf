@@ -3080,7 +3080,7 @@ def test_design_mode_from_the_menu_names_what_a_still_pointer_is_over(browser, s
     pointer stands over once the menu has gone, with the pointer left where its row was.
     The legend reads the aim as it mounts, while the panel's card closing over the point
     is still drawn there, and again as the panel's cover stops moving
-    (annotations/design.js, `PaintLegend`)."""
+    (annotations/design.js, `PlaceLegend`)."""
     page = open_page(browser, serve(TALL_FIGURE_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1280, 800)
@@ -3315,8 +3315,8 @@ def test_the_legend_reads_no_style_in_a_closed_tab(browser, serve):
     """A legend box takes the corners of what it names, read once the element shows.
     Chromium answers a style read inside a closed tab by styling everything the tab
     holds, so on a page of text documents in closed tabs entering Design mode could
-    take seconds (annotations/design.js, `paintLegend`). The box of what the tab holds
-    takes its corners once the tab opens."""
+    take seconds (annotations/design.js, `legendPlacement`). The box of what the tab
+    holds takes its corners once the tab opens."""
     page = open_page(
         browser,
         serve(

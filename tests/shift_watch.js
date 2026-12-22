@@ -3049,7 +3049,7 @@ export function watchShifts({
   // standing on its foot with it (its stand): what stands in that stand above the
   // scrollport, such as the view's name, rises with it by the same distance and no
   // more. This is the one place news may carry what is read without a gesture (the
-  // user's choices, recorded at `answersAtOnce` in `panel/thread.ts`, where an answer
+  // user's choices, recorded in `panel/panel.ts`'s header, where an answer
   // the user waits for grows the panel's thread view, and in margin-card.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
   // or rises beside its subject). A port whose floating surface switched planes in

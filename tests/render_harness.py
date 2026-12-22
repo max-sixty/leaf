@@ -272,7 +272,7 @@ LONG_PAGE = leaf_page(
 )
 
 # A passage is quotable only in the form the page itself holds. The shapes the shipped
-# examples already carry are swept by test_every_passage_in_a_real_page_can_be_quoted;
+# examples already carry are swept by test_real_page_passages_can_be_quoted;
 # what this fixture is for is the ones they don't have — inline markup (several text nodes
 # to one selection), a widget whose body the runtime's own chrome sits inside, adjacent
 # blocks (a selection across them reads as one line to the browser and as none to the
@@ -1341,9 +1341,9 @@ def fetch_whole_state(route, **fetch):
 # through, since a served document arrives with its drafts.
 #
 # The first state read is let through because `open_page` waits for the page's readiness facts,
-# including `lf-applied`, which rides on it — and that same wait is what leaves nothing
-# outstanding when the page is handed over. Where the tab has to hear the log again,
-# the test lifts the refusal itself.
+# including `data-lf-applied`, which rides on it — and that same wait is what leaves
+# nothing outstanding when the page is handed over. Where the tab has to hear the log
+# again, the test lifts the refusal itself.
 class CutOff:
     """A page's state and drafts reads, stopped from outside it until the test says it
     can hear again."""

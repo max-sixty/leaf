@@ -1236,8 +1236,8 @@ def test_a_rewrite_of_a_folded_message_in_a_diff_seat_comes_back_there(browser, 
 def test_resume_writing_a_reply_its_seat_still_draws_leaves_a_way_back(browser, serve):
     """Resume writing takes the user from where they read to the reply they left in a
     diff line's seat, though the seat stayed drawn all the while, and Back takes them
-    back to where they read, as every trip Resume writing makes does (records/drafts.js,
-    `createWritingResume`)."""
+    back to where they read, as every trip Resume writing makes does
+    (records/draft-resume.js)."""
     url, root = seated_thread(serve, "diff", 2)
     page = open_page(browser, url)
     resized(page, 1440, 900)

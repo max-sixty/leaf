@@ -57,7 +57,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
@@ -108,6 +108,7 @@ const TabsModel = Schema.Struct({
   focused: Schema.String,
   rtl: Schema.Boolean,
   drawerOpen: Schema.Boolean,
+  wrapped: Schema.Boolean,
   walked: Schema.NullOr(Schema.Struct({ id: Schema.String, step: Schema.Number })),
 });
 
@@ -117,7 +118,7 @@ export const TabsMessage = UiSchema.TaggedEnum({
   Focused: { id: Schema.String },
   DrawerChanged: { open: Schema.Boolean },
   LeftDrawer: {},
-  Paged: { by: Schema.Number },
+  Wrapped: { wrapped: Schema.Boolean },
   DirectionRead: { rtl: Schema.Boolean },
   Resized: {},
 });
@@ -187,7 +188,7 @@ export function rowFacts(
   const { onUser = 0, onAgent = 0, open = 0, total = 0, words = "" } = asked ?? {};
   const mine = onMe || onUser > 0;
   const answer = total === 1 && !open ? words : "";
-  const summarized = side && face === undefined && summary !== undefined;
+  const summarized = side && !answer && face === undefined && summary !== undefined;
   const status = mine
     ? "To answer"
     : onAgent
@@ -326,22 +327,6 @@ export const HideDrawer = Command.make("HideDrawer", {}, () =>
   }),
 );
 
-export const PageStrip = Command.make(
-  "PageStrip",
-  { args: { by: Schema.Number } },
-  ({ by }) =>
-    Effect.gen(function* () {
-      const strip = yield* drawn(StripRef);
-      strip?.scrollBy({
-        left: by * strip.clientWidth,
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
-      return Component.noop;
-    }),
-);
-
 export const FollowStrip = Mount.makeStream(
   "FollowTabStrip",
   { args: { side: Schema.Boolean } },
@@ -354,11 +339,15 @@ export const FollowStrip = Mount.makeStream(
       ),
       listenEvents     ((send) => {
         send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
+        const top = (tab                ) => tab?.getBoundingClientRect().top;
         const sizes = sizeObserver(() => {
-          if (
-            !side ||
-            (strip.matches(":popover-open") &&
-              !strip.previousElementSibling?.checkVisibility())
+          if (!side) {
+            const wrapped =
+              top(strip.firstElementChild) !== top(strip.lastElementChild);
+            send(Msg.Wrapped({ wrapped }));
+          } else if (
+            strip.matches(":popover-open") &&
+            !strip.previousElementSibling?.checkVisibility()
           )
             send(Msg.Resized());
         });
@@ -441,7 +430,7 @@ const Tab = (
   { side, facts: { agent }, search, children }               ,
   { index, open }                                  ,
 ) => {
-  const { id, label, face, changes, asked } = panel;
+  const { id, label, face, changes } = panel;
   const matches = search.counts[index] ?? 0;
   const row = rowFacts(panel, { side, agent, matches });
   const said = children && { "data-lf-gen": "1", "data-lf-said": "" };
@@ -479,7 +468,7 @@ const Tab = (
           .class("lf-tab-summary")
           .attrs(said ?? {})
           .children(panel.summary),
-      asked?.total === 1 &&
+      row.answer &&
         h.span
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
@@ -575,6 +564,7 @@ export const TabViews = Html.component({
       focused: "",
       rtl: false,
       drawerOpen: false,
+      wrapped: false,
       walked: null,
     }).run(
       OpenPanel.make({
@@ -603,7 +593,7 @@ export const TabViews = Html.component({
       return open ? next.run(ShowTab.make({ id, focus: true })) : next;
     },
     LeftDrawer: ($) => $.run(HideDrawer.make()),
-    Paged: ($, { by }) => $.run(PageStrip.make({ by: $.model.rtl ? -by : by })),
+    Wrapped: ($, { wrapped }) => $.evolve({ wrapped }),
     DirectionRead: ($, { rtl }) => $.evolve({ rtl }),
     Resized: ($) =>
       $.run(
@@ -664,20 +654,12 @@ export const TabViews = Html.component({
       });
     };
 
-    const edge = (action                     , by        ) =>
-      h.span
-        .key(action)
-        .class("lf-tabstrip-scroll")
-        .attrs({ "data-lf-to": action, "aria-hidden": "true" })
-        .on("click", () => Msg.Paged({ by }))
-        .children(actionSvg(h, action, "lf-tabstrip-scroll-icon"));
-
     const strip = withKeys(h, tabKeys(h.props, model, open), (keys) =>
       ReadingRegions(h, {
         key: side ? "column" : "row",
         view: ({ region }) => {
           const list = keys
-            .control(keys.scope(region(h.div, { name: side ? "list" : "" })))
+            .control(keys.scope(side ? region(h.div, { name: "list" }) : h.div))
             .ref(StripRef)
             .attrs(
               offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"),
@@ -696,8 +678,9 @@ export const TabViews = Html.component({
                 .on("toggle", ({ open }) => Msg.DrawerChanged({ open }))
                 .children(column(keys))
             : list
-                .attr("data-lf-root-header", flow ? "" : undefined)
-                .children(edge("previous", -0.8), tabs(keys), edge("next", 0.8));
+                .attr("data-lf-root-header", flow && !model.wrapped ? "" : undefined)
+                .attr("data-lf-wrapped", model.wrapped ? "" : undefined)
+                .children(tabs(keys));
         },
       }),
     );

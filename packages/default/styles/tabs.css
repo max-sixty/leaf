@@ -102,7 +102,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     .lf-tabstrip {
       display: flex;
       box-sizing: border-box;
-      scrollbar-width: none;
       background: var(--lf-ground);
     }
     lf-tabs:not([list="side"]) > lf-tab {
@@ -114,18 +113,21 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       z-index: 2;
       --lf-head-inset: 8px;
       gap: 2px;
-      block-size: var(--lf-tabstrip-h);
+      flex-wrap: wrap;
+      min-block-size: var(--lf-tabstrip-h);
       padding: 8px var(--lf-tabstrip-pad) 0;
       border-bottom: 1px solid var(--lf-border);
       border-start-start-radius: var(--lf-tab-corner);
       border-start-end-radius: var(--lf-tab-corner);
-      overflow: auto hidden;
-      --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
-      scroll-padding-inline: var(--lf-tabstrip-press);
-      --lf-more-fade-to: #000;
+      &[data-lf-wrapped] {
+        position: static;
+      }
+    }
+    /* Only a strip of one row sticks, so a wrapped one leaves nothing to clear. */
+    .lf-tabstrip[data-lf-wrapped] ~ lf-tab {
+      --lf-top: var(--lf-tabs-top-outer);
     }
     .lf-tabstrip [role="tab"] {
-      flex: none;
       min-width: var(--lf-aim-floor);
       cursor: pointer;
     }
@@ -133,6 +135,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      min-block-size: max(38px, var(--lf-aim-floor));
       padding-inline: 7px;
       color: var(--lf-muted);
       &[aria-selected="true"] {
@@ -156,44 +159,23 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       outline: var(--lf-focus-ring);
       --lf-ring-at: var(--lf-focus-ring-gap);
     }
+    @container (width < 30rem) {
+      .lf-tabstrip:not([popover]) {
+        gap: 0;
+        padding-inline: 2px;
+      }
+      .lf-tabstrip .lf-tab-btn {
+        padding-inline: 1px;
+        font: var(--lf-font-compact);
+      }
+    }
     @media (hover: hover) {
       .lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
         color: var(--lf-ink-2);
         box-shadow: var(--lf-offer-hover-shadow);
       }
     }
-    .lf-tabstrip-scroll {
-      display: none;
-      position: sticky;
-      z-index: 1;
-      flex: none;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      inline-size: calc(var(--lf-tabstrip-press) + 8px);
-      /* Fades alike at both ends, whichever way names run; its outer end is clipped. */
-      background: linear-gradient(
-        to right,
-        transparent,
-        var(--lf-ground) 8px calc(100% - 8px),
-        transparent
-      );
-      color: var(--lf-muted);
-      cursor: pointer;
-      &[data-lf-to="previous"] {
-        inset-inline-start: calc(-8px - var(--lf-tabstrip-pad));
-        margin-inline-end: calc(-10px - var(--lf-tabstrip-press));
-      }
-      &[data-lf-to="next"] {
-        inset-inline-end: calc(-8px - var(--lf-tabstrip-pad));
-        margin-inline-start: calc(-10px - var(--lf-tabstrip-press));
-      }
-    }
-    .lf-tabstrip[data-lf-more-before] > .lf-tabstrip-scroll[data-lf-to="previous"],
-    .lf-tabstrip[data-lf-more-after] > .lf-tabstrip-scroll[data-lf-to="next"] {
-      display: flex;
-    }
-    :is(.lf-tabstrip-scroll, .lf-tabbar-step, .lf-tabbar-toggle):dir(rtl) > svg {
+    :is(.lf-tabbar-step, .lf-tabbar-toggle):dir(rtl) > svg {
       scale: -1 1;
     }
     .lf-tabdiff,
@@ -253,6 +235,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         flex-direction: column;
         padding: 8px;
         overflow: hidden auto;
+        scrollbar-width: none;
         scroll-padding-block: 4rem;
         --lf-top: 0px;
         --lf-top-covered: 0px;
@@ -273,9 +256,10 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & [role="tab"] {
         display: grid;
         grid: auto-flow dense / minmax(0, 1fr) auto auto;
+        align-content: center;
         align-items: baseline;
-        padding: max(9px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 7px
-          max(7px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 10px;
+        min-block-size: var(--lf-aim-floor);
+        padding: 3px 7px 3px 10px;
       }
       & .lf-tab-name {
         justify-self: start;
@@ -287,19 +271,13 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
       & :is(.lf-tab-summary, .lf-tab-answer) {
         grid-column: 1 / -1;
-      }
-      & .lf-tab-summary {
         font: var(--lf-font-compact);
         color: var(--lf-muted);
       }
-      /* The line stands empty until there is an answer, so answering moves no row. */
       & .lf-tab-answer {
-        min-block-size: 1lh;
-        margin-block-end: -4px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font: var(--lf-font-heading);
         color: var(--lf-ink-2);
       }
       & :focus-visible .lf-tab-answer {

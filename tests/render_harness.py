@@ -2657,9 +2657,10 @@ def let_window_focus_go(page):
 
 # The init script of a user who has commented and keeps the floating panel's row standing,
 # for a test whose subject is the row: a page otherwise opens with the panel folded to its
-# tab, and with Leaf's opening line over it. It can follow another init script.
+# tab, and with Leaf's opening line over it. A document of opaque origin, such as a
+# sandboxed frame's, has no cookies. It can follow another init script.
 ROW_STANDS = """
-;if (location.protocol.startsWith('http')) {
+;if (self.origin !== 'null') {
   if (!document.cookie.includes('lf-chrome-rest='))
     document.cookie = `lf-chrome-rest=${encodeURIComponent('"row"')}; Path=/`;
   document.cookie = 'lf-commented=true; Path=/';

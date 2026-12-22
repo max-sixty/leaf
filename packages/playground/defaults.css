@@ -101,6 +101,8 @@ lf-playground {
     align-items: center;
     gap: 0.6em;
     box-sizing: border-box;
+    inline-size: fit-content;
+    max-inline-size: 100%;
     block-size: 100%;
     padding: 1px 8px;
     border: 1px solid var(--lf-accent);

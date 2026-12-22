@@ -55,9 +55,9 @@ def file_stamp(path: Path, *, changed: bool = False):
     file, its permissions and its modification time among them. So it moves for a
     file that becomes unreadable, and for a same-size rewrite that puts the old
     modification time back, which leave the plain stamp as it was. A file someone
-    else edits takes it (`file_bindings.observed`). Leaf's own files don't, since a
-    hard link moves the change time too, and Leaf links a revision's files into the
-    next revision.
+    else edits takes it (`file_bindings.observed`). The page's own files don't, since a
+    change to a file's attributes alone moves the change time too, and says nothing new
+    of what the page holds.
 
     Every freshness key in leaf is built from these stamps — the page's reading that
     `leaf wait`, browser freshness reads and activation follow, neighbour discovery, and the

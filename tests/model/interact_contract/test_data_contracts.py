@@ -1,5 +1,5 @@
-"""Data contracts and widget data inputs: what the registry door refuses, run receipts,
-and bindings across revisions and re-vendors."""
+"""Data contracts and widget data inputs: what the registry door refuses, and bindings
+across revisions and re-vendors."""
 
 import json
 from copy import deepcopy
@@ -198,41 +198,6 @@ def test_a_data_source_attribute_can_carry_ordinary_schema_metadata(page_dir):
     assert registry_validation.validate_registry(registry, "test registry") is registry
 
 
-@pytest.mark.parametrize(
-    ("change", "code", "values"),
-    [
-        (
-            lambda entry: entry["attributes"]["required"].remove("source"),
-            "measured-source",
-            {"input": "measurement", "attr": "source"},
-        ),
-        (
-            lambda entry: entry["attributes"]["required"].remove("run"),
-            "measured-run",
-            {"input": "measurement", "attr": "run"},
-        ),
-        (
-            lambda entry: entry["attributes"]["properties"]["run"].pop("minLength"),
-            "measured-run",
-            {"input": "measurement", "attr": "run"},
-        ),
-    ],
-)
-def test_a_measured_input_joins_its_source_to_one_run_receipt(
-    page_dir, change, code, values
-):
-    """The generic check cannot infer a widget's source or write receipt. Its measured
-    input names both, and the registry door advises on a half-readable join, since an
-    instance missing either is only never compared with its source's latest run."""
-    registry = vocabulary(page_dir)
-    change(registry["lf-num"])
-
-    registry_validation.validate_registry(registry, "test registry")
-    said = declaration_advice({"lf-num": registry["lf-num"]}, registry, "test registry")
-    [advice] = found(said, code, "<lf-num>", **values)
-    assert advice.severity == "advice"
-
-
 @pytest.mark.parametrize("samples", [(), ("practice",)])
 def test_an_example_binding_one_source_two_ways_is_invalid(page_dir, samples):
     """An example is read as a page would hold it, the child of each live sample it
@@ -241,33 +206,14 @@ def test_an_example_binding_one_source_two_ways_is_invalid(page_dir, samples):
     example = bound_twice("shared")
     if samples:
         example = f'<template id="practice" data-sample>{example}</template>'
-    registry["lf-num"]["example"] = example
+    registry["lf-diff"]["example"] = example
 
-    said = declaration_advice({"lf-num": registry["lf-num"]}, registry, "test registry")
-    [advice] = found(said, "invalid-example", "<lf-num>")
+    said = declaration_advice(
+        {"lf-diff": registry["lf-diff"]}, registry, "test registry"
+    )
+    [advice] = found(said, "invalid-example", "<lf-diff>")
     refused = Finding.loads(advice.values["finding"])
     assert (refused.code, refused.samples) == ("contract-conflict", samples)
-
-
-def test_a_measurement_run_cannot_also_be_replay_writable(page_dir):
-    """The run receipt belongs to the authored version. Letting replay write it
-    would give the browser a newer freshness boundary than file checks and page state
-    read from the immutable document."""
-    registry = vocabulary(page_dir)
-    widget = registry["lf-num"]
-    registry["$modules"]["lf-num"] = "widgets/lf-num.js"
-    widget["attributes"]["properties"]["restated"] = {"type": "boolean"}
-    widget["verbs"] = {
-        "repin": {
-            "unit": "widget",
-            "record": {"kind": "value", "attr": "run"},
-        }
-    }
-
-    finding = registry_refusal(
-        lambda: registry_validation.validate_registry(registry, "test registry")
-    )
-    assert found([finding], "run-written", "<lf-num>", attr="run")
 
 
 def test_a_data_source_attribute_cannot_also_be_replay_writable(page_dir):
@@ -519,7 +465,7 @@ def test_a_binding_conflict_names_each_widget_reading_the_source(page_dir):
     assert [
         (conflict.values["first"]["tag"], conflict.values["then"].get("widget"))
         for conflict in found(check_findings(page_dir)[1], "contract-conflict")
-    ] == [("lf-num", "shared-text"), ("lf-num", "more")]
+    ] == [("lf-diff", "shared-text"), ("lf-diff", "more")]
 
 
 def test_a_sample_checks_the_messages_it_copies_under_its_own_registry(page_dir):

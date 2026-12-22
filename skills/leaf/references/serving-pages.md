@@ -112,8 +112,8 @@ Resume a page from one session only:
 
 1. Run `leaf page list` to find the page and check `session_name` and `session_alive`
    before claiming it.
-2. Read `leaf page state <page>`, `active.file`, open questions and tasks, threads, and
-   `measurement_lag` (`authoring-revisions.md`, "Read before editing").
+2. Read `leaf page state <page>`, `active.file`, open questions and tasks, and threads
+   (`authoring-revisions.md`, "Read before editing").
 3. Run `leaf page claim <page>` (add `--alongside` if this session already holds another
    page) to transfer ownership and prepare delivery without starting or stopping the
    server.

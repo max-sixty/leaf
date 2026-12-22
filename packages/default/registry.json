@@ -303,6 +303,7 @@
       "required": ["id"]
     },
     "content": "data",
+    "space": "content",
     "inputs": {
       "playhead": {
         "contract": "source-lines",

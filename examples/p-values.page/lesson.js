@@ -30,6 +30,12 @@ function record(run) {
 clear();
 record(FIRST);
 
+/* Toss one more run, or enough to bring the count to the next whole thousand. */
+function toss(runs) {
+  for (let run = sum(tally) % runs; run < runs; run++)
+    record(Array.from({ length: TOSSES }, () => Math.random() < 0.5));
+}
+
 function histogram(yours, isExtreme) {
   const width = Math.max(260, $("chart").clientWidth);
   const [height, top, base] = [250, 24, 212];
@@ -116,8 +122,7 @@ document.body.addEventListener("click", (event) => {
   const button = event.target.closest("#lab button");
   if (!button) return;
   if (button.id === "clear") clear();
-  for (let run = 0; run < Number(button.dataset.toss ?? 0); run++)
-    record(Array.from({ length: TOSSES }, () => Math.random() < 0.5));
+  else toss(Number(button.dataset.toss));
   drawLab();
 });
 

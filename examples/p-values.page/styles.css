@@ -16,6 +16,9 @@ hgroup > p.asked {
   letter-spacing: 0;
   text-transform: none;
 }
+.term {
+  white-space: nowrap;
+}
 .key {
   color: var(--extreme);
   font-weight: 700;
@@ -39,7 +42,7 @@ hgroup > p.asked {
   #lab {
     grid-template:
       "controls plot"
-      "readout readout" / 15rem minmax(0, 1fr);
+      "readout readout" / 17rem minmax(0, 1fr);
   }
 }
 #lab .plot {
@@ -57,6 +60,10 @@ hgroup > p.asked {
   gap: var(--lf-sp-2);
   margin-block-start: var(--lf-sp-2);
 }
+#lab button {
+  border-color: var(--lf-ink-2);
+  color: var(--lf-ink);
+}
 #lab [data-toss="1000"] {
   border-color: var(--lf-ink);
   background: var(--lf-ink);
@@ -72,6 +79,14 @@ hgroup > p.asked {
   margin-block: var(--lf-sp-1) 0;
   accent-color: var(--extreme);
 }
+#lab fieldset label {
+  display: flex;
+  gap: var(--lf-sp-2);
+  align-items: start;
+}
+#lab fieldset input {
+  margin-block-start: 2px;
+}
 #lab fieldset {
   margin: 0;
   padding: 0;
@@ -80,12 +95,6 @@ hgroup > p.asked {
 #lab legend {
   padding: 0;
   font-weight: 600;
-}
-#lab fieldset label {
-  display: flex;
-  gap: var(--lf-sp-2);
-  align-items: baseline;
-  padding-block: 3px;
 }
 #chart {
   min-height: 250px;
@@ -196,4 +205,10 @@ hgroup > p.asked {
   box-sizing: border-box;
   width: 100%;
   margin-block-start: var(--lf-sp-2);
+  padding: var(--lf-sp-2) var(--lf-sp-3);
+  border: 1px solid var(--lf-ink-2);
+  border-radius: 7px;
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  font: var(--lf-t-4) / 1.5 var(--lf-serif);
 }

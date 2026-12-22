@@ -2258,6 +2258,40 @@ def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, s
         expect(editor).to_have_js_property("value", "Words the agent wrote.")
 
 
+def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
+    browser, serve
+):
+    """The agent rewrites the user's draft and marks it `restated`, the user edits and
+    saves the rewrite, and the agent then changes another part of the page with the mark
+    still on the draft: the user's words stay on the page."""
+    body = '<h1>{}</h1><lf-draft id="note"{}><pre>{}</pre></lf-draft>'
+    revise = lambda *parts: stamp_page(
+        serve.page_dir, leaf_page("Notice", body.format(*parts)), "Revise the notice"
+    )
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Notice", body.format("Notice", "", "Rent rises.")))),
+    )
+    shown = page.locator("#note .lf-draft-body")
+
+    def save(words):
+        draft_control(page, "edit", "note").click()
+        write(page.locator("#note leaf-text"), words)
+        press_draft_control(page, "save", "note")
+        round_trip(page)
+        expect(shown).to_have_text(words)
+
+    save("Rent rises by five.")
+    revise("Notice", " restated", "Rent rises by ten.")
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Rent rises by ten.")
+    save("Rent stays as it is.")
+    revise("Notice to tenants", " restated", "Rent rises by ten.")
+    wait_for_revision(page, 3)
+    expect(page.locator("h1")).to_have_text("Notice to tenants")
+    expect(shown).to_have_text("Rent stays as it is.")
+
+
 def test_a_letter_composed_over_a_selection_is_one_undo_step_in_firefox(
     firefox_browser, serve
 ):

@@ -68,7 +68,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 The page reads `running`, `stalled`, `waiting` or `idle`. Beside that, `presence` says
 whether anyone would take input (`here`, `away` between turns, or `gone` when no session
 holds the page), and `intervention` names what only the user can do: answer a dialog in
-the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
+the agent's terminal (`terminal`), have a session read what Leaf can't bring it
+(`relay`), prompt an idle session (`nudge`), or ask a session to
 claim the page (`reclaim`). The module's header defines each. Another page learns this
 page's activity only from the listing that this page's own server publishes
 (`page_listing_publisher.py`).
@@ -154,7 +155,16 @@ environment of another harness, as when one was started from inside the other.
 `commands/hooks.py` owns what a hook does before it reads a page, and
 `commands/hook_transport.py` what it adds to a turn.
 
-**When Stop keeps a turn going.** On any harness, it does so for a page whose layer
+**Claude Code's module hands the input over** (`hooks/claude-code.ts`), through events
+Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
+of those events continues one: the watch opens the next turn for what waits. Where the
+module paused after a failure, or Claude Code never loaded it, nothing hands input over.
+Then no watch runs, and taking a page tells the agent to run `leaf wait`
+(`Harness.hooks_silent`). Where Claude Code never loaded the module, the page tells the
+user that comments don't reach the agent (`activity.py`, `relay`); a pause shows only in
+the terminal, in the band above the prompt.
+
+**When Stop keeps a turn going.** Elsewhere it does so for a page whose layer
 record could not be renewed, or whose source fails the checks once it was
 (`layer-registry.md`). It also does so for a page whose next input nothing would carry
 (`Harness.watcher_live`), such as a Codex session's with no adapter, unless that page is

@@ -209,6 +209,17 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   ]);
 });
 
+test("nothing the user did is called saved while any of it is still being sent", () => {
+  const words = (activity) => {
+    const { explanation, adds } = pageStatus(readAtom, state(activity), {}, true);
+    return `${explanation} ${adds}`;
+  };
+  for (const activity of [QUIET, STRANDED, AWAY, GONE]) {
+    assert.doesNotMatch(words(activity), /saved/u);
+    assert.match(words(activity), /Updates are still being sent\./u);
+  }
+});
+
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",

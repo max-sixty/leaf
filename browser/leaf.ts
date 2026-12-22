@@ -247,7 +247,7 @@ async function boot() {
 
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+      ...(offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
       marksSheet,
     ];
 

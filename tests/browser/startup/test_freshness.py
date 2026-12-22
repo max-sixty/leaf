@@ -46,7 +46,7 @@ from leaf.source import render_probes as render_probes_model
 pytestmark = pytest.mark.shifts_unsurveyed
 
 # The status the panel's empty field says while the server does not answer.
-OFFLINE = re.compile(r"^Lost the connection")
+OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
 
 
 # Counts, in the page, each news stream and each state read it asks, keeps a record of

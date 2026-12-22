@@ -73,9 +73,9 @@ dead ref, text slices with `--part`, `next` and `pending_parts`, and the refusal
 delivery. Left: choosing what waits, reading its facts, inline or pointer, pickup and ack,
 the transcript's confirmation, and the wake quote.
 
-**`thread.py`.** It loses the captured `input` and `claim` fences, which exist because a ref names a
-copy. The rest is the agent's own writes and their refusals, one per declaration, and is about as
-small as that job.
+**`thread.py`.** It takes over resolving a reference, and loses the captured `input` and `claim` fences.
+The rest is the agent's own writes and their refusals, one per declaration, and is about as small as
+that job.
 
 **`workflows.py`.** It loses `pickup_refs`. The fold itself is the job: which updates are settled, and by
 what.
@@ -98,3 +98,16 @@ the user sees nothing different. What an agent would notice:
 - `created_at`, `claim` and `through_seq` are gone from what it reads.
 
 The pickup's schema changes (`refs` goes, `reminder` comes), so the page protocol moves to 91.
+
+## Guarantees that cost the most code
+
+For the maintainer to weigh; this branch keeps them all. Lines are in `src/`.
+
+| Guarantee                                                                                                    |                                                            Lines | What a user would see without it                                                             |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------: | -------------------------------------------------------------------------------------------- |
+| Input a harness dropped (Escape, a crash) comes again, and is acknowledged only once the transcript shows it | about 90 in `delivery.py`, plus each harness's transcript reader | After Escape during a prompt's hooks, a comment stays unread until the user nudges the agent |
+| A hook hands long input over as a pointer, once a turn                                                       |               about 120 in `hook_transport.py` and `sessions.py` | Always sending a pointer costs one command each time                                         |
+| A reminder comes once until the work moves                                                                   |                                                         about 85 | Repeated or missing reminders                                                                |
+| What the user changed without sending goes with their next message                                           |                                                               53 | The agent reads the page state to see a saved draft                                          |
+| Each input names the questions it may answer (`waiting`, `settled`, `discussed`)                             |                                about 45, plus `log/questions.py` | The agent finds them in `leaf page state`                                                    |
+| A turn that gets a delivery twice is told so                                                                 |                                                               43 | Rare repeated work after a failed `codex queue`                                              |

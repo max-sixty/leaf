@@ -651,12 +651,15 @@ test("the record holds what the user set, so the other fields follow the author"
       }));
       s.send(Message.ReadTune());
     };
-    const record = (...edits) => {
+    const edit = (...edits) => {
       for (const [name, value] of edits) {
         s.send(Message.Edited({ name, value }));
         settleKept(s);
       }
       s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+      return recorded();
+    };
+    const recorded = () => {
       const tune = command(s, "leaf/RecordAction");
       const { values } = tune.args.detail;
       s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
@@ -668,7 +671,7 @@ test("the record holds what the user set, so the other fields follow the author"
     assert.deepEqual(s.model.values, { title: "Ridge note", tone: "loud" });
     // The title stays the user's though the author now writes the same words, and a slice
     // whose child has yet to mount stays in the record.
-    assert.deepEqual(record(["tone", "bold"]), {
+    assert.deepEqual(edit(["tone", "bold"]), {
       title: "Ridge note",
       tone: "bold",
       later: 3,
@@ -676,10 +679,18 @@ test("the record holds what the user set, so the other fields follow the author"
     author("Scree note", "calm");
     assert.deepEqual(s.model.values, { title: "Ridge note", tone: "bold" });
     // Put back to the author's values, they are the author's again.
-    assert.deepEqual(record(["title", "Scree note"], ["tone", "calm"]), { later: 3 });
+    assert.deepEqual(edit(["title", "Scree note"], ["tone", "calm"]), { later: 3 });
     assert.deepEqual(s.model.retained, {});
     author("Fell note", "quiet");
     assert.deepEqual(s.model.values, { title: "Fell note", tone: "quiet" });
+    // Reset gives back every field, one whose value the author has since taken included.
+    assert.deepEqual(edit(["title", "Ridge note"]), { title: "Ridge note", later: 3 });
+    author("Ridge note", "quiet");
+    s.send(Message.Reset());
+    assert.deepEqual(recorded(), {});
+    assert.deepEqual(s.model.retained, {});
+    author("Scree note", "quiet");
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "quiet" });
   }));
 
 test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>

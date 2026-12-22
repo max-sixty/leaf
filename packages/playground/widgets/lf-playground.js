@@ -962,7 +962,16 @@ function commit(props       , model       ) {
   const values = { ...model.pending, ...model.values };
   const tuned = tuneValues(props.state) ?? {};
   const recorded = { ...model.defaults, ...tuned };
-  if (explore || same(values, recorded)) {
+  // What the person set: a value the author hasn't, or one the log holds that this
+  // gesture leaves alone. The rest follow the author.
+  const set = Object.fromEntries(
+    Object.entries(values).filter(
+      ([name, value]) =>
+        !same(value, model.defaults[name]) ||
+        (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
+    ),
+  );
+  if (explore || same(set, tuned)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
     const retained = Object.fromEntries(
@@ -993,17 +1002,7 @@ function commit(props       , model       ) {
       ...keepUnsent(props, next),
       RecordAction.make({
         verb: "tune",
-        // What the person set: a value the author hasn't, or one the log holds that this
-        // gesture leaves alone. The rest follow the author.
-        detail: {
-          values: Object.fromEntries(
-            Object.entries(values).filter(
-              ([name, value]) =>
-                !same(value, model.defaults[name]) ||
-                (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
-            ),
-          ),
-        },
+        detail: { values: set },
         says: "Changed the playground's settings",
       }).pipe(
         Command.map((delivery) =>
@@ -1884,11 +1883,13 @@ export const Playground = Html.component({
     },
     AimedPreset: ($, { index }) => $.evolve({ aimed: index }),
     Reset: ($) => {
+      const { defaults } = $.model;
       const next        = {
         ...$.model,
-        values: $.model.defaults,
+        values: defaults,
         pending: {},
-        retained: retainedForTarget($.model, $.model.defaults),
+        // Every field, since one the author now writes the same follows them again too.
+        retained: Object.fromEntries(Object.keys(defaults).map((name) => [name, true])),
       };
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands);

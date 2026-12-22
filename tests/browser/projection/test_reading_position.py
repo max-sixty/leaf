@@ -375,6 +375,60 @@ def test_a_revision_keeps_the_reader_s_place_while_the_page_s_stylesheet_loads(
     assert after == pytest.approx(before, abs=4), (before, after)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_keeps_the_page_styled_until_its_changed_stylesheet_loads(
+    engine, request, serve
+):
+    """The sheet a revision replaces stands until the new one loads, then leaves.
+
+    The page would otherwise stand unstyled for as long as the new sheet takes, with
+    each icon the sheet sizes as wide as the page and the reader's line far off."""
+    icon = '<svg class="icon" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>'
+    lines = "".join(f'<p id="line-{n}">{icon} Line {n}.</p>' for n in range(45))
+    style = ".icon { width: 16px; height: 16px; }"
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                leaf_page(
+                    "Report",
+                    lines,
+                    head='<link rel="stylesheet" href="/page/style.css">',
+                ),
+                page_files={"style.css": f"{style} p {{ color: rgb(255, 0, 0); }}"},
+            )
+        ),
+    )
+    resized(page, 1280, 800)
+    page.evaluate("document.scrollingElement.scrollTo({top: 172, behavior: 'instant'})")
+    scroll_settled(page)
+    rendered(page)
+    line = page.locator("#line-12")
+    reading = """node => ({top: node.getBoundingClientRect().top,
+      icon: node.firstElementChild.getBoundingClientRect().width,
+      color: getComputedStyle(node).color})"""
+    before = line.evaluate(reading)
+    assert (before["icon"], before["color"]) == (16, "rgb(255, 0, 0)")
+    with hold_routes(page, "**/page/style.css") as asked:
+        # The second save replaces a sheet that never loaded.
+        for sheets, blue in enumerate((100, 0), 1):
+            (serve.page_dir / "page" / "style.css").write_text(
+                f"{style} p {{ background: rgb(0, 255, {blue}); }}"
+            )
+            told(page)
+            rendered(page)
+            assert len(asked) == sheets
+            during = line.evaluate(reading)
+            assert during["top"] == pytest.approx(before["top"], abs=1)
+            assert during == before | {"top": during["top"]}
+    expect(line).to_have_css("background-color", "rgb(0, 255, 0)")
+    # The replaced sheet's rules leave with it.
+    expect(line).not_to_have_css("color", "rgb(255, 0, 0)")
+    expect(page.locator('link[href$="/page/style.css"]')).to_have_count(1)
+    rendered(page)
+    assert line.evaluate(reading)["top"] == pytest.approx(before["top"], abs=1)
+
+
 def test_a_revision_keeps_the_pane_read_over_a_pane_holding_offscreen_focus(
     browser, serve
 ):

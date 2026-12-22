@@ -1910,16 +1910,21 @@ only
           return [[a.left, a.top + a.height / 2], [b.right, b.top + b.height / 2]];
         }"""
     )
-    select(page, *ends)
     # The note words come along on lines of their own. The numbers, the elided mark
-    # and its count stay out of the selection and out of Leaf's passage.
+    # and its count stay out of the selection and out of Leaf's passage, wherever in
+    # the first line the drag starts, on its number too.
     excerpt = (
         "fn merge_sort()\n{\n    let len = v.len();\nSetup, left out.\n"
         "    while end > 0 {\n        let mut start = end - 1;\nOne run per pass.\n"
         "        start -= 1;"
     )
-    assert page.evaluate("getSelection().toString()") == excerpt
-    assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
+    first, last = ends
+    line = page.locator("#walk .lf-code-line").first.bounding_box()
+    assert line is not None
+    for start in (first, (line["x"] + 8, first[1])):
+        select(page, start, last)
+        assert page.evaluate("getSelection().toString()") == excerpt
+        assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

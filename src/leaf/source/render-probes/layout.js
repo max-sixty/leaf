@@ -788,6 +788,7 @@ export function misplacedBoxes() {
   // the page scrolls, cannot see one. Wholly inside, because a box half
   // in the clip is half unreadable: the group above leaves 7px of a 192px note
   // showing, which is nothing an "overlaps at all" reading would have objected to.
+  // A box's blank padding is no loss, so what is asked is where its content stands.
   /** @param {CSSStyleDeclaration} s */
   const scrolls = (s) => userScrollport(s.overflowX);
   const lost = new Map();
@@ -840,19 +841,21 @@ export function misplacedBoxes() {
     // way --lf-block-frame is declared where the frame is drawn. The box itself still
     // answers here on its own turn.
     if (s.textOverflow !== "clip") continue;
-    const overL = band.left - b.left,
-      overR = b.right - band.right;
     // A scroller reaches its whole content on the side it scrolls toward, so only
     // its leading edge is asked — and asked from scroll position zero, since where
     // the container happens to be scrolled while the gate reads it says nothing
     // about where its content ends.
-    const past = Math.round(
-      !scrolls(s)
-        ? Math.max(overL, overR)
-        : s.direction === "rtl"
-          ? overR + a.scrollLeft
-          : overL - a.scrollLeft,
-    );
+    /** @param {{left: number, right: number}} box */
+    const pastClip = ({ left, right }) =>
+      Math.round(
+        !scrolls(s)
+          ? Math.max(band.left - left, right - band.right)
+          : s.direction === "rtl"
+            ? right - band.right + a.scrollLeft
+            : band.left - left - a.scrollLeft,
+      );
+    if (pastClip(b) <= 1) continue;
+    const past = pastClip(contentBounds(el, b));
     if (past > 1) lost.set(el, [past, a]);
   }
   for (const [el, [past, a]] of lost) {

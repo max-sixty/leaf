@@ -1104,10 +1104,10 @@ def test_a_revision_redraws_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
 def test_a_revision_inside_a_widgets_own_children_keeps_the_users_words_and_focus(
     browser, serve
 ):
-    """A group draws its options inside its own view (effect-widget.js, `authored`), so
-    a revision that rewrites one option replaces it where the group holds it. The group
-    and the option the revision left alone stay the same nodes, and the words the user
-    is typing in the group's own field keep their place and the focus."""
+    """A group draws its options inside its own view (lf-options.js), so a revision that
+    rewrites one option replaces it where the group holds it. The group and the option
+    the revision left alone stay the same nodes, and the words the user is typing in the
+    group's own field keep their place and the focus."""
     first = leaf_page(
         "Held first",
         """

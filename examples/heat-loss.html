@@ -1,35 +1,33 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Choose the next heat-loss fix</title>
+    <title>Which heat-loss job first?</title>
     <meta
       name="description"
-      content="Compare the heat loss, cost, and lead time of three retrofits, then book the one to do first."
+      content="Three ways to make a house warmer, with what each one costs and how much heat it saves. Pick the one to book first."
     />
   </head>
   <body>
     <main class="layout-column">
       <hgroup>
-        <p>heating review · next retrofit</p>
-        <h1>Book the loft hatch first</h1>
+        <p>home heating survey</p>
+        <h1>Insulate the bare patch of loft first</h1>
       </hgroup>
       <p class="lf-lede" id="heat-lede">
-        The survey estimates 265 W of heat loss through the hatch, slightly more than
-        through the floor. Sealing it costs £180, takes an afternoon, and can happen
-        next week. The bay window has a larger estimated loss, but secondary glazing
-        costs £1,180 and has a three-week lead time.
+        The loft over the bathroom has no insulation, and loses slightly more heat than
+        the timber floor. Fixing it costs £180 and takes an afternoon next week. The bay
+        window loses more, but costs £1,180 and takes three weeks to arrive.
       </p>
 
       <section id="heat-fabric">
-        <h2>The bay window has the largest estimated loss</h2>
+        <h2>Where the heat goes</h2>
         <p id="heat-fabric-note">
-          These estimates use a 20°C difference between inside and outside. They compare
-          the size of each loss, not the savings a finished job will achieve.
+          The survey’s estimates, on a day when it is 20°C warmer inside than out.
         </p>
         <lf-chart id="heat-elements">
           <pre>
 {
-  ariaLabel: "Estimated watts lost by element: bay window 410, loft hatch 265, timber floor 240, front door 155, chimney 120",
+  ariaLabel: "Estimated watts lost by element: bay window 410, bare loft 265, timber floor 240, front door 155, chimney 120",
   marginBottom: 40,
   marginLeft: 150,
   x: {grid: true, label: "estimated watts lost"},
@@ -38,7 +36,7 @@
     Plot.barX(
       [
         {element: "single-glazed bay window", loss: 410},
-        {element: "uninsulated loft hatch", loss: 265},
+        {element: "bare loft over bathroom", loss: 265},
         {element: "suspended timber floor", loss: 240},
         {element: "front door and letterbox", loss: 155},
         {element: "chimney with no cap", loss: 120},
@@ -52,45 +50,44 @@
         </lf-chart>
       </section>
 
-      <lf-group id="heat-first-decision" label="Which measure should be booked first?">
-        <h2>Which measure should be booked first?</h2>
-        <p id="heat-decision-basis">
-          The three jobs below have current installer access and quotes. Rank their
-          estimated loss against cost, lead time, and disruption — not as promised
-          savings.
-        </p>
+      <lf-group id="heat-first-decision" label="Which job should I book first?">
+        <h2>Which job should I book first?</h2>
+        <p id="heat-decision-basis">I have a quote for each of these.</p>
         <lf-options id="heat-first">
-          <lf-option id="heat-opt-hatch" label="Seal and insulate the loft hatch">
-            <strong>Seal and insulate the loft hatch</strong>
+          <lf-option id="heat-opt-hatch" label="Insulate the loft over the bathroom">
+            <strong>Insulate the loft over the bathroom</strong>
             <small class="lf-tag">£180</small>
             <small class="lf-tag ok">one afternoon</small>
-            <p>Estimated loss: 265 W. The installer can do it next week.</p>
+            <p>Stops nearly all of the 265 W. The installer can come next week.</p>
           </lf-option>
           <lf-option id="heat-opt-window" label="Add secondary glazing to the bay">
             <strong>Add secondary glazing to the bay</strong>
             <small class="lf-tag">£1,180</small>
-            <small class="lf-tag">three-week lead</small>
-            <p>Estimated loss: 410 W. The internal panel leaves the sash untouched.</p>
+            <small class="lf-tag">three-week wait</small>
+            <p>
+              Stops about half of the 410 W. A second pane goes on the inside, and the
+              old sashes stay.
+            </p>
           </lf-option>
           <lf-option id="heat-opt-floor" label="Insulate under the floorboards">
             <strong>Insulate under the floorboards</strong>
             <small class="lf-tag">£2,100</small>
             <small class="lf-tag warn">room closed for a week</small>
             <p>
-              Estimated loss: 240 W. It makes sense only before the planned refinish.
+              Stops about two thirds of the 240 W. Best done when the boards come up for
+              refinishing anyway.
             </p>
           </lf-option>
         </lf-options>
       </lf-group>
 
       <section id="heat-weather">
-        <h2>The January draught-proofing may already be helping</h2>
+        <h2>January’s draught-proofing</h2>
         <p id="heat-weather-note">
-          Four weeks after the 12 January work sit below five earlier weeks at similar
-          outside temperatures. At 4°C, separate straight-line fits put the post-work
-          readings 43 kWh a week lower. I excluded the shortened boiler-service week.
-          This suggests a reduction, but four post-work observations and no control
-          house cannot estimate its size.
+          It seems to be helping. Since 12 January the house has used about 43 kWh a
+          week less gas than it did before at the same outside temperature. Four weeks
+          is too few to say how much of that is the draught-proofing. I left out the
+          week the boiler was serviced.
         </p>
         <lf-chart id="heat-response" data-height="300">
           <pre>

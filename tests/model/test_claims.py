@@ -319,6 +319,7 @@ def test_a_session_whose_shell_is_sandboxed_claims_its_page(page_dir, monkeypatc
     ("refused", "command"),
     [
         ('(deny file-write* (subpath "{state}"))', ["page", "claim"]),
+        ('(deny file-read* file-write* (subpath "{state}"))', ["page", "claim"]),
         ("(deny network-bind)", ["server", "start"]),
     ],
 )
@@ -327,7 +328,8 @@ def test_a_sandbox_refusal_says_to_run_outside_it(
 ):
     """Claude Code's sandbox lets a command write only its working directory and
     temporary files, not Leaf's state home, which a claim writes, and bind no port
-    unless the user allows it. Each refusal says so in one line naming the sandbox
+    unless the user allows it. Antigravity's hides the state home from reads too, so
+    it looks absent. Each refusal says so in one line naming the sandbox
     and what to do, whether the command or the server it starts meets it, rather
     than a traceback or an OS error the agent would read as the host's."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "confined")

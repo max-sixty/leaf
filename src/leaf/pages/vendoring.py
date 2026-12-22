@@ -252,8 +252,10 @@ def renew_layer(
     return _unready(page_dir, errors)
 
 
-def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
-    """`renew_layer` before `server start` or `server run` serves the page, refusing
+def renew_for_serve(
+    page_dir: Path, harness: Harness | None, *, deadline: float | None = None
+) -> Finding | None:
+    """`renew_layer` before a server start, a prompt's included, serves the page, refusing
     a page at an older page protocol that a session other than `harness`'s holds
     (`service.refuse_held`). Only the holding session renews such a page, so
     another takes it over first with `leaf page claim`, which renews it, and the
@@ -264,7 +266,7 @@ def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
     refusal = write_refusal(page_dir)
     if refusal is not None and refusal.code == "foreign-layer":
         refuse_held(page_dir, harness)
-    return renew_layer(page_dir, harness)
+    return renew_layer(page_dir, harness, deadline=deadline)
 
 
 def renew_held(

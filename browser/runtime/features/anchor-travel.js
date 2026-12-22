@@ -262,9 +262,8 @@ export function scrollToRange(where       ) {
   return ready;
 }
 
-// A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
-// thread is travelled to (records/thread/placement.js, `threadDestination`): a search's match, the comment box
-// brought back to its passage.
+// A passage is scrolled to where its words start (readings/passage-geometry.js,
+// `passageStart`): a search's match, the comment box brought back to its passage.
 export function scrollToPassage(segments                    ) {
   const start = passageStart(segments);
   return start.length ? scrollToRange(rangeOf(start)) : undefined;
@@ -746,12 +745,11 @@ export function createAnchorTravel({
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
-    const destination = threadDestination(id);
+    const destination = threadDestination(id, block);
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
     if (drawn) {
-      if ((anchor?.part || anchor?.datum) && !targetElement(placement)) return false;
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
       if (!landing || !mayArrive()) return false;

@@ -85,7 +85,7 @@ import tempfile
 import time
 from typing import NoReturn
 
-from leaf.base.claims import held_claims
+from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -624,7 +624,9 @@ def main(
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    unclaimed = if_claimed and (not sid or not held_claims(sid))
+    unclaimed = if_claimed and not (
+        sid and (held_claims(sid) or pages_at_another_shape(sid))
+    )
     if unclaimed and (watch or pages or fork):
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:

@@ -1324,6 +1324,8 @@ def _selector_list(prelude, parent=()):
 # have `0%` in one sheet tie with `0%` in another — two animations sharing nothing,
 # reported as a selector both sheets dress.
 _HOLDS_RULES = {"media", "supports", "container", "scope", "layer"}
+# The block that chrome.css and annotation-chrome.css nest the chrome's private rules in.
+_CHROME_BLOCK = ":where(.lf-chrome)"
 
 
 def composed_sheets(kernel, *packages):
@@ -1342,8 +1344,9 @@ def _style_rules(sheet, *, whole=False):
     the file alone or, `whole`, of the sheet a page receives with its imports in place.
 
     `conditions` are the preludes of the @media, @supports, @container and @layer a rule
-    stands under; `enclosing` is every at-rule keyword around it, @scope included, so a
-    reading can ask for chrome.css's top level or for only what its `@scope` holds. A
+    stands under; `enclosing` is every at-rule keyword around it, with "scope" for a rule
+    in the chrome's private block (`_CHROME_BLOCK`), whose selector is read as written
+    there, so a reading can ask for chrome.css's top level or for only that block. A
     selector list is split, because a rule dressing four shapes states the same fact
     about each and another sheet's copy may name only one of them. Values are kept: a
     rule that answers another with a different value is an override, not a copy."""
@@ -1383,6 +1386,9 @@ def _style_rules(sheet, *, whole=False):
             if rule.type != "qualified-rule":
                 continue
             items = body(rule.content)
+            if tinycss2.serialize(rule.prelude).strip() == _CHROME_BLOCK:
+                yield from visit(items, conditions, enclosing | {"scope"}, parent)
+                continue
             selectors = _selector_list(rule.prelude, parent)
             declarations = declared(items)
             for selector in selectors:
@@ -1430,7 +1436,7 @@ _PAGE_SIDE_SHEETS = [
 
 def _declared_rules(sheet, *, scoped):
     """{(conditions, complex selector): [declarations]}; `scoped` keeps only what stands
-    inside chrome.css's `@scope`."""
+    in the chrome's private block."""
     found = {}
     for conditions, enclosing, selector, declarations in _style_rules(
         sheet, whole=True
@@ -1442,7 +1448,7 @@ def _declared_rules(sheet, *, scoped):
 
 
 def test_the_chrome_restates_no_rule_a_page_side_sheet_already_makes():
-    """A rule inside chrome.css's `@scope` reaches the chrome root; the same rule in
+    """A rule in chrome.css's private block reaches the chrome; the same rule in
     base.css or shadow.css reaches the page, the widget trees, and the chrome root too.
     Written in both, the shape has two statements to keep in step and the chrome's is the
     one anybody reading the page's sheet cannot see — which is how the whole reaction
@@ -1904,8 +1910,8 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
     never runs in the light DOM.
 
     Only chrome.css's top level is asked here. A rule inside its `@layer` loses to any
-    unlayered choice whatever its specificity, and a rule inside its `@scope` wins
-    inside the chrome root while the page-side copy still dresses the same shape
+    unlayered choice whatever its specificity, and a rule in its private block wins
+    inside the chrome while the page-side copy still dresses the same shape
     everywhere else — one statement in two files rather than one that never applies,
     which the test above reads instead.
 

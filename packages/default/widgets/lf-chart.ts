@@ -365,9 +365,12 @@ const ChartSurface = Mount.makeStream(
               if (!drawing) return null;
               // Focus on the chart, whose element holds the drawing, takes the point
               // the keys reached, or what the pointer is on unless the reader let its
-              // point go; the pointer takes what it is on.
-              if (!target.contains(node) || !target.matches(":focus"))
-                return drawing.partUnder(target, pointer, at);
+              // point go; the pointer takes what it is on, wherever the ring is, and
+              // along a line whose points stand far apart, the ring's point.
+              if (!target.contains(node) || !target.matches(":focus")) {
+                const near = pointer && drawing.hit(pointer.x, pointer.y);
+                return drawing.partUnder(target, pointer, near ?? at);
+              }
               if (by !== "pointer") return at && drawing.partAt(at);
               const under =
                 pointer && !away && document.elementFromPoint(pointer.x, pointer.y);

@@ -288,14 +288,12 @@ export class ChartDrawing {
   }
 
   // The point a pointer at `x`, `y` in the window, over `node`, is on: the datum whose
-  // box Plot drew as the node, or else the point nearest the pointer (`hit`), where the
-  // pointer is within what Plot drew for it, a dot filled or not or an area through it,
-  // or within its reach round it or along its line. Where none is near, as along a line
-  // whose points stand far apart, that is asked of `shown`, the point the ring is on.
-  pointAt(node: Element, x: number, y: number, shown: Point | null) {
+  // box Plot drew as the node, or else `near`, where the pointer is within what Plot
+  // drew for it, a dot filled or not or an area through it, or within its reach round it
+  // or along its line.
+  pointAt(node: Element, x: number, y: number, near: Point | null) {
     const boxed = boxPoint(this.reading, node);
-    const near = boxed ? null : (this.hit(x, y) ?? shown);
-    if (!near) return boxed;
+    if (boxed || !near) return boxed;
     ringRound(this.nodes.around, near);
     const shape = drawnOf(this.reading, near);
     const run = runOf(this.reading, near);
@@ -356,12 +354,12 @@ export class ChartDrawing {
   // The part a pointer at `at` in the window, over `node`, is on, where it is in no
   // legend entry or axis box: the point it is on (`pointAt`), the text it is over, or
   // the axis whose ticks it is on.
-  partUnder(node: Element, at: { x: number; y: number } | null, shown: Point | null) {
+  partUnder(node: Element, at: { x: number; y: number } | null, near: Point | null) {
     const { listed, texts, axes } = this.#furnish();
     const listedPart = listed.find((part) => part.element.contains(node));
     if (listedPart) return listedPart;
     if (!this.nodes.svg.contains(node)) return null;
-    const point = at && this.pointAt(node, at.x, at.y, shown);
+    const point = at && this.pointAt(node, at.x, at.y, near);
     if (point) return this.partAt(point);
     const text = node.closest("text");
     const axis = axisGroup(node);

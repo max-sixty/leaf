@@ -75,8 +75,8 @@ def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
     reaches the model. Elsewhere it writes the conversation to the cache again, as on
     Vertex, through a proxy that rewrites mid-conversation system messages, or with
     `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS`. Rejected: learning from each fork's
-    usage which backends do, which needs a stored answer per backend and a regular
-    recheck.
+    usage which backends carry the effort to the model, which needs a stored answer
+    per backend and a regular recheck.
 
     Where an answer loses its use with time, the prompt instead tells the fork to
     answer straight away without thinking it over, which scored as well as `low` effort

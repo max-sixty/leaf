@@ -730,10 +730,10 @@ def apply_answer(
 def written(session_id: str, payload: dict) -> dict:
     """Apply the fork's answer once the writer has reported (`hooks.cmd_fork`). The
     report's `text` holds a thread for each ask (`WRITTEN`), and its `basis` the fork's
-    answer, the turn it read and its run (`writer`). Each ask takes the title and message
-    of the one thread that names it, keeping the fork's own in `notes`. An ask no
-    thread names, which is every ask where the writer failed, goes to the agent to put
-    to the user itself (`_unasked`), and the answer's findings still apply. Where this
+    answer, the turn it read and its run (`writer`). An ask that exactly one thread names
+    takes that thread's title and message, keeping the fork's own in `notes`. Any other
+    ask, which is every ask where the writer failed, goes to the agent to put to the
+    user itself (`_unasked`), and the answer's findings still apply. Where this
     step itself failed, the module reports again with `step_failed`, which applies
     nothing and only notes why. Returns what Leaf
     wrote, changed and told, and a line for the module's debug log."""

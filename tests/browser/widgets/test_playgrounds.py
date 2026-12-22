@@ -2002,6 +2002,85 @@ again</button></footer></form><div>{"<p>The preview runs past the window.</p>" *
     assert in_reach() == before
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("buttons", "sentence"),
+    [
+        ("<button>Save</button>", True),
+        ("<button>Save</button>", False),
+        (
+            '<button name="act" value="yes">Approve</button>'
+            '<button name="act" value="no">Hold</button>',
+            True,
+        ),
+    ],
+)
+def test_leafs_row_of_buttons_stays_still_as_the_choice_is_sent(
+    request, serve, engine, buttons, sentence
+):
+    """At a phone's width and a desk's, each button is as wide as its words and stands
+    where it did before the form was sent, once it is sent and once it has changed. Undo
+    is in the row, and one place says the form is sent."""
+    output = (
+        "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>"
+    )
+    settings = "".join(
+        f'<label>Setting {n} <input type="range" name="s{n}" max="9" value="5"></label>'
+        for n in range(9)
+    )
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Row",
+                f"""<h1>Row</h1><lf-playground id="row" label="What now?" controls="rail">
+<form>{settings}<footer>{output if sentence else ""}{buttons}<button type="reset">Reset</button>
+</footer></form><div>{"<p>The preview runs past the window.</p>" * 30}</div></lf-playground>""",
+            )
+        ),
+    )
+    submits = page.locator("#row [data-lf-playground-submit]")
+    back = page.locator(".lf-playground-undo")
+
+    def boxes():
+        found = []
+        for width, height in ((320, 568), (390, 844), (1440, 900)):
+            resized(page, width, height)
+            page.locator("#row > div").evaluate("node => node.scrollIntoView()")
+            scroll_settled(page)
+            found.append(
+                page.evaluate("""() => [...document.querySelectorAll(
+                  '#row footer button:not(.lf-playground-undo)')].map(node => {
+                    const box = node.getBoundingClientRect();
+                    return [box.x, box.y, box.width].map(Math.round);
+                  })""")
+            )
+            said = page.evaluate("""() => {
+              const lead = document.querySelector('#row lf-playground-output');
+              const style = lead && getComputedStyle(lead, '::before');
+              const words = document.querySelector('.lf-playground-note .lf-chrome > span');
+              return [
+                style && style.display !== 'none' ? style.content : '',
+                words?.checkVisibility({ visibilityProperty: true }) ? words.innerText : '',
+              ].filter(each => /✓ Sent/.test(each)).length;
+            }""")
+            assert said == back.count()
+            if back.count():
+                assert back.evaluate(IN_WINDOW)
+                assert back.evaluate(UNCOVERED)
+        return found
+
+    before = boxes()
+    assert len({tuple(box[2] for box in row) for row in before}) == 1
+    with sending(page, "the answer"):
+        submits.first.click()
+    expect(back).to_have_count(1)
+    assert boxes() == before
+    page.get_by_label("Setting 0").press("ArrowRight")
+    expect(back).to_have_count(0)
+    assert boxes() == before
+
+
 def test_a_pages_own_check_holds_the_form_back_as_the_browser_does(browser, serve):
     page = open_page(
         browser,

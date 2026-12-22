@@ -23,6 +23,13 @@ WIDGETS = {
         "#queue .lf-tabbar-toggle",
         "#queue > .lf-tabstrip",
     ),
+    "a deck's Summary": (
+        f"""<lf-deck id="deck"><lf-group id="ask" label="{ADDRESS}"><h3>{ADDRESS}</h3>
+<lf-options id="pick"><lf-option id="yes">Yes</lf-option>
+<lf-option id="no">No</lf-option></lf-options></lf-group></lf-deck>""",
+        "#deck .lf-deck-summary",
+        "#deck .lf-deck-end",
+    ),
 }
 
 

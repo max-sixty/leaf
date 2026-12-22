@@ -54,10 +54,10 @@ from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
+from leaf.commands import reconnect as reconnect_model
 from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
-from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import server_lifetime as lifetime_model
 
@@ -444,27 +444,38 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
 def test_a_move_answers_its_hook_before_it_restarts_the_server(claimed, monkeypatch):
     """`server _move` answers the hook that started it as soon as it runs, so the prompt
     waits for no restart, then restarts the server for the session holding the page
-    (`vendoring.move_server`). A server whose session has ended keeps running and retires
-    after its grace."""
+    (`hosting.move_server`). A server whose session has ended keeps running and retires
+    after its grace. A restart that fails leaves the service enabled, for the session's
+    next prompt to serve."""
     serving(claimed, available_loopback_port(), "session")
     claim = service_model.page_claim(claimed)
     assert claim is not None
     holder = harness_model.claim_harness(claim)
-    restarted, asking = [], {}
+    started, asking = [], {}
 
-    @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def stop(_seconds):
         heard, _, _ = select.select([asking["hook"]], [], [], 0)
         assert heard, "the restart began before the hook had its answer"
-        restarted.append((page_dir, harness))
+        leases_model.release_lease(HELD_LEASES.pop())
+
+    @contextlib.contextmanager
+    def starting(page_dir, *, harness, **_options):
+        started.append((page_dir, harness))
+        raise Refused("another update removed this copy")
         yield
 
-    monkeypatch.setattr(vendoring_model, "restarting_server", restarting)
-    assert move(claimed, "fixture-server", asking).exit_code == 0
-    assert restarted == [(claimed, holder)]
+    monkeypatch.setattr(hosting_model.time, "sleep", stop)
+    monkeypatch.setattr(hosting_model, "_starting_server", starting)
+    assert move(claimed, "fixture-server", asking).exit_code == 1
+    assert started == [(claimed, holder)]
+    service = server_model.read_service(claimed)
+    assert service is not None and service["enabled"]
+    assert reconnect_model.to_serve(holder) == [claimed]
+
+    serving(claimed, available_loopback_port(), "session")
     sessions_model.end_harness_instance("s1")
     assert move(claimed, "fixture-server", asking).exit_code == 0
-    assert restarted == [(claimed, holder)]
+    assert started == [(claimed, holder)]
 
 
 def test_server_preloads_serving_modules_and_exit_needs_no_deleted_venv(page_dir):
@@ -664,7 +675,7 @@ def test_a_move_leaves_the_server_another_start_put_in_place(claimed, monkeypatc
         lambda *_args, **_kwargs: pytest.fail("the move restarted the page"),
     )
 
-    vendoring_model.move_server(claimed, "fixture-server")
+    hosting_model.move_server(claimed, "fixture-server")
 
     running = server_model.running_server(claimed)
     assert running is not None and running["server_id"] == "another-server"

@@ -9,6 +9,7 @@ import re
 import select
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -2655,9 +2656,10 @@ def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
     codex_claimed_page, codex_env, tmp_path, spawn, monkeypatch
 ):
     """After an update in place, the adapter the old copy started goes on carrying
-    input until the task's next prompt, whose hook starts this copy's. The old one has
-    ended by the time the new one holds the task, so two copies never both offer it
-    input. A prompt under the same copy keeps its adapter."""
+    input until the task's next prompt, whose hook starts this copy's. The prompt
+    doesn't wait for an old one still in a pass, and the new one holds the adapter's
+    lease, without which it offers nothing, only once the old one has ended. A prompt
+    under the same copy keeps its adapter."""
     program, log = fake_codex_cli(tmp_path)
     environment = codex_env | {
         "CODEX_THREAD_ID": "codex-thread",
@@ -2666,17 +2668,26 @@ def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
     old = spawn_codex_adapter(spawn, program, env=environment)
     monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
-    lease = leases_model.adapter_lease_path("codex-thread")
 
     reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
     assert old.poll() is None
 
-    updated = {**json.loads(lease.read_bytes()), "commit": "0a0a0a0a0a0a"}
-    lease.write_text(json.dumps(updated))
-    reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+    running = leases_model.adapter_leaf("codex-thread")
+    assert running is not None
+    updated = {**running, "commit": "0a0a0a0a0a0a"}
+    leases_model.adapter_lease_path("codex-thread").write_text(json.dumps(updated))
+    old.send_signal(signal.SIGSTOP)
+    try:
+        reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+        assert leases_model.adapter_leaf("codex-thread") == updated
+    finally:
+        old.send_signal(signal.SIGCONT)
     assert old.wait(timeout=STATED_TIMEOUT) == 0
-    assert leases_model.adapter_is_live("codex-thread")
-    assert layer_model.is_running_leaf(json.loads(lease.read_bytes()))
+    wait_for(
+        lambda: leases_model.adapter_leaf("codex-thread"),
+        lambda leaf: leaf is not None and layer_model.is_running_leaf(leaf),
+        failure="this copy's adapter did not take over",
+    )
     sessions_model.end_session("codex-thread")
     wait_for(
         lambda: leases_model.adapter_is_live("codex-thread"),

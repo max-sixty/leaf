@@ -27,7 +27,6 @@ Codex's ten-second check. Queue acceptance precedes the wake, so a failed wake c
 resend accepted input.
 """
 
-import json
 import os
 import shutil
 import subprocess
@@ -54,7 +53,7 @@ from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
 from leaf.base.harness import harness_argument
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import adapter_is_live, adapter_lease_path, wait_is_live
+from leaf.base.leases import adapter_is_live, adapter_leaf, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran, session_record, turn_open
 from leaf.base.state import flocked, session_file
@@ -324,9 +323,7 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
             )
         except TimeoutError:
             raise Refused("the task's Codex delivery is still being prepared") from None
-        if adapter_is_live(session_id) and is_running_leaf(
-            json.loads(adapter_lease_path(session_id).read_bytes())
-        ):
+        if (running := adapter_leaf(session_id)) and is_running_leaf(running):
             yield
             return
         # Existing active ownership already proves the canonical owner and
@@ -340,9 +337,9 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
 
 
 def start_adapter(harness: Harness, codex_path: str, deadline: float | None) -> None:
-    """Start an adapter for `harness`'s task and return once it holds its leases and its
-    queue command answers, or refuse one that hasn't by `deadline`. The caller holds the
-    task's start lock."""
+    """Start an adapter for `harness`'s task and return once it holds the task's
+    watch and its queue command answers, or refuse one that hasn't by `deadline`. The
+    caller holds the task's start lock."""
     with starting_detached(
         ["codex", "run", "--codex-path", codex_path]
         + ["--harness", harness_argument(harness)],

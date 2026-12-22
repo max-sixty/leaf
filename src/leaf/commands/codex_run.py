@@ -14,11 +14,10 @@ can enter a later Codex turn.
 
 An adapter runs the copy of Leaf it loaded (`loaded_copy.load_copy`) until a prompt
 under another copy starts that copy's adapter (`codex_adapter.preparing_adapter`). The
-new one takes the task's watch and waits for this one, which ends at its next pass, to
-let its adapter lease go, so only one offers the task input.
+new one takes the task's watch, and offers nothing until this one, which ends once its
+current pass has, lets its adapter lease go. The prompt doesn't wait for that.
 """
 
-import json
 import sys
 import time
 from contextlib import ExitStack
@@ -33,7 +32,7 @@ from leaf.agents.codex_adapter import (
 from leaf.agents.codex_dialog import CodexDialog
 from leaf.base.detached import Handshake, retry_delay
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import adapter_lease_path
+from leaf.base.leases import release_lease, take_adapter_lease
 from leaf.base.loaded_copy import load_copy
 from leaf.base.sessions import note_dialog, session_record, turn_open
 from leaf.base.state import flocked
@@ -48,8 +47,8 @@ def run_adapter(
     """Own the session watch until every claimed page ends or transfers, or another
     watch takes it, as the adapter of another copy of Leaf does.
 
-    A detached adapter announces its readiness through `handshake` once it holds
-    its leases and its queue command answers, and exits if `leaf page claim` left
+    A detached adapter announces its readiness through `handshake` once it holds the
+    watch and its queue command answers, and exits if `leaf page claim` left
     without committing that start."""
     with ExitStack() as resources:
         # Read before the load, whose check then covers it.
@@ -59,31 +58,29 @@ def run_adapter(
         watch = Watch(harness)
         watch.acquire(supersede=True)
         resources.callback(watch.release)
-        lease = resources.enter_context(flocked(adapter_lease_path(harness.session)))
-        lease.truncate(0)
-        lease.write(json.dumps(running).encode())
-        lease.flush()
+        lease = take_adapter_lease(harness.session, running)
         dialog = CodexDialog(harness.session)
         resources.callback(dialog.close)
         start_lock = adapter_start_lock_path(harness.session)
 
         if handshake is not None and not handshake.announce():
             return 1
+        while lease is None:
+            time.sleep(0.05)
+            lease = take_adapter_lease(harness.session, running)
+        resources.callback(release_lease, lease)
         offers = Offers(codex_path, harness)
         failures = 0
         while watch.holds():
             mark = watch.mark()
             try:
-                if not held_pages(harness.session):
-                    # A start holding this lock may be waiting for this adapter to end,
-                    # so a pass that can't take it asks again whether it still watches.
-                    with flocked(start_lock, deadline=time.monotonic() + 1):
-                        if not held_pages(harness.session):
-                            # No successor starts under the start lock, so the leases
-                            # and this run's log go together.
-                            resources.close()
-                            adapter_log_path(harness.session).unlink(missing_ok=True)
-                            return 0
+                with flocked(start_lock):
+                    if not held_pages(harness.session):
+                        # No successor starts under the start lock, so the leases and
+                        # this run's log go together.
+                        resources.close()
+                        adapter_log_path(harness.session).unlink(missing_ok=True)
+                        return 0
                 offered = adapter_pass(watch, offers)
             # Transport and page errors belong to this retry boundary; neither
             # may end the adapter and strand the pages it claims.

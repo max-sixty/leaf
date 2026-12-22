@@ -83,8 +83,9 @@ def tell(command: str, record: dict, found: list[Finding]) -> bool:
 
 
 def queue_locked(session_id: str, lines: list[str]) -> None:
-    """`queue`, for a caller already holding the session's lock. The turn-end check queues a page's lines under the locks
-    of that page's write, so a later page's failure loses none of them."""
+    """`queue`, for a caller already holding the session's lock. The turn-end check
+    queues a page's lines under the locks of that page's write, so a later page's
+    failure loses none of them."""
     if lines:
         path = session_file(session_id, QUEUED.kind)
         held = QUEUED.read(path) or {"lines": []}

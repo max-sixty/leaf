@@ -12,7 +12,7 @@ valid source before returning, so deliveries use the new vocabulary without need
 a browser or state read first. Invalid source keeps its last good revision and
 reports its check errors. A page with no active revision stays unactivated. A server
 another copy of Leaf started is restarted under this one as the session holding the
-page asks (`move_server`), or as the page is renewed (`renew_layer`).
+page asks (`hosting.move_server`), or as the page is renewed (`renew_layer`).
 
 A page's look is one of the packages it lists, Leaf's own `reading` among them: Leaf
 composes the mandatory layer and then the listed packages in order
@@ -35,7 +35,7 @@ from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.files import refuse_stray_link
-from leaf.base.findings import Finding, hold, note, release
+from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import page_locked, serving_locked
@@ -54,7 +54,6 @@ from leaf.base.schema import (
     PAGE_OWNED_FILES,
 )
 from leaf.base.service import (
-    claim_is_active,
     claimant_matches,
     held_elsewhere,
     is_preview,
@@ -64,10 +63,8 @@ from leaf.base.service import (
 )
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
-    check_servable,
     hide_from_git,
     restarting_server,
-    serving_incarnation,
 )
 from leaf.records.transaction import PageTransaction, reading_page
 from leaf.source.layer import (
@@ -276,34 +273,6 @@ def renew_held(
     if held is None or held["id"] != session_id or is_preview(page_dir):
         return None
     return renew_layer(page_dir, claim_harness(held), deadline=deadline)
-
-
-def move_server(page_dir: Path, server_id: str) -> None:
-    """`server _move`: restart at its address, under this Leaf, the server
-    `server_id` names, which another copy started, as the hooks of the session holding
-    the page ask (`reconnect`).
-
-    A server another start put in its place keeps running, and a page this Leaf can't
-    serve stays with the server serving it (`hosting.check_servable`). These checks and
-    the restart hold the page's serving lock (`leases.serving_locked`), so any other
-    change to the page's server comes wholly before or after them. A restart cut short,
-    as by another update in place, leaves the service enabled, so the session's next
-    prompt serves the page. Nothing reads this command's output, so what it notes is
-    queued for the session's next step (`agent_queue.queue`)."""
-    from leaf.agents.agent_queue import queue
-
-    hold()
-    held = page_claim(page_dir)
-    try:
-        with serving_locked(page_dir):
-            held = page_claim(page_dir)
-            if serving_incarnation(page_dir) == server_id and claim_is_active(held):
-                check_servable(page_dir)
-                with restarting_server(page_dir, claim_harness(held)):
-                    pass
-    finally:
-        if held is not None:
-            queue(held["id"], [str(found) for found in release()])
 
 
 def _reinit(

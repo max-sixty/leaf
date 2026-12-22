@@ -1276,18 +1276,6 @@ def _stop(
         time.sleep(0.05)
 
 
-def serving_incarnation(page_dir: Path) -> str:
-    """The server the page's service names or, where this Leaf reads no service, as
-    over a record a Leaf of another `SERVICE` shape wrote, the one the server lease
-    names (`server.running_server`)."""
-    if (service := read_service(page_dir)) is not None:
-        return service["server_id"]
-    try:
-        return (page_dir / SERVER_LOCK).read_text()
-    except FileNotFoundError:
-        return ""
-
-
 @contextlib.contextmanager
 def restarting_server(page_dir: Path, harness: Harness | None):
     """Hold a page's service down for the block, and start it again after, for the
@@ -1365,3 +1353,26 @@ def restarting_server(page_dir: Path, harness: Harness | None):
             pass
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error
+
+
+def move_server(page_dir: Path, server_id: str) -> None:
+    """`server _move`: restart at its address, under this Leaf, the server
+    `server_id` names, which another copy started, as the hooks of the session holding
+    the page ask (`reconnect`).
+
+    A server another start put in its place keeps running, and a page this Leaf can't
+    serve stays with the server serving it. A restart that fails, as one another update
+    cuts short, leaves the service enabled, so the session's next prompt serves the page
+    or says why it can't."""
+    with serving_locked(page_dir):
+        held, service = page_claim(page_dir), read_service(page_dir)
+        if service is None or service["server_id"] != server_id:
+            return
+        if not claim_is_active(held):
+            return
+        harness, persistent = claim_harness(held), service["lifetime"] == "persistent"
+        _stop_for_replacement(page_dir, None, persistent, harness)
+        with _starting_server(
+            page_dir, persistent=persistent, revive=True, harness=harness
+        ):
+            pass

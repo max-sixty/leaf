@@ -1538,10 +1538,10 @@ def _serve(
 @click.option("--handshake", type=int, required=True, hidden=True)
 def _move(page_dir: Path, server_id: str, handshake: int) -> None:
     """Private child that restarts a page's server under this copy
-    (`vendoring.move_server`), started by a hook of the session holding the page
+    (`hosting.move_server`), started by a hook of the session holding the page
     (`reconnect`)."""
     from leaf.base.detached import Handshake
-    from leaf.pages.vendoring import move_server
+    from leaf.pages.hosting import move_server
 
     with Handshake(handshake) as answer:
         if not answer.announce():

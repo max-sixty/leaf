@@ -4,8 +4,7 @@ Codex, Pi and Antigravity update Leaf by replacing its directory in place, so a 
 imported afterwards would come from the new copy. A page server, Codex's delivery
 adapter, and Pi's watch and pages follower outlive the hooks that start them, so each
 calls `load_copy` as it starts. From then on it runs the copy it loaded, whatever stands
-at its path, until the session's next prompt moves the session to the new copy
-(`reconnect`)."""
+at its path. `reconnect` says how a session moves to the new copy."""
 
 import os
 from pathlib import Path

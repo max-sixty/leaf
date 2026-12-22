@@ -259,10 +259,10 @@ runs that checkout, still for the session its environment names.
 running session to it at `/reload-plugins`, or when a new process of the session starts.
 Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
 
-No process watches for an update or starts its own successor. One that outlives hooks
-and whose copy can be replaced (a page server, the Codex adapter, Pi's watch and pages
-follower) loads its whole copy as it starts (`loaded_copy.load_copy`) and goes on running
-it. So between an update and the session's next prompt, the page still serves, still
+A page server, the Codex adapter and Pi's watch outlive the hooks that start them. None
+checks for an update or starts its own successor: each loads its whole copy as it starts
+(`loaded_copy.load_copy`) and goes on running it, as does Pi's pages follower until the
+page protocol moves. So between an update and the session's next prompt, the page still serves, still
 takes input and still wakes the session, all under the old copy. That prompt's hook runs
 the new one and moves the session's servers and adapter to it (`reconnect`), as does the
 first hook of any kind to run a copy at another path. It leaves alone a server that some

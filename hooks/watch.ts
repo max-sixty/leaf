@@ -3,9 +3,10 @@
  * this owner keeps termination, replacement and completion in the same order.
  *
  * Every ending replaces the old watch, so the new one reads fresh ack evidence and
- * runs the copy of Leaf the session's hooks run after an update. Replacement invalidates completion immediately, but retains the old process
- * until `done` proves it has exited and released its lease. Concurrent endings
- * collapse to the latest request. Shutdown invalidates queued starts and wakes.
+ * runs the copy of Leaf the session's hooks run after an update. Replacement
+ * invalidates completion immediately, but retains the old process until `done` proves
+ * it has exited and released its lease. Concurrent endings collapse to the latest
+ * request. Shutdown invalidates queued starts and wakes.
  */
 
 type Watch = { stop: () => void; done: Promise<string> };
@@ -16,10 +17,7 @@ export class WatchOwner {
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
 
-  ensure(
-    start: () => Watch,
-    wake: (output: string) => void,
-  ): Promise<void> {
+  ensure(start: () => Watch, wake: (output: string) => void): Promise<void> {
     if (this.closed) return this.pending;
     const ending = Symbol();
     this.desired = ending;

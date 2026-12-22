@@ -41,7 +41,7 @@ it shows the session as gone and wakes it no more.
 
 So the session's hooks, which run the new copy, move its processes there. Once the pages
 above are served, the prompt hook has this copy's `server _move` restart at its address
-(`vendoring.move_server`) each held page's server that another Leaf started
+(`hosting.move_server`) each held page's server that another Leaf started
 (`layer.other_serving_leaf`), unless a git checkout at another path started it or the
 page is a preview. It returns once that command has taken the restart on, which runs
 beside the turn. It then replaces an adapter another Leaf runs

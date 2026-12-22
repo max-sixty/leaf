@@ -741,9 +741,9 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
         provenance.update(published["producer"])
         return provenance
     # A payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
-    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself from when this
-    # module's file was made there, which a copy that keeps mtimes still moves, rather than invoking Git, which would otherwise walk up into
-    # any enclosing repo. Where the directory name is a commit SHA, as Claude Code
+    # Antigravity's `plugins/leaf`, or an extracted arm) dates itself by its module's
+    # ctime, which moves even when a copy keeps mtimes. It doesn't invoke Git, which
+    # would walk up into any enclosing repo. Where the directory name is a commit SHA, as Claude Code
     # names its cache entries, record that commit too.
     if not (root / ".git").exists():
         if source.is_file():

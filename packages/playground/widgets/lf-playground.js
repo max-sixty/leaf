@@ -1979,7 +1979,7 @@ export const Playground = Html.component({
               undoable &&
                 actionPress(
                   h,
-                  "word",
+                  "inline",
                   "lf-playground-undo",
                   undefined,
                   { key: "undo" },

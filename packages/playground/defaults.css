@@ -111,11 +111,6 @@ lf-playground {
 .lf-playground-undo {
   flex: none;
   white-space: nowrap;
-  padding: 0;
-  border: 0;
-  color: var(--lf-accent);
-  font: inherit;
-  text-decoration: underline;
 
   &::after {
     content: "";

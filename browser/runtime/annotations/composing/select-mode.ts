@@ -429,7 +429,7 @@ const backTitle = (get: AtomRead) =>
     ? get(searchReturnsToHints.atom)
       ? "back to hints"
       : "close search"
-    : "close picker";
+    : "exit Select mode";
 const runsIf = (live: boolean) => (live ? ("runs" as const) : ("unavailable" as const));
 const searchDoor = (get: AtomRead): KeyRow => ({
   command: "page.search.open",

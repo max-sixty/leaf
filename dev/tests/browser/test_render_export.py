@@ -127,7 +127,7 @@ def test_every_tab_follows_a_runtime_edit(browser, watched_preview):
             restarts.enter_context(restarting(page))
             page.goto(url, wait_until="load")
             status = page.get_by_text(
-                "Leaf couldn't start. Waiting for Leaf to update."
+                "Leaf couldn't start. This page reloads when it can."
             )
             expect(status).to_be_visible()
             pages[resource] = (page, status, documents, len(documents))
@@ -173,7 +173,7 @@ def test_a_service_that_goes_away_mid_start_says_only_that_and_comes_back(
     interrupted = []
     page.add_init_script(
         """(() => {
-          const words = "Leaf couldn't start. Waiting for Leaf to update.";
+          const words = "Leaf couldn't start. This page reloads when it can.";
           const check = () => {
             if (![...document.querySelectorAll('[role="status"]')]
                 .some(node => node.textContent.startsWith(words) && node.checkVisibility())) return;

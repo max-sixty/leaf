@@ -528,12 +528,10 @@ def read_watch_pass[DeliveryResult](
                 continue
         if not reading.lost:
             live.append(reading)
-        else:
+        elif named is not None and paths_same(reading.page_dir, named):
             # A session-wide watcher still serves its other leaves. Treat the
             # unavailable page as fatal only when it is the named watch, or when
             # the completed pass finds no live page left to carry.
-            if named is None or not paths_same(reading.page_dir, named):
-                continue
             note(_server_down(reading))
             return _WatchPass(readings, live, 2)
     lost = [reading for reading in readings if reading.lost]

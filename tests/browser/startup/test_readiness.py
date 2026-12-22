@@ -331,13 +331,11 @@ def test_a_widget_first_draws_the_answer_its_page_already_holds(browser, serve):
         },
     )
     page = browser.new_page()
-    watched(page)
     page.add_init_script(RECORDED_PICK_STATES)
     with hold_routes(page, "**/widgets/lf-options.js") as module:
-        with page.expect_request("**/widgets/lf-options.js"):
-            page.goto(url, wait_until="commit")
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the widget's module")
         page.wait_for_function("() => document.body.hasAttribute('data-lf-reading')")
-        assert module, "the widget's module was not held"
     wait_until_ready(page)
     expect(page.locator("#recorded-b .lf-pick")).to_have_attribute(
         "aria-checked", "true"

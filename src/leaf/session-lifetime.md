@@ -197,7 +197,8 @@ any other.
 A session that is resumed finds its pages' servers retired and its claims naming an
 owner that has gone. So before it opens the turn, the prompt hook takes back and serves
 each page the session still means to serve (`reconnect.py` says which those are). The
-agent hears only of a page that didn't start.
+agent hears only of a page whose start was refused. A start still under way when the hook
+must end goes on without it.
 
 ### Nudging a session with no watcher
 
@@ -222,6 +223,10 @@ is first served (`../../skills/leaf/references/serving-pages.md`, "Page lifetime
 `session` server retires a second or two after no live session holds its page, and a
 `persistent` one runs until `leaf server stop`. A claim coming or going never changes
 the record, so a session that takes the page after its server retired can revive it.
+Only a stop makes the record say to stay down. One server replacing another leaves it
+saying to serve the page throughout, so a replacement cut short at any point leaves what
+a server's death does. The record names the server that should run, and a server that
+finds another named there exits.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
@@ -230,8 +235,7 @@ dies again, is **lost**. A `leaf wait` that names one page ends when that page i
 One that covers all the session's pages ends once none of them is left to watch. A watch
 between turns then ends without waking the session, unless a line queued to wake it
 still waits, and leaves the page to the next prompt. A stopped server isn't lost:
-stopping is the agent's choice, and `page init` stops a server for a moment too, so a
-wait goes on watching the page.
+stopping is the agent's choice, so a wait goes on watching the page.
 
 A session that ends has neither finished its work nor stopped its pages, so its tasks
 and its services stay as they were.
@@ -297,7 +301,7 @@ have ended or whose owner died without a SessionEnd (`service.retire_dead_sessio
 
 ### Starting a server
 
-Starting a server first sets up what carries input to the session, such as Codex's
+`leaf server start` first sets up what carries input to the session, such as Codex's
 adapter, then starts the server, and publishes the claim last. So a start that is
 refused or cancelled takes the page from nobody, and `service.json` says what it said
 before. A start that replaces a running server stops the old one before it binds, so a
@@ -306,7 +310,8 @@ persistent serve, or one from a bare shell, claims nothing and sets up no delive
 Every claim publication has an id of its own (`acquisition`), and a rollback compares
 those ids rather than times or lifecycle fields.
 
-Preparing a harness's delivery comes before every lock below. On Codex it takes the
+Preparing a harness's delivery comes before every lock below, except that the prompt
+hook, which takes back pages already its session's, claims them first. On Codex it takes the
 adapter's start lock (`codex_adapter.preparing_adapter`) and keeps it until the claim is
 published, so that the adapter doesn't retire because the session owns no page yet. The
 adapter can take a page's serving lock while it holds its start lock, so taking the two
@@ -317,7 +322,7 @@ Then locks are taken in this order, and nothing is taken under the last:
 1. the page's serving lock (`leases.serving_locked`). Whatever changes the page's server
    or the session holding the page takes it before reading the state it decides from,
    and keeps it until the change is complete, so a second change starts from what the
-   first left;
+   first left. Only a start that a hook left goes on without it;
 2. the page lock (`leases.page_locked`), for service changes, for `page init`, and for a
    command that checks the page and then appends to its log, which holds the lock across
    both. A start holds it from before its socket is bound until it is accepted or
@@ -329,4 +334,6 @@ Then locks are taken in this order, and nothing is taken under the last:
 
 A page's own server never takes the serving lock, since a restart holding it waits for
 that server to exit. A hook that needs the serving lock waits no longer than its own
-deadline allows.
+deadline allows. A start that a hook left holds no serving lock. It decides under the
+page lock whether the page is still to be served, for that session, and by no other
+server yet.

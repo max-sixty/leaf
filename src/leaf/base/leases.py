@@ -208,13 +208,18 @@ def page_locked(page_dir: Path):
     return flocked_descriptor(page_dir, os.O_RDONLY | os.O_DIRECTORY)
 
 
+class ServerChanging(Refused):
+    """A change to a page's server that a hook had no time left to make or wait for."""
+
+
 @contextlib.contextmanager
 def serving_locked(page_dir: Path, *, deadline: float | None = None):
     """Hold the page's serving lock, which every change to which server runs the
     page holds from the reading that decides it until the change is complete: a
     stop until the old server has released its lease, a start until the new server
     is ready or refused, a restart across its stop, its block and its start, and a
-    revival (`hosting`). A second change waits, then decides from what the first
+    revival (`hosting`), except that a start a hook left goes on without it
+    (`hosting.start_server`). A second change waits, then decides from what the first
     left. Every change to which session holds the page, a claim's publication or
     withdrawal, holds it too (`transaction.PageTransaction.publishing_claim`), so a
     change to the page's server sees one holder throughout; a wake's update to the
@@ -233,7 +238,7 @@ def serving_locked(page_dir: Path, *, deadline: float | None = None):
         try:
             held.enter_context(flocked(page_dir / SERVING_LOCK, deadline=deadline))
         except TimeoutError:
-            raise Refused(
+            raise ServerChanging(
                 f"another change to {page_dir}'s server is still under way"
             ) from None
         yield

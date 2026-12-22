@@ -246,7 +246,8 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
     claim exists, without an adapter retiring in that gap, and a failed
     preparation precedes any page ownership transition. Its holder may be waiting
     for a page's serving lock, which comes after it (`leases.serving_locked`), so a
-    hook passes its `deadline`, past which it is refused.
+    hook passes its `deadline`, past which it is refused, or leaves an adapter it
+    started to finish starting (`detached.StillStarting`).
     """
     if wait_is_live(None, harness.session) and not adapter_is_live(harness.session):
         yield
@@ -272,11 +273,16 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         # lend an ended session their former authority.
         if not held_pages(session_id):
             ensure_session(session_id, harness.owner())
-        start_adapter(harness, executable, None)
+        start_adapter(harness, executable, None, deadline)
         yield
 
 
-def start_adapter(harness: Harness, codex_path: str, launcher: Path | None) -> None:
+def start_adapter(
+    harness: Harness,
+    codex_path: str,
+    launcher: Path | None,
+    deadline: float | None = None,
+) -> None:
     """Start an adapter for `harness`'s task through `launcher`, or else under this
     process's interpreter, and return once it holds its leases and its queue
     command answers. The caller holds the task's start lock."""
@@ -286,5 +292,6 @@ def start_adapter(harness: Harness, codex_path: str, launcher: Path | None) -> N
         what="Codex delivery",
         log=adapter_log_path(harness.session),
         launcher=launcher,
+        deadline=deadline,
     ):
         pass

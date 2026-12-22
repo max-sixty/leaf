@@ -111,8 +111,6 @@ const after = (head        , words        , step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS =
-  "This tab reconnects when an agent reopens the page. Keep it open so changes made here go through.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -313,13 +311,15 @@ export function pageStatus(
   // and the words stay a report (floating-panel.css).
   if (reach !== "reached") {
     if (isClosed({ reach: options, authoritative: state })) {
-      const summary = `Page closed — start ${state?.agent ?? "the agent"} and ask for the page`;
+      const agent = state?.agent ?? "the agent";
+      const summary = `Page closed — ask ${agent} for it`;
+      const adds = `Start ${agent}, ask for this page, and this tab reconnects. Keep it open so changes made here go through.`;
       return {
         kind: "closed",
         tone: "",
         summary,
-        explanation: `${summary}. ${CLOSED_ADDS}`,
-        adds: CLOSED_ADDS,
+        explanation: `${summary}. ${adds}`,
+        adds,
       };
     }
     return {

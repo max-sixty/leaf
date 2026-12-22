@@ -179,7 +179,7 @@ def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
         "placeholder", re.compile(r"^Not on this page right now\b")
     )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
-    closed = re.compile("Page closed — start Claude and ask for the page")
+    closed = re.compile("Page closed — ask Claude for it")
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf).to_have_attribute("aria-label", closed)
 

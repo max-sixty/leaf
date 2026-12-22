@@ -401,3 +401,28 @@ def test_options_in_a_filter_wider_than_the_column_are_as_wide_as_the_filter(
     whole = page.locator("#wide").evaluate(width)
     assert whole > 900
     assert page.locator("#picks").evaluate(width) == pytest.approx(whole, abs=1)
+
+
+def test_a_filtered_list_of_names_takes_its_ends_from_the_names_that_show(
+    browser, serve
+):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Filtered names",
+                '<lf-group id="ask" label="Which one?">'
+                '<lf-filter id="names"><lf-options id="picks" closed>'
+                '<lf-option id="one">Alder</lf-option><lf-option id="two">Birch oak</lf-option>'
+                '<lf-option id="three">Cedar oak</lf-option><lf-option id="four">Elm</lf-option>'
+                "</lf-options></lf-filter></lf-group>",
+            )
+        ),
+    )
+    ends = """option => { const s = getComputedStyle(option);
+      return [s.marginTop, s.borderTopLeftRadius, s.borderBottomLeftRadius]; }"""
+    first, last = (page.locator(at).evaluate(ends) for at in ("#one", "#four"))
+    page.locator("#names").get_by_role("searchbox").fill("oak")
+    expect(page.locator("#names [data-lf-filter-hidden]")).to_have_count(2)
+    assert page.locator("#two").evaluate(ends) == first
+    assert page.locator("#three").evaluate(ends) == last

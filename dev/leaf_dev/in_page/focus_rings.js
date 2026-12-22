@@ -791,11 +791,6 @@ export function ringsDrawn(rectangles                  )                {
         preview && (!own || preview.hasAttribute("data-lf-placed"))
           ? shadowed(preview)
           : null;
-      // An option's digit stands over its start edge on purpose, so no ring is read under
-      // one.
-      const digits = [...el.querySelectorAll('[part~="key"]')].map((digit) =>
-        digit.getBoundingClientRect(),
-      );
       const inside = (r       , x        , y        ) =>
         x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
       // A press of the box's own standing in front is chrome seated on its border on
@@ -825,7 +820,6 @@ export function ringsDrawn(rectangles                  )                {
           if (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom)
             continue;
           if (previewed && inside(previewed, x, y)) continue;
-          if (digits.some((digit) => inside(digit, x, y))) continue;
           if (orderedAt(x, y) && exposed(x, y)) points.push([x, y]);
         }
         if (points.length >= 4) runs.push({ side, points });

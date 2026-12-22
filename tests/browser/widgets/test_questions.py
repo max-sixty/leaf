@@ -459,12 +459,12 @@ def test_pictures_in_options_laid_across_fit_the_window(browser, serve):
     assert fhd["bare"]["w"] == fhd["auth"]["w"], fhd
     assert fhd["bare"]["h"] == fhd["auth"]["h"], fhd
 
-    # A window too narrow for two cards side by side: the cap lifts.
-    resized(page, 440, 720)
+    # Narrow window where across cards stack: the cap lifts.
+    resized(page, 600, 720)
     narrow = page.evaluate(read)
     assert len(set(narrow["bareTops"])) == 3, narrow
-    assert narrow["bare"]["maxBlock"] == "none", narrow
-    assert narrow["auth"]["maxBlock"] == "none", narrow
+    assert float(narrow["bare"]["maxBlock"].removesuffix("px")) > 2000, narrow
+    assert float(narrow["auth"]["maxBlock"].removesuffix("px")) > 2000, narrow
 
 
 def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):

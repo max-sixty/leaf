@@ -34,7 +34,6 @@ export const SECTION = "In the options";
 export const KeyBadge =      (h             ) =>
   h.span
     .attrs(offerAttributes("span", "lf-key-badge"))
-    .attr("aria-hidden", "true")
     .attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a

@@ -367,7 +367,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
                      .sort((a, b) => a[2] - b[2])"""
     expect(hints).to_have_count(4)
     assert [digit for digit, _, _ in hints.evaluate_all(down)] == ["1", "2", "3", "4"]
-    # Done's digit stands on the button's edge, out of flow: wearing it moves no edge.
+    # Done's digit sits inside the button, out of flow: wearing it moves no edge.
     assert done.bounding_box() == unhinted
     expect(done).to_have_attribute("aria-keyshortcuts", "4")
     page.keyboard.press("4")
@@ -2153,11 +2153,10 @@ SELECT_ROW_WORDS = """el => {
 
 
 def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve):
-    """An option's digit stands on its start edge, before the control it labels, and takes
-    no pointer. A press on it, or below it at that edge, is the option's and picks it. On
-    the add field's digit it puts the user in the field. The press here stands below the
-    digit of an option of several lines, where the digit and mark align to the first line
-    rather than centring vertically."""
+    """An option's digit stands inside its start edge, before the control it labels, and
+    takes no pointer, so a press on any of it is the option's and picks it. On the add
+    field's digit it puts the user in the field. In an option of several lines the digit
+    and mark align to the first line rather than centring vertically."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     day = page.locator("#wh-day")
     night = page.locator("#wh-night")
@@ -2193,14 +2192,14 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     assert row["y"] + row["height"] - (seat["y"] + seat["height"]) > seat["height"], (
         "the row isn't several lines tall"
     )
-    page.mouse.click(seat["x"] + seat["width"] / 2 + 2, row["y"] + row["height"] - 8)
+    page.mouse.click(seat["x"] + 1, seat["y"] + seat["height"] / 2)
     expect(night).to_have_attribute("selected", re.compile(".*"))
 
     day.locator(".lf-pick").focus()
     add = page.locator("#when .lf-another > .lf-key-badge")
     expect(add).to_have_text(re.compile(r"\S"))
     seat = add.bounding_box()
-    page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
+    page.mouse.click(seat["x"] + 1, seat["y"] + seat["height"] / 2)
     expect(page.locator("#when .lf-another leaf-text")).to_be_focused()
 
     round_trip(page)
@@ -2208,7 +2207,29 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
         e["detail"]["value"]
         for e in events_model.read_events(serve.page_dir)
         if e["kind"] == "action"
-    ] == [["wh-night"]], "the press at the option's edge picked it other than once"
+    ] == [["wh-night"]], "the press on the option's digit picked it other than once"
+
+
+def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "padded options",
+                '<lf-group id="ask" label="Which one?"><lf-options id="picks">'
+                '<lf-option id="titled" label="One"><strong>One</strong> Today.</lf-option>'
+                '<lf-option id="other" label="Two"><strong>Two</strong> Later.</lf-option>'
+                "</lf-options></lf-group>",
+                head="<style>lf-option { padding: 1rem }</style>",
+            )
+        ),
+    )
+    option, mark, name = (
+        page.locator(at).bounding_box()
+        for at in ("#titled", "#titled > .lf-pick", "#titled > strong")
+    )
+    assert option["x"] < mark["x"]
+    assert mark["x"] + mark["width"] < name["x"]
 
 
 def test_a_cards_mark_stays_put_and_in_sight_beside_its_digit(browser, serve):
@@ -2349,14 +2370,14 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     engine, request, serve
 ):
     """The option whose mark the keyboard is on wears the focus ring one band inside its
-    edge, all four sides of it, under the digit that stands on its start edge."""
+    edge, all four sides of it, clear of its digit."""
     page = open_page(request.getfixturevalue(engine), serve(ROW_OPTIONS_PAGE))
     page.locator("#wh-day .lf-pick").focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(page.locator("#wh-day .lf-pick")).to_be_focused()
     expect(page.locator("#wh-day")).to_have_css("outline-style", "solid")
-    page.add_style_tag(content=".lf-key-badge { visibility: hidden }")
+    expect(page.locator("#wh-day .lf-key-badge")).to_have_text(re.compile(r"\S"))
     rendered(page)
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)

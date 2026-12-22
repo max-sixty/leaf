@@ -168,7 +168,7 @@ OVER_WORDS = """(el, id) => {
 # placed from and where the option's own room starts.
 #
 # The option's width and the opening of its prose come back with the chip, because where
-# the chip belongs is a relation rather than a pinned number: astride the option's start
+# the chip belongs is a relation rather than a pinned number: inside the option's start
 # edge, before its mark and off the authored words.
 #
 # `first` is the chip's middle against the middle of the first rendered line of the

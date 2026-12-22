@@ -38,6 +38,12 @@
   inherits: true;
   initial-value: 0px;
 }
+/* The tallest a picture stands in an option laid across (below). */
+@property --lf-option-picture {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 
 lf-options {
   --lf-option-line: 1lh;
@@ -45,6 +51,8 @@ lf-options {
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
+  /* The digit stands here, clear of the focus ring at the edge and of the mark. */
+  --lf-option-pad-start: calc(var(--lf-focus-ring-w) + var(--lf-key-badge-size));
   /* The options read the group's width (`across`, below). A size container has no width
    * of its own, so it says what it takes where nothing else gives it one, as in a table's
    * cell. */
@@ -80,32 +88,37 @@ lf-option {
   color: var(--lf-ink);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-/* The mark's column stands from the page's first paint, before the view draws. */
+/* The mark's column stands from the page's first paint, before the view draws. It
+ * outranks a page's own padding, which would let the mark out of the card: the author's
+ * words can be bare text, which nothing but the option's padding sets in. */
 @media screen {
   lf-options:not(:where([data-lf-exhibit]) *) > lf-option,
-  lf-options:has(> lf-option > [part~="mark"]) > lf-option {
-    padding-inline-start: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+  lf-option:has(> [part~="mark"]) {
+    padding-inline-start: calc(
+      var(--lf-option-pad-start) + var(--lf-option-lead)
+    ) !important;
   }
 }
 
 /* Options that are names alone are a list, each sharing an edge with the next, and the
- * field that adds one is its last line. */
+ * field that adds one is its last line. A filter hides some, so the ends are the first
+ * and last that show. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
   --lf-option-pad: 8px;
   & > :is(lf-option, [part~="another"]) {
     border-radius: 0;
   }
-  & > lf-option:first-of-type {
+  & > lf-option + :is(lf-option, [part~="another"]) {
+    margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
+  }
+  & > :nth-child(1 of lf-option:not([data-lf-filter-hidden]), [part~="another"]) {
+    margin-block-start: 0;
     border-start-start-radius: var(--lf-r);
     border-start-end-radius: var(--lf-r);
   }
-  & > lf-option:last-of-type:not(:has(+ [part~="another"])),
-  & > [part~="another"] {
+  & > :nth-last-child(1 of lf-option:not([data-lf-filter-hidden]), [part~="another"]) {
     border-end-start-radius: var(--lf-r);
     border-end-end-radius: var(--lf-r);
-  }
-  & > lf-option + :is(lf-option, [part~="another"]) {
-    margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
   }
   & > lf-option:is([selected], :hover) {
     z-index: 1;
@@ -232,9 +245,8 @@ lf-option > [part~="mark"]::before {
 lf-option > [part~="mark"] + * {
   margin-block-start: 0;
 }
-/* The digit that answers with an option, opens the field or presses Done stands astride
- * its start edge on the first line. There it needs no room while no digit shows, and it
- * covers neither the circle nor a pick's check. */
+/* The digit that answers with an option, opens the field or presses Done stands between
+ * its start edge and its mark, on the first line. */
 lf-option > [part~="key"],
 lf-options > [part~="another"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
@@ -242,7 +254,7 @@ lf-options > [part~="done"] [part~="key"] {
   inset-block-start: calc(
     var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-key-badge-size)) / 2
   );
-  inset-inline-start: calc(var(--lf-key-badge-size) / -2);
+  inset-inline-start: var(--lf-focus-ring-w);
 }
 /* The block an option is about (its `for`), named as the chrome names it. It floats to the
  * end of the words' last line where it fits there, and drops under them where it doesn't.
@@ -291,7 +303,8 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 }
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
-  lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected]:hover {
+  lf-options[multiple]:not(:has(> lf-option[label]))
+    > lf-option[selected]:has(> [part~="press"][aria-disabled="false"]):hover {
     --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
     & > [part~="mark"]::before {
@@ -385,21 +398,22 @@ lf-option[selected] > [part~="mark"]::before {
       --lf-option-count: 6;
     }
     &:has(> lf-option:nth-of-type(7):not([data-lf-added])) {
-      --lf-option-count: 1;
+      --lf-option-count: 999;
+    }
+    & > lf-option {
+      --lf-option-picture: calc(60dvh + max(0px, var(--lf-options-row) - 100cqi) * 999);
     }
   }
   /* A picture laid across leaves room in the window for each card's name and case, where
-   * the group is wide enough for two cards side by side. Stopping at a widget's own
+   * the cards share a row, and stands at its size where they stack. Stopping at a widget's own
    * drawing leaves a chart at its size, and stopping at a question inside an option
    * leaves that one its own arrangement. */
-  @container lf-options (width >= 29rem) {
-    @scope (lf-options[across]) to (:scope [data-lf-gen], :scope lf-options) {
-      img,
-      svg:where(:not([data-lf-icon])),
-      video {
-        max-block-size: 60dvh;
-        object-fit: contain;
-      }
+  @scope (lf-options[across]) to (:scope [data-lf-gen], :scope lf-options) {
+    img,
+    svg:where(:not([data-lf-icon])),
+    video {
+      max-block-size: var(--lf-option-picture);
+      object-fit: contain;
     }
   }
 }
@@ -423,7 +437,7 @@ lf-options > [part~="another"] {
     inset-block-start: calc(
       var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
     );
-    inset-inline-start: var(--lf-option-pad-inline);
+    inset-inline-start: var(--lf-option-pad-start);
     inline-size: var(--lf-option-mark);
     block-size: var(--lf-option-mark);
     background:
@@ -431,18 +445,12 @@ lf-options > [part~="another"] {
       linear-gradient(var(--lf-muted) 0 0) center / 2px 66% no-repeat;
     pointer-events: none;
   }
-  & > [part~="key"] {
-    pointer-events: none;
-  }
   & .lf-compose-field {
     --lf-compose-pad-block: var(--lf-option-pad);
-    /* It reaches out under the digit, which takes no press of its own. */
-    --lf-option-key-reach: calc(var(--lf-key-badge-size) / 2);
     --lf-compose-pad-inline-start: calc(
-      var(--lf-option-key-reach) + var(--lf-option-pad-inline) + var(--lf-option-lead)
+      var(--lf-option-pad-start) + var(--lf-option-lead)
     );
     position: static;
-    margin-inline-start: calc(-1 * var(--lf-option-key-reach));
     & > leaf-text {
       min-block-size: 0;
       border: 0;
@@ -462,14 +470,13 @@ lf-options > [part~="another"] {
     visibility: hidden;
   }
 }
-/* Done ends a question that takes several answers. Its word clears the digit on its edge as
- * an option's circle does. */
+/* Done ends a question that takes several answers. Its word clears its digit. */
 lf-options > [part~="done"] {
   justify-self: start;
   position: relative;
   & > .lf-done {
-    padding-inline-start: var(--lf-option-pad-inline);
-    padding-inline-end: var(--lf-option-pad-inline);
+    padding-inline-start: calc(var(--lf-option-pad-start) + var(--lf-sp-1));
+    padding-inline-end: calc(var(--lf-option-pad-start) + var(--lf-sp-1));
   }
   & [part~="key"] {
     inset-block: 0;

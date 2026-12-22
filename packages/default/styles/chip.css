@@ -31,7 +31,3 @@
   background: var(--lf-warn-tint);
   color: var(--lf-warn-ink);
 }
-.lf-chip[data-lf-tone="danger"] {
-  background: var(--lf-danger-tint);
-  color: var(--lf-danger-ink);
-}

@@ -522,7 +522,7 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
 def test_a_questions_digits_are_drawn_whole(browser, serve):
     """A binding badge arrives into room its option already holds, and lands on nothing.
 
-    A digit stands astride its option's start edge, half outside it. A placement there can
+    A digit stands between its option's start edge and its mark. A placement there can
     be cut by a box that clips, or land on a neighbour's words, and neither shows up as a
     failure: a clipped element still reports its whole box and still answers
     `to_be_visible`, and a chip drawn over words breaks no rule anybody had written. So
@@ -547,9 +547,9 @@ def test_a_questions_digits_are_drawn_whole(browser, serve):
             cut = chip.evaluate(CLIPPED_BY)
             assert cut is None, f"{id_}'s digit is cut: {cut}"
             sits = chip.evaluate(INSIDE_ITS_OPTION)
-            assert sits["x"] < 0 < sits["ends"] < sits["opens"], (
+            assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
                 f"{id_}'s digit runs {sits['x']}…{sits['ends']} in an option whose "
-                f"words open at {sits['opens']}, so it is not astride the start edge"
+                f"words open at {sits['opens']}, so it is not between the edge and the mark"
             )
             level = sits["first"] if sitting == "card" else sits["level"]
             assert abs(level) <= 1, (

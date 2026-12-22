@@ -1489,6 +1489,49 @@ def card_reply_large(page: Page) -> None:
     page.keyboard.insert_text("\n" + "\n".join(f"Reply line {n}" for n in range(40)))
 
 
+def card_reply_narrowed(page: Page) -> None:
+    """The first margin card with a reply being typed, once the window narrows to a
+    phone's: no card stands there, so the thread goes to the floating panel with the
+    user in its reply, words and caret and all (features/thread-routes.js, passive
+    moves)."""
+    card_reply(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    settle(page)
+
+
+def card_reply_hidden(page: Page) -> None:
+    """The first margin card with a reply being typed, once a revision hides the
+    passage it stands at: the card has nothing to stand beside, so the thread goes to
+    the floating panel with the user in its reply, words and caret and all
+    (features/thread-routes.js, passive moves)."""
+    card_reply(page)
+    source = served_page.get().directory / "index.html"
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            '<li id="plan-stop">', '<li id="plan-stop" hidden>', 1
+        ),
+        encoding="utf-8",
+    )
+    as_agent("page", "stamp", "--text", "Hid the stop step")
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    settle(page)
+
+
+def card_reply_hidden_resumed(page: Page) -> None:
+    """The hidden passage's reply after the user stepped out of it, resumed with
+    Resume writing (`g i`): in the floating panel, where the page draws the thread now,
+    with its words and caret."""
+    card_reply_hidden(page)
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    page.wait_for_function(
+        "() => document.activeElement?.matches('.lf-page-thread leaf-text,"
+        " .lf-fp-field leaf-text')"
+    )
+    settle(page)
+
+
 def card_reply_resolved(page: Page) -> None:
     """The user resolves a thread while its unsent reply has words."""
     card_reply(page)
@@ -5021,6 +5064,9 @@ STATES = (
     State("proxy-part", "pr-walkthrough", proxy_part),
     State("proxy-gloss", "pr-walkthrough", proxy_gloss),
     State("plan-card-reply-resolved", "review-a-plan", card_reply_resolved),
+    State("plan-card-reply-narrowed", "review-a-plan", card_reply_narrowed),
+    State("plan-card-reply-hidden", "review-a-plan", card_reply_hidden),
+    State("plan-card-reply-hidden-resumed", "review-a-plan", card_reply_hidden_resumed),
     State("section-ring-keyboard", "review-a-plan", section_ring_by_keyboard),
     State("plan-marks", "review-a-plan", plan_marks),
     State("plan-marks-draft", "review-a-plan", plan_marks_draft),

@@ -451,6 +451,7 @@ const askedMessage =      (
             thread: threadKey,
             message: messageKey,
             notice: !drawn,
+            replies: false,
             commands: parts.commands,
           },
         }),

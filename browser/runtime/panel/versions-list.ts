@@ -7,7 +7,7 @@
    Compare, or Hide for the active comparison base, where the picker offers it, and
    Showing for the revision shown, so the two words line up. Showing stands outside the
    press, as Compare does, over the row's end; the press carries it as `aria-current`.
-   Versions opens at the version it offers to compare with, else at the revision shown,
+   Versions opens at the revision it offers to compare with, else at the one shown,
    the row marked `data-lf-at`, which the panel's walk starts from.
 
    A stateless Effect UI view (`versionsListView`) rendered directly inside
@@ -30,8 +30,8 @@ type Entry = VersionsReading["rows"][number];
 export const versionKey = (entry: { version: number | null; revision: number }) =>
   `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
 /** What pressing a version's row, or its name in the menu's search, says. */
-export const pressedVersion = ({ version, current, active }: Entry) =>
-  PanelEvents.PressedVersion({ version, current, active });
+export const pressedVersion = ({ revision, current, active }: Entry) =>
+  PanelEvents.PressedVersion({ revision, current, active });
 
 const VersionView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
@@ -39,7 +39,7 @@ const VersionView = <Msg>(
   at: boolean,
   comparing: boolean,
 ) => {
-  const { version, name, note, current, comparable } = entry;
+  const { name, note, current, comparable } = entry;
   const key = versionKey(entry);
   return h.div
     .key(key)
@@ -78,7 +78,7 @@ const VersionView = <Msg>(
                   "aria-label",
                   comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
                 )
-                .on("click", PanelEvents.PressedCompare({ version }))
+                .on("click", PanelEvents.PressedCompare({ revision: entry.revision }))
                 .children(
                   h.span
                     .attr("data-lf-room", "Compare")
@@ -89,7 +89,7 @@ const VersionView = <Msg>(
     );
 };
 
-// It opens at the version it offers to compare with (features/version-picker.js,
+// It opens at the revision it offers to compare with (features/version-picker.js,
 // `selection.offered`), else at the revision shown.
 export const opensAt = ({ selection }: VersionsReading, entry: Entry) =>
   selection.offered === null

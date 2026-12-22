@@ -1,19 +1,16 @@
-/* lf-sample: content with a provenance gutter. `interactive` keeps inline
+/* lf-sample: content marked as a sample. `interactive` keeps inline
  * widgets in the parent page's state, with no child document or sample controls; they
  * still ask nothing of the user (`exhibit`).
  * Without that flag, it is quoted material — a widget or section the page exhibits rather
- * than speaks (a sample decision, a demo board). It wears the quotation idiom, a
- * muted left gutter — not the callout's tinted field, and not the left-accent bar
- * that rule forbids: a quotation's gutter marks provenance, an accent bar demands
- * attention. The content itself renders at full fidelity
- * (an exhibit must show the real thing), so the gutter alone says "mention, not
- * use". Input never leaves one: the interactive widgets check the exhibit's mark before
- * wiring (lf-options.js, lf-board.js), so a quoted group shows its options and takes
- * no pick, and a quoted board stays the static board the theme already renders.
+ * than speaks (a sample decision, a demo board). A plain frame says where the exhibit
+ * starts and ends, and the content inside renders at full fidelity (an exhibit must show
+ * the real thing). Input never leaves a quoted one: the interactive widgets check the
+ * exhibit's mark before wiring (lf-options.js, lf-board.js), so a quoted group shows its
+ * options and takes no pick, and a quoted board stays the static board the theme already
+ * renders.
  *
- * The gutter runs beside the exhibit and nothing else, and the note over a quoted
- * sample, this theme's "quoted", stands outside it (browser/AGENTS.md, "A word about
- * shown material stands outside it").
+ * The note over a quoted sample, this theme's "quoted", stands outside its frame
+ * (browser/AGENTS.md, "A word about shown material stands outside it").
  *
  * The word over it is the user's; `lf-sample` is the author's. A tag names a member
  * of a vocabulary its author picks from and can afford a word to learn, where the note's
@@ -25,7 +22,7 @@
  * `display: table` is what stands it outside. A caption box is laid out beyond the
  * table box's border, in flow, so it reserves its own room and wraps like any other
  * run of words — where lifting the note out with absolute positioning would hang the
- * room above the gutter on a number read out of a browser once. The exhibit keeps the
+ * room above the frame on a number read out of a browser once. The exhibit keeps the
  * layout it had: consecutive non-table children are wrapped in one anonymous cell, so
  * what is inside is a block flow whose margins collapse between its blocks exactly as
  * they do out on the page, which is the fidelity an exhibit is for. What a cell cannot
@@ -37,31 +34,19 @@
  *
  * What the layout costs is a declaration for each thing a block had for free. A table
  * shrink-wraps, so the width is asked for whole and stated border-box, which is what
- * keeps the gutter and the inset inside the column rather than 27px past it. And a
+ * keeps the frame and the inset inside the column. And a
  * table sizes to its content besides, so a wide board in it comes out wider than its
  * column, with the document scrolling sideways to reach what the board's own overflow
  * holds — which is what `table-layout: fixed` settles, and
  * what test_a_sample_holds_a_wide_exhibit_inside_the_column holds it to.
  *
- * The bar is 3px and the exhibit is inset `--lf-sp-4`: the bar is the whole of the
- * marking, since the note stands off it, and it is read
- * against content that draws its own boxes — a sample full of cards is one more line
- * on a page of borders, where a quoted paragraph is the only rule in a column of prose.
- * The note stands 4px off the bar and the theme's own 18px under the paragraph above,
+ * The note stands 4px off the frame and the theme's own 18px under the paragraph above,
  * because proximity is what says which block a line belongs to, and this line belongs
  * to the exhibit.
  *
- * Beside the exhibit is how far the bar runs as well as where it starts, and the cell is
- * what made that a rule to write rather than something that happens. A block reserves
- * room against the neighbours it expects; a table cell is a margin barrier, so the room
- * the exhibit's outermost blocks reserve cannot collapse out of the marking and would
- * be painted as bar instead, over the first card and under the last, held for
- * neighbours that are not there — and the user read the top as the loose end, because
- * the note is 4px off the bar and so appears to open it, leaving a marking that begins
- * at a line and then waits for the thing it is marking. So the sample states no
- * padding of its
- * own and declares the frame, which drops those margins where they abut the marking:
- * what separates a sample from the prose around it is its own 18px, stated once.
+ * A table cell is a margin barrier, so the room the exhibit's outermost blocks reserve
+ * against neighbours cannot collapse out of the frame. The sample declares the frame,
+ * which drops those margins at its edges, and states its own padding instead.
  *
  * The trim that declaration buys is the layer's (base.css), and the reach is the direct
  * children, which is what a selector has. Nothing about the note is stated here: it is
@@ -76,11 +61,11 @@
  * same selector over a padded one — a callout leading a sample — closes up that box's
  * own first line, which is the exhibit rendering at less than full fidelity, the one
  * thing a sample promises. So no selector reaches a boxless child's children, and what
- * holds this is a reading of the painted bar against the exhibit's own boxes over every
- * sample the corpus has (test_the_gutter_runs_beside_the_exhibit_and_no_further). */
+ * holds this is a reading of the frame against the exhibit's own boxes over every sample
+ * the corpus has (test_the_frame_stands_evenly_round_the_exhibit). */
 /* A table box keeps to its content unless given a width, so the sample fills its holder,
  * and an authored width widens it (layouts.css). In a grid or flex row it keeps its own
- * height, so its gutter runs beside the exhibit and no further. */
+ * height, so its frame ends with the exhibit. */
 lf-sample {
   display: table;
   table-layout: fixed;
@@ -88,22 +73,17 @@ lf-sample {
   align-self: start;
   box-sizing: border-box;
   margin: 18px 0;
-  padding-left: var(--lf-sp-4);
-  border-left: 3px solid var(--lf-border);
+  padding: var(--lf-sp-3);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r);
   --lf-block-frame: 1;
 }
-/* A quoted sample's note, "quoted", says it takes no input. It takes the label font
- * (elements.css, `.lf-label`), stated here since a pseudo-element can't wear the class. A
- * sample that works, interactive or live, wears none, since its gutter or frame already
- * marks it a sample. The user chose that over opening with "interactive sample" or
- * "live sample", a word whose one distinction, this page's log or the sample's own, the
- * note doesn't draw; a live sample's Reset and Full view set it apart. A sample's
+/* A quoted sample's note, "quoted", says it takes no input, and an interactive one's
+ * says "sample", since its frame alone reads as the page's own question. It takes the
+ * label font (elements.css, `.lf-label`), stated here since a pseudo-element can't wear
+ * the class. A live sample wears none: its Reset and Full view mark it. A sample's
  * `label` draws nothing (lf-sample.js). */
-lf-sample:not(
-    [interactive],
-    :has(> template[data-sample]),
-    :has(> .lf-sample-view)
-  )::before {
+lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::before {
   content: "quoted";
   display: table-caption;
   margin-bottom: var(--lf-sp-1);
@@ -112,9 +92,11 @@ lf-sample:not(
   text-transform: uppercase;
   color: var(--lf-muted);
 }
-/* Like the note, host controls describe the exhibit; they stand outside its gutter. A
- * live sample's gutter moves from the table box to the exhibit around its frame, and
- * the controls stand in the cell above it.
+lf-sample[interactive]::before {
+  content: "sample";
+}
+/* Like the note, host controls describe the exhibit; they stand outside its frame. A
+ * live sample's frame is its page's own, and the controls stand in the cell above it.
  * The frame's height is a placeholder until its child presents and the widget sizes it
  * to the child's page. Content-box sizing gives that reading to the child viewport;
  * the exhibit's flex stretch fits the frame and its border to the available width. */
@@ -134,14 +116,12 @@ lf-sample:has(> .lf-sample-view:modal) {
   height: var(--lf-sample-height);
 }
 lf-sample:has(> template[data-sample], > .lf-sample-view) {
-  padding-left: 0;
-  border-left: 0;
+  padding: 0;
+  border: 0;
 }
 .lf-sample-exhibit {
   display: flex;
   flex-direction: column;
-  padding-left: var(--lf-sp-4);
-  border-left: 3px solid var(--lf-border);
 }
 .lf-sample-controls {
   display: flex;
@@ -201,8 +181,8 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   background: var(--lf-ground);
 }
 /* While the user is on the frame, their keys go to the sample's page rather than this
- * one, and its gutter takes the focus ring's colour to say so, whether a press or a Tab
- * put them there (`data-lf-holds-keys`, lf-sample.js). The frame wears the ring itself
+ * one, and its frame thickens in the focus ring's colour to say so, whether a press or a
+ * Tab put them there (`data-lf-holds-keys`, lf-sample.js). The frame wears the ring itself
  * only while it shows their keyboard focus (`data-lf-shows-focus`, the runtime's
  * `shownFocus`), as a key and no press leaves it: a press rings no control, and a
  * ring round the frame would ring the whole sample. A sandboxed frame matches neither
@@ -211,12 +191,15 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-ring-at, var(--lf-focus-ring-gap));
 }
-.lf-sample-exhibit[data-lf-holds-keys] {
-  border-left-color: var(--lf-ok);
+.lf-sample-exhibit[data-lf-holds-keys] > .lf-sample-frame {
+  border-color: var(--lf-ok);
+  box-shadow: 0 0 0 1px var(--lf-ok);
 }
 @media (forced-colors: active) {
-  .lf-sample-exhibit[data-lf-holds-keys] {
-    border-left-color: Highlight;
+  .lf-sample-exhibit[data-lf-holds-keys] > .lf-sample-frame {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    box-shadow: 0 0 0 1px Highlight;
   }
 }
 /* A window sample keeps its outer height rather than its page's, and scrolls inside.
@@ -250,8 +233,6 @@ lf-sample[window] .lf-sample-frame {
 .lf-sample-view:modal > .lf-sample-controls {
   flex: none;
 }
-/* Full view keeps the gutter: the view's own controls take the user's keys there as
- * well as the sample, and the gutter says which has them. */
 .lf-sample-view:modal > .lf-sample-exhibit {
   flex: 1;
   min-height: 0;

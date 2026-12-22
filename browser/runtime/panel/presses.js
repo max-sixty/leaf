@@ -188,7 +188,7 @@ export const ShowVersion = Command.make(
   "FloatingPanel.version",
   {
     args: {
-      version: Schema.NullOr(Schema.Number),
+      revision: Schema.Number,
       current: Schema.Boolean,
       active: Schema.Boolean,
     },
@@ -202,8 +202,8 @@ export const ShowLatest = Command.make(
 );
 export const CompareVersion = Command.make(
   "FloatingPanel.compare",
-  { args: { version: Schema.NullOr(Schema.Number) } },
-  runs(({ version }) => putAwayThen(() => versionPicker.compare(version))),
+  { args: { revision: Schema.Number } },
+  runs(({ revision }) => putAwayThen(() => versionPicker.compare(revision))),
 );
 export const PressError = Command.make(
   "FloatingPanel.error",

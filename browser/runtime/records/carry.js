@@ -54,9 +54,9 @@
  * the option, or else in the message or the page. That place names it only where the
  * holder is drawn from the same words: a message, whose words are the log's, or the page
  * in the revision the key was read in. A revision's handoff of page elements takes no
- * such place, since it names nothing the arriving revision must hold; the floating
- * panel's and the margin's handoffs of a thread view take a thread key whole
- * (panel/panel.js, margin-projection.js, `captureCurrentLocation`).
+ * such place, since it names nothing the arriving revision must hold; a move of the
+ * open thread from one reader to another takes a thread key whole
+ * (features/thread-routes.js, `carry`).
  *
  * A control the margin draws for a page element is named by its row's key
  * (`data-lf-margin-row`, the annotation inventory's key for the row, which more than one
@@ -265,7 +265,8 @@ export function focusKey(active                )                  {
 // else the message, else the drawing; a margin control as the margin shows it; a page
 // element by its id or its owner's key, else at its place in its holder while the page
 // shows the key's revision, else that holder.
-function focusedBy(
+/** The element `key` names, in the thread `drawing` gives for its thread, or null. */
+export function focusedBy(
   key          ,
   drawing                                    ,
 )                 {

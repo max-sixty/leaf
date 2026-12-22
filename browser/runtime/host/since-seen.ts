@@ -79,16 +79,16 @@ import { Notifications } from "../transport/notifications.js";
 import {
   changesSince,
   endComparison,
+  sawLast,
   selectedBaseAtom,
   showComparison,
 } from "../features/version.js";
+import { comparableAt } from "../features/version-picker.js";
 import {
   type BaseRevision,
   type ComparisonBase,
-  comparableAt,
   revisionBase,
-  sawLast,
-} from "../features/version-picker.js";
+} from "../features/version-comparison.js";
 import { counted } from "../lib/words.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
@@ -135,7 +135,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const runTell = yield* FiberHandle.makeRuntime<
-        AtomRegistry.AtomRegistry,
+        AtomRegistry.AtomRegistry | ServerClient,
         never,
         void
       >().pipe(Effect.map(unhandledRunner));

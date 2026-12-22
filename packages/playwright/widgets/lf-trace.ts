@@ -50,8 +50,12 @@
  * The stage preserves a useful image minimum and grows in document flow when
  * its transport, evidence and tools cannot fit the viewport. Scope and saved
  * moments follow the evidence in normal flow, so their number cannot shrink the image.
- * Later metadata never
- * overlaps it. Empty and captured states reserve the same image allocation.
+ * On a narrow page the saved moments stand directly under the image instead, in a list
+ * that scrolls inside its own height, so the image a moment changes stays in view and
+ * their number still cannot shrink it. The scope chooser stands first there, since the
+ * image and the list under it take the height of what the scope holds.
+ * Later metadata never overlaps the image. On a wide page empty and captured states
+ * reserve the same image allocation.
  *
  * Recorded pace preserves native timing. Review pace integrates important
  * input/result intervals without skipping boundaries or changing coordinates.

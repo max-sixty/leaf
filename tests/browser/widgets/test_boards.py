@@ -729,7 +729,8 @@ def test_a_narrow_column_s_place_reads_on_one_line(browser, serve):
     """The words by the pointer stand over the cards the user aims among, and a narrow
     column doesn't break its own name in them."""
     page = open_page(
-        browser, serve(SQUEEZED_BOARD_PAGE.replace('label="Lane', 'label="Reading lane'))
+        browser,
+        serve(SQUEEZED_BOARD_PAGE.replace('label="Lane', 'label="Reading lane')),
     )
     held = page.locator("#sq-card-0")
     page.mouse.move(*centre(held.locator(".lf-grip")))

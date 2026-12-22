@@ -1,8 +1,7 @@
 Settings the user tries on a live preview, or designs they compare through the same states,
 and then send you with the same controls (`lf-playground`).
 
-With `explore` they look without choosing. `lf-options` does where still pictures and words
-let the reader judge each option.
+With `explore` they look without choosing.
 
 Let the reader see the result while their hand is still on the control. Someone tuning a
 line of type for a book cover needs to see the whole cover, and which word wraps first on

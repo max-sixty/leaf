@@ -214,7 +214,7 @@
     "example": "<lf-filter id=\"changes\" by=\"status repository\">\n  <section data-repository=\"Leaf\">\n    <h3>Reviews</h3>\n    <p data-status=\"Merged\">Keep comments in view</p>\n    <p data-status=\"Draft\">Preview a reply</p>\n  </section>\n</lf-filter>"
   },
   "lf-group": {
-    "description": "A named part of the page. Around a widget that asks, it is the question: its opening heading, or its `label`, is what the user’s list calls it.",
+    "description": "A named part of the page. Around a widget that asks, it is the question: its opening heading, or its `label`, is what the user’s list calls it, and the words under that say why it arises and what the choice trades.",
     "attributes": {
       "properties": {
         "label": {
@@ -230,7 +230,7 @@
     "example": "<lf-group id=\"night-train\">\n  <h3>Night train to Vienna</h3>\n  <p>Board in Paris at 19:12. Your ticket covers a bunk and breakfast.</p>\n</lf-group>"
   },
   "lf-options": {
-    "description": "Alternatives the user picks from to answer a question. The pick is recorded and sent to you, and the question waits on their list until they answer. Each option says what choosing it does and what it costs. Proposals the user decides one by one each get a question of their own, and `multiple` takes several picks as one answer. The user can write an option of their own, unless `closed` limits them to those listed, as for a yes or no. Options that are versions of one thing the user can see, such as a layout, a route on a map or a set of values, share one large preview that each choice changes: `lf-playground` does this (`--package playground`), as does a script that follows `lf-option[selected]`. Options that each have a case of their own hold their evidence inside them, with what they share once above. Keep the main question in view: in the `footer` of a workspace or a pane, as one row with `across`, or a link away from the top of a long page, never behind a tab.",
+    "description": "Alternatives the user picks from to answer a question. The pick is recorded and sent to you, and the question waits on their list until they answer. An option’s title says what choosing it does, as “Keep handwritten types” does and “Keep it” doesn’t, and its words say what that costs. Proposals the user decides one by one each get a question of their own, and `multiple` takes several picks as one answer. The user can write an option of their own, unless `closed` limits them to those listed, as for a yes or no. A change to something that exists opens its question with today beside the proposal (`lf-shot` for screenshots). Versions of one thing, such as a route on a map or a set of values, share one large preview that each choice changes: `lf-playground` does this (`--package playground`), as does a script that follows `lf-option[selected]`. Options that each have a case of their own hold their evidence inside them, with what they share once above. Keep the main question in view: in the `footer` of a workspace or a pane, as one row with `across`, or a link away from the top of a long page, never behind a tab.",
     "attributes": {
       "properties": {
         "multiple": {
@@ -317,7 +317,7 @@
     "refers": {
       "for": {}
     },
-    "instructions": "An option with a `label` is a card in its own frame, and one without is a compact row whose words are its label, joined to its neighbours. A card’s `label` names it on the user’s list and isn’t drawn, so open the card with its title in `<strong>`. The title says what choosing the option does to the subject, such as “Keep handwritten types” rather than “Not now”. A short fact reads best in a `.lf-tag`, and figures the options share in an `.lf-facts` list, which stands at the card’s right. `recommended` marks the one you advise; give your reason in the group’s prose. `selected` sets a default. `for` names a section or work item the option is about, which must still make sense whatever is decided. `value` is what the option answers where another view shows the answer, such as a board’s column (`lf-board`)."
+    "instructions": "An option with a `label` is a card in its own frame, and one without is a compact row whose words are its label, joined to its neighbours. A card’s `label` names it on the user’s list and isn’t drawn, so open the card with its title in `<strong>`. A short fact reads best in a `.lf-tag`, and figures the options share in an `.lf-facts` list, which stands at the card’s right. `recommended` marks the one you advise; give your reason in the group’s prose. `selected` sets a default. `for` names a section or work item the option is about, which must still make sense whatever is decided. `value` is what the option answers where another view shows the answer, such as a board’s column (`lf-board`)."
   },
   "lf-code": {
     "description": "A source-code excerpt with syntax coloring, highlighted lines, line-anchored remarks, and a mark on the lines another widget is at.",

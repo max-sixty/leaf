@@ -279,17 +279,22 @@ export function createMarginProjection({
     key === null ? undefined : railNow().byKey.get(key);
 
   // The rows the rail drew, by entry, each with the entry it last registered for, which
-  // each row's own Mount adds and takes away (`follow`); and by their element, which a
-  // node in a row finds its row by (`rowOf`).
+  // each row's own Mount adds and takes away (`follow`), and those rows by their element.
   const drawnRows = createStateAtom                          (new Map());
   const rows = () => drawnRows.peek();
   const rowElements = Atom.make(
     (get)                            =>
       new Map([...get(drawnRows.atom).values()].map((row) => [row.element, row])),
   ).pipe(Atom.keepAlive);
+  // The row a node stands in, found by the row's element, which names its row for as
+  // long as the node lives, after the rail has let the row go too: a user the draw took
+  // from a marker still stands on the thread its row stood for (`entryThread`), which
+  // the opening carries them across (records/thread/destination.js). Only a reference
+  // weak in the node keeps a row for exactly that long, which no Atom holds.
+  const rowsByElement                        = new WeakMap();
   const rowOf = (node                         ) => {
     const element = closestAcross(node ?? null, ".lf-margin-cluster");
-    return (element && readAtom(rowElements).get(element)) || null;
+    return (element && rowsByElement.get(element)) || null;
   };
   const threadIdOf = (choice              ) => choice.items[0].thread.id;
   // The rows in the inventory's order, which the walk and the rail's way in read.
@@ -395,7 +400,7 @@ export function createMarginProjection({
   // The rail's own controls, one Atom for each by its row and id (`entry|id`), which
   // the control's Mount sets as it draws it or lets it go, and the card's opener reads
   // (`openerControl`).
-  const drawnControl = Atom.family((key        ) =>
+  const drawnControl = Atom.family((_key        ) =>
     Atom.make                    (null).pipe(Atom.keepAlive),
   );
   const controlNow = (entry        , id        ) =>
@@ -699,8 +704,16 @@ export function createMarginProjection({
     ),
   );
 
-  // Where the layout stands each row, by the row's key, for the rail to draw.
-  const railHomes = Atom.make((get) => {
+  // Where the layout stands each row, by the row's key, for the rail to draw, with the
+  // homes the layout published that it was read from (`published`): the rail tells the
+  // layout it has drawn them as this reading changes (margin-rail.js, `Placed`), so a
+  // publish always changes it, even where the rows' own changes already drew what the
+  // publish says. It changes only where one of those does.
+
+
+
+
+  const railHomes = Atom.make((get)            => {
     const elements = get(rowElements);
     const key = (row             ) => elements.get(row)?.key ?? [];
 
@@ -711,11 +724,17 @@ export function createMarginProjection({
         if (item.kind === "carrier") return [{ ...item, rows: item.rows.flatMap(key) }];
         return [{ ...item, items: keyed(item.items)                             }];
       });
-    return get(marginHomesAtom).map((lane) => ({
-      ...lane,
-      items: keyed(lane.items),
-    }));
-  });
+    const published = get(marginHomesAtom);
+    return {
+      published,
+      lanes: published.map((lane) => ({ ...lane, items: keyed(lane.items) })),
+    };
+  }).pipe(
+    Atom.withEquality(
+      (a           , b           ) =>
+        a.published === b.published && Equal.equals(a.lanes, b.lanes),
+    ),
+  );
 
   // A row the rail drew, until it goes: in the directory, in the layout and in roving,
   // registered again as what it registers changes, with the pointer's place in it
@@ -724,6 +743,7 @@ export function createMarginProjection({
   function follow(drawnRow         ) {
     const entry = entryNamed(drawnRow.key) ;
     const row      = { ...drawnRow, entry, target: targetFor(entry) };
+    rowsByElement.set(row.element, row);
     drawnRows.set(new Map(rows()).set(row.key, row));
     const takePointerOwnership = (event              ) => {
       const control = document

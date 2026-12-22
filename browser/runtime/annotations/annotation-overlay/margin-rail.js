@@ -204,6 +204,10 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 
 
 
+
+
+
+
 // The name a row's key scope carries, which a reading of where the user is reads
 // (dom/keyboard/key-location.ts); an entry's key may hold a space, which a scope's list
 // can't.
@@ -1000,7 +1004,7 @@ export function createMarginRail            (host                      ) {
                   .children(item.rows.map(row))
               : chain("lf-margin-cut", item.frames, items(item.items)),
         );
-      const lanes = h.reads.homes;
+      const { lanes } = h.reads.homes;
       const panes = lanes
         .filter((lane) => lane.key !== ROOT_LANE)
         .map((lane) => chain("lf-margin-lane", lane.frames, items(lane.items)));

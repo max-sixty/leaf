@@ -779,8 +779,8 @@ export const RUNS = {
 1.566 postgres INSERT INTO idempotency_keys …
 1.567 postgres SELECT … FROM idempotency_keys
 1.567 postgres COMMIT
-1.569 postgres BEGIN
 1.569 processor charge ch_1, $84.00
+1.569 postgres BEGIN
 1.570 postgres INSERT INTO payments …
 1.571 postgres UPDATE idempotency_keys …
 1.571 postgres COMMIT
@@ -819,8 +819,8 @@ export const RUNS = {
 1.566 postgres INSERT INTO idempotency_keys …
 1.567 postgres SELECT … FROM idempotency_keys
 1.567 postgres COMMIT
-1.569 postgres BEGIN
 1.569 processor charge ch_1, $84.00
+1.569 postgres BEGIN
 1.570 postgres INSERT INTO payments …
 1.571 postgres UPDATE idempotency_keys …
 1.571 postgres COMMIT
@@ -950,8 +950,8 @@ export const RUNS = {
 1.569 postgres INSERT INTO idempotency_keys …
 1.569 postgres SELECT … FROM idempotency_keys
 1.570 postgres COMMIT
-1.571 postgres BEGIN
 1.571 processor charge ch_1, $84.00
+1.571 postgres BEGIN
 1.572 postgres INSERT INTO payments …
 1.573 postgres UPDATE idempotency_keys …
 1.573 postgres COMMIT
@@ -1080,8 +1080,8 @@ export const RUNS = {
 1.575 postgres INSERT INTO idempotency_keys …
 1.575 postgres SELECT … FROM idempotency_keys
 1.576 postgres COMMIT
-1.577 postgres BEGIN
 1.577 processor key seen before: return ch_1
+1.577 postgres BEGIN
 1.578 postgres INSERT INTO payments …
 1.579 postgres UPDATE idempotency_keys …
 1.579 postgres COMMIT
@@ -1198,8 +1198,8 @@ export const RUNS = {
 0.001 postgres INSERT INTO idempotency_keys …
 0.002 postgres SELECT … FROM idempotency_keys
 0.002 postgres COMMIT
-0.004 postgres BEGIN
 0.004 processor charge ch_1, $84.00
+0.004 postgres BEGIN
 0.005 postgres INSERT INTO payments …
 0.006 postgres UPDATE idempotency_keys …
 0.006 postgres COMMIT

@@ -377,6 +377,9 @@ label.retry-line {
   & th {
     font-weight: 500;
   }
+  & th > code {
+    white-space: nowrap;
+  }
   & td {
     font-family: var(--lf-mono);
     font-size: 0.78125rem;
@@ -454,13 +457,13 @@ label.retry-line {
 
 /* ---------- Narrow ---------- */
 
-/* On a phone each result's name stands over its four cells, so every version shows. */
 @container (width < 60rem) {
   .retry-opening {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 1.75rem;
   }
 }
+/* On a phone each result's name stands over its four cells, so every version shows. */
 @container (width < 40rem) {
   #retry-tried-table {
     & tr {

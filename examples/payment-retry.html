@@ -58,7 +58,8 @@
             Choose where the first request fails. At a line of code, the server is
             killed just before the line runs. The failures in italics happen between
             lines. The app then retries with the same key. The slips beside each step
-            are the charges on the card, and a pink slip is a second charge.
+            are the charges on the card, and a pink slip is a second charge. A
+            <code>+</code> marks a line that the pull request adds or a fix changes.
           </p>
         </section>
       </div>
@@ -224,7 +225,7 @@
                   aria-label="2 charges"
                 ></span
                 ><span class="retry-src"
-                  >End of the block: the transaction commits</span
+                  >The server is killed at the end of the block, before the commit</span
                 ></label
               >
               <label class="retry-line twice" id="retry-before-22" data-line="22"
@@ -441,7 +442,7 @@
                   aria-label="2 charges"
                 ></span
                 ><span class="retry-src"
-                  >End of the block: the transaction commits</span
+                  >The server is killed at the end of the block, before the commit</span
                 ></label
               >
               <label class="retry-line" id="retry-pr-39" data-line="39" data-new=""
@@ -649,7 +650,7 @@
                   aria-label="1 charge"
                 ></span
                 ><span class="retry-src"
-                  >End of the block: the transaction commits</span
+                  >The server is killed at the end of the block, before the commit</span
                 ></label
               >
               <label class="retry-line" id="retry-send-39" data-line="39"
@@ -789,10 +790,10 @@
                   aria-label="1 charge"
                 ></span
                 ><span class="retry-src"
-                  >End of the block: the transaction commits</span
+                  >The server is killed at the end of the block, before the commit</span
                 ></label
               >
-              <label class="retry-line" id="retry-save-30" data-line="30"
+              <label class="retry-line" id="retry-save-30" data-line="30" data-new=""
                 ><input type="radio" name="stop-save" value="30" /><span
                   class="retry-mark"
                   role="img"
@@ -802,7 +803,7 @@
                   ><code style="--in: 4">if saved["request"] != order:</code></span
                 ></label
               >
-              <div class="retry-line quiet" data-line="31">
+              <div class="retry-line quiet" data-line="31" data-new="">
                 <span class="retry-src"
                   ><code style="--in: 8"
                     >return {"error": "this key was used for a different payment"},
@@ -849,7 +850,7 @@
                   >The card is charged, but the processor replies too late</span
                 ></label
               >
-              <label class="retry-line" id="retry-save-36" data-line="36"
+              <label class="retry-line" id="retry-save-36" data-line="36" data-new=""
                 ><input type="radio" name="stop-save" value="36" /><span
                   class="retry-mark"
                   role="img"
@@ -909,7 +910,7 @@
                   aria-label="1 charge"
                 ></span
                 ><span class="retry-src"
-                  >End of the block: the transaction commits</span
+                  >The server is killed at the end of the block, before the commit</span
                 ></label
               >
               <label class="retry-line" id="retry-save-48" data-line="48"
@@ -1456,7 +1457,7 @@ index 8c50c26..962de2d 100644
               <th scope="row">A different amount after a timeout</th>
               <td class="twice">2 charges</td>
               <td class="twice">2 charges</td>
-              <td>refused, 500</td>
+              <td>fails, 500</td>
               <td>refused, 422</td>
             </tr>
             <tr id="retry-tried-customer">
@@ -1469,9 +1470,9 @@ index 8c50c26..962de2d 100644
             <tr id="retry-tried-nokey">
               <th scope="row">An app that sends no key yet</th>
               <td>charged</td>
-              <td>refused, 500</td>
-              <td>refused, 500</td>
-              <td>refused, 500</td>
+              <td>fails, 500</td>
+              <td>fails, 500</td>
+              <td>fails, 500</td>
             </tr>
             <tr id="retry-tried-slow">
               <th scope="row">The slowest order page while the processor is slow</th>
@@ -1505,8 +1506,8 @@ index 8c50c26..962de2d 100644
             before this ships, or the key has to be optional for a while.
           </li>
           <li>
-            A processor that refuses a key still in use answers a quick retry with an
-            error, and the app gets a 500.
+            If the processor refuses a key still in use, a retry soon after a timeout
+            gets a 500, because the first charge is still running there.
           </li>
           <li>
             If the app makes a new key for each attempt, the customer still pays twice.
@@ -1523,6 +1524,7 @@ index 8c50c26..962de2d 100644
               >remove one after 24 hours</a
             >, and if the first attempt timed out, a retry after that is a new charge.
           </li>
+          <li>Neither fix has code for a declined card, and I didn’t test one.</li>
           <li>Nothing deletes old keys from our table.</li>
         </ul>
       </section>
@@ -1534,8 +1536,9 @@ index 8c50c26..962de2d 100644
           tried, unless the processor had forgotten the key. Only fix 2 gives the
           database connection back while the processor works, and only fix 2 leaves a
           record of an attempt that nobody retried. Neither is ready to merge: both
-          still have to handle a key in use and a declined card, and either should ship
-          with the timeout test and a test that reads the payments table.
+          still have to handle a request with no key, a key in use and a declined card,
+          and either should ship with the timeout test and a test that reads the
+          payments table.
         </p>
         <p id="retry-decision-next">
           Once you pick, I’ll write the review for the author. I won’t change their
@@ -1585,7 +1588,8 @@ index 8c50c26..962de2d 100644
             label="Save the key first, and send it on"
             recommended
             ><strong>Save the key first, and send it on</strong> Fix 2. The processor,
-            not our database, then stops a double tap.
+            not our database, then stops a double tap, and if it refuses a key in use,
+            the extra taps get errors.
             <dl class="lf-facts">
               <div>
                 <dt>Steps that charge twice</dt>
@@ -1616,7 +1620,8 @@ index 8c50c26..962de2d 100644
             processor that charges when a request arrives, runs each key once, and
             refuses a key reused with other details. In some runs it also replied late,
             refused a key still in use, or forgot a key. The pull request’s own tests
-            use the simpler stand-in shown above.
+            use the simpler stand-in shown above. The script that sends the requests
+            isn’t on this page.
           </p>
         </details>
         <details id="retry-patch-details">

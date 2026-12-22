@@ -27,7 +27,10 @@ export function composedRanges(
 ): AbstractRange[] {
   if (!("getComposedRanges" in selection)) {
     const held = [selection, ...shadowRoots.map((root) => root.getSelection?.())];
-    const range = held.findLast((own) => own?.rangeCount)?.getRangeAt(0).cloneRange();
+    const range = held
+      .findLast((own) => own?.rangeCount)
+      ?.getRangeAt(0)
+      .cloneRange();
     const host = range?.collapsed && edgeAt(range.endContainer, range.endOffset, false);
     if (host) range.setEndAfter(host);
     return range ? [range] : [];

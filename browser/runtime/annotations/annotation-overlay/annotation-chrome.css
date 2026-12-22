@@ -124,7 +124,7 @@
     max-width: var(--lf-comment-frame-max-width);
     grid-template-columns: minmax(0, 1fr);
     --lf-comment-box-h: calc(var(--lf-response-height) + 2 * var(--lf-thread-frame));
-    grid-template-rows: minmax(var(--lf-comment-box-h), 1fr);
+    grid-template-rows: minmax(var(--lf-comment-box-h), max-content);
     grid-auto-rows: auto;
     align-items: end;
     max-height: var(--lf-float-h, calc(100dvh - var(--lf-head-room) - 16px));

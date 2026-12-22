@@ -1,18 +1,20 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132, Firefox 147, and Safari 26 (iOS 26). An older browser
-shows the page to read, under a notice naming these versions, and takes no comments or
-answers. The first section lists the differences someone reading a page may notice. The
-rest is for whoever changes Leaf: each gap that Leaf works around or accepts, and how to
-tell when a browser has closed it. The file covers the gaps found so far, so a feature
-that isn't here may still differ.
+Chrome and Edge need version 132, and Safari needs 18 (iOS 18). An older Safari shows
+the page to read, under a notice naming the versions, and takes no comments or answers.
+The first section lists the differences someone reading a page may notice. The rest is
+for whoever changes Leaf: each gap that Leaf works around or accepts, and how to tell
+when a browser has closed it. The file covers the gaps found so far, so a feature that
+isn't here may still differ.
 
 ## Differences you may notice
 
 - **Chrome and Edge.** Where option cards stand side by side and one card's labels wrap,
   its title can sit a line lower than the others'. In version 132 itself, pointing at a
-  code block in a message shows no Copy button; Enter on the block copies it.
+  code block in a message shows no Copy button; Enter on the block copies it. Before
+  version 137, a comment on words that run into or out of a formula or a file tree quotes
+  only the side the selection began on.
 - **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
   single word. Comment boxes have no dictation. A thread card opened by a click shows no
   focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
@@ -32,6 +34,9 @@ that isn't here may still differ.
   you to where you were reading, and Back doesn't close an open dialog. Tapping words
   someone commented on doesn't open their thread, which opens from its marker beside the
   words. A draft opens for editing with the caret at its end, not at the word you tapped.
+- **Safari 18, on a Mac or an iPhone.** The same, and the floating panel starts a few
+  pixels off the window's left edge, the comment button of a question or a chart stands
+  on the heading below it, and a comment box opened beside its subject fills the window.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -476,27 +481,34 @@ closes once loading 256 sections costs no more CPU that way.
 
 ## Focus, keys and selection
 
-### What Safari lacks before 26, before 26.2 and before 27.3
+### Composed ranges in Safari 18 and in Chrome before 137
 
-Leaf places its pins, cards, boxes and menus by anchor positioning, which Safari has
-from 26, Firefox from 147 and Chrome from 125. `prepaint.ts` asks for it alone, and a
-browser without it gets the readable page and a notice (`bootstrap.ts`).
+`composedRanges` (`browser/runtime/dom/native-selection.ts`) reads where a selection
+stands across shadow roots. Safari takes the roots as options from 26; before that it
+takes them as plain arguments and throws at the options. Chrome has no such call before
+137, so there each root's own selection answers (`ShadowRoot.getSelection`). It stops at
+the edge of the tree the selection began in, though Chrome paints both sides. Delete
+each form once the browsers that need it are below the versions at the top of this file.
 
-Safari 26.0 and 26.1 have neither `window.navigation` nor
-`document.caretPositionFromPoint`, which arrive in [Safari
-26.2](https://webkit.org/blog/17640/webkit-features-for-safari-26-2/). Leaf does without
-both. A page with no `window.navigation` keeps no place in its history entries, as a
-sandboxed sample's page does (`browser/runtime/records/history.ts`). Where the caret
-can't be read, a press on words names their element. Once Safari 26.2 is the oldest
-version worth supporting, take the `?.` off both names.
-`test_an_older_safari_answers_comments_and_hears_back` removes the two
-features.
+### What Safari lacks before 18, 26, 26.2 and 27.3
+
+- **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
+  browser away.
+- **Before 26**, anchor positioning, so what Leaf places beside a page's words stands
+  where the page's flow leaves it. Nothing makes up for it. A computed style there has no
+  `anchorName` or `positionAnchor`.
+- **Before 26.2**, `window.navigation` and `document.caretPositionFromPoint`. A page with
+  no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
+  page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
+  on words names their element.
+
+`test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
+18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
 
 The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
 an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Playwright's Linux
-WebKit logs the unread viewport key as a console error, which
+2026). Playwright's Linux WebKit logs the unread viewport key as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the

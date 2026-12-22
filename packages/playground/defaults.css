@@ -438,7 +438,7 @@ lf-playground[controls] {
         inset-block-end: 0;
         z-index: 2;
       }
-      :where(:scope:has(> footer))::after {
+      :where(form:has(> footer):scope)::after {
         --strip: calc(max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2));
         content: "";
         position: sticky;

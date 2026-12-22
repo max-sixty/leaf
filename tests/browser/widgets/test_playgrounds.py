@@ -1945,6 +1945,6 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
         page.get_by_label("Setting 23", exact=True).press("ArrowRight")
         if wide:
             assert sentence.locator("output").last.evaluate(UNCOVERED)
-    # The preview stands above the settings there, which hold the window's lower half.
+    # The preview stands above the settings there, which take half the window at most.
     preview = page.locator("#tall > div").bounding_box()
-    assert preview["y"] < box["y"] and box["y"] >= height / 2 - 1
+    assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1

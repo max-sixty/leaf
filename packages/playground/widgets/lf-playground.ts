@@ -443,8 +443,8 @@ type ParsedForms = Readonly<{
   resets: ReadonlyMap<SourceElement, readonly string[]>;
   presets: ReadonlyMap<SourceElement, ParsedPreset>;
   output: SourceElement | undefined;
-  /** The fields of the form that is sent which have no name, so it leaves them out. */
-  nameless: readonly SourceElement[];
+  /** The tag of each field the form that is sent leaves out, for want of a name. */
+  nameless: readonly string[];
   /** Whether every field of the form that is sent starts empty and may stay so. */
   startsEmpty: boolean;
 }>;
@@ -634,7 +634,14 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
     ),
     output,
     nameless: owned.flatMap(({ node, form }) =>
-      form === sent && holdsValue(node) && !node.attrs.name ? [node] : [],
+      form === sent && holdsValue(node) && !node.attrs.name
+        ? [
+            `<${node.tag}${["id", "type"]
+              .filter((name) => node.attrs[name])
+              .map((name) => ` ${name}="${node.attrs[name]}"`)
+              .join("")}>`,
+          ]
+        : [],
     ),
     startsEmpty:
       fields.every((field) => !field.sent || !words(field.initial || null)) &&
@@ -1086,6 +1093,8 @@ const ShowArgs = Schema.Struct({
   // The values last sent, which each one changed since is shown beside.
   sent: Schema.NullOr(Configuration),
   focusedSample: Schema.Boolean,
+  // Fields the form leaves out, which the author hears of.
+  nameless: Schema.Array(Schema.String),
 });
 type ShowArgs = typeof ShowArgs.Type;
 
@@ -1480,6 +1489,11 @@ const Show = Mount.makeStream(
     const telling: Telling = { now: null, told: new Map() };
     const shown = showing(host, args, changes, telling);
     if (!args.interactive) return shown;
+    // The author reads a console warning as advice (`leaf page check`).
+    if (args.nameless.length)
+      console.warn(
+        `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't send ${args.nameless.join(", ")}, which has no name. Give a field a name to send it, or form="" to leave it out of the form.`,
+      );
     const heard = Stream.merge(shown, hearing(host, args, changes, telling));
     return host.hasAttribute("controls")
       ? Stream.merge(heard, measuring(host, changes))
@@ -1604,12 +1618,7 @@ export const Playground = Html.component({
   reads: { agent: AgentName },
 }).make({
   init: ({ props }) => {
-    const { fields, nameless } = parseForms(props);
-    // The author reads a console warning as advice (`leaf page check`).
-    if (nameless.length && !props.exhibit)
-      console.warn(
-        `<lf-playground${props.id ? ` id="${props.id}"` : ""}> doesn't send ${nameless.map(({ tag, attrs }) => `<${tag}${attrs.id ? ` id="${attrs.id}"` : attrs.type ? ` type="${attrs.type}"` : ""}>`).join(", ")}, which has no name. Give a field a name to send it, or form="" to leave it out of the form.`,
-      );
+    const { fields } = parseForms(props);
     const defaults = fieldDefaults(fields);
     const initial: Model = {
       values: defaults,
@@ -1845,6 +1854,7 @@ export const Playground = Html.component({
       aimed: model.aimed,
       sent: standing?.values ?? null,
       focusedSample: model.focusedSample,
+      nameless: forms.nameless,
     });
     // Leaf's own layout gives the form's buttons Leaf's faces, and scrolls the form and,
     // where it is alone, the preview.

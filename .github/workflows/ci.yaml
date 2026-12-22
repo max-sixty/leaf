@@ -45,8 +45,8 @@ jobs:
     if: ${{ !inputs.flake }}
     strategy:
       fail-fast: false
-      # Each shard repeats about 3 minutes of setup and then runs a twelfth of the suite.
-      # The first also runs the gates.
+      # Each shard repeats about 3 minutes of setup. The first runs the gates and the
+      # tests that can't be split (`tests/conftest.py`, `_in_shard`).
       matrix:
         shard: ${{ fromJSON(github.event_name == 'push' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]' || '[1]') }}
     runs-on: ubuntu-24.04
@@ -154,8 +154,8 @@ jobs:
           # minutes of worker time. eatmydata execs its command, so py-spy still
           # follows the tree from this PID.
           env --default-signal=INT eatmydata uv run pytest tests -n 3 -v --junitxml=.tmp/test-results/results.xml \
-            --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
-            ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '--run-main' }} &
+            ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '--run-main' }} \
+            ${{ github.event_name == 'push' && format('--shard {0}/{1}', matrix.shard, strategy.job-total) || '' }} &
           tests=$!
           until pgrep -P "$tests" >/dev/null || ! kill -0 "$tests" 2>/dev/null; do
             sleep 0.1

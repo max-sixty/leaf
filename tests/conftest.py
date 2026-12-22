@@ -246,8 +246,8 @@ def pytest_addoption(parser):
     parser.addoption(
         "--shard",
         metavar="K/N",
-        help="Run the Kth of N even parts of the selection, as each runner of a push "
-        "run does",
+        help="Run the Kth of N parts of the selection, as each runner of a push run "
+        "does",
     )
 
 
@@ -379,22 +379,16 @@ def pytest_collection_modifyitems(config, items):
 
 
 def _in_shard(items, shard, shards):
-    """The items `--shard` runs. Dealing them out in collection order spreads one
-    test's cases, which cost about the same, over every shard, so the shards take
-    about as long as each other. An xdist group stays whole, which pytest-split can't
-    do: the site's would build the site on every shard, five minutes each."""
-    names = [
-        group.kwargs["name"]
-        if (group := item.get_closest_marker("xdist_group"))
-        else item.nodeid
-        for item in items
-    ]
-    dealt = {name: n % shards for n, name in enumerate(dict.fromkeys(names))}
-    return {
-        item
-        for item, name in zip(items, names, strict=True)
-        if dealt[name] == shard - 1
-    }
+    """The items `--shard` runs. The first shard, whose runner has CI's gates to run
+    too, takes the xdist groups, since each shard that held part of one would set up
+    its shared fixture again: five minutes, for the site's. The others are dealt the
+    rest in collection order, which spreads one test's cases, about equal in cost, over
+    all of them."""
+    grouped = {item for item in items if item.get_closest_marker("xdist_group")}
+    if shard == 1:
+        return grouped
+    rest = [item for item in items if item not in grouped]
+    return set(rest[shard - 2 :: shards - 1])
 
 
 def _select_tiers(config, items):

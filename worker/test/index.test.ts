@@ -3051,7 +3051,7 @@ describe("website page agent", () => {
     const denied = {
       limit: vi.fn(async () => ({ success: false })),
     } as unknown as RateLimit;
-    const env = environment({ SOURCE_AGENT_RATE_LIMITER: denied });
+    const env = environment({ MODEL_RATE_LIMITER: denied });
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     const handler = outbound;

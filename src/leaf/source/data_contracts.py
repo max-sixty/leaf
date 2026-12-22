@@ -1,6 +1,5 @@
 """One document's typed data bindings and inventory, the registry contracts that
-judge a value, and measurement lag. `page_data` reads the bindings across a page's
-history.
+judge a value. `page_data` reads the bindings across a page's history.
 
 A document's reading (`data_document_readings`) retains only binding records and
 data declarations, so a reading of the page's history survives eviction of its
@@ -218,57 +217,6 @@ def data_binding_inventory(lf_elements: list, registry: dict) -> dict:
             {"widget": rec["attrs"].get("id"), "input": input_name}
         )
     return {source: inventory[source] for source in sorted(inventory)}
-
-
-def measurement_lag_entries(lf_elements: list, registry: dict, stored: dict) -> list:
-    """Authored measurements whose bound source has completed a later run.
-
-    An input (`inputs`) that declares `measured` joins the live half (its source)
-    to the frozen half (the run receipt attribute it names). Invalid attributes stay
-    with widget validation, and an unset source says only that no later run is known, so
-    neither becomes advice here.
-    """
-    entries = []
-    for rec in lf_elements:
-        for spec in registry.get(rec["tag"], {}).get("inputs", {}).values():
-            if "measured" not in spec:
-                continue
-            source = rec["attrs"].get(spec.get("source"))
-            captured = rec["attrs"].get(spec["measured"])
-            snapshot = (
-                stored["sources"].get(source) if isinstance(source, str) else None
-            )
-            current = snapshot.get("run") if isinstance(snapshot, dict) else None
-            if not captured or not current or current == captured:
-                continue
-            entries.append(
-                {
-                    "tag": rec["tag"],
-                    "widget": rec["attrs"].get("id"),
-                    "line": rec["line"],
-                    "source": source,
-                    "run": captured,
-                    "current_run": current,
-                }
-            )
-    return entries
-
-
-def measurement_lag(lf_elements: list, registry: dict, stored: dict) -> list[Finding]:
-    """`measurement_lag_entries` as source-check advice."""
-    return [
-        Finding(
-            "measurement-lag",
-            element_at(entry["tag"], entry["widget"] or ""),
-            {
-                "line": entry["line"],
-                "source": entry["source"],
-                "run": entry["run"],
-                "current_run": entry["current_run"],
-            },
-        )
-        for entry in measurement_lag_entries(lf_elements, registry, stored)
-    ]
 
 
 def payload_error(producer: str, contract: str, value, registry: dict) -> str | None:

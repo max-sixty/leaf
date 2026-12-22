@@ -152,8 +152,9 @@ def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
     """First-time installation really downloads the payload's dependencies.
 
     An empty cache exercises uv's install summary, which `bin/leaf` must silence
-    on success, leaving only its own word that the download can take minutes. The ordinary installed-payload smoke test uses the setup cache;
-    only this test requires an external package index.
+    on success, leaving only its own word that the download can take minutes. The
+    ordinary installed-payload smoke test uses the setup cache; only this test
+    requires an external package index.
     """
     installed = install_payload(tmp_path / "leaf")
     cold = subprocess.run(

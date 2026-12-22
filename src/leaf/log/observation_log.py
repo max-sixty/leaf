@@ -36,7 +36,7 @@ leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed 
 deduplicates retries and reports sequence gaps before selection. Stored ts belongs
 to the host clock; observed_at and monotonic_ms belong to one browser tab.
 
-A page's trace says which control was used and when, and leaves out what was typed,
+A page's trace says which kind of control was used and when, and leaves out what was typed,
 pasted or selected and every word of the page: the writer holds each browser row to the
 fields the batch schema's `kept` lists (`kept`), as leaf.page's Worker does. Rows Leaf
 itself writes can quote what the agent wrote or an error said, but no unsent draft.

@@ -46,6 +46,7 @@ from interact_support import (
     write_record,
 )
 from model.test_codex_adapter import (
+    CODEX_TASK,
     adapter_log,
     claim_command,
     codex_start_announcement,
@@ -291,6 +292,60 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
     )
 
 
+def test_a_resumed_codex_session_has_its_page_back_at_its_next_prompt(
+    codex_claimed_page, under_codex, codex_env, tmp_path
+):
+    """Quitting Codex ends the page's server. `codex resume` takes the session up
+    under another process, and its first prompt serves the page and starts its
+    delivery again. Codex names the session in a hook's payload and never in its
+    environment, which the delivery process inherits."""
+    page = codex_claimed_page
+    sessions_model.end_harness_instance("codex-thread")
+    wait_for(
+        lambda: server_model.running_server(page),
+        lambda running: running is None,
+        failure="the server did not stop once its session ended",
+    )
+    program, log = fake_codex_cli(tmp_path)
+    prompt = {
+        "hook_event_name": "UserPromptSubmit",
+        "session_id": "codex-thread",
+        "turn_id": "resumed",
+    }
+    # A loaded machine can take longer over the two starts than a prompt may wait.
+    hook = f"""\
+from leaf.commands import hook_transport, hooks
+hook_transport.CONFIRM_WITHIN = {STATED_TIMEOUT}
+hooks.cmd_hook("codex", {prompt!r})
+"""
+    finished = tmp_path / "resumed-prompt-finished"
+    resumed = under_codex(
+        shlex.join([sys.executable, "-c", hook]),
+        {name: value for name, value in codex_env.items() if name != "CODEX_THREAD_ID"}
+        | {
+            "PATH": f"{program.parent}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_CODEX_LOG": str(log),
+        },
+        finished=finished,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    wait_for(finished.exists, bool, failure="the resumed prompt's hook did not finish")
+    serving = (
+        server_model.running_server(page) is not None,
+        codex_adapter_model.adapter_is_live("codex-thread"),
+    )
+    release_held(resumed)
+    out, err = resumed.communicate(timeout=STATED_TIMEOUT)
+    assert (resumed.returncode, out, serving) == (0, "", (True, True)), err
+    wait_for(
+        lambda: codex_adapter_model.adapter_is_live("codex-thread"),
+        lambda live: not live,
+        failure="the delivery process outlived the resumed session",
+    )
+
+
 def test_adding_a_page_cannot_race_the_codex_adapter_exit(
     codex_claimed_page, under_codex, codex_env, tmp_path, spawn
 ):
@@ -309,6 +364,7 @@ def test_adding_a_page_cannot_race_the_codex_adapter_exit(
     marker = tmp_path / "adapter-final-recheck"
     probe = """\
 from leaf.agents import codex_state as codex_state_model
+from leaf.base.harness import session_harness
 from leaf.commands import codex_run as codex_run_model
 
 native_read_watch_pass = codex_run_model.read_watch_pass
@@ -335,7 +391,9 @@ def observed_flocked(path, **kwargs):
 
 codex_run_model.read_watch_pass = observed_read_watch_pass
 codex_run_model.flocked = observed_flocked
-raise SystemExit(codex_run_model.run_adapter(os.environ["CODEX_PATH"]))
+raise SystemExit(
+    codex_run_model.run_adapter(session_harness(), os.environ["CODEX_PATH"])
+)
 """
     adapter = spawn_probe(
         spawn,
@@ -553,9 +611,6 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
     class Unforeseen(Exception):
         """A failure of no class the loop could have named."""
 
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
 
     def recover_acks(session_id):
@@ -569,7 +624,7 @@ def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypat
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert attempts == ["codex-thread", "codex-thread"]
 
 
@@ -582,9 +637,6 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
     failures, so errors spread over a long session each retry after a second
     (`retry_delay`) rather than climbing toward its half-minute ceiling.
     """
-    for name in CLAUDE_IDENTITY:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CODEX_THREAD_ID", "codex-thread")
     attempts = []
     delays = []
 
@@ -612,7 +664,7 @@ def test_a_clean_delivery_pass_starts_the_retry_ladder_again(
         lambda failures: delays.append(failures) or 0,
     )
 
-    assert codex_run_model.run_adapter("codex") == 0
+    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
     assert delays == [1, 1]
 
 
@@ -691,6 +743,7 @@ def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
         """\
 from leaf.commands import codex_run as adapter
 from leaf.base.files import read_json
+from leaf.base.harness import session_harness
 from leaf.base.server import SERVICE
 from leaf.base.state import write_json
 native_read = adapter.read_watch_pass
@@ -706,7 +759,7 @@ def completed_read(*args, **kwargs):
     })
     return result
 adapter.read_watch_pass = completed_read
-raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
+raise SystemExit(adapter.run_adapter(session_harness(), os.environ["CODEX_PATH"]))
 """,
         **codex_env,
         CLAUDE_CODE_SESSION_ID="",

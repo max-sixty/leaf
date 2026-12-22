@@ -446,13 +446,16 @@ test("a form that sends nothing refreshes untouched field defaults and drops rem
       ...props(undefined, fields("Field note", "bold", "Keep me")),
     });
     s.send(Message.Edited({ name: "tone", value: "bold" }));
+    settleKept(s);
     s.send(Message.Edited({ name: "note", value: "My note" }));
+    settleKept(s);
     const revise = (tone) => {
       s.props((current) => ({
         ...current,
         children: fields("Revised note", tone, "Changed default"),
       }));
       s.send(Message.ReadTune());
+      settleKept(s);
     };
     revise("bold");
     assert.deepEqual(s.model.values, {

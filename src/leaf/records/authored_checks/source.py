@@ -55,13 +55,13 @@ class SourceCheck(NamedTuple):
     it adopts it (`revision_artifact.adopt_reading`). `declarations` are the page's
     own, which `registry` composes over its layer. `errors` holds what refuses the
     source and `notes` what the check advises, which `source_advice` reports.
-    `advice` names the threads the revision would relocate; `source_advice` reads the
-    source's other drift."""
+    `moves` says where the revision would leave the threads it moves
+    (`source_history.revision_moves`)."""
 
     reading: SourceReading
     registry: dict | None
     errors: list[Finding]
-    advice: list[Finding]
+    moves: dict[str, dict | None]
     artifact: RevisionArtifact | None = None
     revision: PredecessorReading = NO_PREDECESSOR
     notes: tuple[Finding, ...] = ()
@@ -115,31 +115,33 @@ def moved_threads(
 
     The server activates a valid save before anyone checks it, and the event that
     does names each thread the revision moved, so the moves are read from the log;
-    the moves activating `checked` would make (`checked.advice`) take their
+    the moves activating `checked` would make (`checked.moves`) take their
     thread's place. A reply that has since placed the thread itself, resolving it,
-    or taking back the reaction that opened it leaves the move out. `page check` asks for the moves at the active revision,
-    and the first reply on a revision (`thread._revision_advice`) for those since
-    the agent's last reply."""
-    pending = {finding.values["thread"]: finding for finding in checked.advice}
+    or taking back the reaction that opened it leaves the move out. `page check` asks
+    for the moves at the active revision, and the first reply on a revision
+    (`thread._revision_advice`) for those since the agent's last reply."""
     names = thread_names(events)
     placed = {}
     for event in events:
         for thread, anchor in placements(event, names).items():
             placed[thread] = event, anchor
     threads = active_threads(page_dir, events)
-    recorded = [
-        Finding(
-            "relocated-anchor",
-            values={"thread": thread, "element": (anchor or {}).get("element")},
-        )
+    recorded = {
+        thread: anchor
         for thread, (event, anchor) in placed.items()
         if event.get("revision", 0) > after
         and thread in event.get("moved", {})
-        and thread not in pending
+        and thread not in checked.moves
         and thread in threads
         and not threads[thread]["resolved"]
+    }
+    return [
+        Finding(
+            "relocated-anchor",
+            values={"thread": thread, "element": anchor["element"] if anchor else None},
+        )
+        for thread, anchor in {**recorded, **checked.moves}.items()
     ]
-    return [*recorded, *pending.values()]
 
 
 def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[Finding]:
@@ -252,7 +254,7 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     reported beside it (`notes`)."""
     data, source_error = _source_bytes(page_dir)
     if source_error:
-        return SourceCheck(EMPTY_READING, None, [source_error], [])
+        return SourceCheck(EMPTY_READING, None, [source_error], {})
     html = data.decode("utf-8")
     document = SourceDocument(html)
     errors = []
@@ -264,7 +266,7 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
             errors.append(Finding("no-layer", values={"page": str(page_dir)}))
     except IncompatibleLayer as error:
         return SourceCheck(
-            SourceReading(document, None), None, list(error.findings), []
+            SourceReading(document, None), None, list(error.findings), {}
         )
     except RegistryError as error:
         registry = None
@@ -308,14 +310,14 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     if errors:
         artifact = None
     revision = predecessor_reading(page_dir, data, events, artifact)
-    _moves, advice = revision_moves(
+    moves = revision_moves(
         events, reading, revision, candidate_revision=revision.candidate
     )
     return SourceCheck(
         reading,
         registry,
         errors,
-        advice,
+        moves,
         artifact,
         revision,
         notes,

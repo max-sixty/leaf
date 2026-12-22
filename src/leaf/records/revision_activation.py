@@ -97,7 +97,7 @@ def _records(
             *follow,
         ],
     )
-    moved, _advice = revision_moves(
+    moved = revision_moves(
         [*log, first, *rest],
         checked.reading,
         checked.revision,

@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.files import list_revisions, stamped_version
-from leaf.base.findings import Finding
 from leaf.log.events import build_threads
 from leaf.log.projection import page_reading
 from leaf.source.anchor_capture import copies
@@ -58,8 +57,9 @@ def revision_moves(
     revision: PredecessorReading,
     *,
     candidate_revision: int,
-) -> tuple[dict, list[Finding]]:
-    """Relocate open threads whose authored anchor no longer survives.
+) -> dict[str, dict | None]:
+    """Where a revision leaves each open thread whose authored anchor no longer
+    survives, by the thread's id: on its element, or None where that is gone too.
 
     A surviving element is a precise fallback the document supplies. A dropped
     element detaches instead of guessing a different subject. Data-backed and
@@ -69,7 +69,7 @@ def revision_moves(
     # another action can restore it. Only an authored revision transition may
     # record a permanent move.
     if revision.unchanged or not revision.predecessor:
-        return {}, []
+        return {}
     previous = page_reading(revision.previous, events, revision.predecessor)
     current = page_reading(reading, events, candidate_revision)
 
@@ -80,7 +80,7 @@ def revision_moves(
         return cache(lambda: page.reading.decided_passages(**page.logged_words))
 
     previous_passages, current_passages = passages(previous), passages(current)
-    moves, advice = {}, []
+    moves = {}
     for thread in build_threads(events, previous.within).values():
         anchor = thread["anchor"]
         if thread["resolved"] or not anchor:
@@ -108,19 +108,9 @@ def revision_moves(
             ) and not copies(current_passages(), anchor["quote"], element)
         else:
             missing = bool(element) and not surviving
-        if not missing:
-            continue
-        moves[thread["id"]] = {"element": element} if surviving else None
-        advice.append(
-            Finding(
-                "relocated-anchor",
-                values={
-                    "thread": thread["id"],
-                    "element": element if surviving else None,
-                },
-            )
-        )
-    return moves, advice
+        if missing:
+            moves[thread["id"]] = {"element": element} if surviving else None
+    return moves
 
 
 def predecessor_reading(

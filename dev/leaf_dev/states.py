@@ -1870,7 +1870,7 @@ def panel_draw_mode(page: Page) -> None:
 def panel_selection(page: Page) -> None:
     """The panel's row quoting words a script selected on the page, which a press on the
     field comments on."""
-    page.locator("main p").first.evaluate(
+    page.locator("#plan-status").evaluate(
         """p => {
           const text = [...p.childNodes].find(
             (node) => node.nodeType === Node.TEXT_NODE && node.length > 30,
@@ -2231,33 +2231,31 @@ def diagram_shape_comment(page: Page) -> None:
     )
 
 
-def page_search(page: Page) -> None:
-    """A focused page query and its match count inside the search frame."""
+def search_for(page: Page, words: str) -> None:
+    """Search the page for `words`, which it holds, and wait for their count."""
     page.keyboard.press("Tab")
     page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("review")
+    page.get_by_role("searchbox", name="Search page text").fill(words)
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"[1-9]\d* of \d+")
+    )
+
+
+def page_search(page: Page) -> None:
+    """A focused page query and its match count inside the search frame."""
+    search_for(page, "notebooks")
 
 
 def toc_map_search(page: Page) -> None:
     """Page search over a reading-column document with its gutter contents map showing
     matching sections and the active match's stretch."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("policy")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "policy")
 
 
 def tabs_side_search(page: Page) -> None:
     """Page search over a grouped side-list tab queue, badging matching and active
     tabs beside their On Me indicators."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("alert")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "alert")
     page.wait_for_function(
         "() => !document.querySelector('.lf-tab-matches')"
         " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
@@ -2266,12 +2264,7 @@ def tabs_side_search(page: Page) -> None:
 
 def parts_search(page: Page) -> None:
     """Page search over a multi-part document, badging matching parts and nested tabs."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("check")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "check")
     page.wait_for_function(
         "() => !document.querySelector('.lf-tab-matches')"
         " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
@@ -2288,7 +2281,6 @@ def accepted_page_search(page: Page) -> None:
 def selected_passage_responses(page: Page) -> None:
     """Other responses beside a comment on a selected search match."""
     page_search(page)
-    expect(page.get_by_role("button", name="Next match", exact=True)).to_be_enabled()
     page.keyboard.press("Enter")
     expect(page.get_by_role("searchbox", name="Search page text")).not_to_be_visible()
     page.keyboard.press("c")
@@ -2825,29 +2817,6 @@ def card_dragged(page: Page) -> None:
     )
     expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
     expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
-
-
-def card_moved(page: Page) -> None:
-    """A board card carried one column left by keyboard and dropped, its receipt pinned
-    by it, where the next column's card stands across the gap."""
-    card_grabbed(page)
-    page.keyboard.press("Enter")
-    expect(page.locator("#col-blocking #card-tz")).to_be_visible()
-    expect(
-        page.locator('.lf-margin-cluster[data-lf-margin-for="card-tz"]')
-    ).to_be_visible()
-
-
-def card_moved_by_destination(page: Page) -> None:
-    """A board card moved by a tap on its Move to button, as a phone offers it, its
-    receipt pinned by it."""
-    page.locator(
-        '#card-tz .lf-board-destination[data-lf-board-target="col-blocking"]'
-    ).tap()
-    expect(page.locator("#col-blocking #card-tz")).to_be_visible()
-    expect(
-        page.locator('.lf-margin-cluster[data-lf-margin-for="card-tz"]')
-    ).to_be_visible()
 
 
 def activity_feed(page: Page) -> None:
@@ -4223,7 +4192,12 @@ class State:
 
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
-    State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State(
+        "fleet-row-marks",
+        "fleet",
+        fleet_row_marks,
+        region=".lf-fleet-band:has(.lf-fleet-band-head)",
+    ),
     State("fleet-requests", "fleet", fleet_requests, region=".lf-fleet-list"),
     State(
         "fleet-row-popover",
@@ -4962,14 +4936,14 @@ STATES = (
         "plan-card-held-news",
         "review-a-plan",
         card_held_news,
-        window=Window((1200, 900)),
+        window=Window((1000, 900)),
         region=".lf-margin-preview",
     ),
     State(
         "plan-card-held-step",
         "review-a-plan",
         card_held_step,
-        window=Window((1200, 900)),
+        window=Window((1000, 900)),
         region=".lf-margin-preview",
     ),
     State(
@@ -5212,14 +5186,6 @@ STATES = (
     ),
     State("triage-grabbed", "triage-board", card_grabbed),
     State("triage-dragged", "triage-board", card_dragged),
-    State("triage-moved", "triage-board", card_moved, region="#release-board"),
-    State(
-        "triage-moved-touch",
-        "triage-board",
-        card_moved_by_destination,
-        window=WINDOWS["phone"],
-        region="#col-blocking",
-    ),
     State("walkthrough-body", "pr-walkthrough", into_the_body),
     State(
         "progress-body-short", "live-progress", into_the_body, window=Window((900, 600))

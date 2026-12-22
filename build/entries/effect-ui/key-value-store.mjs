@@ -5,6 +5,7 @@ export {
   KeyValueStore,
   layerMemory,
   layerStorage,
+  makeStringOnly,
   prefix,
   toSchemaStore,
 } from "effect/persistence/KeyValueStore";

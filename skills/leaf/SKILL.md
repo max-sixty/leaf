@@ -179,8 +179,8 @@ so settle that before you start the work (`references/authoring-revisions.md`, "
 user state").
 
 Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
+work as it now stands. Each time the work moves on, as when the user redirects it
+or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to

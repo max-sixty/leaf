@@ -313,9 +313,10 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         revision = endpoint.source.active_revision()
         if revision is None:
             return None
-        # The registry the active revision's documents load beside its resources
-        # (`runtime_selection.executing`), which follows a package installed since,
-        # as the identity a tab's probe reads here does.
+        # The active revision's whole vocabulary, which the render check reads. Its
+        # documents load the browser's part from their own address
+        # (`contract.browser_registry`). It follows a package installed since, as the
+        # identity a tab's probe reads here does.
         registry = executing(endpoint.source.artifact(revision)).registry
         endpoint.response_layer = registry["$layer"]["identity"]
         return endpoint.json(registry)

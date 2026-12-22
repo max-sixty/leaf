@@ -557,14 +557,18 @@ def test_sample_allocations_share_no_parent_lock_and_keep_one_log_reading(
             # parent's lease. A parent update can commit before they finish.
             allocating.wait(timeout=STATED_TIMEOUT)
             with transaction_model.PageTransaction(page_dir) as page:
-                page._append_record(
-                    {
-                        "kind": "reply",
-                        "author": "user",
-                        "revision": 1,
-                        "parent": "aabb0011",
-                        "text": "After capture",
-                    }
+                page._append_records(
+                    [
+                        {
+                            "id": "aabb0012",
+                            "ts": "2026-12-21T00:00:00Z",
+                            "kind": "reply",
+                            "author": "user",
+                            "revision": 1,
+                            "parent": "aabb0011",
+                            "text": "After capture",
+                        }
+                    ]
                 )
         finally:
             release.set()
@@ -3624,8 +3628,16 @@ def test_a_transaction_reloads_after_an_append_fault_that_may_have_landed(
         with monkeypatch.context() as patch:
             patch.setattr(event_model.os, "fsync", sync_then_fail)
             with pytest.raises(OSError, match="failed after syncing"):
-                page._append_record(
-                    {"kind": "comment", "author": "user", "text": "landed"}
+                page._append_records(
+                    [
+                        {
+                            "id": "aabb0011",
+                            "ts": "2026-12-21T00:00:00Z",
+                            "kind": "comment",
+                            "author": "user",
+                            "text": "landed",
+                        }
+                    ]
                 )
         assert [(event["text"], event["seq"]) for event in page.events] == [
             ("landed", 1)

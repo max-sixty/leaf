@@ -68,7 +68,7 @@ _PAGE_TOTAL_KEYS = (
     "edits",
     "design_comments",
     "drawings",
-    "detached_reanchors",
+    "detached_threads",
     "page_errors",
     "browser_error_notices",
     "offline_events",
@@ -305,7 +305,7 @@ def _read_page(
                     counts["design_comments"] += 1
             elif kind == "error":
                 counts["page_errors"] += 1
-            counts["detached_reanchors"] += list(ev.get("moved", {}).values()).count(
+            counts["detached_threads"] += list(ev.get("moved", {}).values()).count(
                 None
             )
         elif rtype in ("tab_start", "click", "wheel"):

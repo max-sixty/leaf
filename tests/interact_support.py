@@ -204,6 +204,7 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
     runs no gate and no activation, and refuses a revision number already taken."""
     from leaf.source.reading import SourceReading
     from leaf.source.revision_artifact import (
+        artifact_name,
         capture_artifact,
         revision_path,
         store_artifact,
@@ -213,7 +214,8 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
     candidate = read_page_registry(page_dir)
     reading = SourceReading(SourceDocument(data.decode("utf-8")), candidate.registry)
     artifact = capture_artifact(page_dir, reading.document, candidate.registry)
-    name = store_artifact(page_dir, revision, artifact)
+    name = artifact_name(revision, artifact)
+    store_artifact(page_dir, name, artifact)
     events_model.append_event(
         page_dir,
         {
@@ -1444,15 +1446,15 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     joining either worker, including when an assertion fails."""
     entering = threading.Event()
     resume = threading.Event()
-    original_append_record = transaction_model.PageTransaction._append_record
+    original_append_records = transaction_model.PageTransaction._append_records
 
-    def held_append_record(page, event):
-        if event.get("kind") == kind:
+    def held_append_records(page, records):
+        if records[0]["kind"] == kind:
             entering.set()
             assert resume.wait(timeout=STATED_TIMEOUT), (
                 "re-vendor never observed the writer"
             )
-        return original_append_record(page, event)
+        return original_append_records(page, records)
 
     def init_result():
         try:
@@ -1462,7 +1464,7 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
         return None
 
     monkeypatch.setattr(
-        transaction_model.PageTransaction, "_append_record", held_append_record
+        transaction_model.PageTransaction, "_append_records", held_append_records
     )
     # The held writer keeps whichever page locks it took until it resumes, so a
     # re-vendor found waiting on one of them is waiting on the writer.

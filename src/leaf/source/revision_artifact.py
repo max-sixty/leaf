@@ -669,18 +669,21 @@ def _manifest_path(page_dir: Path, name: str) -> Path:
 
 def store_artifact(page_dir: Path, name: str, artifact: RevisionArtifact) -> None:
     """Make the files of the revision `name` (`artifact_name`) durable, writing those
-    the page doesn't hold yet."""
+    the page doesn't hold yet, and its manifest, whose write also syncs the entries of
+    any an interrupted activation left."""
     (page_dir / REVISIONS_DIR).mkdir(exist_ok=True)
-    files = {
+    held = {
         _stored(page_dir, _digest(artifact.html), "index.html"): artifact.html,
-        _manifest_path(page_dir, name): artifact.manifest,
         **{
             _stored(page_dir, resource.digest, path): resource.data
             for path, resource in artifact.resources.items()
         },
     }
     replace_bytes(
-        [(path, data, False) for path, data in files.items() if not path.exists()]
+        [
+            *((path, data, False) for path, data in held.items() if not path.exists()),
+            (_manifest_path(page_dir, name), artifact.manifest, False),
+        ]
     )
 
 

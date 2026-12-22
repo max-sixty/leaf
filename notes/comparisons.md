@@ -95,7 +95,7 @@ unmatched thread orphaned, Crit shows a Drifted badge with the original lines,
 and Sfora reports rebound and orphaned blocks to the writer. Leaf's rule is the
 same: a quote is found exactly, by its context where it repeats, or the thread
 stands on its section. For each open thread whose quote a revision drops, Leaf
-records a `reanchor` and names the move to the agent in `page check` and in the
+records the move and names the move to the agent in `page check` and in the
 first reply on that revision (`moved_threads` in
 [authored_checks/source.py](../src/leaf/records/authored_checks/source.py)).
 PlanRelay takes the opposite rule: a decision is bound to a hash of the content,

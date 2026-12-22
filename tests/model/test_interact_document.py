@@ -2556,13 +2556,13 @@ def test_stamp_and_report_choose_one_log_order(page_dir, monkeypatch):
     resume = threading.Event()
     original_append_records = transaction_model.PageTransaction._append_records
 
-    def held_append_records(page, events):
-        if events[0].get("version") == 2:
+    def held_append_records(page, records):
+        if records[0].get("version") == 2:
             at_commit.set()
             assert resume.wait(timeout=STATED_TIMEOUT), (
                 "the report did not enter the publish gap"
             )
-        return original_append_records(page, events)
+        return original_append_records(page, records)
 
     monkeypatch.setattr(
         transaction_model.PageTransaction, "_append_records", held_append_records
@@ -2724,7 +2724,7 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
 
     def moving_check(*args, **kwargs):
         checked = original(*args, **kwargs)
-        if len(moved) < revisioning_model.UNLOCKED_CHECKS:
+        if len(moved) < revisioning_model.CHECKS_AHEAD:
             moved.append(
                 append_command(
                     page_dir,

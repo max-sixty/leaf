@@ -46,8 +46,7 @@
    The live region hears all three. The user asked for this, so that the peek says
    nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
    the seat, so a notice a surface leaves out still holds it for its moment, with news
-   waiting behind it. News that offers no press gives way to newer news instead, so
-   "Updated to Draft after v1" doesn't hold back "3 changes since v1".
+   waiting behind it. News that offers no press holds it only until newer news comes.
 
    The user chose a notice's press, so a Resolve that moves the
    panel on leaves something there offering to take it back, over a notice of text

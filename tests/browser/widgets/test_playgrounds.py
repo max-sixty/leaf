@@ -19,6 +19,7 @@ from render_harness import (
     open_page,
     panel_field,
     post_event,
+    rendered,
     reported_browser_errors,
     resized,
     round_trip,
@@ -1581,35 +1582,73 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
 
 def test_a_number_box_records_what_it_shows(browser, serve):
     """The digits on the way to a number stay in its box while they are below its
-    minimum, which the browser holds back only when the form is sent, and a box the user
-    empties records that it is empty."""
-    page = open_page(browser, serve(TICKET_PAGE))
-    pounds = page.get_by_label("Pounds")
+    minimum, and a box the user empties records that it is empty, whether or not the
+    author gave it a number."""
+    page = open_page(
+        browser,
+        serve(
+            TICKET_PAGE.replace(
+                "<label>Note",
+                '<label>Beds <input type="number" name="beds" value="4"></label><label>Note',
+            )
+        ),
+    )
 
-    def recorded(verb):
-        return [
-            e["detail"]["values"] for e in actions(serve.page_dir) if e["verb"] == verb
-        ]
+    def recorded():
+        values = actions(serve.page_dir)[-1]["detail"]["values"]
+        return values["pounds"], values["beds"]
 
-    pounds.press_sequentially("35")
-    with sending(page, "the digits so far"):
+    pounds, beds = page.get_by_label("Pounds"), page.get_by_label("Beds")
+    pounds.focus()
+    for typed in ("3", "35", "359", "3590"):
+        page.keyboard.press(typed[-1])
+        rendered(page)
+        expect(pounds).to_have_value(typed)
+    with sending(page, "the number"):
         page.keyboard.press("Tab")
-    expect(pounds).to_have_value("35")
-    assert recorded("tune")[-1]["pounds"] == 35
-    page.get_by_role("button", name="Send it").click()
-    expect(pounds).to_be_focused()
-    page.keyboard.press("End")
-    pounds.press_sequentially("90")
-    with sending(page, "the answer"):
-        page.get_by_role("button", name="Send it").click()
-    assert recorded("choose")[-1]["pounds"] == 3590
-    pounds.fill("")
-    with sending(page, "the emptied box"):
-        page.keyboard.press("Tab")
-    assert recorded("tune")[-1]["pounds"] is None
+    assert recorded() == (3590, 4)
+    for box in (pounds, beds):
+        box.focus()
+        page.keyboard.press("ControlOrMeta+a")
+        with sending(page, "the emptied box"):
+            page.keyboard.press("Delete")
+            page.keyboard.press("Tab")
+    assert recorded() == (None, None)
     page.reload()
     wait_until_ready(page)
     expect(pounds).to_have_value("")
+    expect(beds).to_have_value("")
+
+
+@pytest.mark.parametrize("route", ["mouse", "Enter", "On Me"])
+def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
+    """However the user sends the form, the browser stops a number outside its range at
+    its box, whose own message says why, and nothing is sent."""
+    page = open_page(browser, serve(TICKET_PAGE))
+    pounds = page.get_by_label("Pounds")
+    pounds.fill("35")
+
+    def send():
+        if route == "mouse":
+            page.get_by_role("button", name="Send it").click()
+        elif route == "Enter":
+            pounds.press("Enter")
+        else:
+            page.get_by_label("Never").focus()
+            page.keyboard.press("1")
+
+    with sending(page, "the digits so far"):
+        send()
+    expect(pounds).to_be_focused()
+    assert pounds.evaluate(
+        "box => box.validity.rangeUnderflow && !!box.validationMessage"
+    )
+    assert {event["verb"] for event in actions(serve.page_dir)} == {"tune"}
+    pounds.fill("3500")
+    with sending(page, "the answer"):
+        send()
+    expect(page.get_by_role("button", name="Undo send")).to_be_visible()
+    assert actions(serve.page_dir)[-1]["detail"]["values"]["pounds"] == 3500
 
 
 def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):

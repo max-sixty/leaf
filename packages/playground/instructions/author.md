@@ -1,8 +1,9 @@
-Use `lf-playground` when the reader sets something and sees or sends the result: an
-interactive comparison, a live preview, a configurator, or a form of several questions.
-Write a plain HTML form and put `<lf-playground>` round it. Its submit button records the
-choice, and a form without one is for exploring. You can use `lf-options` when still
-pictures and words let the reader judge each option.
+Use `lf-playground` for a form, an interactive comparison or a live preview. Write the
+fields as ordinary HTML (text boxes, numbers, dates, ticks) in a `<form>` and put
+`<lf-playground>` round it. Leaf keeps what the reader enters, sends it to you when they
+press the form's submit button, and lets them take it back. A form without a submit button
+is for exploring, and sends nothing. You can use `lf-options` when still pictures and words
+let the reader judge each option.
 
 ## Make a form a playground
 
@@ -21,15 +22,15 @@ whose heading asks it. Then write what the agent should do with the answer as on
 beside the submit button, with each setting in it:
 
 ```html
-<lf-playground-output
-  >Move the studio to the <output for="plan"></output> plan for
-  <output for="teachers"></output> teachers.</lf-playground-output
->
+<lf-playground-output>Set up <output for="plan"></output>.</lf-playground-output>
 <button>Choose this plan</button>
+<button type="reset">Start again</button>
 ```
 
-The reader watches it change as they turn a setting, and it tells them whether you have it
-and what they have changed since. Without it, their names and values are sent alone. With no layout of your own, add `controls="rail"` or
+The reader watches the sentence change as they turn a setting. Leaf writes one line above
+it, which says whether you have it, and strikes what they have changed since they sent it.
+Without the sentence, their names and values are sent alone.
+With no layout of your own, add `controls="rail"` or
 `controls="top"` (`lf-playground` in the page reference).
 
 ## What the reader is deciding
@@ -88,10 +89,11 @@ Only the submit button records a choice. Put settings that change only the condi
 the preview is seen in, such as a sample journey while the reader sets fares, in a second
 form with no submit button.
 
-Name fields with letters, digits, hyphens and underscores. Range and number inputs send
+A field's `name` is what sends it, in letters, digits, hyphens and underscores. Range and number inputs send
 numbers, a checkbox sends a boolean, several checkboxes with one name and multiple selects
 send arrays, and other fields send strings. An empty number and a radio group with no
-selection send `null`.
+selection send `null`. The browser holds back a form with a number outside its `min` and
+`max`, or an empty `required` field, and tells the reader why.
 
 Say in `lf-playground-output` where the result belongs and how to check it. Lead with the
 settings and keep it short. After applying the recorded choice, make its

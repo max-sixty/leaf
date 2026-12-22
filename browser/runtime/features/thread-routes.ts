@@ -88,7 +88,6 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { aborted } from "../base/abort.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
@@ -281,11 +280,17 @@ export function createThreadRoutes(
               yield* Effect.abortSignal,
               selected.released,
             ]);
-            const whileAttached = <T>(work: PromiseLike<T>) =>
-              Effect.raceFirst(
-                waiting(work),
-                waiting(aborted(selected.released)).pipe(Effect.as(undefined)),
+            // The reader giving up its place, heard only while a wait stands on it.
+            const released = Effect.callback<void>((resume) => {
+              const done = () => resume(Effect.void);
+              if (selected.released.aborted) return done();
+              selected.released.addEventListener("abort", done, { once: true });
+              return Effect.sync(() =>
+                selected.released.removeEventListener("abort", done),
               );
+            });
+            const whileAttached = <T>(work: PromiseLike<T>) =>
+              Effect.raceFirst(waiting(work), released.pipe(Effect.as(undefined)));
             // The reading still puts the thread in this primary: one it moved to the page
             // while the primary opened it lands no one here (`carry`).
             const mayPresent = () => {
@@ -831,8 +836,10 @@ export function createThreadRoutes(
         yield* landIn(thread.id, on, true, intent);
       } else if (on.part === "reply")
         yield* outlive(goOnReplying(thread.id, intent, on.control));
-      else {
-        const landed = yield* outlive(
+      // The route records the opening, which ends this move, so the user goes back to
+      // the message they stood on inside the route's own run, as `goOnReplying` does.
+      else
+        yield* outlive(
           Effect.suspend(() => {
             opening.placeFirst(thread.id);
             return route(thread.id, {
@@ -842,10 +849,12 @@ export function createThreadRoutes(
               scroll: false,
               intent,
             });
-          }),
+          }).pipe(
+            Effect.tap((landed) =>
+              Effect.sync(() => backInMessage(on, landed, intent)),
+            ),
+          ),
         );
-        backInMessage(on, landed, intent);
-      }
     });
   // A user on a reply box, or its Send, whose thread a surface stopped drawing goes on
   // in that thread's reply box where it stands now, its margin card or the floating

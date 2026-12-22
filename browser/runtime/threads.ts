@@ -479,7 +479,7 @@ const PrimaryReaderMount = Mount.makeStream(
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const owner = drawingWidget(node);
-        if (!owner?.id) return;
+        if (!owner) return;
         const widget = owner.id;
         const threads = getService(ThreadActions, owner.ownerDocument);
         const registry = yield* AtomRegistry.AtomRegistry;

@@ -31,34 +31,34 @@ gives nothing beyond what the agent's next attempt would give.
 
 ## Stage
 
-Leaf is new, and its users installed it knowing that. Interfaces change without
-notice: prefer the simpler one even when it is incompatible, and spend no code or test
-complexity on compatibility with an earlier Leaf, for package authors included.
+Leaf is in alpha, and people outside this repository use it. They install a release,
+which the maintainer cuts from `main`, so what lands reaches them with the next one. Weigh
+what a change takes from one of them against what sparing them costs every later change:
 
-A user's pages are the exception, because they hold the user's words and decisions. A
-release opens the pages the release before it wrote, or its notes say which it can't
-open and what the user can do, and an update never deletes or rewrites a page it can't
-read. Between releases, `main` may break any page. The one check of an old page is
-renewal's refusal of a log holding an event kind this Leaf doesn't know, which every
-reading would otherwise skip without a word (`src/leaf/layer-registry.md`, "Page
-protocol").
+- **A page's log** holds what its user decided and wrote, and there is no other copy. The
+  serving Leaf supplies the rest of a page, its runtime, state and rendering, so most
+  changes cost its user nothing. A change to a logged event's schema, or to what a logged
+  value means, can leave every older page unreadable. So make one for something users
+  gain and never for a tidier name, gather such changes, and bump `$events.protocol`
+  once for them (`src/leaf/layer-registry.md`, "Page protocol", also numbers the records
+  Leaf keeps beside a page). A release opens the pages the release before it wrote, or its
+  notes say which it can't open. A Leaf that can't read a log refuses it rather than
+  reading it wrong, leaves its files as they are, and the user's agent writes the page
+  anew from what the log says.
+- **Words a user typed and hasn't sent** still reach them after an update.
+- **A package someone wrote** may break while Leaf is in alpha, since its author's agent
+  can repair it. Change the interface in one step, with an error from `package check`
+  that names what replaces what they used.
+- **Everything else** has no one to lose it: caches and records Leaf can rebuild, and
+  commands and instructions, which an agent reads afresh each time. Take the simpler
+  form, and regenerate or delete the old.
 
-Claims, sessions, leases and the other records in the state home, which every worktree
-and session on the machine shares, stay disposable: regenerate or delete them. Add no
-migration, compatibility shim, validator or fallback read for them, or promise to
-remove any of these later, and leave old state and recovery instructions out of the
-handoff.
+An old form kept working is code that every later change must carry, and an agent can
+usually do its job once by hand. So add no converter, shim or fallback read for one.
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing
 so makes a better app, and say in the commit which behavior changed.
-
-Written contracts describe the current code and promise no compatibility. Every
-consumer of them is in this tree, so when a different contract would make the code
-simpler, change the contract and every consumer together, prose included. A change
-that keeps every guarantee needs no edit to contract prose, which states the
-guarantees rather than how the code meets them; an edit for clarity is still
-welcome.
 
 Coherent new features can be tried before every product detail is settled, as long
 as any architectural problem they leave stays easy to fix.
@@ -170,16 +170,6 @@ idiomatic form wouldn't have, and answer only for growth (`leaf-dev bench`, base
 beside head: fix a reading newly over its limit, or a raised order, before landing).
 Beyond that run and those growth fixes, no step, prototype or review compares designs by
 timings, holds a merge on a timing, or investigates one.
-
-## Pages across Leaf updates
-
-A page records only its authored content, its log and its package selection; the
-serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-decides which Leaf can read a page: the build refuses any change to a logged event's
-schema until it moves, and bump it also when a logged value takes a new meaning
-(`src/leaf/layer-registry.md`, "Page protocol", which also says how each record Leaf
-keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
-public package APIs—keep the number.
 
 ## Fix the underlying issue
 

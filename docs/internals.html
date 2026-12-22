@@ -4640,12 +4640,12 @@ flowchart TD
                 answer; the TypeScript hooks module only runs <code>$.model.fork</code>,
                 <code>$.agent.spawn</code> for the repair fork and
                 <code>$.model.complete</code>, and reports what it alone sees (running
-                tool calls, turn endings, a permission mode in which a repair fork would
-                ask the user). Because Claude Code keeps its loaded module until reload
-                while a session may run a newer checkout’s Python, keeping decisions in
-                Python lets older modules carry out new rules for forks and completions
-                unchanged. The fork subagent is spawned directly by the main thread via
-                Claude Code’s Agent tool.
+                tool calls, turn endings). It starts no repair fork in a permission mode
+                that would ask the user. Because Claude Code keeps its loaded module
+                until reload while a session may run a newer checkout’s Python, keeping
+                decisions in Python lets older modules carry out new rules for forks and
+                completions unchanged. The fork subagent is spawned directly by the main
+                thread via Claude Code’s Agent tool.
               </p>
             </details>
 
@@ -4673,8 +4673,8 @@ flowchart TD
                 </lf-diagram>
                 <figcaption id="states-caption">
                   <strong
-                    >A waiting message reads as its delivery stands, or On it, until it
-                    is answered.</strong
+                    >A waiting message reads as its delivery stands until a progress
+                    message moves it to On it.</strong
                   >
                   A line that arrives after the agent already spoke is discarded.
                 </figcaption>
@@ -4855,11 +4855,10 @@ sequenceDiagram
               <p id="beside-start">
                 The start the main thread writes before it spawns the fork names the
                 fork's work where the user looks for it: in the thread, in On Claude and
-                in the panel's status. It stands after the main thread's turn has ended,
-                until the message is answered (<a href="#updates-fact-status"
-                  >the start</a
-                >). Without it, the message would read Stopped once the main thread's
-                turn ended, and Leaf would wake the session for it again.
+                in the panel's status. It stands after the main thread's turn has ended
+                (<a href="#updates-fact-status">the start</a>). Without it, the message
+                would read Stopped once the main thread's turn ended, and Leaf would
+                wake the session for it again.
               </p>
               <p id="beside-ends">
                 Claude Code tells the main thread as the fork's run ends, with a task
@@ -5715,16 +5714,16 @@ sequenceDiagram
             <a href="/using/#keys">Keys and touch</a> in Using lists. A key goes first
             to a mode standing over the page, such as Go-to, then to the nearest part
             around the focused element that declares it, then to what stands open, then
-            to the page; a text field keeps its letters. A nearer part keeps its key
-            even while its command can’t run. <kbd>?</kbd> lists the commands that work
-            where it is pressed.
+            to the page; a text field keeps its letters. A nearer part keeps its key,
+            except Escape, even while its command can’t run. <kbd>?</kbd> lists the
+            commands that work where it is pressed.
           </p>
           <section id="navigation-destinations">
             <h2>Named destinations and visible hints</h2>
             <p id="navigation-go-to-reading">
               Press <kbd>g</kbd>, release it, then type the route. Uppercase letters and
-              a few lowercase ones name fixed destinations; the other lowercase letters
-              are hints on the controls in view.
+              some lowercase ones have fixed meanings; the other lowercase letters are
+              hints on the controls in view.
             </p>
             <details id="navigation-go-to">
               <summary>The complete Go-to map</summary>
@@ -5890,8 +5889,7 @@ sequenceDiagram
               order, with each comment the user began and put away standing where it is
               about, and a resolved thread holding an unsent reply. Focus on a thread or
               its accompanied passage makes that thread the origin. Moving elsewhere
-              changes the origin. Go-to’s <kbd>g</kbd> <kbd>b</kbd> returns to the last
-              thread whatever the origin is.
+              changes the origin.
             </p>
             <details id="navigation-thread-cases">
               <summary>Focus, scrolling, order, and search</summary>
@@ -6110,11 +6108,12 @@ sequenceDiagram
             <h2>Back and Forward</h2>
             <p id="navigation-history-rule">
               A navigation step that moves the page, or lands the user on an item they
-              weren’t on, adds a return stop where they stood, though the item already
-              shows. So Back returns to the item they were on: after t then m, Back
-              returns to the thread, and Back again to where they were reading before t.
-              An open thread is named in the page’s address (<code>?thread=</code>), so
-              the entry, a reload or a copied link opens it again.
+              weren’t on, adds a return stop where they stood, even if the item was
+              already in view. So Back returns to the item they were on: after t then m,
+              Back returns to the thread, and Back again to where they were reading
+              before t. An open thread is named in the page’s address
+              (<code>?thread=</code>), so Back, a reload or a copied link opens it
+              again.
             </p>
             <details id="navigation-history-cases">
               <summary>Which actions create a history entry?</summary>
@@ -6464,7 +6463,8 @@ flowchart TD
                         presence. The live-pages list rides the same stream only while a
                         reader subscribes to <code>readLivePages</code>, so another
                         page’s change re-reads only that list. A page in a frame keeps
-                        its stream while hidden; a live sample holds none.</span
+                        its stream while its frame is hidden; a live sample holds
+                        none.</span
                       ></lf-gloss
                     >
                   </td>
@@ -6506,9 +6506,8 @@ flowchart TD
               reading (<a href="#derived-data">Derived data</a>). One tree of Effect UI
               components on the page’s <code>body</code> draws the authored page and,
               after it, Leaf’s controls. A view draws again when a reading it takes
-              changes, and nothing schedules it. Work not yet drawn, such as a widget
-              whose module is loading, is counted outside state, so a slow or failed
-              view cannot change the facts.
+              changes. Work not yet drawn, such as a widget whose module is loading, is
+              counted outside state, so a slow or failed view cannot change the facts.
             </p>
             <figure id="browser-drawing-order" class="diagram-figure">
               <lf-diagram id="browser-drawing-order-diagram">
@@ -6625,11 +6624,10 @@ flowchart LR
                 disclosures, inner scroll, focus and caret. A replacement without a
                 matching id inherits none, but words typed there move to the page’s
                 comment draft. Reading position follows a passage, not a pixel offset. A
-                fresh document takes all this from the record every reload and Back
-                uses, which the old document leaves in the tab’s storage. That record
-                leaves out a pane’s own scroll position, an open popover and a version
-                comparison. The server keeps drafts, and the browser keeps control
-                arrangements.
+                fresh document takes these, except inner scroll, from the record every
+                reload and Back uses, which the old document leaves in the tab’s
+                storage. An open popover and a version comparison are lost too. The
+                server keeps drafts, and the browser keeps control arrangements.
               </p>
             </details>
             <p id="browser-revisions-wait">
@@ -6637,7 +6635,8 @@ flowchart LR
               mode, and any comment, reply, field or selected passage the user is in
               that the revision would replace. A fresh document also waits while the
               user types anywhere. <em>Open latest</em> in the panel, or the Leaf menu's
-              row for the newer page, installs the waiting revision immediately.
+              row for the newer page, installs the waiting revision without waiting for
+              any of these but the server response.
             </p>
           </section>
           <section id="lifetime">

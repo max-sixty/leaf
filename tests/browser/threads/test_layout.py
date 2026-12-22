@@ -739,7 +739,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     panel's buttons and a draft's cursive and red. A rule scoped to a widget still
     restyles that widget's controls, and a class still styles the control of a widget the
     page brings itself. In Chromium, a single-line select in the chrome
-    keeps `overflow: clip` and `overflow-clip-margin: content-box` under
+    keeps `overflow: hidden` and `overflow-clip-margin: content-box` under
     `appearance: base-select`, where Chromium 152 crashes resolving the guard's
     `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
     on body reaches prose by inheritance and stops at the chrome, which states its
@@ -833,7 +833,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     assert not reached, reached
     if engine == "browser":
         chromium_alone(page, "draws a select with appearance: base-select")
-        assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
+        assert faces["chromeSelect"] == ["base-select", "hidden", "content-box"], faces[
             "chromeSelect"
         ]
 

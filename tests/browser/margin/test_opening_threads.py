@@ -389,6 +389,16 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
         summer.get_by_role("link", name="winter").focus()
         press("Enter")
 
+    def pick_from_threads():
+        press("g", "Shift+t")
+        page.locator('.lf-fp-thread[data-lf-key="winter01"]').press("Enter")
+
+    def type_a_reply():
+        press("c")
+        expect(text_field(summer)).to_be_focused()
+        page.keyboard.type("On the hour")
+        press("Escape", "t")
+
     # Each way there, where it lands, and the threads `Shift+t` walks back over.
     ways = {
         "t": (lambda: press("t"), winter, [summer]),
@@ -407,6 +417,8 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             question,
             [winter, summer],
         ),
+        "a row of Threads": (pick_from_threads, winter, [summer]),
+        "t, with a reply typed": (type_a_reply, winter, [summer]),
     }
     press("t")
     for way, (go, landing, back) in ways.items():
@@ -418,6 +430,7 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             for thread in back:
                 press("Shift+t")
                 expect(thread).to_be_visible()
+    expect(text_field(summer)).to_have_js_property("value", "On the hour")
 
 
 LONG_STRIP_PAGE = leaf_page(

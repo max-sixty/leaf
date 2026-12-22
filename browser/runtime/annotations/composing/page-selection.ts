@@ -19,6 +19,7 @@ import {
   type StateReading,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { watchScrollEnds } from "../../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused } from "../../dom/focus.js";
 import { takesLetters } from "../../dom/focus-targets.js";
@@ -85,6 +86,11 @@ export const offeredWords: StateReading<Quoted | null> = offered;
  *  on them, so a folded panel unfolds while it does (panel/panel-state.js, `panelRow`). */
 export const offersToFinger = (get: AtomRead) =>
   get(offeredWords.atom) !== null && coarsePointer.matches;
+/** Where the words selected on the page stand in the window, or null while none are. */
+export const selectedBox = () => {
+  const selection = pageSelection();
+  return selection && pageRange(selection).getBoundingClientRect();
+};
 /** Lets go of the words offered to a finger, as folding the panel does, since they would
  *  unfold it again. */
 export const letGoOfOffer = () => {
@@ -409,6 +415,9 @@ export const selectionLayer = Layer.effectDiscard(
       registry.subscribe(takingFocus, (takes) => takes && offered.set(null)),
     );
     coarsePointer.addEventListener("change", offerWords, { signal });
+    // Where the offered words stand decides whether the panel unfolds to offer them
+    // (panel/panel-state.js, `besideLeaf`), which a scroll changes.
+    yield* registered(() => watchScrollEnds(() => offered.peek() && offerWords()));
     document.addEventListener("pointerdown", pressed, { capture: true, signal });
     // The press over, however it ended, lets go of the words it selected; and a press on
     // the box's controls reads the live selection as it goes, since selectionchange may

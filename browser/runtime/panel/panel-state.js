@@ -30,7 +30,7 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
-import { offersToFinger } from "../annotations/composing/page-selection.js";
+import { offersToFinger, selectedBox } from "../annotations/composing/page-selection.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -42,7 +42,7 @@ import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import {                  chromeRest } from "../state/storage.js";
-import { hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
+import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
   ON_VIEW,
   panelRouteKey,
@@ -651,13 +651,28 @@ export const panelSearch = (get           = readAtom)             =>
       : get(panelAtom).searching && panelShows("threads", get)
         ? "threads"
         : "";
+// Whether the words selected on the page stand so near the Leaf icon that the row would
+// open over them, or over the handles the user drags: it opens on the icon's own line, or
+// above or below a seated icon. There the panel stays folded, and a press on the Leaf
+// icon or a scroll that clears the words unfolds it.
+const ROW_REACH = 64;
+const besideLeaf = () => {
+  const leaf = drawnPanelLeaf()?.getBoundingClientRect();
+  const words = selectedBox();
+  return Boolean(
+    leaf &&
+    words &&
+    words.bottom > leaf.top - ROW_REACH &&
+    words.top < leaf.bottom + ROW_REACH,
+  );
+};
 export const panelRow = (get           = readAtom) => {
   const anchored = get(panelAnchoredAtom);
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const offers = offersToFinger(get);
+  const offers = offersToFinger(get) && !besideLeaf();
   const folded = get(restAtom) === "mark" && bare && !(anchored && inMode) && !offers;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;

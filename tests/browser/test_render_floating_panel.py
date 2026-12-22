@@ -5601,6 +5601,47 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     assert pending_text(page) == "ferry leaves"
 
 
+def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):
+    """Words at the window's foot, where the row would open over them and the handles
+    being dragged, leave the panel folded. Scrolling them clear unfolds it, and so does
+    a press on the Leaf icon where they stand."""
+    lines = "".join(f'<p id="line-{i}">Harbour note {i}.</p>' for i in range(60))
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        browser, serve(leaf_page("harbour", lines, layout=None)), context=context
+    )
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    row_top = panel.bounding_box()["y"]
+
+    def scroll_words_to(top):
+        page.evaluate(
+            """top => scrollBy({
+              top: document.querySelector('#line-30').getBoundingClientRect().top - top,
+              behavior: 'instant' })""",
+            top,
+        )
+        scroll_settled(page)
+        rendered(page)
+
+    scroll_words_to(row_top)
+    page.evaluate("getSelection().selectAllChildren(document.querySelector('#line-30'))")
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    scroll_words_to(300)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(selection_field(page)).to_be_visible()
+
+    scroll_words_to(row_top)
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(".lf-fp-leaf").tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(selection_field(page)).to_be_visible()
+
+
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     """A menu row that opens a list opens it as a view over the menu, with its way back
     to Menu, a ‹ before its name, where every view's way back stands; it

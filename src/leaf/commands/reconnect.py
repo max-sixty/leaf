@@ -69,6 +69,7 @@ from leaf.base.service import (
     claim_records,
     claimant_matches,
     is_preview,
+    page_claim,
     prepare_claim,
 )
 from leaf.log.event_log import initialized
@@ -114,6 +115,10 @@ def serve_again(
                 with reading_page(page_dir):
                     publish_page_claim(page_dir, claim, deadline=deadline)
                 claimed.append(page_dir)
+            except ServerChanging as error:
+                # The session's watch can be bringing up a page the session holds.
+                if not claim_is_active(page_claim(page_dir)):
+                    refused(page_dir, error)
             except Refused as error:
                 refused(page_dir, error)
         # Without what carries input between turns the pages are served all the same,

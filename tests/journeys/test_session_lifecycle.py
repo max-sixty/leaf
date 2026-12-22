@@ -92,9 +92,9 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
     page_dir, capsys, cause
 ):
     """A start refused, as for a page a newer Leaf initialized, one whose log this
-    Leaf can't read, or while another process holds the page's port, leaves the page as it was and tells the turn which
-    page and why. The next prompt tries again, and serves the page once the cause is
-    gone."""
+    Leaf can't read, or while another process holds the page's port, leaves the page as
+    it was and tells the turn which page and why. The next prompt tries again, and
+    serves the page once the cause is gone."""
     record_claim(page_dir)
     with contextlib.ExitStack() as cause_stands:
         if cause == "newer Leaf":
@@ -179,6 +179,22 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
     _, alive = psutil.wait_procs(starting, timeout=STATED_TIMEOUT)
     assert alive == []
     assert server_model.running_server(page_dir) is None
+
+
+def test_a_prompt_is_quiet_about_a_page_its_watch_is_bringing_up(
+    page_dir, capsys, monkeypatch
+):
+    """The session's watch holds the page's serving lock while its start is under way.
+    A prompt that runs out of time waiting for it says nothing: nothing refused the
+    page, and its session still holds it."""
+    record_claim(page_dir)
+    fixture_service(page_dir, available_loopback_port(), "session")
+    capsys.readouterr()
+    monkeypatch.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+    with leases_model.serving_locked(page_dir):
+        prompt()
+        assert server_model.running_server(page_dir) is None
+    assert capsys.readouterr().out == ""
 
 
 def test_a_prompt_serves_a_page_whose_replacement_was_killed(page_dir, monkeypatch):

@@ -212,6 +212,22 @@ def test_a_replacement_cut_short_leaves_the_page_to_be_served(claimed, monkeypat
     assert reconnect_model.to_serve(harness) == [claimed]
 
 
+def test_a_hook_past_its_deadline_leaves_the_server_serving(claimed):
+    """A hook with no time left to replace a server doesn't end it: the page's layer
+    isn't renewed yet, so nothing could start another until a later hook renews it."""
+    harness = harness_model.session_harness()
+    assert harness is not None
+    serving(claimed, available_loopback_port(), "session")
+    with (
+        pytest.raises(leases_model.ServerChanging, match="no time left"),
+        leases_model.serving_locked(claimed),
+        hosting_model.restarting_server(claimed, harness, deadline=0),
+    ):
+        pytest.fail("the block ran beside the old server")
+    running = server_model.running_server(claimed)
+    assert running is not None and running["server_id"] == "fixture-server"
+
+
 def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
     """`leaf page claim` from another session, made just after a re-vendor's
     restart has found the page its own session's, waits for the restart, which

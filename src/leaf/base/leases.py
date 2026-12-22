@@ -209,7 +209,7 @@ def page_locked(page_dir: Path):
 
 
 class ServerChanging(Refused):
-    """A hook's wait for another change to a page's server, given up at its deadline."""
+    """A change to a page's server that a hook had no time left to make or wait for."""
 
 
 @contextlib.contextmanager

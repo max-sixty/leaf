@@ -42,6 +42,7 @@ from leaf.base.harness import (
 )
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import (
+    ServerChanging,
     end_if_terminated,
     lock_is_held,
     page_locked,
@@ -1271,14 +1272,18 @@ def _stop(
         time.sleep(0.05)
 
 
-def _end_for_replacement(page_dir: Path, service: ServiceRecord) -> None:
+def _end_for_replacement(
+    page_dir: Path, service: ServiceRecord, deadline: float | None = None
+) -> None:
     """End the server running `service`, if one is, for another to take its place, and
     return once it has released its lease. The caller holds the page's serving lock.
 
     The record goes on saying to serve the page throughout, unlike a stop's (`_stop`),
     so a replacement cut short anywhere leaves what a dead server does: a page that its
     session's watcher or next prompt serves again. It names another server until this
-    one has gone, which is what ends it (`server_lifetime.service_ended`)."""
+    one has gone, which is what ends it (`server_lifetime.service_ended`). A hook past
+    its `deadline` is refused and leaves a running server serving; one that has asked
+    the server to end waits the second or two that takes."""
     while True:
         with page_locked(page_dir):
             if (lease := take_lease(page_dir / SERVER_LOCK)) is not None:
@@ -1286,6 +1291,10 @@ def _end_for_replacement(page_dir: Path, service: ServiceRecord) -> None:
                 write_service(page_dir, service)
                 return
             if running_server(page_dir) is not None:
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise ServerChanging(
+                        f"the hook had no time left to replace {page_dir}'s server"
+                    )
                 write_service(page_dir, {**service, "server_id": secrets.token_hex(16)})
         time.sleep(0.05)
 
@@ -1358,7 +1367,7 @@ def restarting_server(
         yield
         return
     persistent = service["lifetime"] == "persistent"
-    _end_for_replacement(page_dir, service)
+    _end_for_replacement(page_dir, service, deadline)
     if not persistent and not claim_is_active(held):
         note(Finding("server-unowned", values={"page": str(page_dir)}))
         yield

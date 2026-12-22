@@ -397,8 +397,8 @@ def _reinit(
     rewritten, and two renewals at once, as a hook reading the session's pages and
     the restart of a server that follows the session's copy can make, take turns:
     the second finds the page renewed and changes nothing. A hook passes its
-    `deadline`, past which it is refused rather than wait for the lock, and leaves the
-    restart's start to finish by itself. A re-initialization that
+    `deadline`, past which it is refused rather than wait for the lock or end a running
+    server, and leaves a start under way to finish by itself. A re-initialization that
     changes nothing takes no lock and so writes nothing; the plan is taken again
     only under the transaction (`_init_page`)."""
     with page_locked(page_dir):

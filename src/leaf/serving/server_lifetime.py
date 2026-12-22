@@ -259,8 +259,9 @@ def start_follow(
 ) -> None:
     """Start `server _follow`, which restarts the server `server_id` names under the
     copy it runs (`vendoring.follow_copy`), through `launcher` or else this
-    process's interpreter, and return once it has taken the restart on, or leave it to
-    at `deadline`, a `time.monotonic()` reading (`detached.StillStarting`).
+    process's interpreter, and return once it has taken the restart on or, at `deadline`,
+    a `time.monotonic()` reading, leave it to finish by itself
+    (`detached.StillStarting`).
 
     The child's environment names no session, as a server a hook starts runs; it
     reads the session from the page's claim."""

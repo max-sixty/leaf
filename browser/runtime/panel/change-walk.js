@@ -66,10 +66,10 @@ const start = (change        ) => change.at;
 const landing = (change        ) =>
   change.blocks[0] ?? removalProxy(change) ?? change.at;
 
-// The change the user's current location is on, if any.
+// The change the user's current location is on, if any, the innermost where they nest.
 const currentChange = (list                   , origin                   ) =>
   origin?.kind === "current-location"
-    ? (list.find((change) =>
+    ? (list.findLast((change) =>
         change.blocks.length
           ? change.blocks.some((block) => renderedUnder(origin.node, block))
           : origin.node === removalProxy(change),

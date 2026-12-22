@@ -6681,6 +6681,33 @@ flowchart LR
               on all of them. A page served on loopback opens only on that machine; one
               served on an SSH destination or another hostname opens from that network.
             </p>
+            <ul id="access-others">
+              <li id="access-sites">
+                <strong>Another website</strong> open in the user’s browser can’t read a
+                Leaf page or write to it. It can open one in a window or tab, which
+                marks the page’s messages as read.
+              </li>
+              <li id="access-pages">
+                <strong>Another Leaf page</strong> on the machine can’t read this page’s
+                content or write to it from its scripts.
+              </li>
+              <li id="access-accounts">
+                <strong>Another account</strong> on the machine can’t open the pages or
+                read the key. A page’s server refuses a request without the key, and
+                only the user’s account can open Leaf’s state folder, where pages
+                usually live, or the key file in it.
+              </li>
+              <li id="access-scripts">
+                <strong>A script on the page</strong> acts as the user there, whoever
+                wrote it, a script loaded from another site included. It can comment,
+                and save a file bound to the page, in the user’s name.
+              </li>
+            </ul>
+            <p id="access-json">
+              Code that posts JSON to a page’s server has to send it with
+              <code>Content-Type: application/json</code>. The server refuses a JSON
+              body declared as anything else, or as nothing.
+            </p>
             <p id="access-hosted">
               On leaf.page, each browser works on a private copy of a page. Its
               comments, choices and the hosted agent's revisions are visible to no other
@@ -6693,13 +6720,14 @@ flowchart LR
               <code>leaf page export PAGE -o FILE</code> captures a stamped version as
               one HTML file that shows the page as it stands: its content, each widget
               drawn with the decisions recorded on it, and its images and fonts, with no
-              script. Leaf draws it in the host's browser. With
-              <code>--runtime</code> the file carries Leaf's runtime instead, so reading
-              controls and page-owned code work offline; new Leaf choices, comments and
-              Undo need the served page. An agent need not be running to record a choice
-              on a live server. Either way the file holds none of the conversation with
-              the agent, on screen or in its source: no threads or their attachments,
-              tasks, plan or version notes. Pages containing live samples cannot export.
+              script. It shows every tab and card, one after another. Leaf draws it in
+              the host's browser. With <code>--runtime</code> the file carries Leaf's
+              runtime instead, so reading controls and page-owned code work offline; new
+              Leaf choices, comments and Undo need the served page. An agent need not be
+              running to record a choice on a live server. Either way the file holds
+              none of the conversation with the agent, on screen or in its source: no
+              threads or their attachments, tasks, plan or version notes. Pages
+              containing live samples cannot export.
             </p>
           </section></lf-tab
         ><lf-tab id="package-interface" label="Package interface"

@@ -614,7 +614,7 @@ export const phrasing = (element                         ) => {
 // through (`phrasing`). Two runs of words read in
 // different elements are parted by a space, so two widgets side by side read apart,
 // whatever tree their words are drawn in. Two read in one meet at an edge, a place a
-// word may end (`scan`): only the page's CSS says whether `<span>one</span><span>two</span>`
+// word may end (quote-search.js): only the page's CSS says whether `<span>one</span><span>two</span>`
 // shows one word or two, so a quote finds it either way.
 function enter(
   ctx                ,
@@ -1987,12 +1987,11 @@ function drawnData(source         )            {
 /** What one batch of the page's changes changed, as the walk tells whoever keeps a
  * record of where things stand in the page's words (`PageWalk`, `changes`), as anchor
  * placement keeps where each anchor stands (records/thread/anchor-placement.js): what
- * no reading shows besides the words themselves. `quotes` holds every quote anchor
- * placement keeps where the batch can have moved one (readings/quote-search.js,
- * `keptQuotes`), even where the page says just what it said before, as where a text node
- * is replaced by one holding the same words. `ids` holds the ids the
- * page's elements gained or lost, since an anchor's
- * section is found by its id; they are read where `elementById` looks for one, the
+ * no reading shows besides the words themselves. `quotes` holds the quotes anchor
+ * placement keeps that the batch can have moved (readings/quote-search.js, `moved`),
+ * even where the page then says just what it said before, as where a text node is
+ * replaced by one holding the same words. `ids` holds the ids the page's elements gained
+ * or lost, since an anchor's section is found by its id; they are read where `elementById` looks for one, the
  * light tree and the declared stages on it, which is not the walk's reach: the walk
  * passes over a declared host's light children no slot shows, and an id among them is
  * still found. `data` holds where a widget's data items changed: an item's marks, or an
@@ -2157,7 +2156,11 @@ function hear(walker      , records                           ) {
     if (reading !== page || !moves || !reads) continue;
     // What was taken out, or whose place in the reading an attribute changed, read
     // through the declared shadow trees it holds, its own included.
-    for (const node of record.type === "attributes" ? [target] : record.removedNodes)
+    const parted =
+      record.type === "attributes" && target.isConnected
+        ? [target]
+        : record.removedNodes;
+    for (const node of parted)
       if (isText(node)) left.add(node);
       else if (isElement(node))
         walk(declaredRoot(node) ?? node, (text) => void left.add(text));

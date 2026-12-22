@@ -65,9 +65,11 @@ function* copiesOf(reading: SearchableReading, quote: string): Generator<Copy> {
     length += word.length;
   }
   const { raw } = reading;
+  const said = words.join(" ");
   const { spelling, places } = lettersOf(reading);
   const place = (n: number) => places[n] as number;
   const partedAlike = (first: number) => {
+    if (raw.startsWith(said, place(first))) return true;
     for (let k = 1; k < length; k++) {
       const [last, next] = [place(first + k - 1) + 1, place(first + k)];
       if (spaced.has(k) ? last === next : SPACE.test(raw.slice(last, next)))
@@ -86,7 +88,7 @@ function* copiesOf(reading: SearchableReading, quote: string): Generator<Copy> {
 // evidence that the page moved on, and acting on it would put a comment on words it was
 // never made on. An empty side says the copy meets the edge of its cell there. The
 // letters refute most copies, so few have their words read.
-function besideHolds(
+function holds(
   reading: SearchableReading,
   { from, to, first, end }: Copy,
   want: string,
@@ -149,20 +151,29 @@ export function findQuote<S extends RawSegment>(
   within?: Element | null,
   found?: (copy: Copy) => void,
 ): S[] {
-  let copies = candidates(reading, quote, within, found);
-  if (copies.length > 1)
-    copies = copies.filter(
-      (copy) =>
-        (prefix === undefined || besideHolds(reading, copy, prefix, true)) &&
-        (suffix === undefined || besideHolds(reading, copy, suffix, false)),
-    );
-  const [copy, ...more] = copies;
-  return copy && !more.length ? spanOf(reading, copy.from, copy.to) : [];
+  const copies = candidates(reading, quote, within, found);
+  const named: Copy[] = [];
+  for (const copy of copies) {
+    if (
+      copies.length > 1 &&
+      ((prefix !== undefined && !holds(reading, copy, prefix, true)) ||
+        (suffix !== undefined && !holds(reading, copy, suffix, false)))
+    )
+      continue;
+    named.push(copy);
+    if (named.length > 1) return [];
+  }
+  const [copy] = named;
+  return copy ? spanOf(reading, copy.from, copy.to) : [];
 }
 
 /** The text nodes the page reads where a change landed, and those it reads on each side,
- *  nearest first, out to as many letters as asked (`reach`) or the reading's edge. */
-export type Landing = { before: Text[]; within: Text[]; after: Text[] };
+ *  nearest first, out to as many letters as asked or the reading's edge. */
+export type Landing = {
+  readonly before: readonly Text[];
+  readonly within: readonly Text[];
+  readonly after: readonly Text[];
+};
 
 type KeptQuote = {
   readonly letters: string;

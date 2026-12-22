@@ -65,9 +65,11 @@ function* copiesOf(reading                   , quote        )                  {
     length += word.length;
   }
   const { raw } = reading;
+  const said = words.join(" ");
   const { spelling, places } = lettersOf(reading);
   const place = (n        ) => places[n]          ;
   const partedAlike = (first        ) => {
+    if (raw.startsWith(said, place(first))) return true;
     for (let k = 1; k < length; k++) {
       const [last, next] = [place(first + k - 1) + 1, place(first + k)];
       if (spaced.has(k) ? last === next : SPACE.test(raw.slice(last, next)))
@@ -86,7 +88,7 @@ function* copiesOf(reading                   , quote        )                  {
 // evidence that the page moved on, and acting on it would put a comment on words it was
 // never made on. An empty side says the copy meets the edge of its cell there. The
 // letters refute most copies, so few have their words read.
-function besideHolds(
+function holds(
   reading                   ,
   { from, to, first, end }      ,
   want        ,
@@ -149,19 +151,28 @@ export function findQuote                      (
   within                 ,
   found                       ,
 )      {
-  let copies = candidates(reading, quote, within, found);
-  if (copies.length > 1)
-    copies = copies.filter(
-      (copy) =>
-        (prefix === undefined || besideHolds(reading, copy, prefix, true)) &&
-        (suffix === undefined || besideHolds(reading, copy, suffix, false)),
-    );
-  const [copy, ...more] = copies;
-  return copy && !more.length ? spanOf(reading, copy.from, copy.to) : [];
+  const copies = candidates(reading, quote, within, found);
+  const named         = [];
+  for (const copy of copies) {
+    if (
+      copies.length > 1 &&
+      ((prefix !== undefined && !holds(reading, copy, prefix, true)) ||
+        (suffix !== undefined && !holds(reading, copy, suffix, false)))
+    )
+      continue;
+    named.push(copy);
+    if (named.length > 1) return [];
+  }
+  const [copy] = named;
+  return copy ? spanOf(reading, copy.from, copy.to) : [];
 }
 
 /** The text nodes the page reads where a change landed, and those it reads on each side,
- *  nearest first, out to as many letters as asked (`reach`) or the reading's edge. */
+ *  nearest first, out to as many letters as asked or the reading's edge. */
+
+
+
+
 
 
 

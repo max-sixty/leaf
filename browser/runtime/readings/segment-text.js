@@ -75,7 +75,7 @@ export const spacedFrom = (segment            , previous            ) =>
 // `<strong>Leave it</strong>; the send` reads "Leave it; the send"
 // (`$passages.why-closing-and-opening`). An edge inside a text block shows as nothing,
 // as `set<em>up</em>` reads "setup". A quote of either spelling resolves the same
-// (`scan`), and passages.py shows the same (`_write`).
+// (quote-search.js), and passages.py shows the same (`_write`).
 export const shownApart = (segment            , previous            ) =>
   spacedFrom(segment, previous) ||
   ((segment.textBlock ?? segment.node.parentElement) !==

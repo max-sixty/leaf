@@ -12,8 +12,7 @@
    (records/thread/anchor-placement.js, `hear`), and a reading that follows placement
    through `get` reads it again after the script that placed it again.
    A fresh resolution names the quote
-   with a space before it, which the page's index of quotes doesn't keep, so it reads
-   the page by a pass of its own (readings/quote-search.js, `copiesOf`). */
+   with a space before it, so the walk doesn't take it for a quote placement keeps. */
 // Stages watched as the page's are, which the page's walk hears inside.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -44,7 +43,7 @@ const PAGE =
   "</lf-staged></main>";
 // The same page with a paragraph of words no quote holds opening and closing each
 // section, so a change there or in the middle of a long block is judged by the words
-// around it alone (readings/quote-search.js, `lands`), where on the page above nearly
+// around it alone (readings/quote-search.js, `moved`), where on the page above nearly
 // every change reads the whole page.
 const FILLER =
   "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod " +
@@ -713,7 +712,7 @@ test("placing many threads on one widget reads its data and a datum's words once
   }
 });
 
-// The index of quotes keeps a datum's reading only while a thread quotes it, so once the
+// A datum's words are read only while a thread quotes them, so once the
 // last thread on a document goes, placing the rest reads none of its words.
 test("a datum no thread quotes any longer is read by no later placement", () => {
   Object.assign(registry, {
@@ -777,10 +776,10 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
   document.body.replaceChildren();
 });
 
-// A change to the page's words costs what it touches (readings/quote-search.js, `told`):
-// one that lands away from every quote reads the words beside it, carries no piece of
-// the index and places nothing; and one that moves a quote's copy carries the piece
-// holding it alone and places again only the threads filed under that quote.
+// A change to the page's words costs what it touches (readings/quote-search.js, `moved`):
+// one that lands away from every quote reads the words beside it and places nothing; and
+// one that moves a quote's copy reads again the words that copy is looked for in, and
+// places again only the threads filed under that quote.
 test("a change places again only the threads under the quote it moved, and reads around it alone", async () => {
   const { drainReading } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
@@ -903,7 +902,7 @@ test("a change places again only the threads under the quote it moved, and reads
 });
 
 // A change that touches a copy of a quote only by where it lands, with none of the
-// copy's words of its own, still moves it (readings/quote-search.js, `told`): words put
+// copy's words of its own, still moves it (readings/quote-search.js, `moved`): words put
 // between a quote's words, words put into the context that tells two copies apart, a
 // block emptied between a quote's halves, and words that make a second copy. Each is
 // heard as the walk tells it, with no placement asked for after it.

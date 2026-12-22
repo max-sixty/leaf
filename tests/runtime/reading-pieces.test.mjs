@@ -853,9 +853,9 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
   }
 });
 
-// The index keeps the copies of every quote the threads name in each reading asked for
-// them, the frame's and each part's, so a line rewritten in a
-// document changes the quotes on that line alone, and none in prose or in another part.
+// A quote is kept with the text under its copies in each reading asked for it, the
+// frame's and each part's, so a line rewritten in a document changes the quotes on that
+// line alone, and none in prose or in another part.
 test("a line rewritten in a part changes only the quotes standing on it", () => {
   freshVocabulary();
   const lines = Array.from({ length: 40 }, (_, i) => `<p>Line ${i} of the notes</p>`);

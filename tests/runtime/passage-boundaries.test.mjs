@@ -814,14 +814,12 @@ test("telling a quote's copies apart reads only around them", () => {
   assert.ok(read < 10_000, `${read} characters read to tell two copies apart`);
 });
 
-// The index of quotes carries each quote's copies from one reading to the next through
-// the span the two differ in, and searches only there. Whatever a change does — writes
+// The walk names the quotes a change can have moved, and no other is asked again.
+// Whatever a change does — writes
 // words into a copy or puts them back, writes a second copy, makes or removes a fence
 // inside one, replaces a node with the same words, or writes into a shadow stage a
-// passage runs into — a carried quote answers as a pass over the page afresh does, which
-// a quote the index doesn't keep is found by (a key with a space before it names the
-// same words). And the quotes it says changed are those whose answer did, and only
-// those a change came near.
+// passage runs into — the quotes it names are those whose answer changed, and only those
+// the change came near.
 test("a kept quote answers each change as a fresh pass over the page does", () => {
   Object.assign(registry, {
     "lf-staged": {
@@ -897,6 +895,9 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
       ["mu nu xi"],
     ],
   ];
+  // The new vocabulary names every quote.
+  quotes.map(answer);
+  told.take();
   for (const [change, step, near] of steps) {
     const before = quotes.map(answer);
     step();

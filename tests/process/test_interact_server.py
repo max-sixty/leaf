@@ -834,23 +834,64 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
     assert files_model.list_revisions(page_dir) == [1]
 
 
-def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page_dir):
-    """A tab speaking another layer hears that its event is refused for good, in the
-    shape every refusal has, so it stops sending it and says so to the user."""
-    stamp_version(page_dir)
-    before = event_model.read_events(page_dir)
+def test_a_tab_opened_before_a_package_changed_sends_what_the_new_one_takes(page_dir):
+    """A package replaced under a running server leaves the page's open tabs on the
+    older layer. The log takes such a tab's comment, once however often the tab sends
+    it, and refuses an action whose verb the package no longer declares, for that
+    reason. Every answer names the server's own layer and runtime, which has the tab
+    reload."""
+    package = page_dir.parent / "ui"
+    selection = (*page_packages(), "./ui")
+    packages_model.cmd_package_init(package, ("lf-signal",))
+    vendoring_model.cmd_init(page_dir, selection)
+    signal = '<lf-signal id="signal"></lf-signal></main>'
+    (page_dir / "index.html").write_text(PAGE.replace("</main>", signal))
+    opened = revisioning_model.activate_source(page_dir)
+    assert opened.error is None and opened.revision is not None
+    older = vocabulary_model.page_layer(page_dir, opened.revision)["identity"]
 
-    status, body = fetch(
-        f"{server}/api/event",
-        data=b"this is not even JSON in the current contract",
-        layer="superseded-layer",
-    )
+    with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as server:
+        registry = package / "registry.json"
+        registry.write_text(registry.read_text().replace('"choose"', '"pick"'))
+        vendoring_model.cmd_init(page_dir, selection)
+        newer = vocabulary_model.page_layer(page_dir, opened.revision)["identity"]
+        assert newer != older
 
-    assert status == 200, body
-    answer = json.loads(body)
-    assert (answer["ok"], answer["final"]) == (False, True)
-    assert answer["error"] == "Leaf has been updated"
-    assert event_model.read_events(page_dir) == before
+        def send(event):
+            """The status and body of the server's answer to `event`, sent as the tab
+            sends it."""
+            request = urllib.request.Request(
+                f"{server.origin}/api/event?t={TOKEN}",
+                data=json.dumps({"revision": opened.revision, **event}).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "Leaf-View-Revision": str(opened.revision),
+                },
+            )
+            try:
+                response = urllib.request.urlopen(request)
+            except urllib.error.HTTPError as refused:
+                response = refused
+            with response:
+                assert response.headers["Leaf-Layer"] == newer
+                assert response.headers["Leaf-Runtime"] == serving_runtime().identity
+                return response.status, json.loads(response.read())
+
+        comment = {"kind": "comment", "text": "Hi", "attempt": "older-tab-comment-1"}
+        status, answer = send(comment)
+        assert status == 200, answer
+        logged = event_model.read_events(page_dir)
+        assert logged[-1]["text"] == "Hi"
+        assert answer["event"]["id"] == logged[-1]["id"]
+        assert send(comment)[1]["event"]["id"] == logged[-1]["id"]
+
+        press = {"kind": "action", "widget": "signal", "detail": {"value": "yes"}}
+        status, answer = send(
+            press | {"verb": "choose", "attempt": "older-tab-press-1"}
+        )
+        assert (status, answer["final"]) == (400, True)
+        assert refused_on(answer).code == "undeclared-verb"
+        assert event_model.read_events(page_dir) == logged
 
 
 def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
@@ -878,35 +919,6 @@ def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
     own = {"Leaf-Page": named.decode()}
     assert fetch(f"{server}/api/state", headers=own)[0] == 200
     assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200
-    assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
-
-
-def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
-    server, page_dir
-):
-    """`Leaf-Runtime` is a response header that triggers browser reloads, not a
-    write gate: an event from an older tab whose `Leaf-Layer` still matches lands
-    in the log, and the response still names this server's runtime so the tab
-    reloads instead of reading the newer server's state with older JS."""
-    stamp_version(page_dir)
-    identity = serving_runtime().identity
-    with urllib.request.urlopen(f"{server}/api/state?t={TOKEN}") as response:
-        assert response.headers["Leaf-Runtime"] == identity
-        current = json.loads(response.read())["layer"]["identity"]
-    comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
-    request = urllib.request.Request(
-        f"{server}/api/event?t={TOKEN}",
-        data=comment,
-        headers={
-            "Content-Type": "application/json",
-            "Leaf-Layer": current,
-            "Leaf-Runtime": "0123456789abcdef",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request) as response:
-        assert response.status == 200
-        assert response.headers["Leaf-Runtime"] == identity
     assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 

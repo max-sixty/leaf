@@ -5,6 +5,7 @@ any shape of it stands, and the agent learns what an update left in a page
 
 import json
 import os
+import re
 import threading
 
 import pytest
@@ -13,6 +14,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    inlined,
     record_claim,
     serving,
     vendored_at_another_protocol,
@@ -30,6 +32,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
+from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.commands.cli import cli
 from leaf.pages import hosting as hosting_model
@@ -48,6 +51,27 @@ def another_shapes(record, path, value):
     other.parent.mkdir(parents=True, exist_ok=True)
     other.write_text(json.dumps({"format": f"leaf-{record.kind}/999", **value}))
     return other
+
+
+def claim_at_another_shape(page_dir):
+    """Leave the page's claim, with its session's locator, as a Leaf at another shape
+    of `CLAIM` writes them."""
+    payload = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
+    [locator] = claims_model.claims_home().glob(f"*/{payload.name}")
+    name = re.sub("@[0-9]+", "@999", payload.name)
+    payload.rename(payload.with_name(name))
+    locator.rename(locator.with_name(name))
+
+
+def run_hook(monkeypatch, event):
+    """Run Leaf's Claude Code hook for `event` as `s1`'s registration does."""
+    monkeypatch.setattr(
+        hooks_model, "read_payload", lambda: {"hook_event_name": event, **HOOKED}
+    )
+    hooks_model.main("claude-code", if_claimed=True)
+
+
+HOOKED = {"session_id": "s1", "prompt_id": "p1", "cwd": "/work"}
 
 
 def test_grants_another_shape_recorded_grant_nothing_and_go_with_a_withdrawal(
@@ -124,6 +148,84 @@ def test_a_page_a_session_holds_at_another_shape_stays_held(claimed, monkeypatch
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
     with pytest.raises(Refused, match="leaf page claim"):
         vendoring_model.cmd_init(claimed, ())
+
+
+@pytest.mark.parametrize("event", ["UserPromptSubmit", "Stop"])
+def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
+    claimed, monkeypatch, capsys, event
+):
+    """The next hook of a session whose claim an update left at another shape claims
+    the page again, so what the user wrote since reaches the agent at its next prompt
+    without the agent running a command."""
+    asked = append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
+    )
+    claim_at_another_shape(claimed)
+    assert transaction_model.held_pages("s1") == []
+
+    run_hook(monkeypatch, event)
+    assert transaction_model.held_pages("s1") == [claimed]
+    assert claims_model.CLAIM.others(claims_model.claim_path(claimed)) == []
+    if event == "Stop":
+        run_hook(monkeypatch, "UserPromptSubmit")
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    [batch] = inlined(context["additionalContext"])["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"]]
+
+
+def test_a_watch_keeps_its_page_through_a_change_of_the_claims_shape(
+    claimed, interactive
+):
+    """The watch a Stop starts beside the module's Stop hook claims the page again too,
+    since it may look before that hook has, and wakes for the input."""
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
+    )
+    sessions_model.close_session_turn("s1")
+    claim_at_another_shape(claimed)
+
+    woke = hooks_model.cmd_watch("claude-code", {"hook_event_name": "Stop", **HOOKED})
+    assert woke is not None and "which ships first?" in woke
+
+
+@pytest.mark.parametrize(
+    "moved",
+    ["taken-here", "taken-there", "released", "ended", "resumed", "preview"],
+)
+def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, moved):
+    """A hook claims again only a page the session's claim of another shape still
+    holds: none that another session took under either Leaf, or took and released, or
+    that a developer preview's own command serves. A session that ended, or that runs
+    in another process now, waits for its prompt, since a claim opens a turn."""
+    claim_at_another_shape(claimed)
+    if moved == "taken-here":
+        record_claim(claimed, id="other")
+    elif moved == "taken-there":
+        # Under this Leaf the takeover removes s1's payload; a claim the other Leaf
+        # writes next has the name s1's locator kept.
+        record_claim(claimed, id="other")
+        claim_at_another_shape(claimed)
+    elif moved == "released":
+        record_claim(claimed, id="other")
+        claims_model.remove_claim(claims_model.claim_path(claimed))
+    elif moved == "ended":
+        sessions_model.end_session("s1")
+    elif moved == "resumed":
+        monkeypatch.setenv("CLAUDE_PID", str(os.getppid()))
+    else:
+        service_model.PREVIEW.file(claimed / schema_model.PREVIEW_FILE).write_text("{}")
+    claims = {
+        path: path.read_bytes() for path in claims_model.claims_home().glob("*.json")
+    }
+
+    run_hook(monkeypatch, "Stop")
+    assert claims == {
+        path: path.read_bytes() for path in claims_model.claims_home().glob("*.json")
+    }
+    assert transaction_model.held_pages("s1") == []
+    if moved in {"ended", "resumed"}:
+        run_hook(monkeypatch, "UserPromptSubmit")
+        assert transaction_model.held_pages("s1") == [claimed]
 
 
 def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(

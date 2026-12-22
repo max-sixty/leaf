@@ -288,6 +288,9 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     )
     (broken / "bin").mkdir()
     shutil.copy(PLUGIN_ROOT / "bin/leaf", broken / "bin/leaf")
+    # The interpreter of the environment its first run built.
+    (broken / ".venv" / "bin").mkdir(parents=True)
+    (broken / ".venv" / "bin" / "python").symlink_to(sys.executable)
     failed = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
     assert (failed.returncode, failed.stdout) == (1, "")
     assert failed.stderr.startswith("Leaf watch failed"), failed.stderr
@@ -340,10 +343,7 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
 
 @pytest.mark.parametrize("harness", ["codex", "antigravity"])
 def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_path):
-    """Failed application and uv startup retain diagnostics without blocking a turn.
-
-    In particular uv's exit 2 must not become the harness's blocking status.
-    """
+    """A failed application retains its diagnostics without blocking a turn."""
 
     def run(payload, env=None):
         return subprocess.run(
@@ -361,13 +361,206 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
     crashed = run("not a hook payload")
     assert (crashed.returncode, crashed.stdout) == (1, "")
     assert "hook expects" in crashed.stderr
-    # The launcher finds its root with `dirname`; only uv is missing.
-    tools = tmp_path / "no-uv"
+
+
+INSTALL_UV = "curl -LsSf https://astral.sh/uv/install.sh | sh"
+
+
+@pytest.fixture
+def without_uv(tmp_path):
+    """The environment of a host without uv: a PATH that finds only the tools the
+    launcher itself runs, and a home nothing was installed into."""
+    tools, home = tmp_path / "no-uv", tmp_path / "home"
     tools.mkdir()
-    (tools / "dirname").symlink_to(shutil.which("dirname"))
-    unresolvable = run("{}", env=os.environ | {"PATH": str(tools)})
-    assert (unresolvable.returncode, unresolvable.stdout) == (1, "")
-    assert "uv" in unresolvable.stderr
+    home.mkdir()
+    for tool in ("cat", "dirname"):
+        (tools / tool).symlink_to(shutil.which(tool))
+    return os.environ | {
+        "PATH": str(tools),
+        "HOME": str(home),
+        "PLUGIN_ROOT": str(PLUGIN_ROOT),
+    }
+
+
+def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
+    tmp_path, without_uv
+):
+    """A command and each launch of Claude Code's module, which reports the first to
+    fail, refuse naming uv's installer. The same process's next launch finds what that
+    installer puts in `~/.local/bin`, which no PATH set before the install names, so a
+    retry needs no restart."""
+
+    def leaf(*arguments):
+        return subprocess.run(
+            [str(PLUGIN_ROOT / "bin/leaf"), *arguments],
+            input="{}",
+            env=without_uv,
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+
+    hook = ("hook", "--harness", "claude-code", "--if-claimed")
+    for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
+        assert (refused.returncode, refused.stdout) == (127, "")
+        assert refused.stderr.count("\n") == 1 and INSTALL_UV in refused.stderr
+    uv = tmp_path / "home/.local/bin/uv"
+    uv.parent.mkdir(parents=True)
+    uv.write_text("#!/bin/sh\necho started\n")
+    uv.chmod(0o755)
+    started = leaf("--version")
+    assert (started.returncode, started.stdout) == (0, "started\n"), started.stderr
+
+
+def test_without_uv_a_harness_hears_why_from_its_hooks(without_uv):
+    """Codex shows a failed hook's status at every event and never its reason, and
+    shows a `systemMessage` whole. So its hooks name uv's installer as the session
+    starts, and say nothing after that. Antigravity has no such message, so its hooks
+    fail with the installer on stderr, and a page the user has open doesn't go quiet
+    without a word."""
+    cleanup_model.state_home()  # Leaf has run here, so no hook skips uv.
+    said = {}
+    for harness in ("codex", "antigravity"):
+        for event in _registrations(harness):
+            if event == "SessionEnd":
+                continue
+            ran = subprocess.run(
+                ["/bin/sh", "-c", _registered_hook_command(harness, event)],
+                input=json.dumps({"hook_event_name": event, "session_id": "s"}),
+                cwd=PLUGIN_ROOT,
+                env=without_uv,
+                capture_output=True,
+                text=True,
+                timeout=STATED_TIMEOUT,
+                check=False,
+            )
+            said[harness, event] = (ran.returncode, ran.stdout, ran.stderr)
+    status, printed, errors = said.pop(("codex", "SessionStart"))
+    [message] = json.loads(printed).items()
+    assert (status, errors, message[0]) == (0, "", "systemMessage")
+    assert INSTALL_UV in message[1]
+    for event in _registrations("antigravity"):
+        status, printed, errors = said.pop(("antigravity", event))
+        assert (status, printed) == (1, "") and INSTALL_UV in errors
+    assert len(said) == 4 and set(said.values()) == {(0, "", "")}
+
+
+def test_a_command_says_that_it_starts_the_first_download(tmp_path):
+    """uv is silent through a download that can outlast an agent's limit on a command,
+    so the command says what it waits on, until the environment stands. What a harness
+    runs says nothing, since it reads the output of its own launches."""
+    project = tmp_path / "plugin"
+    (project / "bin").mkdir(parents=True)
+    shutil.copy(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
+    (project / "pyproject.toml").touch()
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\n")
+    uv.chmod(0o755)
+    cleanup_model.state_home()  # Leaf has run here before, from another copy.
+
+    def said(*arguments):
+        ran = subprocess.run(
+            [str(project / "bin/leaf"), *arguments],
+            input="{}",
+            env=os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (ran.returncode, ran.stdout) == (0, "")
+        return ran.stderr
+
+    hook = ("hook", "--harness", "claude-code", "--if-claimed")
+    for launch in (hook, (*hook, "--pages"), ("session-end",), ("mcp",)):
+        assert said(*launch) == ""
+    assert "first run downloads its environment" in said("page", "list")
+    built = project / ".venv/bin/leaf"
+    built.parent.mkdir(parents=True)
+    built.write_text("")
+    built.chmod(0o755)
+    assert said("page", "list") == ""
+
+
+def test_leaf_runs_in_its_own_environment_and_hands_the_users_back(tmp_path):
+    """UV_PROJECT_ENVIRONMENT names the user's project's environment, which Leaf
+    neither builds in nor hides from what it starts, such as a session that runs uv in
+    that project."""
+    theirs = tmp_path / "their-project-env"
+
+    def run(path, **env):
+        ran = subprocess.run(
+            [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+            env={k: v for k, v in os.environ.items() if k != "UV_PROJECT_ENVIRONMENT"}
+            | {"PATH": path, **env},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert ran.returncode == 0, ran.stderr
+        return ran.stdout
+
+    set_by_user = {"UV_PROJECT_ENVIRONMENT": str(theirs)}
+    assert run(os.environ["PATH"], **set_by_user).startswith("leaf ")
+    assert not theirs.exists()
+    # uv, saying where it would build, and then the command it runs: Leaf's Python,
+    # saying what Leaf's own children would inherit.
+    for tool, script in {
+        "uv": 'echo "builds ${UV_PROJECT_ENVIRONMENT-unset}"; shift 5; exec "$@"',
+        "python": 'echo "runs ${UV_PROJECT_ENVIRONMENT-unset}"',
+    }.items():
+        (tmp_path / tool).write_text(f"#!/bin/sh\n{script}\n")
+        (tmp_path / tool).chmod(0o755)
+    path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
+    assert run(path, **set_by_user) == f"builds {PLUGIN_ROOT}/.venv\nruns {theirs}\n"
+    assert run(path) == "builds unset\nruns unset\n"
+
+
+@pytest.mark.parametrize(
+    "arguments,waits",
+    [
+        # What a harness runs at an event, holding the turn while it does.
+        (["hook", "--harness", "claude-code", "--if-claimed"], False),
+        (["hook", "--harness", "claude-code"], False),
+        (["hook", "--harness", "codex"], False),
+        (["hook", "--harness", "antigravity", "--if-claimed"], False),
+        (["hook", "--harness", "claude-code", "--if-claimed", "--watch"], False),
+        # What holds up nothing, and what the agent asked for.
+        (["hook", "--harness", "claude-code", "--if-claimed", "--pages"], True),
+        (["mcp"], True),
+        (["page", "list"], True),
+    ],
+)
+def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, waits):
+    """Leaf's first run downloads its environment, which on an ordinary line takes
+    longer than a hook has. Until a Leaf has run and made the state home, which keeps
+    every session and claim, no hook has anything to act on, so each leaves the
+    download to the other launches."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    uv = tools / "uv"
+    uv.write_text("#!/bin/sh\necho launched\n")
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+
+    def launched():
+        ran = subprocess.run(
+            [str(PLUGIN_ROOT / "bin/leaf"), *arguments],
+            input="{}",
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (ran.returncode, ran.stderr) == (0, "")
+        return ran.stdout == "launched\n"
+
+    assert launched() is waits
+    cleanup_model.state_home()
+    assert launched() is True
 
 
 @pytest.mark.parametrize(
@@ -396,6 +589,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
     (project / "pyproject.toml").touch()
+    cleanup_model.state_home()  # Leaf has run here before.
     tools = tmp_path / "tools"
     tools.mkdir()
     uv = tools / "uv"

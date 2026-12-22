@@ -374,6 +374,128 @@ def test_a_revision_keeps_the_reader_s_place_while_the_page_s_stylesheet_loads(
     assert after == pytest.approx(before, abs=4), (before, after)
 
 
+ICON_SIZE = ".icon { width: 16px; height: 16px; }"
+
+
+def sheet_edits_page(browser, serve):
+    """A page read at its line 12, whose sheet sizes an icon in every line, so the line
+    moves far off in any frame the page stands unstyled. `window.seen` holds each
+    distinct frame since: where the line stood, its icon's width and its colour."""
+    icon = '<svg class="icon" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>'
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Report",
+                    "".join(
+                        f'<p id="line-{n}">{icon} Line {n}.</p>' for n in range(45)
+                    ),
+                    # The sheet has to go in ahead of a node the revision keeps.
+                    head='<link rel="stylesheet" href="/page/style.css">'
+                    "<style>#line-0 { margin-top: 0; }</style>",
+                ),
+                page_files={
+                    "style.css": f"{ICON_SIZE} p {{ color: rgb(1, 0, 0); }}",
+                    "notes.txt": "One",
+                },
+            )
+        ),
+    )
+    resized(page, 1280, 800)
+    page.evaluate("document.scrollingElement.scrollTo({top: 172, behavior: 'instant'})")
+    scroll_settled(page)
+    rendered(page)
+    page.evaluate(
+        """() => {
+          const line = document.getElementById('line-12');
+          window.seen = [];
+          const read = () => {
+            const frame = JSON.stringify([
+              Math.round(line.getBoundingClientRect().top),
+              line.firstElementChild.getBoundingClientRect().width,
+              getComputedStyle(line).color,
+            ]);
+            if (window.seen.at(-1) !== frame) window.seen.push(frame);
+            requestAnimationFrame(read);
+          };
+          read();
+        }"""
+    )
+    return page
+
+
+def sheet_frames(page):
+    """The place and colour of each distinct frame so far, all of them styled."""
+    rendered(page)
+    frames = [json.loads(frame) for frame in page.evaluate("window.seen")]
+    assert {width for _, width, _ in frames} == {16}, frames
+    assert len({top for top, _, _ in frames}) == 1, frames
+    return [color for _, _, color in frames]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_waits_for_its_stylesheet(engine, request, serve):
+    """The page stands as it was, styled, until a revision's changed sheet has loaded,
+    and then shows it. A newer revision takes the place of one still waiting, so
+    neither that one's sheet nor its colour is ever shown, and what it added to the
+    head leaves with it."""
+    page = sheet_edits_page(request.getfixturevalue(engine), serve)
+    style = serve.page_dir / "page" / "style.css"
+    first = style.read_text()
+    links = page.locator('link[href$="/page/style.css"]')
+    waiting = page.locator('link[media="not all"]')
+
+    def color(red):
+        # Firefox asks for a sheet that applies to nothing only once the one before it
+        # has loaded, so the link says a revision has arrived, not its request.
+        before = waiting.get_attribute("href") if waiting.count() else ""
+        style.write_text(f"{ICON_SIZE} p {{ color: rgb({red}, 0, 0); }}")
+        expect(waiting).not_to_have_attribute("href", before)
+        expect(links).to_have_count(2)
+
+    # Any file under `page/` gives the sheet a new address.
+    address = links.get_attribute("href")
+    (serve.page_dir / "page" / "notes.txt").write_text("Two")
+    told(page)
+    expect(links).not_to_have_attribute("href", address)
+    assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+
+    with hold_routes(page):
+        page.route("**/page/style.css", lambda route: None)
+        color(2)
+        assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+        color(3)
+        assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+        # The undo brings back the sheet the page wears, so it has nothing to wait for.
+        style.write_text(first)
+        told(page)
+        expect(links).to_have_count(1)
+        assert sheet_frames(page) == ["rgb(1, 0, 0)"]
+        color(4)
+        color(5)
+        # Lets the held requests go, and gives the browser back the cache that routing
+        # turns off, which WebKit answers a link from when its `media` changes.
+        page.unroute_all()
+    told(page)
+    expect(page.locator("#line-12")).to_have_css("color", "rgb(5, 0, 0)")
+    expect(links).to_have_count(1)
+    assert links.get_attribute("media") is None
+    assert sheet_frames(page) == ["rgb(1, 0, 0)", "rgb(5, 0, 0)"]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_draws_when_its_stylesheet_fails_to_load(engine, request, serve):
+    page = sheet_edits_page(request.getfixturevalue(engine), serve)
+    with hold_routes(page):
+        page.route("**/page/style.css", lambda route: route.abort("aborted"))
+        (serve.page_dir / "page" / "style.css").write_text(ICON_SIZE)
+        source = serve.page_dir / "index.html"
+        source.write_text(source.read_text().replace("Line 12.", "Line twelve."))
+        told(page)
+        expect(page.locator("#line-12")).to_contain_text("Line twelve.")
+
+
 def test_a_revision_keeps_the_pane_read_over_a_pane_holding_offscreen_focus(
     browser, serve
 ):

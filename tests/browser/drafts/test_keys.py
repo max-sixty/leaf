@@ -263,6 +263,9 @@ def reading_keys_walk(page, down, up):
     step = 60 if down == "j" else page_step(page)
 
     def check(expected):
+        page.wait_for_function(
+            "expected => Math.abs(scrollY - expected) <= 1", arg=expected
+        )
         scroll_settled(page)
         assert page.evaluate("scrollY") == pytest.approx(expected, abs=1)
 

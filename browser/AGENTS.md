@@ -137,8 +137,8 @@ page and never in a tooltip alone.
 
 - **How often an act repeats decides whether it moves.** When the user steps repeatedly
   within one view, such as through a timeline or a card's threads, each step lands at
-  once. A key that scrolls what the user reads, by a step or to another place on the
-  page, scrolls smoothly, so the reader sees which way they went and keeps their line.
+  once. A reading step (`d`, `u`, `j`, `k`) or a walk to another place on the page scrolls
+  smoothly, so the reader keeps their line and sees which way they went.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.

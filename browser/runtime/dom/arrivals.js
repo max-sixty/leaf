@@ -475,6 +475,7 @@ export function setScroll(box         , to                                 ) {
   const { scrollTop, scrollLeft } = box;
   if (!scrollMoves(box, to)) return false;
   box.scrollTo({ ...to, behavior: "instant" });
+  delete sequences.get(box)?.glide;
   placed.set(box, { top: box.scrollTop, left: box.scrollLeft });
   if (box.scrollTop === scrollTop && box.scrollLeft === scrollLeft) return false;
   drawLater();
@@ -488,27 +489,56 @@ export function setScroll(box         , to                                 ) {
 export function glideTo(
   box         ,
   top        ,
-  focus = sequences.get(box)?.glide?.focus ?? null,
+  focus = sequences.get(box)?.focus ?? null,
 ) {
-  const from = box.scrollTop;
+  startGlide(box, top, focus);
   box.scrollTo({ top, behavior: "smooth" });
+}
+// A reading step's glide takes the time the browser's own PageDown does. Steps are
+// pressed in runs, and a script's smooth scroll, whose length no script can set, takes
+// two to four times as long, so each press would cut the glide before it short.
+const STEP_MS = 150;
+export function glideStep(box         , top        ) {
+  const glide = startGlide(box, top, null);
+  const start = performance.now();
+  const ease = (now        ) => {
+    if (sequences.get(box)?.glide !== glide) return;
+    const left = Math.max(0, Math.min(1, 1 - (now - start) / STEP_MS));
+    const to = { top: Math.round(top - (top - glide.from) * left ** 3) };
+    if (scrollMoves(box, to)) {
+      box.scrollTo({ ...to, behavior: "instant" });
+      announceScroll(box);
+    }
+    if (left) nextFrame(ease);
+  };
+  nextFrame(ease);
+}
+function startGlide(box         , top        , focus                ) {
+  const glide = { top, from: box.scrollTop };
   placed.delete(box);
-  sequenceIn(box).glide = { top, from, focus };
+  const sequence = sequenceIn(box);
+  delete sequence.reader;
+  Object.assign(sequence, { glide, focus });
   inSequence(box);
+  return glide;
 }
 // The offset the glide under way in `box` is headed for, or null where none runs.
-export function glideGoal(box         ) {
-  const glide = sequences.get(box)?.glide;
-  return glide && !placed.has(box) ? glide.top : null;
-}
+export const glideGoal = (box         ) => sequences.get(box)?.glide?.top ?? null;
+// Put each glide under way at its goal. A key that asks the browser to scroll the box
+// too, as PageDown does, has its scroll go on from there.
 export function finishGlides() {
-  for (const [box, { glide }] of sequences)
-    if (glide && !placed.has(box)) setScroll(box, { top: glide.top });
+  for (const [box, sequence] of sequences) {
+    const { glide, reader } = sequence;
+    if (!glide) continue;
+    delete sequence.glide;
+    setScroll(box, { top: glide.top });
+    if (reader) startReaderScroll(box);
+  }
 }
 // The focused stop can still be offscreen until the last scroll paints,
 // especially a card the browser anchors to a moving passage.
 export function glidingTo(node         ) {
-  for (const { glide } of sequences.values()) if (glide?.focus === node) return true;
+  for (const { focus } of sequences.values()) if (focus === node) return true;
   return false;
 }
 // The runtime's own scroll write is drawn by the rendering update after it, and a
@@ -551,7 +581,7 @@ export function stopWhereItStands(box         ) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
-  delete sequenceIn(box).glide;
+  leaveGlide(sequenceIn(box));
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -621,7 +651,9 @@ const endListeners                              = new Set();
 
 
 
-// Each box whose sequence runs, with how many of its scrolls have been heard
+
+// Each box whose sequence runs, with how many of its scrolls have been heard, the glide
+// under way in it, the stop a walk's glide takes focus to, kept until the sequence ends,
 // and where the box stood when the reader's input started it
 // (`startReaderScroll`).
 const sequences = new Map                   ();
@@ -635,6 +667,11 @@ function sequenceIn(box         )           {
   let sequence = sequences.get(box);
   if (!sequence) sequences.set(box, (sequence = { heard: 0 }));
   return sequence;
+}
+// The box goes somewhere other than its glide's goal, so its stop isn't coming into view.
+function leaveGlide(sequence          ) {
+  delete sequence.glide;
+  delete sequence.focus;
 }
 function inSequence(box         ) {
   const sequence = sequenceIn(box);
@@ -706,7 +743,7 @@ export function startReaderScroll(
     }
   }
   const sequence = sequenceIn(box);
-  if (wheel) delete sequence.glide;
+  if (wheel) leaveGlide(sequence);
   sequence.reader = found;
   inSequence(box);
   return found;
@@ -740,12 +777,7 @@ const awaitsReader = (box         ) => {
 const awaitsGlide = (box         ) => {
   const sequence = sequences.get(box);
   const glide = sequence?.glide;
-  return Boolean(
-    glide &&
-    !sequence.reader &&
-    !placed.has(box) &&
-    scrollMoves(box, { top: glide.top }),
-  );
+  return Boolean(glide && !sequence.reader && scrollMoves(box, { top: glide.top }));
 };
 // A busy browser can start a smooth scroll well after the quiet spell, and ending the
 // sequence before then would forget where the walk is going, as a `scrollend` short of

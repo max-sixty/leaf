@@ -873,9 +873,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     page.keyboard.press("j")
     page.keyboard.press("m")
     expect(first).to_be_focused()
-    # `m` finds the question in view and moves nothing, so the last compositor step of
-    # j's glide stays in the result.
-    assert settled() == pytest.approx(above + 60, abs=20)
+    assert settled() == pytest.approx(above + 60, abs=2)
 
     # Back after two quick walks returns to the first question.
     from_the_top()

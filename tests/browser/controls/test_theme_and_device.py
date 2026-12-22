@@ -2,7 +2,7 @@
 default width, elevation, coarse-pointer aims, safe areas, and phone-width wrapping."""
 
 import pytest
-from in_page import controls_theme_and_device, landing, motion_timing, shown_geometry
+from in_page import controls_theme_and_device, motion_timing, shown_geometry
 from playwright.sync_api import expect
 from render_cases_layout import UNBREAKABLE_PAGE
 from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
@@ -289,21 +289,13 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_reading_step_glides_unless_motion_is_reduced(request, serve, engine):
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
-    padding = page.evaluate(
-        "() => parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop)"
+    page.evaluate(
+        "() => addEventListener('scroll', () => { window.first = scrollY; }, {once: true})"
     )
-    step = (landing.band(page)["bottom"] - padding) * 0.6
-    passed = """() => {
-      window.passed = [];
-      addEventListener("scroll", () => window.passed.push(scrollY));
-    }"""
-    page.evaluate(passed)
     page.keyboard.press("d")
-    page.wait_for_function("scrollY > 0")
+    page.wait_for_function("window.first")
     scroll_settled(page)
-    assert page.evaluate("scrollY") == pytest.approx(step, abs=1)
-    between = page.evaluate("step => passed.filter(at => at < step - 2)", step)
-    assert between, "the step jumped"
+    assert page.evaluate("window.first < scrollY"), "the step jumped"
 
     page.emulate_media(reduced_motion="reduce")
     with held_frames(page):

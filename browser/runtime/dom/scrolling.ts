@@ -34,7 +34,7 @@ import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
   glideGoal,
-  glideTo,
+  glideStep,
   readerScrolls,
   scrollDrawn,
   setScroll,
@@ -394,18 +394,14 @@ export const atScrollEnd = (box: Element) =>
   scrollLimit(box) - box.scrollTop <= SCROLL_SLACK;
 export const scrollToEnd = (box: Element) => setScroll(box, { top: scrollLimit(box) });
 
-// A reading step or jump to an edge takes over native motion. One that `glides` hands
-// its goal to the browser's smooth scroll, as a walk does (readings/landing-scroll.js).
+// A reading step or jump to an edge takes over native motion, at once or in a glide.
 export function stepTo(box: Element, top: number, { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
   const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
-  if (glides && motionPlays()) {
-    glideTo(box, goal, null);
-    startScroll(box);
-    return;
-  }
   if (browserScrolls(box)) stopWhereItStands(box);
-  if (setScroll(box, { top: goal })) startScroll(box);
+  if (glides && motionPlays()) glideStep(box, goal);
+  else if (!setScroll(box, { top: goal })) return;
+  startScroll(box);
 }
 
 // Apply a relative movement to the scroller the caller resolved. Keeping the box explicit
@@ -578,10 +574,10 @@ export type EndKeeper = {
 // or, where layout carried it up with entries a log lost, from its end. A reader
 // heading down still stands at the end, and the keeper's write takes them where they
 // were going, so a log a reader wheels down at its end keeps following its entries
-// through the wheel. A glide of Leaf's own stands its reader where it is headed
-// (arrivals.js, `glideGoal`), so an entry drawn before `u` has moved the box doesn't
-// take them back to the end, and one drawn as `d` nears the end doesn't leave them
-// short of it. Layout may carry the box the other way in the change itself, as
+// through the wheel. During a glide of Leaf's own, the reader stands at the end if the
+// glide is headed there (arrivals.js, `glideGoal`): an entry drawn before `u` has moved
+// the box doesn't take them back, and one drawn while `d` takes them to the end brings
+// them to the new one. Layout may carry the box the other way in the change itself, as
 // Chromium's scroll anchoring did by 58px as a shorter window shrank a card's
 // transcript, and that reader still stands at the end. A box the browser doesn't draw,
 // as in a hidden tab or a shut disclosure, is read only once it is drawn again: its
@@ -621,9 +617,8 @@ export function followEnd(
   yields: (before: BoxExtent) => boolean = () => false,
 ): EndKeeper {
   let stood: (BoxExtent & { top: number; end: boolean }) | null = null;
-  const headed = () => glideGoal(box) ?? box.scrollTop;
   const stand = ({ extent, limit }: BoxExtent) => {
-    const top = headed();
+    const top = box.scrollTop;
     stood = { top, extent, limit, end: limit - top <= SCROLL_SLACK };
   };
   const extentNow = () => ({ extent: box.scrollHeight, limit: scrollLimit(box) });
@@ -633,9 +628,10 @@ export function followEnd(
   const drawn = () => box.checkVisibility({ contentVisibilityAuto: true });
   // The reader may have moved back before the next scroll event.
   const atStoodEnd = () => {
-    if (!stood?.end) return false;
-    const back = stood.top - SCROLL_SLACK;
-    return headed() >= back;
+    if (!stood) return false;
+    const goal = glideGoal(box);
+    if (goal !== null) return goal >= stood.limit - SCROLL_SLACK;
+    return stood.end && box.scrollTop >= stood.top - SCROLL_SLACK;
   };
   // Whether the reader's input heads the box up or across (`readerScroll`).
   const leaving = () => (readerScroll(box)?.heads ?? "down") !== "down";

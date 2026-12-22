@@ -99,8 +99,8 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
 def test_a_page_up_in_a_log_a_stream_feeds_leaves_its_end(engine, aim, request, serve):
     """u, PageUp or a wheel aimed up a log following its end takes the reader up while
     entries stream in, and a wheel across its long lines takes them across, at its end.
-    The browser moves the log for `u` a frame or more after the key too, and the keeper
-    reads where that glide is headed (dom/arrivals.js, `glideGoal`). Firefox applies a wheel's or PageUp's scroll a frame or
+    The browser starts each of these scrolls a frame or more after the input. For `u` the
+    keeper reads where Leaf sent the log (dom/arrivals.js, `glideGoal`). Firefox applies a wheel's or PageUp's scroll a frame or
     more after the input, and a keeper's write of the end meanwhile would cancel it, a
     wheel across as well; the scroll is the reader's from the input (dom/scrolling.js,
     `aimScroll`). PageUp on a link in the log, read as a key the link took, would be

@@ -343,15 +343,15 @@ export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosit
 
 // j/k take small pixel steps; d/u move 60% of the visible reading page; Go-to's `g g`
 // and `g G` step to an edge. j, k, d and u glide, as the browser's own paging keys do,
-// so the reader's eye follows the line they were on. An edge lands at once: a glide
-// there has no line to follow, and rows the browser draws on the way move the end it
-// was sent to. A step pressed during a glide goes on from where that glide lands, and
-// one pressed during the browser's own paging waits for it (`afterBrowserScroll`), so
-// fast keys add up like slow ones. At a region's edge they follow its CSS scroll chain
-// (`scrollChainOf`, `stepAlong`), stopping at the same task or modal boundary as native
-// input, so a floating thread's turns, once spent, hand the step to the document, and a
-// sample's to its containing page, as the wheel does. Space, Home/End and PageUp/Down
-// stay the browser's own keys.
+// so the reader's eye follows the line they were on. Go-to's jumps land at once: a
+// glide there has no line to follow, and rows the browser draws on the way move the end
+// it was sent to. A step pressed during a glide goes on from where that glide lands,
+// and one pressed during the browser's own paging waits for it (`afterBrowserScroll`),
+// so fast keys add up like slow ones. At a region's edge they follow its CSS scroll
+// chain (`scrollChainOf`, `stepAlong`), stopping at the same task or modal boundary as
+// native input, so a floating thread's turns, once spent, hand the step to the
+// document, and a sample's to its containing page, as the wheel does. Space, Home/End
+// and PageUp/Down stay the browser's own keys.
 //
 // They move the region the user is reading. A view the floating panel opens is that
 // region when focus stands in it; a nested region keeps its own scrollport. Scrolling a

@@ -1966,9 +1966,9 @@ flowchart TD
                   <li>
                     <strong>Codex:</strong> ships a <code>leaf</code> MCP server whose
                     <code>run</code> tool executes <code>leaf</code> outside the sandbox
-                    with the session’s identity, and requires adding
-                    <code>~/.local/state/leaf/pages</code> to
-                    <code>writable_roots</code> for file edits.
+                    with the session’s identity. Pages stand in the project’s
+                    <code>.leaf/</code>, which the sandbox lets the agent edit and Git
+                    ignores.
                   </li>
                   <li>
                     <strong>Antigravity:</strong> puts <code>leaf</code> on

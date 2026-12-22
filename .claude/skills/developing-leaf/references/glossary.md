@@ -128,8 +128,8 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 ## Threads
 
-`src/leaf/events.md` owns threads, anchors and messages, and
-`skills/leaf/references/threads.md` says what each thread command does for the user.
+`src/leaf/events.md` owns threads, anchors and messages, and `leaf thread --help`
+documents each thread command.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|

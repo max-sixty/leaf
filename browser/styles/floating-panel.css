@@ -1332,7 +1332,17 @@
   .lf-fp-facts:empty {
     display: none;
   }
-  /* A newer page's words give way before its press, as on a phone, which says enough. */
+  /* A newer page's words give way before its press, which says enough alone. Where the
+     name's part has no room for that either, as on a small phone beside Next unread, it
+     waits until the unread is read. */
+  .lf-fp-name:has(.lf-fp-ready) {
+    container-type: inline-size;
+  }
+  @container (width < 9.75em) {
+    .lf-fp-facts > .lf-fp-ready {
+      display: none;
+    }
+  }
   .lf-fp-facts > .lf-fp-ready {
     min-width: 0;
     > [data-lf-voice] {

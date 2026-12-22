@@ -104,6 +104,7 @@ lf-work-plan button.lf-plan-line {
   font: var(--lf-font-small);
 }
 .lf-plan-detail {
+  display: block;
   color: var(--lf-muted);
   font: var(--lf-font-small);
 }

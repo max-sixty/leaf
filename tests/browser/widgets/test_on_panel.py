@@ -1706,6 +1706,47 @@ def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
     expect(agent).to_contain_text("Checking access")
 
 
+def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
+    """A task's row opens its subject, which doesn't repeat the task's words."""
+    url = serve(
+        leaf_page(
+            "Work",
+            '<h1>Work</h1><p id="orders">Orders to check.</p>'
+            '<lf-agent-work id="agent-work"></lf-agent-work>'
+            '<lf-work-plan id="plan"></lf-work-plan>',
+        ),
+        packages=("work",),
+    )
+    record_claim(serve.page_dir)
+    words = "Reconcile every partially refunded order against the finance export " * 3
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Claude",
+            "id": "reconcile",
+            "subject": {"kind": "element", "id": "orders"},
+            "title": words.strip(),
+            "state": "on_hold",
+            "waiting_on": words.strip(),
+        },
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    for part in (".lf-agent-title", ".lf-agent-detail", ".lf-plan-detail"):
+        shown = page.locator(part)
+        expect(shown).to_contain_text("finance export")
+        assert shown.evaluate(
+            """part => {
+              const words = document.createRange();
+              words.selectNodeContents(part);
+              const last = [...words.getClientRects()].at(-1);
+              return last.bottom <= part.getBoundingClientRect().bottom + 1;
+            }"""
+        )
+
+
 def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve):
     """Work can finish out of order. A dependency can cross goal boundaries."""
     url = serve(named_source("work-review"))

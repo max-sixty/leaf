@@ -1,6 +1,7 @@
 Select the `file-tree` package for a directory navigator when the folder hierarchy
-helps the reader move among many files. Keep an ordinary document outline in
-`lf-toc`.
+helps the reader move among many files.
+
+Keep an ordinary document outline in `lf-toc`.
 
 Name the widget whose files it lists with `for`, or a `file-list` source with `source`.
 Beside a patch:

@@ -1,5 +1,5 @@
-Use `lf-timeline` when the reader needs the order of events between actors (such as
-racing jobs, a retry storm, or a service handoff) or a before-and-after run comparison.
+Use `lf-timeline` when the reader needs the order of events between actors, such as racing
+jobs, or two runs of one sequence compared.
 
 Do not hand-draw a timeline in SVG or add your own playback controls.
 

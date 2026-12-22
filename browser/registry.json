@@ -196,7 +196,7 @@
   ".lf-scroll": {
     "description": "A box that scrolls sideways with keyboard access and cues when more content lies out of view.",
     "instructions": "Images, SVG drawings and videos placed directly inside it keep their drawn width.\n\nPage CSS can override `overflow-x: auto` and `min-width: 0`.",
-    "example": "<div id=\"timeline\" class=\"lf-scroll\"><svg width=\"1600\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
+    "example": "<div id=\"hour\" class=\"lf-scroll\"><svg width=\"1600\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
   },
   "svg.lf-drawing": {
     "description": "A schematic the page draws itself as inline SVG, such as a layout or a mechanism, with `role=\"img\"` and an `aria-label` stating its point.",

@@ -1,5 +1,4 @@
-Guidance for reviewing a change, such as a pull request (no widgets of its own; combine
-with packages like `diff` or `diagram` as the review needs).
+Guidance for reviewing a change, such as a pull request, beside a package such as `diff`.
 
 Lead with the finding, the behavior that changes, and any unresolved risks, and include
 the repository, reviewed revision, author, checks, and source link in the opening brief.

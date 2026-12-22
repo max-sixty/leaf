@@ -1,5 +1,5 @@
-Use `--package file-editor` when the reader should edit UTF-8 files on the machine
-serving the page: a config, a prompt, code, or any file another tool reads as it stands.
+Use `file-editor` when the reader should edit text files on the machine serving the page,
+such as a config, a prompt or code.
 
 Bind each file explicitly with `leaf file bind`; the browser receives each file's label
 (its path below the deepest common folder of all bound files, printed by `file bind`)

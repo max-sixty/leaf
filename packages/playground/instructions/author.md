@@ -51,16 +51,9 @@ Only submission records a choice. A control whose value isn't part of the answer
 the Scene form, which Leaf leaves out of submission and Reset: a sample journey is Scene
 when the reader sets fares, and a choice when the reader picks a trip.
 
-Name submitted fields with lowercase letters, digits and hyphens, starting with a letter or
-digit. Range and number inputs send numbers, checkboxes send booleans, multiple selects
-send arrays, and other fields send strings. A radio group with no selection sends `null`.
-
 Write the task to carry out in `lf-playground-output` as ordinary HTML. Say where the
 result belongs and how to check it. Reset restores the fields' authored defaults, so after
 applying the recorded choice, set those defaults to the chosen settings.
 
 A preview that needs a script, or lets the user edit something a field can't hold, is
 described in `leaf page reference <page> lf-playground`, "Stateful previews".
-
-Before handoff, verify that previews and measurements match values, the standalone
-instruction reads on its own, fixtures are local, and decisions survive Reset and reload.

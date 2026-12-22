@@ -4492,13 +4492,14 @@ def test_a_first_pages_reference_is_read_in_one_call(tmp_path):
     """Claude Code cuts a command's output at 30,000 characters and hands the agent a
     file instead, which costs the author a turn before the first line of the page. So
     the reference of a page with a look and the packages authors most often add to it
-    stays under that."""
+    stays under that, with room for what `page init` and the author's own commands
+    print beside it."""
     for packages in (["ui"], ["ui", "diff", "file-tree"], ["ui", "playground"]):
         page = tmp_path / "-".join(packages)
         selected = [word for name in packages for word in ("--package", name)]
         assert leaf("page", "init", *selected, page).exit_code == 0
         said = leaf("page", "reference", page).output
-        assert len(said) < 30_000, (packages, len(said))
+        assert len(said) < 29_000, (packages, len(said))
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(

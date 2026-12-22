@@ -42,6 +42,7 @@ where a package answers with the browser's own call instead.
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
+| Whether a person has the page on screen, and whether they are reading it                              | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                           | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |

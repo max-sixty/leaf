@@ -32,10 +32,24 @@ node-checks = "pnpm run check"
 # Refresh the local Antigravity `leaf` plugin from `main` after landing (`wt landed`
 # or `wt merge`), since `agy plugin` has no `update` subcommand and does not
 # auto-update URL installs. No-op where Antigravity or its `leaf` plugin isn't installed.
+#
+# A refresh is skipped while another is in flight, so two never write the copy at once.
 [[post-merge]]
 agy-plugin = '''
-command -v agy >/dev/null 2>&1 && [ -d "$HOME/.gemini/config/plugins/leaf" ] || exit 0
-agy plugin install https://github.com/max-sixty/leaf
+p="$HOME/.gemini/config/plugins/leaf"
+command -v agy >/dev/null 2>&1 && [ -d "$p" ] || exit 0
+refresh='
+  agy plugin install https://github.com/max-sixty/leaf || exit 1
+  for _ in 1 2 3 4 5; do
+    "$1/bin/leaf" --version >/dev/null && exit 0
+    [ -e "$1/.venv/pyvenv.cfg" ] || rm -rf "$1/.venv"
+    sleep 1
+  done
+  exit 1
+'
+lock="$(git rev-parse --git-common-dir)/agy-plugin.lock"
+command -v lockf >/dev/null 2>&1 && exec lockf -k -t 0 "$lock" sh -c "$refresh" _ "$p"
+exec flock -o -n "$lock" sh -c "$refresh" _ "$p"
 '''
 
 # Prepare a new worktree while the agent starts working. The foreground entry below is

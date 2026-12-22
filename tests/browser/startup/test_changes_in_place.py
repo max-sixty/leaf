@@ -110,7 +110,10 @@ def wait_for_seen(page_dir, revisions, failure):
 
 
 def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
-    source = PAGE.replace('id="c"', 'id="c" style="min-height: 150vh"')
+    # The change stands far past where PageDown stops, and short of the page's end.
+    source = PAGE.replace('id="c"', 'id="c" style="min-height: 300vh"').replace(
+        'id="d"', 'id="d" style="min-height: 300vh"'
+    )
     url = live_url(serve(source))
     revise(serve.page_dir, DELTA)
     page = open_page(browser, url)

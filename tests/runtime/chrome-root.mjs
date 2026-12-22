@@ -38,8 +38,7 @@ export const withKeys = (view) =>
   }).make({
     init: () => null,
     update: {},
-    view: (h) =>
-      contents(h, [Keys(h, { key: "keys" }), view(h, { key: "view" })]),
+    view: (h) => contents(h, [Keys(h, { key: "keys" }), view(h, { key: "view" })]),
   });
 
 let chromeMounts = 0;

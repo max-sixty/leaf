@@ -50,11 +50,7 @@ import {
   pressedRow,
   sayRan,
 } from "./key-scopes.js";
-import {
-  AskedOutside,
-  OutsideScopes,
-  TellOutside,
-} from "./outside-keys.js";
+import { AskedOutside, OutsideScopes, TellOutside } from "./outside-keys.js";
 import { KeyboardMirror, keyReading } from "./shown-keys.js";
 
 /** The scopes owners report, while they report them. */

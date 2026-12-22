@@ -135,7 +135,10 @@ const UndoAndBoxes = Html.component({
     contents(h, [
       UndoKeys(h, { key: "undo" }),
       ...h.reads.boxes.map(({ id, Root }) =>
-        h.div.key(id).attr("data-rewrite", id).children(Root(h, { key: "box" })),
+        h.div
+          .key(id)
+          .attr("data-rewrite", id)
+          .children(Root(h, { key: "box" })),
       ),
     ]),
 });
@@ -161,7 +164,9 @@ async function keyboardWithUndo(t, layer) {
  *  message's view draws it (transcript.js), beside the keyboard, until it goes. */
 const rewriteBox = async (id) => {
   const said = "Original words";
-  const given = createStateAtom(editing.rewriteField(id, said, "revision-1", said, true));
+  const given = createStateAtom(
+    editing.rewriteField(id, said, "revision-1", said, true),
+  );
   const Root = fieldRoot(given, (event) => {
     if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
   });

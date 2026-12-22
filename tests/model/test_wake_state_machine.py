@@ -667,7 +667,7 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
     """`WatchGate` holds pre-existing input during startup grace, wakes on fresh
     arrival or turn close, suppresses wakes while a later turn runs, wakes at
     once on an Escape-interrupted later turn, and gives a dropped queued prompt
-    or closed later turn `HOOK_TIMEOUT_S` for a successor watch to take over."""
+    or closed later turn `SUCCESSOR_S` for a successor watch to take over."""
     gate = session_model.WatchGate(
         interrupted=False,
         at_prompt=False,
@@ -743,16 +743,16 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
         gate.should_wake(
             open_t2,
             [105.0],
-            now_monotonic=200.0 + HOOK_TIMEOUT_S + 0.1,
+            now_monotonic=200.0 + session_model.SUCCESSOR_S + 0.1,
             live_turn=lambda: {"state": "idle"},
             prompt_dropped=lambda _t: True,
         )
         is True
     )
-    # A closed later turn waits `HOOK_TIMEOUT_S` from its close for Stop's successor
+    # A closed later turn waits `SUCCESSOR_S` from its close for Stop's successor
     # watch, and input that arrives after that, as when an API error ended the turn
     # and no watch followed, wakes the session at the first look.
-    for since_close, wakes in ((1.0, False), (HOOK_TIMEOUT_S + 1.0, True)):
+    for since_close, wakes in ((1.0, False), (session_model.SUCCESSOR_S + 1.0, True)):
         closed = datetime.now(UTC) - timedelta(seconds=since_close)
         gate2 = session_model.WatchGate(
             interrupted=False,

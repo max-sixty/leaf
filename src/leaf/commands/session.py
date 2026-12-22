@@ -624,6 +624,13 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         watch.release()
 
 
+# How long a watch leaves input to the watch that follows it, in seconds. Claude Code
+# starts that one as the turn ends, before Leaf closes the turn, so this is ten times
+# its start-up. On a machine slower than that both wake the session, and the second
+# wake finds nothing new.
+SUCCESSOR_S = 5
+
+
 @dataclass
 class WatchGate:
     """Turn-boundary wake gate for `watch_between_turns`.
@@ -633,7 +640,7 @@ class WatchGate:
     `time.monotonic()` seconds), the turn it follows (`followed`, None for a
     prompt's watch), whether an Interrupt started it, and when each later prompt
     Escape dropped was first seen (`successor_due`, monotonic) so a subsequent watch
-    has `HOOK_TIMEOUT_S` to take over before this watch wakes."""
+    has `SUCCESSOR_S` to take over before this watch wakes."""
 
     interrupted: bool
     at_prompt: bool
@@ -664,12 +671,12 @@ class WatchGate:
         hook that closes a turn, and a queued prompt Escape dropped before it
         ran (`prompt_dropped`), which Claude Code resubmits under a new id.
         After either ending, this watch wakes only if no successor has come
-        within `HOOK_TIMEOUT_S`. None comes for a turn an API error ended, which
-        Claude Code runs no Stop command hook for, so input that arrives later than
-        that wakes the session at once."""
+        within `SUCCESSOR_S`. None comes for a turn that an API error or a
+        declined permission ended, which Claude Code runs no Stop command hook
+        for, so input that arrives later than that wakes the session at once."""
         if turn_closed(claim):
             closed = datetime.fromisoformat(claim["turn_closed"]).timestamp()
-            return time.time() > closed + HOOK_TIMEOUT_S
+            return time.time() > closed + SUCCESSOR_S
         live = live_turn()
         if live is None:
             return not self.at_prompt
@@ -678,7 +685,7 @@ class WatchGate:
         if not prompt_dropped(claim["turn"]):
             return True
         seen = self.successor_due.setdefault(turn_ending(claim), now_monotonic)
-        return now_monotonic > seen + HOOK_TIMEOUT_S
+        return now_monotonic > seen + SUCCESSOR_S
 
     def should_wake(
         self,

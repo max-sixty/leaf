@@ -1199,7 +1199,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
             successor.release()
     else:
         # No grace left: the dropped prompt's successor is already overdue.
-        monkeypatch.setattr(session_model, "HOOK_TIMEOUT_S", 0)
+        monkeypatch.setattr(session_model, "SUCCESSOR_S", 0)
         retitled("Which ships first, and when")
         watch.join(timeout=STATED_TIMEOUT)
         [woke] = outcome

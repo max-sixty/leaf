@@ -24,6 +24,10 @@ Try both in an exported copy of an example, at 390 px and at desktop width, in a
 
 An iPhone moves a slider only from its handle, and the shadow example hides the handle, so a swipe across the bar does nothing. Another session is fixing today's `lf-shadow-workshop` on `launch/shadow-handle` (2 commits ahead of `main`, landing this morning): a handle people can see where a finger may be the pointer, and the card being changed kept in view on a phone. Your `examples/shadow-scale.html` rewrites that example and deletes the widget, so carry both into your version: when it's on `main`, merge and port it; if it isn't yet when you're ready, take it from the branch. Try it at 390 px with touch.
 
+# Undo wearing an example's own button style
+
+After a send, Undo stands outside the page's form, so a page's rule for every button in an element around the playground reaches it. In `examples/p-values.page/styles.css`, `#quiz button` turns Undo into a solid green block beside "✓ Sent to Agent"; it should be `#quiz form > button`, as `hc/form-first-next` has it at `46751d7223`. Look at Undo after a send in every example with a form playground, in light and dark, and fix the same fault wherever it shows. Add no mechanism to protect Undo from page styles.
+
 Then push another commit whose subject is "playground code settled".
 
 Delete this file in your last commit.

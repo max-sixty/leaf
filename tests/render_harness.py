@@ -393,10 +393,7 @@ BOARD_PAGE = leaf_page(
 
 
 # Exhibited widgets beside live ones, so a missing affordance can be pinned on the
-# quoting rather than on a broken upgrade. Both forms of a question are quoted, because
-# the card's answer to the pointer is a lift and the row's is a wash — two rules keyed on
-# the form, and a corpus holding only quoted cards leaves the row's pair matching nothing
-# anywhere.
+# quoting rather than on a broken upgrade. Titled options and names alone are both quoted.
 SAMPLE_PAGE = leaf_page(
     "sample",
     """

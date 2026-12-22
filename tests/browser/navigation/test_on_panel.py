@@ -519,7 +519,7 @@ BOUNDED_FOOT_PAGE = leaf_page(
     '<h1 id="h">Release</h1>'
     + FILLER
     + FILLER
-    + '<section id="bounded" data-bound="start" style="height: 220px">'
+    + '<section id="bounded" data-bound="start" style="height: 320px">'
     + "".join(f"<p>Log line {i} of the bounded block.</p>" for i in range(12))
     + '<lf-group id="bound-ask" label="Ship notes with it?"><h2 id="bound-ask-h">Ship notes with it?</h2>'
     '<lf-options id="bound"><lf-option id="yes">Yes</lf-option>'

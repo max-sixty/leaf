@@ -141,7 +141,7 @@ function stash(boxes           ) {
 // Asked of every box painting one, rather than of the focused one.
 // The two are not the same set: three rules draw the ring on something other than the
 // control holding focus — a decision wears it while the user is on its margin
-// marker, a joined option group wears the one its picks give up, and an element
+// marker, an option wears the one its pick gives up, and an element
 // a focused thread is anchored to wears it with no focus of its own — and a reading that
 // asks only `getComputedStyle(activeElement)` returns `no ring here` for every one, so a
 // cut planted on one of those carriers would pass the entire example corpus.
@@ -547,10 +547,10 @@ export function ringsDrawn(rectangles                  )                {
     // Each run sampled in the middle of the band it is, rather than half a pixel inside
     // its outer edge. Both points are on the ring; the outer one is also the last
     // fraction of a pixel of the control, and hit testing rounds a subpixel edge to the
-    // device pixel it shares with the next box. Butted cells are where that shows: an
-    // options group's rows meet on a fractional line, so the ring on the row the
-    // keyboard is on would report the row below as painting over its bottom edge — the
-    // seam's rounding, not anything drawn there. Floored at half a pixel so a hairline
+    // device pixel it shares with the next box. Butted cells are where that shows:
+    // where rows meet on a fractional line, the ring on the row the keyboard is on would
+    // report the row below as painting over its bottom edge — the seam's rounding, not
+    // anything drawn there. Floored at half a pixel so a hairline
     // ring still samples inside itself.
     const into = Math.max(w / 2, 0.5);
     const samples                             = shownRun
@@ -791,6 +791,11 @@ export function ringsDrawn(rectangles                  )                {
         preview && (!own || preview.hasAttribute("data-lf-placed"))
           ? shadowed(preview)
           : null;
+      // An option's digit stands over its start edge on purpose, so no ring is read under
+      // one.
+      const digits = [...el.querySelectorAll('[part~="key"]')].map((digit) =>
+        digit.getBoundingClientRect(),
+      );
       const inside = (r       , x        , y        ) =>
         x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
       // A press of the box's own standing in front is chrome seated on its border on
@@ -820,6 +825,7 @@ export function ringsDrawn(rectangles                  )                {
           if (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom)
             continue;
           if (previewed && inside(previewed, x, y)) continue;
+          if (digits.some((digit) => inside(digit, x, y))) continue;
           if (orderedAt(x, y) && exposed(x, y)) points.push([x, y]);
         }
         if (points.length >= 4) runs.push({ side, points });

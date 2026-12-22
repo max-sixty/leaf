@@ -145,11 +145,9 @@ PICTURED_QUESTION_PAGE = leaf_page(
 )
 
 
-def test_titled_options_stand_apart_and_bare_ones_join(browser, serve):
-    """A live group of titled options draws them as standalone cards a gap apart, each
-    framed and the add field too, whatever the cards hold: a drawing, a capture or
-    words alone. A group of bare labels stays one control with
-    hairlines between its cells, even where an option holds a picture.
+def test_titled_options_stand_apart_and_names_alone_join(browser, serve):
+    """A live group draws titled options as framed cards a gap apart, and options that are
+    names alone as one list, each sharing an edge with the next.
 
     The cards read down unless the author asks for `across`, so each picture stands at
     the size its author gave it, in the reading column or a group given `data-width`;
@@ -169,20 +167,18 @@ def test_titled_options_stand_apart_and_bare_ones_join(browser, serve):
               tops: [yes, no].map((r) => Math.round(r.top)),
               lefts: [yes, no].map((r) => Math.round(r.left)),
               gap: Math.round(
-                no.top >= yes.bottom ? no.top - yes.bottom : no.left - yes.right),
-              spacing: parseFloat(getComputedStyle(group).getPropertyValue('--lf-sp-3')),
-              edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s))),
-                      add: edge(group.querySelector('.lf-another'))},
+                no.top > yes.top ? no.top - yes.bottom : no.left - yes.right),
+              spacing: parseFloat(getComputedStyle(group).rowGap),
+              edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s)))},
               pictures: ['yes', 'no'].map((s) =>
                 Math.round(el(`${s}-picture`)?.getBoundingClientRect().width ?? 0)),
             }];
           }))"""
     )
-    for id in ("pictured", "widened", "across", "captured", "worded"):
-        assert at[id]["edges"] == {"group": 0, "options": [1, 1], "add": 1}, (id, at)
-        assert at[id]["gap"] == at[id]["spacing"], (id, at)
-    assert at["rowed"]["edges"] == {"group": 1, "options": [0, 0], "add": 0}, at
-    assert at["rowed"]["gap"] == 1, at
+    for id in ("pictured", "widened", "across", "captured", "rowed", "worded"):
+        assert at[id]["edges"] == {"group": 0, "options": [1, 1]}, (id, at)
+        joined = id == "rowed"
+        assert at[id]["gap"] == (-1 if joined else at[id]["spacing"]), (id, at)
     for id in ("pictured", "widened", "captured", "rowed", "worded"):
         assert at[id]["tops"][0] < at[id]["tops"][1], (id, at)
         assert at[id]["lefts"][0] == at[id]["lefts"][1], (id, at)
@@ -190,8 +186,7 @@ def test_titled_options_stand_apart_and_bare_ones_join(browser, serve):
     for id in ("pictured", "widened"):
         assert at[id]["pictures"] == [480, 480], at
     assert at["captured"]["pictures"] == [600, 600], at
-    # Apart or joined changes only the frame: a pick fills and rings a card as it does
-    # a cell.
+    # A pick looks the same whatever the option holds.
     for id in ("pictured", "rowed"):
         page.locator(f"#{id}-yes").click(position={"x": 60, "y": 12})
         expect(page.locator(f"#{id}-yes")).to_have_attribute("selected", "")
@@ -247,8 +242,8 @@ def test_options_marked_across_lay_across(browser, serve):
 def test_compact_options_marked_across_lay_in_one_row_and_stack_when_narrow(
     browser, serve
 ):
-    """Compact bare-label options (no `label` attribute) with `across` sit side by side
-    in one segmented row when each gets at least 11rem, and stack when narrower."""
+    """Options that are names alone (no `label` attribute) with `across` sit side by side
+    in one row where each gets its least width, and stack when narrower."""
     source = leaf_page(
         "compact options across",
         '<lf-group id="compact" label="Disposition">'
@@ -273,8 +268,7 @@ def test_compact_options_marked_across_lay_in_one_row_and_stack_when_narrow(
     wide = page.evaluate(read_boxes)
     assert len(set(wide["tops"])) == 1, wide
     assert wide["lefts"] == sorted(set(wide["lefts"])), wide
-    # Hovering the mark inside a row option declines the generic offer shadow so a
-    # binding-badge-stretched mark never paints a vertical stripe over the cell.
+    # The option itself answers the pointer, so its mark declines the generic offer shadow.
     mark = page.locator("#c-fix .lf-pick")
     mark.hover()
     assert mark.evaluate("el => getComputedStyle(el).boxShadow") == "none"
@@ -327,19 +321,13 @@ CHIPPED_CARDS_PAGE = leaf_page(
 )
 
 
-@pytest.mark.parametrize(
-    ("engine", "rows"),
-    [("browser", ("some",)), ("firefox_browser", ("some", "all"))],
-)
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_cards_laid_across_align_their_titles_whatever_chips_open_them(
-    request, serve, engine, rows
+    request, serve, engine
 ):
     """Cards side by side read as one comparison, so each title stands on one line
-    across the row whether its card opens with chips, with none, with the "selected"
-    state beside them, or with the recommended badge in its corner. A card whose chips
-    wrap to several lines moves its neighbours' contents down with it, which needs
-    baseline content-alignment: Chromium lacks it, so there only chips that fit beside
-    the state seat keep the row aligned (`browser/browser-support.md`)."""
+    across the row whether its card opens with chips, with chips that wrap, or with none,
+    and whether it is recommended or picked."""
     page = open_page(request.getfixturevalue(engine), serve(CHIPPED_CARDS_PAGE))
     resized(page, 1440, 900)
     at = page.evaluate(
@@ -352,10 +340,9 @@ def test_cards_laid_across_align_their_titles_whatever_chips_open_them(
             titles: cards.map((card) => top(card, 'strong')),
           }];
         }))""",
-        list(rows),
+        ["some", "all"],
     )
-    for id in rows:
-        row = at[id]
+    for id, row in at.items():
         assert len(set(row["cards"])) == 1, f"{id}: the cards share a row: {row}"
         assert len(set(row["titles"])) == 1, f"{id}: titles misaligned: {row}"
 
@@ -437,7 +424,7 @@ def test_pictures_in_options_laid_across_fit_the_window(browser, serve):
       return {
         bare: box(document.getElementById('bare-img-1')),
         bareCardH: Math.round(document.getElementById('bare-1').getBoundingClientRect().height),
-        bareInRow: getComputedStyle(document.getElementById('bare-1')).getPropertyValue('--lf-option-in-row').trim(),
+        bareTops: [1, 2, 3].map((i) => Math.round(document.getElementById(`bare-${i}`).getBoundingClientRect().top)),
         auth: box(document.getElementById('auth-img-3')),
         authCardH: Math.round(document.getElementById('auth-3').getBoundingClientRect().height),
         nested: box(document.getElementById('nested-img')),
@@ -451,7 +438,7 @@ def test_pictures_in_options_laid_across_fit_the_window(browser, serve):
         "[...document.images].every((i) => i.complete && i.naturalWidth > 0)"
     )
     wide_short = page.evaluate(read)
-    assert wide_short["bareInRow"] == "1", wide_short
+    assert len(set(wide_short["bareTops"])) == 1, wide_short
     assert wide_short["bare"]["h"] == 432, wide_short
     assert abs(wide_short["bare"]["w"] - round(432 * 920 / 1010)) <= 1, wide_short
     assert wide_short["bare"]["objectFit"] == "contain", wide_short
@@ -465,15 +452,15 @@ def test_pictures_in_options_laid_across_fit_the_window(browser, serve):
     # width and height are not shrunk.
     resized(page, 1920, 1080)
     fhd = page.evaluate(read)
-    assert fhd["bareInRow"] == "1", fhd
+    assert len(set(fhd["bareTops"])) == 1, fhd
     assert 432 < fhd["bare"]["h"] < 648, fhd
     assert fhd["bare"]["w"] == fhd["auth"]["w"], fhd
     assert fhd["bare"]["h"] == fhd["auth"]["h"], fhd
 
-    # Narrow window where across cards stack: the cap lifts.
-    resized(page, 600, 720)
+    # A window too narrow for two cards side by side: the cap lifts.
+    resized(page, 440, 720)
     narrow = page.evaluate(read)
-    assert narrow["bareInRow"] == "0", narrow
+    assert len(set(narrow["bareTops"])) == 3, narrow
     assert narrow["bare"]["maxBlock"] == "none", narrow
     assert narrow["auth"]["maxBlock"] == "none", narrow
 
@@ -562,6 +549,65 @@ def test_clearing_an_answer_reopens_its_question(browser, serve):
     expect_questions_answered(page, "0/1")
 
 
+def test_a_page_says_once_that_one_press_answers_and_says_when_each_answer_is_sent(
+    browser, serve
+):
+    """A press is the whole answer, which circles alone don't say. The page's first
+    question says it, and each question says its answer was sent, or a changed one, only
+    once the log holds it. No option moves as the words change. A question its Done ends,
+    or a settled one, says neither."""
+
+    def question(id, attrs=""):
+        return f"""
+<lf-group id="{id}-q"><h2>Ship {id}?</h2>
+  <lf-options id="{id}"{attrs}>
+    <lf-option id="{id}-ship" label="Ship it"><strong>Ship it</strong> Today.</lf-option>
+    <lf-option id="{id}-hold" label="Hold it"><strong>Hold it</strong> A week.</lf-option>
+  </lf-options>
+</lf-group>
+"""
+
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "one press",
+                "<h1>Releases</h1>"
+                + question("past", " settled")
+                + question("many", " multiple")
+                + question("one")
+                + question("two"),
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    offer = "One press sends your answer. You can change it."
+    expect(page.locator("#one > [part~=says]")).to_have_text(offer)
+    expect(page.locator("#past > [part~=says], #many > [part~=says]")).to_have_count(0)
+
+    held = []
+    for id, unanswered in (("one", offer), ("two", "")):
+        says = page.locator(f"#{id} > [part~=says]")
+        ship, hold = page.locator(f"#{id}-ship"), page.locator(f"#{id}-hold")
+        expect(says).to_have_text(unanswered)
+        stood = ship.evaluate("option => option.offsetTop")
+        for option in (ship, hold):
+            held.clear()
+            page.route("**/api/event", lambda route: held.append(route))
+            option.locator(".lf-pick").click()
+            holding(page, held, 1, "the pick")
+            expect(says).to_have_text("Sending…")
+
+            held[0].continue_()
+            page.unroute("**/api/event")
+            round_trip(page)
+            expect(says).to_have_text("Sent. Press another to change it.")
+            assert ship.evaluate("option => option.offsetTop") == stood
+        hold.locator(".lf-pick").click()
+        round_trip(page)
+        expect(says).to_have_text(unanswered)
+
+
 def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serve):
     """A version that restates a single choice keeps the user's pick and asks again.
     The user answers by pressing the option they see picked, once: while the question
@@ -606,6 +652,30 @@ def test_one_press_on_a_kept_pick_answers_the_question_asked_again(browser, serv
     round_trip(page)
     expect_questions_answered(page, "1/1")
     expect(hold).to_have_attribute("selected", "")
+
+
+def test_a_question_a_live_revision_puts_first_is_the_one_that_says_one_press_answers(
+    browser, serve
+):
+    def source(*asks):
+        return leaf_page(
+            "a question put first",
+            "<h1>Releases</h1>"
+            + "".join(
+                f'<lf-group id="{id}-q" label="Ship {id}?"><lf-options id="{id}">'
+                f'<lf-option id="{id}-yes">Yes</lf-option>'
+                f'<lf-option id="{id}-no">No</lf-option></lf-options></lf-group>'
+                for id in asks
+            ),
+        )
+
+    page = open_page(browser, live_url(serve(source("old"))))
+    offer = "One press sends your answer. You can change it."
+    expect(page.locator("#old > [part~=says]")).to_have_text(offer)
+    revised = stamp_page(serve.page_dir, source("new", "old"), "Asks a question first")
+    wait_for_revision(page, revised["revision"])
+    expect(page.locator("#new > [part~=says]")).to_have_text(offer)
+    expect(page.locator("#old > [part~=says]")).to_have_text("")
 
 
 def test_the_question_reading_counts_completed_questions_against_the_active_total(
@@ -967,12 +1037,12 @@ def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve)
 def test_question_action_binding_badges_use_the_available_card_action_seats(
     browser, serve
 ):
-    """The draft route stands in the cards' digit column, then beside a live Add press.
+    """The draft route stands in the options' digit column, whether or not Add is live.
 
-    The cards share one digit column, beside their marks, and an empty draft's route
-    into its field stands in it. Once content reveals Add and focus leaves the field,
-    both actions are available and the route stands clear of Add. The field reserves
-    both seats before either face appears.
+    The options share one digit column at their start edges, and the route into the field
+    stands in it. Once content reveals Add and focus leaves the field, both actions are
+    available, the route where it was and Add at the field's end, whose seat the field
+    reserves before the face appears.
     """
     page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
@@ -1032,17 +1102,14 @@ def test_question_action_binding_badges_use_the_available_card_action_seats(
     submit_box = submit.bounding_box()
     assert badge_box is not None
     assert submit_box is not None
-    # The press remains in its seat. With both actions now live, the write badge stands
-    # beside it at the form's declared action gap.
-    assert submit_box["x"] + submit_box["width"] > question_centers[0]["right"]
+    # Add shows in the seat it had, and the digit stays in the options' column.
+    assert submit_box["x"] > question_centers[0]["right"]
     assert submit_box["x"] + submit_box["width"] / 2 == pytest.approx(
         empty_submit, abs=0.5
     )
-    gap = submit_box["x"] - badge_box["x"] - badge_box["width"]
-    expected_gap = page.locator("html").evaluate(
-        "el => parseFloat(getComputedStyle(el).getPropertyValue('--lf-sp-2'))"
+    assert badge_box["x"] + badge_box["width"] / 2 == pytest.approx(
+        question_centers[0]["x"], abs=0.5
     )
-    assert gap == pytest.approx(expected_gap, abs=0.5)
     expect(
         page.locator(".lf-command-binding-badges .lf-command-binding-badge")
     ).to_have_count(0)
@@ -1056,8 +1123,7 @@ def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
     # spans the leading edge the digits stand at.
     resized(page, 480, 520)
 
-    # The first question uses titled cards, whose trailing digits cannot meet the
-    # panel's row. Step to the compact row question, where both occupy the leading edge.
+    # Step to the question whose digits and the panel's row both occupy the leading edge.
     #
     # The walk arrives and then travels, in that order and in one task, so the arrival is
     # the fact each stillness reading is taken behind. Stillness on its own answers the

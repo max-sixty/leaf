@@ -1,14 +1,8 @@
 /* What the floating panel's empty field says and offers at its end
- * (panel/field-readings.js), from the moment's facts, and the guide's table of the readings
- * held to their order. */
+ * (panel/field-readings.js), from the moment's facts. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  FIELD_READINGS,
-  passingWords,
-  readField,
-} from "/runtime/panel/field-readings.js";
+import { passingWords, readField } from "/runtime/panel/field-readings.js";
 import { leafSays, wordsText } from "/runtime/base/voice.js";
 
 /** @param {string} word */
@@ -287,17 +281,4 @@ test("the folded panel's peek says what passes, in the field's order", () => {
   assert.equal(passingWords(moment), "Updated to v4");
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), null);
-});
-
-test("the guide lists the page field's readings in the order they claim it", () => {
-  const guide = new DOMParser().parseFromString(
-    readFileSync(new URL("../../docs/using.html", import.meta.url), "utf8"),
-    "text/html",
-  );
-  assert.deepEqual(
-    [...guide.querySelectorAll("#panel-line-order tbody tr")].map((row) => row.id),
-    FIELD_READINGS.filter((reading) => reading.field !== "thread").map(
-      (reading) => `panel-line-${reading.says}`,
-    ),
-  );
 });

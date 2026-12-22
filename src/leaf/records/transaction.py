@@ -15,6 +15,7 @@ them."""
 from __future__ import annotations
 
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -64,7 +65,9 @@ class ClaimTransition(NamedTuple):
 
 class PageTransaction:
     """One page transition serialized by its append-only log. A `deadline`
-    bounds the wait for the log's lock (`flocked`)."""
+    bounds the wait for the log's lock (`flocked`), and one already past raises
+    TimeoutError even where the lock is free, since a hook that late may have its
+    output discarded, so it must confirm nothing."""
 
     def __init__(self, page_dir: Path, *, deadline: float | None = None):
         self.page_dir = page_dir.resolve()
@@ -75,6 +78,8 @@ class PageTransaction:
 
     def __enter__(self):
         self._events = None
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise TimeoutError(f"the deadline for {self.page_dir} has passed")
         self._lock = flocked(self.page_dir / EVENTS_FILE, deadline=self.deadline)
         self._log = self._lock.__enter__()
         try:

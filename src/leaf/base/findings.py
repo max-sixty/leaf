@@ -2482,7 +2482,7 @@ _TEXT = {
         " it again."
     ),
     "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays stopped;"
+        f"{v['page']}'s server has no live session owner, so it stays down;"
         f" `leaf server start {v['page']}` serves it for this one."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf

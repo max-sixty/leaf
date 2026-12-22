@@ -139,7 +139,8 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     A page another live session holds is refused before anything stops, served or
     stopped, since only that session's Leaf changes it (`service.refuse_held`). A
     session service whose session has ended has nobody to come back for, so the
-    re-vendor stops it and leaves it for the next `server start`.
+    re-vendor ends its server and leaves the page to be served, by that session's
+    next prompt or a `server start`.
     """
     stamp_version(page_dir)
     started = start_server_command(page_dir, session_id="other")
@@ -167,7 +168,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     assert result.exit_code == 0, result.output
     assert revendored
     assert server_model.running_server(page_dir) is None
-    assert not read_record(page_dir / "service.json")["enabled"]
+    assert read_record(page_dir / "service.json")["enabled"]
     assert "has no live session owner" in result.output
 
 
@@ -434,11 +435,15 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
 
     # Replacing a running server also takes ownership only after binding.
     with socket.create_server(("127.0.0.1", 0)) as busy:
+        port = busy.getsockname()[1]
         refused = start_server_command(
-            page_dir, "--port", str(busy.getsockname()[1]), session_id="successor"
+            page_dir, "--port", str(port), session_id="successor"
         )
     assert refused.returncode != 0
-    assert "can't serve" in json.loads(refused.stdout)["error"]
+    assert (
+        f"can't serve {page_dir} at http://127.0.0.1:{port}: "
+        in (json.loads(refused.stdout)["error"])
+    )
     assert service_model.page_claim(page_dir) == claim
     assert server_model.read_service(page_dir) == service
 

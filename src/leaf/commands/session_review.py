@@ -243,7 +243,7 @@ def _read_page(
 
     counts: Counter[str] = Counter()
     watches: list[dict] = []
-    browser_errors: Counter[str] = Counter()
+    browser_errors: Counter[str | None] = Counter()
     commands: list[dict] = []
     model_rows: dict[str, list[dict]] = {
         "fork_asked": [],
@@ -330,8 +330,9 @@ def _read_page(
             window_rows += 1
             if rtype == "error" and row.get("tab") not in headless:
                 counts["browser_error_notices"] += 1
-                if msg := str(row.get("message") or "").splitlines()[:1]:
-                    browser_errors[msg[0]] += 1
+                # A notice's words are kept only under the `full_trace` setting.
+                words = str(row.get("message") or "").splitlines()
+                browser_errors[words[0] if words else None] += 1
             elif rtype == "offline" and row.get("tab") not in headless:
                 counts["offline_events"] += 1
             elif rtype == "watch" and row["source"] == "cli":
@@ -709,7 +710,7 @@ def review_sessions(
             row for item in kept for row in item["watches"]
         )
     )
-    browser_errors: Counter[str] = sum(
+    browser_errors: Counter[str | None] = sum(
         (item["browser_errors"] for item in kept), Counter()
     )
     commands = list(

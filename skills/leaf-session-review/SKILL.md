@@ -78,7 +78,11 @@ Two practical notes when opening raw logs:
   which includes rotated chunks under `observations/`) keys by `.type` (mostly
   high-frequency browser pointer, scroll, and resource rows, so filter by `.type`, e.g.
   `leaf_command` with `.refused`, `turn_end_check` with `.usage`, `fork_outcome`,
-  `render_pass`).
+  `render_pass`). A browser row names the kind of control and the command it ran. What the
+  user typed and the words of a `browser_errors` notice, whose `message` is otherwise
+  null, are there only if `~/.config/leaf/config.toml` holds `full_trace = true`. Leaf
+  deletes traces older than 14 days unless it does, so a longer window counts only the
+  events before then.
 - Harnesses expose no transcript-read API. `leaf session-review` checks each harness's
   standard local transcript store automatically; when `transcript_path` is null, look
   under any custom config dir (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,

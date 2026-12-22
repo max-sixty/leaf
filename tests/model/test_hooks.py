@@ -3255,7 +3255,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
         return acquire(held, path, deadline)
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def restarting(page_dir, harness, **options):
         restarts.append(threading.current_thread() is second)
         if threading.current_thread() is second:
             turned.set()
@@ -3263,7 +3263,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
             # The second sets out while the first is stopping the server.
             second.start()
             assert turned.wait(STATED_TIMEOUT)
-        with restart(page_dir, harness):
+        with restart(page_dir, harness, **options):
             yield
 
     monkeypatch.setattr(cleanup_model, "acquire", taking_turns)
@@ -3352,7 +3352,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         elapsed += seconds
 
     clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=advance)
-    for module in (hooks_model, hook_transport_model, cleanup_model):
+    for module in (hooks_model, hook_transport_model, cleanup_model, transaction_model):
         monkeypatch.setattr(module, "time", clock)
     sibling = tmp_path / "sibling"  # after `claimed` in the walk's path order
     vendoring_model.cmd_init(sibling)
@@ -3386,7 +3386,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
     assert any(e["kind"] == "pickup" for e in events_model.read_events(claimed))
     assert acknowledged_through(sibling) == 0
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(sibling))
-    # Past the deadline even a free lock is not taken, so nothing is confirmed late.
+    # Past the deadline even a page nobody has locked is refused, so nothing is confirmed late.
     with (
         pytest.raises(TimeoutError),
         transaction_model.PageTransaction(sibling, deadline=clock.monotonic()),

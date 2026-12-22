@@ -154,8 +154,7 @@ function* findText(text             , query        )                            
 // that matches a great many times is one the page shows (`searchableWords`) can take
 // seconds. The matches are of the page's reading as it stood when the search began, and
 // its reader asks again once the page's words have changed.
-export const pageMatches = (query        ) =>
-  findText(pageText(document.body), query);
+export const pageMatches = (query        ) => findText(pageText(document.body), query);
 
 // How many characters of the words on each side of something a description of it
 // says.

@@ -349,9 +349,7 @@ export function snapSelection() {
     return [point.node, point.offset + Number(end)];
   };
   const from                 =
-    lo === start
-      ? [range.startContainer, range.startOffset]
-      : boundary(lo, false);
+    lo === start ? [range.startContainer, range.startOffset] : boundary(lo, false);
   const to                 =
     hi === stop ? [range.endContainer, range.endOffset] : boundary(hi - 1, true);
   if (selectionBackward(sel, range)) selectEnds(to, from);

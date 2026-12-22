@@ -3,10 +3,10 @@
    Passages use one representation: ordered segments `{node, start, end}` over composed
    text. `textNodesUnder` produces the segments, and quote capture, quote resolution,
    reading position, element labels, and version-comparison readings all use them. Never
-   introduce another text walk for one of those jobs: the page's words are `pageText()`
-   (its `segments`, and its blocks `pageRuns()`), the part of them under one element is
-   `pageText(el)`, and one element's own words are `elementReading(get, el, "says" |
-   "wrote" | "named")`. Each segment also
+   introduce another text walk for one of those jobs: the page's words are `wholePage()`
+   and its prose `pageText()` (each with its `segments`), its blocks `pageRuns()`, those
+   under one element `pageText(el)`, and one element's own words are
+   `elementReading(get, el, "says" | "wrote" | "named")`. Each segment also
    carries the `block` its words read in, their typographic `textBlock`, and the
    generated element (`gen`) they stand in, which the walk knew on its way down. A datum
    starts a reading block without inserting whitespace into inline text; a cut segment
@@ -35,13 +35,13 @@
    choose semantics at each call site.
 
    The page's words are one walk (`PageWalk`), which a scoped Layer of the document's
-   core services builds once per document and closes with it. It keeps the page's
-   reading, the frame's walk with a mark where each part stands, where prose stands
-   (`pageText()`), and what readings make of it as first asked: the runs of its blocks
-   (`pageRuns`), the outline (`documentOutline`) with the walks of the parts the outline
-   was asked about and the roots of its parts (`readingParts`), until it hears a change to
-   what they are read from. A reading of one element, a part's included
-   (`pageText(part)`, `elementReading`), walks that element as it is asked. The document reports its own changes, so anything else the reading is built
+   core services builds once per document and closes with it. It keeps what one walk of
+   the page found, until it hears a change to it, and what readings make of that as first
+   asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
+   blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
+   datum it stands apart from the prose in (`part`). A reading of one element
+   (`pageText(element)`, `elementReading`) walks that element as it is asked. The
+   document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry's layer identity and the settlements, which the walk asks
    for as it drains (`drainReading`). A mounted widget fences by its declaration
@@ -585,8 +585,7 @@ export const phrasing = (element                         ) => {
 };
 // One element's rules applied to the context over it. `inFrame` is false only for a
 // point query's ancestors above the reading's frame, where chrome and the generated
-// marks are somebody else's (`frameOf`). An element that starts nothing — most spans,
-// links and wrappers — hands its parent's context down unchanged.
+// marks are somebody else's (`frameOf`).
 //
 // `words` is the element the words under it are read in: the nearest one whose words
 // are not the words beside it, which every element is but those a line of words runs
@@ -613,17 +612,6 @@ function enter(
   const cell = opaque(el) || editing || (marked && el.matches(GEN)) || hostGen;
   const silent = !ctx.silenced && silences(el);
   const apart = !phrasing(el);
-  if (
-    !marked &&
-    !host &&
-    !hostGen &&
-    !(ctx.host !== null && sourced) &&
-    !block &&
-    !cell &&
-    !silent &&
-    !apart
-  )
-    return ctx;
   const chrome = (marked && inFrame ? chromeMark(el) : null) ?? ctx.chrome;
   // An outlet holding the author's nodes in a widget's generated box (`AUTHORED`) starts
   // the author's words again unless marked generated itself. Inside a mounted widget host,
@@ -748,9 +736,7 @@ const textContext = (text      , ctx                )                 =>
 // place in that string — not appended from a second walk, which would put a diff's lines
 // after the page's last paragraph and every neighbour of theirs a lie.
 //
-// A slotted node reads in its light context, which is its host's: the hosts and slots the
-// walk passed keep the context they carried, and a node assigned from anywhere else (a
-// flattened fallback, a host above the root) is asked where it stands.
+// A slotted node reads in its light context, which is its host's (`contextAt`).
 // A visible <br> contributes a separator even though it has no text node of its own.
 //
 // `readingParent`, below, climbs the tree this walk comes down, so a root or a slot this
@@ -778,11 +764,6 @@ function walk(
   entered                        = null,
   backwards = false,
 ) {
-  const passed = new Map                         ();
-  const contextOver = (node      ) => {
-    const over = elementOver(node);
-    return passed.get(over) ?? contextAt(over, frame);
-  };
   const visitElement = (child         , ctx                ) => {
     if (!skip?.(child, ctx)) enterElement(child, enter(ctx, child));
   };
@@ -795,12 +776,11 @@ function walk(
     } else if (isHTML(child, "slot") && shadowHost(child.getRootNode())) {
       // A slot draws what is assigned to it only in a shadow tree; anywhere else it is
       // an ordinary element, and its children are what it draws.
-      passed.set(child, inner);
       onElement?.(child, inner, true);
       // In its light context, but read among the words, and in the part, where the slot
       // draws it.
       const drawn = (node      ) => ({
-        ...contextOver(node),
+        ...contextAt(elementOver(node), frame),
         words: inner.words,
         part: inner.part,
       });
@@ -816,7 +796,6 @@ function walk(
       // children do. An undeclared root remains opaque to the page reading.
       const declared = declaredRoot(child);
       if (declared && !refusesBareText(declared)) {
-        passed.set(child, inner);
         visit(declared, crossed(inner), child);
       } else visit(child, inner);
     }
@@ -1578,7 +1557,7 @@ const declaresHost = (host                ) =>
 
 // The part a node stands in: the outermost part over it, or itself, climbing as the walk
 // comes down (`readingParent`), so words a slot shows stand in the part the slot does.
-// Null for a node in the frame.
+// Null for a node in the prose.
 export function readingPart(node      )                 {
   let part                 = null;
   for (let at = node               ; at; at = readingParent(at))
@@ -1804,11 +1783,7 @@ function hear(walker      , records                           ) {
       filedHere(target)
     )
       refiled = true;
-    if (
-      record.attributeName === "id" &&
-      isElement(target) &&
-      !leafSurface(target)
-    ) {
+    if (record.attributeName === "id" && isElement(target) && !leafSurface(target)) {
       if (record.oldValue) ids.add(record.oldValue);
       if (target.id) ids.add(target.id);
       unseen = true;
@@ -1905,18 +1880,18 @@ function besideOf(node      , backwards         )              {
   return backwards ? node.previousSibling : node.nextSibling;
 }
 // Hands `take` each text node the page reads in `node`, in its order or `backwards`,
-// leaving out the parts it holds where `marksParts`, as the frame does (`collect`).
+// leaving out the parts it holds where `proseOnly`.
 function readWords(
   node      ,
   take                      ,
-  marksParts         ,
+  proseOnly         ,
   backwards = false,
 ) {
   const heard = (text      , ctx                ) => {
     if (READINGS.says(ctx)) take(text);
   };
   const left = (element         ) =>
-    element.matches(LEAF_SURFACE) || (marksParts && isPart(element));
+    element.matches(LEAF_SURFACE) || (proseOnly && isPart(element));
   const over = upFrom(node);
   if (isText(node)) {
     if (over) heard(node, textContext(node, contextAt(over, null)));
@@ -2048,8 +2023,7 @@ function textOf(walker      , within                )              {
  * document's core services builds (document-root.js, `coreServicesLayer`) and closes
  * with the document's scope. It holds the MutationObserver over the body and each
  * declared shadow root the walk crosses into, the page's reading while no change has
- * moved it, with the runs of its blocks, its outline and the walks of the parts the
- * outline was asked about and the roots of its parts as each is first asked
+ * moved it, with what readings make of it as each is first asked
  * (`PageState`), and tells what changed on `changes`. A reading of one
  * element walks that element whenever it is asked (`textNodesUnder`, `collect`). What
  * it keeps goes when the walk hears a change to the page's words or what they are read
@@ -2233,14 +2207,13 @@ export function watchPassageRoot(root            ) {
 // is the better part of a second apiece, which is a page that stutters while it is only
 // being read. So the walk keeps the reading until something it is built out of moves.
 //
-// `pageText()` is the frame's reading: the page's words outside its parts, with a fence
-// where each part stands. A quote in prose never stands in a part, since every part is a
-// datum, which the projection stamps a passage cell of its own (records/projection/data.js), and
+// `pageText()` is the page's prose: its words outside its parts, with a fence where words
+// of a part stand. A quote in prose never stands in a part, since every part is a datum,
+// which the projection stamps a passage cell of its own (records/projection/data.js), and
 // a selection whose words all lie in one datum is captured on that datum, and one that
 // runs from one datum into another of the same drawing on the two
-// (anchor-resolution.js, `anchorForPassage`). So prose is searched, captured and snapped
-// in the frame alone. Only a passage across data reads parts' words together, with the
-// frame's words between them (`runReading`).
+// (anchor-resolution.js, `anchorForPassage`). So a comment on prose keeps to its one copy
+// there though data repeats its words.
 //
 // `within` asks for the words under one element, read alone with its edges as the
 // reading's ends, so a neighbourhood read inside it stops there. A quote anchored in a
@@ -2259,8 +2232,7 @@ export const wholePage = () => pageText(pageDocument());
 // a cell of its own, since each is a fact its widget may redraw or reorder, and fences
 // fields and generated words inside a datum the same way. This reading has no fence at
 // all: the run is read only to find again a passage a selection over the same words
-// made. It reads the parts it covers and the frame's words
-// between them (`segmentsIn`), and is read afresh each time it is asked.
+// made. It is read afresh each time it is asked.
 export function runReading(first         , last         )              {
   const segments = segmentsIn(
     new StaticRange({

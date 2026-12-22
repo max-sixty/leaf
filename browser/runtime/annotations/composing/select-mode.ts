@@ -41,12 +41,7 @@ import {
   invalidation,
   readAtom,
 } from "../../base/state-atom.js";
-import {
-  PageWalk,
-  pageText,
-  wholePage,
-  quoteFrom,
-} from "../../readings/passages.js";
+import { PageWalk, pageText, wholePage, quoteFrom } from "../../readings/passages.js";
 import {
   passageStart,
   rangeOf,

@@ -55,7 +55,6 @@ import {
   blockAt,
   pageText,
   passageContext,
-  readingPart,
   partsUnder,
   readingFrom,
   runReading,
@@ -733,7 +732,7 @@ export function anchorForPassage(
   // Other words on both sides of a part's edge stand in no one reading, and no copy of
   // them is found again, since every part is a passage cell of its own (passages.js,
   // `pageText`).
-  if (!projected && segments.some((seg) => readingPart(seg.node)))
+  if (!projected && segments.some(({ part }) => part))
     return { element: section, quote, detached: true };
   // Identity is the context for projected data: the display values beside a datum may
   // reorder or repeat, so their words would make incidental layout a second,

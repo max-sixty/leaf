@@ -6,11 +6,11 @@ out. `passages.ts` is measured after `claude/quote-search-jz0w13`, which this wo
 from. Savings for the panel and the margin are estimates from reading; the one for
 passages is to be proved by the branch.
 
-| Module | Lines now | Written today |
-| --- | --- | --- |
-| `readings/passages.ts` | 2,061 | about 1,500 |
-| `panel/panel-view.ts` | 2,131 | about 1,700 |
-| `annotation-overlay/margin-projection.ts` | 1,651 | about 1,000 |
+| Module                                    | Lines now | Written today |
+| ----------------------------------------- | --------- | ------------- |
+| `readings/passages.ts`                    | 2,061     | about 1,500   |
+| `panel/panel-view.ts`                     | 2,131     | about 1,700   |
+| `annotation-overlay/margin-projection.ts` | 1,651     | about 1,000   |
 
 **Proved here: passages.** It is the only one of the three whose rewrite no other work
 owns, and nothing in it that goes is something a person sees. Its extra lines come from
@@ -45,7 +45,7 @@ Not tied to something a person or agent does:
 
 ### Now
 
-- The page is read as a *frame* with a mark where each datum (*part*) stands, and each part
+- The page is read as a _frame_ with a mark where each datum (_part_) stands, and each part
   by a walk of its own. Runs, search, a selection's words and the outline are each put back
   together from the two.
 - The outline keeps, for each element, a linked record of the containers and headings over
@@ -99,12 +99,12 @@ longer reads it again at each pointer move.
 
 ### Now and written today
 
-| Goes | Lines | What answers instead |
-| --- | --- | --- |
-| `PanelWalk`, a roving Tab stop that queries the page and writes `tabindex` (779–880) | 85 | the view draws `tabindex` from the row its Model already holds |
-| the second thread head (428–444, 1040–1111, 1552–1566, 1997–2023) | 155 | `ThreadCardView`'s own head, with Back, Expand and Show on page added |
-| seven landing commands and `shownAnew`, which compares two readings (1381–1599, 1719–1898) | 130 | one `Land` command taking ordered targets and a cause |
-| the search match's own check on its query, and most of the Mount that writes ARIA (253–259, 394–420, 899–951) | 55 | the match in the panel's state, cleared with the query |
+| Goes                                                                                                          | Lines | What answers instead                                                  |
+| ------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------- |
+| `PanelWalk`, a roving Tab stop that queries the page and writes `tabindex` (779–880)                          | 85    | the view draws `tabindex` from the row its Model already holds        |
+| the second thread head (428–444, 1040–1111, 1552–1566, 1997–2023)                                             | 155   | `ThreadCardView`'s own head, with Back, Expand and Show on page added |
+| seven landing commands and `shownAnew`, which compares two readings (1381–1599, 1719–1898)                    | 130   | one `Land` command taking ordered targets and a cause                 |
+| the search match's own check on its query, and most of the Mount that writes ARIA (253–259, 394–420, 899–951) | 55    | the match in the panel's state, cleared with the query                |
 
 The shell, the views, the key scopes, the forwarding of messages to Commands and both
 places of the ready line remain: most of the module is markup and keys the panel needs.
@@ -155,12 +155,12 @@ is best as 3d's own steps, the one answer to "which control" first.
 
 None is dropped here; each is the maintainer's to weigh.
 
-| Guarantee | Lines | If relaxed |
-| --- | --- | --- |
+| Guarantee                                                                                                                         | Lines     | If relaxed                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------- |
 | Only the comments a change can have moved are looked for again (`regionsOf` to `landingsOf`, and `quote-search.ts`, `movedAt` on) | about 200 | each change to the page's words looks for every comment again, which grows with the page |
-| Bare text a module puts straight in a shadow root stops the page from presenting | about 70 | the words read as the host's own, and nothing refuses |
-| A preview reads only as much of a place as it shows (`textNodesUnder`, `upTo` and `lines`) | about 50 | a preview of a very long document takes as long as reading it |
-| `Copy` and a preview keep the page's own line breaks (`lines`) | about 50 | a block's copied words run on as prose |
-| A card opens as the keyboard arrives at a commented target | about 60 | a second key opens it |
-| A marker says where it stands down the page | 38 | a screen reader hears "3 of 7" alone |
-| ←/→ reach Versions' Compare column | 50 | `v` still compares |
+| Bare text a module puts straight in a shadow root stops the page from presenting                                                  | about 70  | the words read as the host's own, and nothing refuses                                    |
+| A preview reads only as much of a place as it shows (`textNodesUnder`, `upTo` and `lines`)                                        | about 50  | a preview of a very long document takes as long as reading it                            |
+| `Copy` and a preview keep the page's own line breaks (`lines`)                                                                    | about 50  | a block's copied words run on as prose                                                   |
+| A card opens as the keyboard arrives at a commented target                                                                        | about 60  | a second key opens it                                                                    |
+| A marker says where it stands down the page                                                                                       | 38        | a screen reader hears "3 of 7" alone                                                     |
+| ←/→ reach Versions' Compare column                                                                                                | 50        | `v` still compares                                                                       |

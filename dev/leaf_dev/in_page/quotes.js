@@ -2,7 +2,8 @@
    measures by. */
 
 /** The range of the first run of `words` in the text under `root`, across text nodes
- *  as a passage may run, or null where the text holds none. */
+ *  as a passage may run, or null where the text holds none. A space in `words` matches
+ *  whatever whitespace the source wraps its lines with. */
 export function quoteRange(root      , words        )               {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes                   = [];
@@ -11,17 +12,18 @@ export function quoteRange(root      , words        )               {
     nodes.push([node, text.length]);
     text += node.nodeValue ?? "";
   }
-  const start = text.indexOf(words);
-  if (start < 0) return null;
+  const literal = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const found = new RegExp(literal.replace(/\s+/g, "\\s+")).exec(text);
+  if (!found) return null;
   const at = (offset        )                 => {
-    const found = nodes.findLast(([, base]) => base <= offset);
-    if (!found) throw new Error(`no text under ${root.nodeName} holds “${words}”`);
-    const [node, base] = found;
+    const holder = nodes.findLast(([, base]) => base <= offset);
+    if (!holder) throw new Error(`no text under ${root.nodeName} holds “${words}”`);
+    const [node, base] = holder;
     return [node, offset - base];
   };
   const range = document.createRange();
-  range.setStart(...at(start));
-  range.setEnd(...at(start + words.length));
+  range.setStart(...at(found.index));
+  range.setEnd(...at(found.index + found[0].length));
   return range;
 }
 

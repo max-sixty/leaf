@@ -191,7 +191,7 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         *(read(root) for root in sorted(BUNDLED_PACKAGES.iterdir()) if root.is_dir()),
     )
     probes = {logical: path.read_bytes() for logical, path in PROBE_SOURCES.items()}
-    joined = join_runtime(modules, layered)
+    joined = join_runtime(modules.root, layered)
     kernel = None
     replaces = frozenset()
     if joined is not None:

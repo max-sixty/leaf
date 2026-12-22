@@ -40,8 +40,8 @@ later:
 <summary>Codex</summary>
 
 ```
-mkdir -p ~/.codex/leaf && curl -L https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf
-codex plugin marketplace add ~/.codex/leaf
+mkdir -p ~/.codex/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &&
+codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
 
@@ -49,12 +49,8 @@ When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks c
 your comments while the agent works. The first time it asks to run Leaf’s tool, choose
 “Allow for this session”, or it asks again at every step.
 
-To update, quit Codex, run this, and choose “Trust all and continue” again when it next
-starts:
-
-```
-curl -L https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main && rm -rf ~/.codex/leaf && mv ~/.codex/leaf-main ~/.codex/leaf && codex plugin add leaf@leaf
-```
+The download holds only what Leaf runs. To update it, see
+[How it works](https://leaf.page/how-it-works/#machine-update).
 
 </details>
 

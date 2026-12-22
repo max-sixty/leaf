@@ -2289,24 +2289,16 @@ def test_payload_provenance_reads_claude_codes_git_versioned_plugin_cache(
 
 
 def test_payload_provenance_reads_the_commit_git_writes_into_an_archive(tmp_path):
-    def git(*args):
-        return subprocess.run(["git", *args], capture_output=True, check=True).stdout
+    archive = subprocess.run(
+        ["git", "-C", ROOT, "archive", "HEAD", "src/leaf/source"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    subprocess.run(["tar", "-x", "-C", tmp_path], input=archive, check=True)
 
-    unpacked = tmp_path / "leaf"
-    unpacked.mkdir()
-    archive = git("-C", ROOT, "archive", "HEAD", "src/leaf/source")
-    subprocess.run(["tar", "-x", "-C", unpacked], input=archive, check=True)
-
-    commit, committed = (
-        git("-C", ROOT, "show", "--no-patch", "--format=%H %cI", "HEAD")
-        .decode()
-        .split()
-    )
-    assert layer_model.payload_provenance(root=unpacked) == {
-        "commit": commit[:12],
-        "committed": committed,
-        "dirty": False,
-    }
+    checkout = layer_model.payload_provenance(root=ROOT)
+    archived = layer_model.payload_provenance(root=tmp_path)
+    assert archived == {**checkout, "dirty": False}
 
 
 def test_fresh_page_state_points_only_to_readable_authorities(tmp_path, monkeypatch):

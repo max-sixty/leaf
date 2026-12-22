@@ -473,8 +473,9 @@ closes once loading 256 sections costs no more CPU that way.
 
 ### Style rules Safari 26 loses
 
-Seen in Safari 26.5 on a Mac, the first four on an iPhone too, and gone by 27.2. Those four drew every anchored
-comment box unstyled and as tall as the window, and took the padding from buttons.
+Seen in Safari 26.5 on a Mac, the first four on an iPhone too, and gone by 27.2. Those
+four drew every anchored comment box unstyled and as tall as the window, and took the
+padding from buttons.
 
 - **`@scope` skips an element with a shadow root**, its light children and what they
   hold, and a scope whose own root has one. The chrome's private rules are nested in
@@ -488,9 +489,9 @@ comment box unstyled and as tall as the window, and took the padding from button
   for it write the longhands.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
-- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in
-  a message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and
-  a block's anchor name is written into its style (`records/block-controls.ts`).
+- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
+  message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
+  block's anchor name is written into its style (`records/block-controls.ts`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
   positioned (`options-drawn.css`).

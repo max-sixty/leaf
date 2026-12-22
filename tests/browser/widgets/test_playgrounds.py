@@ -1724,8 +1724,8 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     browser, serve, controls
 ):
     """Beside or above a preview taller than the window, the form stays in view as the
-    page scrolls, with its submit button in reach where its fields run past it, and a
-    phone stacks the two without a sideways scroll."""
+    page scrolls. Its sentence and buttons stay in reach where its fields run past it,
+    clear of Leaf's panel, and a phone stacks the two without a sideways scroll."""
     source = leaf_page(
         "Tall preview",
         f"""<h1>Tall preview</h1><lf-group id="tall-q" label="Which settings?">
@@ -1734,7 +1734,10 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
             f'<label>Setting {n} <input type="range" name="s{n}" value="5" max="9"></label>'
             for n in range(24)
         )
-        + "<button>Use these settings</button></form><div>"
+        + "<footer><lf-playground-output>Set <output for='s0'></output> then "
+        + ", ".join(f"<output for='s{n}'></output>" for n in range(1, 24))
+        + ".</lf-playground-output><button>Use these settings</button>"
+        + "<button type='reset'>Reset</button></footer></form><div>"
         + "<p>The preview runs past the window.</p>" * 60
         + """</div></lf-playground></lf-group>""",
     )
@@ -1748,6 +1751,11 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
         scroll_settled(page)
         box = form.bounding_box()
         assert 0 <= box["y"] and box["y"] + box["height"] <= height
-        assert send.evaluate(IN_WINDOW)
-        assert send.evaluate(UNCOVERED)
+        for part in (send, page.locator("#tall lf-playground-output")):
+            assert part.evaluate(IN_WINDOW)
+            assert part.evaluate(UNCOVERED)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # A setting the sentence holds past its fold is brought into view as it turns.
+        page.get_by_label("Setting 23", exact=True).press("ArrowRight")
+        turned = page.locator("#tall lf-playground-output output").last
+        assert turned.evaluate(UNCOVERED)

@@ -32,7 +32,9 @@
    didn't land, as while the server is out of reach, stay in the tab and go again
    whenever the page's news arrives and at each tick of its clock (`catchUp`,
    host/state-feed.js), and leaving the page before they land asks first
-   (`beforeunload`), as it does over a comment's drawing. The server's store names itself, and within
+   (`beforeunload`), as it does over a comment's drawing. Words this document was still
+   sending as it went away wait in the browser for the page's next load
+   (`takeUndelivered`, draft-delivery.js). The server's store names itself, and within
    one store nothing this document heard goes back (`drafts.py`). A store that
    replaced the one this document heard from, as a new leaf.page release starts one,
    gets this document's words: alone where it holds nothing for their draft, and

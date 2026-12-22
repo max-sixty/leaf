@@ -92,7 +92,7 @@ const {
   standsOnDraft,
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
-const { giveBackWords, sendDraft, sendMessage } =
+const { giveBackWords, sendDraft, sendMessage, takeUndelivered } =
   await import("/runtime/records/draft-delivery.js");
 const { createWritingResume, parkPageDraft } =
   await import("/runtime/records/draft-resume.js");
@@ -278,6 +278,57 @@ test("a page going away leaves its tab no copy of saved words it is sending", as
   window.dispatchEvent(new Event("pagehide"));
   const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
   assert.equal(left.get("reply:leaving")?.copy, null);
+});
+
+/** Send `text` from the draft at `ctx`, and answer null, as a refusal does, on call.
+ * @param {string} ctx @param {string} text */
+const sendUnanswered = (ctx, text) => {
+  saveDraft(ctx, text);
+  let answer = () => {};
+  const attempt = loadDraft(ctx)?.attempt;
+  void sendMessage(
+    ctx,
+    () => true,
+    () => new Promise((resolve) => (answer = () => resolve(null))),
+    () => {},
+  );
+  return { attempt, answer: () => answer() };
+};
+
+// The document stands for both the tab that closes and the one that opens after it: a
+// refusal empties its hold on the words, and clearing the draft leaves the store as the
+// closed tab's words never reached it.
+test("a closed tab's sends come back in the order they were sent, less any that arrived", async () => {
+  const ctx = "reply:closed-tab";
+  saveDraft(ctx, "Half");
+  await writesSettled();
+  const half = server.get(ctx);
+  unreachable = true;
+  const sends = ["Arrived.", "Half, now whole.", "And another."].map((text) =>
+    sendUnanswered(ctx, text),
+  );
+  window.dispatchEvent(new Event("pagehide"));
+  for (const { answer } of sends) answer();
+  await writesSettled();
+  unreachable = false;
+  clearDraft(ctx);
+  await writesSettled();
+  assert.ok(half);
+  version += 1;
+  server.set(ctx, { ...half, version });
+  getService(Drafts).hearDrafts({ store: "store", version });
+  await writesSettled();
+  assert.equal(loadDraft(ctx)?.text, "Half");
+
+  takeUndelivered([{ attempt: sends[0]?.attempt ?? null }]);
+  await writesSettled();
+  assert.equal(server.get(ctx)?.text, "Half, now whole.\n\nAnd another.");
+
+  // Taken once: put away here, they stay away on the next load.
+  clearDraft(ctx);
+  takeUndelivered([]);
+  await writesSettled();
+  assert.equal(server.get(ctx), undefined);
 });
 
 // Words no write is carrying go with the document, so leaving asks first; words the

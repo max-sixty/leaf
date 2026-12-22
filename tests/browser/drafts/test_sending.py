@@ -7,7 +7,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import posts, tab_drafts, thread_reading
-from interact_support import WIDGET_FIXTURES, add_test_widget, append_carried_log_record
+from interact_support import (
+    WIDGET_FIXTURES,
+    add_test_widget,
+    append_carried_log_record,
+    wait_for,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -26,6 +31,8 @@ from render_cases_navigation import (
 from render_harness import (
     EXAMPLE_PACKAGES,
     LONG_PAGE,
+    TOKEN,
+    ChromiumSays,
     consume_browser_errors,
     draft_control,
     example_media,
@@ -60,6 +67,7 @@ from browser.threads import (
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1633,3 +1641,51 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(box).to_be_focused()
+
+
+def test_a_send_its_closed_tab_never_delivered_comes_back_unsent(serve, one_user):
+    """A comment and a reply under it, sent once the page's server has stopped, outlive
+    their tab: the page's next load says so and puts both back as unsent words, and
+    sending the comment again opens its thread with the reply in its box."""
+    url = serve(NOTED_PAGE)
+    page = open_page(None, url, context=one_user)
+    port = serve.httpd.server_address[1]
+    next(server for server in serve.servers if server.httpd is serve.httpd).close()
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+        "aria-label", re.compile("Lost the connection|Page closed")
+    )
+    compose(page, "#p1", "About the first passage.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(".lf-msg-sending")).to_have_count(1)
+    page.keyboard.press("c")
+    page.keyboard.insert_text("A reply under it.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(".lf-msg-sending")).to_have_count(2)
+    page.close()
+    consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+    serve.servers.append(
+        hosting_model.TemporaryPageServer(
+            serve.page_dir, token=TOKEN, port=port
+        ).start()
+    )
+    page = open_page(None, url, context=one_user)
+    expect_panel_says(page, "Not sent before its tab closed — draft kept")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    box = page.locator(".lf-response-control")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "About the first passage.")
+    page.keyboard.press("ControlOrMeta+Enter")
+
+    def said():
+        return [
+            event["text"]
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] in ("comment", "reply")
+        ]
+
+    wait_for(said, bool, failure="the comment was never sent again")
+    reply = page.locator('leaf-text[name="reply"]:visible')
+    expect(reply).to_have_js_property("value", "A reply under it.")
+    assert said() == ["About the first passage."]

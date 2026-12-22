@@ -737,7 +737,8 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     builds in the document, which roll a page rule for a bare element back to Leaf's
     own faces (styles/chrome-guard.css): without that, a page's `button` rule turned the
     panel's buttons and a draft's cursive and red. A rule scoped to a widget still
-    restyles that widget's controls. In Chromium, a single-line select in the chrome
+    restyles that widget's controls, and a class still styles the control of a widget the
+    page brings itself. In Chromium, a single-line select in the chrome
     keeps `overflow: clip` and `overflow-clip-margin: content-box` under
     `appearance: base-select`, where Chromium 152 crashes resolving the guard's
     `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
@@ -758,9 +759,10 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
                 leaf_page(
                     "t",
                     draft,
-                    head="<style>a, button, input, label, summary, svg, .lf-ui"
+                    head="<style>a, button, input, label, summary, svg"
                     " { font-family: cursive;"
                     " color: rgb(255, 0, 0); }"
+                    ".mine { color: rgb(0, 128, 0); }"
                     "#ask button { text-transform: uppercase; }"
                     "body { font-style: italic; letter-spacing: 3px; }"
                     ":root { --page-token: teal; }"
@@ -786,11 +788,15 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         const drawn = [...document.querySelectorAll(
             'main :is(a, button, input, label, summary, svg):not(p > a)'
         )];
+        const own = document.createElement('button');
+        own.className = 'mine lf-ui';
+        document.querySelector('main').append(own);
         const selectStyle = getComputedStyle(
             document.querySelector('.lf-fp-chooser > select')
         );
         return {
             controls: drawn.map(face),
+            own: getComputedStyle(own).color,
             scoped: getComputedStyle(document.querySelector('#ask button')).textTransform,
             chrome: [...document.querySelectorAll('.lf-chrome button')].map(face),
             chromeSelect: [
@@ -814,6 +820,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         "prose"
     ]
     assert faces["scoped"] == "uppercase", faces
+    assert faces["own"] == "rgb(0, 128, 0)", faces
     assert faces["controls"], "the widgets built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
     # A widget's link or row takes the body's letter spacing by inheritance, as the words

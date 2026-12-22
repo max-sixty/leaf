@@ -1673,8 +1673,12 @@ def record_ack(page: PageTransaction, through: int) -> None:
     append_admitted(page, {"kind": "ack", "author": "page", "through": through})
 
 
-def receive(payload: dict, session_id: str | None) -> list[Path]:
+def receive(
+    payload: dict, session_id: str | None, *, unseen: bool = False
+) -> list[Path]:
     """Confirm one complete delivery and record its entry into `session_id`'s turn.
+    `unseen` says that no hook records that session's turns, so the closed turn its
+    record holds isn't the one confirming.
 
     Each page uses its own transaction. An interrupted multi-page ack can be
     retried against the same immutable bounds; no ack transfers ownership.
@@ -1688,7 +1692,7 @@ def receive(payload: dict, session_id: str | None) -> list[Path]:
     refusal: Exception | None = None
     for batch in payload["batches"]:
         try:
-            pages.append(receive_one(batch, session_id))
+            pages.append(receive_one(batch, session_id, unseen=unseen))
         except (FileNotFoundError, DeliveryRefused) as error:
             refusal = refusal or error
     if refusal is not None:
@@ -1737,10 +1741,11 @@ def receive_one(
     deadline: float | None = None,
     expected: dict | None = None,
     confirm: bool = True,
+    unseen: bool = False,
 ) -> Path:
     """Confirm one consumer-read batch under its current page ownership, into the
     session lifecycle `expected` where the caller names one; `confirm` as
-    `receive_batch` takes it."""
+    `receive_batch` takes it, and `unseen` as `receive` does."""
     page_dir = Path(batch["page"])
     with (
         PageTransaction(page_dir, deadline=deadline) as page,
@@ -1755,7 +1760,7 @@ def receive_one(
         if session_id:
             observed = session_record(session_id)
             assert observed is not None
-            if turn_closed(observed):
+            if turn_closed(observed) and not unseen:
                 raise DeliveryRefused("the receiving provider turn has ended")
             if expected is not None and observed != expected:
                 raise DeliveryRefused("the receiving turn has been replaced")

@@ -202,8 +202,8 @@ SESSION_RUNTIME = Record(
                     object_schema({"at": TIME, "ending": STRING}),
                 ),
                 "woken": described(
-                    "By page, the newest event of the input a watch last woke the "
-                    "session for, and how many times it has (`count_input_wake`).",
+                    "By page, the newest event of the input a watch or a nudge last "
+                    "woke the session for, and how many times (`count_input_wake`).",
                     {
                         "type": "object",
                         "additionalProperties": object_schema(
@@ -365,14 +365,15 @@ def unanswered_wake(claim: dict, live: dict | None) -> str | None:
 
 
 def input_wakes(session_id: str, page: str, newest: str) -> int:
-    """How often a watch has woken the session for input of `page` whose newest event is
-    `newest`. Newer input starts a count of its own."""
+    """How often a watch or a nudge has woken the session for input of `page` whose
+    newest event is `newest`. Newer input starts a count of its own."""
     woken = ((session_runtime(session_id) or {}).get("woken") or {}).get(page)
     return woken["wakes"] if woken and woken["newest"] == newest else 0
 
 
 def count_input_wake(session_id: str, page: str, newest: str) -> None:
-    """Count a wake for that input, as a watch gives it (`session.MAX_INPUT_WAKES`)."""
+    """Count a wake for that input, as a watch (`session.MAX_INPUT_WAKES`) or a nudge
+    (`wake.wake_page`) gives it."""
     counted = {"newest": newest, "wakes": input_wakes(session_id, page, newest) + 1}
     _update_runtime(
         session_id,

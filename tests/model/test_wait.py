@@ -59,6 +59,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.refusals import Refused
 from leaf.base.state import kernel_protocol
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -655,6 +656,48 @@ def test_one_wait_watches_every_page_the_session_holds(
     drop_claim(second)
     drop_claim(page_dir)
     assert session_model.cmd_wait() == 2
+
+
+def test_a_wait_on_a_page_hands_over_its_input_before_another_pages(
+    page_dir, tmp_path, capsys, claimed
+):
+    """A wake that Leaf's hooks may not follow names `leaf wait` on the page it is for,
+    so that wait's first delivery is that page's, whatever another page holds."""
+    second = tmp_path / "second"
+    vendoring_model.cmd_init(second)
+    claim_page(second)
+    for port, page in enumerate((page_dir, second), 1):
+        serving(page, port)
+        append_carried_log_record(
+            page, {"kind": "comment", "author": "user", "text": "hi"}
+        )
+    for page in (second, page_dir):
+        assert session_model.cmd_wait(page) == 0
+        [batch] = json.loads(capsys.readouterr().out)["batches"]
+        assert batch["page"] == str(page)
+
+
+def test_a_wait_is_acknowledged_while_leafs_module_is_paused(
+    claimed, monkeypatch, capsys
+):
+    """After a failure Leaf's module in Claude Code pauses, so no hook records the turn
+    in which Claude runs `leaf wait`. Its acknowledgement counts all the same, or each
+    wait would return the same input. Where the hooks run, a closed turn refuses it."""
+    serving(claimed, 1)
+    sessions_model.prompt_turn("s1", "prompt")
+    sessions_model.close_session_turn("s1", "prompt")
+    append_carried_log_record(
+        claimed, {"kind": "comment", "author": "user", "text": "hi"}
+    )
+    assert session_model.cmd_wait(claimed) == 0
+    delivery = json.loads(capsys.readouterr().out)["id"]
+    with pytest.raises(Refused, match="receiving provider turn has ended"):
+        delivery_ack_model.cmd_delivery_ack(delivery)
+
+    monkeypatch.delenv("LEAF_DELIVERS")
+    delivery_ack_model.cmd_delivery_ack(delivery)
+    with transaction_model.PageTransaction(claimed) as page:
+        assert delivery_model.deliverable(page) == []
 
 
 def test_the_stop_hook_watch_wakes_the_session_only_for_input(

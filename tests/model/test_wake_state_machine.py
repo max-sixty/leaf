@@ -940,12 +940,17 @@ def _comment(page):
     clock_moves_on()
 
 
-def test_a_comment_that_arrives_as_leaf_wakes_claude_can_wake_it_again(two_pages):
-    """The first page's wake may have left before the second page's comment, so once
-    Claude has gone idle with neither, the comment is newer than the wake."""
+@pytest.mark.parametrize("arrives", ["before the wake", "as it is sent"])
+def test_a_wake_that_brought_nothing_leaves_another_page_its_own(two_pages, arrives):
+    """A wake for the first page's comment stands for the second page's too, until
+    Claude goes idle with neither. The second page's then wakes Claude, though nothing
+    newer has arrived there, and neither page wakes it twice for one comment."""
     (first, second), nudged, sending = two_pages
+    if arrives == "before the wake":
+        _comment(second)
+    else:
+        sending.append(lambda: _comment(second))
     _comment(first)
-    sending.append(lambda: _comment(second))
     assert wake_model.wake_pending_page(first) is True
     sending.clear()
     assert wake_model.wake_pending_page(second) is False
@@ -953,7 +958,27 @@ def test_a_comment_that_arrives_as_leaf_wakes_claude_can_wake_it_again(two_pages
     clock_moves_on()
     harness_says("idle")
     assert wake_model.wake_pending_page(second) is True
+    clock_moves_on()
+    harness_says("idle")
+    assert wake_model.wake_pending_page(first) is False
+    assert wake_model.wake_pending_page(second) is False
     assert nudged == [first, second]
+
+
+def test_a_wait_that_ends_with_input_is_the_wake_for_it(two_pages, monkeypatch, capsys):
+    """While Leaf's hooks fail, Claude waits in the background, and the wait's end wakes
+    it. The page's server, which may look before Claude's turn starts, sends no wake of
+    its own for that comment."""
+    (first, _), nudged, _ = two_pages
+    _comment(first)
+    assert wake_model.wake_pending_page(first) is True
+    harness_says("idle")
+    _comment(first)
+    monkeypatch.delenv("LEAF_DELIVERS")
+    assert session_model.cmd_wait(first) == 0
+    assert wake_model.wake_pending_page(first) is False
+    assert nudged == [first]
+    capsys.readouterr()
 
 
 def test_two_pages_send_one_wake_after_one_nothing_answered(two_pages, monkeypatch):

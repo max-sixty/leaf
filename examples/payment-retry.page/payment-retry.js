@@ -11,6 +11,15 @@ const make = (tag, className, ...children) => {
   return element;
 };
 
+// Writes only what differs, so a part that two failures share stays as it is drawn.
+function show(element, ...children) {
+  const next = make(element.localName, "", ...children);
+  const same =
+    next.childNodes.length === element.childNodes.length &&
+    [...next.childNodes].every((node, n) => node.isEqualNode(element.childNodes[n]));
+  if (!same) element.replaceChildren(...next.childNodes);
+}
+
 function failure(stop) {
   if (stop === "late") return "The processor’s reply came too late";
   if (stop === "lost") return "The reply never reached the app";
@@ -44,17 +53,17 @@ function draw() {
   if (!run) return;
 
   const twice = run.charges.length > 1;
-  runs
-    .querySelector(".retry-heading")
-    .replaceChildren(
-      twice ? "The card is charged twice" : "The card is charged once",
-      make("small", "", `${failure(stop)}, and the app retried.`),
-    );
-  runs.querySelector(".retry-slips").replaceChildren(...run.charges.map(slip));
-
-  runs.querySelector(".retry-after tbody").replaceChildren(
+  show(
+    runs.querySelector(".retry-heading"),
+    twice ? "The card is charged twice" : "The card is charged once",
+    make("small", "", `${failure(stop)}.`),
+  );
+  show(runs.querySelector(".retry-slips"), ...run.charges.map(slip));
+  show(
+    runs.querySelector(".retry-after tbody"),
     ...PLACES.map((place, row) => {
-      const head = make("th", "", row === 1 || row === 2 ? make("code", "", place) : place);
+      const isTable = row === 1 || row === 2;
+      const head = make("th", "", isTable ? make("code", "", place) : place);
       head.scope = "row";
       const second = twice && run.retry[row].includes("ch_2");
       return make(
@@ -66,7 +75,8 @@ function draw() {
       );
     }),
   );
-  runs.querySelector(".retry-after .retry-log").replaceChildren(
+  show(
+    runs.querySelector(".retry-after .retry-log"),
     ...run.log
       .trim()
       .split("\n")

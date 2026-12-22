@@ -834,7 +834,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
   );
   // Every field the server sends, and what only the tab knows: that the send is its
   // own, whether it had to launch the agent, whether no session holds the page, and
-  // whether the page was closed when it was made.
+  // whether the page is closed.
   assert.deepEqual(
     Object.keys(send).sort(),
     [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "closed"].sort(),
@@ -882,21 +882,12 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ["pending:send", false],
     ],
   );
-  // A send made while the unheld page's server answers isn't `closed`, however long the
-  // answer takes, and one made once nothing answers is.
+  // A send waits on a closed page once the unheld page's server stops answering, though
+  // the user made it before that.
   app.adopt(state(5, [], { activity: { presence: "gone" } }));
+  assert.equal(app.peek().effective.workflows[0].closed, false);
   app.setReach({ reach: "unreachable" });
-  app.enqueue(
-    { kind: "comment", attempt: "closed", text: "Anyone?", revision: 1 },
-    "now",
-  );
-  assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, item.closed]),
-    [
-      ["pending:send", false],
-      ["pending:closed", true],
-    ],
-  );
+  assert.equal(app.peek().effective.workflows[0].closed, true);
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");

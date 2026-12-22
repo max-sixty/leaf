@@ -9,11 +9,8 @@
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { isReaction } from "../../state/thread/model.js";
 import { createPendingLedger } from "./state.js";
-import {
-  applicationState,
-  pageClosedAtom,
-  readApplication,
-} from "../../state/semantic-state.js";
+import { applicationState, readApplication } from "../../state/semantic-state.js";
+import { isClosed } from "../../state/page-closed.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
@@ -101,7 +98,7 @@ export function createCommandDispatch() {
     // draws none.
     const sent = entry.event;
     const receipted = isThreadEvent(sent) ? !isReaction(sent) : sent.kind === "edit";
-    if (readAtom(pageClosedAtom) && !receipted)
+    if (isClosed(readApplication()) && !receipted)
       getService(Notifications).notice("Kept in this tab until the page reopens");
     return entry;
   };

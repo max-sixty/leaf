@@ -185,6 +185,10 @@ def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
 
     page.locator("#br-steel .lf-pick").click()
     expect_panel_says(page, "Kept in this tab until the page reopens")
+    # Only this tab holds the pick, so leaving it asks first.
+    assert not page.evaluate(
+        "dispatchEvent(new Event('beforeunload', { cancelable: true }))"
+    )
 
     words = "Sent while the page was closed."
     write(page_comment(page), words)

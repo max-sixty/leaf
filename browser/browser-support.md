@@ -1,7 +1,7 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 137, Firefox 147, and Safari 26 (iOS 26). An older browser
+Chrome and Edge need version 132, Firefox 147, and Safari 26 (iOS 26). An older browser
 shows the page to read, under a notice naming these versions, and takes no comments or
 answers. The first section lists the differences someone reading a page may notice. The
 rest is for whoever changes Leaf: each gap that Leaf works around or accepts, and how to
@@ -11,7 +11,8 @@ that isn't here may still differ.
 ## Differences you may notice
 
 - **Chrome and Edge.** Where option cards stand side by side and one card's labels wrap,
-  its title can sit a line lower than the others'.
+  its title can sit a line lower than the others'. In version 132 itself, pointing at a
+  code block in a message shows no Copy button; Enter on the block copies it.
 - **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
   single word. Comment boxes have no dictation. A thread card opened by a click shows no
   focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
@@ -175,6 +176,13 @@ page has one. Recheck with a fixed box at `left: anchor(--a left, -9999px)` agai
 button in a `foreignObject`, or
 `test_a_chip_stands_beside_a_link_in_an_svg_drawing_s_html` with the `foreignObject`
 step of `anchorElement` removed.
+
+### Copy over a message's code in Chrome 132
+
+A message's code block gets the anchor that Copy stands on from a typed `attr()`, which
+Chrome 132 doesn't read (`browser/runtime/marks.css`, `[data-lf-block]`). Pointing at
+the block there shows no Copy, and Enter on the block still copies it. Left as it is,
+since Chrome 133 reads it.
 
 ### Naming a shadow-tree box from the document
 
@@ -507,7 +515,7 @@ whether `getSelection().focusOffset` moved.
 ### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium
 
 `browser/runtime/dom/reach.ts` lends no `tabindex` for overflow and relies on the
-browser to make a scroller focusable, as Chrome and Firefox do.
+browser to make a scroller focusable, as Chrome 132 and Firefox do.
 
 - **Safari** doesn't, so Option+Tab skips an overflowing table, diagram or pane body
   that holds no control. Clicking into the box and using the arrow keys scrolls it.

@@ -76,6 +76,7 @@ Recorded by Leaf itself, as author `page`:
   moved ("Revisions").
 - <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
+  where they stay unread until a turn reads them,
   `opened` that they were handed into the context of the turn it names, and `failed`
   that the harness gave up on them. `refs` holds, for each input owed an answer, the
   reference the delivery gave it (`answer.ref`), under which the agent answers it. An

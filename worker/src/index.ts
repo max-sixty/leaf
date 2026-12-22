@@ -839,6 +839,35 @@ async function siteManifest(request: Request, env: Env): Promise<SiteManifest> {
   return manifest;
 }
 
+// A released file as the build compressed it (`worker/bundle-runtime.mjs`,
+// `compressStartup`), where it did and the browser reads Brotli, or else as it is.
+// Cloudflare says what the browser accepts apart from the request's own header, which
+// it rewrites. The answer's headers are the caller's to add to.
+async function releasedFile(
+  request: Request,
+  env: Env,
+  pathname: string,
+): Promise<Response> {
+  const asset = (path: string) =>
+    env.ASSETS.fetch(new Request(new URL(path, request.url), request));
+  const cf = request.cf as IncomingRequestCfProperties | undefined;
+  if (/\bbr\b/.test(cf?.clientAcceptEncoding ?? "")) {
+    const compressed = await asset(`/_leaf/br${pathname}`);
+    if (compressed.status !== 404) {
+      const headers = new Headers(compressed.headers);
+      headers.set("Content-Encoding", "br");
+      headers.set("Vary", "Accept-Encoding");
+      return new Response(compressed.body, {
+        status: compressed.status,
+        headers,
+        encodeBody: "manual",
+      });
+    }
+  }
+  const file = await asset(pathname);
+  return new Response(file.body, file);
+}
+
 // A fetched asset's headers are immutable, so this takes the one copy each stamped
 // edge answer makes; the stamps after it edit that copy in place.
 function stampedStaticResponse(
@@ -905,13 +934,8 @@ export default {
             "Access-Control-Allow-Headers": "*",
           },
         });
-      const assetUrl = new URL(request.url);
-      assetUrl.pathname = releasedAsset.pathname;
-      const response = stampedStaticResponse(
-        await env.ASSETS.fetch(new Request(assetUrl, request)),
-        releasedAsset.page,
-        manifest,
-      );
+      const response = await releasedFile(request, env, releasedAsset.pathname);
+      stampDelivery(response.headers, releasedAsset.page, manifest);
       response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
       response.headers.set("Access-Control-Allow-Origin", "*");
       response.headers.set("Access-Control-Expose-Headers", "*");

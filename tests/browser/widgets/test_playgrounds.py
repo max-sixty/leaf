@@ -819,7 +819,7 @@ def test_a_recorded_setting_leaves_the_preview_beside_the_rail_where_it_stands(
     and only a later block stands apart from the one above it."""
     source = leaf_page(
         "Rail",
-        """<h1>Rail</h1><lf-playground id="rail" controls="rail" data-width="available">
+        """<h1>Rail</h1><lf-playground id="rail" label="How many rows?" controls="rail" data-width="available">
 <form><label>Rows <input type="range" name="rows" max="8" value="4"></label>
 <button>Use these settings</button></form>
 <div id="first">First</div><div id="second">Second</div></lf-playground>""",
@@ -839,8 +839,8 @@ def test_a_recorded_setting_leaves_the_preview_beside_the_rail_where_it_stands(
     first, second = (page.locator(at).bounding_box() for at in ("#first", "#second"))
     assert second["y"] > first["y"] + first["height"]
     with sending(page, "the setting"):
-        page.get_by_label("Rows").press("ArrowRight")
-        page.get_by_label("Rows").blur()
+        page.get_by_label("Rows", exact=True).press("ArrowRight")
+        page.get_by_label("Rows", exact=True).blur()
     expect(words).to_have_count(1)
     assert tops() == before
     page.reload()

@@ -21,6 +21,7 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -265,6 +266,113 @@ def test_revision_after_revision_keeps_the_reader_on_the_same_line(
         rendered(page)
     after = reading.evaluate("node => node.getBoundingClientRect().top")
     assert after == pytest.approx(before, abs=1), (before, after)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("head", "reader"),
+    [
+        pytest.param("written-by-a-script", "reading", id="script"),
+        pytest.param("written-by-the-revision", "reading", id="revision"),
+        pytest.param("written-by-a-script", "in-a-card-in-a-pinned-panel", id="card"),
+        pytest.param("as-served", "in-a-card-in-a-pinned-panel", id="as-served"),
+    ],
+)
+def test_a_revision_keeps_the_reader_s_place_while_the_page_s_stylesheet_loads(
+    engine, request, serve, head, reader
+):
+    """A page whose head differs from the revision's keeps the reader on their line.
+
+    Leaf writes all of the page's own head again where one node of it differs, which a
+    page script that draws the tab's icon is enough to cause. The page's stylesheet then
+    loads again, and until it has, each icon the stylesheet sizes is as wide and as tall
+    as the page. The reader's place must hold through that. `script` and `revision` need
+    no pinned panel, no open card and no change to a commented sentence. `card` has all
+    three. `as-served` has them too, and its head is the one Leaf served, so nothing
+    loads again.
+    """
+    browser = request.getfixturevalue(engine)
+    said = "Dana has not yet verified the cause."
+    carded = reader != "reading"
+    icon = (
+        '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">'
+        '<path d="M2 2h12v12H2z"/></svg>'
+    )
+    paragraphs = "".join(
+        f'<p id="line-{n}">{icon} Line {n} of the report.</p>' for n in range(45)
+    )
+    script = (
+        "<script>document.querySelector('link[rel=icon]').href = 'data:,drawn';</script>"
+        if head == "written-by-a-script"
+        else ""
+    )
+
+    def source(title, caveat, tab_icon="data:,"):
+        return leaf_page(
+            title,
+            f'<div class="layout"><div>{paragraphs}</div>'
+            f'<aside><p id="caveat">{caveat}</p></aside></div>{script}',
+        ).replace(
+            "</head>",
+            f'<link rel="icon" href="{tab_icon}">'
+            '<link rel="stylesheet" href="/page/style.css"></head>',
+        )
+
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "When will Dana know?",
+        "anchor": {"element": "caveat", "quote": said},
+    }
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                source("Report", said),
+                events=[comment] if carded else [],
+                page_files={
+                    "style.css": ".layout { display: grid;"
+                    " grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }"
+                    " .icon { width: 16px; height: 16px; }"
+                    + (" aside { position: sticky; top: 20px; }" if carded else "")
+                },
+            )
+        ),
+    )
+    resized(page, 1280, 800)
+    if carded:
+        page.keyboard.press("t")
+        expect(page.locator(".lf-margin-preview")).to_be_visible()
+    page.evaluate("document.scrollingElement.scrollTo({top: 172, behavior: 'instant'})")
+    scroll_settled(page)
+    rendered(page)
+    line = page.locator("#line-12")
+    before = line.evaluate("node => node.getBoundingClientRect().top")
+    revised = source(
+        "Report, revised",
+        f"{said} A result is due at 17:30." if carded else said,
+        "data:,revised" if head == "written-by-the-revision" else "data:,",
+    )
+    with hold_routes(page, "**/page/style.css") as asked:
+        (serve.page_dir / "index.html").write_text(revised)
+        while not asked and page.title() != "Report, revised":
+            page.wait_for_timeout(20)
+        # Whether the revision draws before its stylesheet arrives or waits for it, these
+        # frames give it time to do either.
+        page.evaluate(
+            """async () => {
+              for (let n = 0; n < 30; n++) await new Promise(requestAnimationFrame);
+            }"""
+        )
+    told(page)
+    expect(page).to_have_title("Report, revised")
+    page.wait_for_function(
+        "document.querySelector('.icon').getBoundingClientRect().width === 16"
+    )
+    rendered(page)
+    after = line.evaluate("node => node.getBoundingClientRect().top")
+    assert after == pytest.approx(before, abs=4), (before, after)
 
 
 def test_a_revision_keeps_the_pane_read_over_a_pane_holding_offscreen_focus(

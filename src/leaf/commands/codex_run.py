@@ -7,7 +7,8 @@ user's later updates reach the same Codex task instead of waiting for the agent 
 again. It holds the task's session watch (`session.Watch`), as `leaf wait` and a hook
 harness's watch between turns do, which keeps the pages' servers up and says when a page
 moves, and offers what waits on the pages, one delivery at a time
-(`codex_adapter.Offers`). It holds the task's
+(`codex_adapter.Offers`). While a turn runs, it also asks Codex whether that turn waits
+on the user in the terminal (`codex_dialog.py`). It holds the task's
 wait lease and a lease of its own, since a generic wait lease cannot prove its output
 can enter a later Codex turn.
 
@@ -43,6 +44,7 @@ from leaf.agents.codex_adapter import (
     check_queue_command,
     start_adapter,
 )
+from leaf.agents.codex_dialog import CodexDialog
 from leaf.base.detached import Handshake, retry_delay
 from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import Harness
@@ -56,6 +58,7 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
+from leaf.base.sessions import note_dialog, session_record, turn_open
 from leaf.base.state import flocked, launcher
 from leaf.commands.session import Watch
 from leaf.records.transaction import held_pages
@@ -84,6 +87,8 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
                 "another `leaf wait` is already active; stop it before starting delivery"
             )
         resources.callback(watch.release)
+        dialog = CodexDialog(harness.session)
+        resources.callback(dialog.close)
         start_lock = adapter_start_lock_path(harness.session)
 
         check_queue_command(codex_path)
@@ -118,6 +123,13 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
                 time.sleep(retry_delay(failures))
                 continue
             failures = 0
+            # The offer above has read the transcript, so the record holds the turn a
+            # queued delivery just opened.
+            if turn_open(session_record(harness.session)):
+                note_dialog(harness.session, dialog.shown())
+            else:
+                dialog.close()
+                note_dialog(harness.session, False)
             if not offered:
                 # A second a pass, as well as each time a page moves: a turn's end and
                 # an unsettled start answer to Codex, not to the page's files.

@@ -45,6 +45,7 @@ from interact_support import (
     serving,
     stamp_version,
     unlisted_dependencies,
+    wait_for,
 )
 
 from leaf.agents import codex as codex_model
@@ -2266,6 +2267,84 @@ def test_a_queued_turn_that_reads_before_the_retry_takes_the_delivery_once(
     assert not task.adapter.run()
     assert task.adapter.queued == [queued]
     assert pickups(page_dir) == [("opened", "queued-turn", [asked["id"]])]
+
+
+def test_a_comment_behind_a_codex_approval_says_where_it_waits(
+    page_dir, codex_loop, codex_env, app_server, socket_dir, spawn, tmp_path
+):
+    """Codex asks for an approval in its terminal, and nothing reaches the agent before
+    the user answers. The task's adapter hears that from the server Codex's terminals
+    share, so a comment sent meanwhile says it waits there, until the approval is
+    answered."""
+    asked = ["waitingOnApproval"]
+
+    def shared_server(socket):
+        for raw in socket:
+            request = json.loads(raw)
+            if "id" in request:
+                status = {"type": "active", "activeFlags": asked}
+                socket.send(
+                    json.dumps(
+                        {"id": request["id"], "result": {"thread": {"status": status}}}
+                    )
+                )
+
+    control = socket_dir / "app-server-control"
+    control.mkdir()
+    app_server(shared_server, control / "app-server-control.sock")
+    codex_loop(page_dir)
+    sessions_model.prompt_turn("codex-thread", "user-turn")
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Say it shorter"}
+    )
+    program, log = fake_codex_cli(tmp_path)
+    adapter = spawn_codex_adapter(
+        spawn,
+        program,
+        env=codex_env
+        | {
+            "CODEX_HOME": str(socket_dir),
+            "CODEX_THREAD_ID": "codex-thread",
+            "FAKE_CODEX_LOG": str(log),
+        },
+    )
+
+    def standing() -> tuple:
+        activity = activity_reading(page_dir)
+        [answer] = activity["answers"]
+        return activity["intervention"], answer["state"], answer["reason"]
+
+    wait_for(
+        standing,
+        lambda read: read == ("terminal", "waiting", "terminal"),
+        failure=lambda: f"no wait in the terminal: {adapter_log('codex-thread')}",
+    )
+    # A tool that ends beside the open approval renews the turn, and it still waits.
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "codex-thread",
+            "turn_id": "user-turn",
+        },
+    )
+    assert standing() == ("terminal", "waiting", "terminal")
+    asked.clear()
+    wait_for(
+        standing,
+        lambda read: read == (None, "waiting", None),
+        failure="the answered approval still reads as waiting",
+    )
+    # A dialog the adapter left open says nothing once the adapter is gone.
+    asked.append("waitingOnUserInput")
+    wait_for(
+        standing,
+        lambda read: read == ("terminal", "waiting", "terminal"),
+        failure="a question in the terminal does not read as waiting",
+    )
+    adapter.terminate()
+    adapter.wait(timeout=STATED_TIMEOUT)
+    assert standing() == (None, "waiting", None)
 
 
 def spawn_codex_adapter(spawn, program, **options) -> subprocess.Popen:

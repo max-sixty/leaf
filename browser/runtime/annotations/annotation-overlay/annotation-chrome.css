@@ -528,12 +528,12 @@
   }
   /* Natural transcript and editor tracks shrink into the outer bound.
      The card's head line stands at its top (below), and under it the quote of words
-     the card's bracket no longer marks, as once a revision rewrote them (thread-card.js,
-     `#drawQuote`), holding still while the messages scroll, as the floating panel's
-     view stands its quote under its head line. The quote's row is empty while the
-     bracket marks the words, and shares the card's room with the messages' row as the
-     card shrinks, so a quote opened whole scrolls inside its own share rather than
-     pushing the head line and reply out of the card. */
+     the card's bracket no longer marks, as once a revision rewrote them
+     (thread-view.js, `quoteView`), holding still while the messages scroll, as the
+     floating panel's view stands its quote under its head line. The quote's row is
+     empty while the bracket marks the words, and shares the card's room with the
+     messages' row as the card shrinks, so a quote opened whole scrolls inside its own
+     share rather than pushing the head line and reply out of the card. */
   .lf-margin-thread .lf-page-thread {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

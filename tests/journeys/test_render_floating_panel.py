@@ -1070,7 +1070,7 @@ def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
     expect(panel).to_have_attribute("data-lf-expanded", "")
 
     # Going back to Threads and clicking the page field closes Threads and resets
-    # thread expansion (same as `c` -> clearRow).
+    # thread expansion (as `c` does).
     page.locator(".lf-fp-back").click()
     expect(page.locator(panel_view("threads"))).to_be_visible()
     field(page).click()

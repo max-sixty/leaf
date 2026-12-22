@@ -589,7 +589,7 @@ export function keepFoot(box             )             {
 // anything drawn at the end is. Whenever the end moves
 // under a reader who stood at it, the box first asks `yields`, with how it stood before
 // the change (its scroll height and end), whether another placer places this end, as
-// the thread places an answer to the user's turn (thread-card.js, `placesEnd`); a
+// the thread places an answer to the user's turn (answers.js, `placesEnd`); a
 // bounded log has none. It asks even where layout has already carried the reader to the
 // new end, as Chromium's scroll anchoring does when the node it holds still stands
 // below the growth, such as the end of an answer whose picture loads.

@@ -1051,7 +1051,7 @@ export function createVersionController({
         versionPicker.configure({
           activate: (entry) => {
             if (entry.current) {
-              if (readAtom(selectedBaseAtom) !== null) endComparison();
+              endComparison();
               if (entry.active && !LIVE_ROOT) goActive();
               return;
             }

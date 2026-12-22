@@ -25,12 +25,13 @@ under (`events.md`, "Admission", `meaning.state`), so one the new layer still ac
 goes on applying, and any other stays in the log and sets nothing.
 
 To read a page's documents, state or instructions, Leaf takes the merged vocabulary
-without validating it. It validates the vocabulary, and parses the layer's stylesheets
-and modules, only where it uses the whole layer: to serve, check, export or inspect the
-page, or to capture a revision that names one of the layer's files. So where a package
-breaks after `page init`, `page check` and `server start` refuse the page and name the
-repair, and hooks and read-only commands go on working. Only a registry that can no
-longer be read or merged stops those too.
+without validating it. It validates the vocabulary, parses the layer's stylesheets and
+checks what its modules import only where it uses the whole layer: to serve, check,
+export or inspect the page, or to capture a revision that names one of the layer's
+files. A page that selects only packages Leaf ships skips the check of the modules,
+which Leaf's own suite makes. So where a package breaks after `page init`, `page check`
+and `server start` refuse the page and name the repair, and hooks and read-only commands
+go on working. Only a registry that can no longer be read or merged stops those too.
 
 ## Page protocol
 

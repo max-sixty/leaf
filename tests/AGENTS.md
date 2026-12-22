@@ -17,8 +17,7 @@ remove a fixed delay rather than lean on parallel workers. A browser test that i
 or fails on timing or geometry outside its contract, gets its setup repaired or its
 contract moved lower.
 
-Each helper's docstring and each watch's header owns how it works; code cites the
-sections below by heading.
+Code cites the sections below by heading.
 
 ## Failing tests
 

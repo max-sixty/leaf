@@ -449,10 +449,10 @@ def _import(
     return path, layer
 
 
-# Where each style rule of a package's chrome.css stands: nested in the chrome, so it
+# Where each style rule of a package's chrome.css stands: in the chrome's scope, so it
 # matches only what the chrome holds, and under its root at two ids' weight, which no
 # rule of Leaf's chrome carries.
-CHROME_RESTYLE = ".lf-chrome:not(#\\#):not(#\\#) {{ {} }}"
+CHROME_RESTYLE = "@scope (.lf-chrome) {{ :scope:not(#\\#):not(#\\#) {{ {} }} }}"
 # The group rules whose own rules are rewritten too. Every other at-rule, such as
 # @font-face, @keyframes or a @layer statement, stays as written where it stands.
 CHROME_RESTYLE_GROUPS = frozenset(

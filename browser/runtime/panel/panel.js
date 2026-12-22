@@ -1077,6 +1077,7 @@ export function createPanel(options              ) {
         ? el.children(
             h.span
               .class("lf-chrome lf-fp-seat")
+              .attr("data-lf-cleared", panel.badges.cleared ? "" : undefined)
               .onMount(KeepChromeKeys())
               .children(
                 panelLeafView(h, {

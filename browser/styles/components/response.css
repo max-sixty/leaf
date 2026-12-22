@@ -1022,7 +1022,7 @@ leaf-text.lf-response-control {
 }
 @media screen {
   .lf-anchored-comment-box:is([data-lf-rest], :has(> .lf-anchored-comment-box-draft)) {
-    display: var(--lf-response-display, inline-flex);
+    display: inline-flex;
   }
 }
 .lf-anchored-comment-box[data-lf-presentation="inline"] {

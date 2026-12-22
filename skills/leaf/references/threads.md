@@ -109,8 +109,8 @@ decision or its evidence needs the column's width (`authoring-on-me.md`).
 
 When a revision rewrites or cuts words a thread quotes, move the thread in the reply
 that reports the change, onto the words that replaced them or that now carry its point.
-`leaf page check` names each thread whose anchor a change may have broken, and Leaf
-refuses a reply there without a new anchor or `--detach`:
+`leaf page check` and your answers name each thread whose words a change to the page, or
+to a file it draws, may have dropped:
 
 ```bash
 leaf thread reply <answer.ref> --done --element <element-id> --quote "<new passage>" --text "Updated this and moved the thread to the result."
@@ -168,8 +168,8 @@ Unread needs no nudge, and read is not an answer.
 
 When a thread's topic moves on or settled detail buries the active exchange, summarize
 the earlier messages while you answer new input, without being asked. Read them with
-`leaf page state <page> <message>`, whose `summary_hint` suggests a range, and choose
-one that runs without a gap.
+`leaf page state <page> <message>`, and choose a range that runs without a gap, such as
+the one a delivery's `summary_hint` suggests.
 
 Fold what compresses most: settled detail and finished exchanges whose outcome a few
 sentences carry. Keep in full messages whose exact wording still matters to the current

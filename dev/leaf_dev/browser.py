@@ -643,8 +643,8 @@ def mouse_press(control: Locator) -> None:
 def unfold(page: Page | FrameLocator, press=mouse_press):
     """Unfold a panel folded to the Leaf icon, by `.` or where focus landed on a place
     its row alone would hide (panel/keys.js, `giveWay`), with a press on the
-    Leaf icon. When On Me items wait on the user, that press opens On Me in the same
-    step (panel/leaf-press.js, `press`)."""
+    Leaf icon. When On Me items wait on the user, that press opens On Me over the fold
+    instead (panel/leaf-press.js, `press`), and closing it folds the panel again."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-rest") == "mark":
         press(page.locator(LEAF))
@@ -652,24 +652,16 @@ def unfold(page: Page | FrameLocator, press=mouse_press):
 
 
 def unfold_row(page: Page | FrameLocator, press=mouse_press):
-    """Stand the floating panel at its resting row with no view open above it,
-    unfolding a folded panel and closing any open view (such as On Me opened by
-    unfolding, or a thread left open by an earlier send). When `<lf-leaf-icon>`
-    anchors the panel (`data-lf-anchored`), closing a view folds back to the seat,
-    so close any open view first and press `.` to stand the bare row."""
+    """Stand the floating panel at its resting row with no view open above it. Closing
+    a view (such as a thread left open by an earlier send) can fold the panel, so the
+    view closes first, and `.` then stands the bare row."""
     host = page.locator(PANEL)
-    if host.get_attribute("data-lf-anchored") is not None:
-        if host.get_attribute("data-lf-open") is not None:
-            press(page.locator(".lf-fp-close"))
-            expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
-        if host.get_attribute("data-lf-rest") == "mark":
-            page.locator("body").press(".")
-            expect(host).to_have_attribute("data-lf-rest", "row")
-        return
-    unfold(page, press)
     if host.get_attribute("data-lf-open") is not None:
         press(page.locator(".lf-fp-close"))
         expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+    if host.get_attribute("data-lf-rest") == "mark":
+        page.locator("body").press(".")
+        expect(host).to_have_attribute("data-lf-rest", "row")
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):

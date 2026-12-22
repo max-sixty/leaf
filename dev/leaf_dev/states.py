@@ -577,6 +577,10 @@ def panel_unreachable(page: Page) -> None:
 def panel_closed(page: Page) -> None:
     """A comment sent once the page has closed, its server having stopped after no
     session held it, which leaves the comment waiting in this tab."""
+    # A route can't end the news stream a page already holds open.
+    page.route("**/api/news*", lambda route: route.abort())
+    page.reload()
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route("**/api/**", lambda route: route.abort())
     field = page.locator(".lf-fp-field leaf-text")
     expect(field).to_have_attribute("placeholder", re.compile("Page closed"))

@@ -111,6 +111,10 @@ def test_commands_repair_an_environment_an_update_left_without_its_config(tmp_pa
     main.parent.mkdir(parents=True)
     main.write_text("print('ran')\n")
     (root / ".venv" / "lib" / "python3" / "site-packages").mkdir(parents=True)
+    script = root / ".venv" / "bin" / "leaf"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\n")
+    script.chmod(0o755)
     commands = [
         subprocess.Popen(
             [launcher],

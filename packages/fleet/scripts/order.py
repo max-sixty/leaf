@@ -43,13 +43,16 @@ from pathlib import Path
 
 ORDER_INSTRUCTIONS = """\
 You order the rows of a sidebar listing a user's live agent sessions, so the row most
-worth their attention comes first. Each row is one session's page: its title, the agent,
+worth their attention comes first. Each row is an agent's page: its title, the agent,
 where it works, what the agent is doing, and what waits on the user (questions on their
 On Me list, and threads with messages they haven't read).
 
 Put first what the user's answer unblocks most: a question other sessions' work depends
 on, a session that can't go on without it, a decision that takes one click. Put later
 what can wait: threads that only report, and sessions with nothing waiting on the user.
+A page no session holds has no agent to act on an answer until a session takes it up, so
+rank its questions after those on pages a session holds, as Fleet's own count of what
+waits on the user does.
 Fleet itself lifts sessions that sit idle until the user answers above those whose agent
 is working, the moment either changes, so rank each row by what answering it is worth,
 not by whether its agent is working right now. Weigh how long something has waited.
@@ -186,7 +189,7 @@ def agent_doing(activity: dict, now: datetime.datetime) -> str:
     """What the agent is doing: its state as Leaf reads it, its own status line, and
     when it last acted."""
     if activity["presence"] == "gone":
-        doing = "its session has left the page"
+        doing = "no session holds its page"
     elif activity["intervention"] == "terminal":
         doing = "stopped at a question in its terminal"
     elif activity["state"] == "stalled":

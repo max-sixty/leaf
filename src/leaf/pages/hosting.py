@@ -51,7 +51,6 @@ from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
     SERVICE,
     host_key,
-    loopback_only,
     page_access,
     page_origin,
     page_url,
@@ -74,7 +73,7 @@ from leaf.base.service import (
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
 from leaf.log.observation_log import expire_observations
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
@@ -124,6 +123,9 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     def bound(family: int, host: str) -> socket.socket:
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
+            # Accepted connections inherit it. asyncio sets it only on a socket whose
+            # `proto` names TCP, and one accepted on macOS never does.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:
@@ -466,11 +468,6 @@ def server_reading(page_dir: Path) -> dict:
 
 
 def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
-    """A started server's URL and reading (`server_reading`) as one object, noting
-    an address that stays on this machine (`server.loopback_only`), and adding the
-    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
-    if loopback_only(page_dir):
-        note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:
@@ -627,13 +624,12 @@ def preparing_delivery(
     harness: Harness, deadline: float | None = None
 ) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
-    it until then. A harness whose delivery travels through the detached adapter's
-    record (`Harness.delivery_ack == "record"`) starts or joins it
+    it until then. A harness with a detached adapter (`Harness.adapter`) starts or joins it
     (`codex_adapter.preparing_adapter`, which a hook's `deadline` bounds); hooks,
     push wakes, or a host own every other harness's delivery, which needs no
     process of its own. It comes before the page's serving lock
     (`leases.serving_locked`), since the adapter takes that lock under its own."""
-    if harness.delivery_ack != "record":
+    if not harness.adapter:
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 
@@ -661,7 +657,7 @@ def hide_from_git(page_dir: Path) -> None:
     virtual environment does, so Git never offers the user's comments for a commit,
     and lists the user's own files in `.leaf/` as before."""
     ignore = page_dir / ".gitignore"
-    if ".leaf" in page_dir.parts and not ignore.exists():
+    if ".leaf" in page_dir.parts and not ignore.exists(follow_symlinks=False):
         ignore.write_text("*\n")
 
 
@@ -786,7 +782,6 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import reading_page
     from leaf.log.event_log import read_events
     from leaf.records.activity import unanswered
 
@@ -839,7 +834,7 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.base.refusals import PageUnreadable
     from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 

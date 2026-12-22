@@ -35,10 +35,10 @@ the revision to stand and the next look, then for the reading.
 
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
-at the markup check, as the check does. Under load a reading takes as long at this
-niceness as at 0. A look that finds nothing new,
-every `LOOK_S`, costs about 0.16 ms of CPU. A session saving 100 times in one turn pays
-one reading.
+at the markup check, as the check does, its browser started and unread. Under load a
+reading takes as long at this niceness as at 0. A look that finds nothing new, every
+`LOOK_S`, costs about 0.16 ms of CPU. A session saving 100 times in one turn pays one
+reading.
 
 **What it tells.** The findings the page's latest reading didn't hold, as a `render`
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept

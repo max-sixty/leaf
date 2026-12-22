@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, cached_property, lru_cache
@@ -67,23 +68,29 @@ def named_package(name: str) -> Path | None:
     """
     installed = package_store() / "names" / name
     if installed.is_symlink():
-        return installed.resolve(strict=True)
+        snapshot = installed.resolve()
+        if not snapshot.is_dir():
+            raise Refused(
+                f"installed package {name!r} has lost {snapshot}; install it again"
+            )
+        return snapshot
     return bundled_packages().get(name)
 
 
 def selectable_packages() -> dict[str, Path]:
     """Each package a bare name selects, in name order, resolved as
     `named_package` resolves it: an installed package in place of a bundled one of
-    its name."""
+    its name. One whose files are gone is left out, and selecting it says why."""
     names = set(bundled_packages())
     installed = package_store() / "names"
     if installed.is_dir():
         names |= {path.name for path in installed.iterdir()}
-    return {
-        name: root
-        for name in sorted(names)
-        if (root := named_package(name)) is not None
-    }
+    packages = {}
+    for name in sorted(names):
+        with suppress(Refused):
+            if (root := named_package(name)) is not None:
+                packages[name] = root
+    return packages
 
 
 def resolve_packages(selected: tuple[str, ...], base: Path) -> list[Path]:
@@ -188,7 +195,18 @@ def composed(path: Path) -> bool:
 
 def input_paths(inputs: list[Path]) -> list[Path]:
     """Every path the layer inputs read, each symlink resolved to its target:
-    each input's root and its `_input_entries`."""
+    each input's root, its `_input_entries` and the sheets those import."""
+    return [
+        path.resolve()
+        for root in inputs
+        for path in (root, *_input_entries(root), *_imported_entries(root))
+    ]
+
+
+def input_places(inputs: list[Path]) -> list[Path]:
+    """`input_paths` without the imported sheets, whose reading parses every sheet: an
+    import names a file inside its input's root (`_import`), so whatever overlaps one
+    overlaps the root."""
     return [path.resolve() for root in inputs for path in (root, *_input_entries(root))]
 
 
@@ -199,24 +217,20 @@ def package_files(root: Path) -> dict[str, bytes]:
     root = root.resolve()
     return {
         path.relative_to(root).as_posix(): path.read_bytes()
-        for path in _input_entries(root)
+        for path in (*_input_entries(root), *_imported_entries(root))
         if path.is_file()
     }
 
 
 def _input_entries(root: Path) -> Iterator[Path]:
     """What layer input `root` holds that a layer reads (`checked_inputs`): its top
-    files, every sheet one of its sheets imports, wherever in the input that stands
-    (`stylesheet`), and each of its directories with what it holds. Each path is
-    listed whatever its kind, a dangling symlink included; `package_files` keeps the
-    files."""
+    files, and each of its directories with what it holds. Each path is listed whatever
+    its kind, a dangling symlink included; `package_files` keeps the files."""
     for name in KERNEL_FILES if root == ASSETS else PACKAGE_FILES:
         path = root / name
         if not (path.exists() or path.is_symlink()):
             continue
         yield path
-        if name.endswith(".css") and path.is_file():
-            yield from imported_sheets(path, root)
     for sub in PACKAGE_DIRS:
         directory = root / sub
         if not (directory.exists() or directory.is_symlink()):
@@ -234,9 +248,17 @@ def _input_entries(root: Path) -> Iterator[Path]:
             )
 
 
+def _imported_entries(root: Path) -> Iterator[Path]:
+    """Every sheet one of layer input `root`'s top sheets imports, wherever in the input
+    that stands (`stylesheet`)."""
+    for name in KERNEL_FILES if root == ASSETS else PACKAGE_FILES:
+        if name.endswith(".css") and (sheet := root / name).is_file():
+            yield from imported_sheets(sheet, root)
+
+
 def overlapping_inputs(inputs: list[Path]):
     """The first resolved path shared by two precedence scopes."""
-    located_inputs = [(root, located(input_paths([root]))) for root in inputs]
+    located_inputs = [(root, located(input_places([root]))) for root in inputs]
     for index, (left_root, left_paths) in enumerate(located_inputs):
         for right_root, right_paths in located_inputs[index + 1 :]:
             if overlap := first_overlap(left_paths, right_paths):
@@ -761,9 +783,7 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
             held,
             "layer",
             lambda: _composition(
-                roots := checked_layer_inputs(list(inputs)),
-                held,
-                modules=not all(map(ships, roots)),
+                checked_layer_inputs(list(inputs)), held, shipped=False
             ),
         )
     except Refused as error:
@@ -786,6 +806,18 @@ def selected_vocabulary(record: dict, page_dir: Path) -> LayerVocabulary:
         return once(
             held, "vocabulary", lambda: compose_vocabulary(checked_inputs(list(inputs)))
         )
+    except Refused as error:
+        raise registry_error("layer-unavailable", error=str(error)) from None
+
+
+def selected_registry(record: dict, page_dir: Path) -> dict:
+    """The registry of the layer `selected_vocabulary` composes for the same record,
+    refused where it is invalid too."""
+    from leaf.source.registry.validation import incoming_registry
+
+    try:
+        inputs = layer_inputs(tuple(record["packages"]), page_dir)
+        return incoming_registry(checked_inputs(inputs))
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
 
@@ -1100,23 +1132,24 @@ def _vocabulary(roots: list[Path], incoming: dict) -> LayerVocabulary:
     )
 
 
-def compose_layer(roots: list[Path]) -> LayerComposition:
+def compose_layer(roots: list[Path], *, shipped: bool = True) -> LayerComposition:
     """Read and validate the complete layer produced by checked inputs: its
-    vocabulary (`LayerVocabulary`) and every file it serves.
+    vocabulary (`LayerVocabulary`) and every file it serves. `shipped` is
+    `_composition`'s.
 
     The kernel's own runtime, `leaf.js` and its `runtime/` and `vendor/` files, is
     not part of it: the Leaf serving a page supplies that (`runtime_selection`), so
     the layer holds what packages add beside it, and the registry, theme and widgets
     every root contributes."""
-    return _composition(roots, {}, modules=True)
+    return _composition(roots, {}, shipped=shipped)
 
 
-def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerComposition:
+def _composition(roots: list[Path], held: dict, *, shipped: bool) -> LayerComposition:
     """Validate the registry even when a reader already holds the vocabulary.
     Use the held vocabulary if any, otherwise build it from this registry.
-    `modules` says whether to hold the packages' modules to what they may import and to
-    being loaded. That reads every import in every package, and a page that selects
-    only packages Leaf ships skips it, since Leaf's own suite checks those."""
+    Each package's modules are held to what they may import and to being loaded, which
+    reads every import in the package. `shipped` says whether to read the packages Leaf
+    ships too: a page skips those, since Leaf's own suite checks them."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
@@ -1146,10 +1179,14 @@ def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerCompos
             for entry in sorted(_directory(root, sub))
         }
         files.update(own)
-        if kernel or not modules:
+        if kernel:
             continue
         # Each package may import from itself, earlier packages and the public kernel.
         available.update(own)
+        if ships(root) and not shipped:
+            # A page may replace a module that only Leaf's own package imports.
+            imported.update(own)
+            continue
         for path, data in own.items():
             if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
                 continue
@@ -1189,7 +1226,7 @@ def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerCompos
         and f"widgets/{name}" not in loaded
         and f"/widgets/{name}" not in imported
     )
-    if modules and unloaded:
+    if unloaded:
         raise Refused(
             "nothing loads these modules: no declared tag has the name and no module "
             "imports them. A widget's module is `widgets/<tag>.js`:\n"

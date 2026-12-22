@@ -345,7 +345,7 @@ function reactionPlace(event
 
 
  )         {
-  if (event.kind === "reply") return "the reply";
+  if (event.kind === "reply") return "the message";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }
@@ -762,7 +762,7 @@ export function createUndo({
  ) {
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
-  function withdraw(event           ) {
+  function withdraw(event           , about                = "undo") {
     if (!withdrawable(readAtom, event)) {
       getService(Errors).raiseError(WAIT);
       return null;
@@ -773,9 +773,7 @@ export function createUndo({
       if (accepted) {
         getService(Notifications).notice(
           inlineWords(joinInline(["Undone: ", taken], "")),
-          {
-            holds: true,
-          },
+          { holds: true, about },
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
@@ -899,7 +897,7 @@ export function createUndo({
     const away = outOfView(event);
     const travels = resolved || away;
     const intent = retainUserIntent();
-    const answer = withdraw(event);
+    const answer = withdraw(event, null);
     if (!answer) return null;
     owed = { event, travels, away, intent };
     shows.set(String(event.id));

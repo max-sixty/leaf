@@ -14,10 +14,11 @@ relative files inside `page/`. Every non-hidden file under `page/` is captured w
 revision. Any script fetches a data file there by the path the page would name it by, as
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
-Content- and style-only revisions update the open page in place (preserving untouched DOM
-nodes and control state); JavaScript or registry changes reload the page (preserving
-reading position, drafts, focus, and state on elements that keep their `id` and tag, while
-resetting module memory).
+Content- and style-only revisions update the open page in place. A JavaScript or registry
+change reloads it, which clears script variables but keeps reading position, drafts, focus,
+and the state of each `<details>` and form control, hidden inputs included, that keeps its
+`id` in your markup. That state is back before your script runs, so keep what the reader
+sets in those elements and draw from them.
 
 ## A page script
 

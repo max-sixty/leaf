@@ -258,7 +258,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
   story((s) => {
     s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
     s.send(DiffMessage.PressedFoldAll())
-      .expectExact(Announce.make({ words: "Collapsed all files" }))
+      .expectExact(Announce.make({ words: "Collapsed the files shown" }))
       .resolve(Announce, Component.noop);
     assert.deepEqual(s.model.folds, { "a.py": false });
     assert.deepEqual(foldsOf(s.model, props), { "a.py": false });

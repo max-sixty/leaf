@@ -497,6 +497,8 @@ test("a send this tab has not delivered ranks below the served workflows", () =>
   assert.equal(strongestWorkflow([newer, older, pending]), newer);
   assert.equal(strongestWorkflow([older, newer, pending]), older);
   assert.equal(strongestWorkflow([pending]), pending);
+  const unsent = { ...pending, unsent: true };
+  assert.equal(strongestWorkflow([recovery, older, unsent]), unsent);
   assert.equal(strongestWorkflow([]), null);
 });
 

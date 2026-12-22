@@ -970,7 +970,7 @@ def test_a_stated_host_serve_says_nothing_about_loopback(page_dir, monkeypatch):
             "--lifetime",
             "persistent",
             "--host",
-            "localhost",
+            "0.0.0.0",
             str(page_dir),
         ],
     )

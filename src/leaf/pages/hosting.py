@@ -26,7 +26,6 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.detached import Handshake, StartRefused, starting_detached
@@ -117,8 +116,8 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     when the accepting listener also set it; on BSD/macOS leaving it off for
     port 0 keeps fresh ephemeral picks off any existing listener).
 
-    A stated host binds both IP families. Only `::` falls back to IPv4 when
-    IPv6 is unavailable; a literal IPv6 address never widens to every
+    A host stated beyond this machine binds both IP families. Only `::` falls back
+    to IPv4 when IPv6 is unavailable; a literal IPv6 address never widens to every
     interface.
     """
 
@@ -517,6 +516,7 @@ def _serve_claim(
 
 
 def _reuse_differs(
+    page_dir: Path,
     existing: RunningService,
     host: str | None,
     persistent: bool,
@@ -524,10 +524,13 @@ def _reuse_differs(
     port: int | None,
 ) -> bool:
     """Whether serve flags (`--host`, `--port`, `--lifetime persistent`) ask to
-    replace a running server rather than reuse it."""
+    replace a running server rather than reuse it. A `--host` asks for what it binds
+    as well as its name (`page_access`)."""
+    asked = page_access(page_dir, host, port)
     return bool(
-        (host and urlsplit(existing["url"]).hostname != host.lower())
-        or (port is not None and existing["port"] != port)
+        asked["host"].lower() != existing["host"].lower()
+        or asked["bind"] != existing["bind"]
+        or asked.get("port") != existing["port"]
         or (persistent and existing["lifetime"] != "persistent")
     )
 
@@ -569,7 +572,7 @@ def _reuse_server(
     if not existing:
         return None
     require_layer(page_dir)
-    if _reuse_differs(existing, host, persistent, port=port):
+    if _reuse_differs(page_dir, existing, host, persistent, port=port):
         return None
     return existing["url"]
 
@@ -878,7 +881,7 @@ def cmd_serve(
             held.enter_context(serving_locked(page_dir))
             existing = running_server(page_dir) if acquire else None
             if existing is not None and _reuse_differs(
-                existing, host, persistent, port=port
+                page_dir, existing, host, persistent, port=port
             ):
                 _stop_for_replacement(page_dir, host, persistent, harness)
         with page_locked(page_dir):
@@ -1154,7 +1157,7 @@ def start_page(
         existing = running_server(page_dir)
         if existing is not None and (
             other_serving_leaf(page_dir) is not None
-            or _reuse_differs(existing, host, persistent, port=port)
+            or _reuse_differs(page_dir, existing, host, persistent, port=port)
         ):
             _stop_for_replacement(page_dir, host, persistent, harness)
         with _starting_server(

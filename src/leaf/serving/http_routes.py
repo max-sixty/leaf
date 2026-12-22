@@ -11,14 +11,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
-from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.files import (
     missing_revision,
     revision_num,
     stamped_version,
+    version_name,
     version_num,
     version_revisions,
 )
@@ -43,6 +44,7 @@ from leaf.serving.http_assets import (
     IMMUTABLE_CACHE_CONTROL,
     addressed_execution,
     assets_root,
+    execution_for_revision,
     resource_response,
     scope_page_urls,
     serve_file_beside,
@@ -79,7 +81,6 @@ class EventServer(Protocol):
 class RouteEndpoint(Protocol):
     """The per-request endpoint surface page routes read, update, and answer through."""
 
-    request: Request
     server: EventServer
     path: str
     query: dict[str, list[str]]
@@ -138,7 +139,7 @@ class PostRoute:
 
     handler: Callable[..., Response]
     gates: tuple[Callable[[RouteEndpoint], Response | None], ...] = ()
-    decode: Callable[[bytes | None], tuple[Any, str | None]] = parse_posted_json
+    decode: Callable[[bytes | None, str], tuple[Any, str | None]] = parse_posted_json
     events: bool = False
 
     def answer(self, endpoint: RouteEndpoint, arguments: dict[str, str]) -> Response:
@@ -244,9 +245,49 @@ def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
     return response
 
 
+def _document_revision(endpoint: RouteEndpoint) -> int | None:
+    """The revision shown by the document that made this request: the one its address
+    pins, which the browser sends as the referrer, or else the active one, which the
+    document at the page root follows. Nothing in that document's requests names what it
+    shows, so while it holds an arriving revision off what the user is doing, its
+    scripts already read the new revision's files."""
+    source = endpoint.source
+    pinned = {f"/revisions/{name}": n for n, name in source.revision_names.items()} | {
+        f"/versions/{version_name(version)}": revision
+        for version, revision in version_revisions(source.events()).items()
+    }
+    address = urlsplit(endpoint.headers.get("Referer", "")).path
+    return pinned.get(
+        address.removeprefix(endpoint.page_root), source.active_revision()
+    )
+
+
+def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
+    """A file the page ships, at the path the page names it by (`/page/…`).
+
+    Delivery sends each reference it can read, such as a link or an import, to the
+    file's address under its revision. An address a page's script builds, as for a
+    `fetch` or an image it draws, reaches the server as written, so the file is found
+    here in the revision of the document that asked."""
+    revision = _document_revision(endpoint)
+    if revision is None:
+        return None
+    return endpoint.revision_resource(
+        endpoint.source.artifact(revision),
+        endpoint.path,
+        assets_root(
+            endpoint.page_root,
+            execution_for_revision(endpoint.page_dir, endpoint.source, revision),
+        ),
+    )
+
+
 def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
-    """Resolve one non-API page path: revision assets, documents, registry, data, or media."""
+    """Resolve one non-API page path: revision assets, documents, registry, data, media,
+    or a file the page ships."""
     path = endpoint.path
+    if path.startswith("/page/"):
+        return _serve_page_file(endpoint)
     if (served := _serve_artifact_resource(endpoint)) is not None:
         return served
     if path.startswith("/versions/"):
@@ -391,7 +432,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     # worth asserting on (the browser render suite).
     if path == "/favicon.ico":
         return endpoint.content(204, "image/x-icon", b"")
-    if path.startswith("/revisions/") or SERVED_PATH.fullmatch(path):
+    if path.startswith(("/page/", "/revisions/")) or SERVED_PATH.fullmatch(path):
         if (served := _serve_page_path(endpoint)) is not None:
             # The one media type that is a document opens as a picture, as a bound
             # file's neighbors do (`http_assets.serve_file_beside`). A recording's own
@@ -454,13 +495,6 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
 def body_gate(endpoint: RouteEndpoint) -> Response | None:
     if endpoint.posted_error:
         return endpoint.refuse(endpoint.posted_error)
-    return None
-
-
-def same_origin_gate(endpoint: RouteEndpoint) -> Response | None:
-    expected_origin = f"{endpoint.request.url.scheme}://{endpoint.request.url.netloc}"
-    if endpoint.headers.get("Origin") != expected_origin:
-        return endpoint.refuse("This request requires this page's origin.", 403)
     return None
 
 
@@ -621,7 +655,7 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 # Every POST a page answers, by path pattern. A route lists its gates in the
 # order they refuse; its body is already read when the first one runs. File
 # writes are mechanical editing, outside event admission and layer vocabulary,
-# so only the mutable, same-origin page writes them. Bound files stand outside
+# so only the mutable page writes them. Bound files stand outside
 # revisions (`page-storage.md`, `files.json`), so a tab yet to take in the
 # newest revision saves as any other does, and the file revision a save names
 # refuses a stale one. A sample allocates an
@@ -630,12 +664,12 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 POST_ROUTES: Mapping[str, PostRoute] = {
     r"/api/connections/(?P<name>[^/]+)": PostRoute(
         fetch_connection,
-        (connection_gate, same_origin_gate, body_gate),
+        (connection_gate, body_gate),
     ),
-    "/api/llm": PostRoute(generate_llm, (llm_gate, same_origin_gate, body_gate)),
+    "/api/llm": PostRoute(generate_llm, (llm_gate, body_gate)),
     r"/api/files/(?P<name>[^/]+)": PostRoute(
         save_file_route,
-        (writable_gate, same_origin_gate, body_gate),
+        (writable_gate, body_gate),
     ),
     "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),

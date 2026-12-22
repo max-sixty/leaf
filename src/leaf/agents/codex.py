@@ -31,6 +31,7 @@ from leaf.agents.delivery import (
     inline_context,
     receive_batch,
     record_pickup,
+    select_pickups,
     wake_inputs,
 )
 from leaf.agents.presence import read_work
@@ -45,6 +46,7 @@ from leaf.records.transaction import (
     held_pages,
     restore_page_claim,
 )
+from leaf.records.work_state import WorkState
 
 
 class AppServerDeliveryUncertain(RuntimeError):
@@ -111,9 +113,26 @@ class PreparedDelivery:
     )
 
 
+def needs_turn(
+    page: PageTransaction, batch: list[dict], work: WorkState, session_id: str
+) -> bool:
+    """Whether some of `batch`, what waits on the page, should start a turn
+    (`delivery.wake_inputs`) that Codex's queue holds no message for yet. A queued input
+    stays unread until a turn reads it, however long Codex keeps the message or if it
+    loses it, and the next turn's hooks hand it over. A second message would only open a
+    second turn on it."""
+    queued = {
+        event_id
+        for pickup in select_pickups(page.events, phase="queued")
+        if pickup["session"] == session_id
+        for event_id in pickup["events"]
+    }
+    return any(event["id"] not in queued for event in wake_inputs(batch, work))
+
+
 def waiting_delivery(session_id: str) -> dict | None:
     """Freeze what waits on every page the session holds, or None where none of it
-    should start a turn (`delivery.wake_inputs`)."""
+    should start a turn (`needs_turn`)."""
     batches = []
     wakes = False
     for page_dir in held_pages(session_id):
@@ -123,7 +142,7 @@ def waiting_delivery(session_id: str) -> dict | None:
                     continue
                 work = read_work(page_dir, page.events)
                 if batch := deliverable(page, work):
-                    wakes = wakes or bool(wake_inputs(batch, work))
+                    wakes = wakes or needs_turn(page, batch, work, session_id)
                     batches.append(batch_data(page_dir, page, batch, work=work))
         except (FileNotFoundError, PageUnreadable):
             # A page this Leaf can't read is the hooks' to name (`hook_transport`).
@@ -133,7 +152,8 @@ def waiting_delivery(session_id: str) -> dict | None:
 
 def record_taken(payload: dict, session_id: str, turn: str | None) -> list[Path]:
     """Record on each page of `payload` that Codex has its batch, in `turn` or, where
-    None, in its queue, and return the pages that took the record. A page that has gone
+    None, in its queue, and return the pages that took the record. Only a turn has read
+    the batch, so only a turn's record acknowledges it. A page that has gone
     or changed hands since takes none. Recording it again writes nothing new, so a
     caller whose writes were cut short repeats the whole."""
     taken = []
@@ -142,7 +162,9 @@ def record_taken(payload: dict, session_id: str, turn: str | None) -> list[Path]
         try:
             with (
                 PageTransaction(page_dir) as page,
-                receive_batch(page, batch, session_id=session_id) as events,
+                receive_batch(
+                    page, batch, session_id=session_id, confirm=turn is not None
+                ) as events,
             ):
                 record_pickup(
                     page,

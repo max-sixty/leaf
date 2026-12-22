@@ -481,6 +481,13 @@ def delivery_pointer_xml(delivery_id: str) -> str:
     return f"```xml\n{pointer}\n```"
 
 
+def pointed_delivery(text: str) -> dict | None:
+    """The delivery whose pointer block (`delivery_pointer_xml`) `text` holds, or None
+    where it holds none this Leaf reads."""
+    pointer = re.search(rf'<leaf-delivery id="({DELIVERY_ID.pattern})"', text)
+    return stored_delivery(pointer[1]) if pointer else None
+
+
 def delivery_read_command(delivery_id: str) -> str:
     return f"leaf delivery read {delivery_id}"
 

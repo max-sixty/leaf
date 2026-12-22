@@ -35,6 +35,7 @@ import sys
 import time
 from contextlib import ExitStack
 
+from leaf.agents.codex import needs_turn
 from leaf.agents.codex_adapter import (
     Offers,
     adapter_log_path,
@@ -42,7 +43,6 @@ from leaf.agents.codex_adapter import (
     check_queue_command,
     start_adapter,
 )
-from leaf.agents.delivery import wake_inputs
 from leaf.base.detached import Handshake, retry_delay
 from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import Harness
@@ -131,7 +131,9 @@ def adapter_pass(watch: Watch, offers: Offers) -> bool:
     idle now may take input later."""
     waits = False
     for tick in watch.tick():
-        if tick.work is not None and wake_inputs(tick.batch, tick.work):
+        if tick.work is not None and needs_turn(
+            tick.transaction, tick.batch, tick.work, offers.session_id
+        ):
             waits = True
     return offers.step(waits)
 

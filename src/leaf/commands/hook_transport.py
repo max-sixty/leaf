@@ -64,7 +64,8 @@ hands nothing from that page until the pointer's input is confirmed; the page's 
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
 again hand unconfirmed input over again, as they do input Escape dropped. A Codex turn
 that Stop kept going over a pointer, and that still leaves it unread, ends: the adapter
-opens a turn for the input.
+opens a turn for the input. The turn the adapter's queue opens has a pointer for its
+prompt, so its hooks treat that input as pointed at too.
 
 Claude Code and Codex wait for their tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and
@@ -151,6 +152,7 @@ from leaf.agents.delivery import (
     delivery_pointer_xml,
     freeze_delivery,
     inline_context,
+    pointed_delivery,
     pointer_context,
     reads_reference,
     receive_held,
@@ -572,6 +574,17 @@ CONFIRM_WITHIN = HOOK_TIMEOUT_S / 2
 ATTENTION_OPENING = "Leaf needs attention:"
 
 
+def _note_pointed(sid: str, expected: dict, delivery: dict, deadline: float) -> None:
+    """Note that the turn `expected` was pointed at `delivery`'s input."""
+    note_pointed(
+        sid,
+        expected["turn"],
+        expected["turn_opened"],
+        {batch["page"]: batch["through_seq"] for batch in delivery["batches"]},
+        deadline=deadline,
+    )
+
+
 def _delivery_message(
     harness: Harness,
     event: str,
@@ -624,13 +637,7 @@ def _delivery_message(
                 ]
             )
     if reason:
-        note_pointed(
-            sid,
-            expected["turn"],
-            expected["turn_opened"],
-            {batch["page"]: batch["through_seq"] for batch in batches},
-            deadline=deadline,
-        )
+        _note_pointed(sid, expected, delivery, deadline)
         message = "\n".join([pointer_context(delivery), *trailing])
     note_pages(
         (Path(batch["page"]) for batch in batches),
@@ -692,11 +699,15 @@ def carry_turn(
     if turn_id and any(plan.claim["turn"] != turn_id for plan in plans):
         return False
     repeated = event == "Stop" and bool(payload.get("stop_hook_active"))
+    prompted = event == "UserPromptSubmit"
+    if prompted and expected and (named := pointed_delivery(payload.get("prompt", ""))):
+        _note_pointed(sid, expected, named, deadline)
     # A pointer the turn left unread is not handed over again at a tool boundary, nor at
-    # a repeated Stop where the adapter opens another turn for its input.
+    # a repeated Stop where the adapter opens another turn for its input, nor beside the
+    # prompt that is that pointer.
     through = (
         pointed_pages(sid, expected["turn"], expected["turn_opened"])
-        if expected and (boundary or (repeated and harness.adapter))
+        if expected and (boundary or prompted or (repeated and harness.adapter))
         else {}
     )
     batches = [

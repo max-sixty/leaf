@@ -162,28 +162,28 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             ),
         )
 
-        hooks_model.cmd_hook(
-            "codex", {"hook_event_name": "Stop", "session_id": "codex-thread"}
-        )
-        assert capsys.readouterr().out == ""
-
-        hooks_model.cmd_hook(
-            "codex",
-            {"hook_event_name": "UserPromptSubmit", "session_id": "codex-thread"},
-        )
-        assert capsys.readouterr().out == ""
-        # The queue's turn opens on the pointer, which the prompt hook leaves
-        # unnamed: until the turn acknowledges it, the update reads as queued,
-        # not seen, and holds no turn.
-        assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
-            ("waiting", False)
-        ]
+        sessions_model.close_session_turn("codex-thread")
         queued_pointer = next(
             json.loads(line)
             for line in log.read_text().splitlines()
             if "--thread" in line
         )
         prompt = queued_pointer[queued_pointer.index("--message") + 1]
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "codex-thread",
+                "prompt": prompt,
+            },
+        )
+        assert capsys.readouterr().out == ""
+        # The queue's turn opens on the pointer, which the prompt hook leaves
+        # unnamed: until the turn reads it, the update reads as queued,
+        # not seen, and holds no turn.
+        assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
+            ("waiting", False)
+        ]
         with pytest.MonkeyPatch.context() as within_task:
             for name in CLAUDE_IDENTITY:
                 within_task.delenv(name, raising=False)
@@ -239,7 +239,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         prompts = [call[call.index("--message") + 1] for call in queued]
         # The first comment goes twice, since its first queue call failed after
         # Codex may have taken it; the later comments follow in one delivery or
-        # two, as the adapter's passes found them.
+        # two, as the adapter's passes found them, and the last carries both.
         payloads = [
             delivery_model.read_delivery(_queued_pointer(prompt).attrib["id"])
             for prompt in prompts
@@ -251,12 +251,13 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
                 == {"page", "claim", "through_seq", "threads", "handling", "events"}
                 for batch in payload["batches"]
             )
-        assert [
-            event["id"]
+        carried = [
+            [event["id"] for batch in payload["batches"] for event in batch["events"]]
             for payload in payloads
-            for batch in payload["batches"]
-            for event in batch["events"]
-        ] == [comments[0]["id"], *(comment["id"] for comment in comments)]
+        ]
+        asked, *later = (comment["id"] for comment in comments)
+        assert carried[:2] == [[asked], [asked]]
+        assert carried[2:] in ([later], [later[:1], later])
         assert codex_adapter_model.adapter_is_live("codex-thread")
 
         for comment in comments[1:]:

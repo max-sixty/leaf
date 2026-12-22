@@ -14,6 +14,10 @@ or refuses the start, the adapter uses `codex queue` as it does in a terminal.
 Codex shows that message in the user's name. Send only the XML pointer so the
 one line the user sees identifies Leaf as its source.
 
+Input in the queue is still unread, so the page doesn't acknowledge it and the hooks of
+whichever turn runs next hand it over. The adapter queues each input once
+(`codex.needs_turn`), whether or not Codex ever opens its pointer.
+
 On the macOS desktop, the adapter wakes a queued chat
 through the app's background deep link: an external queue write alone waits for
 Codex's ten-second check. Queue acceptance precedes the wake, so a failed wake cannot

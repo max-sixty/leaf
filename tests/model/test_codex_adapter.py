@@ -38,6 +38,7 @@ from interact_support import (
     fresh_imports,
     inlined,
     leaf,
+    owed_answers,
     page_state,
     record_claim,
     serving,
@@ -667,10 +668,12 @@ def test_a_delivery_another_version_froze_is_refused_by_name(page_dir):
     ("leaving", "recorded"),
     [("restart", True), ("transfer", False), ("end", False)],
 )
+@pytest.mark.parametrize("turn", ["took-it", None])
 def test_codex_taking_a_delivery_is_recorded_while_the_claim_names_its_session(
-    page_dir, codex_loop, leaving, recorded
+    page_dir, codex_loop, leaving, recorded, turn
 ):
-    """A restart's new generation leaves the claim naming an older one of the same
+    """A turn that took a delivery has read it, and Codex's queue has not. A restart's
+    new generation leaves the claim naming an older one of the same
     session, and the record still lands. Another session's claim or the session's
     end lets the page go: nothing is written there, and the input waits for whoever
     holds the page next."""
@@ -686,11 +689,12 @@ def test_codex_taking_a_delivery_is_recorded_while_the_claim_names_its_session(
     with transaction_model.PageTransaction(page_dir) as page:
         assert page.active_claim is None or leaving == "transfer"
 
-    taken = codex_model.record_taken(payload, "codex-thread", None)
+    taken = codex_model.record_taken(payload, "codex-thread", turn)
 
     assert taken == ([page_dir] if recorded else [])
-    assert acknowledged_through(page_dir) == (asked["seq"] if recorded else 0)
-    assert pickups(page_dir) == ([("queued", None, [asked["id"]])] if recorded else [])
+    assert acknowledged_through(page_dir) == (asked["seq"] if recorded and turn else 0)
+    phase = "opened" if turn else "queued"
+    assert pickups(page_dir) == ([(phase, turn, [asked["id"]])] if recorded else [])
 
 
 def test_a_replaced_page_does_not_keep_other_pages_from_being_recorded(
@@ -899,7 +903,7 @@ def test_an_interrupted_turn_leaves_the_adapter_only_what_it_never_read(
     hook("Interrupt")
 
     assert task.adapter.run() == (not read)
-    assert acknowledged_through(page_dir) == asked["seq"]
+    assert acknowledged_through(page_dir) == (asked["seq"] if read else 0)
     assert pickups(page_dir) == [
         ("opened", "user-turn", [asked["id"]]),
         *([] if read else [("queued", None, [asked["id"]])]),
@@ -1588,6 +1592,113 @@ def test_a_desktop_chat_the_app_cannot_start_falls_back_to_the_queue(
     [logged] = capsys.readouterr().err.splitlines()
     assert "queueing instead" in logged and reason in logged
     assert pickups(page_dir) == [("queued", None, [desktop_chat.asked["id"]])]
+
+
+def queue_prompt(delivery_id: str) -> str:
+    """The message Codex's queue opens a turn with."""
+    return delivery_model.delivery_pointer_xml(delivery_id)
+
+
+def test_input_codex_queued_and_never_opens_is_queued_once_and_stays_unread(
+    page_dir, task
+):
+    """Codex can take a pointer and keep it: its chat is closed, or it lost the message.
+    However long the session stays idle, and whichever adapter looks, the comment is
+    queued once. The page goes on saying the agent hasn't read it, and a later comment
+    still gets a turn, whose delivery carries both."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    for _ in range(3):
+        assert not task.adapter.run()
+    task.adapter.restart()
+    assert not task.adapter.run()
+    assert len(task.adapter.queued) == 1
+    assert pickups(page_dir) == [("queued", None, [asked["id"]])]
+    assert [(item["state"], item["taken_in"]) for item in owed_answers(page_dir)] == [
+        ("waiting", False)
+    ]
+    assert page_state(page_dir)["user_unacknowledged"] == 1
+
+    later = comment(page_dir, "And the footer")
+    assert task.adapter.run()
+    assert not task.adapter.run()
+    [_, second] = task.adapter.queued
+    [batch] = delivery_model.read_delivery(second)["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"], later["id"]]
+
+
+@pytest.mark.parametrize("answered", [True, False])
+def test_queued_input_enters_the_next_turn_and_its_old_pointer_asks_nothing_new(
+    page_dir, task, capsys, answered
+):
+    """The user prompts Codex themselves before it has opened the pointer it was queued.
+    That turn's hook hands the comment over whole. When Codex then opens the pointer, no
+    hook asks for the comment again, and reading it says which turn already took it, with
+    the answer still owed only where that turn left it."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    [queued] = task.adapter.queued
+
+    begin(task, "typed-turn")
+    output = capsys.readouterr().out
+    assert [
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
+    ] == [asked["id"]]
+    task.rollout.hooked(output)
+    hook("PostToolUse", "typed-turn")
+    if answered:
+        thread_model.post_reply(
+            page_dir, {"parent": asked["id"], "responds": asked["id"]}, "Done."
+        )
+    capsys.readouterr()
+    hook("Stop", "typed-turn")
+    if not answered:
+        assert "1 acknowledged user update with no answer" in capsys.readouterr().out
+        hook("Stop", "typed-turn", stop_hook_active=True)
+    task.rollout.completed("typed-turn")
+    assert not capsys.readouterr().out
+    assert not task.adapter.run()
+
+    task.rollout.started("queued-turn")
+    hook("UserPromptSubmit", "queued-turn", prompt=queue_prompt(queued))
+    prompted = capsys.readouterr().out
+    if answered:
+        assert not prompted
+    else:
+        assert delivery_model.inline_delivery(hook_context(prompted)) is None
+    delivery_ack_model.cmd_delivery_read(queued)
+    repeat = json.loads(capsys.readouterr().err.splitlines()[0])
+    assert repeat["code"] == "delivery-repeated"
+    assert repeat["values"]["turns"] == ["typed-turn"]
+    assert len(repeat["values"]["answers"]) == (0 if answered else 1)
+    if answered:
+        hook("Stop", "queued-turn")
+        assert not capsys.readouterr().out
+        assert owed_answers(page_dir) == []
+    task.rollout.completed("queued-turn")
+    assert not task.adapter.run()
+    assert task.adapter.queued == [queued]
+
+
+def test_the_turn_a_queued_pointer_opens_is_not_handed_its_input_twice(
+    page_dir, task, capsys
+):
+    """The pointer is the turn's prompt, so its hooks say nothing of that input while the
+    agent has yet to read it, and Stop hands it over whole to a turn that never did."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    [queued] = task.adapter.queued
+    task.rollout.started("queued-turn")
+    hook("UserPromptSubmit", "queued-turn", prompt=queue_prompt(queued))
+    for _ in range(2):
+        hook("PostToolUse", "queued-turn")
+    assert not capsys.readouterr().out
+
+    hook("Stop", "queued-turn")
+    context = hook_context(capsys.readouterr().out)
+    assert [event["id"] for event in inlined(context)["batches"][0]["events"]] == [
+        asked["id"]
+    ]
 
 
 def test_queued_delivery_read_on_resume_before_any_hook(page_dir, task):

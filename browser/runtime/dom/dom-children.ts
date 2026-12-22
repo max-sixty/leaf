@@ -52,7 +52,7 @@ export function setChildLists(
 }
 
 // Order this renderer's children without taking ownership of their siblings.
-function orderChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {
+export function orderChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {
   const owned = new Set(nodes);
   order(parent, nodes, (node) => !owned.has(node));
 }

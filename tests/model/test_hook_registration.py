@@ -489,7 +489,7 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
         assert (refused.returncode, refused.stdout) == (127, "")
         assert refused.stderr.count("\n") == 1 and INSTALL_UV in refused.stderr
-        assert "on your PATH or in ~/.local/bin" in refused.stderr
+        assert "in ~/.local/bin or on the PATH your agent started with" in refused.stderr
     uv = tmp_path / "home/.local/bin/uv"
     uv.parent.mkdir(parents=True)
     uv.write_text("#!/bin/sh\necho started\n")

@@ -42,15 +42,16 @@ above are served, the prompt hook has this copy's `server _move` restart at its 
 page is a preview. It replaces an adapter another Leaf runs too
 (`codex_adapter.preparing_adapter`). The hook waits for neither, so both run beside the
 turn, and the old server and adapter go on until the new ones stand. The first hook of
-any kind that runs a copy at
-another path for the session, such as a compaction's straight after a reload, moves the
-servers too (`hooks.cmd_hook`), since a prompt need not come first. A page at another
-page protocol is left to the hook's renewal, which restarts its server under this Leaf
-(`vendoring.renew_held`), or, at a newer one, is a page this Leaf can't serve. A move
-that doesn't start is tried again at the next prompt, and meanwhile `page check` names
-the Leaf serving the page. A page no session holds has no prompt to move it: its
-persistent server goes on under its own Leaf until `leaf server start` or a session that
-claims the page.
+any kind that runs a copy at another path for the session, such as a compaction's
+straight after a reload, moves the servers too (`hooks.cmd_hook`), since a prompt need
+not come first.
+
+A page at another page protocol is left to the hook's renewal, which restarts its server
+under this Leaf (`vendoring.renew_held`), or, at a newer one, is a page this Leaf can't
+serve. A move that doesn't start is tried again at the next prompt, and meanwhile `page
+check` names the Leaf serving the page. A page no session holds has no prompt to move
+it: its persistent server goes on under its own Leaf until `leaf server start` or a
+session that claims the page.
 """
 
 import contextlib

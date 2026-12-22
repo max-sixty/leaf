@@ -571,7 +571,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                   response.json(),
                 ))                 ;
               }),
-          );
+          ).pipe(serverClient.whileAnswering);
           yield* Effect.sync(() => hearReading(payload, flushWaiting));
         }).pipe(
           Effect.repeat({
@@ -618,7 +618,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
                 response.json(),
               ))                      ;
             }),
-        );
+        ).pipe(serverClient.whileAnswering);
 
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a

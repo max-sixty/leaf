@@ -1938,13 +1938,6 @@
       "properties": { "error": { "type": "string" } },
       "required": ["error"],
       "additionalProperties": false
-    },
-    "LayerResponse": {
-      "description": "A write held because the tab speaks another layer (`http_routes.layer_gate`): the layer identity it should speak, which the `Leaf-Layer` header also carries, so the tab reloads without reading this.",
-      "type": "object",
-      "properties": { "layer": { "type": "string" } },
-      "required": ["layer"],
-      "additionalProperties": false
     }
   }
 }

@@ -159,7 +159,7 @@ def blocking_answers(state: dict) -> list[dict]:
 
 def start_holds(start: dict, present: dict) -> bool:
     """Whether `start`, written by the claimant's session, is still active under the
-    session's current generation (`sessions.SESSION`, `began`, `_start_age`, `in_hand`).
+    session's current generation (`sessions.SESSION`, `began`, `_lapse`, `in_hand`).
 
     See `src/leaf/session-lifetime.md` ("Workflows and tasks") for when a start
     ends (`tasks.item_starts`, `workflows.handed_over`), why turns and harness
@@ -362,11 +362,13 @@ def claimant_turn(present: dict, events: list, now: datetime) -> Turn:
     `busy` says the session works: in the open turn, past the grace too, and after a
     turn the stamps closed. It never says a turn runs, since the harness keeps it
     across turn endings while background work runs, so it keeps no delivery in a turn
-    past the grace. It is dated by its own beginning where that is newer than the
-    stamps, as when a comment wakes an idle session and no hook has opened the turn
-    yet. A command left running, such as a dev server or a Monitor, reads `idle`, so
-    the page doesn't read working for as long as one runs while the agent waits on the
-    user. The page reads working through a command only by a start."""
+    past the grace. An open turn dates it by the turn's opening, since the harness's own
+    date starts again as the user answers each dialog. After a turn the stamps closed,
+    its own beginning dates it where that is newer, as when a comment wakes an idle
+    session and no hook has opened the turn yet. A command left running, such as a dev
+    server or a Monitor, reads `idle`, so the page doesn't read working for as long as
+    one runs while the agent waits on the user. The page reads working through a command
+    only by a start."""
     opened = _moment(present.get("turn_opened"))
     closed = _moment(present.get("turn_closed"))
     if present["session_alive"] is not True:
@@ -395,7 +397,7 @@ def claimant_turn(present: dict, events: list, now: datetime) -> Turn:
         now - renewed < WORKING_GRACE,
         renewed=renewed,
         step=step,
-        step_since=step_since,
+        step_since=opened if step else None,
     )
 
 

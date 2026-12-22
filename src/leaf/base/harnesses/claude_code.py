@@ -520,7 +520,7 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     moment (measured at Claude Code 2.1.283). `busy` is weaker: a background job's
     record stays `busy` across turn endings while its background work runs, so it
     does not prove a turn is running. It says the session works, in its turn or,
-    after the turn ends, in the background (`activity.Turn.busy`). The record belongs to the
+    after the turn ends, in the background (`activity.Turn.step`). The record belongs to the
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)

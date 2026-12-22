@@ -602,7 +602,7 @@ lf-playground[controls] {
         margin-inline: calc(-1 * var(--lf-sp-3));
         padding: var(--lf-sp-2) var(--lf-sp-3);
         background: var(--lf-ground);
-        box-shadow: 0 -8px 8px var(--lf-ground);
+        border-block-start: 1px solid var(--lf-border);
         --lf-playground-row-says: block;
         --lf-playground-row-shows: visible;
       }

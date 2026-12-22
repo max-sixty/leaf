@@ -184,7 +184,7 @@ const Field = Schema.Struct({
 
 
 
-const isControl = (node      )                       =>
+const isControl = (node               )                       =>
   node instanceof HTMLInputElement ||
   node instanceof HTMLSelectElement ||
   node instanceof HTMLTextAreaElement;
@@ -396,14 +396,25 @@ function parseSetting(field       , raw        )       {
   }
 }
 
-/** The control a Source element would be, for what it starts on. */
-const made = (node            )       => {
-  if (typeof node === "string") return document.createTextNode(node);
-  const element = document.createElement(node.tag);
+const MAKES                                              = {
+  input: () => document.createElement("input"),
+  select: () => document.createElement("select"),
+  textarea: () => document.createElement("textarea"),
+  optgroup: () => document.createElement("optgroup"),
+  option: () => document.createElement("option"),
+};
+
+/** The control a Source element would be, for what it starts on: of anything else inside
+ *  one, such as an option's icon, only the words and options count. */
+const made = (node            )                    => {
+  if (typeof node === "string") return [node];
+  const children = node.children.flatMap(made);
+  const element = MAKES[node.tag]?.();
+  if (!element) return children;
   for (const [name, value] of Object.entries(node.attrs))
     element.setAttribute(name, value);
-  element.append(...node.children.map(made));
-  return element;
+  element.append(...children);
+  return [element];
 };
 
 // ---------- reading the forms from Source ----------
@@ -569,7 +580,7 @@ function readForms(children                       )              {
     controls.set(name, [...(controls.get(name) ?? []), node]);
   }
   const fields = [...controls].map(([name, each]) => {
-    const field = fieldOf(name, each.map(made).filter(isControl), names.has(name));
+    const field = fieldOf(name, each.flatMap(made).filter(isControl), names.has(name));
     if (
       field.kind === "texts" &&
       each.some((node) => /^(radio|checkbox)$/.test(attrOf(node, "type")))

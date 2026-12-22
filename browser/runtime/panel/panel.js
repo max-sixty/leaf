@@ -258,7 +258,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
+import { registered } from "../lib/effect-helpers.js";
 
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
@@ -289,7 +291,6 @@ import {
 
 
   tabLabel,
-  threadByKey,
   threadOf,
 } from "./panel-routes.js";
 import {
@@ -387,12 +388,9 @@ import { holds } from "../lib/rect.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
-const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
-
 
 
 
@@ -464,7 +462,6 @@ function panelCore({
   supplyClearance,
   resumeDraft,
   messageCommands,
-  commentOnTarget,
 }              ) {
   const menu = createMenu();
   const threads = createThreads(resumeDraft);
@@ -480,7 +477,6 @@ function panelCore({
     onListActions,
     withdraw,
     onMe,
-    commentOnTarget,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
@@ -906,7 +902,8 @@ function panelCore({
       thread: thread.card,
     },
     yieldToMode,
-    pageComment: field.pageComment,
+    // The page's own comment field, as `c` and `g C` open it.
+    writeOnPage: field.writeOnPage,
     showForSample: thread.showForSample,
     showTask: onLists.showTask,
     // Putting the open thread's view away, which the entry's thread address asks for
@@ -975,28 +972,6 @@ function panelCore({
         tab: top.view === "on-list" ? panelNow().onListTab : null,
         ...place,
       };
-    },
-    // The anchored comment box opening in its home in the row (panel-view.js) clears
-    // the row for it, where the anchored comment box then takes the caret
-    // (annotations/composing/surface.js, `boxPositioned`).
-    revealResponse: clearPanelRow,
-    // The thread whose row in Threads holds `under`, the element under the pointer, and
-    // the row Threads draws for a thread, through which hover links a row and its
-    // passage both ways (annotations/comment-marks.js, `row`). Each asks the rows' own markup, so
-    // a pointer move costs the same however many threads Threads lists.
-    hoveredThread: (under                ) => {
-      const row = panelShows("threads") ? closestAcross(under, THREAD_ROW) : null;
-      return row instanceof HTMLElement
-        ? (threadByKey(row.dataset.lfKey, readAtom(threadStateAtom))?.id ?? null)
-        : null;
-    },
-    threadRow: (id        ) => {
-      const key = threadByKey(id, readAtom(threadStateAtom))?.key;
-      return key && panelShows("threads")
-        ? (shownView()?.querySelector(
-            `${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`,
-          ) ?? null)
-        : null;
     },
   };
 }
@@ -1130,6 +1105,14 @@ export function createPanel(options              ) {
       Layer.effectDiscard(
         Effect.gen(function* () {
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
+          // The comment box opening in its home in the row (panel-view.js) clears the
+          // row for it, where it then takes the caret.
+          const registry = yield* AtomRegistry.AtomRegistry;
+          yield* registered(() =>
+            registry.subscribe(entersPanel, (enters) => {
+              if (enters) clearPanelRow();
+            }),
+          );
         }),
       ),
     ),

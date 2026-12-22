@@ -271,7 +271,7 @@ type GoToOptions = {
     activateMarginEntry: (element: HTMLElement) => unknown;
     marginEntryKind: (element: Element) => string | null;
   } | null;
-  // The box `c` enters from where the user is (annotations/composing/surface.ts,
+  // The box `c` enters from where the user is (annotations/composing/comment-destination.ts,
   // `commentBadge`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
 };

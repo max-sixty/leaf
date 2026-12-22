@@ -42,7 +42,7 @@ import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { CommentSeat } from "/runtime/annotations/composing/anchored-comment-box.js";
+import { CommentSeat } from "/runtime/annotations/composing/box.js";
 import { PanelSeat } from "/runtime/panel/leaf-icon.js";
 import { settled } from "./keyboard-host.mjs";
 import {
@@ -129,7 +129,7 @@ const scene = (props, steps) =>
     s.shared(shown, documentRuntime.registry.get(shown.atom));
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
-    // No comment box stands in the panel's row (anchored-comment-box.js).
+    // No comment box stands in the panel's row (box.js).
     s.shared(CommentSeat, null);
     s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);

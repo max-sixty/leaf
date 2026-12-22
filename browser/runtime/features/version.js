@@ -134,6 +134,7 @@ import {
   gapHolder,
   hasChangeWords,
   loadBase,
+  ownRange,
   paintedSource,
 } from "./version-comparison.js";
 
@@ -946,7 +947,7 @@ export class Versions extends Context.Service                           ()(
                 const outgoingSource = paintedSource(outgoingNodes, widgets);
                 const current = paintedSource(registry.get(pageSourceAtom), widgets);
                 for (const block of changedSince(outgoingSource, current).changed)
-                  backgroundFlash(block);
+                  if (!ownRange(block)) backgroundFlash(block);
                 notifications.notice(`Updated to ${target.label}`, {
                   background: true,
                   about: "update",

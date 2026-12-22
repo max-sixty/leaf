@@ -470,9 +470,11 @@
           <li id="machine-folder">
             <strong>A folder for each page</strong>, usually under
             <code>~/.local/state/leaf/pages/</code>, or under
-            <code>$XDG_STATE_HOME/leaf/pages/</code> if you set that. It holds
-            <code>index.html</code>, the event log and every revision as plain files,
-            which you can read, copy or delete.
+            <code>$XDG_STATE_HOME/leaf/pages/</code> if you set that. Codex’s sandbox
+            can’t write there, so Codex keeps pages in a <code>.leaf</code> folder in
+            your project, which Git ignores. Deleting the project, or its Git worktree,
+            deletes them. A page’s folder holds <code>index.html</code>, the event log
+            and every revision as plain files, which you can read, copy or delete.
           </li>
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,

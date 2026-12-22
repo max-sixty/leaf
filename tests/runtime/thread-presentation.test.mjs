@@ -289,12 +289,12 @@ test("a package's reader replaced in one script keeps the chrome's from drawing 
   const { presenter } = threadPresenter();
   const panel = document.createElement("aside");
   document.body.append(panel);
-  const spec = { parts: () => [], reveal: () => false };
+  const spec = { reveal: () => false };
   const chrome = presenter.registerChromeThreadPresentation(panel, {
     reveal: () => false,
     yielded: () => null,
   });
-  const first = presenter.registerThreadPresentation(
+  const unregisterFirst = presenter.registerThreadPresentation(
     document.createElement("div"),
     spec,
   );
@@ -303,16 +303,15 @@ test("a package's reader replaced in one script keeps the chrome's from drawing 
     panel.remove();
   });
   assert.equal(chrome.primary, false);
-  first.unregister();
-  const second = presenter.registerThreadPresentation(
+  unregisterFirst();
+  const unregisterSecond = presenter.registerThreadPresentation(
     document.createElement("div"),
     spec,
   );
   assert.equal(chrome.primary, false, "the chrome's reader stands in no gap");
   await turns();
   assert.equal(chrome.primary, false);
-  assert.equal(second.primary, true);
-  second.unregister();
+  unregisterSecond();
   assert.equal(
     chrome.primary,
     false,

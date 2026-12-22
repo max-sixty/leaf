@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
+from leaf.base.page_memory import Slot, memo
 from leaf.log.thread_context import (
     active_threads,
     placements,
@@ -249,6 +250,13 @@ def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:
     ]
 
 
+class _Reading(Slot):
+    """The page's last source reading, by the document's bytes and the vocabulary. Most
+    of a check is reading the document, so one made again because the log moved, which a
+    transaction may have to make while the user's own message waits for it, costs
+    little."""
+
+
 def check_source(page_dir: Path, events: list) -> SourceCheck:
     """Validate the saved source's declarations and derive automatic anchor moves.
 
@@ -258,7 +266,6 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     if source_error:
         return SourceCheck(EMPTY_READING, None, [source_error], {})
     html = data.decode("utf-8")
-    document = SourceDocument(html)
     errors = []
     page_registry = None
     try:
@@ -268,12 +275,15 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
             errors.append(Finding("no-layer", values={"page": str(page_dir)}))
     except IncompatibleLayer as error:
         return SourceCheck(
-            SourceReading(document, None), None, list(error.findings), {}
+            SourceReading(SourceDocument(html), None), None, list(error.findings), {}
         )
     except RegistryError as error:
         registry = None
         errors.extend(error.findings)
-    reading = SourceReading(document, registry)
+    reading = memo(page_dir, _Reading).get(
+        (data, registry), lambda: SourceReading(SourceDocument(html), registry)
+    )
+    document = reading.document
     contracts = read_contracts(page_dir)
     document_errors = authored_document_checks(
         document,

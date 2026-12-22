@@ -339,6 +339,9 @@ def cmd_comment(
     body = checked_text(page_dir, text, html=True)
     if check is not None and (markup := drawn_markup(body)):
         check(page_dir, "comment", markup)
+    from leaf.records.revisioning import check_ahead
+
+    check_ahead(page_dir)
     with PageTransaction(page_dir) as page:
         record, found = open_thread(
             page_dir,

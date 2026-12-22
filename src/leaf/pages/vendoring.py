@@ -419,15 +419,23 @@ def _reinit(
 def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
     """Refuse a page this Leaf can't read, whose log is `events`, before a renewal takes
     it from the Leaf that can: every reading skips an event of a type this Leaf doesn't
-    know, as one an update renamed or dropped, and a live version whose files the page
-    lacks shows nothing (`revision_artifact.read_revision`). The page keeps its record,
-    so each later renewal refuses it again, and its server goes on serving the user."""
+    know, as one an update renamed or dropped; a live version whose files the page lacks
+    shows nothing (`revision_artifact.read_revision`); and an event made on a revision the
+    log never put live would be read on whichever one next takes its number. The page
+    keeps its record, so each later renewal refuses it again, and its server goes on
+    serving the user."""
     from leaf.source.revision_artifact import read_revision
 
     if unknown := {event["kind"] for event in events} - kernel_event_kinds().keys():
         raise PageUnreadable(
             f"its log holds events of types this Leaf doesn't know: "
             f"{', '.join(sorted(unknown))}",
+            page_dir,
+        )
+    put_live = {event["revision"] for event in events if "activation" in event}
+    if lost := {e["revision"] for e in events if "revision" in e} - put_live:
+        raise PageUnreadable(
+            f"it holds nothing of r{min(lost)}, a revision its log names",
             page_dir,
         )
     if (live := latest_revision(page_dir)) is not None:

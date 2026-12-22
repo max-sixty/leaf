@@ -41,7 +41,8 @@ from leaf.records.transaction import PageTransaction
 from leaf.source.page_inputs import source_readings
 
 # How many checks run ahead of the transaction before one runs under it, so a page
-# written faster than it checks still goes live.
+# written faster than it checks still goes live. Where only the log moved, as the user
+# commenting moves it, the one under it reads no document again (`check_source`).
 CHECKS_AHEAD = 2
 
 

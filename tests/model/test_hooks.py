@@ -2917,6 +2917,23 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
     vendored_at_another_protocol(page_dir)
 
 
+def said_on_a_version_the_log_lacks(page_dir: Path) -> None:
+    """Leave `page_dir` as protocol 91's bump left a page whose one version an earlier
+    Leaf put live with no event: the user's comment names version 1, a number the
+    source as it stands now would otherwise take, whatever has been saved since."""
+    events_model.append_event(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why?",
+            "attention": True,
+        },
+    )
+    vendored_at_another_protocol(page_dir)
+
+
 @pytest.mark.parametrize(
     ("broken", "reason"),
     [
@@ -2927,6 +2944,10 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
         (
             logged_under_a_renamed_type,
             "its log holds events of types this Leaf doesn't know: todo_status",
+        ),
+        (
+            said_on_a_version_the_log_lacks,
+            "it holds nothing of r1, a revision its log names",
         ),
     ],
 )

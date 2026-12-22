@@ -33,6 +33,7 @@ from leaf.agents.delivery import receive_batch
 from leaf.base.event_reader import read_events
 from leaf.base.files import latest_revision, revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.records.transaction import PageTransaction, acknowledged, unacknowledged
 from leaf.serving import media as media_model
 from leaf.serving.drafts import read_drafts, write_draft
@@ -352,7 +353,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    activation = website_server.activate_source(private)
+    activation = revisioning.activate_source(private)
     assert activation.error is None
     assert activation.revision is not None
     os.utime(

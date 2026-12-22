@@ -24,6 +24,7 @@ from interact_support import (
 from leaf.base.event_reader import read_events
 from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import compose_document
 from leaf.serving.served_state import page as served_page
@@ -127,7 +128,7 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
     notes.parent.mkdir()
     notes.write_text("Notes.\n")
     bind_file(page_dir, "notes", notes)
-    assert website_server.activate_source(page_dir).error is None
+    assert revisioning.activate_source(page_dir).error is None
     public = website_server.initial_state(page_dir, "/example", "release")
     live = website_server.PageStateService(page_dir).page_state()
     assert list(public["files"]) == ["notes"]
@@ -146,7 +147,7 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
     )
     unpublished = website_server.initial_state(page_dir, "/example", "release")
     assert "notes" not in unpublished["data"]["sources"]
-    assert website_server.activate_source(page_dir).error is None
+    assert revisioning.activate_source(page_dir).error is None
     published = website_server.initial_state(page_dir, "/example", "release")
     assert published["data"]["sources"]["notes"]["value"]["text"] == "Notes.\n"
     live = website_server.PageStateService(page_dir).page_state()
@@ -343,7 +344,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
     if published_revision:
-        assert website_server.activate_source(published).revision == 1
+        assert revisioning.activate_source(published).revision == 1
         manifest["pages"]["/examples/decision"]["revisions"] = [
             revision_name(published, 1)
         ]
@@ -674,7 +675,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
         .read_text()
         .replace("</main>", "<p>Private.</p></main>")
     )
-    assert website_server.activate_source(published).revision == 2
+    assert revisioning.activate_source(published).revision == 2
     # Revision 3 adds an authored script, creating a new execution that the
     # release never published and the container serves itself.
     (published / "page").mkdir(exist_ok=True)
@@ -687,7 +688,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
             '<script type="module" src="./page/extra.js"></script></head>',
         )
     )
-    assert website_server.activate_source(published).revision == 3
+    assert revisioning.activate_source(published).revision == 3
     private = revision_path(published, 3)
 
     httpd = LeafHTTPServer(

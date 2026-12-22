@@ -272,3 +272,25 @@ def test_the_user_comments_while_a_save_is_checked(page_dir, monkeypatch, bring)
             release.set()
         brought.result(timeout=STATED_TIMEOUT)
     assert read_revision(page_dir, 2).document.data == REVISED.encode()
+
+
+@pytest.mark.parametrize("bring", [_read, _reply])
+def test_a_check_another_process_overtook_is_made_again(page_dir, monkeypatch, bring):
+    """Two processes check one save at once, each ahead of the page's transaction. The
+    second to open one finds the save live, so its own check, which says to put it live,
+    no longer stands: the save is one revision, and a reply lands on it."""
+    threads = _commented(page_dir)
+    (page_dir / "index.html").write_text(REVISED)
+    ahead = revisioning_model.check_ahead
+
+    def overtaken(page):
+        ahead(page)
+        monkeypatch.setattr(revisioning_model, "check_ahead", ahead)
+        with fresh_process():
+            assert activate_source(page_dir).created
+
+    monkeypatch.setattr(revisioning_model, "check_ahead", overtaken)
+    bring(page_dir, threads)
+    assert list_revisions(page_dir) == [1, 2]
+    live = [event for event in read_events(page_dir) if "activation" in event]
+    assert [event["kind"] for event in live] == ["version", "activation"]

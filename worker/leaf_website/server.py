@@ -102,7 +102,7 @@ from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
@@ -459,8 +459,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     Membership says a move still needs an answer. Its value names an existing
     provider delivery, or None where the harness may start one.
     """
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         if activation.error:
             raise ValueError(activation.error)
         # The owed answers already carry their update's workflow, including its
@@ -1010,8 +1009,7 @@ class WebsiteCodexHarness:
         How the turn ended is already on the record: `turn_stream_completed` carries
         its status and fault before this runs.
         """
-        with PageTransaction(page_dir) as page:
-            activation = activate_source(page_dir, transaction=page)
+        with activated_page(page_dir) as (page, activation):
             with flocked(session_lock_path(thread_id)):
                 current = session_record(thread_id)
                 claim = page.active_claim

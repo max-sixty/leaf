@@ -30,6 +30,7 @@ from interact_support import (
 from leaf.base.event_reader import read_events
 from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
+from leaf.records import revisioning
 from leaf.serving import drafts as drafts_model
 from leaf.source.file_bindings import bind_file
 from leaf.source.revision_artifact import revision_path
@@ -230,7 +231,7 @@ def test_public_and_private_snapshots_keep_a_stored_revisions_publication_date(
 ):
     from leaf.pages import page_snapshot
 
-    activation = website_server.activate_source(page_dir)
+    activation = revisioning.activate_source(page_dir)
     assert activation.error is None
     revision = activation.revision
     assert not any(event["kind"] == "version" for event in read_events(page_dir))
@@ -370,7 +371,7 @@ def test_publishing_saved_responses_keeps_the_reading_a_tab_holds(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    assert website_server.activate_source(private).error is None
+    assert revisioning.activate_source(private).error is None
     service = website_server.PageStateService(private)
     held = tail.answer(service.page_state(), None, private)["browser"]["basis"]["key"]
     with durable_page_store() as (store_url, stored):
@@ -806,7 +807,6 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
     holds what it checked, so the next settle publishes the page again, though the
     page is back as the publication before left it, and though a tab's read activates
     the page again while the publication uploads (`storage.Publications`)."""
-    from leaf.records import revisioning
     from leaf_website.storage import restore
 
     site = tmp_path / "site"

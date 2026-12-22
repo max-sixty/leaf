@@ -662,7 +662,8 @@ export const panelRow = (get           = readAtom) => {
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
-    ? !folded && (Boolean(panelTop(get)) || bareAnchored || response || offers)
+    ? !folded &&
+      (Boolean(panelTop(get)) || bareAnchored || response || (offers && canClose))
     : onViewStands(get);
   return { anchored, response, canClose, folded, bareAnchored, leafCloses };
 };

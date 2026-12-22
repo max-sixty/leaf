@@ -48,6 +48,7 @@ from leaf.source.file_bindings import (
     read_file,
     save_file,
 )
+from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -408,6 +409,25 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
     return None
 
 
+def capture_gate(endpoint: RouteEndpoint) -> Response | None:
+    """Answer what the runtime sends of its own accord from a page shown from a capture
+    (`page_snapshot.PageSnapshot`), which records nothing, or from one of its samples:
+    an error report with no content, and a bookkeeping event, such as the `read` a page
+    sends once it has shown an agent message whole, as refused for good, so the page
+    doesn't send it again. Neither answer is an error status, because Chrome reports a
+    failed fetch as a console error, which a check of the page would count against it.
+    A page that writes without a gesture still meets `writable_gate`'s refusal."""
+    if endpoint.interaction_owner().source.writable:
+        return None
+    kind = endpoint.posted.get("kind")
+    if kind != "error" and kind not in kinds_declaring("bookkeeping"):
+        return None
+    endpoint.housekeeping = True
+    if kind == "error":
+        return endpoint.content(204, "application/json", b"")
+    return endpoint.refuse("a capture records no reading", 200)
+
+
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
@@ -627,7 +647,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     ),
     "/api/event": PostRoute(
         accept_event_route,
-        (writable_gate, layer_gate, body_gate),
+        (capture_gate, writable_gate, layer_gate, body_gate),
         events=True,
     ),
 }

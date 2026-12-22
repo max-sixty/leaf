@@ -41,7 +41,8 @@ Most sessions with the plugin installed never claim a page, so a hook run
 `--if-claimed` returns early in `main` without recording session state when the
 session holds no claim: Codex's tool hook, Antigravity's `PreInvocation` and `Stop`,
 and every Claude Code hook but PreToolUse. Codex's other hooks record the provider
-turn a later claim rests on, so they always run. Claude Code's PreToolUse runs
+turn a later claim rests on, so they run in every session, except that no hook runs
+before a Leaf first has for this user (`bin/leaf`). Claude Code's PreToolUse runs
 once before each `leaf` command, and in an unclaimed session opens the turn the
 skipped prompt hook would have, so a claim that command makes joins it. Hooks that
 do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
@@ -75,13 +76,11 @@ session; `harness.hook_harness` says why neither comes from the environment. Eve
 hook runs the Leaf its harness loaded (`session-lifetime.md`, "Which Leaf runs a
 session")."""
 
-import io
 import json
 import os
 import sys
 import tempfile
 import time
-from contextlib import redirect_stdout
 from typing import NoReturn
 
 from leaf.base.claims import held_claims
@@ -140,23 +139,8 @@ def cmd_hook(
 
     if not _normalized:
         payload = HOOK_HARNESSES[harness].hook_payload(payload)
-    event = payload.get("hook_event_name")
-    buffer = io.StringIO()
-    if not unclaimed:
-        with redirect_stdout(buffer):
-            _cmd_hook(harness, payload)
-    output = buffer.getvalue()
-    if output:
-        sys.stdout.write(output)
-        sys.stdout.flush()
-    elif (
-        isinstance(event, str)
-        and (empty := HOOK_HARNESSES[harness].hook_empty(event)) is not None
-    ):
-        print(json.dumps(empty), flush=True)
-
-
-def _cmd_hook(harness: str, payload: dict) -> None:
+    if unclaimed:
+        return
     started = time.monotonic()
     from leaf.base.harness import hook_harness
 

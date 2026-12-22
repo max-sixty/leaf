@@ -497,7 +497,10 @@ def new_arm(ref: str | None, scratch: Path, paths: Iterable[str] = (".",)) -> Ar
     """`paths` at `ref`, or as the working tree has them now when `ref` is None,
     built in a directory of their own under `scratch`'s `arms/` (`build_arm`). The
     directory is named at random, so a child reading its plugin's path can't tell
-    which arm it is."""
+    which arm it is.
+
+    A whole tree and its environment take longer to remove than a harness leaves a
+    command it stops (about a second in Claude Code, before SIGKILL)."""
     (scratch / "arms").mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="arm-", dir=scratch / "arms"))
     return Arm(directory, build_arm(ref, directory, paths=paths))

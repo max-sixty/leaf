@@ -109,7 +109,9 @@ def test_a_start_holds_until_its_generation_ends():
     the generation that wrote it (`activity.start_holds`): the agent's word stands
     until it says otherwise. One a generation before the session's id was taken up
     again wrote holds nothing, and neither does any once the session ends. The
-    harness's record still reads an interrupt as the turn's end (`claimant_turn`)."""
+    harness's record still reads an interrupt as the turn's end (`claimant_turn`),
+    whatever is written on the page after it, and only the claimant's own start renews
+    its open turn."""
     base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 
     def iso(mins: int) -> str:
@@ -143,12 +145,22 @@ def test_a_start_holds_until_its_generation_ends():
     assert holds("t2", 3)
     assert not holds("t1", 4, session_alive=False)
 
-    interrupted = activity_model.claimant_turn(
-        present(live_turn={"state": "idle", "since": iso(7)}),
-        [{"kind": "start", "ts": iso(6)}],
-        base + timedelta(minutes=8),
-    )
-    assert not interrupted.running and interrupted.ended == base + timedelta(minutes=7)
+    for session in ("s1", "s2"):
+        interrupted = activity_model.claimant_turn(
+            present(live_turn={"state": "idle", "since": iso(7)}),
+            [{"kind": "start", "session": session, "ts": iso(8)}],
+            base + timedelta(minutes=9),
+        )
+        assert not interrupted.running
+        assert interrupted.ended == base + timedelta(minutes=7)
+        # With no word from the harness, the turn runs on past the working grace of its
+        # opening only where the claimant wrote the start.
+        unseen = activity_model.claimant_turn(
+            present(),
+            [{"kind": "start", "session": session, "ts": iso(8)}],
+            base + timedelta(minutes=21),
+        )
+        assert (unseen.running, unseen.ended) == (session == "s1", None)
     owed = {
         "seq": 1,
         "handed_seq": 2,

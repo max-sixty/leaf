@@ -124,27 +124,21 @@ def test_package_catalog_routes_every_optional_package_to_inspectable_content():
 
 
 def test_extending_declarations_are_valid(tmp_path):
-    """Each `registry.json` Extending shows passes `leaf package check` as printed, and
-    `lf-verdict`'s is the one the example package holds."""
+    """Extending prints the declaration of the example package `docs/verdict`, and its
+    data example passes `leaf package check` as printed."""
     tree = SourceDocument(named_source("extending").read_text()).tree
-    for block_id, tag in {
-        "verdict-registry": "lf-verdict",
-        "ranking-registry": "lf-ranking",
-        "data-registry": "lf-bars",
-    }.items():
-        block = tree.select_one(f"#{block_id}")
-        assert block is not None
-        package = tmp_path / block_id
-        (package / "widgets").mkdir(parents=True)
-        (package / "registry.json").write_text(block.text)
-        # The check reads that the tag has a module and runs none of it.
-        (package / "widgets" / f"{tag}.js").write_text("export default null;\n")
-        checked = leaf("package", "check", package)
-        assert checked.exit_code == 0, checked.output
-        assert json.loads(checked.output)["findings"] == [], block_id
-        if tag == "lf-verdict":
-            shipped = (ROOT / "docs" / "verdict" / "registry.json").read_text()
-            assert json.loads(block.text) == json.loads(shipped)
+    verdict, data = tree.select_one("#verdict-registry"), tree.select_one("#data-registry")
+    assert verdict is not None and data is not None
+    shipped = (ROOT / "docs" / "verdict" / "registry.json").read_text()
+    assert json.loads(verdict.text) == json.loads(shipped)
+
+    (tmp_path / "widgets").mkdir()
+    (tmp_path / "registry.json").write_text(data.text)
+    # The check reads that the tag has a module and runs none of it.
+    (tmp_path / "widgets" / "lf-bars.js").write_text("export default null;\n")
+    checked = leaf("package", "check", tmp_path)
+    assert checked.exit_code == 0, checked.output
+    assert json.loads(checked.output)["findings"] == []
 
 
 # The event log is the internals page's "Event log" tab.

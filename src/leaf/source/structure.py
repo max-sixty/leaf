@@ -477,10 +477,13 @@ class SourceDocument:
     @property
     def title(self) -> str:
         """What the page is called: the text of its first `<title>`, as a browser's
-        `document.title` reads it, which passes by a drawing's own."""
+        `document.title` reads it, which passes by a drawing's and a template's."""
         for title in self.tree.find_all("title"):
-            if title.namespace is turbohtml.Namespace.HTML:
-                return " ".join(title.text.split())
+            if title.namespace is turbohtml.Namespace.HTML and not title.closest(
+                "template"
+            ):
+                words = re.split(f"[{''.join(ASCII_WHITESPACE)}]", title.text)
+                return " ".join(filter(None, words))
         return ""
 
     @cached_property

@@ -764,8 +764,9 @@ def test_an_anchorless_comment_uses_the_last_good_revision_during_an_edit(page_d
 @pytest.mark.parametrize(
     "html,title",
     [
-        ("<title>Launch\n  &amp; learn </title><p>Text.", "Launch & learn"),
+        ("<title>Launch\n  &amp;&nbsp;learn </title><p>Text.", "Launch &\u00a0learn"),
         ("<svg><title>Drawing</title></svg><title>Page</title>", "Page"),
+        ("<template><title>Sample</title></template><title>Page</title>", "Page"),
         ("<svg><title>Drawing</title></svg>", ""),
     ],
 )

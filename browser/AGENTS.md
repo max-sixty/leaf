@@ -34,9 +34,8 @@ they are in and the secondary controls named below.
 - **Controls stay where the user aims.** A press, hover, focus or key moves neither the
   control under it nor that control's neighbours. A box grows away from the edge its
   controls stand on, or keeps its size while its controls are in use. Where pressing a
-  control removes it, what comes next may take its place: once the user resolves a
-  thread, the next thread's Resolve stands in the same spot. Nothing hard to undo
-  arrives under a pointer that hasn't moved.
+  control removes it, the result may take its place, as the next thread's Resolve does
+  after a Resolve. Nothing hard to undo arrives under a pointer that hasn't moved.
 - **Room is held only for what will be drawn.** Something that may never come, such as a
   failed save, takes over a place that already shows something else, so no blank room is
   kept for it. A control does keep room at rest for what it will show itself, such as
@@ -70,8 +69,12 @@ they are in and the secondary controls named below.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
-- `runtime/records/typed-words.js` puts typed words back after every draw of the page,
-  so a view redraws without checking whether the user is typing in it.
+- Words typed in a field the page's author wrote outlast whatever draws over them:
+  `runtime/records/typed-words.js` puts them back, so a view redraws without checking
+  whether the user is typing there. A field that a widget or Leaf's chrome draws gets no
+  such help. Its owner keeps the words and hands them, with the caret, to whatever
+  replaces the field: a widget through `draft(id, verb)` or `Kept`, Leaf's own boxes
+  through the draft's editing session (`runtime/records/editor-sessions.js`).
 - **Editing something keeps it where it stood and as it read.** An editor shows the
   words where the display showed them, in the same type and with the same line breaks,
   and adds only what editing needs.

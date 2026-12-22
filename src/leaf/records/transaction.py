@@ -292,8 +292,9 @@ def reading_page(page_dir: Path) -> Generator[None]:
 def _refused_registry(page_dir: Path) -> Refused | None:
     """Why the registry one of the page's revisions selects is refused, or None where
     none is. A validation that fails without refusing says nothing of the packages, nor
-    does a log that can't be read for the page's revisions."""
+    does a page whose log, or whose versions' files, can't be read."""
     from leaf.source.layer import selected_registry
+    from leaf.source.registry.contract import RegistryError
     from leaf.source.revision_artifact import read_revision
 
     try:
@@ -305,7 +306,7 @@ def _refused_registry(page_dir: Path) -> Refused | None:
             selected_registry(
                 read_revision(page_dir, revision).manifest["layer"], page_dir
             )
-        except Refused as refused:
+        except RegistryError as refused:
             return refused
         except Exception:
             continue

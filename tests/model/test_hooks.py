@@ -3305,6 +3305,23 @@ def test_a_fault_in_leaf_reads_as_one_on_a_page_whose_packages_hold(
     assert "leaf page init --package" not in context
 
 
+def test_a_page_without_its_versions_is_an_earlier_leafs_not_a_broken_packages(
+    page_dir,
+):
+    """A page an earlier Leaf wrote can fail a reading before Leaf looks for its
+    versions' files. The packages those versions select can't be read then, which is no
+    sign that one broke."""
+    stamp_version(page_dir)
+    for stored in (page_dir / schema_model.REVISIONS_DIR).iterdir():
+        stored.unlink()
+
+    with fresh_process(), pytest.raises(PageUnreadable) as refused:
+        with transaction_model.reading_page(page_dir):
+            raise KeyError("ranks")
+    assert "Leaf can't read the page: KeyError: 'ranks'" in str(refused.value)
+    assert f"Move {page_dir} to an unused name" in str(refused.value)
+
+
 def renewed_over_an_older_log(page_dir: Path) -> None:
     logged_under_an_older_protocol(page_dir)
     vendoring_model.renew_layer(page_dir, harness_model.session_harness())

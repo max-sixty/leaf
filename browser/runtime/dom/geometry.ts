@@ -651,8 +651,8 @@ export const landingBand = (
     );
   return band;
 };
-// How far up from the window's foot a landing stops for the covers standing at that
-// foot (`coverBoxes`), read where they come to rest: their reach, with the room the
+// How far up from the window's foot a landing stops for an on-screen keyboard over it and
+// the covers standing at that foot (`coverBoxes`), read where they come to rest: their reach, with the room the
 // root keeps above them (`--lf-landing-foot`, base.css), or null where none stands
 // there or nothing states that room, as on an export. `across` narrows them to the
 // covers in a destination's columns.
@@ -673,9 +673,10 @@ function footCover(
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
-  let top = bottom;
+  const shown = windowHeight();
+  let top = shown;
   for (const box of boxes)
-    if (box.top + box.bottom > bottom && (!across || overlapsAcross(box, across)))
+    if (box.top + box.bottom > shown && (!across || overlapsAcross(box, across)))
       top = Math.min(top, box.top);
   return top < bottom ? bottom - top + clear : null;
 }

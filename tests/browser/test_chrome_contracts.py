@@ -1851,8 +1851,13 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
     assert before["y"] + before["height"] > 367 - panel_h - 14, before
     leave(367)
     page.wait_for_function(editor_clear)
+    # The words it is about come up with it, clear of the panel.
+    words = page.locator("#low p").bounding_box()
+    assert words["y"] >= 0, words
+    assert words["y"] + words["height"] <= panel.bounding_box()["y"], words
     field.click()
     page.keyboard.type("Still reachable")
+    rendered(page)
 
     # Scrolled away from, the box stays behind as the viewport grows and shrinks again:
     # a shrink covers only a box the window showed.

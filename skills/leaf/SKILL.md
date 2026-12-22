@@ -84,8 +84,8 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
 
    Leave a clear line under the button, where Leaf says whether you have the answer and
    offers Undo. After a reload it fills the fields in again and sends the form's `input`
-   event, on which the page draws whatever follows from them. So the page needs no `submit`
-   handler, saved copy or “sent” of its own.
+   event, on which the page draws whatever follows from them, the condition included. So the
+   page needs no `submit` handler, saved copy or “sent” of its own.
 
    A question the user can answer by itself has a form of its own. Settings that start on what
    you propose share one form, with one button to accept them all. Say in words which answer you
@@ -119,5 +119,5 @@ anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when someone who will read
-the page can't reach its address, such as the user on their phone; and
+the page can't reach its address, such as a colleague, or the user on their phone; and
 `references/conversation-loop.md` for work that goes on after your turn.

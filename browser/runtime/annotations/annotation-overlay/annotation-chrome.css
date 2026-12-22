@@ -124,13 +124,21 @@
     max-width: var(--lf-comment-frame-max-width);
     grid-template-columns: minmax(0, 1fr);
     --lf-comment-box-h: calc(var(--lf-response-height) + 2 * var(--lf-thread-frame));
-    /* Safari 18 stretches a `1fr` row to the box's max-height. */
-    grid-template-rows: minmax(var(--lf-comment-box-h), max-content);
+    grid-template-rows: minmax(var(--lf-comment-box-h), 1fr);
     grid-auto-rows: auto;
     align-items: end;
     max-height: var(--lf-float-h, calc(100dvh - var(--lf-head-room) - 16px));
     padding: var(--lf-comment-frame-top) 0 var(--lf-comment-frame-bottom);
     pointer-events: none;
+  }
+  /* Safari 18 stretches a `1fr` row to the box's max-height. */
+  @supports not (anchor-name: --a) {
+    .lf-anchored-comment-box:not(
+      [data-lf-target-only],
+      [data-lf-presentation="inline"]
+    ) {
+      grid-template-rows: minmax(var(--lf-comment-box-h), max-content);
+    }
   }
   .lf-anchored-comment-box:has(.lf-compose-field > leaf-text:state(overflows)):not(
       [data-lf-presentation="inline"]

@@ -35,8 +35,8 @@ isn't here may still differ.
   someone commented on doesn't open their thread, which opens from its marker beside the
   words. A draft opens for editing with the caret at its end, not at the word you tapped.
 - **Safari 18, on a Mac or an iPhone.** The same, and the floating panel starts a few
-  pixels off the window's left edge, the comment button of a question or a chart stands
-  on the heading below it, and a comment box opened beside its subject fills the window.
+  pixels off the window's left edge, a question's comment button stands on the heading
+  below it, and a comment box opened from that button stays put while the page scrolls.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -494,9 +494,11 @@ each form once the browsers that need it are below the versions at the top of th
 
 - **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
   browser away.
-- **Before 26**, anchor positioning, so what Leaf places beside a page's words stands
-  where the page's flow leaves it. Nothing makes up for it. A computed style there has no
-  `anchorName` or `positionAnchor`.
+- **Before 26**, anchor positioning, so a box Leaf anchors stands where the page's flow
+  leaves it. Leaf makes up for none of that. A computed style there has no `anchorName` or
+  `positionAnchor`. A `1fr` row in a positioned box also grows to the box's
+  `max-height`, so there the comment box sizes its row by `max-content`
+  (`annotation-chrome.css`).
 - **Before 26.2**, `window.navigation` and `document.caretPositionFromPoint`. A page with
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press

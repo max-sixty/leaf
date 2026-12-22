@@ -845,13 +845,14 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
     assert watch.acquire()
     try:
         list(watch.tick())
-        mark = watch.mark()
         assert native.observers == {}
-        append_carried_log_record(
-            page_dir, {"kind": "comment", "author": "user", "text": "hi"}
+        _write_during_native_wait(
+            watch,
+            lambda: append_carried_log_record(
+                page_dir, {"kind": "comment", "author": "user", "text": "hi"}
+            ),
+            monkeypatch,
         )
-        assert watch.await_news(mark, timeout=STATED_TIMEOUT)
-        assert watch.changes is not None
         looking = file_changes.changed([(watch.changes, watch.changes.mark())])
         asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
     finally:
@@ -870,6 +871,49 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
         assert str(written) in collecting.batch(STATED_TIMEOUT)
     finally:
         collecting.close()
+
+
+def test_a_refused_directory_is_looked_at_while_another_keeps_changing(
+    tmp_path, monkeypatch, native
+):
+    """Every event a process hears wakes its waits, so a busy directory, as the state
+    home's is with many sessions, must not put off the look at one the system refused
+    a watch."""
+    from leaf.log import file_changes
+
+    refused, busy = tmp_path / "refused", tmp_path / "busy"
+    refused.mkdir()
+    busy.mkdir()
+    schedule = native._schedule
+
+    def system(path, recursive, *, polling):
+        if path == refused and not polling:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        return schedule(path, recursive, polling=polling)
+
+    monkeypatch.setattr(native, "_schedule", system)
+    changes = file_changes.FileChanges(
+        {refused: False, busy: False}, lambda path: path.parent == refused
+    )
+    looked = threading.Event()
+
+    def write():
+        while not looked.wait(0.05):
+            (busy / "written").write_text("x")
+
+    writer = threading.Thread(target=write)
+    writer.start()
+    try:
+        looking = file_changes.changed([(changes, changes.mark())])
+        asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
+        # The refusal costs only the waits on that directory.
+        heard = file_changes.FileChanges({busy: False}, lambda _path: False)
+        assert not heard.wait(heard.mark(), 2 * file_changes.REFUSED_LOOK_S)
+        heard.close()
+    finally:
+        looked.set()
+        writer.join()
+        changes.close()
 
 
 def test_any_other_native_watcher_failure_reaches_its_owner(

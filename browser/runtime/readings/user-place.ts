@@ -252,7 +252,7 @@ export function readingAt(column: Element): Range | Element | null {
     if (!inner || inner === reading) break;
     reading = inner;
   }
-  const caret = document.caretPositionFromPoint(x, line, { shadowRoots });
+  const caret = document.caretPositionFromPoint?.(x, line, { shadowRoots });
   const text = caret?.offsetNode;
   if (caret && text instanceof Text && text.length) {
     const at = Math.min(caret.offset, text.length - 1);

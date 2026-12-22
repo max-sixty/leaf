@@ -231,7 +231,7 @@ function caretAt(
   x        ,
   y        ,
 )               {
-  const pos = document.caretPositionFromPoint(x, y);
+  const pos = document.caretPositionFromPoint?.(x, y);
   if (!pos) return null;
   const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
   return offset === null ? null : [offset, offset];

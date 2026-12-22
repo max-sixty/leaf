@@ -73,7 +73,7 @@ export const EntryPlaceSchema = Schema.Struct({
 
 
 export const placeHere = ()             => {
-  const entry = window.navigation.currentEntry;
+  const entry = window.navigation?.currentEntry;
   return { key: entry?.key ?? null, url: entry?.url ?? null };
 };
 
@@ -195,9 +195,9 @@ export const keepPlace =                                     (
           if (shown) closeNativeLayer(shown);
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
-        navigation.addEventListener("currententrychange", left);
+        navigation?.addEventListener("currententrychange", left);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => navigation.removeEventListener("currententrychange", left)),
+          Effect.sync(() => navigation?.removeEventListener("currententrychange", left)),
         );
         left();
         return Component.noop;

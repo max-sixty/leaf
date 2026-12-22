@@ -75,6 +75,7 @@ installMoveSelection(holdSelection);
 // level (`js-top-level-await` in src/leaf/source/js_lint.py says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
+  if (document.documentElement.hasAttribute("data-lf-outdated")) return;
   initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();

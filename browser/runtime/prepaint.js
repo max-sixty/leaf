@@ -218,6 +218,14 @@
       event.detail?.page === true,
     ),
   );
+  // A browser too old for Leaf gets the readable fallback, a notice naming the versions
+  // that have what Leaf needs (bootstrap.js), and no boot (leaf.js). Anchor positioning
+  // stands for all of it: of the features Leaf can't do without, it is the one the
+  // supported browsers took up last (browser/browser-support.md).
+  if (!CSS.supports("anchor-name", "--a")) {
+    root.toggleAttribute("data-lf-outdated", true);
+    fault("the browser is older than Leaf needs", true);
+  }
 
   // Which page this document is, as the prefix of what the browser tab keeps for it.
   // Web storage is the origin's, and an origin holds more than one page: the reading

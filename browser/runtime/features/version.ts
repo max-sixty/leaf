@@ -437,8 +437,9 @@ const comparisonLoad = Atom.make((get) => {
         drawn,
       );
       // The card the user had open stays open on the same change as now read.
-      const opened = get.once(openedChangeAtom);
-      const key = opened && changeKey(opened);
+      const current = comparisonState.peek();
+      const key =
+        current.phase === "showing" && current.opened && changeKey(current.opened);
       compare({
         phase: "showing",
         base,

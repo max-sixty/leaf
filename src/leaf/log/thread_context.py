@@ -95,7 +95,12 @@ def sample_events(
         elif selected.intersection(event.get("moved", {})):
             # A stamp, or a reply in a thread left behind, brings only the moves.
             copied[event["id"]] = {
-                **{key: event[key] for key in ("id", "ts", "revision", "moved")},
+                **{key: event[key] for key in ("id", "ts", "revision")},
+                "moved": {
+                    thread: anchor
+                    for thread, anchor in event["moved"].items()
+                    if thread in selected
+                },
                 "kind": "activation",
                 "author": "page",
                 "attention": False,

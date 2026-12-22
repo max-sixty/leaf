@@ -270,6 +270,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     document = structure_model.SourceDocument((page_dir / "index.html").read_text())
     selected = {roots["Alpha"]["id"], roots["Gamma"]["id"]}
     copied = sample_events(document, events, selected)
+    assert {thread for e in copied for thread in e.get("moved", {})} == selected
     child_threads = build_threads(copied, enclosing_ids(document))
     assert all(
         child_threads[identity]["anchor"] == {"element": "labels"}

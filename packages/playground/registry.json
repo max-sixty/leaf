@@ -99,7 +99,7 @@
     },
     "content": "empty",
     "owners": ["lf-playground-preset"],
-    "instructions": "Set `for` to the field’s name, and write `value` as the field’s own `value` attribute holds it, `true` or `false` for a checkbox, and space-separated values for a `<select multiple>`."
+    "instructions": "Set `for` to the field’s name, and write `value` as the field’s own `value` attribute holds it, `true` or `false` for a checkbox with no `value`, and space-separated values for a `<select multiple>` or checkboxes with values."
   },
   "lf-playground-output": {
     "description": "The words sent with the answer. Without it, the names and values are sent alone.",

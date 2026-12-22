@@ -224,7 +224,7 @@ leaf-text.lf-response-control,
 :where(
   [data-lf-content="data"]:not([data-lf-verbatim]):is(
       [inert][aria-busy],
-      [aria-busy]:has(> pre),
+      [aria-busy]:has(> pre:not([data-lf-gen])),
       [contenteditable="false"][data-lf-failed]
     )
 ) {
@@ -238,7 +238,7 @@ leaf-text.lf-response-control,
 :where(
     [data-lf-content="data"]:not([data-lf-verbatim]):is(
         [inert][aria-busy],
-        [aria-busy]:has(> pre),
+        [aria-busy]:has(> pre:not([data-lf-gen])),
         [contenteditable="false"][data-lf-failed]
       )
   )

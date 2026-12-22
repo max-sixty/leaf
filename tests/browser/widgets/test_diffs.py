@@ -1372,6 +1372,53 @@ def test_the_author_s_patch_stands_until_its_lines_are_drawn(browser, serve):
     expect(written).to_have_count(0)
 
 
+def test_hidden_lines_open_without_dropping_the_words_selected_in_a_plain_file(
+    browser, serve
+):
+    """A selection holds a file's colours back, so lines opened then come in plain ink."""
+    before = "".join(f"value_{n} = {n}\n" for n in range(30))
+    after = before.replace("value_20 = 20", "value_20 = 21")
+    app = "\n".join(
+        difflib.unified_diff(
+            before.splitlines(), after.splitlines(), "a/app.py", "b/app.py", lineterm=""
+        )
+    )
+    url = serve(
+        leaf_page("Hidden", '<lf-diff id="patch" source="review-patch"></lf-diff>')
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        {
+            "files": [
+                {
+                    "path": "app.py",
+                    "patch": f"diff --git a/app.py b/app.py\n{app}\n",
+                    "before": before,
+                }
+            ]
+        },
+    )
+    context = browser.new_context()
+    held = []
+    context.route("**/vendor/syntax/python.js", lambda route: held.append(route))
+    page = open_page(browser, url, context=context, upgraded=False)
+    holding(page, held, 1, "the grammar")
+    rows = page.locator("lf-diff .lf-diff-rows")
+    word = word_point(
+        rows.locator("[data-line]").filter(has_text="value_20 = 21"), "value_20"
+    )
+    page.mouse.dblclick(word["x"], word["y"])
+    held[0].continue_()
+    wait_until_ready(page)
+    rows.get_by_role("button", name="Show all").first.press("Enter")
+    expect(rows).to_contain_text("value_3 = 3")
+    assert page.evaluate("getSelection().toString()") == "value_20"
+    assert rows.locator("[data-lf-syn]").count() == 0
+    page.evaluate("getSelection().removeAllRanges()")
+    expect(rows.locator("[data-lf-syn]").first).to_be_visible()
+
+
 def test_a_file_whose_colours_never_come_stays_readable(browser, serve):
     """A file in no language Leaf colours, and one whose grammar fails to load, keep
     their lines in plain ink, and the hidden lines of the second still open."""

@@ -1235,10 +1235,11 @@ async function loadLanguage({ renderer }: PreparedFile, lang: string) {
 // between. One whose language fails to load says so as it draws (`renderFile`).
 async function highlight(file: ParsedFile, signal: AbortSignal) {
   const lang = langForPath(file.name);
+  if (!lang) return;
   const ready = await prepare(file);
-  if (lang) await loadLanguage(ready, lang);
+  await loadLanguage(ready, lang);
   await new Promise((resolve) => setTimeout(resolve));
-  if (!signal.aborted) ready.renderer.renderDiff(inLanguage(file, lang ?? "text"));
+  if (!signal.aborted) ready.renderer.renderDiff(inLanguage(file, lang));
 }
 
 // A file whose colours fail stays readable in plain ink.
@@ -1438,9 +1439,10 @@ type Entry = {
   readonly rendering: Rendering | null;
   /** Whether `rendering` is of the file's current parse. */
   readonly current: boolean;
-  /** Whether the next rows drawn for the file come in its colours: those are ready, or
-   *  the rows they replace have theirs. */
-  readonly inked: boolean;
+  /** Whether the rows last drawn for the file have the colours they will ever have. */
+  readonly coloured: boolean;
+  /** Whether the colours of the file's parse are ready to draw. */
+  readonly highlighted: boolean;
   readonly wanted: boolean;
 };
 
@@ -1454,8 +1456,8 @@ type Derived = {
   readonly tools: boolean;
   /** Whether every file the user wants drawn is drawn from its current parse. */
   readonly settled: boolean;
-  /** The parses, by `fileKey`, whose ready colours are drawn now. Each landing lays the
-   *  page out again, so they land once 1, 2, 4, 8 and so on are ready, and once all are. */
+  /** The parses, by `fileKey`, whose colours are drawn now. Each landing lays the page
+   *  out again, so they land once 1, 2, 4, 8 and so on are ready, and once all are. */
   readonly landing: ReadonlySet<string>;
 };
 
@@ -1580,12 +1582,19 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       // An earlier parse's rows stand only in an open file the reader can see.
       rendering: current || (open && !filtered) ? drawn : null,
       current,
-      inked: drawn?.coloured || (parsed !== null && highlighted.has(parsed.fileKey)),
+      coloured: drawn?.coloured ?? false,
+      highlighted: parsed !== null && highlighted.has(parsed.fileKey),
       wanted,
     };
   });
   const wanted = entries.filter((entry) => entry.wanted);
-  const batch = 2 ** Math.floor(Math.log2(highlighted.size));
+  const parses = new Set(
+    wanted.flatMap(({ source }) => ("file" in source ? [source.fileKey] : [])),
+  );
+  const ready = model.highlighted.filter((fileKey) => parses.has(fileKey));
+  const batch = wanted.every((entry) => entry.coloured || entry.highlighted)
+    ? ready.length
+    : 2 ** Math.floor(Math.log2(ready.length));
   const derived = {
     records,
     origins: originsOf(props),
@@ -1594,9 +1603,7 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     active,
     tools: !props.singleFile && entries.length > 1,
     settled: wanted.every((entry) => entry.current),
-    landing: wanted.every((entry) => entry.inked)
-      ? highlighted
-      : new Set(model.highlighted.slice(0, batch)),
+    landing: new Set(ready.slice(0, batch)),
   };
   derivations.set(model, { props, derived });
   return derived;
@@ -3225,48 +3232,44 @@ const heldByUser = (path: string) => {
 // ending in them, so a file the user has one in keeps its plain ink until it goes.
 const userLeaves = (path: string) =>
   Stream.mergeAll(
-    ["selectionchange", "pointerup", "pointercancel"].map((type) =>
+    ["selectionchange", "pointerup", "pointercancel", "keyup"].map((type) =>
       Stream.fromEventListener(document, type),
     ),
     { concurrency: "unbounded" },
   ).pipe(
-    // A line is `:active` until its `pointerup` has been handled.
+    // A line is `:active` until the event that ends the press has been handled.
     Stream.tap(() => Effect.yieldNow),
     Stream.merge(Stream.succeed(null)),
     Stream.takeUntil(() => !heldByUser(path)),
     Stream.runDrain,
   );
 
-const highlightFile = ({ file }: ParsedSource) =>
-  Effect.tryPromise((signal) => afterPresentation(() => highlight(file, signal))).pipe(
-    Effect.ignore,
-  );
+const attempt = <A>(work: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 // A file's rows drawn by Pierre while the file is wanted and its rows of its current
 // text and expansion state are missing, in a Subscription named by that text
 // (`fileKey`) and expansion, so a revision or expansion closes an older drawing before
-// it lands. Another draws rows that stand in plain ink again in colour. Rows that
-// replace coloured ones come coloured, so those of a new text wait for its highlight.
+// it lands. Once the colours of plain rows land, another draws the rows in them. Rows
+// that replace coloured ones come coloured, so those of a new text are highlighted first.
+// An expansion of plain rows stays plain, since the user may have words of them selected.
 const renderOne = (
-  { expanded, expandedKey, current, inked, rendering }: Entry,
+  { expanded, expandedKey, current, coloured, rendering }: Entry,
   source: ParsedSource,
 ) => {
-  const { fileKey, path } = source;
+  const { file, fileKey, path } = source;
   return Subscription.make(
     `${current ? "colour" : "render"}:${fileKey}:${expandedKey}`,
     Stream.suspend(() => {
       const first = current
         ? userLeaves(path)
-        : inked && rendering?.fileKey !== fileKey
-          ? highlightFile(source)
+        : coloured && rendering?.fileKey !== fileKey
+          ? attempt((signal) => highlight(file, signal)).pipe(Effect.ignore)
           : Effect.void;
       return Stream.fromEffect(
         first.pipe(
           Effect.andThen(
-            Effect.tryPromise({
-              try: () => renderFile(source, expanded, inked),
-              catch: (error) => error,
-            }),
+            attempt(() => renderFile(source, expanded, current || coloured)),
           ),
           Effect.match({
             onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
@@ -3284,13 +3287,14 @@ const renderOne = (
 };
 
 // Gets ready the colours of a file whose rows stand in plain ink.
-const highlightOne = (source: ParsedSource) =>
+const highlightOne = ({ file, fileKey }: ParsedSource) =>
   Subscription.make(
-    `highlight:${source.fileKey}`,
+    `highlight:${fileKey}`,
     Stream.suspend(() =>
       Stream.fromEffect(
-        highlightFile(source).pipe(
-          Effect.as(DiffMessage.Highlighted({ fileKey: source.fileKey })),
+        attempt((signal) => afterPresentation(() => highlight(file, signal))).pipe(
+          Effect.ignore,
+          Effect.as(DiffMessage.Highlighted({ fileKey })),
         ),
       ),
     ),
@@ -3524,13 +3528,14 @@ export const Diff = Html.component({
     const derived = derive($.props, $.model);
     return [
       ...derived.entries.flatMap((entry) => {
-        const { source, wanted, current, rendering, inked } = entry;
+        const { source, wanted, current, coloured, highlighted, rendering } = entry;
         if (!("file" in source) || !wanted) return [];
         const { fileKey } = source;
-        const lands = !rendering?.coloured && derived.landing.has(fileKey);
+        const lands = !coloured && derived.landing.has(fileKey);
+        const plain = !coloured && !highlighted && rendering?.fileKey === fileKey;
         return [
           ...(!current || lands ? [renderOne(entry, source)] : []),
-          ...(rendering?.fileKey === fileKey && !inked ? [highlightOne(source)] : []),
+          ...(plain ? [highlightOne(source)] : []),
         ];
       }),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),

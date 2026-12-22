@@ -180,6 +180,28 @@ test("open files are highlighted once their plain rows stand, and land in batche
     patches("a.py", "b.py", "c.py", "d.py", "e.py", "f.py"),
   ));
 
+test("files opened after others are coloured land from the first again", () => {
+  const paths = ["a.py", "b.py", "c.py", "d.py"];
+  story(
+    (s) => {
+      for (const path of paths) {
+        s.send(DiffMessage.ToggledFile({ path, open: true }));
+        draw(s, path);
+        highlight(s, path);
+        draw(s, path, { coloured: true });
+        s.send(DiffMessage.ToggledFile({ path, open: false }));
+      }
+      for (const path of ["e.py", "f.py"]) {
+        s.send(DiffMessage.ToggledFile({ path, open: true }));
+        draw(s, path);
+      }
+      highlight(s, "e.py");
+      assert.deepEqual(under(s, "colour"), ["e.py"]);
+    },
+    { ...patches(...paths, "e.py", "f.py"), collapsed: true },
+  );
+});
+
 test("the files that are ready land once the last one still waiting is closed or fails", () => {
   const paths = ["a.py", "b.py", "c.py", "d.py"];
   /** @param {(s: any) => void} end */

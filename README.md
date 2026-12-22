@@ -44,8 +44,9 @@ demo agent revises your own copy in about half a minute. The
 
 ## Install
 
-Leaf needs macOS or Linux, and
-[uv](https://docs.astral.sh/uv/getting-started/installation/). In Claude Code:
+Leaf needs macOS or Linux, rather than native Windows, and
+[uv](https://docs.astral.sh/uv/getting-started/installation/). In Claude Code 2.1.287 or
+later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf
@@ -59,8 +60,8 @@ codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”. Leaf's hooks hand your comments
-to the agent, and Codex doesn't run them until you do.
+When Codex next starts, choose “Trust all and continue”. Until you do, it doesn't pass
+your comments to the agent.
 
 </details>
 
@@ -82,49 +83,7 @@ pi install git:github.com/max-sixty/leaf
 
 </details>
 
-<details>
-<summary>Versions</summary>
-
-Claude Code 2.1.287 or later. Chrome or Edge 132 or later, Safari 26.2 or later, or a
-current Firefox. WSL 2 is untested, and native Windows can't run Leaf.
-
-</details>
-
 Then ask: “Use Leaf to write up the options for this change.”
-
-## What Leaf runs, reads and sends
-
-Leaf is free, has no account or telemetry, and sends nothing to its author.
-
-<details>
-<summary>What it does on your machine, and what it costs</summary>
-
-- **Runs** hooks in every session, with your account's permissions and outside the
-  agent's sandbox, and a small web server for each open page. Every page's link carries
-  the same key, so a link to one page opens them all.
-- **Reads** its own pages and the agent's session files.
-- **Stores** your pages in `~/.local/state/leaf`, or under `$XDG_STATE_HOME` if you set
-  it, each with a log of what you type, paste and click on it, except in password fields.
-- **Sends**: your agent's model provider sees pages and comments. Dictation uses your
-  browser's speech service, which in Chrome is Google's.
-- **Costs** about 110 tokens in a session without a page. Pages use your agent's plan, and
-  so do [the model calls](https://leaf.page/how-it-works/#harness-forks) that Leaf and a
-  page's widgets make.
-
-</details>
-
-<details>
-<summary>Update or remove it</summary>
-
-An install is the `main` branch as it stood that day. In Claude Code,
-`claude plugin update leaf@leaf` fetches the newest, and `/reload-plugins` loads it into an
-open session. Codex asks you to trust the hooks again after each update.
-
-To remove it, run `/plugin uninstall leaf@leaf`, `codex plugin remove leaf@leaf`,
-`agy plugin uninstall leaf` or `pi remove git:github.com/max-sixty/leaf`, then delete
-the folder that holds your pages.
-
-</details>
 
 ## Documentation
 

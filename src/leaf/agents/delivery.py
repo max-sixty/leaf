@@ -32,11 +32,11 @@ once the hook exits, and can drop it if the user interrupts first, so their hook
 only the opened pickup, which the page shows as Delivered at once. The ack follows
 once the harness's own record, its transcript, shows the handover in the model's
 context (`confirm_entered`, `Harness.delivery_ack == "transcript"`), which every later
-hook checks first, and Codex's adapter once the turn has ended. Until then the input is not
-deliverable while its turn runs; once that turn reads ended, or a dropped prompt
-is submitted again as a new turn, what the transcript does not show is input
-again (`deliverable`), and that prompt, a waking watch, the server's nudge or the adapter
-brings it back.
+hook checks first, and Codex's adapter and the website's host once the turn has ended.
+Until then the input is not deliverable while its turn runs; once that turn reads ended,
+or a dropped prompt is submitted again as a new turn, what the transcript does not show
+is input again (`deliverable`), and that prompt, a waking watch, the server's nudge, the
+adapter or the website's host brings it back.
 
 `freeze_delivery` gives each owed answer an `answer.ref` naming its delivery, batch
 and input, and only the envelope holds what a ref points to. The ack copies each
@@ -71,6 +71,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from xml.etree import ElementTree
 
+from leaf.base.claims import held_claims
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.json_block import json_block, read_json_block
@@ -91,7 +92,6 @@ from leaf.log.event_log import jsonl_line
 from leaf.log.observation_log import acting_on
 from leaf.records.transaction import (
     PageTransaction,
-    held_pages,
     requires_agent_attention,
     unacknowledged,
 )
@@ -1421,7 +1421,7 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
 def confirm_entered(harness, payload: dict) -> None:
     """Record the ack of what this session's harness's record, named in hook `payload`,
     shows in the model's context of the deliveries it handed over inline
-    (`Harness.entered_context`), on every page the session holds: the ack of
+    (`Harness.entered_context`), on every page still the session's: the ack of
     the pending input before the first update that record does not show
     (`record_ack`), since the cursor passes every input before the position it
     moves to. On a Claude Code that names no turn, an update handed into a prompt
@@ -1443,7 +1443,10 @@ def confirm_entered(harness, payload: dict) -> None:
     ]
     if not shown:
         return
-    for page_dir in held_pages(harness.session):
+    # Every page the session's claims name, since a session whose process has died still
+    # records what its last turn read (`service.claim_names_session`).
+    for claim in held_claims(harness.session):
+        page_dir = Path(claim["page"])
         entered, refs = set(), {}
         for batch in shown:
             if batch["page"] == str(page_dir):

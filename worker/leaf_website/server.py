@@ -26,9 +26,10 @@ answers each update with `leaf thread reply`, as on every other harness.
 `HostedTurn` follows a turn on the connection that started it. Completion ends it, and
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
 follower interrupts the provider turn, since nothing else is reading it. Every ending
-closes the Leaf turn and gives each update the turn still owed an answer the
-`turn_failed` failure answer. The ending then starts the page's next update owed an
-answer (`_continue_page`), because no other code looks for it.
+closes the Leaf turn and gives each update the turn read or started with, and still
+owed an answer, the `turn_failed` failure answer. The ending then starts the page's next
+update owed an answer (`_continue_page`), one a hook handed over and the model never read
+included, because no other code looks for it.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
@@ -72,13 +73,14 @@ from leaf.agents.codex import (
     record_taken,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import read_delivery, select_pickups
+from leaf.agents.delivery import confirm_entered, deliverable, read_delivery
 from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
 from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harnesses.base import EmbeddedHarness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
@@ -330,6 +332,18 @@ def agent_attempt(event_id: str) -> str:
     return f"website-agent-{event_id}"
 
 
+def input_holders(page_dir: Path, page: PageTransaction) -> dict[str, str | None]:
+    """Each input the page owes an answer, in log order, with the provider thread whose
+    turn has it, or None where the next turn is to take it: no turn was handed it, or
+    the one that was ended before its model read it (`delivery.deliverable`)."""
+    work = read_work(page_dir, page.events)
+    waiting = {event["id"] for event in deliverable(page, work)}
+    return {
+        item["input"]: None if item["input"] in waiting else item["delivery_session"]
+        for item in work.answers
+    }
+
+
 def write_failure_answer(
     page_dir: Path,
     responds: str,
@@ -356,14 +370,14 @@ def write_failure_answer(
     it before the address.
 
     `only_if_unclaimed` names who is asking. A boundary that gave up before any turn
-    took the move must not answer for the turn that did, so it leaves a picked-up move
-    alone. The turn that took it is the one writer for which the pickup is its own, and
-    it says so, because otherwise a turn that ends without an answer can be given a
-    failure answer by nobody at all.
+    took the move must not answer for the turn that did, so it leaves a move a turn has
+    (`input_holders`) alone. The turn that took it is the one writer for which the
+    pickup is its own, and it says so, because otherwise a turn that ends without an
+    answer can be given a failure answer by nobody at all.
     """
 
     def unclaimed(page: PageTransaction) -> bool:
-        return not select_pickups(page.events, phase=None, input_id=responds)
+        return input_holders(page_dir, page).get(responds) is None
 
     return fail_answer(
         page_dir,
@@ -383,9 +397,9 @@ def fail_unanswered(
     record: Callable[..., None],
 ) -> None:
     """Tell the user no answer is coming, for each move the provider thread
-    `session_id` took and still owes one, once no turn runs on it: when a follower
-    sees its turn end, and when a resumed thread had its last turn end with nobody
-    following it.
+    `session_id` took and still owes one, once its last turn has closed: when a
+    follower sees its turn end, and when a resumed thread had its last turn end with
+    nobody following it.
 
     A turn that wrote its answers — a reply or a stamped version — settled those
     moves, and this passes over them. What is left is every other way a turn
@@ -394,22 +408,25 @@ def fail_unanswered(
     answer and nothing to redeliver it. The failure answer claims no more than the absence
     of an answer, because that is all this observed.
 
-    The moves are the ones the thread's turns picked up, which include any the
-    plugin's hooks handed them, and `started_with`, the updates of the delivery a
-    followed turn started with, whose moves have no pickup yet where the turn
-    failed before opening it. A thread runs one turn at a time, and the harness's
-    lock keeps the next from starting until this returns, so every such pickup
-    belongs to a turn that has ended.
+    The moves are the ones the thread's turns read, which include any the plugin's
+    hooks handed them that the thread's transcript shows (`delivery.confirm_entered`),
+    and `started_with`, the updates of the delivery a followed turn started with,
+    read or not, so a fault that ends every turn can't start turns for ever. A move a
+    hook handed over and no model read waits for the next turn (`input_holders`). A
+    thread runs one turn at a time, and the harness's lock keeps the next from starting
+    until this returns, so every such pickup belongs to a turn that has ended.
     """
+    codex = CodexHarness(session=session_id, agent=WEBSITE_AGENT)
+    confirm_entered(codex, {"transcript_path": codex.transcript_path(session_id)})
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).answers
+        holders = input_holders(page_dir, page)
     named = {target["responds"] for target in started_with}
     targets = [
         *started_with,
         *(
-            {"page": str(page_dir), "responds": item["input"]}
-            for item in owed
-            if item["delivery_session"] == session_id and item["input"] not in named
+            {"page": str(page_dir), "responds": move}
+            for move, holder in holders.items()
+            if holder == session_id and move not in named
         ),
     ]
     settled = outstanding = 0
@@ -447,11 +464,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
         activation = activate_source(page_dir, transaction=page)
         if activation.error:
             raise ValueError(activation.error)
-        # The owed answers already carry their update's workflow, including its
-        # delivery session (`activity.canonical_activity`). Joining a second workflow
-        # list would repeat the owner’s reading.
-        owed = read_work(page_dir, page.events).answers
-        return {item["input"]: item["delivery_session"] for item in owed}
+        return input_holders(page_dir, page)
 
 
 def next_unaccepted_agent_event(
@@ -459,7 +472,7 @@ def next_unaccepted_agent_event(
     *,
     excluding: tuple[str, ...] = (),
 ) -> str | None:
-    """Return the next update owed an answer not already assigned to a provider delivery.
+    """Return the next update owed an answer that no turn has (`input_holders`).
 
     This asks the log what the page still owes, and nothing more. Activating the source
     first and refusing a page whose `index.html` no longer opens would put a start-door
@@ -473,12 +486,11 @@ def next_unaccepted_agent_event(
     asking who to tell.
     """
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).answers
         return next(
             (
-                item["input"]
-                for item in owed
-                if item["input"] not in excluding and item["delivery_session"] is None
+                move
+                for move, holder in input_holders(page_dir, page).items()
+                if move not in excluding and holder is None
             ),
             None,
         )
@@ -1238,10 +1250,10 @@ class WebsiteCodexHarness:
             # No turn runs on the thread now, so the moves its earlier turns took
             # and left unanswered have no turn coming for them, whether the last
             # one ended just now or while no follower watched it.
+            close_session_turn(thread_id)
             fail_unanswered(
                 page_dir, thread_id, [], partial(log_agent, eventId=event_id)
             )
-            close_session_turn(thread_id)
             turn = self._start_turn(socket, page_dir, thread_id, process, pending)
             self._follow(turn, resources)
         log_agent(

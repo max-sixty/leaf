@@ -1136,12 +1136,12 @@ function tellPageOfStep({ destination, navigationType, signal }               ) 
   const oldURL = location.href;
   const newURL = destination.url ;
   const tell = (event       ) => {
-    dispatchEvent(event);
+    window.dispatchEvent(event);
     told.add(event.type);
   };
   const tellHash = () => {
     if (new URL(oldURL).hash !== new URL(newURL).hash)
-      tell(new HashChangeEvent("hashchange", { oldURL, newURL }));
+      tell(new window.HashChangeEvent("hashchange", { oldURL, newURL }));
   };
   if (navigationType === "traverse")
     addEventListener("popstate", tellHash, { once: true, signal });
@@ -1149,7 +1149,7 @@ function tellPageOfStep({ destination, navigationType, signal }               ) 
     window.navigation.addEventListener(
       "currententrychange",
       () => {
-        tell(new PopStateEvent("popstate", { state: null }));
+        tell(new window.PopStateEvent("popstate", { state: null }));
         tellHash();
       },
       { once: true, signal },

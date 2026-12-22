@@ -130,7 +130,7 @@ def installed(machine: Machine) -> str:
         "~/.local/bin/claude plugin install leaf --marketplace max-sixty/leaf",
     )
     listed = json.loads(
-        machine.run("Its directory", "~/.local/bin/claude plugin list --json")
+        machine.run("The plugin's directory", "~/.local/bin/claude plugin list --json")
     )
     [plugin] = [plugin for plugin in listed if plugin["id"] == "leaf@leaf"]
     assert commit.startswith(plugin["version"]), "the plugin isn't this checkout's"
@@ -158,30 +158,30 @@ def first_run() -> None:
 
         machine.run("Leaf's first command", "leaf page init first-page")
         machine.run("The page's source", "cat >first-page/index.html", PAGE)
-        served = machine.run("Its server", "leaf server start first-page")
+        served = machine.run("The page's server", "leaf server start first-page")
         user = PageClient(json.loads(served)["url"])
 
         def payload(event: str) -> bytes:
             hooked = {"hook_event_name": event, "session_id": "first-run"}
             return json.dumps(hooked | {"leaf_module": True}).encode()
 
-        hooks = json.loads(machine.run("Its hooks", f"cat {plugin}/hooks/hooks.json"))
-        [stop] = hooks["hooks"]["Stop"][0]["hooks"]
+        hook = "leaf hook --harness claude-code --if-claimed"
+        machine.run("The agent's turn ends", hook, payload("Stop"))
+        registered = machine.run("The wake's hook", f"cat {plugin}/hooks/hooks.json")
+        [stop] = json.loads(registered)["hooks"]["Stop"][0]["hooks"]
         with timed("The user's comment, and the wake"):
             watch = machine.start(stop["command"])
             comment = {
                 "kind": "comment",
                 "text": COMMENT,
-                "attempt": "first-run-comment",
+                "anchor": {"element": "plan"},
             }
-            user.post({**comment, "anchor": {"element": "plan"}})
+            user.post({**comment, "attempt": "first-run-comment"})
             wake = machine.end(watch, payload("Stop"), exits=2)
             assert COMMENT in wake, "the wake doesn't quote the comment"
 
         handed = machine.run(
-            "Its delivery to the agent",
-            "leaf hook --harness claude-code --if-claimed",
-            payload("UserPromptSubmit"),
+            "The comment's delivery", hook, payload("UserPromptSubmit")
         )
         context = json.loads(handed)["hookSpecificOutput"]["additionalContext"]
         [_, delivery, _] = re.split(r"^```(?:json)?$", context, flags=re.MULTILINE)

@@ -56,7 +56,7 @@ from leaf.base.harnesses.base import Harness
 from leaf.base.leases import adapter_is_live, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran, session_record
-from leaf.base.state import flocked, session_file
+from leaf.base.state import flocked, flocked_for_start, session_file
 from leaf.records.transaction import PageTransaction, held_pages
 
 if TYPE_CHECKING:
@@ -259,8 +259,10 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
     session_id = harness.session
     with ExitStack() as held:
         try:
-            held.enter_context(
-                flocked(adapter_start_lock_path(session_id), deadline=deadline)
+            lock = held.enter_context(
+                flocked_for_start(
+                    adapter_start_lock_path(session_id), deadline=deadline
+                )
             )
         except TimeoutError:
             raise Refused("the task's Codex delivery is still being prepared") from None
@@ -273,7 +275,7 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         # lend an ended session their former authority.
         if not held_pages(session_id):
             ensure_session(session_id, harness.owner())
-        start_adapter(harness, executable, None, deadline)
+        start_adapter(harness, executable, None, lock, deadline)
         yield
 
 
@@ -281,17 +283,20 @@ def start_adapter(
     harness: Harness,
     codex_path: str,
     launcher: Path | None,
+    lock: int,
     deadline: float | None = None,
 ) -> None:
     """Start an adapter for `harness`'s task through `launcher`, or else under this
     process's interpreter, and return once it holds its leases and its queue
-    command answers. The caller holds the task's start lock."""
+    command answers. The caller holds the task's start lock, `lock`, which the adapter
+    holds too until then."""
     with starting_detached(
         ["codex", "run", "--codex-path", codex_path],
         harness=harness,
         what="Codex delivery",
         log=adapter_log_path(harness.session),
         launcher=launcher,
+        lock=lock,
         deadline=deadline,
     ):
         pass

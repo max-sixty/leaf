@@ -1529,7 +1529,7 @@ def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
     with Handshake(handshake) as answer:
         if not answer.announce():
             return
-        follow_copy(page_dir, server_id)
+        follow_copy(page_dir, server_id, answer.lock)
 
 
 @server.command(short_help="Stop a page's server.")

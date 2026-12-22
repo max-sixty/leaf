@@ -146,7 +146,8 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
     """On a loaded machine a page's server is still starting when the prompt hook
     must end. The start goes on by itself and the page comes up, unless the page was
     stopped, or another session took it, before the start was ready. A hook whose time
-    has gone before it starts anything still starts the page."""
+    has gone before it starts anything still starts the page. Later prompts wait for
+    the start already under way rather than add their own."""
     record_claim(page_dir)
     fixture_service(page_dir, available_loopback_port(), "session")
     capsys.readouterr()
@@ -161,9 +162,12 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
                     detached_model, "time", SimpleNamespace(monotonic=lambda: math.inf)
                 )
             prompt()
+            late.setattr(hook_transport_model, "CONFIRM_WITHIN", 0)
+            for _ in range(2):
+                prompt()
         assert capsys.readouterr().out == ""
         starting = [p for p in psutil.Process().children() if p not in others]
-        assert starting
+        assert len(starting) == 1, "a later prompt started another beside the first"
         if then == "stopped":
             service = server_model.read_service(page_dir)
             assert service is not None
@@ -219,8 +223,10 @@ def test_a_prompt_serves_a_page_whose_replacement_was_killed(page_dir, monkeypat
         cut.setattr(hosting_model.time, "sleep", killed)
         with (
             pytest.raises(Killed),
-            leases_model.serving_locked(page_dir),
-            hosting_model.restarting_server(page_dir, harness_model.session_harness()),
+            leases_model.serving_locked(page_dir) as lock,
+            hosting_model.restarting_server(
+                page_dir, harness_model.session_harness(), lock=lock
+            ),
         ):
             pytest.fail("the old server had already gone")
     assert server_model.running_server(page_dir) is None

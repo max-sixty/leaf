@@ -655,7 +655,7 @@ def test_fresh_preview_preparation_cannot_remove_a_successor(
     )
     (tmp_path / "layer.json").write_text("[]")
     page = tmp_path / "preview"
-    successor = preview.PreviewService(page, user=True)
+    successor = preview.PreviewService(page, True, ROOT / "bin/leaf", ROOT)
     prepare = preview.prepare_page
     held = {}
 

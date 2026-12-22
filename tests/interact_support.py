@@ -524,6 +524,26 @@ def install_payload(destination):
     return destination
 
 
+def starting_sockets() -> tuple[socket.socket, socket.socket]:
+    """The starter's and the child's ends of a detached start's handshake, for a test
+    that plays the starter: the child's already holds the lock a starter hands it
+    (`detached.starting_detached`), one nothing else waits for."""
+    caller, child = socket.socketpair()
+    with tempfile.TemporaryFile() as lock:
+        socket.send_fds(caller, [b"\n"], [lock.fileno()])
+    return caller, child
+
+
+def follow_in_process(page_dir: Path, server_id: str) -> None:
+    """Run `vendoring.follow_copy` here as `server _follow` does, holding the page's
+    serving lock alone."""
+    from leaf.pages.vendoring import follow_copy
+
+    with leases_model.serving_locked(page_dir) as lock:
+        followers = os.dup(lock)
+    follow_copy(page_dir, server_id, followers)
+
+
 def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     """Write the page's layer record at another page protocol's format, and return
     that protocol.

@@ -25,6 +25,7 @@ from interact_support import (
     read_record,
     stamp_version,
     start_server_command,
+    starting_sockets,
     wait_for,
     woken,
     write_record,
@@ -638,7 +639,7 @@ def test_an_abandoned_handoff_does_not_disable_the_server_it_reuses(
     page = codex_claimed_page
     before = server_model.running_server(page)
     assert before is not None
-    caller, child = socket.socketpair()
+    caller, child = starting_sockets()
     task = spawn(
         [
             *LEAF_COMMAND,

@@ -3,7 +3,6 @@
 import http.client
 import json
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +34,7 @@ from interact_support import (
     revision_root,
     spawn_probe,
     stamp_version,
+    starting_sockets,
     wait_for,
     write_record,
 )
@@ -1140,7 +1140,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
     assert not listings_model.PAGE_LISTING.file(
         listings_model.page_listing_path(neighbor)
     ).exists()
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,
@@ -1207,7 +1207,7 @@ def test_private_revival_cannot_advertise_the_previous_serving_listing(
 
 def test_a_start_waits_for_uncommitted_preparation_before_reusing(page_dir, spawn):
     """Another start cannot adopt a listener its caller has not accepted."""
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     child = spawn(
         [
             *LEAF_COMMAND,

@@ -7,7 +7,6 @@ import json
 import os
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -40,6 +39,7 @@ from interact_support import (
     release_held,
     spawn_probe,
     stamp,
+    starting_sockets,
     vendored_at_another_protocol,
     wait_for,
     working,
@@ -1009,7 +1009,7 @@ def test_a_codex_adapter_whose_start_was_never_committed_exits(
     and a caller that leaves instead ends it with its leases released."""
     program, log = fake_codex_cli(tmp_path)
     # A live owner, so the only thing that can end this adapter is the handshake.
-    caller, end = socket.socketpair()
+    caller, end = starting_sockets()
     adapter = spawn(
         [
             *LEAF_COMMAND,

@@ -75,7 +75,12 @@ from functools import cache
 from pathlib import Path
 
 from leaf.base.claims import known_pages
-from leaf.base.machine import SETTINGS_FILE, settings, settings_path
+from leaf.base.machine import (
+    SETTINGS_FILE,
+    parent_process,
+    settings,
+    settings_path,
+)
 from leaf.base.refusals import Refused
 from leaf.base.schema import OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE
 from leaf.base.state import aware_instant, kernel_protocol, now_iso
@@ -211,7 +216,7 @@ def launched() -> float:
 
     process = psutil.Process()
     args = process.cmdline()[1:]
-    parent = process.parent()
+    parent = parent_process(process)
     words = parent.cmdline() if parent is not None else []
     if args[:3] == ["-P", "-m", "leaf"] and words[-len(args) :] == args:
         return parent.create_time()

@@ -666,7 +666,9 @@ const hasUnsent = (model                         ) =>
 
 const picked = (values               , names                   )                =>
   Object.fromEntries(
-    names.flatMap((name) => (Object.hasOwn(values, name) ? [[name, values[name] ]] : [])),
+    names.flatMap((name) =>
+      Object.hasOwn(values, name) ? [[name, values[name] ]] : [],
+    ),
   );
 
 const sentNames = (props       ) =>
@@ -690,7 +692,9 @@ const edited = (props       , model       , set               )        => ({
   retained: {
     ...model.retained,
     ...Object.fromEntries(
-      sentNames(props).flatMap((name) => (Object.hasOwn(set, name) ? [[name, true]] : [])),
+      sentNames(props).flatMap((name) =>
+        Object.hasOwn(set, name) ? [[name, true]] : [],
+      ),
     ),
   },
 });
@@ -792,7 +796,9 @@ function standingChoice(props       , model       , { fields, submits }         
       instruction === model.instruction &&
       fields.every(
         ({ name, sent }) =>
-          !sent || !Object.hasOwn(values, name) || same(values[name], model.values[name]),
+          !sent ||
+          !Object.hasOwn(values, name) ||
+          same(values[name], model.values[name]),
       ),
     button:
       submits.find(
@@ -975,17 +981,22 @@ const hearing = (
               if (!form) return;
               const button = event.submitter;
               const sending =
-                button && isListed(button) ? sendsForm(button) : submitOf(host)?.form === form;
+                button && isListed(button)
+                  ? sendsForm(button)
+                  : submitOf(host)?.form === form;
               // A dialog's form closes it; any other would leave the page.
               if (sending || form.method !== "dialog") event.preventDefault();
               if (!sending) return;
               send(
                 Message.Submitted({
                   left: [...fieldControls(host)].flatMap(([name, controls]) =>
-                    controls.every((control) => control.matches(":disabled")) ? [name] : [],
+                    controls.every((control) => control.matches(":disabled"))
+                      ? [name]
+                      : [],
                   ),
                   button:
-                    button instanceof HTMLButtonElement || button instanceof HTMLInputElement
+                    button instanceof HTMLButtonElement ||
+                    button instanceof HTMLInputElement
                       ? button.name
                         ? { name: button.name, value: button.value }
                         : null
@@ -1230,10 +1241,7 @@ const showing = (
 
 /* Measures a form sticking above the preview in Leaf's layout, so that the preview's
  * sticky headers and keyboard landings clear it (`--lf-playground-controls-height`). */
-const measuring = (
-  host             ,
-  changes                         ,
-) =>
+const measuring = (host             , changes                         ) =>
   Stream.callback     ((queue) =>
     Effect.gen(function* () {
       const controls = () => host.querySelector             (":scope > form");
@@ -1293,7 +1301,8 @@ const drawWith = (
   draw                                ,
 )          => {
   const holds = (node            )          =>
-    typeof node !== "string" && (own.has(node) || marks.has(node) || node.children.some(holds));
+    typeof node !== "string" &&
+    (own.has(node) || marks.has(node) || node.children.some(holds));
   const walk = (node               )        => {
     if (own.has(node)) return draw(node);
     const attrs = marks.get(node) ?? {};
@@ -1352,7 +1361,8 @@ const drawSubmit = (
   says               ,
 )        => {
   if (says === null) return drawSource(h, node, { attrs });
-  if (node.tag === "input") return drawSource(h, node, { attrs: { ...attrs, value: says } });
+  if (node.tag === "input")
+    return drawSource(h, node, { attrs: { ...attrs, value: says } });
   return drawSource(h, node, {
     attrs,
     children: h.span
@@ -1446,7 +1456,8 @@ export const Playground = Html.component({
       const forms = parseForms(props);
       const standing = standingChoice(props, model, forms);
       const again =
-        standing?.chosen && (standing.button?.attrs.name ?? null) === (button?.name ?? null)
+        standing?.chosen &&
+        (standing.button?.attrs.name ?? null) === (button?.name ?? null)
           ? !button || standing.button?.attrs.value === button.value
           : false;
       if (again || !verbOf(props.state, "choose")?.available) return $;
@@ -1505,11 +1516,7 @@ export const Playground = Html.component({
     const standing = interactive ? standingChoice(props, model, forms) : null;
     const chosen = standing?.chosen ?? false;
     const saysOn = (node                           ) =>
-      !standing || node !== standing.button
-        ? null
-        : chosen
-          ? UNDO_WORDS
-          : UPDATE_WORDS;
+      !standing || node !== standing.button ? null : chosen ? UNDO_WORDS : UPDATE_WORDS;
     const [first] = submits;
     // Submitting answers the playground's question, by its digit wherever the user is in
     // it and on On Me.
@@ -1525,9 +1532,13 @@ export const Playground = Html.component({
               saysOn(first) ??
               (sourceText(first).replace(/\s+/g, " ").trim() ||
                 (first.attrs["aria-label"] ?? first.attrs.value ?? "Submit")),
-            when: Boolean(saysOn(first) === UNDO_WORDS ? choose?.undoable : choose?.available),
+            when: Boolean(
+              saysOn(first) === UNDO_WORDS ? choose?.undoable : choose?.available,
+            ),
             message:
-              saysOn(first) === UNDO_WORDS ? Message.TookBack() : Message.PressedSubmit(),
+              saysOn(first) === UNDO_WORDS
+                ? Message.TookBack()
+                : Message.PressedSubmit(),
           },
           {
             id: "playground.reset",
@@ -1566,7 +1577,7 @@ export const Playground = Html.component({
       const blocks = children.filter((node) => typeof node !== "string");
       const deck = blocks.find(({ tag }) => tag === "form");
       const [preview, ...more] = blocks.filter(
-        ({ tag }) => tag !== "form" && tag !== "lf-playground-output",
+        ({ tag }) => !["form", "lf-playground-output", "details"].includes(tag),
       );
       for (const node of resets) marks.set(node, face(node, "word"));
       if (deck) marks.set(deck, { "data-lf-scroll": "controls" });
@@ -1618,8 +1629,7 @@ export const Playground = Html.component({
                         h,
                         node,
                         {
-                          [STANDING]:
-                            said === null ? "" : chosen ? "chosen" : "edited",
+                          [STANDING]: said === null ? "" : chosen ? "chosen" : "edited",
                           "data-lf-playground-default": node === first ? "" : undefined,
                           "aria-disabled": refused && "true",
                           title: refused,
@@ -1629,9 +1639,7 @@ export const Playground = Html.component({
                       );
                     },
                   ),
-                  interactive && first
-                    ? keys.badge(h.span, "playground.choose")
-                    : null,
+                  interactive && first ? keys.badge(h.span, "playground.choose") : null,
                 ]),
             }),
           ),

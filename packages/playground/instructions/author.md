@@ -1,8 +1,24 @@
-Use `lf-playground` for an interactive comparison or live preview. The reader
-can tune settings, step alternatives through the same states or drag a width,
-then pick with the same controls. With `explore` the reader can try settings
-without making a choice. You can use `lf-options` when still pictures and words
-let the reader judge each option.
+Use `lf-playground` when the reader sets something and sees or sends the result: an
+interactive comparison, a live preview, a configurator, or a form of several questions.
+Write a plain HTML form and put `<lf-playground>` round it. Its submit button records the
+choice, and a form without one is for exploring. You can use `lf-options` when still
+pictures and words let the reader judge each option.
+
+## Make a form a playground
+
+Start from the page you would write without Leaf, with its own form, layout and script.
+Then put one element round the form and whatever should follow its values:
+
+```html
+<lf-playground id="studio-plan" label="Which plan suits the studio?">
+  <main>… the page, with its <form> …</main>
+</lf-playground>
+```
+
+Take out what your script did on submit, such as a `fetch`, and leave the rest. The page
+looks as it did. `label` is the question On Me lists; leave it out inside an `lf-group`
+whose heading asks it. With no layout of your own, add `controls="rail"` or
+`controls="top"` (`lf-playground` in the page reference).
 
 ## What the reader is deciding
 
@@ -27,91 +43,69 @@ comparison labels.
 
 Keep the controls and the parts being compared still as settings change
 (`references/page-margins-and-layers.md`, "Space for changing text").
-Whole pages can run in
-`<lf-sample window>` (`references/live-samples.md`), and `lf-motion` can
-play several animations in sync.
+Whole pages can run in `<lf-sample window>` (`references/live-samples.md`), and
+`lf-motion` can play several animations in sync.
 
 ## Arrange the comparison
 
-Put a single-screen tuning or design tool's `lf-group` inside
-`<main class="layout-workspace">` (`references/page-layout.md`) with a single
-stage container so the preview and controls fill the window (especially with
-`controls="rail"`). Use `data-width="available"` when embedding a playground
-inside a longer document.
-The surrounding `lf-group` asks the question. Put controls beside what they
-change. Set side-by-side alternatives in a `.lf-compare` container (its
-vocabulary entry says how) so their headers, captions and previews stay
-level when one wraps. Direct stage children stay unwrapped inside `<lf-playground>`; the
-`lf-playground` registry entry covers `<aside>`, `<form method="dialog">`, and
-radio-capsule rules. Add `controls="rail"` for narrow or fluid stages, and omit
-it for wide fixed-width comparisons. A preview that adapts to its width with
-`@container` gives itself a container.
+Put controls beside what they change. For a single-screen tool in Leaf's layout, use
+`<main class="layout-workspace">` (`references/page-layout.md`) and one stage element, so
+the preview and controls fill the window. Set side-by-side alternatives in a `.lf-compare`
+container (its vocabulary entry says how) so their headers, captions and previews stay
+level when one wraps. A preview that adapts to its width with `@container` gives itself a
+container.
 
 Let the reader compare alternatives together and inspect one closely.
 For tall alternatives, let them switch between a scaled overview and
 actual size. Give each alternative its own radio in its card, so the
 reader picks it where they see it, and show the selection on the design
-itself with `:has(:checked)`. Clicking the body of a card
-with a single radio selects it. Other controls stay operable.
+itself with `:has(:checked)`. A `<label>` round the card, or one whose `::after` covers
+it, lets the reader press anywhere on it.
 Keep a setting separate when the reader might want it with any design.
 Give each `<fieldset>`, option `<label>` or card, and
 `<lf-playground-preset>` its own `id` (not just the inner `<input>`) so the
 reader can comment directly on each control or option.
 Name each option in a few words, and say what it means and costs in a
-`<small>` after the name, as in `<label id="width-wide"><input type="radio"
-name="width" value="wide"> Always wide <small>114 characters. Code: one
-rule.</small></label>`. On pointer devices, an option in a `<fieldset>` inside
-`<aside>` or `<form method="dialog">` keeps those words out of its capsule and
-shows them in a tooltip on hover or keyboard focus; on touch screens and print
-they stay visible inline. To explain
-a setting, write its name in its legend as an `lf-gloss`: the reader points at
-the name to read the explanation, or presses it to keep it open.
+`<small>` after the name. To explain a setting, write its name in its legend as an
+`lf-gloss`: the reader points at the name to read the explanation, or presses it to keep
+it open.
 
 ## What reaches the agent
 
-Only submission records a choice. Put Scene controls in a direct
-`<form method="dialog">` so Leaf leaves them out of submission and Reset.
-For example, a sample journey belongs in Scene when the reader sets fares,
-and in Choices when the reader picks a trip.
+Only the submit button records a choice. Put settings that change only the conditions
+the preview is seen in, such as a sample journey while the reader sets fares, in a second
+form with no submit button.
 
-Add `explore` on `<lf-playground>` when the reader is inspecting appearance
-across options rather than recording a choice.
+Name fields with letters, digits, hyphens and underscores. Range and number inputs send
+numbers, a checkbox sends a boolean, several checkboxes with one name and multiple selects
+send arrays, and other fields send strings. An empty number and a radio group with no
+selection send `null`.
 
-Name submitted fields with lowercase letters, digits and hyphens,
-starting with a letter or digit. Range and number inputs send numbers,
-checkboxes send booleans, multiple selects send arrays, and other fields
-send strings. A radio group with no selection sends `null`. Place
-`<output for="NAME">` beside the label. For a working CSS preview see
-the `lf-playground` example in `leaf page reference <page>`.
-
-Write the task to carry out in `lf-playground-output` as ordinary HTML (its
-registry entry covers line breaks).
-Say where the result belongs and how to check it. Reset restores the fields'
-authored defaults. After applying the recorded choice, set those defaults
-to the chosen settings so the design stays visible.
+Where the recorded values need words, such as where the result belongs and how to check
+it, write the task in `lf-playground-output`. After applying the recorded choice, make its
+settings the fields' authored values so the design stays visible.
 
 ## Stateful previews
 
 Stage CSS can transition smoothly between field values using `var(--lf-motion-mark)`
 and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
-A preview that computes results from the fields needs only a page script that
-reads `data-lf-playground-field-NAME` on `<lf-playground>` and observes it with
-`{ attributes: true }` (`references/page-behavior.md`, "Follow widget state").
+A preview that computes results from the fields needs only a page script that listens for
+the form's `input` event and reads the form.
 
 Where the user edits something no control holds, such as filter rows or a graph, hold it as
 JSON in a hidden field, `<input type="hidden" name="filters" value='[…]'>`. The page script
-draws an editor from `data-lf-playground-field-filters` and records an edit as a user's own
+draws an editor from the field's value and records an edit as a user's own
 would be:
 
 ```js
-const input = playground.querySelector("[name=filters]");
+const input = form.elements.filters;
 input.value = JSON.stringify(next);
 input.dispatchEvent(new Event("input", { bubbles: true }));
 ```
 
-Presets, Reset, Undo, reload and submission then treat it as any other field. Put the editor
-in `<aside>` with the other controls, and leave `name` off its own controls. Store the data
+Presets, reset, undo, reload and submission then treat it as any other field. Leave `name`
+off the editor's own controls. Store the data
 independently of how it is drawn, with stable item keys. Convert canvas or SVG pointer input
 to model coordinates with a matching keyboard route, and dispatch `lf-layout` after geometry
 changes. Write the part of the instruction the data decides into an element of its own inside

@@ -7,6 +7,12 @@
       content="Two ways to show long lines of code in a narrow panel. Adjust each one, then keep the one you prefer."
     />
     <style>
+      #code-comparison-playground form > button {
+        padding: var(--lf-sp-2) var(--lf-sp-4);
+        background: var(--lf-accent);
+        color: var(--lf-paper);
+      }
+
       #code-comparison-workspace > header {
         --lf-block-frame: 1;
       }
@@ -136,11 +142,8 @@
             label="Which way of showing code should I keep?"
           >
             <h2>Which way of showing code should I keep?</h2>
-            <lf-playground
-              id="code-comparison-playground"
-              submit-label="Apply treatment"
-            >
-              <form method="dialog">
+            <lf-playground id="code-comparison-playground"
+              ><form method="dialog">
                 <label id="width"
                   >Comparison viewport
                   <input
@@ -153,42 +156,44 @@
                 /></label>
                 <span><output for="width">420</output> px</span>
               </form>
-              <div id="code-reader-comparison">
-                <fieldset id="code-treatment">
-                  <legend>Version</legend>
-                  <div id="treatment-a" class="treatment">
-                    <label
-                      ><input type="radio" name="chosen" value="A" checked /> A</label
-                    >
-                    <div class="treatment-settings">
-                      <fieldset class="lf-radio-group" id="a-density">
-                        <legend>Line spacing</legend>
-                        <label
-                          ><input
-                            type="radio"
-                            name="a-density"
-                            value="compact"
-                            checked
-                          />
-                          Compact</label
-                        >
-                        <label
-                          ><input type="radio" name="a-density" value="comfortable" />
-                          Comfortable</label
-                        >
-                      </fieldset>
-                      <label id="a-wrap"
-                        ><input type="checkbox" name="a-wrap" /> Wrap long lines</label
+              <form>
+                <div id="code-reader-comparison">
+                  <fieldset id="code-treatment">
+                    <legend>Version</legend>
+                    <div id="treatment-a" class="treatment">
+                      <label
+                        ><input type="radio" name="chosen" value="A" checked /> A</label
                       >
-                    </div>
-                    <section
-                      class="code-candidate"
-                      data-candidate="A"
-                      id="compact-code-candidate"
-                    >
-                      <p class="code-measurement" aria-live="polite">Measuring…</p>
-                      <lf-code id="compact-built-code" hi="2-4">
-                        <pre><code class="language-javascript">
+                      <div class="treatment-settings">
+                        <fieldset class="lf-radio-group" id="a-density">
+                          <legend>Line spacing</legend>
+                          <label
+                            ><input
+                              type="radio"
+                              name="a-density"
+                              value="compact"
+                              checked
+                            />
+                            Compact</label
+                          >
+                          <label
+                            ><input type="radio" name="a-density" value="comfortable" />
+                            Comfortable</label
+                          >
+                        </fieldset>
+                        <label id="a-wrap"
+                          ><input type="checkbox" name="a-wrap" /> Wrap long
+                          lines</label
+                        >
+                      </div>
+                      <section
+                        class="code-candidate"
+                        data-candidate="A"
+                        id="compact-code-candidate"
+                      >
+                        <p class="code-measurement" aria-live="polite">Measuring…</p>
+                        <lf-code id="compact-built-code" hi="2-4">
+                          <pre><code class="language-javascript">
 export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
@@ -200,41 +205,41 @@ export function releaseLabels(releases) {
     .filter((release) => release.checks.total > 0)
     .map((release) => releaseLabel(release.service, release.checks));
 }</code></pre>
-                      </lf-code>
-                    </section>
-                  </div>
-                  <div id="treatment-b" class="treatment">
-                    <label><input type="radio" name="chosen" value="B" /> B</label>
-                    <div class="treatment-settings">
-                      <fieldset class="lf-radio-group" id="b-density">
-                        <legend>Line spacing</legend>
-                        <label
-                          ><input type="radio" name="b-density" value="compact" />
-                          Compact</label
-                        >
-                        <label
-                          ><input
-                            type="radio"
-                            name="b-density"
-                            value="comfortable"
-                            checked
-                          />
-                          Comfortable</label
-                        >
-                      </fieldset>
-                      <label id="b-wrap"
-                        ><input type="checkbox" name="b-wrap" checked /> Wrap long
-                        lines</label
-                      >
+                        </lf-code>
+                      </section>
                     </div>
-                    <section
-                      class="code-candidate"
-                      data-candidate="B"
-                      id="wrapped-code-candidate"
-                    >
-                      <p class="code-measurement" aria-live="polite">Measuring…</p>
-                      <lf-code id="wrapped-built-code" hi="2-4">
-                        <pre><code class="language-javascript">
+                    <div id="treatment-b" class="treatment">
+                      <label><input type="radio" name="chosen" value="B" /> B</label>
+                      <div class="treatment-settings">
+                        <fieldset class="lf-radio-group" id="b-density">
+                          <legend>Line spacing</legend>
+                          <label
+                            ><input type="radio" name="b-density" value="compact" />
+                            Compact</label
+                          >
+                          <label
+                            ><input
+                              type="radio"
+                              name="b-density"
+                              value="comfortable"
+                              checked
+                            />
+                            Comfortable</label
+                          >
+                        </fieldset>
+                        <label id="b-wrap"
+                          ><input type="checkbox" name="b-wrap" checked /> Wrap long
+                          lines</label
+                        >
+                      </div>
+                      <section
+                        class="code-candidate"
+                        data-candidate="B"
+                        id="wrapped-code-candidate"
+                      >
+                        <p class="code-measurement" aria-live="polite">Measuring…</p>
+                        <lf-code id="wrapped-built-code" hi="2-4">
+                          <pre><code class="language-javascript">
 export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
@@ -246,30 +251,36 @@ export function releaseLabels(releases) {
     .filter((release) => release.checks.total > 0)
     .map((release) => releaseLabel(release.service, release.checks));
 }</code></pre>
-                      </lf-code>
-                    </section>
-                  </div>
-                </fieldset>
-              </div>
-              <lf-playground-output id="code-comparison-instruction">
-                <p>
-                  Give the built Leaf code reader in
-                  <code>packages/default/widgets/lf-code.ts</code> treatment
-                  <output for="chosen"></output>. Preserve syntax and line anchors, then
-                  show the focused browser measurement test.
-                </p>
-                <ul>
-                  <li>
-                    A: <output for="a-density"></output> line spacing, wrap long lines:
-                    <output for="a-wrap"></output>
-                  </li>
-                  <li>
-                    B: <output for="b-density"></output> line spacing, wrap long lines:
-                    <output for="b-wrap"></output>
-                  </li>
-                </ul>
-              </lf-playground-output>
-            </lf-playground>
+                        </lf-code>
+                      </section>
+                    </div>
+                  </fieldset>
+                </div>
+                <button>Apply treatment</button>
+              </form>
+              <details>
+                <summary>Instruction to agent</summary>
+                <lf-playground-output id="code-comparison-instruction">
+                  <p>
+                    Give the built Leaf code reader in
+                    <code>packages/default/widgets/lf-code.ts</code> treatment
+                    <output for="chosen"></output>. Preserve syntax and line anchors,
+                    then show the focused browser measurement test.
+                  </p>
+                  <ul>
+                    <li>
+                      A: <output for="a-density"></output> line spacing, wrap long
+                      lines:
+                      <output for="a-wrap"></output>
+                    </li>
+                    <li>
+                      B: <output for="b-density"></output> line spacing, wrap long
+                      lines:
+                      <output for="b-wrap"></output>
+                    </li>
+                  </ul>
+                </lf-playground-output></details
+            ></lf-playground>
           </lf-group>
         </lf-tab>
         <lf-tab

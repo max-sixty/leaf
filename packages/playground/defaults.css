@@ -220,7 +220,9 @@ lf-playground[controls] {
     font: var(--lf-font-code);
     font-variant-numeric: tabular-nums;
   }
-  :where(label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))) {
+  :where(
+    label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+  ) {
     display: inline-grid;
     gap: 3px;
     min-inline-size: 0;
@@ -238,6 +240,11 @@ lf-playground[controls] {
     font: var(--lf-font-status);
     color: var(--lf-ink);
   }
+  :where(fieldset:has(> lf-playground-preset)) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--lf-wrap-row-gap) var(--lf-sp-2);
+  }
   /* What an option means stands under its name. */
   :where(fieldset > label:has(> input[type="radio"]):has(> small)) {
     flex-direction: column;
@@ -249,7 +256,16 @@ lf-playground[controls] {
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  :where(legend) {
+    padding: 0;
+    color: var(--lf-ink-2);
+    font: var(--lf-font-status);
+  }
+  /* The submit button stays in reach where the form scrolls. */
   :where([data-lf-playground-submit]) {
+    position: sticky;
+    inset-block-end: 0;
+    justify-content: center;
     margin-inline-start: auto;
   }
 }

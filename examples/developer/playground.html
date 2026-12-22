@@ -457,34 +457,54 @@
 
       <lf-group id="focus-question" label="Focus indicator design">
         <h2>Which focus indicator should interactive controls use?</h2>
-        <lf-playground
-          id="focus-playground"
-          data-width="available"
-          submit-label="Use this focus style"
-        >
-          <lf-playground-preset id="preset-soft" label="Blue ring">
-            <lf-playground-setting
-              for="model"
-              value="soft-ring"
-            ></lf-playground-setting>
-            <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="blue"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-brackets" label="Teal brackets">
-            <lf-playground-setting for="model" value="brackets"></lf-playground-setting>
-            <lf-playground-setting for="offset" value="airy"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="teal"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-contrast" label="Amber outline">
-            <lf-playground-setting
-              for="model"
-              value="solid-ink"
-            ></lf-playground-setting>
-            <lf-playground-setting for="offset" value="tight"></lf-playground-setting>
-            <lf-playground-setting for="accent" value="amber"></lf-playground-setting>
-          </lf-playground-preset>
+        <lf-playground id="focus-playground" data-width="available" controls="top">
+          <form>
+            <fieldset>
+              <legend>Presets</legend>
+              <lf-playground-preset id="preset-soft" label="Blue ring">
+                <lf-playground-setting
+                  for="model"
+                  value="soft-ring"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="offset"
+                  value="tight"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="blue"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-brackets" label="Teal brackets">
+                <lf-playground-setting
+                  for="model"
+                  value="brackets"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="offset"
+                  value="airy"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="teal"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-contrast" label="Amber outline">
+                <lf-playground-setting
+                  for="model"
+                  value="solid-ink"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="offset"
+                  value="tight"
+                ></lf-playground-setting>
+                <lf-playground-setting
+                  for="accent"
+                  value="amber"
+                ></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
 
-          <aside>
             <fieldset id="focus-model">
               <legend>Indicator</legend>
               <label id="focus-model-soft"
@@ -536,7 +556,8 @@
                 <option value="plum">Plum</option>
               </select></label
             >
-          </aside>
+            <button>Use this focus style</button>
+          </form>
 
           <form method="dialog" id="focus-scene">
             <fieldset id="scene-axis">
@@ -650,12 +671,15 @@
             </div>
           </div>
 
-          <lf-playground-output
-            >Apply the <output for="model"></output> focus indicator with
-            <output for="offset"></output> offset and
-            <output for="accent"></output> accent across interactive
-            controls.</lf-playground-output
-          >
+          <details>
+            <summary>Instruction to agent</summary>
+            <lf-playground-output
+              >Apply the <output for="model"></output> focus indicator with
+              <output for="offset"></output> offset and
+              <output for="accent"></output> accent across interactive
+              controls.</lf-playground-output
+            >
+          </details>
         </lf-playground>
       </lf-group>
 
@@ -667,8 +691,8 @@
           transitions without adding an On Me item.
         </p>
 
-        <lf-playground id="explore-layout" explore data-width="available">
-          <aside>
+        <lf-playground id="explore-layout" data-width="available" controls="top">
+          <form>
             <fieldset id="explore-outline">
               <legend>Outline style</legend>
               <label id="explore-outline-inflow"
@@ -681,7 +705,7 @@
                 ><input type="radio" name="outline" value="ticks" /> Gutter ticks</label
               >
             </fieldset>
-          </aside>
+          </form>
           <form method="dialog" id="explore-controls">
             <fieldset id="explore-viewport">
               <legend>Viewport</legend>

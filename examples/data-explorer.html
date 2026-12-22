@@ -153,11 +153,18 @@
       <header><h1>Risky releases report</h1></header>
       <lf-group id="release-query-ask" label="Which releases should the report list?">
         <h2>Which releases should the report list?</h2>
-        <lf-playground
-          id="release-query-playground"
-          submit-label="Build query"
-        >
-          <aside>
+        <lf-playground id="release-query-playground" controls="top">
+          <form>
+            <fieldset>
+              <legend>Presets</legend>
+              <lf-playground-preset id="preset-up-to-4-results" label="Up to 4 results">
+                <lf-playground-setting for="limit" value="4"></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="preset-up-to-6-results" label="Up to 6 results">
+                <lf-playground-setting for="limit" value="6"></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
+
             <label id="limit"
               >Maximum results
               <input type="range" name="limit" min="1" max="6" value="4"
@@ -176,13 +183,8 @@
               </div>
               <div class="query-rows" id="query-rows"></div>
             </div>
-          </aside>
-          <lf-playground-preset id="preset-up-to-4-results" label="Up to 4 results">
-            <lf-playground-setting for="limit" value="4"></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="preset-up-to-6-results" label="Up to 6 results">
-            <lf-playground-setting for="limit" value="6"></lf-playground-setting>
-          </lf-playground-preset>
+            <button>Build query</button>
+          </form>
           <div id="query-preview">
             <p
               class="query-result-count"
@@ -203,12 +205,15 @@
               </table>
             </div>
           </div>
-          <lf-playground-output id="release-query-instruction">
-            Implement the release query in <code>release-report.sql</code>.
-            <span id="query-task"></span>. Return at most
-            <output for="limit"></output> matching releases in source order, and show
-            the query plus its result-table test.
-          </lf-playground-output>
+          <details>
+            <summary>Instruction to agent</summary>
+            <lf-playground-output id="release-query-instruction">
+              Implement the release query in <code>release-report.sql</code>.
+              <span id="query-task"></span>. Return at most
+              <output for="limit"></output> matching releases in source order, and show
+              the query plus its result-table test.
+            </lf-playground-output>
+          </details>
         </lf-playground>
       </lf-group>
     </main>

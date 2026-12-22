@@ -345,36 +345,32 @@
   <body>
     <main class="layout-workspace" id="shadow-workspace">
       <header><h1>Card shadows</h1></header>
-      <lf-group
-        id="shadow-ask"
-        label="How strong should the card’s three shadows be?"
-      >
+      <lf-group id="shadow-ask" label="How strong should the card’s three shadows be?">
         <h2>How strong should the card’s three shadows be?</h2>
-        <lf-playground
-          id="shadow-playground"
-          controls="rail"
-          data-width="available"
-          submit-label="Save scale"
-        >
-          <lf-playground-preset id="scale-flat" label="Flat">
-            <lf-playground-setting
-              for="scale"
-              value='{"colour":"#0e0d0a","resting":[[0,0,0,1,6]],"raised":[[0,0,0,1,6],[0,1,2,0,5]],"overlay":[[0,0,0,1,8],[0,2,4,0,6]]}'
-            ></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="scale-soft" label="Soft">
-            <lf-playground-setting
-              for="scale"
-              value='{"colour":"#0e0d0a","resting":[[0,0,1,0,3],[0,1,1,0,3],[0,3,2,0,3]],"raised":[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]],"overlay":[[0,2,3,0,8],[0,7,6,0,8],[0,15,8,0,8],[0,26,10,0,8]]}'
-            ></lf-playground-setting>
-          </lf-playground-preset>
-          <lf-playground-preset id="scale-deep" label="Deep">
-            <lf-playground-setting
-              for="scale"
-              value='{"colour":"#0e0d0a","resting":[[0,1,2,0,6],[0,4,8,0,6]],"raised":[[0,2,4,0,8],[0,8,16,0,8],[0,18,28,0,7]],"overlay":[[0,4,6,0,10],[0,12,18,0,10],[0,24,32,0,10],[0,40,48,-4,12]]}'
-            ></lf-playground-setting>
-          </lf-playground-preset>
-          <aside>
+        <lf-playground id="shadow-playground" controls="rail" data-width="available">
+          <form>
+            <fieldset>
+              <legend>Presets</legend>
+              <lf-playground-preset id="scale-flat" label="Flat">
+                <lf-playground-setting
+                  for="scale"
+                  value='{"colour":"#0e0d0a","resting":[[0,0,0,1,6]],"raised":[[0,0,0,1,6],[0,1,2,0,5]],"overlay":[[0,0,0,1,8],[0,2,4,0,6]]}'
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="scale-soft" label="Soft">
+                <lf-playground-setting
+                  for="scale"
+                  value='{"colour":"#0e0d0a","resting":[[0,0,1,0,3],[0,1,1,0,3],[0,3,2,0,3]],"raised":[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]],"overlay":[[0,2,3,0,8],[0,7,6,0,8],[0,15,8,0,8],[0,26,10,0,8]]}'
+                ></lf-playground-setting>
+              </lf-playground-preset>
+              <lf-playground-preset id="scale-deep" label="Deep">
+                <lf-playground-setting
+                  for="scale"
+                  value='{"colour":"#0e0d0a","resting":[[0,1,2,0,6],[0,4,8,0,6]],"raised":[[0,2,4,0,8],[0,8,16,0,8],[0,18,28,0,7]],"overlay":[[0,4,6,0,10],[0,12,18,0,10],[0,24,32,0,10],[0,40,48,-4,12]]}'
+                ></lf-playground-setting>
+              </lf-playground-preset>
+            </fieldset>
+
             <!-- No control holds a list of layers, so a hidden field does, as JSON: each
                  layer is [x, y, blur, spread, opacity]. The script below draws the cards
                  and this inspector from it and writes each edit back. -->
@@ -427,7 +423,8 @@
                 </label>
               </div>
             </div>
-          </aside>
+            <button>Save scale</button>
+          </form>
           <div class="ws-stage" id="shadow-stage">
             <div>
               <div class="ws-eyebrow">Elevation</div>
@@ -475,13 +472,16 @@
               </button>
             </div>
           </div>
-          <lf-playground-output id="shadow-instruction">
-            <p>Set the shadow tokens in <code>src/styles/tokens.css</code> to:</p>
-            <pre id="shadow-tokens"></pre>
-            <p>
-              Then show me the DecisionCard at all three elevations in light and dark.
-            </p>
-          </lf-playground-output>
+          <details>
+            <summary>Instruction to agent</summary>
+            <lf-playground-output id="shadow-instruction">
+              <p>Set the shadow tokens in <code>src/styles/tokens.css</code> to:</p>
+              <pre id="shadow-tokens"></pre>
+              <p>
+                Then show me the DecisionCard at all three elevations in light and dark.
+              </p>
+            </lf-playground-output>
+          </details>
         </lf-playground>
       </lf-group>
     </main>

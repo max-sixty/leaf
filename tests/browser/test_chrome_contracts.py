@@ -520,7 +520,6 @@ def comment_ready(browser, serve, sections: int):
     rendered(page)
     with hold_routes(page, "**/api/state*"):
         yield page
-    page.close()
 
 
 def send_comment(page):

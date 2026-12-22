@@ -8,7 +8,11 @@
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
-import { applicationState, reachAtom, readApplication } from "../../state/semantic-state.js";
+import {
+  applicationState,
+  reachAtom,
+  readApplication,
+} from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";

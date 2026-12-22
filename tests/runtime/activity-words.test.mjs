@@ -376,39 +376,28 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 });
 
 test("an unreachable unheld local page reports closure calmly without On lists", () => {
-  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
+  const adds =
+    "Start or resume a session in the same project to ask. Keep this tab open: it reconnects by itself and sends what you did here.";
+  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "closed" }), {
     kind: "closed",
     tone: "",
-    summary: "Page closed — the agent left",
-    explanation:
-      "Page closed — the agent left. Reopening it in a session reconnects this tab.",
-    adds: "Reopening it in a session reconnects this tab.",
+    summary: "Page closed — ask Claude to reopen it",
+    explanation: `Page closed — ask Claude to reopen it. ${adds}`,
+    adds,
   });
-  assert.equal(
-    pageStatus(
-      readAtom,
-      { ...state(GONE), agent: "Agent", publication: { agent: "Agent" } },
-      { reach: "unreachable" },
-    ).kind,
-    "unreachable",
-  );
-  assert.equal(
-    pageStatus(readAtom, state(READY), { reach: "unreachable" }).kind,
-    "unreachable",
-  );
   const reading = servedReading("on lists on both sides");
   const closed = statusModel(
     pageStatus(
       readAtom,
       { ...reading, activity: servedActivity(GONE) },
-      { reach: "unreachable" },
+      { reach: "closed" },
     ),
     publishedOnLists(reading),
     reading.agent,
   );
   assert.equal(
     closed.explanation,
-    "Page closed — the agent left. Reopening it in a session reconnects this tab.",
+    `Page closed — ask ${reading.agent} to reopen it. ${adds}`,
   );
 });
 

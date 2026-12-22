@@ -96,7 +96,7 @@ def test_the_presses_a_user_is_mid_way_through_survive_the_page_following(
     stamp_page(serve.page_dir, LIVE_KEYS_V3, "third")
     told(page)
     expect(page).to_have_title("(1) Live keys third")
-    expect(page.locator(".lf-live")).to_have_text("Updated to v2")
+    expect(page.locator(".lf-live")).to_have_text("Page updated")
     # The same mark, still holding the focus the user put on it: the revision rewrote
     # nothing in this widget, so nothing replaced it.
     expect(page.locator("#lk-one .lf-pick")).to_be_focused()
@@ -117,8 +117,8 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     A patch keeps every node the revision did not rewrite, so an untouched control is
     still holding the focus the user put on it. The question they are answering is the
     one thing a revision is most likely to rewrite, and rewriting it replaces every node
-    inside — which would drop the user onto `body` in the same breath as "Updated
-    to …". A question is named by a declared id rather than by a control's shape, so the
+    inside — which would drop the user onto `body` in the same breath as "Page
+    updated". A question is named by a declared id rather than by a control's shape, so the
     current location is a lookup: the user is put back on the question, or on the control that
     answers it, according to which of the two they held. A revision that withdraws the
     question has nowhere to put them back, which the tests below cover along with the user
@@ -134,7 +134,7 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     told(page)
     expect(page).to_have_title("(1) Live keys rewritten")
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("^Updated to Draft after v1")
+        "placeholder", re.compile("^Page updated")
     )
     expect(decision).to_be_focused()
     # The current location, not a bare tab stop: the question's own action routes are live over the user
@@ -345,7 +345,7 @@ def test_the_replacing_install_gives_back_the_same_apparatus(browser, serve):
 
     Nothing of the old document survives here, so every record in the entry's
     checkpoint names something the user would otherwise have lost — there is no held
-    node to skip. The user was told the same "Updated to …" either way and cannot tell
+    node to skip. The user was told the same "Page updated" either way and cannot tell
     the two installs apart, so neither may answer differently for a field or a
     disclosure. The user has left the field, since a fresh document waits while they
     type in one.
@@ -495,7 +495,7 @@ def test_a_user_working_a_question_keeps_it_across_a_replacing_document(browser,
 
     A revision whose executable identity differs cannot be patched in, so the user
     arrives in a new document where nothing they held exists. They were told the same
-    "Updated to …" either way and cannot tell the two installs apart, so the question rides
+    "Page updated" either way and cannot tell the two installs apart, so the question rides
     across in the one-use handoff beside their reading position.
     """
     module = """<script type="module">

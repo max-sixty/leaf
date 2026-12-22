@@ -111,7 +111,7 @@ const after = (head        , words        , step = false) =>
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
 const CLOSED_ADDS =
-  "Start or resume a session in the same project and ask for this page. Keep this tab open: it reconnects by itself, and changes made here then go through.";
+  "Start or resume a session in the same project to ask. Keep this tab open: it reconnects by itself and sends what you did here.";
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.

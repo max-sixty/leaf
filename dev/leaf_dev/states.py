@@ -554,7 +554,7 @@ def panel_errors(page: Page) -> None:
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering, a
     report that the page is reconnecting on its own. An unheld page reports instead that
-    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
+    it is closed (activity-words.js, `pageStatus`), so the page first reads its agent
     as here."""
 
     def held(route):

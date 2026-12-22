@@ -833,10 +833,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
     ],
   );
   // Every field the server sends, and what only the tab knows: that the send is its
-  // own, whether it had to launch the agent, and whether no session holds the page.
+  // own, whether it had to launch the agent, whether no session holds the page, and
+  // whether the page is closed.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld"].sort(),
+    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "closed"].sort(),
   );
   assert.equal(send.unheld, true);
   // Claiming the page (or serving a hosted publication) clears `unheld` on served and
@@ -854,6 +855,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ["pending:send", true],
     ],
   );
+  // The page closing marks them both, with no reading to bring it.
+  const closed = () => app.peek().effective.workflows.map((item) => item.closed);
+  assert.deepEqual(closed(), [false, false]);
+  app.setReach({ reach: "closed" });
+  assert.deepEqual(closed(), [true, true]);
   app.adopt(
     state(3, [], {
       workflows: [served],

@@ -43,6 +43,7 @@ where a package answers with the browser's own call instead.
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
+| Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number    | `lib/secret-field.js` `holdsSecret`                                                    |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
 | Whether a person has the page on screen, and whether they are reading it                              | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                           | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |

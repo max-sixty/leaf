@@ -191,7 +191,7 @@ function describe(
           node: nodeIdentity(document.fullscreenElement),
         }
       : null;
-  // A password field's characters stay out, even of a full trace, and stay
+  // A secret field's characters stay out, even of a full trace, and stay
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
   if (secret(target))

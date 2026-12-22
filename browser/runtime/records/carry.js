@@ -18,7 +18,7 @@
  * editor holding them, neither the one they were typed in nor the one that is the same
  * field now (`fieldFor`), they join the page's own draft, once, unless the agent has
  * them (`agentHas`), and the editor is no longer theirs (`keepTyped`). A field that has
- * ever held a password carries nothing (dom/user-inputs.js, `UserInputs`).
+ * ever held a secret carries nothing (dom/user-inputs.js, `UserInputs`).
  *
  * A control's state (`state`) crosses only to the same field (`sameField`), and only
  * where it differs from the outgoing authored node's. Read both nodes through the same platform properties: reflected attributes
@@ -104,7 +104,7 @@ import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selecto
 // the host.
 const partOwner = (part         ) => closestAcross(upFrom(part), "[id]");
 
-// What the user changed in this document, and the fields that have held a password.
+// What the user changed in this document, and the fields that have held a secret.
 const userInputs = () => getService(UserInputs);
 
 /** A control's state as a reload carries it, one kind per control. */
@@ -118,7 +118,7 @@ const userInputs = () => getService(UserInputs);
 // disclosure is open; the tick of a checkbox or radio; the values of the options
 // chosen in a select, several where it takes `multiple`; and the words in a text box
 // or an input, other than a file input, whose value only the browser sets, and a field
-// that has held a password.
+// that has held a secret.
 const holdsTick = (node         )                           =>
   node instanceof HTMLInputElement &&
   (node.type === "checkbox" || node.type === "radio");
@@ -423,7 +423,7 @@ export function captureCarry(root            , authored            ) {
 }
 
 // Whether an editor takes the user's words: one that takes typing and has never held a
-// password.
+// secret.
 const takesWords = (node         ) => typesText(node) && !userInputs().secret(node);
 // The words an editor holds as the user reads them: a field's value, or a box's words,
 // line by line, whether or not it is drawn now, as in a disclosure the user has closed.

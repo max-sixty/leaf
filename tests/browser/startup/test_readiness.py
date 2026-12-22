@@ -1544,6 +1544,47 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     expect(panel_field(page)).to_have_js_property("value", "")
 
 
+@pytest.mark.usefixtures("full_trace")
+@pytest.mark.parametrize("leaves", ["reload", "revision"])
+def test_a_card_or_one_time_code_typed_in_a_page_goes_nowhere(browser, serve, leaves):
+    """What a user types in a page's own field for a card number, its security code or a
+    one-time code goes when the field empties on a reload or leaves with a revision, as a
+    password does: neither Leaf's box nor a file of the page's holds it, a full trace
+    included. An ordinary field's words join the box."""
+    kinds = ("cc-number", "section-pay CC-CSC", "one-time-code")
+    fields = "".join(
+        f'<label>Secret {n} <input autocomplete="{kind}"></label>'
+        for n, kind in enumerate(kinds)
+    )
+    source = leaf_page(
+        "Pay", f'<h1>Pay</h1><p id="pay">{fields}<label>Note <input></label></p>'
+    )
+    page = open_page(browser, live_url(serve(source)))
+    typed = [f"hunter-{n}" for n in range(len(kinds))]
+    for n, words in enumerate(typed):
+        page.get_by_label(f"Secret {n}").press_sequentially(words)
+    page.get_by_label("Note").press_sequentially("Leave it here")
+    page.get_by_role("heading", name="Pay").click()
+    if leaves == "reload":
+        page.reload()
+        wait_until_ready(page)
+        for n in range(len(kinds)):
+            expect(page.get_by_label(f"Secret {n}")).to_have_value("")
+    else:
+        revise(page, serve, leaf_page("Pay", "<h1>Pay</h1><p>Paid.</p>"))
+        expect(page.get_by_label("Note")).to_have_count(0)
+        take_browser_errors(page)
+    expect(panel_field(page)).to_have_js_property("value", "Note: Leave it here")
+    stored_drafts(page)
+    held = "".join(
+        path.read_bytes().decode(errors="replace")
+        for path in serve.page_dir.rglob("*")
+        if path.is_file()
+    )
+    assert "Leave it here" in held
+    assert [words for words in typed if words in held] == []
+
+
 @pytest.mark.parametrize("stops", ["input", "beforeinput and input"])
 def test_words_a_page_handler_keeps_to_itself_still_reach_the_draft(
     browser, serve, stops

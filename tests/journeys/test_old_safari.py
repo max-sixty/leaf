@@ -6,7 +6,7 @@ run, so a change to Leaf's look needs no edit here.
 
 `OLD` is Playwright 1.59, whose WebKit calls itself 26.4. It stands for Safari 26.2, the
 oldest Leaf supports, to 26.5: it has the style faults seen in 26.5
-(`browser/browser-support.md`, "Four style rules Safari 26 loses"), and Playwright
+(`browser/browser-support.md`, "Style rules Safari 26 loses"), and Playwright
 1.60's doesn't. Delete this module and `tests/drawn_parts.py` once the Safari floor in
 that file passes 26.5."""
 

@@ -502,7 +502,9 @@ def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):
     round_trip(page)
     expect_questions_answered(page, "1/1")
 
-    revised = example.read_text().replace("One API", "A permission-checked API")
+    revised = example.read_text().replace(
+        "a new API endpoint", "a permission-checked API endpoint"
+    )
     wait_for_revision(
         page, stamp_page(serve.page_dir, revised, "Clarify export scope")["revision"]
     )

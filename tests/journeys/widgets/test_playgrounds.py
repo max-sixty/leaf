@@ -348,7 +348,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     expect(preview).to_have_attribute("data-lf-more-below", "")
     assert cue(page, preview) > 100
     resized(page, 900, 600)
-    width = page.get_by_role("slider", name="Comparison viewport")
+    width = page.get_by_role("slider", name="Width, px")
     for _ in range(5):
         width.press("ArrowLeft")
     titles = page.locator("#code-reader-comparison .code-candidate-title")

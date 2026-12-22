@@ -94,6 +94,11 @@ describe("deployment configuration", () => {
         namespace_id: "34302",
         simple: { limit: 20, period: 60 },
       },
+      {
+        name: "MODEL_RATE_LIMITER",
+        namespace_id: "34303",
+        simple: { limit: 60, period: 60 },
+      },
     ]);
   });
 

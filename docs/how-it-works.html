@@ -344,6 +344,52 @@ sequenceDiagram
               <code>leaf page state</code> see the same state with no tab open.
             </p>
           </section>
+          <section id="machine">
+            <h2>What Leaf runs, stores and sends</h2>
+            <ul id="machine-list">
+              <li id="machine-runs">
+                <strong>Runs</strong> hooks in every agent session, at each prompt and
+                between the agent’s steps. Like any plugin’s hooks, they have your
+                account’s permissions and run outside the agent’s sandbox. Each open
+                page has a small web server on your computer, and Codex also keeps a
+                Leaf process running. Every page’s link carries the same key, so a link
+                to one page opens them all.
+              </li>
+              <li id="machine-reads">
+                <strong>Reads</strong> its own pages and the agent’s session files, for
+                example to tell whether a comment has reached the agent.
+              </li>
+              <li id="machine-stores">
+                <strong>Stores</strong> your pages in <code>~/.local/state/leaf</code>,
+                or in <code>$XDG_STATE_HOME/leaf</code> if you set that. Each page’s
+                folder keeps a log of what you type, paste and click on it, except in
+                password fields.
+              </li>
+              <li id="machine-sends">
+                <strong>Sends</strong> nothing to Leaf’s author: the plugin has no
+                account or telemetry. Your agent’s model provider sees pages and
+                comments, and dictation uses your browser’s speech service, which in
+                Chrome is Google’s.
+              </li>
+              <li id="machine-costs">
+                <strong>Costs</strong> about 110 tokens in a session without a page.
+                Pages use your agent’s plan, and so do
+                <a href="#harness-forks">the model calls</a> that Leaf and a page’s
+                widgets make.
+              </li>
+              <li id="machine-removal">
+                <strong>To update it</strong> in Claude Code, run
+                <code>claude plugin update leaf@leaf</code>, then
+                <code>/reload-plugins</code> in an open session.
+                <strong>To remove it</strong>, run
+                <code>/plugin uninstall leaf@leaf</code>,
+                <code>codex plugin remove leaf@leaf</code>,
+                <code>agy plugin uninstall leaf</code> or
+                <code>pi remove git:github.com/max-sixty/leaf</code>, then delete the
+                folder that holds your pages.
+              </li>
+            </ul>
+          </section>
           <section id="exchange">
             <h2>The exchange</h2>
             <p id="exchange-lede">
@@ -6656,13 +6702,14 @@ flowchart LR
               <code>leaf page export PAGE -o FILE</code> captures a stamped version as
               one HTML file that shows the page as it stands: its content, each widget
               drawn with the decisions recorded on it, and its images and fonts, with no
-              script. Leaf draws it in the host's browser. With
-              <code>--runtime</code> the file carries Leaf's runtime instead, so reading
-              controls and page-owned code work offline; new Leaf choices, comments and
-              Undo need the served page. An agent need not be running to record a choice
-              on a live server. Either way the file holds none of the conversation with
-              the agent, on screen or in its source: no threads or their attachments,
-              tasks, plan or version notes. Pages containing live samples cannot export.
+              script. It shows every tab and card, one after another. Leaf draws it in
+              the host's browser. With <code>--runtime</code> the file carries Leaf's
+              runtime instead, so reading controls and page-owned code work offline; new
+              Leaf choices, comments and Undo need the served page. An agent need not be
+              running to record a choice on a live server. Either way the file holds
+              none of the conversation with the agent, on screen or in its source: no
+              threads or their attachments, tasks, plan or version notes. Pages
+              containing live samples cannot export.
             </p>
           </section></lf-tab
         ><lf-tab id="package-interface" label="Package interface"

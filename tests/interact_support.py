@@ -129,7 +129,7 @@ BUNDLED_PACKAGE_ROOTS = [
     *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
 COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" on="goal"><strong>Worker</strong>'
+    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
     '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
     "</lf-test-worker>"
 )
@@ -1674,7 +1674,8 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
     """A request arriving the way a user's does: the key in the query, and a
     cookie jar to carry it onward. The live root and the runtime's later query-less
     requests are authorized by the cookie that first keyed arrival set. Pass token=None
-    for the user who never had the link; headers carry route-specific metadata."""
+    for the user who never had the link; headers carry route-specific metadata, and a
+    body says it is JSON, as the runtime's do, unless they give it another type."""
     if token:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode({"t": token})
     opener = urllib.request.build_opener(
@@ -1682,6 +1683,8 @@ def fetch(url, data=None, token=TOKEN, layer=None, headers=None):
     )
     try:
         request_headers = dict(headers or {})
+        if data is not None:
+            request_headers.setdefault("Content-Type", "application/json")
         if data is not None and (
             token or urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("t")
         ):

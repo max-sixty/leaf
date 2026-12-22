@@ -608,6 +608,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "meaning": on_page,
             **owes("status"),
         },
+        "form sent on the page": {
+            "kind": "action",
+            "meaning": on_page,
+            "detail": {"values": {"worktop": "quartz"}, "changed": ["worktop"]},
+            **owes("status"),
+        },
         "pick inside a thread": {
             "kind": "action",
             "meaning": {"scope": "thread"},

@@ -2650,7 +2650,11 @@ def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
         return starting(*arguments, deadline=deadline, **options)
 
     monkeypatch.setattr(codex_adapter_model, "starting_detached", recorded)
-    old.send_signal(signal.SIGSTOP)
+    # Stopped between its passes, since each holds the start lock for a moment.
+    with cleanup_model.flocked(
+        codex_adapter_model.adapter_start_lock_path("codex-thread")
+    ):
+        old.send_signal(signal.SIGSTOP)
     try:
         reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
         assert waits == [False]

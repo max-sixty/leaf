@@ -1834,7 +1834,7 @@ pick on the page:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1861,7 +1861,7 @@ option the user added:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1888,7 +1888,7 @@ pick on a page with a held task:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1924,7 +1924,7 @@ pick before Done:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1950,7 +1950,7 @@ pick a thread's open question is about:
       text: >-
         The log keeps this action across later revisions, so leave it out of the
         markup.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
@@ -1987,11 +1987,45 @@ decided suggestion:
         The user decided a suggestion; `detail.outcome` says which way: `accept`
         keeps the lf-new branch and `reject` the lf-old one. In the next revision,
         write the kept branch in as plain prose with its ids and remove the suggestion.
-    - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    - when: {"not": {"anyOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}, {"required": ["detail"], "properties": {"detail": {"required": ["values", "changed"]}}}]}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
         a choice back in a later revision, mark it `restated` and tell the user
         why.
+    - text: >-
+        It answers a page question and opens a task on you. The user is usually
+        still reading and may choose again: rewriting the page around the answer
+        moves their place and can show a choice they dropped. Until they say they
+        are done or move on, keep the headline, evidence and question, and put what
+        you did under the question as “For <their answer>: …”. Before work it unblocks,
+        run `leaf task status <page> <event-id> running --text "<the work>"`; always
+        end with `leaf task status <page> <event-id> done`.
+
+form sent on the page:
+  event:
+    kind: action
+    meaning:
+      scope: page
+    detail:
+      values:
+        worktop: quartz
+      changed: [worktop]
+    answer:
+      kind: status
+  told:
+    - text: >-
+        The user already sees the action applied.
+    - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+      text: >-
+        The log keeps this action across later revisions, so leave it out of the
+        markup.
+    - when: {"required": ["meaning", "detail"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "page"}}}, "detail": {"required": ["values", "changed"]}}}
+      text: >-
+        If you need clarification, ask in a thread on the affected element. Where
+        their words overrule a setting in the form, mark the form `restated` and
+        write every value in `detail.values` into it, with that one as their words
+        ask, and have the page's opening and totals follow. What they have changed
+        since they sent it stays.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer

@@ -3820,6 +3820,7 @@ def test_providers_surface_cost_and_cached_tokens(tmp_path, monkeypatch):
     html_page.mkdir()
     (html_page / "index.html").write_text("<!doctype html><p>hi</p>")
     monkeypatch.setattr(eval_pages.subprocess, "run", lambda *_a, **_kw: None)
+    monkeypatch.setattr(eval_pages, "shell_executable", lambda: "chrome")
 
     monkeypatch.setattr(
         eval_pages,

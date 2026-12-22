@@ -1,9 +1,7 @@
 /* What the floating panel's comment field says while it is empty, and what its end
  * offers: one reading at a time, the first in `FIELD_READINGS` that claims the field.
  * This is the rule's one home. The panel reads the moment's facts for the field it asks
- * about, the page's or an open thread's reply box (field.ts, `fieldReading`),
- * and the guide's "What the panel's line says" (docs/using.html) lists the page field's
- * readings in this order, which tests/runtime/field-readings.test.mjs holds it to.
+ * about, the page's or an open thread's reply box (field.ts, `fieldReading`).
  *
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
@@ -164,7 +162,7 @@ type FieldReading = {
 };
 
 /** The readings in the order they claim the field; each names how long it stands. */
-export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
+const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // An error about no particular box, until the user's first edit (field.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as

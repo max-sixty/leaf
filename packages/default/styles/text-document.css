@@ -300,13 +300,13 @@ lf-text-document
   opacity: 1;
   pointer-events: auto;
 }
-@media (hover: none) {
+@media screen and (hover: none) {
+  lf-text-document:not([preview]) .lf-text-document-listing {
+    padding-block-end: var(--lf-aim-floor);
+  }
   lf-text-document:not([preview]) .lf-text-document-bar {
-    position: relative;
-    inset: auto;
-    inline-size: fit-content;
-    margin-block: calc((var(--lf-aim-floor) - var(--lf-mark-size)) / 2 - 1px);
-    margin-inline: auto var(--lf-block-control-inset);
+    inset-block: auto calc(var(--lf-aim-floor) / 2);
+    translate: 0 50%;
     opacity: 1;
     pointer-events: auto;
   }

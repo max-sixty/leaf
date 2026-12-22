@@ -277,7 +277,8 @@ lf-code lf-note code {
     padding-block-end: var(--lf-aim-floor);
   }
   .lf-code-bar {
-    inset-block: auto calc((var(--lf-aim-floor) - var(--lf-mark-size)) / 2 - 1px);
+    inset-block: auto calc(var(--lf-aim-floor) / 2);
+    translate: 0 50%;
     opacity: 1;
     pointer-events: auto;
   }

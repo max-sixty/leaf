@@ -72,9 +72,12 @@ def state_home() -> Path:
     the mode holds whichever Leaf or tool made the directory."""
     root = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
     home = Path(root) / "leaf"
-    if not home.is_dir():
+    # Reading the mode, not `is_dir`, tells a missing home from one a sandbox hides,
+    # whose refusal the command words with the way out (`machine.sandbox_refusal`).
+    try:
+        hold_mode(home, 0o700)
+    except FileNotFoundError:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    hold_mode(home, 0o700)
     return home
 
 

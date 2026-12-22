@@ -623,10 +623,12 @@ body {
  * their size from the icon rule (controls.css), which this one would outrank,
  * unsizing a 16px icon's height. An image sized by its `height` alone keeps that
  * height, as a README's logo does on GitHub, rather than drawing at the size of its
- * file. */
+ * file. Its border and padding count in its width, or one drawn at the full width would
+ * run out by them. */
 img,
 svg:where(:not([data-lf-icon])),
 video {
+  box-sizing: border-box;
   max-width: 100%;
 }
 img:where(:not([height]:not([width]))),
@@ -637,15 +639,4 @@ video {
 /* Where its container is narrower, such an image draws whole within the height. */
 img:where([height]:not([width])) {
   object-fit: contain;
-}
-/* An image's width and height attributes already hold its box open before it loads,
- * but Chrome flags a lazy image as unsized unless a stylesheet gives its height or
- * ratio, and `height: auto` above overrides the attribute. Restating the attributes
- * as a ratio keeps that DevTools issue to images that really load into no room,
- * which is what lets the render check refuse every issue Chrome raises. The ratio
- * holds after loading too, so attributes that misstate an image's shape draw it at
- * theirs. A browser without typed attr() drops the line and keeps the attribute
- * ratio it maps, which yields to the loaded image. */
-img {
-  aspect-ratio: attr(width type(<number>)) / attr(height type(<number>));
 }

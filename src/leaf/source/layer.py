@@ -188,7 +188,18 @@ def composed(path: Path) -> bool:
 
 def input_paths(inputs: list[Path]) -> list[Path]:
     """Every path the layer inputs read, each symlink resolved to its target:
-    each input's root and its `_input_entries`."""
+    each input's root, its `_input_entries` and the sheets those import."""
+    return [
+        path.resolve()
+        for root in inputs
+        for path in (root, *_input_entries(root), *_imported_entries(root))
+    ]
+
+
+def input_places(inputs: list[Path]) -> list[Path]:
+    """`input_paths` without the imported sheets, whose reading parses every sheet: an
+    import names a file inside its input's root (`_import`), so whatever overlaps one
+    overlaps the root."""
     return [path.resolve() for root in inputs for path in (root, *_input_entries(root))]
 
 
@@ -199,24 +210,20 @@ def package_files(root: Path) -> dict[str, bytes]:
     root = root.resolve()
     return {
         path.relative_to(root).as_posix(): path.read_bytes()
-        for path in _input_entries(root)
+        for path in (*_input_entries(root), *_imported_entries(root))
         if path.is_file()
     }
 
 
 def _input_entries(root: Path) -> Iterator[Path]:
     """What layer input `root` holds that a layer reads (`checked_inputs`): its top
-    files, every sheet one of its sheets imports, wherever in the input that stands
-    (`stylesheet`), and each of its directories with what it holds. Each path is
-    listed whatever its kind, a dangling symlink included; `package_files` keeps the
-    files."""
+    files, and each of its directories with what it holds. Each path is listed whatever
+    its kind, a dangling symlink included; `package_files` keeps the files."""
     for name in KERNEL_FILES if root == ASSETS else PACKAGE_FILES:
         path = root / name
         if not (path.exists() or path.is_symlink()):
             continue
         yield path
-        if name.endswith(".css") and path.is_file():
-            yield from imported_sheets(path, root)
     for sub in PACKAGE_DIRS:
         directory = root / sub
         if not (directory.exists() or directory.is_symlink()):
@@ -234,9 +241,17 @@ def _input_entries(root: Path) -> Iterator[Path]:
             )
 
 
+def _imported_entries(root: Path) -> Iterator[Path]:
+    """Every sheet one of layer input `root`'s top sheets imports, wherever in the input
+    that stands (`stylesheet`)."""
+    for name in KERNEL_FILES if root == ASSETS else PACKAGE_FILES:
+        if name.endswith(".css") and (sheet := root / name).is_file():
+            yield from imported_sheets(sheet, root)
+
+
 def overlapping_inputs(inputs: list[Path]):
     """The first resolved path shared by two precedence scopes."""
-    located_inputs = [(root, located(input_paths([root]))) for root in inputs]
+    located_inputs = [(root, located(input_places([root]))) for root in inputs]
     for index, (left_root, left_paths) in enumerate(located_inputs):
         for right_root, right_paths in located_inputs[index + 1 :]:
             if overlap := first_overlap(left_paths, right_paths):

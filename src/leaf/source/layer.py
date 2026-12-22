@@ -131,23 +131,26 @@ def layer_roots(selected: tuple[str, ...] = (), base: Path | None = None) -> lis
     return [ASSETS, DEFAULT_PACKAGE, *resolve_packages(selected, base or Path.cwd())]
 
 
-def layer_inputs(
-    selected: tuple[str, ...] = (),
-    base: Path | None = None,
-    read: Callable[[Path], Package] = read_package,
-) -> list[Package]:
-    """The packages of a layer (`layer_roots`), each read once. `read` reads one whose
-    files may change where it stands, which is any but Leaf's own, those it ships and
-    the installed ones."""
+def read_layer(roots: Sequence[Path]) -> tuple[Package, ...]:
+    """The package at each of `roots` (`layer_roots`), read once: for this process where
+    nothing writes to it, which holds for Leaf's own, those it ships and the installed
+    ones (`package.shared_package`), and otherwise now."""
     snapshots = (package_store() / "snapshots").resolve()
-    return [
+    return tuple(
         kernel_package()
         if root == ASSETS
         else shared_package(root)
         if ships(root) or root.is_relative_to(snapshots)
-        else read(root)
-        for root in layer_roots(selected, base)
-    ]
+        else read_package(root)
+        for root in roots
+    )
+
+
+def layer_inputs(
+    selected: tuple[str, ...] = (), base: Path | None = None
+) -> tuple[Package, ...]:
+    """The packages of the layer a selection makes, in order (`layer_roots`)."""
+    return read_layer(layer_roots(selected, base))
 
 
 def kernel_package(read: Callable[..., Package] = shared_package) -> Package:
@@ -167,14 +170,13 @@ def runtime_packages(
     )
 
 
-def package_layer(package: Package) -> list[Package]:
+def package_layer(package: Package) -> tuple[Package, ...]:
     """The layer a page selecting this package alone composes: the mandatory layer,
     then this package, once."""
-    inputs = layer_inputs()
-    for index, mandatory in enumerate(inputs):
-        if paths_same(package.root, mandatory.root):
-            return [*inputs[:index], package, *inputs[index + 1 :]]
-    return [*inputs, package]
+    others = [
+        each for each in layer_inputs() if not paths_same(each.root, package.root)
+    ]
+    return (*others, package)
 
 
 def refuse_overlap(packages: Sequence[Package]) -> None:
@@ -587,11 +589,7 @@ def layer_widgets(vocabulary: LayerVocabulary) -> list[str]:
 
 
 class _Layers(Stamped):
-    """Layers by selection, each kept beside the packages it composes (`_held`)."""
-
-
-class _Copies(Stamped):
-    """The page's copies of the packages it selects by path, as read."""
+    """Layers by selection, each kept beside what the selection resolves to (`_held`)."""
 
 
 _shared = _Layers()
@@ -604,22 +602,16 @@ def _held(record: dict, page_dir: Path) -> tuple[tuple[Package, ...], dict]:
     A selection of shared packages alone, the kernel's and the bundled and installed
     ones, is held for the process. One that includes a copy the page holds of a package
     it selects by path is a reading of that page, held in the page's memory
-    (`page_memory`). The copy is read again once its stamp moves, since the page's next
-    `page init` replaces it in place. A page's server holds that memory for its life
+    (`page_memory`) beside the copy's stamp, since the page's next `page init` replaces
+    the copy in place, and beside the kernel's package, since `forget_layers` drops
+    that. A page's server holds that memory for its life
     (`page_listing_publisher.PageListingPublisher`)."""
     selected = tuple(record["packages"])
-    copied = False
-
-    def copy(root: Path) -> Package:
-        nonlocal copied
-        copied = True
-        stamps = (kernel_package(), file_stamp(root))
-        reading = memo(page_dir, _Copies).of(root, stamps)
-        return once(reading, "package", lambda: read_package(root))
-
-    packages = tuple(layer_inputs(selected, page_dir, copy))
-    layers = memo(page_dir, _Layers) if copied else _shared
-    return packages, layers.of(selected, packages)
+    roots = layer_roots(selected, page_dir)
+    copies = tuple(file_stamp(root) for root in roots if root.is_relative_to(page_dir))
+    layers = memo(page_dir, _Layers) if copies else _shared
+    held = layers.of(selected, (kernel_package(), *roots, *copies))
+    return once(held, "packages", lambda: read_layer(roots)), held
 
 
 def forget_layers() -> None:

@@ -2830,7 +2830,7 @@ def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
 
     part.write_text('@import "old.css";\n')
     assert held() == {"styles/old.css"}
-    part.write_text('@\\69mport "new.css";\n')
+    part.write_text("@IMPORT url( new.css ) layer(extra);\n")
     assert held() == {"styles/new.css"}
     part.write_text('p { broken; } @import "new.css";')
     assert held() == {"styles/new.css"}

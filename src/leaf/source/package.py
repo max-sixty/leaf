@@ -64,7 +64,7 @@ class Package:
         except UnicodeDecodeError as error:
             raise Refused(f"{self.root / path} must be UTF-8") from error
 
-    def sheet(self, path: str) -> str:
+    def sheet(self, path: str, importers: tuple[str, ...] = ()) -> str:
         """One sheet as a page receives it: validated, its EOF recovery completed, its
         comments dropped, and each `@import` replaced by the sheet it names.
 
@@ -75,21 +75,20 @@ class Package:
         against the page's copy of the importing sheet. The page then receives complete
         sheets and asks for no import, which an adopted sheet couldn't make anyway. A
         dependency's sheet, which an install has no `node_modules` to read, is bundled
-        into a file beside its importer (`build/styles.mjs`)."""
-        return self._sheet(path, ())
-
-    def _sheet(self, path: str, importers: tuple[str, ...]) -> str:
+        into a file beside its importer (`build/styles.mjs`). `importers` is the chain of
+        sheets importing it."""
         opened = (*importers, path)
+        source = self.root / path
         parts = []
-        for part in _sheet_parts(self.text(path), self.root / path):
+        for part in _sheet_parts(self.text(path), source):
             if isinstance(part, str):
                 parts.append(part)
                 continue
-            target, layer = _imported(part, path, self.root)
+            name, layer = _import(part, source)
+            target = _beside(path, name, self.root)
             if target not in self.files:
                 raise Refused(
-                    f"{self.root / path} imports {_import_target(part).value!r}, which "
-                    f"is no file in {self.root}"
+                    f"{source} imports {name!r}, which is no file in {self.root}"
                 )
             if target in opened:
                 cycle = [*opened[opened.index(target) :], target]
@@ -97,7 +96,7 @@ class Package:
                     "stylesheets import each other: "
                     + " -> ".join(str(self.root / each) for each in cycle)
                 )
-            sheet = self._sheet(target, opened)
+            sheet = self.sheet(target, opened)
             parts.append(f"@layer {layer} {{\n{sheet}}}\n" if layer else sheet)
         serialized = "".join(parts).translate(_CSS_SURROGATES)
         return serialized if serialized.endswith("\n") else serialized + "\n"
@@ -231,29 +230,22 @@ def _stands(path: Path) -> bool:
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
 _CSS_SURROGATES = dict.fromkeys(range(0xD800, 0xE000), 0xFFFD)
 
-# Every spelling CSS gives the keyword, escapes included. Most sheets import nothing, and
-# parsing each to learn that would cost every hook more than the rest of its reading.
-_MAY_IMPORT = re.compile(rb"@(?:import|[\w-]*\\)", re.IGNORECASE)
+# An `@import` and the file it names. This finds what to read, and `_import` decides what a
+# sheet may ask for, so an import in a comment only brings a file along, and one spelled
+# past this pattern is refused by name as composition misses its file. Parsing here would
+# load a CSS parser into every hook.
+_IMPORTS = re.compile(
+    r"""@import\s*(?:url\(\s*)?(?:"([^"\n]+)"|'([^'\n]+)'|(?<=\()\s*([^"')\s]+))""",
+    re.IGNORECASE,
+)
 
 
 def _imports(css: bytes, path: str, root: Path) -> list[str]:
-    """The path in the package each `@import` of the sheet at `path` names, leaving out
-    one composition refuses."""
-    if _MAY_IMPORT.search(css) is None:
-        return []
-    from leaf.source.styles import css_stylesheet
-
-    found = []
-    try:
-        rules = css_stylesheet(css.decode("utf-8"))
-    except UnicodeDecodeError:
-        return []
-    for rule in filter(_is_import, rules):
-        try:
-            found.append(_imported(rule, path, root)[0])
-        except Refused:
-            continue
-    return found
+    """The path in the package each `@import` of the sheet at `path` names."""
+    return [
+        _beside(path, "".join(named), root)
+        for named in _IMPORTS.findall(css.decode("utf-8", errors="replace"))
+    ]
 
 
 @lru_cache(maxsize=512)
@@ -267,39 +259,35 @@ def _sheet_parts(css: str, source: Path) -> tuple:
     if errors := css_syntax_errors(css, str(source)):
         raise Refused(str(errors[0]))
     return tuple(
-        node if _is_import(node) else tinycss2.serialize([node])
+        node
+        if node.type == "at-rule" and node.lower_at_keyword == "import"
+        else tinycss2.serialize([node])
         for node in css_stylesheet(css)
     )
 
 
-def _is_import(node) -> bool:
-    return node.type == "at-rule" and node.lower_at_keyword == "import"
-
-
-def _import_target(rule):
-    """The token naming the file one `@import` takes, or None."""
-    target = next((t for t in rule.prelude if t.type != "whitespace"), None)
-    if target is not None and target.type == "function" and target.lower_name == "url":
-        return next((t for t in target.arguments if t.type == "string"), None)
-    return target
-
-
-def _imported(rule, path: str, root: Path) -> tuple[str, str | None]:
-    """The path in the package one `@import` in the sheet at `path` names, and the
-    cascade layer it asks for."""
+def _import(rule, source: Path) -> tuple[str, str | None]:
+    """The relative path one `@import` in `source` names, and the cascade layer it asks
+    for."""
     import tinycss2
 
-    target = _import_target(rule)
-    _, *conditions = [t for t in rule.prelude if t.type != "whitespace"] or [None]
+    target, *conditions = [t for t in rule.prelude if t.type != "whitespace"] or [None]
+    if target is not None and target.type == "function" and target.lower_name == "url":
+        target = next((t for t in target.arguments if t.type == "string"), None)
     layer = None
     if conditions and getattr(conditions[0], "lower_name", None) == "layer":
         layer = tinycss2.serialize(conditions[0].arguments).strip() or None
     unplaced = conditions[1:] if layer else conditions
     if target is None or target.type not in ("string", "url") or unplaced:
         raise Refused(
-            f"{root / path}: `@import {tinycss2.serialize(rule.prelude).strip()}` takes a "
+            f"{source}: `@import {tinycss2.serialize(rule.prelude).strip()}` takes a "
             "file's relative path and at most `layer(name)`; wrap the imported rules in "
             "@media or @supports inside that file"
         )
-    named = os.path.join(root, os.path.dirname(path), target.value)
-    return Path(os.path.relpath(named, root)).as_posix(), layer
+    return target.value, layer
+
+
+def _beside(path: str, name: str, root: Path) -> str:
+    """The path in the package at `root` that `name` is, relative to the file at `path`."""
+    named = os.path.join(root, os.path.dirname(path), name)
+    return Path(os.path.relpath(named, root)).as_posix()

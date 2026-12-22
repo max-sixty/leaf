@@ -12,8 +12,6 @@ from pathlib import Path
 from leaf.base.files import replace_files
 from leaf.base.findings import Finding, Rejected
 from leaf.base.locations import (
-    first_overlap,
-    located,
     location_is_within,
     path_location,
     path_lock,
@@ -40,9 +38,9 @@ from leaf.log.event_log import initialized
 from leaf.source.layer import (
     LayerComposition,
     compose_layer,
-    layer_inputs,
     named_package,
     package_layer,
+    refuse_overlap,
     selectable_packages,
 )
 from leaf.source.package import Package, read_package
@@ -197,17 +195,6 @@ def starter_widget_styles(tag: str) -> bytes:
 """.encode()
 
 
-def refuse_package_overlap(targets: list[Path], protected: list[Path]) -> None:
-    """Refuse package paths that would write over another package."""
-    if overlap := first_overlap(located(targets), located(protected)):
-        target, source = overlap
-        target = target.resolve()
-        raise Refused(
-            f"package target {target} overlaps another package {source}; "
-            "package scopes must be separate"
-        )
-
-
 def initialized_page_owning(path: Path):
     """The initialized page that owns path, if there is one."""
     resolved = path.resolve()
@@ -277,26 +264,18 @@ def check_package_scripts(package: Path) -> None:
 
 def check_package(package: Package) -> LayerComposition:
     """Validate one package through the same composition gate as a page, and refuse one
-    that stands in a page or shares a path with the kernel or the bundled default."""
+    that stands in a page."""
     check_package_scripts(package.root)
-    paths = package.paths
-    if overlap := package_page_overlap(paths):
+    if overlap := package_page_overlap(package.paths):
         target, page = overlap
         raise Refused(
             f"package path {target} is owned by initialized page {page}; "
             "packages must stay separate from page-owned paths, "
             "then run `page init` again"
         )
-    refuse_package_overlap(
-        paths,
-        [
-            path
-            for other in layer_inputs()
-            if not paths_same(other.root, package.root)
-            for path in other.paths
-        ],
-    )
-    return compose_layer(package_layer(package))
+    layer = package_layer(package)
+    refuse_overlap(layer)
+    return compose_layer(layer)
 
 
 def existing_package(path: Path) -> Package:

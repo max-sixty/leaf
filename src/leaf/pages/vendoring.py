@@ -69,7 +69,7 @@ from leaf.pages.hosting import (
 )
 from leaf.records.transaction import PageTransaction
 from leaf.serving.server_lifetime import follow_server
-from leaf.source.layer import compose_layer, layer_inputs, layer_roots, refuse_overlap
+from leaf.source.layer import compose_layer, layer_roots, read_layer, refuse_overlap
 from leaf.source.package import Package, read_package
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
@@ -553,9 +553,9 @@ def _plan_page(
     named = selected is not None
     if not named:
         selected = held
-    base = Path.cwd() if named else page_dir
-    _refuse_package_target(page_dir, layer_roots(selected, base))
-    packages = layer_inputs(selected, base)
+    roots = layer_roots(selected, Path.cwd() if named else page_dir)
+    _refuse_package_target(page_dir, roots)
+    packages = read_layer(roots)
     refuse_overlap(packages)
     _refuse_input_destination_overlap(packages, page_dir.resolve())
     composition = compose_layer(packages)

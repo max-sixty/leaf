@@ -23,9 +23,9 @@ html[data-lf-interactive] lf-dial[inert]::before {
   min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
   anchor-scope: --lf-dial-skim, --lf-dial-read, --lf-dial-all;
 }
-/* On a page little wider than the bar, as a phone's is, no whole word fits beside the bar,
-   so it spans the column and no line passes with only its first letters showing. */
-@container (width < 28rem) {
+/* A phone's column is little wider than the bar, so words passing under it would show
+   only their first letters beside it: under a finger the bar spans the column. */
+@media (pointer: coarse) {
   .lf-dial-bar,
   .lf-dial-depths {
     inline-size: auto;

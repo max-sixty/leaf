@@ -46,6 +46,10 @@ embedded graphics, fonts and recordings require JavaScript. Media is
 embedded in full, including recordings: no size cap silently removes content, and
 the reported output byte count includes the base64 expansion.
 
+A file under `page/` that the page links or frames is embedded as its author wrote it.
+An HTML file is a document of its own there: it keeps its scripts, and what it names by
+a relative address, such as its stylesheet, isn't found, since the file holds no folder.
+
 Data is embedded beside media, not in the reading the composed document carries:
 the sources' values are one gzipped JSON object, embedded as one file, so they cost
 startup one object URL. The runtime decodes them when it reads the page's

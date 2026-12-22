@@ -329,9 +329,9 @@ def attribute_references(tag: str, name: str, value: str):
     file of the page's, under `/page/` or `/media/`. It may as well name another site,
     an email address or a place in this page, so any other value stands as written.
     Any other attribute whose whole value is a page media path names that media — a
-    widget's before and after shot. Capture keeps what these
-    name and delivery re-addresses exactly these, so a revision's record and its
-    delivered document agree about which references it has.
+    widget's before and after shot. Capture keeps what these name and delivery
+    re-addresses exactly these, so a revision's record and its delivered document agree
+    about which references it has.
     """
     normalized_tag = tag.lower()
     if name == "srcset":

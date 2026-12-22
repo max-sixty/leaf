@@ -406,7 +406,8 @@ fix adds another branch or flag, ask first whether the approach is wrong.
 ## Working on the repository
 
 - Before writing user-visible text, or naming a concept, control, field, flag, event
-  kind or identifier, read `.claude/skills/developing-leaf/references/glossary.md`.
+  kind or identifier, search `.claude/skills/developing-leaf/references/glossary.md` for
+  the words you have in mind: each matching line is a whole entry, with the name to use.
 - Before finishing a feature: update the feature gallery when materially changing a
   core feature (`examples/AGENTS.md`), update `skills/leaf/SKILL.md` or the owning
   reference when changing what an agent can do or how (`/developing-leaf`,

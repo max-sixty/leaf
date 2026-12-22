@@ -153,7 +153,7 @@ function commentDestination(get          , threads      , now = false)          
   const field = get(stood.atom)?.input ?? null;
   // Words selected on the page outrank where the user stands, and a comment on them opens
   // beside them. The box standing for those words carries c: the panel's field while it
-  // quotes them, or the box beside them. Words a press is still selecting have no box,
+  // quotes them, or the box beside them. Words a mouse is still selecting have no box,
   // though the old words' box stands until the press completes. Only the box needs to know
   // which words are selected, so the title and the press read none of them.
   if (anchoringIsReady(get) && holdsSelectedWords(get))

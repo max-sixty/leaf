@@ -1005,12 +1005,6 @@
             ></lf-event>
           </lf-lane>
         </lf-timeline>
-        <p id="retry-together-lock">
-          Postgres logged the handover:
-          <code
-            >process 8193 acquired ShareLock on transaction 956 after 4705.897 ms</code
-          >.
-        </p>
       </section>
 
       <section id="retry-tests">
@@ -1456,6 +1450,9 @@ index 8c50c26..962de2d 100644
           record of an attempt that nobody retried. Neither is ready to merge: both
           still have to handle a key in use and a declined card, and either should ship
           with the timeout test and a test that reads the payments table.
+        </p>
+        <p id="retry-decision-next">
+          Once you pick, I’ll write the review for the author. I won’t change their code.
         </p>
         <lf-options id="retry-decision-options" across data-width="wide">
           <lf-option id="retry-decision-merge" label="Merge it as it is"

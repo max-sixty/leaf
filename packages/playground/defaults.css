@@ -611,9 +611,6 @@ lf-playground[controls] {
     /* The buttons that send stay in reach on a strip of the deck, with the line that says
      * where the choice stands. The sentence scrolls with the settings. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
-      :where(textarea) {
-        inline-size: 100%;
-      }
       :where(footer) {
         display: contents;
       }

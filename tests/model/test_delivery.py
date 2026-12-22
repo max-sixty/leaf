@@ -986,8 +986,8 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
     (page_dir / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
         '<lf-group id="kitchen-q" label="Which kitchen?">'
-        f'<lf-playground id="kitchen"><aside><p>{about}</p><label id="top">Worktop '
-        '<input name="worktop" value="laminate" /></label></aside>'
+        f'<lf-playground id="kitchen"><form><p>{about}</p><label id="top">Worktop '
+        '<input name="worktop" value="laminate" /></label><button>Build it</button></form>'
         "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
         "</lf-group></main></body></html>"
     )

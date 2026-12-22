@@ -699,6 +699,8 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
             json={"ok": False, "final": True, "error": "refused before append"},
         ),
     )
+    # In a field the key takes back typing.
+    playground.get_by_role("button", name="Use these settings").focus()
     undo_offered(page)
     with sending(page, "the refused undo"):
         page.keyboard.press("ControlOrMeta+z")
@@ -1985,7 +1987,7 @@ def test_an_action_says_on_its_edge_where_the_choice_stands(browser, serve, sent
     expect(note).to_have_count(0)
     for press, stands in (
         (save.click, "✓ Sent to Claude"),
-        (lambda: page.get_by_label("Size").fill("4"), "Changes not sent to Claude yet"),
+        (lambda: page.get_by_label("Size", exact=True).fill("4"), "Changes not sent to Claude yet"),
         (save.click, "✓ Sent to Claude"),
     ):
         press()

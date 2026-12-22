@@ -1,7 +1,6 @@
 "A tab finds its server again after the server restarts."
 
 import re
-import subprocess
 from urllib.parse import urlsplit
 
 import pytest
@@ -163,17 +162,18 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     )
 
 
-def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
+def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(
+    browser, serve, dead_pid
+):
     """A tab that has read that its session ended says, once its server stops, that the
     page is closed and how to get it back, in the calm tone. A pick made then says that
     this tab keeps it, and a comment's receipt that it sends when the page reopens, with
     no error and no title on its way. Both reach the log once a server answers again."""
     url = serve(QUESTION_PAGE)
-    with subprocess.Popen(["sleep", "600"]) as session:
-        record_claim(serve.page_dir, pid=session.pid)
-        page = open_page(browser, url)
-        port = serve.httpd.server_address[1]
-        session.kill()
+    record_claim(serve.page_dir)
+    page = open_page(browser, url)
+    port = serve.httpd.server_address[1]
+    record_claim(serve.page_dir, pid=dead_pid)
     told(page)
     expect(panel_field(page)).to_have_attribute(
         "placeholder", re.compile(r"^Not on this page right now\b")

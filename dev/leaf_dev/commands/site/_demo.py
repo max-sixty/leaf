@@ -53,24 +53,19 @@ from leaf_dev.serving import PageClient
 DEMO_SOURCE = ROOT / "examples" / "review-a-plan.html"
 DEMO_STEP = "#plan-billing"
 DEMO_SENTENCE = "This happens in the same request as the button."
-DEMO_COMMENT = (
-    "Cancel it when the 14 days are over instead, so coming back costs them nothing."
+DEMO_REPLACED = (
+    f"{DEMO_SENTENCE} If they come back, they choose whether to subscribe again."
 )
-DEMO_REVISED_STEP = (
+DEMO_REVISED = (
     "This happens when the 14 days are over. Anyone who comes back before then still "
     "has it."
 )
-DEMO_REVISIONS = {
-    f"{DEMO_SENTENCE} If they come back, they choose whether to subscribe again.": (
-        DEMO_REVISED_STEP
-    ),
-    "brings everything back. The subscription stays cancelled.": (
-        "brings everything back, and the subscription is still active."
-    ),
-}
+DEMO_COMMENT = (
+    "Cancel it when the 14 days are over instead, so coming back costs them nothing."
+)
 DEMO_REPLY = (
     "The plan now keeps the subscription active during the 14 days, so coming back "
-    "costs nothing. I updated the day-13 check to match."
+    "costs nothing."
 )
 DEMO_WAIT = "20 seconds later"
 
@@ -80,14 +75,13 @@ WINDOW = Window((440, 504))
 CARD_WINDOW = Window((1200, 630))
 
 
-def revised_demo_source(source: str) -> str:
-    for old, new in DEMO_REVISIONS.items():
-        # The source may wrap its lines inside a sentence.
-        words = r"\s+".join(map(re.escape, old.split()))
-        source, found = re.subn(words, new, source, count=1)
-        if not found:
-            raise RuntimeError(f"{DEMO_SOURCE.name} no longer contains {old!r}")
-    return source
+def revised_demo_source(original: str) -> str:
+    # The source may wrap its lines inside the passage.
+    passage = r"\s+".join(map(re.escape, DEMO_REPLACED.split()))
+    revised, found = re.subn(passage, DEMO_REVISED, original, count=1)
+    if not found:
+        raise RuntimeError(f"{DEMO_SOURCE.name} no longer contains {DEMO_REPLACED!r}")
+    return revised
 
 
 def select_text(page: Page, selector: str, text: str) -> None:
@@ -326,7 +320,7 @@ def record(
         page_dir,
         {"responds": comment_id},
         DEMO_REPLY,
-        quote=DEMO_REVISED_STEP,
+        quote=DEMO_REVISED,
         validate_source=True,
     )
     waiter.rearm()

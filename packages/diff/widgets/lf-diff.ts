@@ -1026,9 +1026,6 @@ type PreparedFile = {
   readonly hastToHtml: PierreModule["hastToHtml"];
   readonly foreground: string;
   readonly digits: number;
-  /** What `renderer` draws the file from: in plain ink, and in its language's colours. */
-  readonly plain: FileDiffMetadata;
-  readonly inked: FileDiffMetadata;
 };
 
 // Each parsed file's Pierre renderer, kept beside its parse so expanding hidden lines
@@ -1086,16 +1083,24 @@ function hasNestedLine(
   return false;
 }
 
+// The file as its renderer draws it in `lang`. Pierre keeps the words it last marked up
+// for as long as it is asked for the same `cacheKey`.
+const inLanguage = (file: ParsedFile, lang: string): FileDiffMetadata => ({
+  ...file,
+  lang,
+  cacheKey: lang,
+});
+
 function drawRows(
   source: ParsedSource,
   { renderer, attributeFor, hastToHtml, foreground, digits }: PreparedFile,
-  drawn: FileDiffMetadata,
+  lang: string,
   expanded: FileExpansion,
   coloured: boolean,
 ): Rendering {
   const expandedMap = toExpandedMap(source.file, expanded);
   renderer.setExpandedHunksMap(expandedMap);
-  const result = renderer.renderDiff(drawn);
+  const result = renderer.renderDiff(inLanguage(source.file, lang));
   if (!result) throw new Error(`Pierre drew no rows of ${source.path}`);
   const { file } = source;
   const headSet = new Set(hunkHeads(file));
@@ -1211,8 +1216,6 @@ async function prepareFile(file: ParsedFile): Promise<PreparedFile> {
     hastToHtml,
     foreground,
     digits: String(largest).length,
-    plain: { ...file, lang: "text" },
-    inked: { ...file, lang: langForPath(file.name) ?? "text" },
   };
 }
 
@@ -1235,7 +1238,7 @@ async function highlight(file: ParsedFile, signal: AbortSignal) {
   const ready = await prepare(file);
   if (lang) await loadLanguage(ready, lang);
   await new Promise((resolve) => setTimeout(resolve));
-  if (!signal.aborted) ready.renderer.renderDiff(ready.inked);
+  if (!signal.aborted) ready.renderer.renderDiff(inLanguage(file, lang ?? "text"));
 }
 
 // A file whose colours fail stays readable in plain ink.
@@ -1249,11 +1252,11 @@ async function renderFile(
   if (coloured && lang)
     try {
       await loadLanguage(ready, lang);
-      return drawRows(source, ready, ready.inked, expanded, true);
+      return drawRows(source, ready, lang, expanded, true);
     } catch (error) {
       reportError(error);
     }
-  return drawRows(source, ready, ready.plain, expanded, coloured || !lang);
+  return drawRows(source, ready, "text", expanded, coloured || !lang);
 }
 
 // ---------------------------------------------------------------------------
@@ -3204,8 +3207,8 @@ function view(h: H, props: DiffProps, model: DiffModel) {
 // The component
 // ---------------------------------------------------------------------------
 
-// Whether the user has words of the file at `path` selected, or is pressing on it, as at
-// the start of the drag that selects them.
+// Whether the user has words of the file at `path` selected, or is pressing on one of its
+// lines, as at the start of the drag that selects them.
 const heldByUser = (path: string) => {
   const selection = getSelection();
   const ends = selection?.isCollapsed
@@ -3221,24 +3224,23 @@ const heldByUser = (path: string) => {
 // Colours replace the nodes that hold a line's words, which would cut short a selection
 // ending in them, so a file the user has one in keeps its plain ink until it goes.
 const userLeaves = (path: string) =>
-  Stream.concat(
-    Stream.succeed(null),
+  Effect.suspend(() =>
     Stream.mergeAll(
       ["selectionchange", "pointerup", "pointercancel"].map((type) =>
         Stream.fromEventListener(document, type),
       ),
       { concurrency: "unbounded" },
-    ).pipe(Stream.tap(() => Effect.yieldNow)),
-  ).pipe(
-    Stream.takeUntil(() => !heldByUser(path)),
-    Stream.runDrain,
+    ).pipe(
+      // A line is `:active` until its `pointerup` has been handled.
+      Stream.tap(() => Effect.yieldNow),
+      Stream.merge(Stream.succeed(null)),
+      Stream.takeUntil(() => !heldByUser(path)),
+      Stream.runDrain,
+    ),
   );
 
-const attempt = <A>(work: (signal: AbortSignal) => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: (error) => error });
-
 const highlightFile = ({ file }: ParsedSource) =>
-  attempt((signal) => afterPresentation(() => highlight(file, signal))).pipe(
+  Effect.tryPromise((signal) => afterPresentation(() => highlight(file, signal))).pipe(
     Effect.ignore,
   );
 
@@ -3255,20 +3257,23 @@ const renderOne = (
   const { fileKey, path } = source;
   return Subscription.make(
     `${current ? "colour" : "render"}:${fileKey}:${expandedKey}`,
-    Stream.suspend(() =>
-      Stream.fromEffect(
-        first.pipe(
-          Effect.andThen(attempt(() => renderFile(source, expanded, inked))),
-          Effect.match({
-            onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
-            onFailure: (error) =>
-              DiffMessage.FailedRenderFile({
-                path,
-                fileKey,
-                message: describeFailure(error),
-              }),
+    Stream.fromEffect(
+      first.pipe(
+        Effect.andThen(
+          Effect.tryPromise({
+            try: () => renderFile(source, expanded, inked),
+            catch: (error) => error,
           }),
         ),
+        Effect.match({
+          onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
+          onFailure: (error) =>
+            DiffMessage.FailedRenderFile({
+              path,
+              fileKey,
+              message: describeFailure(error),
+            }),
+        }),
       ),
     ),
   );
@@ -3278,11 +3283,9 @@ const renderOne = (
 const highlightOne = (source: ParsedSource) =>
   Subscription.make(
     `highlight:${source.fileKey}`,
-    Stream.suspend(() =>
-      Stream.fromEffect(
-        highlightFile(source).pipe(
-          Effect.as(DiffMessage.Highlighted({ fileKey: source.fileKey })),
-        ),
+    Stream.fromEffect(
+      highlightFile(source).pipe(
+        Effect.as(DiffMessage.Highlighted({ fileKey: source.fileKey })),
       ),
     ),
   );

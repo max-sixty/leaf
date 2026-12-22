@@ -23,23 +23,6 @@ lf-diff {
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
 }
-/* The author's patch, which the view keeps until its files are drawn, looks as it did
- * before the widget started (rendered.css, the loading view). */
-lf-diff:has(> pre) {
-  color: var(--lf-code-muted);
-  overflow-x: auto;
-}
-lf-diff > pre {
-  display: flow-root;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  overflow: visible;
-}
 
 .lf-diff-additions {
   color: var(--lf-ok-ink);

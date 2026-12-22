@@ -24,12 +24,12 @@ from render_harness import (
     consume_browser_errors,
     expect_comment_notes,
     fetch_whole_state,
+    hide_and_show,
     holding,
     leaf_page,
     nudge,
     open_page,
     open_threads,
-    reopen_news,
     reported_browser_errors,
     round_trip,
     said,
@@ -643,7 +643,7 @@ def test_a_stale_response_cannot_rewind_timestamp_aging(browser, serve):
     # for news shows. Hidden and shown, the page asks for its news through the route.
     page.route("**/api/state*", crossed_state)
     page.route("**/api/news*", said_news)
-    reopen_news(page)
+    hide_and_show(page)
     holding(page, asked, 1, "the crossed state read")
     holding(page, agreed, 2, "a second stream after the origin agreed")
     asked[0].fulfill(json=stale["state"])

@@ -10,7 +10,7 @@ import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";

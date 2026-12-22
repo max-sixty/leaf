@@ -23,8 +23,8 @@
    themselves to them as they stand (records/thread/destination.js;
    features/anchor-travel.js).
 
-   TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
-   (`LeafText`) into one chrome root, and retire
+   TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
+   root, and retire
    `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";

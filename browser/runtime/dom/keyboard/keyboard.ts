@@ -53,7 +53,6 @@ import {
 import {
   AskedOutside,
   OutsideScopes,
-  RelayedScopes,
   TellOutside,
 } from "./outside-keys.js";
 import { KeyboardMirror, keyReading } from "./shown-keys.js";
@@ -122,7 +121,6 @@ const PressedKeys = Component.define({
       onChange: (asked) => (asked ? KeyPressesMessage.Pressed(asked) : undefined),
     },
     reported: KeyReports,
-    relayed: RelayedScopes,
   },
   shares: {
     key: KeyPresses,
@@ -141,7 +139,7 @@ const PressedKeys = Component.define({
     // which says it ran.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
-      const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
+      const row = pressedRow(press, ...$.reads.reported);
       const told = $.set(press).run(TellOutside.make({ press }));
       return row && !(row.through && row.keys.length)
         ? told.run(SayRan.make({ row, binding }))

@@ -23,7 +23,7 @@ async function bodySource(source) {
 async function drawnBody(source) {
   await import("./boot.mjs");
   const { mountTree } = await import("./mount-tree.mjs");
-  const { afterDraw } = await import("/runtime/readings/effect-root.js");
+  const { afterDraw } = await import("./chrome-root.mjs");
   const body = document.createElement("div");
   document.body.append(body);
   const tree = mountTree(body, await bodySource(source));
@@ -661,7 +661,7 @@ test("Markdown paragraphs keep reading grain while annotations retain the author
   const { registry } = await import("/runtime/state/registry.js");
   const { buildPageSource } = await import("/runtime/records/leaf-root.js");
   const { mountTree } = await import("./mount-tree.mjs");
-  const { afterDraw } = await import("/runtime/readings/effect-root.js");
+  const { afterDraw } = await import("./chrome-root.mjs");
   const { annotationAt } = await import("/runtime/readings/anchor-resolution.js");
   const { blockAt, elementReading } = await import("/runtime/readings/passages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
@@ -754,7 +754,7 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
 test("a Markdown body edited from a formula into plain code draws the code's words", async () => {
   await import("./boot.mjs");
   const { mountTree } = await import("./mount-tree.mjs");
-  const { afterDraw } = await import("/runtime/readings/effect-root.js");
+  const { afterDraw } = await import("./chrome-root.mjs");
   const body = document.createElement("div");
   document.body.append(body);
   const tree = mountTree(body, await bodySource("Value $`x^2`$ here."));

@@ -1,17 +1,10 @@
-/* The keyboard's one door for an owner the document's root doesn't draw: an imperative
-   owner, and a view that a root of the chrome's own draws, as the floating panel's is. It
-   carries such an owner's report in and a press back, and decides nothing.
+/* The keyboard's one door for an owner the document's root doesn't draw, an imperative
+   owner. It carries such an owner's report in and a press back, and decides nothing.
 
    An imperative owner gives `declareKeys` an atom of the scopes it offers now, as data, so
    its report moves as what it read through `get` moves. Its availability comes from that
    state, never from the document read as the atom computes, and nothing asks it as a
-   key goes down.
-
-   A root of the chrome's own hosts `relayedKeyboard`, the same two keys the document's
-   root provides, so a view in it reports with `KeyScopeRows` (key-scopes.ts) exactly as it
-   will once the document's root draws it.
-
-   It goes with its last caller, as do the three lines of keyboard.ts that read it. */
+   key goes down. */
 import {
   Atom,
   Command,
@@ -19,25 +12,15 @@ import {
   Effect,
   Equal,
   Schema,
-  Stream,
-  Subscription,
   UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { KeyAddress, KeyScope, checkedScope, type KeyRow } from "./key-reading.js";
-import {
-  KeyPress,
-  KeyPresses,
-  KeyPressesMessage,
-  KeyReports,
-  pressedRow,
-} from "./key-scopes.js";
+import { KeyPress, pressedRow } from "./key-scopes.js";
 
 type Scopes = Atom.Atom<readonly KeyScope[]>;
 const declared = createStateAtom<readonly Scopes[]>([]);
-const relayed = createStateAtom<ReadonlyMap<number, readonly KeyScope[]>>(new Map());
 const pressed = createStateAtom<KeyPress | null>(null);
 
 /** Offer the commands of `scopes` for as long as the owner stands, and hear each press of
@@ -76,24 +59,13 @@ export function declareKeys(
 // The document's side (keyboard.ts)
 // ---------------------------------------------------------------------------
 
-const relayedScopes = Atom.make((get): readonly KeyScope[] =>
-  [...get(relayed.atom).values()].flat(),
-).pipe(Atom.withEquality(Equal.equals));
 /** Every scope reported through the door. */
 export const OutsideScopes = UiAtom.share(
-  Atom.make((get): readonly KeyScope[] => [
-    ...get(declared.atom).flatMap((scopes) => get(scopes)),
-    ...get(relayedScopes),
-  ]).pipe(Atom.withEquality(Equal.equals)),
+  Atom.make((get): readonly KeyScope[] =>
+    get(declared.atom).flatMap((scopes) => get(scopes)),
+  ).pipe(Atom.withEquality(Equal.equals)),
   { name: "OutsideScopes", schema: Schema.Array(KeyScope) },
 );
-/** The scopes views on a root of the chrome's own report through the door, which say a
- *  press of theirs ran as the document's own views do (keyboard.ts, `PressedKeys`); an
- *  owner outside Effect UI says it itself. */
-export const RelayedScopes = UiAtom.share(relayedScopes, {
-  name: "RelayedScopes",
-  schema: Schema.Array(KeyScope),
-});
 /** Tell the owners outside of a press. */
 export const TellOutside = Command.make(
   "Keyboard.tellOutside",
@@ -111,85 +83,3 @@ export const AskedOutside = UiAtom.share(asked.atom, { name: "AskedOutside" });
  *  (reading `touch`, key-reading.ts): its owner hears it as any other press. */
 export const askKey = (to: KeyAddress, binding: string | null = null) =>
   void asked.set({ count: (asked.peek()?.count ?? 0) + 1, to, binding });
-
-// ---------------------------------------------------------------------------
-// A root of the chrome's own
-// ---------------------------------------------------------------------------
-
-const withdraw = (root: number) => {
-  const left = new Map(relayed.peek());
-  if (left.delete(root)) relayed.set(left);
-};
-// A root whose views report nothing relays nothing.
-const Relay = Command.make(
-  "Keyboard.relay",
-  { args: { root: Schema.Number, scopes: Schema.Array(KeyScope) } },
-  ({ root, scopes }) =>
-    Effect.sync(() => {
-      if (scopes.length) relayed.set(new Map(relayed.peek()).set(root, scopes));
-      else withdraw(root);
-      return Component.noop;
-    }),
-);
-const RelayMessage = UiSchema.TaggedEnum({ Reported: {} });
-const RelayedReports = Component.define({
-  name: "KeyReports",
-  props: Schema.Struct({ root: Schema.Number }),
-  model: Schema.Null,
-  message: RelayMessage,
-  shares: {
-    key: KeyReports,
-    schema: Schema.Array(KeyScope),
-    value: ({ collected }) => collected,
-    collects: { schema: KeyScope, onChange: () => RelayMessage.Reported() },
-  },
-}).make({
-  init: () => null,
-  update: {
-    Reported: ($) => $.run(Relay.make({ root: $.props.root, scopes: $.collected })),
-  },
-  // A root that closes takes its reports with it.
-  subscriptions: ({ props: { root } }) => [
-    Subscription.make("relay", root, () =>
-      Stream.callback<never>(() =>
-        Effect.addFinalizer(() => Effect.sync(() => withdraw(root))),
-      ),
-    ),
-  ],
-});
-
-const PressedShare = UiAtom.share(pressed.atom, { name: "PressedOutside" });
-const Ask = Command.make(
-  "Keyboard.ask",
-  { args: { to: KeyAddress, binding: Schema.NullOr(Schema.String) } },
-  (press) =>
-    Effect.sync(() => {
-      askKey(press.to, press.binding);
-      return Component.noop;
-    }),
-);
-const RelayedPresses = Component.define({
-  name: "KeyPresses",
-  model: Schema.Null,
-  message: KeyPressesMessage,
-  reads: { pressed: PressedShare },
-  shares: {
-    key: KeyPresses,
-    schema: Schema.NullOr(KeyPress),
-    value: ({ reads }) => reads.pressed,
-    receives: ["Pressed"],
-  },
-}).make({
-  init: () => null,
-  update: { Pressed: ($, { to, binding }) => $.run(Ask.make({ to, binding })) },
-});
-
-let roots = 0;
-/** The providers a root of the chrome's own hosts for the views it draws. */
-export const relayedKeyboard = () => {
-  const root = (roots += 1);
-  return [
-    { provider: RelayedReports, props: () => ({ root }) },
-    RelayedPresses,
-  ] as const;
-};

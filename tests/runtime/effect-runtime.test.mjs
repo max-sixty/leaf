@@ -42,7 +42,8 @@ import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import {
   PageSearch,

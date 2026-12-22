@@ -59,54 +59,40 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    `user_instructions` it prints as the user's own. Give the user the `url`, and say that the
    page will appear there.
 
-2. **Make the page as you would for a browser, with nothing else in mind.** Before you
-   write, work out what you have been asked to do once the user has read the page. If that
-   waits on their choice or approval, the page takes it, and shows them their whole answer
-   in one place: each choice, its note, and what happens next. Otherwise it asks them
-   nothing. Write `<page>/index.html` with its style and script inside it, so that one save
-   changes the whole page. A file it loads goes in `<page>/page/`. Give each section, table
-   and figure an `id`: a link or a comment lands there. Where a tab or a script hides one,
-   use `hidden="until-found"` and show it on `beforematch`.
+2. **Make the page as you would for a browser, with nothing else in mind.** Before you write,
+   work out what you have been asked to do once the user has read the page. If that waits on
+   their choice or approval, or they may change some of what you propose, the page takes it.
+   Otherwise it asks them nothing. On the first screen, show the answer or state of things, what
+   it rests on, and what you ask of the user; background comes after. Write `<page>/index.html`
+   with its style and script inside it, so that one save changes the whole page. A file it loads
+   goes in `<page>/page/`. Give each section, table and figure an `id`: a link or a comment
+   lands there. Where a tab or a script hides one, use `hidden="until-found"` and show it on
+   `beforematch`.
 
-   Take the user's choice with a plain `<form>` in the page's own design, written in the
-   HTML rather than by a script. One element round it sends it to you, and no button outside
-   it does. This is a whole page, and Leaf shows none without its `<head>` and `<body>` tags:
+   Take each choice with a plain `<form>` in the page's own design, with room for a condition on
+   it, written in the HTML rather than by a script. One element round it sends it to you, and no
+   button outside it does:
 
    ```html
-   <!doctype html>
-   <html lang="en">
-     <head>
-       <title>Webhook retry store</title>
-     </head>
-     <body>
-       <h1>Where should failed webhooks wait?</h1>
-       <lf-playground id="store-ask" label="Which retry store should we build?">
-         <form>
-           … the page's own controls, each with a one-word `name` …
-           <button>Record decision</button>
-         </form>
-       </lf-playground>
-       <script>
-         const draw = () => { … what follows from the fields, such as a total … };
-         draw();
-         document.body.addEventListener("input", draw);
-         document.addEventListener("lf-page-interface", draw);
-       </script>
-     </body>
-   </html>
+   <lf-playground id="store-ask" label="Which retry store should we build?">
+     <form>
+       … the page's own controls, each with a one-word `name` …
+       <button>Record decision</button>
+     </form>
+   </lf-playground>
    ```
 
    Leave a clear line under the button, where Leaf says whether you have the answer and
-   offers Undo. After a reload Leaf fills the fields in again, so the page needs no `submit`
-   handler, saved copy or “sent” of its own. `lf-page-interface` comes after each of your
-   saves, which don't run an unchanged script again, so `draw` looks each element up anew.
+   offers Undo. After a reload it fills the fields in again and sends the form's `input`
+   event, on which the page draws whatever follows from them. So the page needs no `submit`
+   handler, saved copy or “sent” of its own.
 
-   A question the user can answer by itself has a form of its own. Settings that start on
-   what you propose share one form, with one button to accept them all. `label` is the
-   question as the user's list, On Me, shows it, so it names its subject. Where one press
-   decides, each choice is a button: `<button name="action" value="refund">Refund</button>`.
-   The element's `data-lf-playground-chosen` then holds what was sent, as JSON, for the page
-   to draw. Leave out a box that is only for remarks.
+   A question the user can answer by itself has a form of its own. Settings that start on what
+   you propose share one form, with one button to accept them all. Say in words which answer you
+   suggest, and mark only the one the user has picked. `label` is the question as the user's
+   list, On Me, shows it, so it names its subject. Where one press decides, each choice is a
+   button: `<button name="action" value="refund">Refund</button>`. The element's
+   `data-lf-playground-chosen` then holds what was sent, as JSON, for the page to draw.
 
    Save `index.html` once the page says what it has to say: the user starts reading then.
 
@@ -127,6 +113,9 @@ place and the words and picks they haven't sent, so a change of words, figures o
 no copy, check or reading first. Look at the page again where it could upset the layout.
 Where they answered a question in chat, take it out before you start the work, but leave
 the controls they may use again, without its button.
+A save that leaves the script as it was doesn't run it again, so what a script draws from
+the page it draws again on the document's `lf-page-interface` event, looking each element up
+anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when someone who will read

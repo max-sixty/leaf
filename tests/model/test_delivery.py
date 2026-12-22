@@ -932,10 +932,11 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
     about = "Every worktop is priced for this kitchen. " * 40
     (page_dir / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>t</title></head><body><main>'
+        '<lf-group id="kitchen-q" label="Which kitchen?">'
         f'<lf-playground id="kitchen"><aside><p>{about}</p><label id="top">Worktop '
         '<input name="worktop" value="laminate" /></label></aside>'
         "<lf-playground-output>Build it.</lf-playground-output></lf-playground>"
-        "</main></body></html>"
+        "</lf-group></main></body></html>"
     )
     stamp_version(page_dir)
     for verb, detail in (

@@ -20,8 +20,8 @@ This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
 EOF
 ```
 
-Every reply is `--done`, and comes after any change it names. The line about the demo ends
-your first message in this session, word for word. Leave it out of every later one.
+Every reply is `--done`, and comes after any change it names. Keep the last line, word for
+word, in the first reply you send in this session. Leave it out of every later one.
 
 Some comments get only that, in a sentence or two, and the page stays as it is:
 
@@ -54,7 +54,7 @@ For any other comment, a question too, do these four in order:
    nothing.
 4. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
-   `[the introduction](#intro)`.
+   `[the introduction](#intro)`. The line about the demo ends your first reply.
 
 An event whose `answer.kind` is `status` is something they saved or picked with a control
 instead of writing. There is no project here to change, and a reply is refused, so show
@@ -62,9 +62,11 @@ them on the page what would come of it. With `apply_patch`, put a paragraph like
 `index.html`, right under the heading above that control:
 
 ```html
-<p id="demo-choice">You chose …. In your own project, the agent would now …. This page has
-no project behind it, so nothing else changes here. This is a demo.
-<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.</p>
+<p id="demo-choice">
+  You chose …. In your own project, the agent would now …. This page has no project
+  behind it, so nothing else changes here. This is a demo.
+  <a href="https://leaf.page/#install">Get Leaf for your own agent</a>.
+</p>
 ```
 
 Fill in what they chose, in a few words, and what the agent would do next because of it,

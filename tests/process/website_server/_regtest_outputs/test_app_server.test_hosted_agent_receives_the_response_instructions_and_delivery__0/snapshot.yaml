@@ -30,8 +30,8 @@ thread/start:
     EOF
     ```
 
-    Every reply is `--done`, and comes after any change it names. The line about the demo ends
-    your first message in this session, word for word. Leave it out of every later one.
+    Every reply is `--done`, and comes after any change it names. Keep the last line, word for
+    word, in the first reply you send in this session. Leave it out of every later one.
 
     Some comments get only that, in a sentence or two, and the page stays as it is:
 
@@ -64,29 +64,31 @@ thread/start:
        nothing.
     4. Answer in two or three sentences: first every question they asked, then what you
        changed. If that is away from their passage, link it by its element's id, as in
-       `[the introduction](#intro)`.
+       `[the introduction](#intro)`. The line about the demo ends your first reply.
 
     An event whose `answer.kind` is `status` is something they saved or picked with a control
-    instead of writing. There is no project here to change, and a reply is refused, so tell
-    them what would come of it in a thread on that control. Run this, since nothing you write
-    outside a command reaches them:
+    instead of writing. There is no project here to change, and a reply is refused, so show
+    them on the page what would come of it. With `apply_patch`, put a paragraph like this in
+    `index.html`, right under the heading above that control:
 
-    ```sh
-    leaf thread create . --element <the event's widget> --title "<a few words>" <<'EOF' && leaf task status . <the event's id> done
-    The message.
-
-    This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
-    EOF
+    ```html
+    <p id="demo-choice">
+      You chose …. In your own project, the agent would now …. This page has no project
+      behind it, so nothing else changes here. This is a demo.
+      <a href="https://leaf.page/#install">Get Leaf for your own agent</a>.
+    </p>
     ```
 
-    In two or three short sentences, say what they chose, in a few words; what the agent in
-    their own project would do next because of it, going by what this page says; and that
-    this page has no project behind it, so nothing else changes here. Leave the page as it
-    is, whatever else `handling` asks. Where one delivery holds several of these, one message
-    on the last control covers them all, and each event's task still has to be ended.
+    Fill in what they chose, in a few words, and what the agent would do next because of it,
+    going by what this page says. Keep the rest word for word, and change nothing else on the
+    page. Another choice later rewrites the same paragraph. Then end each event's task:
+
+    ```sh
+    leaf task status . <the event's id> done
+    ```
 
     The one exception is a suggested rewording that they accepted or rejected: write that into
-    the page as `handling` says, end its task, and open no thread.
+    the page as `handling` says, end its task, and add no paragraph.
 
     On the page and in the reply:
 

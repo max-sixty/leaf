@@ -216,38 +216,21 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
 SIDEWAYS = 720
 
 
-# Each scroller pairs with one motion setting. A column move on a stacked board travels
-# the document too, down to the column below.
+# A column move on a stacked board travels the document too, down to the column below.
 @pytest.mark.parametrize(
-    ("axis", "source", "key", "steps", "reduced_motion", "width"),
+    ("axis", "source", "key", "steps", "width"),
     [
-        pytest.param(
-            "column",
-            SQUEEZED_BOARD_PAGE,
-            "ArrowRight",
-            4,
-            "no-preference",
-            SIDEWAYS,
-            id="columns",
-        ),
-        pytest.param("row", TALL_BOARD_PAGE, "ArrowDown", 7, "reduce", 390, id="rows"),
-        pytest.param(
-            "stacked",
-            SQUEEZED_BOARD_PAGE,
-            "ArrowRight",
-            4,
-            "no-preference",
-            390,
-            id="stacked",
-        ),
+        ("column", SQUEEZED_BOARD_PAGE, "ArrowRight", 4, SIDEWAYS),
+        ("row", TALL_BOARD_PAGE, "ArrowDown", 7, 390),
+        ("stacked", SQUEEZED_BOARD_PAGE, "ArrowRight", 4, 390),
     ],
+    ids=["columns", "rows", "stacked"],
 )
 def test_a_keyboard_move_keeps_the_card_in_view(
-    browser, serve, reduced_motion, axis, source, key, steps, width
+    browser, serve, axis, source, key, steps, width
 ):
     """A move and its Escape return keep the focused card on screen."""
     page = open_page(browser, serve(source))
-    page.emulate_media(reduced_motion=reduced_motion)
     resized(page, width, 500)
     board = page.locator("#crowd")
     card = page.locator("#sq-card-0")

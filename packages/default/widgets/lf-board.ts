@@ -35,23 +35,8 @@
  * other column takes has its grip disabled. The arrows only change a shown card's
  * column.
  *
- * How it is drawn (single-tree Effect UI):
- * - The board draws its own `<lf-board>`, which holds the columns and scrolls them
- *   sideways where they run past its width, as it does before its view draws.
- * - Columns and cards are parsed directly from `props.children` (`SourceNode[]`).
- * - Each `<lf-card>` is bound via `Component.childMany(BoardCardSlot, ...)` wrapped in
- *   a headless `BoardCardScope` (adopting `BoardCardShare`), so moving a card between
- *   `<lf-column>`s uses Effect UI's `moveBefore` without unmounting the card or losing
- *   focus on `.lf-grip`, and each card receives its pure-data `CardFace` and sends what
- *   the user does with its controls, and its `choice`, through the share.
- * - Each `<lf-column>` is drawn via `drawSource` with `role="list"`, `aria-label`, its
- *   generated `.lf-column-name` and `.lf-column-count` spans, and its placed card
- *   children (`h.children.cards(cardId)`).
- * - Effect UI's `Sortable` follows a pointer's drag (`TrackCards`): the slot under it,
- *   scrolling at an edge, Escape, and letting go. It finds the board's parts by the
- *   attributes the columns, cards and grips wear.
- * - The hold and a keyboard grab's end as focus leaves are Subscriptions that stand
- *   while the Model holds a card.
+ * Each card is a bound child (`Component.childMany`), so a move to another column keeps
+ * its node and the focus on its grip.
  *
  * Rejected: native HTML5 `draggable` / `dropTarget` (maintainer decision). iOS Safari
  * fires no HTML5 drag events, which breaks touch drag, and desktop drags draw a
@@ -400,8 +385,9 @@ const takesOf = (
 // its rank, whichever slot the user points at.
 const landing = (drag: Drag, card: CardView, { column, index }: Slot): Slot => {
   const list = others(drag.placement, column, card.id);
-  const ranked = [...list, card.id].sort(byRank(drag.ranks)).indexOf(card.id);
-  return { column, index: card.shows ? ranked : Math.min(index, list.length) };
+  if (!card.shows) return { column, index: Math.min(index, list.length) };
+  const ranked = [...list, card.id].sort(byRank(drag.ranks));
+  return { column, index: ranked.indexOf(card.id) };
 };
 
 // What marks the slot a pointer's drag would land in: the column, and the card it stands

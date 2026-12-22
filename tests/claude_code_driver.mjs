@@ -27,7 +27,8 @@
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. An
 // `e` that is a list runs the event for each side by side, as Claude Code runs the
-// calls of one response, and `result` lists theirs. A
+// calls of one response, and `result` lists theirs; one with `after`, a path, starts once
+// that file exists. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
 // it does without waiting on anything outside. A line `{"cancel": true}`, read even
 // while an event runs, cancels the events running, as Escape cancels a prompt's
@@ -425,7 +426,12 @@ for await (const line of lines) {
         }
       : async (input) => input,
   );
-  let result = Array.isArray(e) ? Promise.all(e.map(chain)) : chain(e);
+  const started = async ({ after, ...input }) => {
+    while (after && !(await fs.access(after).then(() => true, () => false)))
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    return chain(input);
+  };
+  let result = Array.isArray(e) ? Promise.all(e.map(started)) : chain(e);
   if (streams) {
     let step;
     do step = await result.next();

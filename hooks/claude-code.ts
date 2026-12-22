@@ -354,7 +354,9 @@ function environment(session: string) {
  * the session its input: its process, which a session started inside this one doesn't
  * share, or nothing while paused. */
 async function announce($: EngineInterface) {
-  await $.env.set("LEAF_DELIVERS", paused ? undefined : claudePid);
+  const set = await $.env.set("LEAF_DELIVERS", paused ? undefined : claudePid);
+  if (set.deny)
+    $.ui.log(`Leaf: the watch was not told: ${set.deny}`, { to: "debug" });
 }
 
 /** The launcher of the copy of Leaf the module came from. */
@@ -461,6 +463,10 @@ async function payloadOf($: EngineInterface, event: string) {
   };
 }
 
+// The last handover begun. They run one at a time, since Leaf reads what waits before
+// it records what it handed over, so two at once would hand over the same input.
+let handing: Promise<unknown> = Promise.resolve();
+
 /** Run Leaf's hook for `event` in a session holding a page, and `carried`, the event's
  * own `context`, with what the hook hands the turn after it; undefined where it hands
  * nothing. */
@@ -471,12 +477,12 @@ async function deliver(
   carried: readonly string[] = [],
 ) {
   if (paused) return;
-  const handed = await hook(
-    $,
-    ["hook", "--harness", "claude-code", "--if-claimed"],
-    await payloadOf($, event),
-    signal,
+  const payload = await payloadOf($, event);
+  const run = handing.then(() =>
+    hook($, ["hook", "--harness", "claude-code", "--if-claimed"], payload, signal),
   );
+  handing = run.catch(() => {});
+  const handed = await run;
   return handed.length ? [...carried, ...handed] : undefined;
 }
 

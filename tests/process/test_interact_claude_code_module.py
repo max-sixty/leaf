@@ -715,8 +715,18 @@ def test_what_waits_goes_with_the_last_of_the_calls_running_together(
 ):
     """The follower says whether anything waits for the model's next request. Where it
     does, the last of the calls running side by side runs Leaf's hook and brings what
-    it prints. A refused call can bring nothing, and a subagent's is handed nothing."""
-    launcher = recording_launcher(tmp_path, f"echo '{HANDED}'\n", waiting=True)
+    it prints. A refused call can bring nothing, and a subagent's is handed nothing. A
+    call that starts and ends while the hook runs doesn't bring the same input again."""
+    # Hands over once, as Leaf does: it reads whether anything waits as it starts, and
+    # records the handover as it ends.
+    picked, handing, slow = (tmp_path / name for name in ("picked", "handing", "slow"))
+    recording_launcher(
+        tmp_path,
+        f"[ -e '{picked}' ] && exit 0\n"
+        f"touch '{handing}'; [ -e '{slow}' ] && sleep 1\n"
+        f"touch '{picked}'; echo '{HANDED}'\n",
+        waiting=True,
+    )
     driven = ClaudeCode(spawn, "cc-waits", {"pluginRoot": str(tmp_path)})
     driven.emit("session.start", {})
     wait_for(
@@ -725,6 +735,7 @@ def test_what_waits_goes_with_the_last_of_the_calls_running_together(
         failure="a call never brought what the follower listed",
     )
     before = len(launches(tmp_path))
+    picked.unlink()
     first, last = call("ls", "u1"), call("pwd", "u2")
     assert driven.emit("tool.call", [first, last])["result"] == [
         first,
@@ -734,7 +745,15 @@ def test_what_waits_goes_with_the_last_of_the_calls_running_together(
     for unmoved in (call("ls", deny="refused"), call("ls", agentId="a1")):
         assert driven.emit("tool.call", unmoved)["result"] == unmoved
     assert len(launches(tmp_path)) == before + 1
-    assert launcher.exists()
+
+    picked.unlink()
+    handing.unlink()
+    slow.touch()
+    staggered = [first, {**last, "after": str(handing)}]
+    assert driven.emit("tool.call", staggered)["result"] == [
+        {**first, "context": ["from Leaf"]},
+        last,
+    ]
     driven.quit()
 
 

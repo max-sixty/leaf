@@ -128,6 +128,8 @@ export const launched = () => Effect.runSync(Effect.void);
 export const bump = invalidation();
 const held = createStateAtom(0);
 export const peeked = () => held.peek();
+const heldNow = held.peek;
+export const peekedByName = () => heldNow();
 export const PeekedInMount = Mount.make("PeekedInMount", {}, (node) => held.peek() + node.childElementCount);
 export const RefSchema = elementRef();
 export const FnSchema = strictRef((v): v is () => void => typeof v === "function");
@@ -181,6 +183,7 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         ("atom-read", bridges, "placed"): 1,
         ("atom-read", bridges, "shown"): 1,
         ("atom-read", bridges, "peeked"): 1,
+        ("atom-read", bridges, "peekedByName"): 1,
         ("atom-pump", bridges, "handed"): 1,
         ("chrome-root", bridges, "mounted"): 1,
         ("stage", bridges, "staged"): 1,

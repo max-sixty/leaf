@@ -169,6 +169,18 @@ function eventName(file, node, program) {
 }
 
 const sites = [];
+// Names a module binds to a state's `peek` method itself, such as `readApplication =
+// applicationState.peek`, whose every reference reads the state as a `peek()` does.
+const peekNames = new Set(
+  modules.flatMap((file) =>
+    [
+      ...readFileSync(path.join(root, file), "utf8").matchAll(
+        /\bconst\s+([\w$]+)\s*=\s*[\w$.]+\.peek\s*;/g,
+      ),
+    ].map(([, name]) => name),
+  ),
+);
+
 for (const file of modules) {
   const { source, program, scopeManager } = parse(file);
   const text = (node) => source.slice(node.start, node.end);
@@ -274,7 +286,7 @@ for (const file of modules) {
     if (
       reference?.isRead() &&
       reference.resolved?.scope === moduleScope &&
-      canonical(node) === "readAtom" &&
+      (canonical(node) === "readAtom" || peekNames.has(node.name)) &&
       node.parent.type !== "TSTypeQuery"
     ) {
       if (!insideEffectOwner(above)) add("atom-read", node);

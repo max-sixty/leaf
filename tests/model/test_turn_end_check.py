@@ -664,7 +664,7 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     ask = {
         "page": "/p",
         "title": "The cache",
-        "text": "Which cache? LRU or TTL; the agent advised LRU, at 81% hits.",
+        "text": "Which cache? LRU or TTL. The agent's advice: 'LRU, at 81% hits.'",
         "passage": "Cache choice",
         "again": "",
         "quote": "LRU or TTL?",

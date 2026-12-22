@@ -92,13 +92,13 @@ GUIDANCE = (
 )
 # The agent's guidance that the writer follows for an ask's thread (`writer`). It opens no
 # file, so everything it needs is in these paragraphs and the example after each, which
-# shows the markup, such as `recommended` on the option the agent advises.
+# shows the markup, such as `recommended` on the option the agent advises. Two of the
+# agent's paragraphs are left out, on a question that can be answered from it alone and on
+# options drawn as results, since a thread stands beside its passage.
 WRITING = (
     ("threads.md", "Threads lists each thread by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
-    ("authoring-on-me.md", "Make each question self-contained"),
     ("authoring-on-me.md", "Each option is a result the user can pick"),
-    ("authoring-on-me.md", "Let the user judge each option by its result"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
     ("threads.md", "When a message asks the user to choose among answers"),
     ("threads.md", "A thread shows in a narrow card"),
@@ -114,7 +114,10 @@ WRITER = (
     "the user in a long session, left these asks to the user in its replies, and notes "
     "from that session say what the user needs to decide on each. You see the notes, "
     "not the conversation, so say only what the notes say: ask what they ask, offer "
-    "the answers they give, and advise only where they say the agent advised. The "
+    "the answers they give, and advise only where they quote the agent's advice. The "
+    "user reads each thread beside the page passage it stands on, so the notes leave out "
+    "what that passage shows: say what they do say, each thing once, and keep in full any "
+    "wording they quote for the user to judge. The "
     "agent's guidance for asking and for threads follows; write each thread as it says "
     "the agent writes one."
 )
@@ -430,9 +433,11 @@ def writer(answer: dict, asked: dict | None, run: dict) -> dict:
         f"from the session:\n{ask['text']}"
         for number, ask in enumerate(answer["asks"], 1)
     )
+    # The writer often leaves a double-quoted attribute unescaped, which loses the thread.
     prompt = (
         f"{notes}\n\nReply with only this JSON object, no code fence, with a thread "
-        'for each ask above, each title short plain text: {"threads": [{"ask": '
+        "for each ask above, each title short plain text and each HTML attribute in "
+        'single quotes: {"threads": [{"ask": '
         '<its number>, "title": "<title>", '
         '"text": "<the message, Markdown and HTML as `leaf thread` takes it>"}]}'
     )

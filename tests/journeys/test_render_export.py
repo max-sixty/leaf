@@ -287,8 +287,8 @@ def test_playground_examples_keep_their_offline_interaction_mode(
             "opacity", "0.6"
         )
         expect(offline.locator(".lf-playground-note")).to_have_text(
-            "Can’t send: this is a copy, so answer by replying to the message it came"
-            " with"
+            "Can’t send: this is a copy, so answer by replying to the message "
+            "it came with"
         )
     elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()

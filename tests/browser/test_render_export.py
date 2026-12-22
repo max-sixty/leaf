@@ -410,9 +410,8 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
             """
 <h1>Forms in a copy</h1>
 <lf-group id="ask"><h2>Which venue?</h2>
-<lf-playground id="venue">
-<form><label id="note">Note <input type="text" name="note"></label>
-<button>Send my answer</button></form>
+<lf-playground id="venue" submit-label="Send my answer">
+<aside><label id="note">Note <input type="text" name="note"></label></aside>
 <lf-playground-output>Book it.</lf-playground-output>
 </lf-playground></lf-group>
 <form id="food"><label>Diet <input name="method"></label>
@@ -448,7 +447,7 @@ def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
         lunch.check()
         for field in (note, find, diet):
             field.press("Enter")
-        page.locator("#venue form button").first.click(force=True)
+        page.locator("#venue .lf-playground-submit").click(force=True)
         page.locator("#food button").click(force=True)
         expect(page.locator("#food button")).to_be_disabled()
         expect(page.locator("#food")).to_contain_text(f"{COPY[0].upper()}{COPY[1:]}.")

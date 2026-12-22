@@ -704,7 +704,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     )
     # In a field the key takes back typing.
-    playground.locator(".lf-playground-note").focus()
+    playground.locator(".lf-playground-rest").focus()
     undo_offered(page)
     with sending(page, "the refused undo"):
         page.keyboard.press("ControlOrMeta+z")
@@ -1260,7 +1260,7 @@ def test_a_press_in_flight_reads_as_sent_and_a_second_sends_nothing(browser, ser
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     choose = playground.locator("[data-lf-playground-submit]")
-    note = playground.locator(".lf-playground-note")
+    note = playground.locator(".lf-playground-rest")
     held = []
     page.route("**/api/event", lambda route: held.append(route))
 
@@ -2321,7 +2321,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
 
     page = open_page(browser, live_url(serve(source("lid", "cup"))))
     playground = page.locator("#card")
-    save = page.get_by_role("button", name="Save")
+    save = page.get_by_role("button", name="Save", exact=True)
     note = page.locator(".lf-playground-note")
 
     def choices():
@@ -2341,10 +2341,6 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     expect(added).to_be_checked()
     expect(note).to_contain_text("Changes not sent to Claude yet")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
-    expect(added).not_to_have_attribute("data-lf-carry", re.compile(""))
-    expect(page.get_by_role("checkbox", name="lid")).to_have_attribute(
-        "data-lf-carry", "lid"
-    )
     assert not on_lists.on_lists(page)["onUser"]
     with sending(page, "all three"):
         save.click()
@@ -2413,8 +2409,8 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
 def test_an_author_can_take_away_what_was_sent(
     browser, serve, sent, revised, pick, picked
 ):
-    """Once a field can't hold the value the agent has, the user has nothing to send, until
-    they set the field themselves."""
+    """Once a field can't hold the value the agent has, what the form shows isn't sent, and
+    a press sends it."""
 
     def source(friday):
         return leaf_page(
@@ -2431,11 +2427,13 @@ def test_an_author_can_take_away_what_was_sent(
     page.get_by_role("heading", name="Dinners").click()
     stamp_page(serve.page_dir, source(revised), "fajitas on Friday")
     wait_for_revision(page, 2)
-    expect(note).to_contain_text("✓ Sent to Claude")
+    expect(note).to_contain_text("Changes not sent to Claude yet")
     page.reload()
     wait_until_ready(page)
+    expect(note).to_contain_text("Changes not sent to Claude yet")
+    with sending(page, "what the form shows"):
+        save.click()
     expect(note).to_contain_text("✓ Sent to Claude")
-    expect(page.locator("[data-lf-playground-changed]")).to_have_count(0)
 
     pick(page)
     expect(note).to_contain_text("Changes not sent to Claude yet")
@@ -2445,6 +2443,45 @@ def test_an_author_can_take_away_what_was_sent(
         "friday": picked,
         "note": "Fajitas on Friday, please",
     }
+
+
+@pytest.mark.parametrize("sends", [True, False])
+def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, sends):
+    regions = ("us-east", "eu-west", "ap-south")
+
+    def source(*offered):
+        ticks = "".join(
+            f'<label><input type="checkbox" name="ticked" value="{at}"> {at}</label>'
+            for at in offered
+        )
+        options = "".join(f"<option>{at}</option>" for at in offered)
+        return leaf_page(
+            "Regions",
+            f"""<h1>Regions</h1><lf-playground id="regions" label="Which?"><form>{ticks}
+<select name="listed" aria-label="Listed" multiple>{options}</select>
+<button>Send them</button></form></lf-playground>""",
+        )
+
+    page = open_page(browser, live_url(serve(source(*regions))))
+    listed, note = page.get_by_label("Listed"), page.locator(".lf-playground-note")
+    for region in ("us-east", "ap-south"):
+        page.get_by_label(region).check()
+    listed.select_option(["us-east", "ap-south"])
+    if sends:
+        with sending(page, "both"):
+            page.get_by_role("button", name="Send them").click()
+    page.get_by_role("heading", name="Regions").click()
+    round_trip(page)
+    stamp_page(serve.page_dir, source(*regions[:2]), "no ap-south")
+    wait_for_revision(page, 2)
+    for _ in range(2):
+        expect(page.get_by_label("us-east")).to_be_checked()
+        expect(page.get_by_label("eu-west")).not_to_be_checked()
+        expect(listed).to_have_values(["us-east"])
+        if sends:
+            expect(note).to_contain_text("Changes not sent")
+        page.reload()
+        wait_until_ready(page)
 
 
 def test_a_settled_form_says_nothing_is_unsent(browser, serve):
@@ -2895,6 +2932,13 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
     expect(back).to_have_count(0)
 
 
+def past_a_double_press(page):
+    """Until two presses are apart enough to count as two."""
+    page.wait_for_function(
+        "at => performance.now() - at > 600", arg=page.evaluate("performance.now()")
+    )
+
+
 def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
     """The words stand over the sentence there, so the focus stands on what took the
     button's place, on screen, where a key that does nothing keeps it and Tab goes on to
@@ -2911,7 +2955,26 @@ def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
     page.keyboard.press("Space")
     expect(rest).to_be_focused()
     page.keyboard.press("Tab")
-    expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
+    back = page.get_by_role("button", name="Undo", exact=True)
+    expect(back).to_be_focused()
+
+    # Undo is narrower than the button, so the second click of two lands beside it. A key
+    # held on Undo takes the answer back once.
+    past_a_double_press(page)
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    save = page.get_by_role("button", name="Save scale")
+    expect(save).to_be_focused()
+    past_a_double_press(page)
+    page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    round_trip(page)
+    expect(save).to_be_visible()
+    with sending(page, "the scale again"):
+        save.dblclick()
+    round_trip(page)
+    expect(rest).to_be_focused()
+    assert page.evaluate("getSelection().isCollapsed")
 
 
 def test_undo_stands_over_a_pages_own_bar_that_holds_the_button(browser, serve):

@@ -338,6 +338,18 @@ function holds(field: Field, value: unknown) {
   }
 }
 
+/** What a field holds of a value: all it can, the picks a list still has, or else what it
+ *  starts on. */
+function fitted(field: Field, value: unknown): Json {
+  if (holds(field, value)) return value as Json;
+  const { kind, options, initial } = field;
+  const left =
+    (kind === "checkboxes" || kind === "multiple") && Array.isArray(value)
+      ? options.filter((option) => value.includes(option))
+      : [];
+  return left.length ? Object.freeze(left) : initial;
+}
+
 function write(field: Field, controls: readonly FieldControl[], value: Json) {
   switch (field.kind) {
     case "radios":
@@ -908,12 +920,8 @@ function restore(model: Model, props: Props) {
   const retained = Object.fromEntries(
     edits.flatMap(([name]) => (sent.includes(name) ? [[name, needsSend(name)]] : [])),
   );
-  // Each field's value, or its default where that holds none the field can.
   const values = Object.fromEntries(
-    fields.map((field) => {
-      const value = candidate[field.name];
-      return [field.name, holds(field, value) ? (value as Json) : field.initial];
-    }),
+    fields.map((field) => [field.name, fitted(field, candidate[field.name])]),
   );
   return { next: { ...model, defaults, values, retained, keptKey }, adopted };
 }
@@ -987,31 +995,16 @@ const sending = (props: Props, model: Model): Configuration =>
   );
 
 // The recorded choice, whether the form as it stands is all in it, and the button that
-// sent it. A field added since isn't in it, and one that has gone no longer counts. Where a
-// field can't hold what was sent any longer, as once its option has gone, the page's own
-// value stands for that.
+// sent it. A field added since isn't in it, and one that has gone no longer counts.
 function standingChoice(props: Props, model: Model) {
   const recorded = recordedChoice(props.state);
   if (!recorded) return null;
   const { submits } = parseForms(props);
   const { values } = recorded;
-  const against: Configuration = Object.fromEntries(
-    fieldsOf(props, model).flatMap((field) =>
-      Object.hasOwn(values, field.name)
-        ? [
-            [
-              field.name,
-              holds(field, values[field.name]) ? values[field.name]! : field.initial,
-            ],
-          ]
-        : [],
-    ),
-  );
   return {
     ...recorded,
-    against,
     chosen: Object.entries(sending(props, model)).every(
-      ([name, value]) => Object.hasOwn(against, name) && same(against[name], value),
+      ([name, value]) => Object.hasOwn(values, name) && same(values[name], value),
     ),
     button:
       submits.find(
@@ -1290,20 +1283,36 @@ const hearing = (
       (event) => {
         const { target, timeStamp } = event;
         if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
+        if (!ours(event)) return;
+        const soon = timeStamp - last.at < DOUBLE_MS;
         const sends = !!target.closest(`[${STANDING}]`);
-        if (!ours(event) || !(sends || target.closest(`[${PLACED}] button`))) return;
+        if (!sends && !target.closest(`[${PLACED}] button`)) {
+          // Beside what took the place, it would select words and take the focus.
+          if (soon && type === "mousedown" && event.detail > 1) event.preventDefault();
+          return;
+        }
         const keyed = !event.detail;
-        if (
-          sends !== last.sends &&
-          keyed === last.keyed &&
-          timeStamp - last.at < DOUBLE_MS
-        ) {
+        if (soon && sends !== last.sends && keyed === last.keyed) {
           event.preventDefault();
           event.stopPropagation();
         } else if (type === "click") last = { at: timeStamp, sends, keyed };
       },
       { capture: true, signal },
     );
+  // A key held down presses once.
+  host.addEventListener(
+    "keydown",
+    (event) => {
+      const { target } = event;
+      if (
+        event.repeat &&
+        target instanceof Element &&
+        target.closest(`[${STANDING}], [${PLACED}] button`)
+      )
+        event.preventDefault();
+    },
+    { signal },
+  );
   host.addEventListener(
     "submit",
     (event) => {
@@ -1564,7 +1573,13 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         const on = document.activeElement;
         const rest = note?.querySelector<HTMLElement>(".lf-playground-rest");
         if (placed && rest && on === sender) focusDestination(rest, "return");
-        else if (wasPlaced && !placed && sender && on?.matches(".lf-playground-rest"))
+        else if (
+          wasPlaced &&
+          !placed &&
+          sender &&
+          (on?.matches(".lf-playground-rest") ||
+            (on === document.body && at?.matches(".lf-playground-undo")))
+        )
           focusDestination(sender, "return");
         wasPlaced = placed;
       };
@@ -2072,7 +2087,7 @@ export const Playground = Html.component({
       children,
       values: model.values,
       aimed: model.aimed,
-      sent: standing?.against ?? null,
+      sent: standing?.values ?? null,
       settled: settled(props),
       focusedSample: model.focusedSample,
       nameless: forms.nameless,

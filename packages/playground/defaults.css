@@ -77,10 +77,12 @@ lf-playground {
  * least it shows and `cols` how wide it is, as the browser would have them. No rule can
  * read a box's sizing or its padding, so a line more leaves room for the padding of a
  * `border-box`. */
-:where(lf-playground textarea) {
-  field-sizing: content;
-  inline-size: calc(attr(cols type(<number>), 20) * 1ch);
-  min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
+@supports (inline-size: calc(attr(cols type(<number>), 20) * 1ch)) {
+  :where(lf-playground textarea) {
+    field-sizing: content;
+    inline-size: calc(attr(cols type(<number>), 20) * 1ch);
+    min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
+  }
 }
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"], :focus-visible) {

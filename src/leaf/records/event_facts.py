@@ -12,10 +12,9 @@ delivery's own.
 - `subject`: what the event changes, a widget, a thread or the page.
 - `threads`: every thread whose history the event changes
   (`thread_context.thread_memberships`).
-- `says` and `names`: the elements an event names, in the words and names of the
-  document it was made in, and on a comment the names of the elements on screen as
-  the user wrote it. Admission recorded them (`action_words`). An undo carries its
-  action's. A section-anchored thread's heading and bounded excerpt live on the thread
+- `says` and `names`: the elements an event names, in the words and names admission
+  recorded (`action_words`), and on a comment the names of the elements on screen as
+  the user wrote it. An undo carries its action's. A section-anchored thread's heading and bounded excerpt live on the thread
   itself (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read

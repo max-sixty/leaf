@@ -3,7 +3,9 @@ asks for, the thread and widget context that makes a gesture readable, the bound
 that keeps its envelope small, and its id."""
 
 import json
+from copy import deepcopy
 
+import model_folds as model
 import pytest
 from interact_support import (
     COMMAND_SUBJECTS,
@@ -1972,3 +1974,37 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")
     assert refused.exit_code != 0
     assert "--all" in refused.output
+
+
+def test_a_message_carries_unsent_work_a_revision_narrowed():
+    """A later version rewriting one option of an unsent pick leaves the rest of it
+    unsent, so a message written on that version carries the rest."""
+    registry = deepcopy(model.model_layer())
+    registry["lf-options"]["verbs"]["choose"]["unsent"] = True
+
+    def page(restated):
+        return (
+            '<lf-group id="q" label="Which?"><lf-options id="picks" multiple>'
+            f'<lf-option id="a"{restated}>One</lf-option>'
+            '<lf-option id="b">Two</lf-option></lf-options></lf-group>'
+        )
+
+    pick = {"kind": "action", "widget": "picks", "verb": "choose", "answered": False}
+    written = {"kind": "comment", "revision": 2, "text": "Why?"}
+    log = model._fold(
+        {1: page(""), 2: page(" restated")},
+        [
+            {**pick, "detail": {"value": ["a", "b"]}},
+            {
+                "kind": "activation",
+                "author": "page",
+                "revision": 2,
+                "activation": f"r2-{'0' * 16}",
+                "restated": ["a"],
+            },
+            {**written, "anchor": {"element": "picks"}},
+        ],
+        registry=registry,
+    ).events
+    [unsent] = log[-1]["facts"]["unsent"]
+    assert (unsent["id"], unsent["detail"]) == ("e1", {"value": ["b"]})

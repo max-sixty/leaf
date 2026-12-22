@@ -26,10 +26,10 @@ rereading current state when later input could change the work, and avoiding rep
 edits or external actions on retried input. `DELIVERY` in `src/leaf/agents/delivery.py`
 declares every field; key semantics:
 
-- `says` / `names`: `says` maps every element id the event names (such as a picked
-  option, moved card and column, or committed selection) to its authored words on that
-  revision, unchanged by later rewording; `names` maps referenced and `viewing` element
-  ids to declared `label`/heading, else full words.
+- `says` / `names`: `says` maps the element ids the event names (such as a picked
+  option, moved card, or committed selection) to their authored words on that revision,
+  unchanged by later rewording; `names` maps those, a move's column, and `viewing`
+  element ids to declared `label`/heading, else full words.
 - `was` / `unsent`: `was` holds replaced words on a message edit (empty `text` means
   deletion; `suggestion: true` means `text` is the exact proposed replacement). `unsent`
   on a thread message or edit holds the unsubmitted widget work present when the user

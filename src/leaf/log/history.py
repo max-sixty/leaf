@@ -3,9 +3,9 @@
 A row is one logged event with everything a reader of it needs that the log alone
 does not say outright, derived here once: the thread it belongs to and that
 thread's current title, whether a later `undo` took it back, and for a widget
-action the words its ids had in XX that document gave the widget. A later revision rewording or
-removing an option therefore leaves the row as the user made it, and a retired
-widget's rows read as they did before it retired.
+action what it did, in the words admission recorded with it (`action_words.action`). A
+later revision rewording or removing an option therefore leaves the row as the user made
+it, and a retired widget's rows read as they did before it retired.
 
 What a row names on the page the user is reading now — the section a comment sits
 in, the widget a row links to — stays with the page, which holds those places;

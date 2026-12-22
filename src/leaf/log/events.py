@@ -971,9 +971,8 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     `lf-options` pick is) keeps every member the revision left alone, so a rewritten
     option leaves the rest of the pick, an emptied set still stands (what the user
     unpicked stays unpicked), and restating the widget itself leaves the set whole.
-    The reading is the action without the rewritten members in its value, its
-    dependencies and its words, so it rests on them no longer, and without the answer it gave as a
-    whole. Any other decision is of what the revision rewrote, as a draft's words or a
+    The reading is the action without the rewritten members in its value, dependencies
+    and `facts`, and without the answer it gave as a whole. Any other decision is of what the revision rewrote, as a draft's words or a
     suggestion's outcome are of the draft or the suggestion, so it no longer
     applies."""
     meaning = action["meaning"]
@@ -992,10 +991,11 @@ def restated_reading(action: dict, restated: set) -> dict | None:
         "depends": [i for i in meaning["depends"] if i not in restated],
     }
     reading["facts"] = {
-        key: {
-            i: words for i, words in action["facts"][key].items() if i not in restated
-        }
-        for key in ("says", "names")
+        **action["facts"],
+        **{
+            key: {i: w for i, w in action["facts"][key].items() if i not in restated}
+            for key in ("says", "names")
+        },
     }
     return reading
 

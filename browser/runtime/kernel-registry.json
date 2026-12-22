@@ -836,16 +836,16 @@
             "holds": { "type": "string", "minLength": 1 },
             "question": { "const": true },
             "facts": {
-              "description": "What the document the event was made in said that a later reader needs (`src/leaf/log/action_words.py`), which admission writes so that no reader opens that document again. An action or report has `says` and `names`, and may have `picked` or `sent`; a message or a rewrite has whichever of the others apply. The browser doesn't receive it.",
+              "description": "What the document the event was made in said that a later reader needs (`src/leaf/log/action_words.py`), which admission writes so that no reader opens that document again. An action or report always has `says` and `names`. The state a tab is sent leaves it out.",
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The whole words of each element an action or report names, by id.",
+                  "description": "The whole words of each element an action or report names, by id, but one that encloses another it names or that a move puts a unit into. A Done has the words of the pick it confirms, and an option the user added what they typed.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
                 "names": {
-                  "description": "What an element is called, by id, where that isn't in `says`; on a comment, for each element of `viewing` that has a name.",
+                  "description": "The name of each element an action or report names that has one its `says` doesn't already give, by id; on a comment, of each element in `viewing` that has one.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },

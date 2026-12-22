@@ -253,20 +253,20 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 - **`creates`** is the tag of a child the action added, which lasts as long as the
   action is in force, whether or not a revision holds it.
 
-Admission also records in `facts` what the document an event was made in said, as the
-event's revision or the message holding the widget then stood. Every description of an
-event takes its words from there, so rewording or removing an element later, or taking
-the version's files away, changes nothing the event says. The browser never receives the
-field.
+Admission also records in `facts` what the document an event was made in said: the
+event's revision, or the message holding the widget as it then read. Every description
+of an event takes its words from there, so rewording or removing an element later, or
+taking the version's files away, changes nothing the event says. `$events.kinds.comment`
+declares the fields, and `log/action_words.py` says what the words of an action are. No
+reading a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
 
-- On an `action` or `report`: **`says`**, the whole words of each element it names, by
-  id; **`names`**, what an element is called where that isn't in `says`; **`picked`**, on
-  the Done of a multiple choice, the options picked at that moment; and **`sent: false`**
-  where the verb records work the user hasn't sent (`$verbs.unsent`).
-- On a message or a rewrite: **`element`**, the tag, name and words, cut to fit, of the
-  element its anchor names, where it names no datum; **`names`**, the names of the
-  elements in `viewing`; and **`unsent`**, the user's unsent work on the widgets the
-  message is about, as they wrote it.
+- An `action` or `report` records the whole words and the names of the elements it names
+  (`says`, `names`). A Done on a multiple choice records the options picked at that
+  moment (`picked`), in the words of the pick it confirms. An action whose verb declares
+  `unsent` records that it isn't `sent`.
+- A message records the element its anchor names (`element`), or the names of the
+  elements in its `viewing` (`names`). The user's message or rewrite also records their
+  unsent work on the widgets it is about (`unsent`).
 
 ### Position moves
 

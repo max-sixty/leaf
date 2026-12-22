@@ -3,33 +3,24 @@
 An event records ids, which are words only to whoever still holds its document: the
 revision it names, or the message holding the widget. Admission holds that document, so
 it records there and then, in the event's `facts`, what a later reader would need it
-for. A later revision or edit that rewords or removes an option therefore changes
-nothing the user chose, and no reading of the log opens an earlier version. The served
-history, the undo offer, deliveries and `leaf page state` all read these facts.
+for (`event_contracts.recorded_facts`). A later revision or edit that rewords or removes
+an option therefore changes nothing the user chose, and no reading of the log opens an
+earlier version. The served history, the undo offer, deliveries and `leaf page state`
+all read these facts, whose schema (`$events.kinds.comment` in
+`browser/runtime/kernel-registry.json`) says what each one holds. For an action or
+report (`widget_facts`):
 
-On an action or report (`widget_facts`):
-
-- `says` holds the whole words of each element it names, by id. An element that only
-  encloses another named one is left out, since its words repeat theirs and a list
-  would otherwise travel whole with every row pressed in it. A child the user wrote
-  through a `creates` verb is in no document, so its words are those they typed.
-- `names` holds what the authoring contract calls an element (`passages.element_name`):
-  a widget's `label` (the registry's `$attributes`), else plain markup's caption. It is
-  the rule the browser's `addressableName` reads off the live page. An element with
-  neither goes by its words, so `names` lists only a name that `says` doesn't hold.
-- `picked` is on a Done, which names no option: the ids its widget's `awaits.value` verb
-  held as the user pressed it, whose words are those of the action that set them, or of
-  Done's own document where the pick is authored. An empty pick says nothing.
-- `sent` is false where the verb records work the user hasn't sent (`$verbs.unsent`), as
-  the document they acted in declared it.
-
-On a message or a rewrite of one (`event_contracts.recorded_facts`):
-
-- `element` is the element its anchor names (`described`), so a thread about the
-  element, or moved onto it off words a revision rewrote (`moved`), names it after a
-  later revision takes it away too, as a quoted passage keeps its words.
-- `names` holds the name of each element on screen as the user wrote (`viewing`).
-- `unsent` holds the work the user hadn't sent on the widgets the message is about.
+- An element's name is what the authoring contract calls it (`passages.element_name`): a
+  widget's `label` (the registry's `$attributes`), else plain markup's caption. It is
+  the rule the browser's `addressableName` reads off the live page.
+- An element that encloses another named one, or that a move puts a unit into, has only
+  a name: its words are those of everything in it, so a list would otherwise travel
+  whole with every row pressed in it, and a column with every card moved to it.
+- A child the user wrote through a `creates` verb is in no document, so it says what
+  they typed.
+- Done names no option, so it says the ones its widget's `awaits.value` verb held as the
+  user pressed it, in the words of the action that set them, or of Done's own document
+  where the pick is authored. An empty pick says nothing.
 
 An action setting a value record (`action`, form `set`) carries the value as logged. The
 page states no words for it: the record is one attribute of the widget, which no relation
@@ -75,9 +66,9 @@ def element_names(reading: SourceReading, ids: Iterable[str]) -> dict[str, str]:
 
 
 def described(reading: SourceReading, identity: str) -> dict | None:
-    """One element as a thread about it names it: its tag, its `name` and what it
-    `says`, cut to what a reader shows (`anchor_context`), or None where the document
-    holds no element under the id."""
+    """One element as a thread about it names it: `tag`, `name`, and `says` cut to what
+    a reader shows (`anchor_context`). None where the document holds no element under
+    the id."""
     node = _named_nodes(reading, [identity]).get(identity)
     if node is None or identity not in reading.spoken:
         return None
@@ -118,9 +109,13 @@ def widget_facts(
         else:
             marks = attribute_marks(by_id, reading.spoken, reading.registry)
             picked = markup_value(widget, spec, by_id, marks)
-            said = _said(widget, picked, reading, {})
+            said = _said(picked, reading, {}, set())
         facts = {**said, "picked": picked}
     else:
+        depends, record = meaning["depends"], meaning["state"]["record"] or {}
+        named_only = (
+            {event["detail"]["value"]} if record.get("kind") == "position" else set()
+        )
         # The children the user wrote: those in force, and the one this action creates.
         written = {
             unit: child["facts"]["says"].get(unit, "")
@@ -129,32 +124,39 @@ def widget_facts(
         }
         if child := created_child(event, meaning["state"]):
             written[child[0]] = collapse(created_words(child[1]))
-        facts = _said(widget, meaning["depends"], reading, written)
+        if any(i in written and i not in reading.spoken for i in depends):
+            named_only.add(widget)
+        facts = _said(depends, reading, written, named_only)
     if entry["verbs"][event["verb"]].get("unsent"):
         facts["sent"] = False
     return facts
 
 
-def _said(widget: str, ids: list[str], reading: SourceReading, written: dict) -> dict:
-    """What `ids`, elements an event on `widget` names, say and are called. `written`
-    holds the words of the children the user wrote, by id."""
+def _said(
+    ids: list[str], reading: SourceReading, written: dict, named_only: set[str]
+) -> dict:
+    """What `ids`, elements an event names, say and are called. `written` holds the
+    words of the children the user wrote, by id. An element in `named_only` or
+    enclosing another of `ids` says nothing."""
     spoken = reading.spoken
     words = {i: spoken[i].words for i in ids if i in spoken}
-    enclosing = {outer for i in words for outer in spoken[i].within[:-1]}
-    if added := {i: written[i] for i in ids if i not in words and written.get(i)}:
-        words |= added
-        enclosing.add(widget)
-    says = {i: said for i, said in words.items() if said and i not in enclosing}
-    # An enclosing element that a move names goes by its words where it has no name.
-    called = {**words, **element_names(reading, ids)}
+    words |= {i: written[i] for i in ids if i in written and i not in words}
+    named_only = named_only.union(*(spoken[i].within[:-1] for i in ids if i in spoken))
+    says = {i: said for i, said in words.items() if said and i not in named_only}
     return {
         "says": says,
         "names": {
             i: name
-            for i, name in called.items()
-            if name and name != says.get(i) and not (i == widget and i in enclosing)
+            for i, name in element_names(reading, ids).items()
+            if name != says.get(i)
         },
     }
+
+
+def unsent(action: dict) -> bool:
+    """Whether the action records work the user hasn't sent (`$verbs.unsent`), as the
+    document they acted in declared its verb."""
+    return action["facts"].get("sent") is False
 
 
 def names(event: dict) -> dict[str, str]:

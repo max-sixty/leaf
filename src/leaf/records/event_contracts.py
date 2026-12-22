@@ -15,7 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import described, element_names, widget_facts
+from leaf.log.action_words import described, element_names, unsent, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -842,12 +842,12 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
         return widget_facts(event, reading, thread.projection)
     facts: dict = {}
     if viewing := event.get("viewing"):
-        page = readings.page(event["revision"])
-        facts["names"] = element_names(page.reading, viewing)
+        reading = readings.view.reading(event["revision"], readings.registry)
+        facts["names"] = element_names(reading, viewing)
     anchor = event.get("anchor") or {}
     if anchor.get("element") and "datum" not in anchor:
-        page = readings.page(event["revision"])
-        facts["element"] = described(page.reading, anchor["element"])
+        reading = readings.view.reading(event["revision"], readings.registry)
+        facts["element"] = described(reading, anchor["element"])
     if event["author"] == "user" and kind in ("comment", "reply", "edit"):
         facts["unsent"] = unsent_work(event, readings)
     return {key: fact for key, fact in facts.items() if fact}
@@ -855,8 +855,9 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
 
 def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
     """The work the user hasn't sent (`$verbs.unsent`) as they write `event`, on each
-    widget their words are about: those enclosing its thread's anchor on the revision
-    they wrote on, and those sent in its thread.
+    widget their words are about: those enclosing its thread's anchor, and those sent in
+    its thread. The anchor's place is the revision they wrote on, or the live one where
+    a later revision brought its element.
 
     Such work asks for nothing, so no batch carries it, and a message about a
     playground's preview would reach the agent without the settings the preview showed;
@@ -865,15 +866,16 @@ def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
     thread = work.thread.thread_by_name.get(event.get("parent", event.get("message")))
     anchor = work.threads[thread]["anchor"] if thread else event.get("anchor")
     page = readings.page(event["revision"]) if "revision" in event else work.page
+    element = (anchor or {}).get("element")
     about = {
-        *page.within.get((anchor or {}).get("element"), ()),
+        *(page.within.get(element) or work.within.get(element, ())),
         *(w for w, home in work.thread.thread_by_widget.items() if home == thread),
     }
     return [
         {key: action[key] for key in ACTION_FIELDS}
         for projection in (page.projection, work.thread.projection)
         for (widget, _unit, _verb), (action, _spec) in projection.actions.items()
-        if widget in about and action["facts"].get("sent") is False
+        if widget in about and unsent(action)
     ]
 
 

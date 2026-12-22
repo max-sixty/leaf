@@ -298,12 +298,14 @@ _DELIVERED_EVENT = {
         },
         {
             "says": described(
-                "The words of each element the event names, by id, as the page "
-                "it was made on wrote them.",
+                "The whole words of each element the event names, by id, as the page "
+                "it was made on wrote them, but one that encloses another it names or "
+                "that a move puts a card into. A Done has the words of the pick it "
+                "confirms, and an option the user added what they typed.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(
-                "The name of each element the event names, by id, in the event's own "
+                "The name of each element the event names, by id, in the same "
                 "document (its declared name or leading title, else its words), and "
                 "the declared name or leading title of each visible element in "
                 "`viewing`.",

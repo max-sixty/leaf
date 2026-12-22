@@ -256,8 +256,9 @@ sheet.replaceSync(`
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
     overflow-x: clip; text-overflow: ellipsis; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
-  .lf-field:has(> .lf-field-rest:not(:placeholder-shown)) > .lf-field-placeholder {
-    visibility: hidden; }
+  .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
+    > .lf-field-placeholder { visibility: hidden; }
+  .lf-field-rest::placeholder { color: transparent; }
   /* The box's own controls at the placeholder's start or end take the pointer where they
      read, so while one stands the placeholder stands over the empty line; the rest of it
      passes the pointer on to the line beneath, as any placeholder does. A box offers one
@@ -712,7 +713,6 @@ class LeafText extends HTMLElement {
     this.#placeholderLayer.append(this.#start, words, this.#end);
     this.#rest.className = "lf-field-rest";
     this.#rest.rows = 1;
-    this.#rest.placeholder = " ";
     // In `focusin`, never `focus`: Chromium, Firefox and WebKit send no `focusin` for
     // a node that passes focus on in its own `focus` handler, and the move inside the
     // closed root reaches nothing outside it, so the page would never hear the field

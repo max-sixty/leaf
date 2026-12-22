@@ -528,7 +528,9 @@ def test_a_copy_on_a_phone_fits_its_drawings_and_shows_typed_words_alone(
 
     placeholder = page.locator("#pick .lf-field-placeholder")
     expect(placeholder).to_be_visible()
-    page.locator("#pick .lf-field-rest").fill("Later")
+    field = page.locator("#pick .lf-field-rest")
+    expect(field).to_have_attribute("placeholder", "Add another option…")
+    field.fill("Later")
     expect(placeholder).to_be_hidden()
 
 

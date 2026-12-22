@@ -85,9 +85,9 @@ lf-playground {
  * within the window, so it moves nothing on the page. */
 .lf-playground-note {
   position: absolute;
-  inset: anchor(bottom) 0 auto;
+  inset: anchor(bottom) var(--lf-sp-2) auto;
   justify-self: anchor-center;
-  translate: 0 -50%;
+  translate: 0 -30%;
   position-visibility: anchors-valid;
   z-index: 1;
   max-inline-size: 22rem;

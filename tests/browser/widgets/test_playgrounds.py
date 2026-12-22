@@ -568,6 +568,15 @@ def test_playground_preview_stays_readable_until_its_controls_load(browser, serv
     )
 
 
+def undo_from_done(page, question):
+    """Take an answer back from its row under On Me's Done."""
+    view = open_on_me(page)
+    view.get_by_text(re.compile("^Done")).first.click()
+    row = view.locator(f".lf-fp-on-item[data-lf-key='{question}']")
+    row.locator(".lf-fp-on-line").click()
+    row.get_by_role("button", name="Undo").click()
+
+
 def playground_values(page):
     return _field_values(page.locator("#card-playground"))
 
@@ -700,10 +709,8 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     page.unroute("**/api/event")
 
     # The choice the user made before the reload is theirs to take back from On Me.
-    on_me = open_on_me(page)
-    on_me.get_by_text(re.compile("^Done")).first.click()
     with sending(page, "the undo from On Me"):
-        on_me.get_by_role("button", name="Undo").click()
+        undo_from_done(page, "widget:card-playground")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(title).to_have_value("Ridge note; alert")
@@ -1994,10 +2001,8 @@ def test_an_action_says_on_its_edge_where_the_choice_stands(browser, serve, sent
     round_trip(page)
     expect(note).to_have_text("✓ Sent to Claude")
     assert actions(serve.page_dir) == recorded
-    card = open_on_me(page)
-    card.get_by_text(re.compile("^Done")).first.click()
     with sending(page, "the undo"):
-        card.get_by_role("button", name="Undo").click()
+        undo_from_done(page, "widget:card")
     expect(note).to_have_text("Changes not sent to Claude yet")
 
 

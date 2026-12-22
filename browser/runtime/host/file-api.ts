@@ -53,7 +53,10 @@ async function request<T>(binding: string, options: RequestInit = {}): Promise<T
 // for a designed state; the editor still shows it as unavailable.
 export async function readFile(binding: string) {
   const file: ServedFileSnapshot | null = await request(binding);
-  if (file === null) throw new Error(`No file is bound as '${binding}'.`);
+  if (file === null)
+    throw new Error(
+      `No file is bound as '${binding}'. Run \`leaf file bind\` to choose one.`,
+    );
   return file;
 }
 

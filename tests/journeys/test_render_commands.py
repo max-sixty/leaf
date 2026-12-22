@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -1353,8 +1354,10 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
     )
     monkeypatch.setattr(
         render_command_model,
-        "run_in_browser",
-        lambda read, engine: (read(browser.unwatched), "the suite's browser"),
+        "starting_browser",
+        lambda engine: nullcontext(
+            lambda read: (read(browser.unwatched), "the suite's browser")
+        ),
     )
     report, _ = check_page(serve.page_dir, render=True)
     assert report["status"] == 1, report

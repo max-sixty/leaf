@@ -1326,6 +1326,21 @@ def test_a_navigation_the_page_cancels_keeps_the_reference_and_its_words(
     assert page.evaluate("() => location.hash") == "#second"
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_s_own_address_write_keeps_the_reference_and_its_words(
+    request, serve, engine
+):
+    page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
+    page.keyboard.press("?")
+    search = page.get_by_role("combobox", name="Search commands")
+    expect(search).to_be_focused()
+    page.keyboard.type("thread")
+    page.evaluate("() => history.replaceState(null, '', '#second')")
+    rendered(page)
+    expect(search).to_be_focused()
+    expect(search).to_have_value("thread")
+
+
 def test_a_page_s_push_under_the_reference_ends_it_and_runs_nothing(browser, serve):
     """A page's script pushing a fragment entry while the reference stands moves the
     user to another place: the reference closes as the push commits, and an Enter

@@ -67,7 +67,7 @@ def test_every_published_source_says_what_its_page_is():
             for meta in parsed.authoring.named_metas
             if meta["name"] == "description"
         ]
-        assert parsed.authoring.title.strip(), page.name
+        assert parsed.title, page.name
         assert len(described) == 1, page.name
         assert described[0].strip(), page.name
         descriptions[page.name] = described[0]

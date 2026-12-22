@@ -102,6 +102,7 @@ from leaf.records.transaction import (
     ClaimTransition,
     PageTransaction,
     held_pages,
+    requires_agent_attention,
     restore_page_claim,
 )
 
@@ -661,7 +662,8 @@ def append_batch(
         for event in batch
         if (str(page_dir), event["seq"], event["id"]) not in delivered
     ]
-    if not fresh:
+    # What rides along with input starts no delivery of its own (`delivery.deliverable`).
+    if not any(requires_agent_attention(event) for event in fresh):
         return None
 
     data = batch_data(page_dir, transaction, fresh, work=work)
@@ -679,7 +681,8 @@ def offer_hook_delivery(
 ) -> tuple[PreparedDelivery | None, dict | None]:
     """Reserve a frozen delivery for the open hook turn without an ack and return
     it for `hook_transport` to format alongside any reminders or renewals.
-    `received` is `delivery.deliverable`'s: the tool hook leaves it false.
+    `received` is `delivery.deliverable`'s: the tool hook leaves it false, and folds a
+    page only where its log shows new input.
 
     The agent's `delivery read` (for a pointer) or `delivery ack` confirms complete
     input in its turn. If the hook output arrives after the turn ends, the adapter
@@ -702,8 +705,12 @@ def offer_hook_delivery(
                     if session_record(session_id) != expected:
                         return None, expected
                     expected = renew_turn(expected)
-                    if batch := deliverable(page, received=received):
-                        append_batch(session_id, page_dir, page, batch)
+                    if received or deliverable(page, received=False):
+                        from leaf.agents.presence import read_work
+
+                        work = read_work(page_dir, page.events)
+                        if batch := deliverable(page, work, received=received):
+                            append_batch(session_id, page_dir, page, batch, work=work)
         except (FileNotFoundError, PageUnreadable):
             # A page this Leaf can't read is the hooks' to name (`hook_transport`).
             continue

@@ -3,6 +3,7 @@
 import itertools
 import json
 import re
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -354,8 +355,8 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
     monkeypatch.setattr(render_check_command, "browser_check", browser_check)
     monkeypatch.setattr(
         render_check_command,
-        "run_in_browser",
-        lambda read, engine: (read(None), "none"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(None), "none")),
     )
     monkeypatch.setattr(
         render_check_command, "render_revision", lambda *args, **kwargs: readings.pop(0)
@@ -427,7 +428,7 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
 
     captured = []
 
-    def browser_check(page_dir, snapshot, **_):
+    def browser_check(page_dir, snapshot, run, **_):
         captured.append(len(parsed))
         PageStateService(page_dir, source=snapshot).page_state()
         captured.append(len(parsed))

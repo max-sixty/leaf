@@ -3,6 +3,7 @@ asks for, the thread and widget context that makes a gesture readable, the bound
 that keeps its envelope small, and its id."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from interact_support import (
@@ -365,8 +366,8 @@ def test_recordless_requests_wake_without_user_questions(page_dir, sessionless, 
     assert owed_answers(page_dir) == []
     assert session_model.cmd_wait(page_dir) == 0
     payload, _, events = printed(capsys.readouterr().out)
-    assert [event["id"] for event in events] == [first["id"]]
-    assert "answer" not in events[0]
+    assert [event["id"] for event in events] == [quiet["id"], first["id"]]
+    assert not any("answer" in event for event in events)
     delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["user_unacknowledged"] == 0
 
@@ -912,7 +913,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     _, _, shown = delivered(capsys)
-    assert [e["id"] for e in shown] == [answered["id"]]
+    assert [e["id"] for e in shown] == [chose["id"], answered["id"]]
     assert chose["attention"] is False
     [chosen] = freeze_events(page_dir, [chose])["batches"][0]["events"]
     assert chosen["names"] == {"flag-first": "Flag first"}
@@ -926,9 +927,9 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     ]
     facts = ("subject", "threads", "says", "names")
     assert {key: in_force[key] for key in facts} == {key: chosen[key] for key in facts}
-    # Done wakes the agent alone, so it carries the answer it completes.
-    assert shown[0]["says"] == chosen["says"]
-    assert shown[0]["names"] == chosen["names"]
+    # Done says the answer it completes, whatever it goes with.
+    assert shown[1]["says"] == chosen["says"]
+    assert shown[1]["names"] == chosen["names"]
 
     receive_through(page_dir, last_deliverable_seq(page_dir))
     append_carried_log_record(
@@ -2026,3 +2027,190 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")
     assert refused.exit_code != 0
     assert "--all" in refused.output
+
+
+CHANGED_PAGE = PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>').replace(
+    "</section>",
+    '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft>'
+    '<lf-board id="moves"><lf-column id="todo" label="To do">'
+    + "".join(
+        f'<lf-card id="card-{n}" label="Card {n}">Card {n}</lf-card>' for n in range(6)
+    )
+    + '</lf-column><lf-column id="doing" label="Doing"></lf-column></lf-board>'
+    '<lf-sample id="shown" interactive>'
+    '<lf-draft id="shown-draft"><pre>Shown.</pre></lf-draft></lf-sample></section>',
+)
+
+
+@pytest.fixture
+def changed_page(page_dir):
+    """A page with a multiple choice, a draft, a board of six cards and a sample, whose
+    `save`, `move`, `tick`, `comment` and `undo` are the user's. `heard` hands the agent
+    what is deliverable and returns it."""
+    (page_dir / "index.html").write_text(CHANGED_PAGE)
+    stamp_version(page_dir)
+    claim_page(page_dir)
+
+    def post(event):
+        return append_command(page_dir, {"author": "user", **event})
+
+    def act(widget, verb, detail, **said):
+        return post(
+            {
+                "kind": "action",
+                "revision": 1,
+                "widget": widget,
+                "verb": verb,
+                "detail": detail,
+                **said,
+            }
+        )
+
+    def move(card, column, rank="m", board="moves"):
+        return act(board, "move", {"unit": card, "value": column, "rank": rank})
+
+    def deliverable():
+        with transaction_model.PageTransaction(page_dir) as page:
+            return delivery_model.deliverable(page)
+
+    def frozen(batch):
+        with transaction_model.PageTransaction(page_dir) as page:
+            return delivery_model.freeze_delivery(
+                [delivery_model.batch_data(page_dir, page, batch)]
+            )
+
+    def heard():
+        batch = deliverable()
+        delivery_ack_model.receive_delivery(frozen(batch))
+        return [event["id"] for event in batch]
+
+    return SimpleNamespace(
+        dir=page_dir,
+        act=act,
+        save=lambda words, draft="letter": act(
+            draft, "edit", {"value": words}, answered=True
+        ),
+        move=move,
+        comment=lambda: post(
+            {"kind": "comment", "revision": 1, "text": "Thanks, please send it."}
+        ),
+        undo=lambda event, **said: post(
+            {"kind": "undo", "undoes": event["id"], **said}
+        ),
+        deliverable=deliverable,
+        frozen=frozen,
+        heard=heard,
+    )
+
+
+def ids(*events) -> list[str]:
+    return [event["id"] for event in events]
+
+
+def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_page):
+    """A saved draft or a moved card wakes nobody, and an agent asked to send the letter
+    needs the letter as it now reads. So the changes go with whatever reaches the agent
+    next, once, each part of the page as it then stands however many steps it took."""
+    p = changed_page
+    p.save("Pay by 13 January.")
+    moves = [
+        p.move(f"card-{card}", column, rank=str(step + 1))
+        for step, column in enumerate(["doing", "todo", "doing"])
+        for card in range(6)
+    ]
+    p.undo(p.move("card-0", "todo"))
+    saved = p.save("Pay by 15 January.")
+    p.save("Tried.", "shown-draft")
+    # A version stamped since leaves the edit standing and the agent unaware of it.
+    (p.dir / "index.html").write_text(CHANGED_PAGE.replace("Ship dark.", "Ship it."))
+    stamp_version(p.dir)
+    assert p.deliverable() == []
+
+    asked = p.comment()
+    batch = p.deliverable()
+    assert ids(*batch) == ids(*moves[-6:], saved, asked)
+    [handed] = p.frozen(batch)["batches"]
+    edit = handed["events"][-2]
+    assert edit["detail"] == {"value": "Pay by 15 January."}
+    assert "answer" not in edit
+    assert "This action owes no answer of its own." in [
+        handed["handling"][clause] for clause in edit["handling"]
+    ]
+    p.heard()
+
+    again = p.comment()
+    assert p.heard() == ids(again)
+
+
+def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
+    p = changed_page
+    first, second = p.save("Pay by 13 January."), p.save("Pay by 15 January.")
+    asked = p.comment()
+    assert p.heard() == ids(second, asked)
+
+    # The letter reads as the first save left it, which the agent never heard of.
+    back = p.undo(second, answered=True)
+    p.undo(p.move("card-0", "doing"))
+    asked = p.comment()
+    assert p.heard() == ids(first, back, asked)
+
+
+def test_a_change_not_sent_goes_once_it_is(changed_page):
+    p = changed_page
+    ticked = p.act("choice", "choose", {"value": ["flag-first"]}, answered=False)
+    asked = p.comment()
+    assert p.heard() == ids(asked)
+    done = p.act("choice", "answer", {}, answered=True)
+    assert p.heard() == ids(ticked, done)
+
+    # A verb that declares `unsent` keeps its input for the message about its widget.
+    declare_on_page(
+        p.dir,
+        lambda registry: registry["lf-board"]["verbs"]["move"].update(unsent=True),
+    )
+    stamp_version(p.dir)
+    p.move("card-0", "doing")
+    asked = p.comment()
+    assert p.heard() == ids(asked)
+
+
+def test_a_change_a_revision_took_back_is_not_delivered(changed_page):
+    p = changed_page
+    p.save("Pay by 13 January.")
+    kept = p.move("card-0", "doing")
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace('id="letter"', 'id="letter" restated')
+    )
+    stamp_version(p.dir)
+    asked = p.comment()
+    assert p.heard() == ids(kept, asked)
+
+
+def test_a_change_made_while_a_delivery_is_read_goes_with_the_next(changed_page):
+    p = changed_page
+    p.comment()
+    read = p.frozen(p.deliverable())
+    saved = p.save("Pay by 13 January.")
+    delivery_ack_model.receive_delivery(read)
+    asked = p.comment()
+    assert p.heard() == ids(saved, asked)
+
+
+def test_a_change_in_a_message_goes_to_a_page_s_new_owner(changed_page, monkeypatch):
+    """Whoever holds the page hears of a change nobody was told of, wherever its widget
+    stands."""
+    p = changed_page
+    append_command(
+        p.dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "text": 'Sent this:\n\n<lf-draft id="note"><pre>Thanks.</pre></lf-draft>',
+        },
+    )
+    saved = p.save("Many thanks.", "note")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "new-owner")
+    claim_page(p.dir)
+    asked = p.comment()
+    assert p.heard() == ids(saved, asked)

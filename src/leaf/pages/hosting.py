@@ -658,7 +658,7 @@ def hide_from_git(page_dir: Path) -> None:
     virtual environment does, so Git never offers the user's comments for a commit,
     and lists the user's own files in `.leaf/` as before."""
     ignore = page_dir / ".gitignore"
-    if ".leaf" in page_dir.parts and not ignore.exists():
+    if ".leaf" in page_dir.parts and not ignore.exists(follow_symlinks=False):
         ignore.write_text("*\n")
 
 

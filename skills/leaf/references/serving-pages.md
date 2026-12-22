@@ -6,10 +6,11 @@ the flags; this reference says when to use them and what the user should know.
 
 ## A copy for where the address doesn't reach
 
-A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
-needn't be told. When someone who will read the page can't reach that address, such as
-the user on their phone, a person they send it to or whoever gets a scheduled report,
-make a copy at the first handoff, without waiting to be asked:
+When someone who will read the page can't reach its URL, make them a copy at the first
+handoff, without waiting to be asked. That may be the user on their phone, a person they
+send it to, or whoever gets a scheduled report. A URL on `127.0.0.1` opens only in a
+browser on this machine, which a user sitting at it needn't be told, and one on another
+address opens only where the network reaches it:
 
 ```bash
 leaf page export <page> --draft -o <file>

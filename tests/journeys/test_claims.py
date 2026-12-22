@@ -91,18 +91,17 @@ def test_a_fresh_init_does_not_delete_a_concurrently_created_pages_claim(
     page = tmp_path / "concurrent-page"
     reached_layer = threading.Event()
     resume = threading.Event()
-    original_compose_layer = vendoring_model.compose_layer
+    plan_page = vendoring_model._plan_page
 
-    # Held where init composes the selection under the page lock, which runs on
-    # every init.
-    def held_compose_layer(*roots):
+    # Held where init reads the selection under the page lock, which runs on every init.
+    def held_plan(*args, **kwargs):
         reached_layer.set()
         assert resume.wait(timeout=STATED_TIMEOUT), (
             "the concurrent init never released its peer"
         )
-        return original_compose_layer(*roots)
+        return plan_page(*args, **kwargs)
 
-    monkeypatch.setattr(vendoring_model, "compose_layer", held_compose_layer)
+    monkeypatch.setattr(vendoring_model, "_plan_page", held_plan)
     executor = ThreadPoolExecutor(max_workers=1)
     first = executor.submit(vendoring_model.cmd_init, page)
     try:

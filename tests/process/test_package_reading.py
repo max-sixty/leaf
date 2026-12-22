@@ -22,9 +22,9 @@ from pathlib import Path
 
 from leaf.base.schema import ASSETS, BUNDLED_PACKAGES
 from leaf.commands.cli import cli
+from leaf.base.files import revision_name
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.records.revisioning import activate_source
-from leaf.source.revision_artifact import revision_path
 
 page = Path("page").absolute()
 
@@ -51,7 +51,7 @@ with TemporaryPageServer(page) as server:
     if sys.argv[1] == "removed":
         shutil.rmtree(ASSETS)
         shutil.rmtree(BUNDLED_PACKAGES)
-    first = f"/revisions/{revision_path(page, 1).name}"
+    first = f"/revisions/{revision_name(page, 1)}.html"
     parts = urllib.parse.urlsplit(server.url)
     address = parts._replace(path=first).geturl()
     opened = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())

@@ -227,7 +227,8 @@ def append_event(page_dir: Path, event: dict) -> dict:
     with cleanup_model.flocked(log) as f:
         f.seek(0)
         events = parse_events(f.read())
-        event.setdefault("id", events_model.new_event_id(events))
+        if "id" not in event:
+            event["id"] = events_model.new_event_id(events)
         event.setdefault("ts", cleanup_model.now_iso())
         [record] = events_model.append_records_unlocked(
             f,

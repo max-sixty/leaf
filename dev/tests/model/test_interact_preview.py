@@ -7,7 +7,6 @@ handoff crosses the real claim, server and delivery adapter boundaries, without
 opening a browser.
 """
 
-import itertools
 import json
 import os
 import shutil
@@ -15,7 +14,6 @@ import socket
 import sys
 from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
 
 import psutil
 import pytest
@@ -1139,9 +1137,6 @@ def test_a_refused_user_preview_tries_again_only_after_an_edit(
         return start(*args, **kwargs)
 
     monkeypatch.setattr(hosting, "start_server", counted)
-    # Any amount of time may pass between one look and the next.
-    clock = itertools.count(step=3600)
-    monkeypatch.setattr(preview, "time", SimpleNamespace(monotonic=lambda: next(clock)))
 
     def edits(page, source):
         running = server.running_server(page)

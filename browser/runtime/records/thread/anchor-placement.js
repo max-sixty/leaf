@@ -413,8 +413,11 @@ function createAnchorPlacement(
     }
     if (unheard.size) afterScript(tell);
   }
-  // Tell what a change to the page's words placed again, once the script ends.
+  // Tell what a change to the page's words placed again, once the script ends and the
+  // walk has heard all of it, so words a script lifts out and sets down again, as a
+  // widget staging them does, are told only where they end.
   function tell() {
+    walk.drain();
     if (!unheard.size) return;
     const again = new Set(unheard);
     unheard.clear();

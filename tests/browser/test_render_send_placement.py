@@ -57,6 +57,7 @@ from render_harness import (
     marked_tops,
     open_page,
     pane_scroll_behavior,
+    panel_settled,
     regions_side_by_side,
     resized,
     scroll_settled,
@@ -2614,3 +2615,72 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     rendered(page)
     card = page.evaluate(RECT, ".lf-margin-preview")
     assert card["top"] == pytest.approx(before_send["top"], abs=2), (before_send, card)
+
+
+def test_a_phone_send_keeps_every_line_of_a_passage_above_its_thread(browser, serve):
+    """On a phone the sent comment's thread opens over the window's foot, and the page
+    brings the whole of what the comment is about above it: every line of a paragraph,
+    of a code line that wraps, and of a log's line."""
+    line = "<p>A line that gives the page its length.</p>"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Phone send",
+                line * 12
+                + '<p id="passage">The kiln held its heat through the night, so the '
+                "second firing started warm and reached its peak an hour early. The "
+                "glaze ran further than the test tiles had, and three of the bowls "
+                "stuck to the shelf.</p>"
+                + line * 12
+                + '<pre id="code" style="white-space: pre-wrap"><code>const total = '
+                + "checks + " * 14
+                + "0;</code></pre>"
+                + line * 12
+                + '<lf-text-document id="log" label="Log"><pre>10:01 started\n'
+                "10:02 the kiln door opened for a moment and the fan came on with it\n"
+                "10:03 stopped\n</pre></lf-text-document>" + line * 24,
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844},
+            reduced_motion="reduce",
+            has_touch=True,
+            is_mobile=True,
+        ),
+    )
+    panel = page.locator(".lf-fp-card")
+    for name, words in (
+        ("passage", page.locator("#passage")),
+        ("code", page.locator("#code code")),
+        ("log", page.locator("#log").get_by_text("the kiln door opened")),
+    ):
+        # The words' last line stands at the window's foot, where the thread opens.
+        words.evaluate(
+            "(node) => scrollBy(0, node.getBoundingClientRect().bottom - innerHeight + 8)"
+        )
+        rendered(page)
+        words.evaluate("(node) => getSelection().selectAllChildren(node)")
+        selection_field(page).tap()
+        page.keyboard.insert_text("Why this?")
+        with sending(page, "comment"):
+            page.locator(".lf-anchored-comment-box").get_by_role(
+                "button", name="Comment", exact=True
+            ).tap()
+        expect(page.locator(".lf-fp-messages .lf-msg")).to_have_count(1)
+        panel_settled(page)
+        lines = words.evaluate(
+            """(node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return [...range.getClientRects()].map(({top, bottom}) => ({top, bottom}));
+            }"""
+        )
+        assert len({round(at["top"]) for at in lines}) > 1, name
+        assert min(at["top"] for at in lines) >= 0, (name, lines)
+        assert max(at["bottom"] for at in lines) <= panel.bounding_box()["y"], (
+            name,
+            lines,
+        )
+        page.keyboard.press("Escape")
+        panel_settled(page, open=False)

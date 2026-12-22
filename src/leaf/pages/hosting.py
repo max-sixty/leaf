@@ -218,6 +218,9 @@ class LeafHTTPServer:
             ws="none",
             # `http_security.apply_loopback_proxy_headers` owns loopback proxy headers.
             proxy_headers=False,
+            # uvicorn would date answers from its tick (`_page_uvicorn`), so each dates
+            # itself (`http.PageEndpoint.__call__`).
+            date_header=False,
         )
         config.load()
         config.get_loop_factory()
@@ -261,14 +264,15 @@ class LeafHTTPServer:
 
 @functools.cache
 def _page_uvicorn():
-    """Uvicorn's server, stopping when asked rather than on its next poll, and
-    never waiting on a client for longer than `STOP_GRACE_SECONDS`.
+    """Uvicorn's server, asleep until a request or a stop, and never waiting on a
+    client for longer than `STOP_GRACE_SECONDS`.
 
-    Uvicorn notices `should_exit` on a 0.1 s tick, then sleeps a fixed 0.1 s after
-    asking each connection to finish and polls every 0.1 s until they have. A page
-    server that has nothing in flight therefore took ~0.18 s to stop, and the browser
-    suite stops one per test. Here the tick also wakes on `wake()`, and the stop polls
-    at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
+    Uvicorn ticks every 0.1 s for as long as it serves, to notice `should_exit` and
+    keep its `Date` header current, then sleeps a fixed 0.1 s after asking each
+    connection to finish and polls every 0.1 s until they have. A page's server runs
+    all day, mostly with nobody reading, and the browser suite stops one per test. So
+    here it ticks once, whatever sets `should_exit` also calls `wake()`, and the stop
+    polls at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
     finish, and wait for the connections and their requests, unless a second signal
     forces the exit.
 
@@ -303,15 +307,17 @@ def _page_uvicorn():
         async def main_loop(self) -> None:
             self._woken = asyncio.Event()
             self._loop = asyncio.get_running_loop()
-            counter = 0
-            while not await self.on_tick(counter):
-                counter = (counter + 1) % 864000
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._woken.wait(), 0.1)
+            # The tick sets the headers every answer carries.
+            if not await self.on_tick(0):
+                await self._woken.wait()
+
+        def handle_exit(self, sig, frame) -> None:
+            super().handle_exit(sig, frame)
+            self.wake()
 
         def wake(self) -> None:
             if self._loop is None or self._woken is None:
-                return  # not serving yet; the first tick reads `should_exit`
+                return  # not serving yet; the tick reads `should_exit`
             # A loop that already closed has already stopped: nothing to wake.
             with contextlib.suppress(RuntimeError):
                 self._loop.call_soon_threadsafe(self._woken.set)
@@ -647,25 +653,16 @@ def preparing_delivery(
     return preparing_adapter(harness, deadline)
 
 
-def publish_page_claim(
-    page_dir: Path, claim: dict, *, deadline: float | None = None
-) -> None:
-    """Publish `claim` on `page_dir` under the page's serving lock
-    (`leases.serving_locked`): a claim made while a change to the page's server runs,
-    such as a restart, waits for it, until `deadline` where a hook gives one."""
+def claim_for_harness(page_dir: Path, harness: Harness) -> None:
+    """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
+    claim = prepare_claim(harness, page_dir)
     with (
-        serving_locked(page_dir, deadline=deadline),
+        preparing_delivery(harness),
+        serving_locked(page_dir),
         PageTransaction(page_dir) as page,
         page.publishing_claim(claim),
     ):
         pass
-
-
-def claim_for_harness(page_dir: Path, harness: Harness) -> None:
-    """Prepare `harness`'s delivery and publish its claim on `page_dir`."""
-    claim = prepare_claim(harness, page_dir)
-    with preparing_delivery(harness):
-        publish_page_claim(page_dir, claim)
 
 
 def hide_from_git(page_dir: Path) -> None:
@@ -1018,7 +1015,9 @@ def cmd_serve(
         if handshake is not None:
             handshake.stands()
         threading.Thread(target=publisher.run, daemon=True).start()
-        threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
+        threading.Thread(
+            target=HandoverPass(page_dir).run, args=(publisher.moved,), daemon=True
+        ).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
         threading.Thread(target=retire_dead_sessions, daemon=True).start()
         threading.Thread(target=expire_observations, daemon=True).start()

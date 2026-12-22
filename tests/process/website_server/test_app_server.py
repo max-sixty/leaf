@@ -115,7 +115,7 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 payload={
                     "id": "delivery-1",
                     "acknowledge": None,
-                    "batches": [{"events": [], "threads": []}],
+                    "batches": [{"events": [], "handling": {}, "threads": []}],
                 }
             )
         ),
@@ -152,7 +152,9 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                             {
                                 "id": "delivery-1",
                                 "acknowledge": None,
-                                "batches": [{"events": [], "threads": []}],
+                                "batches": [
+                                    {"events": [], "handling": {}, "threads": []}
+                                ],
                             }
                         )
                     ),

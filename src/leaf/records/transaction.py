@@ -263,7 +263,8 @@ def reading_page(page_dir: Path) -> Generator[None]:
     whatever reads the damage, since a reader takes the registry unvalidated
     (`layer.compose_vocabulary`). So a reading that failed any other way has the
     registries its revisions select validated, to tell a broken package from an
-    unreadable log or a fault of Leaf's. No reading opens a package's other files."""
+    unreadable log or a fault of Leaf's. A broken sheet or module fails no reading,
+    since only composing the layer judges those."""
     try:
         yield
     except (FileNotFoundError, PageUnreadable):

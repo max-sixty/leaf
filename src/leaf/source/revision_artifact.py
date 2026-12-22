@@ -47,7 +47,7 @@ from leaf.base.files import (
     revision_event,
 )
 from leaf.base.findings import Finding, note
-from leaf.base.locations import located, location_is_within, path_location
+from leaf.base.locations import location_is_within, path_location
 from leaf.base.page_memory import Slot, Stamped, memo, once
 from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import (
@@ -674,8 +674,8 @@ def _refuse_outside(page_dir: Path, name: str, files) -> None:
     `revisions/`, by what the log or a manifest names or through a symlink, since the
     page's directory may have been edited by hand."""
     root = path_location(page_dir / REVISIONS_DIR)
-    for file, at in located(files):
-        if not location_is_within(at, root):
+    for file in files:
+        if not location_is_within(path_location(file), root):
             raise PageUnreadable(
                 f"{name}, a revision its log names, holds {file}, which leads out of"
                 f" its `{REVISIONS_DIR}/`",

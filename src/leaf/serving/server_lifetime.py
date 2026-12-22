@@ -171,12 +171,19 @@ def stop_when_service_ends(page_dir: Path, server_id: str) -> None:
             assert service is not None
             persistent = service["lifetime"] == "persistent"
             held = page_claim(page_dir)
-            holder = page_holder(page_dir, held, None)
+            replaced = copy.replaced()
+            # A persistent server runs whoever holds the page. Finding that nobody does
+            # searches every claim on the machine, which would be most of its idle cost.
+            holder = (
+                None
+                if persistent and not replaced
+                else page_holder(page_dir, held, None)
+            )
             handover = "foreign" if isinstance(holder, str) else "owned"
             if (
-                (persistent or holder is not None)
+                replaced
+                and (persistent or holder is not None)
                 and handover not in asked
-                and copy.replaced()
             ):
                 asked.add(handover)
                 threading.Thread(

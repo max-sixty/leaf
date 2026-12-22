@@ -32,6 +32,7 @@ from in_page import thread_reading
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
 from interact_support import (
+    composed_sheet,
     running_http_server,
     stored_file,
     wait_for,
@@ -73,7 +74,6 @@ from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.source import data as data_model
 from leaf.source import file_bindings
-from leaf.source import layer as layer_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
@@ -369,7 +369,7 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
     """A website example uses the authored example's layout layer."""
     monkeypatch.chdir(ROOT)  # resolve project-relative package selections
     package = DOCS / "package"
-    context_theme = layer_model.stylesheet(package / "overrides.css", package).rstrip()
+    context_theme = composed_sheet(package / "overrides.css", package).rstrip()
     for source in published_pages():
         record = layer_record(site / "examples" / source.stem)
         assert record is not None

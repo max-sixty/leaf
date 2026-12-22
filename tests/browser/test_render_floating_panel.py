@@ -47,6 +47,7 @@ from render_harness import (
     clocked,
     close_panel_menu,
     consume_browser_errors,
+    expect_design_mode,
     expect_panel_says,
     expect_preview_words,
     field_press,
@@ -3488,7 +3489,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
     expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+        "placeholder", re.compile(r"^No agent; answers saved\b")
     )
     assert seat.get_attribute("title") is None
     leaf.hover()
@@ -3500,7 +3501,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     expect(peek).to_be_hidden()
 
     leaf.click()
-    expect(page.locator(panel_view("menu"))).to_contain_text("Updates are saved.")
+    expect(page.locator(panel_view("menu"))).to_contain_text("take over this page")
     expect(peek).to_be_hidden()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -3521,7 +3522,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("Not on this page right now.")
+    expect(peek).to_contain_text("No agent is on this page.")
     leaf.click()
     expect(peek).to_be_hidden()
     panel_settled(page, open=False)
@@ -5498,6 +5499,54 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     expect(field(page)).to_have_attribute("data-lf-says", "status")
 
 
+STRAY_LETTERS_PAGE = leaf_page(
+    "stray letters",
+    """<h1 id="t">Notes</h1>
+<p id="lede">Your agent gives every plan, review and design an interface of its own,
+which you explore, question and decide on.</p>
+<p><a id="on" href="#later">Read on</a></p>
+<h2 id="later">Later</h2>
+<p>The rest of the notes.</p>""",
+)
+
+
+def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
+    """A question typed over a selection runs as Leaf's keys. `w` enters Draw mode,
+    which shows the row of a panel folded to the Leaf icon so the row can name it, and
+    `o` opens the menu over it, whose search takes the rest. The row names Draw beside
+    its ✕ while the menu stands, so each Escape closes a step the user can see: the
+    search's words, the menu, then Draw mode, after which the panel folds again and a
+    click follows a link."""
+    page = floating(browser, serve(STRAY_LETTERS_PAGE))
+    panel = page.locator(".lf-floating-panel")
+    chip = page.locator(".lf-fp-mode")
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    select_words(page, "#lede")
+    page.keyboard.type("w")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(chip).to_have_text("Draw")
+    page.keyboard.type("hat about data analyses? I work in notebooks")
+    search = page.get_by_role("combobox", name="Search menu")
+    expect(search).to_have_value("ut data analyses? I work in notebooks")
+    expect(chip).to_have_text("Draw")
+    expect(page.locator(".lf-fp-row > .lf-fp-exit")).to_have_accessible_name(
+        "Exit Draw mode"
+    )
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    expect(chip).to_have_text("Draw")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("menu"))).to_have_count(0)
+    expect(chip).to_have_text("Draw")
+    page.keyboard.press("Escape")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator("#on").click()
+    expect(page).to_have_url(re.compile(r"#later$"))
+
+
 def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     browser, serve
 ):
@@ -5604,6 +5653,9 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     panel_settled(page, open=False)
     expect(leaf).to_be_focused()
 
+    # The fold waits while a page mode holds the row up to name it.
+    page.keyboard.press("Escape")
+    expect_design_mode(page, on=False)
     panel_menu(page).locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(leaf).to_be_focused()

@@ -13,7 +13,8 @@ waiting on a page reaches that same turn. The agent hears only of a page whose s
 refused, and why, and each prompt tries again while the page's service stays enabled.
 
 A page qualifies, whatever its service's lifetime, while its last claim names this
-session under this harness, it is initialized and carries no `preview.json`, its
+session under this harness, or is a claim of another shape that the session's locator
+says it holds (`claims.pages_at_another_shape`), it is initialized and carries no `preview.json`, its
 service is enabled, and its ownership or its server is down. That leaves out a page
 the agent closed, stopped or released, a preview, which its own command serves, a
 page another session took, and a page never served.
@@ -59,11 +60,12 @@ import time
 from pathlib import Path
 
 from leaf.base import state
+from leaf.base.claims import pages_at_another_shape
 from leaf.base.detached import StillStarting
 from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import ServerChanging
+from leaf.base.leases import ServerChanging, serving_locked
 from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.service import (
     claim_is_active,
@@ -74,7 +76,7 @@ from leaf.base.service import (
     prepare_claim,
 )
 from leaf.log.event_log import initialized
-from leaf.records.transaction import reading_page
+from leaf.records.transaction import PageTransaction, reading_page
 
 
 def serve_again(
@@ -94,11 +96,7 @@ def serve_again(
     (`hosting.listening_socket`)."""
     found = []
     if pages := to_serve(harness):
-        from leaf.pages.hosting import (
-            preparing_delivery,
-            publish_page_claim,
-            start_server,
-        )
+        from leaf.pages.hosting import preparing_delivery, start_server
         from leaf.pages.vendoring import renew_layer
 
         deadline = _deadline(started)
@@ -114,8 +112,16 @@ def serve_again(
         for page_dir in pages:
             try:
                 claim = prepare_claim(harness, page_dir, directory)
-                with reading_page(page_dir):
-                    publish_page_claim(page_dir, claim, deadline=deadline)
+                with (
+                    reading_page(page_dir),
+                    serving_locked(page_dir, deadline=deadline),
+                    PageTransaction(page_dir) as page,
+                    page.publishing_claim(claim),
+                ):
+                    if not _still_held(page_dir, harness):
+                        raise Refused(
+                            "another session has taken the page, or it was released"
+                        )
                 claimed.append(page_dir)
             except ServerChanging as error:
                 # The session's watch can be bringing up a page the session holds.
@@ -153,6 +159,14 @@ def serve_again(
     return found
 
 
+def _still_held(page_dir: Path, harness: Harness) -> bool:
+    """Whether the page's last claim is still `harness`'s session's, at either shape,
+    since another session may have taken the page after `to_serve` read it."""
+    return claimant_matches(
+        page_claim(page_dir), harness
+    ) or page_dir in pages_at_another_shape(harness.session)
+
+
 def follow_session_copy(harness: Harness, started: float) -> None:
     """Have this copy's `server _follow` restart each server `to_follow` names,
     within the deadline of the hook that began at `started`. One that doesn't start,
@@ -181,14 +195,15 @@ def to_serve(harness: Harness) -> list[Path]:
     is down, by the rules the module header gives."""
     from leaf.base.server import read_service, running_server
 
+    held = [
+        (Path(claim["page"]), claim)
+        for claim in claim_records(harness.session)
+        if claimant_matches(claim, harness)
+    ]
+    held += [(page, None) for page in pages_at_another_shape(harness.session)]
     pages = []
-    for claim in claim_records(harness.session):
-        page_dir = Path(claim["page"])
-        if (
-            not claimant_matches(claim, harness)
-            or is_preview(page_dir)
-            or not initialized(page_dir)
-        ):
+    for page_dir, claim in held:
+        if is_preview(page_dir) or not initialized(page_dir):
             continue
         service = read_service(page_dir)
         if (

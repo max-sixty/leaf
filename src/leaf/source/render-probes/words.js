@@ -72,7 +72,7 @@ export function coveredWords({
   holdHidden = true,
   holdLabelLines = true,
 } = {}) {
-  const runs = paintedRuns(document.body, { holdFloating, holdHidden });
+  const { runs, painted } = wordRuns(document.body, { holdFloating, holdHidden });
   /** @type {Record<string, unknown>[]} */
   const found = [];
   const shown = runs.map((run, order) => ({ ...run, order }));
@@ -81,14 +81,18 @@ export function coveredWords({
   // compared only with the earlier ones whose boxes reach more than 2px below its top:
   // on a page of text, the other runs on its line. Comparing every pair cost the square
   // of the page's words, at every width of the gate's sweep.
+  //
+  // What a run paints lies within the box it is laid out in, so only a pair whose laid
+  // out boxes overlap is asked what each paints: on most pages, none.
   /** @type {typeof shown} */
   let open = [];
   /** @type {[typeof shown[number], typeof shown[number]][]} */
   const pairs = [];
-  for (const run of [...shown].sort((a, b) => a.box.top - b.box.top)) {
-    open = open.filter((other) => other.box.bottom - run.box.top > 2);
+  for (const run of [...shown].sort((a, b) => a.laid.top - b.laid.top)) {
+    open = open.filter((other) => other.laid.bottom - run.laid.top > 2);
     for (const other of open)
-      pairs.push(other.order < run.order ? [other, run] : [run, other]);
+      if (overlaps(other.laid, run.laid))
+        pairs.push(other.order < run.order ? [other, run] : [run, other]);
     open.push(run);
   }
   // Each pair in the page's order, so a finding names first what the page says first.
@@ -96,6 +100,9 @@ export function coveredWords({
   for (const [a, b] of pairs) {
     if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
     if (holdLabelLines && a.label && a.label === b.label) continue;
+    const over = painted(a);
+    const under = painted(b);
+    if (!over || !under || !overlaps(over, under)) continue;
     // SVG renderers can draw a stroked copy directly behind a filled label
     // to make its letters legible. They are one painted word, not two words
     // covering each other; keep comparing either copy with every other run.
@@ -107,13 +114,12 @@ export function coveredWords({
       a.label.textContent === b.label.textContent &&
       (getComputedStyle(a.label).fill === "none" ||
         getComputedStyle(b.label).fill === "none") &&
-      Math.abs(a.box.left - b.box.left) < 1 &&
-      Math.abs(a.box.top - b.box.top) < 1 &&
-      Math.abs(a.box.width - b.box.width) < 1 &&
-      Math.abs(a.box.height - b.box.height) < 1
+      Math.abs(over.left - under.left) < 1 &&
+      Math.abs(over.top - under.top) < 1 &&
+      Math.abs(over.width - under.width) < 1 &&
+      Math.abs(over.height - under.height) < 1
     )
       continue;
-    if (!overlaps(a.box, b.box)) continue;
     found.push({
       code: "covered-words",
       at: at(a.el),
@@ -140,19 +146,31 @@ const overlaps = (a, b) =>
 // sees what the user is shown, so a word said only to a screen reader (`.lf-quiet`),
 // whose text still lays out a line box past the pixel clipping it, hides nothing.
 /** @param {string} selector */
-export const paintedWords = (selector) =>
-  paintedRuns(document.querySelector(selector)).map(({ box, text }) => ({
-    left: box.left,
-    top: box.top,
-    right: box.right,
-    bottom: box.bottom,
-    text,
-  }));
+export function paintedWords(selector) {
+  const { runs, painted } = wordRuns(document.querySelector(selector));
+  return runs.flatMap((run) => {
+    const box = painted(run);
+    return box && box.width > 1 && box.height > 1
+      ? [
+          {
+            left: box.left,
+            top: box.top,
+            right: box.right,
+            bottom: box.bottom,
+            text: run.text,
+          },
+        ]
+      : [];
+  });
+}
 
-// Each run of words under `root` that shows, with the box it paints (`box`).
+/** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect}} WordRun */
+
+// Each run of words under `root` that shows, with the box it is laid out in (`laid`),
+// and `painted`, which reads the part of that box a run paints, or null for none.
 /** @param {Element | null} root */
-function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
-  /** @type {{el: Element, label: Element | null, text: string, box: DOMRect}[]} */
+function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
+  /** @type {WordRun[]} */
   const runs = [];
   const styleOf = memo((el) => getComputedStyle(el));
   const outOfFlow = (/** @type {CSSStyleDeclaration} */ style) =>
@@ -233,15 +251,6 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     climbs.set(ancestor, clips);
     return clips;
   };
-  /** @param {Element} el @param {DOMRect} drawn */
-  const painted = (el, drawn) => {
-    const clips = climb(el);
-    if (!clips) return null;
-    /** @type {DOMRect | null} */
-    let box = drawn;
-    for (const bounds of clips) box = within(box, bounds);
-    return box;
-  };
   // The part of a run's rect its letters can reach. A text range's rect spans its font's
   // ascent to descent, taller than any letter, so display type set solid overlaps the
   // next line's rect with no letter near another. The font's own metrics place the
@@ -275,8 +284,9 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     const text = labelWords(data);
     return metrics.measureText(`${text}${text.toUpperCase()}${text.toLowerCase()}`);
   };
-  /** @param {TextMetrics | null} m @param {DOMRect} drawn */
-  const ink = (m, drawn) => {
+  /** @param {WordRun} run */
+  const ink = ({ el, node, laid: drawn }) => {
+    const m = measureInk(el, node.data);
     if (!m) return drawn;
     const span = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
     // A fallback font's span differs from the first family's; keep that rect whole.
@@ -288,11 +298,21 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       ? new DOMRect(drawn.left, top, drawn.width, bottom - top)
       : drawn;
   };
-  if (!root) throw new Error("The text reading has no document element");
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   // A light-DOM range can have geometry inside a slot in a closed shadow
   // disclosure. On screen, use the same rendered ancestry as fragment reveal.
   const hideClosed = holdHidden && !matchMedia("print").matches;
+  /** @param {WordRun} run */
+  const painted = (run) => {
+    if (hideClosed && closedOver(run.node)) return null;
+    const clips = climb(run.el);
+    if (!clips) return null;
+    /** @type {DOMRect | null} */
+    let box = ink(run);
+    for (const bounds of clips) box = within(box, bounds);
+    return box;
+  };
+  if (!root) throw new Error("The text reading has no document element");
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   // A text walk visits text nodes.
   for (
     let node = /** @type {Text} */ (walk.nextNode());
@@ -304,8 +324,7 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       !node.data.trim() ||
       !el ||
       el.closest(".lf-chrome, .lf-quiet") ||
-      (holdHidden && el.closest("[hidden]")) ||
-      (hideClosed && closedOver(node))
+      (holdHidden && el.closest("[hidden]"))
     )
       continue;
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
@@ -315,15 +334,9 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     if (!rects.length) continue;
     const label = el.closest("text");
     const text = node.data.trim().slice(0, 40);
-    const measured = measureInk(el, node.data);
-    /** @param {DOMRect | null} box */
-    const shows = (box) => (box && box.width > 1 && box.height > 1 ? box : null);
-    for (const drawn of rects) {
-      const box = shows(painted(el, ink(measured, drawn)));
-      if (box) runs.push({ el, label, text, box });
-    }
+    for (const laid of rects) runs.push({ el, label, text, node, laid });
   }
-  return runs;
+  return { runs, painted };
 }
 
 // Inspect the theme's actual token paint, including declared widget shadow roots.

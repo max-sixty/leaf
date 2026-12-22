@@ -10,6 +10,12 @@ same Leaf (`runtime_selection.py`), so a page's widgets, theme, vocabulary and r
 always match each other. A page's look is one of the listed packages, and Leaf adds
 none, so a page that lists no look is drawn in the browser's own defaults.
 
+Leaf reads each package once, into one value that composition, every check, a copy into a
+page and an install all take (`package.read_package`). So the files a page keeps or an
+install publishes are the ones Leaf checked, whatever an editor writes meanwhile. A page
+server reads every package its Leaf ships as it starts, so it keeps answering from those
+bytes when an update replaces that Leaf, for every version of the page.
+
 A revision captures the page's content, its own declarations and modules, and the
 selection. So an approved revision keeps what the user wrote and decided, and its look
 comes from the Leaf serving it and may change with that Leaf.
@@ -30,7 +36,7 @@ without validating it. It validates the vocabulary, parses the layer's styleshee
 checks what its modules import only where it uses the whole layer: to serve, check,
 export or inspect the page, or to capture a revision that names one of the layer's
 files. Leaf's own suite checks the packages Leaf ships, so no page command reads what
-their modules import, and `page init` on a selection of those alone reads only their
+their modules import, and `page init` on a selection of those alone composes only their
 vocabulary. So where a package breaks after `page init`, `page check` and `server start`
 refuse the page and name the repair, and hooks and read-only commands go on working
 where nothing they read is broken.

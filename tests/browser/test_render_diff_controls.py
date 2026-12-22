@@ -13,6 +13,7 @@ from render_harness import (
     holding,
     leaf_page,
     open_page,
+    press_visible,
     resized,
     scroll_settled,
     sending,
@@ -1068,6 +1069,79 @@ def test_file_tree_search_enter_opens_matched_file(browser, serve):
     expect(search).to_have_value("")
     rendered(page)
     expect(tests_alpha).to_be_visible()
+
+
+def test_tab_from_a_file_trees_search_goes_to_the_file_it_found(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Find a file",
+                '<h1>Find a file</h1><lf-file-tree id="files" source="project">'
+                "</lf-file-tree>",
+            ),
+            packages=("file-tree",),
+        ),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {"files": [{"path": f"src/{name}.py"} for name in ("alpha", "beta", "gamma")]},
+    )
+    rows = page.locator("#files").get_by_role("treeitem")
+    expect(rows).to_have_count(4)
+    page.locator("#files").get_by_role("textbox").fill("gamma")
+    expect(rows).to_have_count(2)
+    page.keyboard.press("Tab")
+    expect(rows).to_have_count(4)
+    expect(rows.filter(has_text="gamma.py")).to_be_focused()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "gamma"})
+
+
+def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
+    webkit_browser, serve
+):
+    """Leaving the file tree's search by a tap elsewhere acts on what was tapped, with
+    the page still."""
+    files = [f"src/{name}.py" for name in ("alpha", "beta", "gamma")]
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        "@@ -1,30 +1,30 @@\n"
+        + "".join(f" kept {line}\n" for line in range(1, 30))
+        + f"-old\n+{path} new\n"
+        for path in files
+    )
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Find a file",
+                "<h1>Find a file</h1>"
+                '<lf-file-tree id="files" for="patch"></lf-file-tree>'
+                f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff>',
+            )
+        ),
+        context=context,
+    )
+    search = page.locator("#files").get_by_role("textbox")
+    rows = page.locator("#files").get_by_role("treeitem")
+    expect(rows).to_have_count(4)
+    search.tap()
+    page.keyboard.type("gamma")
+    expect(rows).to_have_count(2)
+    rows.filter(has_text="gamma.py").tap()
+    line = page.get_by_role(
+        "button", name="Comment on src/gamma.py · old and new line 2 2"
+    )
+    expect(line).to_be_in_viewport()
+    scroll_settled(page)
+    stood = page.evaluate("scrollY")
+    press_visible(page, line, touch=True)
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    assert page.evaluate("scrollY") == stood
 
 
 def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):

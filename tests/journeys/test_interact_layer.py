@@ -796,9 +796,7 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
     assert layer_model.named_package("callout") == stored
     assert sorted(path.name for path in stored.iterdir()) == [
         "defaults.css",
-        "instructions",
         "registry.json",
-        "vendor",
         "widgets",
     ]
 

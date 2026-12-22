@@ -65,6 +65,7 @@ from leaf.source import layer as layer_model
 from leaf.source import question_sources as question_sources_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
 from leaf.source.page_inputs import source_readings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
@@ -444,7 +445,7 @@ def test_every_widget_in_the_vocabulary_stands_in_a_corpus_source():
     seen — a gap that reads as coverage, since the widget's own tests are green.
     examples/AGENTS.md carries the rest, including the shapes this floor doesn't
     reach."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     # The corpus is generated from the others, so it can only repeat their coverage.
     authored = set().union(
         *(
@@ -514,7 +515,7 @@ def test_the_feature_gallery_eyebrows_index_literal_code_names():
 
 
 def test_shipped_widget_purposes_live_in_their_descriptions():
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
     titled = [
         tag
         for tag, entry in registry.items()
@@ -528,7 +529,7 @@ def test_a_widget_takes_the_attributes_any_element_takes():
     on a widget as on any element; Leaf's own `data-lf-` namespace, `hidden` and
     `inert` still meet its schema, as an attribute HTML doesn't give every element
     does."""
-    registry = incoming_registry(SHIPPED_PACKAGES)
+    registry = incoming_registry([read_package(root) for root in SHIPPED_PACKAGES])
 
     def refused(attributes):
         # What the widget's attribute schema says; `data-lf-` names are the runtime's
@@ -1736,7 +1737,7 @@ def test_example_layer_selects_existing_packages(tmp_path, monkeypatch):
         assert not ({"ui", "reading"} <= set(packages)), manifest
         resolved = layer_model.resolve_packages(tuple(packages), Path.cwd())
         assert resolved == [schema_model.BUNDLED_PACKAGES / name for name in packages]
-        assert layer_model.checked_inputs(resolved) == resolved
+        assert all(read_package(root).files for root in resolved)
         covered.update(packages)
     # Together the example manifests must cover every optional bundled package so
     # corpus checks exercise them all.

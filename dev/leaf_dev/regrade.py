@@ -2,8 +2,8 @@
 
 Every judge reads live copies of a sample's saved pages, each served by its original
 runtime, under one set of names: the sample's label for its final revision, and the
-label with `_before_decision` or `_before_revision` for the revisions before the
-user's decision and last revision request, where the task has them. A judge of one
+label with `_before_decision` for the revision before the user's decision, where the
+task has one. A judge of one
 sample labels it `page`; a pair judge labels its samples `A` and `B`.
 
 `authoring` is the quality assertion of a complete authoring case, on a sample

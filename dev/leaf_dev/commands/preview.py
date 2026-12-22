@@ -78,7 +78,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -89,13 +88,14 @@ import click
 from leaf.base.harness import scrubbed_environment
 from leaf.base.locations import canonical_path
 from leaf.base.refusals import Refused
-from leaf.base.schema import LAYER_FILE, PACKAGES_DIR
+from leaf.base.schema import ASSETS, LAYER_FILE, PACKAGES_DIR
 from leaf.log.file_changes import FileChanges
 from leaf.records.stamping import (
     authored_digest,
     authored_files,
     write_authored_files,
 )
+from leaf.source.package import read_package
 from leaf.source.runtime_selection import forget_tree, read_runtime
 from leaf_dev import ROOT, TYPESCRIPT_BUILD, compile_typescript, typescript_modules
 from leaf_dev.arms import arm_python, base_option
@@ -132,7 +132,7 @@ TMP = ROOT / ".tmp"
 # A slot names a page directory, so its name must stay inside the root.
 SLOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # The idle wake-up at which a preview checks its server and owning session.
-WATCH_INTERVAL_MS = 250
+WATCH_INTERVAL_SECS = 2
 
 
 def worker_inputs(runtime: Path) -> list[Path]:
@@ -501,9 +501,9 @@ class PreviewService:
 def source_roots(source: Path, runtime: Path) -> list[Path]:
     """The package roots the source's selection names, where `page init` runs from
     (`leaf`), whose edits reach the page as copies at its next init."""
-    from leaf.source.layer import layer_inputs
+    from leaf.source.layer import layer_roots
 
-    return layer_inputs(tuple(source_packages(source, runtime)), runtime)
+    return layer_roots(tuple(source_packages(source, runtime)), runtime)
 
 
 def refresh_preview(
@@ -643,10 +643,11 @@ class Watched(NamedTuple):
 def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
     """The inputs one preview follows (`paths`).
 
-    Every path is resolved: `input_paths` answers in resolved paths, so a package
-    root reached through a symlink or `..` would otherwise match nothing.
+    Every path is resolved, since a package root reached through a symlink or `..`
+    would otherwise match nothing. The packages are read here rather than shared with
+    the page's server, which goes on serving the bytes it started with.
     """
-    from leaf.source.layer import input_paths, payload_server_inputs
+    from leaf.source.layer import kernel_package, payload_server_inputs
 
     runtime = runtime.resolve()
     scripts = runtime / "src"
@@ -654,9 +655,12 @@ def watch_paths(source: Path, runtime: Path, roots: list[Path]) -> Watched:
     # The layer reading follows a link inside a package as well as one at its root,
     # so a layer file can resolve outside every package root.
     package = [
-        path
-        for path in input_paths(roots)
-        if path not in resolved_roots and not path.is_dir()
+        (package.root / path).resolve()
+        for package in (
+            kernel_package(read_package),
+            *(read_package(root) for root in roots if root != ASSETS),
+        )
+        for path in package.files
     ]
     # Watch `.ts` sources instead of their compiled `.js` siblings, so compiling on a
     # `.ts` edit does not re-trigger the watcher for the `.js` write it just made.
@@ -748,7 +752,7 @@ class PreviewChanges(FileChanges):
         return self
 
     def __next__(self):
-        return self.batch(WATCH_INTERVAL_MS / 1000)
+        return self.batch(WATCH_INTERVAL_SECS)
 
 
 def watch_roots(watched: Watched) -> dict[Path, bool]:
@@ -1178,6 +1182,7 @@ def preview(
 def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     """Serve the base's preview and this working tree's together, each in a preview
     process of its own (`--base`)."""
+    from queue import SimpleQueue
     from threading import Thread
 
     from leaf_dev.arms import (
@@ -1205,10 +1210,12 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
     prefix = f"{source.stem}-{directory.name}"
     processes = []
     readers = []
+    codes: SimpleQueue[int] = SimpleQueue()
 
     def output(name, process):
         for line in process.stdout:
             click.echo(f"{name}: {line.rstrip()}")
+        codes.put(process.wait())
 
     def stop(_signal, _frame):
         raise KeyboardInterrupt
@@ -1242,15 +1249,9 @@ def serve_versions(source: Path, base: str, authored: bool, user: bool) -> None:
             reader = Thread(target=output, args=(name, process))
             reader.start()
             readers.append(reader)
-        # Either arm ending ends the pair. Polling here never inspects page state.
-        while True:
-            for process in processes:
-                code = process.poll()
-                if code is not None:
-                    if code:
-                        raise click.ClickException(f"preview exited {code}")
-                    return
-            time.sleep(0.1)
+        # Either arm ending ends the pair.
+        if code := codes.get():
+            raise click.ClickException(f"preview exited {code}")
     except KeyboardInterrupt:
         raise SystemExit(130) from None
     finally:

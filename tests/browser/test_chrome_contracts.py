@@ -870,6 +870,26 @@ def test_a_tap_on_a_half_hidden_box_scrolls_the_page_to_it(iphone, serve):
     assert press_a_half_hidden_box(page, page.touchscreen.tap) > 0
 
 
+def test_a_focus_nobody_pressed_for_leaves_a_phones_page_still(iphone, serve):
+    """Focus that Leaf places itself, as on a draft whose field a redraw replaced, moves
+    nothing on a phone, though the box it lands in is half off the window."""
+    page = open_page(None, live_url(serve(BOX_IN_THE_PAGE)), context=iphone)
+
+    def place(x, y):
+        # A script Playwright runs counts as the user's own act until that wears off.
+        page.evaluate("""() => new Promise((done) => {
+          const box = document.querySelector("#jobs .lf-another leaf-text");
+          const wait = setInterval(() => {
+            if (navigator.userActivation.isActive) return;
+            clearInterval(wait);
+            box.focus({ preventScroll: true });
+            done();
+          }, 50);
+        })""")
+
+    assert press_a_half_hidden_box(page, place) == 0
+
+
 def test_more_room_for_a_draft_at_the_pages_end_leaves_the_page_still(
     firefox_browser, serve
 ):

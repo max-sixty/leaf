@@ -1044,9 +1044,10 @@ class LeafText extends HTMLElement {
       content.ariaDescribedByElements = described;
   }
 
-  // The editor adapter places its recorded caret without native scrolling. The
-  // field reveals itself separately when its caller requests ordinary focus. While
-  // the editor loads, the user stands in the empty line's place.
+  // The editor adapter places its recorded caret without native scrolling, except at a
+  // finger's press (`editor-view.js`, `focus`). The field reveals itself separately when
+  // its caller requests ordinary focus. While the editor loads, the user stands in the
+  // empty line's place.
   focus(options               ) {
     if (!this.isConnected) return;
     this.#build();

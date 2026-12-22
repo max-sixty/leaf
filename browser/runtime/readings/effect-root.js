@@ -23,7 +23,8 @@
 
    - Leaf's `Html.Host` (`Component.provide(component, leafHost)`), so `HtmlCommand.focus`
      on an `Html.ref` puts the user on the node as `focusDestination(node, "move")` does,
-     which never scrolls the page, lends a stop to a node that takes none and tells every
+     which never scrolls the page but for a text field at a finger's press
+     (annotations/editor-view.js), lends a stop to a node that takes none and tells every
      reader of where the user is, and `HtmlCommand.scrollIntoView` brings the node into
      view as Leaf's `scrollIntoView` does, within this document. Effect UI's own host does
      the rest.
@@ -80,8 +81,8 @@ import { focusDestination } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
-// A focus never scrolls, so `preventScroll` changes nothing, and a reveal moves the
-// destination sideways only as far as it must, so `inline` changes nothing either.
+// The destination says whether a focus scrolls, so `preventScroll` changes nothing, and a
+// reveal moves it sideways only as far as it must, so `inline` changes nothing either.
 const leafHost = Layer.succeed(Html.Host, {
   ...BrowserHost.htmlHost,
   focus: (element) => {

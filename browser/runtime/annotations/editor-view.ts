@@ -1,8 +1,8 @@
 /* Leaf's CodeMirror adapter owns focus admission and document-local reveals.
  *
- * Runtime comment fields and package file editors share this view. Except under a finger
- * (`focus`), native focus never reveals an enclosing frame, and editor reveal requests
- * use Leaf's scroll owner before CodeMirror can invoke its native mobile-viewport
+ * Runtime comment fields and package file editors share this view. Except at a finger's
+ * press (`focus`), native focus never reveals an enclosing frame, and editor reveal
+ * requests use Leaf's scroll owner before CodeMirror can invoke its native mobile-viewport
  * fallback. That fallback also runs on desktop when a classic horizontal scrollbar
  * reduces visualViewport.
  * The canonical navigation compartment survives retained states and is installed
@@ -231,8 +231,9 @@ function editorViewOver({
     // Safari reveals a retained inactive contenteditable selection even when native
     // focus prevents scrolling. Detach only this editor's selection before arrival,
     // then place its recorded caret; composed ranges reach closed shadow roots.
-    // Under a finger the focus may scroll the page, which is how Safari before iOS
-    // 27.3 lifts a field over the on-screen keyboard (browser/browser-support.md).
+    // At a finger's press the focus may scroll the page, which is how Safari before iOS
+    // 27.3 lifts a field over the on-screen keyboard (browser/browser-support.md). A
+    // focus nobody pressed for, such as a draft's after a redraw, moves nothing.
     focus() {
       if (!canPlaceFocus()) return;
       const selection = this.#selection();
@@ -252,7 +253,9 @@ function editorViewOver({
         selection.removeAllRanges();
       this.#focusing = true;
       try {
-        this.contentDOM.focus({ preventScroll: !coarsePointer.matches });
+        this.contentDOM.focus({
+          preventScroll: !(coarsePointer.matches && navigator.userActivation.isActive),
+        });
       } finally {
         this.#focusing = false;
       }

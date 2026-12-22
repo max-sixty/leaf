@@ -55,7 +55,6 @@ from interact_support import (
     _interaction_prompt_evidence,
     adapter_lease,
     drop_claim,
-    inlined,
     receive_through,
     yaml_document,
 )

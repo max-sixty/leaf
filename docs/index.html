@@ -253,11 +253,12 @@ codex plugin add leaf@leaf</code></pre>
         <h3 id="before">Before you install</h3>
         <ul id="before-list">
           <li id="before-sessions">
-            <strong>You keep working in the terminal.</strong> In 16 test sessions with
-            Claude Code and Codex, a question, a fix, a plan and a code review were all
-            answered there, and no page opened. To make sure of that, add “Only open a
-            Leaf page when I ask for one.” to your <code>CLAUDE.md</code> or
-            <code>AGENTS.md</code>.
+            <strong>Claude Code sometimes opens a page unasked.</strong> In our tests it
+            did for 5 of 8 code reviews, and answered every question, fix and plan in
+            the terminal. Codex opened none in 8 sessions. To have pages only when you
+            ask, add “Only open a Leaf page when I ask for one.” to your
+            <code>CLAUDE.md</code> or <code>AGENTS.md</code>. With that line, none of 28
+            sessions opened one.
           </li>
           <li id="before-cost">
             <strong>A page takes longer and costs more than a plain one.</strong> Over

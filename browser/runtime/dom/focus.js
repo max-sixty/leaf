@@ -973,8 +973,9 @@ function reconcile(step                      , pressed                    ) {
 
 // Focus entering a frame reaches this document only as the window's `blur`, and Firefox
 // updates `activeElement` to the frame after `blur` dispatches, so the reading waits a
-// task. That still tells nothing of whether a press or a key acted inside the frame, so a
-// live sample's owner reports each in-frame input by its event `type` here (`pressLed`).
+// task. Focus that neither a Tab nor a placement here was moving went in by a press in the
+// frame. What the user does inside it later is told only by a live sample, whose owner
+// reports each in-frame input by its event `type` here (`pressLed`).
 export function inputInFrame(frame                   , type        ) {
   if (deepFocus() !== frame) return;
   if (type === "keydown") setPressedPath(null);
@@ -984,8 +985,12 @@ export function inputInFrame(frame                   , type        ) {
 }
 
 window.addEventListener("blur", () => {
+  const keyed = stepping !== null || placing !== null;
   setTimeout(() => {
-    if (isHTML(deepFocus(), "iframe")) reconcile(null, null);
+    const frame = deepFocus();
+    if (!isHTML(frame, "iframe")) return;
+    if (keyed) reconcile(null, null);
+    else inputInFrame(frame, "pointerdown");
   });
 });
 

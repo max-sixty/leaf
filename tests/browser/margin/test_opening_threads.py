@@ -404,6 +404,38 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     expect(view.locator(".lf-page-thread")).to_be_visible()
 
 
+FRAMED_PAGE = leaf_page(
+    "a commented frame",
+    """
+<p id="lead">Before the frame. <button id="before">Before</button></p>
+<figure id="phone"><figcaption>Proposed</figcaption>
+  <iframe title="The phone" srcdoc="<button>Basket</button>"></iframe></figure>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_press_inside_a_commented_frame_opens_no_card(request, serve, engine):
+    """A user working the page inside a frame meets none of the comments on it: their
+    press goes to the framed page alone. Tab into the same frame shows the thread, as it
+    does at anything else the page has comments on."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(FRAMED_PAGE, events=[_comment_on("phone")]),
+    )
+    resized(page, 1440, 900)
+    card = page.locator(".lf-margin-preview")
+    frame = page.locator("#phone iframe")
+    page.frame_locator("#phone iframe").get_by_role("button").click()
+    expect(frame).to_be_focused()
+    rendered(page)
+    assert card.is_hidden()
+
+    page.locator("#before").click()
+    page.keyboard.press("Tab")
+    expect(frame).to_be_focused()
+    expect(card).to_be_visible()
+
+
 MOVED_PASSAGE_PAGE = leaf_page(
     "a passage a revision moves into a closed tab",
     """

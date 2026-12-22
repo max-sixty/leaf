@@ -888,9 +888,9 @@ def _dinner_asks(turn):
 @pytest.mark.parametrize("arrives", ["live", "live after a reload", "while away"])
 def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
     """Words the agent has go with their question. Words the user edited since sending,
-    took back or never sent stay in their field while the next version has it, and else
-    move to Leaf's own box, each once. No field that asks something else takes them: one
-    of another widget or of none, of another name, or of a question asked again."""
+    took back or never sent stay in their field while the next version has it, a form
+    asked again included, and else move to Leaf's own box, each once. No field that asks
+    something else takes them: one of another widget or of none, or of another name."""
     page = open_page(browser, live_url(serve(_dinner_asks("first"))))
     labels = page.locator("main label")
     box = panel_field(page)
@@ -942,7 +942,7 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
         wait_for_revision(page, 2)
     round_trip(page)
-    stay = of("enlarged", "bob")
+    stay = of("enlarged", "restated", "bob")
     assert shown() == {k: stay.get(k, "") for k in typed if k not in of("ann")}
     sent = of("sent", "restated-sent")
     unsent = {k: v for k, v in typed.items() if k not in sent}
@@ -966,8 +966,8 @@ def test_a_choice_changed_after_sending_outlives_a_rewrite_of_its_form(
 ):
     """The agent marks a form `restated` to put the worktop on what the user's words asked
     for, writing the rest of what they sent into it. The worktop they picked since, which
-    it was never told of, stands. One the rewrite no longer offers can't, and without a
-    later pick the form takes the agent's."""
+    it was never told of, stands. One the rewrite no longer offers can't be held, so the
+    form takes the agent's, as it does without a later pick."""
 
     def source(options, checked, tap="", again=""):
         worktops = "".join(

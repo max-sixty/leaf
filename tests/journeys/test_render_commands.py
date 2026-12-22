@@ -581,6 +581,13 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
     # Words get no number in reply: a slider given them takes its middle value.
     [words] = check(1, source.replace('value="1.8"', 'value="wide"'))
     assert "preset Open sets gap to wide, which it can't hold\n" in words
+    # A slider with no `name` is no field, so what shows its value names none.
+    nameless = (
+        source[: source.index("  <lf-playground-preset")]
+        + source[source.index('  <p id="sample">') :]
+    )
+    errors = check(1, nameless.replace(' name="gap"', ""))
+    assert '<output for="gap"> names no field' in errors[0]
 
 
 def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_shell):

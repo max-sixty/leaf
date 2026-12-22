@@ -24,7 +24,6 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.codex import delivery_owed_updates
-from leaf.agents.delivery import read_delivery
 from leaf.agents.presence import read_work
 from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model

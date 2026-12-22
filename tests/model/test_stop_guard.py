@@ -66,7 +66,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
-from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model

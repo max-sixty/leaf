@@ -5,7 +5,6 @@ page, the website's App Server turns, and the adapter process's lifetime."""
 import itertools
 import json
 import os
-import platform
 import re
 import select
 import shlex
@@ -690,9 +689,7 @@ def test_codex_taking_a_delivery_is_recorded_while_the_claim_names_its_session(
 
     assert taken == ([page_dir] if recorded else [])
     assert acknowledged_through(page_dir) == (asked["seq"] if recorded else 0)
-    assert pickups(page_dir) == (
-        [("queued", None, [asked["id"]])] if recorded else []
-    )
+    assert pickups(page_dir) == ([("queued", None, [asked["id"]])] if recorded else [])
 
 
 def test_a_replaced_page_does_not_keep_the_deliverys_others_from_being_recorded(
@@ -843,9 +840,7 @@ def test_the_adapter_reads_from_the_page_whether_a_comment_still_needs_a_turn(
     task.adapter.run()
 
     assert len(task.adapter.queued) == (0 if answered else 1)
-    assert pickups(page_dir) == (
-        [] if answered else [("queued", None, [asked["id"]])]
-    )
+    assert pickups(page_dir) == ([] if answered else [("queued", None, [asked["id"]])])
 
 
 @pytest.mark.parametrize("delivery_hook", ["UserPromptSubmit", "PostToolUse", "Stop"])
@@ -923,8 +918,7 @@ def test_a_codex_stop_hands_late_input_into_the_turn_its_adapter_would_follow(
     output = capsys.readouterr().out
     assert json.loads(output)["decision"] == "block"
     assert [
-        event["id"]
-        for event in inlined(hook_context(output))["batches"][0]["events"]
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
     ] == [asked["id"]]
     record = sessions_model.session_record("codex-thread")
     assert sessions_model.turn_open(record, "user-turn")
@@ -1052,8 +1046,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     hook(delivery_hook, "resumed")
     output = capsys.readouterr().out
     assert [
-        event["id"]
-        for event in inlined(hook_context(output))["batches"][0]["events"]
+        event["id"] for event in inlined(hook_context(output))["batches"][0]["events"]
     ] == [asked["id"]]
     assert sessions_model.turn_open(
         sessions_model.session_record("codex-thread"), "resumed"
@@ -1085,9 +1078,7 @@ def test_codex_resume_without_input_delivers_in_its_first_hook(
     )
     # Replacing the source with an earlier prefix is another lagging reading,
     # rather than proof that the new prompt ended or moved backwards.
-    rollout.path.write_text(
-        "\n".join(rollout.path.read_text().splitlines()[:2]) + "\n"
-    )
+    rollout.path.write_text("\n".join(rollout.path.read_text().splitlines()[:2]) + "\n")
     assert codex_transcript_model.sync_transcript_turn("codex-thread") == newest
 
 
@@ -1616,9 +1607,7 @@ def test_queued_delivery_read_on_resume_before_any_hook(page_dir, task):
     ]
 
 
-def test_a_wait_is_acknowledged_in_a_turn_no_hook_has_recorded(
-    page_dir, task
-):
+def test_a_wait_is_acknowledged_in_a_turn_no_hook_has_recorded(page_dir, task):
     """A task whose hooks aren't running reads its input with `leaf wait`, in a turn
     only the transcript names. Its acknowledgement records the input as read in that
     turn, so the page shows it delivered and the next wait has nothing to return."""
@@ -1874,7 +1863,11 @@ def test_codex_input_queued_twice_tells_its_second_turn_it_repeats(
     assert second_ack["code"] == "delivery-acknowledged"
     assert repeat["code"] == "delivery-repeated"
     assert repeat["values"]["turns"] == ["first-queued-turn"]
-    owed = f"`leaf thread reply {delivered_ref(page_dir, asked['id'])}`" if not answered else None
+    owed = (
+        f"`leaf thread reply {delivered_ref(page_dir, asked['id'])}`"
+        if not answered
+        else None
+    )
     assert repeat["values"]["answers"] == ([] if answered else [owed])
 
 
@@ -2036,7 +2029,10 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
         # The inline envelope fits on its own; only combining it with
         # the owed reminder pushes it past Codex's spill limit.
         delivery = delivery_model.read_delivery(pointed(reason))
-        assert inline_bytes(delivery) <= codex_harness_model.CodexHarness.hook_context_bytes
+        assert (
+            inline_bytes(delivery)
+            <= codex_harness_model.CodexHarness.hook_context_bytes
+        )
         assert delivery_model.pointer_context(delivery) in reason
 
 

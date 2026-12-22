@@ -8,9 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
-import threading
 from pathlib import Path
-from types import SimpleNamespace
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
@@ -22,7 +20,6 @@ from interact_support import (
     PAGE,
     PLUGIN_ROOT,
     STATED_TIMEOUT,
-    acknowledge_through,
     acknowledged_through,
     activity_reading,
     append_carried_log_record,

@@ -746,6 +746,8 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     keep working as page CSS does."""
     draft = (
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
+        '<lf-toc id="contents" open></lf-toc>'
+        '<lf-filter id="find" by="state"><p data-state="Open">Either works.</p></lf-filter>'
         '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p></lf-group>'
         '<p>See <a href="#d">the draft</a>.</p>'
     )
@@ -756,7 +758,8 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
                 leaf_page(
                     "t",
                     draft,
-                    head="<style>button, a, svg, .lf-ui { font-family: cursive;"
+                    head="<style>a, button, input, label, summary, svg, .lf-ui"
+                    " { font-family: cursive;"
                     " color: rgb(255, 0, 0); }"
                     "#ask button { text-transform: uppercase; }"
                     "body { font-style: italic; letter-spacing: 3px; }"
@@ -780,7 +783,9 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
         const face = el => { const cs = getComputedStyle(el);
             return [el.className, cs.fontFamily, cs.color, cs.fontStyle, cs.letterSpacing]; };
-        const drawn = [...document.querySelectorAll('main .lf-ui, main svg[data-lf-icon]')];
+        const drawn = [...document.querySelectorAll(
+            'main :is(a, button, input, label, summary, svg):not(p > a)'
+        )];
         const selectStyle = getComputedStyle(
             document.querySelector('.lf-fp-chooser > select')
         );

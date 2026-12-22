@@ -1,60 +1,51 @@
-/* The page's own rules stop at what Leaf draws, unless they mean to reach it. That is
-   Leaf's chrome (`.lf-chrome`), and inside the page the controls its widgets build
-   (`.lf-ui`, lib/controls.js) and Leaf's icons.
-
-   What this rule stops is accidental reach. The page's sheet is unlayered, as this one
-   is, so a rule the page writes for its own `button`, `summary` or `svg` would otherwise
-   dress every element of that type Leaf draws: a filled, padded button face turns each
-   quiet icon button into a solid block, and a page's font sets the panel's. Here each
-   of these elements rolls every property back to the layered cascade (Leaf's faces in
-   shadow.css and base.css), and the chrome's own rules after this one restate the rest.
-
-   Restyling on purpose is intended. A page sets tokens, on `:root` or on one of the
-   chrome's public parts (`[part~="panel"]`), and Leaf's controls everywhere follow them,
-   since custom properties are outside `all`, as they would reach a shadow tree. A page
-   rule scoped to a widget (`#triage button`) outweighs the guard, a package styles its
-   own widgets' controls from its layered sheet, and a package's chrome.css outweighs
-   the chrome's own rules (`chrome_restyle` in layer.py).
+/* The page's own rules stop at what Leaf draws, unless they mean to reach it: Leaf's
+   chrome (`.lf-chrome`), and inside the page the controls its widgets build and Leaf's
+   icons. The page's sheet is unlayered, as this one is, so a rule it writes for its own
+   `button` or `summary` would otherwise dress each of Leaf's too: a filled, padded
+   button face turns a quiet icon button into a solid block, and a page's font sets the
+   panel's. Here these elements roll their properties back to the layered cascade
+   (Leaf's faces in shadow.css and base.css), and the chrome's own rules after this one
+   restate the rest.
 
    The guard weighs one class and is adopted after the page's sheets, so a page selector
    of up to one class, attribute or pseudo-class (`button`, `.card`, `[type=button]`)
-   loses to it. What still reaches past it: a heavier selector (`button:hover`,
-   `html.dark a`, an id), an `!important` declaration, a rule aimed at a pseudo-element
-   (`button::after`, `::placeholder`), and any layered rule, such as a page `@layer` rule
-   or a theme package's `lf-overrides` rule, which outranks the layered faces Leaf's
-   controls wear. A style the runtime puts on what Leaf draws, such as a dependency's,
-   goes in `lf-base` (`inBaseLayer`) so the guard rolls back to it rather than past it.
-   The guard stands first in the chrome sheet and outside its @scope, so every chrome
-   rule of the same weight wins by order or scope proximity. The chrome's root answers
-   the page's rules for the body's children, and what it would inherit, for itself
-   (chrome.css, `body > div:scope`).
+   loses to it. A widget's control that only wears a class of Leaf's own, such as a
+   contents link or a filter's row, is no `.lf-ui`, which would keep its words out of a
+   quote (readings/passages.js). It weighs one element, so a rule for the bare element
+   stops there, while an author's class on an element that takes a Leaf idiom
+   (`<a class="lf-tag mine">`) still counts.
 
-   What gets past by accident in practice is a page's state face on a bare element rule
-   (`button:hover`, `button:focus`, `button:disabled`), and, for what Leaf draws inside
-   the page's own containers (a widget's controls, `<lf-leaf-icon>` and the
-   modal-in-authored-popover layers in `dom/layer-stack.js`), a container-scoped element
-   rule such as `.rail-footer button` `(0,1,1)`. Two
-   stronger boundaries were weighed and set aside as costing more than that, and both
-   would also narrow the routes for restyling on purpose. A shadow root would stop every
-   route above, leaving the page only tokens and named parts, and each anchored box
-   would take its `position-anchor` from a document `::part()` rule, since no engine yet
-   lets a shadow tree's own styles name a document `anchor-name` (interop#1351), and the
-   chrome's sheets, selection, hit testing and document-state rules would have to be
-   carried across the boundary. Giving this rule and the
-   chrome's own rules an id's weight stops those state faces, but a page rule would then
-   need an id to restyle the chrome, and each shared rule that dresses a chrome element
-   would need a branch of that weight too. The parts are named as a shadow root would
-   expose them, so an engine that resolves higher-tree anchor names would reopen it with
-   the same names (`::part(panel)`).
+   What reaches past it on purpose: tokens, on `:root` or on one of the chrome's public
+   parts (`[part~="panel"]`), since custom properties are outside `all`; a page rule
+   scoped to a widget (`#triage button`); a package's layered sheet for its own widgets;
+   and a package's chrome.css, which outweighs the chrome's own rules (`chrome_restyle`
+   in layer.py). What reaches past it by accident: a page's state face on a bare element
+   (`button:hover`), a container-scoped element rule (`.toolbar button`), an `!important`
+   declaration, a rule aimed at a pseudo-element (`button::after`), and any layered rule,
+   which outranks the layered faces Leaf's controls wear. An id's weight on this rule and
+   the chrome's own would stop the first two, but a page would then need an id to restyle
+   a control on purpose. A shadow root would stop them all and leave the page only tokens
+   and named parts, but no engine yet lets a shadow tree's own styles name a document
+   `anchor-name` (interop#1351), which each anchored box needs.
+
+   A style the runtime puts on what Leaf draws, such as a dependency's, goes in `lf-base`
+   (`inBaseLayer`) so the guard rolls back to it rather than past it. The guard stands
+   first in the chrome sheet and outside its @scope, so every chrome rule of the same
+   weight wins by order or scope proximity. The chrome's root answers the page's rules
+   for the body's children, and what it would inherit, for itself (chrome.css,
+   `body > div:scope`).
 
    A pseudo-element inherits from its element, which the guard covers. Rejected: also
-   covering `::before`, `::after` and `::placeholder` themselves, since no authored
-   page had a rule for one that reached the chrome, and resetting every property on
-   them crashed Chrome 155's renderer at any zoom but 100%. */
+   covering `::before`, `::after` and `::placeholder` themselves, since resetting every
+   property on them crashed Chrome 155's renderer at any zoom but 100%. */
 .lf-chrome,
 .lf-chrome *,
 .lf-ui,
-[data-lf-icon] {
+[data-lf-icon],
+:is(a, button, input, label, select, summary, textarea):where(
+    [class^="lf-"],
+    [class*=" lf-"]
+  ) {
   all: revert-layer;
 }
 /* Chromium 152, which Antigravity Desktop embeds, crashes its renderer when it

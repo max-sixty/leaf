@@ -77,8 +77,8 @@ margin contributions") rather than rebuilding the event log.
 
 ## Page CSS and Leaf's controls
 
-Unlayered page CSS outranks Leaf's stylesheets (`page-authoring.md`, "Style the page",
-covers scoping selectors to your own classes or widget ids).
+Unlayered page CSS outranks Leaf's stylesheets, except where a light rule meets a control
+Leaf draws (`page-authoring.md`, "Style the page").
 
 Two layer names rank among Leaf's own: `@layer reset` sits below both Leaf and the page
 theme (preserving list bullets and theme code frames), while `@layer base` (Tailwind's

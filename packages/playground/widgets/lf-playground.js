@@ -1482,9 +1482,8 @@ const showing = (host             , args          , changes                     
           const isNews = !same(from, value);
           if ((isNews || anew) && !same(read(field.kind, held), value))
             write(field, held, value);
-          if (!isNews) continue;
           told.set(field.name, value);
-          news.push({ field, from, to: value });
+          if (isNews) news.push({ field, from, to: value });
         }
         if (!interactive)
           for (const form of formsOf(host))

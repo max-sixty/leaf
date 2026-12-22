@@ -206,7 +206,7 @@ const apart = (before: string, after: string) =>
 
 /** Merges into `own`, which began as `was`, what turned `was` into `now`: the `edits` to
  *  make, each at its place in `own`, and `was` with every change `own` now holds. An edit
- *  in a sentence `own` changed too is refused and left out of both, since words mixed
+ *  inside a sentence `own` changed too is refused and left out of both, since words mixed
  *  from two rewrites of one sentence say what neither writer meant. So merging again from
  *  the returned `was` makes it once `own` no longer changes that sentence. */
 export function mergeEdits(was: string, now: string, own: string) {

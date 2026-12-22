@@ -151,8 +151,8 @@ const DraftModel = Schema.Struct({
   // into it when the next input came first, as Firefox's composition over a selection
   // sends two, and wipe its undo history.
   opened: Schema.NullOr(Schema.String),
-  // The open editor's words as of its opening and its typing's last rest, which the
-  // `text` output holds while it stands.
+  // The open editor's words as of its opening, its typing's last rest and its last
+  // merge, which the `text` output holds while it stands.
   held: Schema.NullOr(Schema.String),
   // The words a save in flight sends, which the `text` output holds meanwhile.
   submitted: Schema.NullOr(Schema.String),
@@ -602,8 +602,8 @@ const keptEdit = (id: string, saved: string) => {
 // Takes a change to the saved words into the open editor, but for sentences the user has
 // changed too, which stay theirs. It runs again as typing rests and in each save, so a
 // change the user's typing refused comes in once they undo that. An unsent edit opened
-// again, after a reload or a discard taken back, merges from the words saved then, since
-// the draft store doesn't keep its start.
+// again, after a reload, a refused save or a discard taken back, merges from the words
+// saved then, since the draft store doesn't keep its start.
 const TakeInSaved = Command.make(
   "TakeInSavedDraft",
   { args: { id: Schema.String, base: Schema.String, saved: Schema.String } },

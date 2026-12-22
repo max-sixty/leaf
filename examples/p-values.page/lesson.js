@@ -90,12 +90,11 @@ function drawLab() {
     : away === 0
       ? "any number of heads"
       : `${10 - away} or fewer heads, or ${10 + away} or more`;
-  const share = p < 0.001 ? "less than 0.1%" : `${(p * 100).toFixed(1)}%`;
   keepsText($("pval"), p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
   keepsHtml(
     $("say"),
     `<strong>${count(landed)} of ${count(coins)} fair coins</strong> came out at least as extreme as yours: ${range}. ` +
-      `The more you toss, the closer that share gets to ${share}, the <strong>p-value</strong>. ` +
+      `The more you toss, the closer that share gets to ${Number((p * 100).toPrecision(2))}%, the <strong>p-value</strong>. ` +
       (p < 0.05
         ? "That’s rare for a fair coin, so yours looks biased."
         : "That’s nothing unusual for a fair coin, so yours may well be fair."),

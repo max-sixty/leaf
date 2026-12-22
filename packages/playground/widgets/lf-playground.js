@@ -60,6 +60,7 @@ import {
 
   SourceNodes,
   sourceText,
+  TakeBack,
   widgetProps,
 
   withKeys,
@@ -704,9 +705,11 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   // The keys for a submit button and Reset, and an answer given from On Me, which act on
   // the form itself.
   PressedSubmit: { button: Schema.Number },
+  PressedUndo: {},
   PressedReset: {},
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
-  ReadWords: {
+  ReadPage: {
+    left: Schema.Array(Schema.String),
     instruction: Schema.String,
     showsOutput: Schema.Boolean,
     labels: Schema.Array(Schema.String),
@@ -745,7 +748,8 @@ const Model = Schema.Struct({
   // (waiting to commit), `false` means sent (in flight or kept after a refusal).
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
-  // What the page last showed (`ReadWords`).
+  // What the page last showed (`ReadPage`), and the disabled fields its form leaves out.
+  left: Schema.Array(Schema.String),
   instruction: Schema.String,
   showsOutput: Schema.Boolean,
   labels: Schema.Array(Schema.String),
@@ -779,6 +783,16 @@ export const ActOnForm = Command.make(
       else submit?.form?.requestSubmit(submit);
       return Component.noop;
     }),
+);
+
+const FocusStanding = Command.make("PlaygroundFocusStanding", () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
+    const button = host && submitsOf(host).find((each) => each.getAttribute(STANDING));
+    if (button) focusDestination(button, "return");
+    return Component.noop;
+  }),
 );
 
 const keptUnsent = (kept               )                =>
@@ -926,17 +940,31 @@ function commit(props       , model       ) {
   };
 }
 
+// What a choice says of every field the form sends now: one a revision added since holds
+// its default there.
+const sentOf = (model       , fields                  , values               ) => ({
+  ...picked(
+    model.defaults,
+    fields.flatMap(({ name, sent }) => (sent ? [name] : [])),
+  ),
+  ...values,
+});
+
 // The recorded choice, whether the settings still match it, and the button that sent it.
 function standingChoice(props       , model       , forms             ) {
   const { fields, submits } = forms;
   const recorded = recordedChoice(props.state);
   if (!recorded) return null;
   const { values } = recorded;
+  const against = sentOf(model, fields, values);
   return {
     values,
+    against,
     chosen: fields.every(
       ({ name, sent }) =>
-        !sent || !Object.hasOwn(values, name) || same(values[name], model.values[name]),
+        !sent ||
+        (!Object.hasOwn(values, name) && model.left.includes(name)) ||
+        same(against[name], model.values[name]),
     ),
     button:
       submits.find(
@@ -955,10 +983,11 @@ function wayBack(props       , model       , names                   ) {
     same(picked(values, names), picked(defaults, names))
   )
     return { says: UNDO_RESET, to: cleared };
-  const forms = parseForms(props);
-  const sent = recordedChoice(props.state)?.values;
-  if (!sent) return null;
-  const held = forms.fields.filter(
+  const { fields } = parseForms(props);
+  const recorded = recordedChoice(props.state);
+  if (!recorded) return null;
+  const sent = sentOf(model, fields, recorded.values);
+  const held = fields.filter(
     (field) =>
       field.sent && names.includes(field.name) && holds(field, sent[field.name]),
   );
@@ -1038,6 +1067,11 @@ function fieldControls(host             ) {
     }
   return found;
 }
+
+const leftOut = (host             ) =>
+  [...fieldControls(host)].flatMap(([name, controls]) =>
+    controls.every((control) => control.matches(":disabled")) ? [name] : [],
+  );
 
 function fieldOfControl(host             , fields                  , node         ) {
   const name = node.getAttribute("name");
@@ -1191,13 +1225,12 @@ const hearing = (
             },
             { signal },
           );
-          // Heard at the root, so the page's own handlers have had their say.
-          host.getRootNode().addEventListener(
+          host.addEventListener(
             "submit",
             (event) => {
               const form = ownForm(event);
-              if (!form || event.defaultPrevented) return;
-              const { submitter } = event               ;
+              if (!form) return;
+              const { submitter } = event;
               const submits = submitsOf(host);
               const button = submits.findIndex((each) =>
                 submitter ? each === submitter : each.form === form && !each.name,
@@ -1208,11 +1241,7 @@ const hearing = (
               if (!pressed) return;
               send(
                 Message.Submitted({
-                  left: [...fieldControls(host)].flatMap(([name, controls]) =>
-                    controls.every((control) => control.matches(":disabled"))
-                      ? [name]
-                      : [],
-                  ),
+                  left: leftOut(host),
                   button,
                   says: labelOn(pressed),
                 }),
@@ -1408,11 +1437,11 @@ const showing = (
             control.dispatchEvent(new Event(type, { bubbles: true }));
         }
         telling.now = null;
-        readWords();
+        readPage();
       };
       // A page script writes its words after the field they follow has drawn, so the
       // output's own changes read it again.
-      const readWords = () => {
+      const readPage = () => {
         const output = outputElementOf(host);
         const submits = submitsOf(host);
         const next = output ? [output, ...submits] : submits;
@@ -1432,7 +1461,8 @@ const showing = (
         }
         Queue.offerUnsafe(
           queue,
-          Message.ReadWords({
+          Message.ReadPage({
+            left: leftOut(host),
             instruction: output ? says(get, output, { format: "lines" }).trim() : "",
             showsOutput: output?.checkVisibility() ?? false,
             labels: submits.map(labelOn),
@@ -1441,7 +1471,7 @@ const showing = (
       };
       let watched                     = [];
       const rewritten = yield* Effect.acquireRelease(
-        Effect.sync(() => new MutationObserver(readWords)),
+        Effect.sync(() => new MutationObserver(readPage)),
         (observer) => Effect.sync(() => observer.disconnect()),
       );
 
@@ -1656,6 +1686,7 @@ export const Playground = Html.component({
       defaults,
       retained: {},
       keptKey: "",
+      left: [],
       instruction: "",
       showsOutput: true,
       labels: [],
@@ -1750,19 +1781,24 @@ export const Playground = Html.component({
       );
     },
     PressedSubmit: ($, { button }) => $.run(ActOnForm.make({ button })),
+    PressedUndo: ($) =>
+      $.run(
+        FocusStanding.make(),
+        TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
+      ),
     PressedReset: ($) => $.run(ActOnForm.make({ button: null })),
     CollectedSampleFocus: ($, { reports }) =>
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
-    ReadWords: ($, { instruction, showsOutput, labels }) => {
+    ReadPage: ($, { left, instruction, showsOutput, labels }) => {
       const { model } = $;
       return same(
-        [instruction, showsOutput, labels],
-        [model.instruction, model.showsOutput, model.labels],
+        [left, instruction, showsOutput, labels],
+        [model.left, model.instruction, model.showsOutput, model.labels],
       )
         ? $
-        : $.evolve({ instruction, showsOutput, labels });
+        : $.evolve({ left, instruction, showsOutput, labels });
     },
     MeasuredControls: ($, { height }) =>
       $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
@@ -1811,6 +1847,7 @@ export const Playground = Html.component({
         : standing && !model.showsOutput
           ? stands
           : null;
+    const undoable = chosen && ready && Boolean(choose?.undoable);
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
@@ -1864,7 +1901,7 @@ export const Playground = Html.component({
       children,
       values: model.values,
       aimed: model.aimed,
-      sent: standing?.values ?? null,
+      sent: standing?.against ?? null,
       focusedSample: model.focusedSample,
       nameless: forms.nameless,
     });
@@ -1964,11 +2001,25 @@ export const Playground = Html.component({
                       });
                     },
                   ),
-                  interactive && note
+                  interactive && (note || undoable)
                     ? h.span
                         .class("lf-playground-note")
                         .attr("data-lf-gen", "1")
-                        .children(note)
+                        .children(
+                          note && h.span.children(note),
+                          undoable &&
+                            actionPress(
+                              h,
+                              "word",
+                              "lf-playground-undo",
+                              undefined,
+                              { key: "undo" },
+                              (press) =>
+                                press
+                                  .on("click", Message.PressedUndo())
+                                  .children("Undo"),
+                            ),
+                        )
                     : null,
                 ]),
             }),

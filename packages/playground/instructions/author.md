@@ -16,9 +16,9 @@ Then put one element round the form and whatever should follow its values:
 </lf-playground>
 ```
 
-Remove your script's own sending on submit, such as a `fetch` and its `preventDefault()`,
-and keep everything else. To hold a form back with a check of your own, use
-`setCustomValidity`, or call `preventDefault()` on its `submit` event. The page looks as
+Remove your script's own sending on submit, such as a `fetch`, and keep everything else.
+The browser's own validation holds a form back (`required`, `pattern`, or
+`setCustomValidity` for a check of your own); `preventDefault()` on `submit` doesn't. The page looks as
 it did. `label` is the question On Me lists; leave it out inside an `lf-group`
 whose heading asks it. Then write what the agent should do with the answer as one sentence
 beside the submit button, with each setting in it:

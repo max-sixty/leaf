@@ -178,6 +178,36 @@ test("sending the choice in force again records nothing", () => {
   });
 });
 
+test("a field added since the choice is a change once set, and one left out disabled is not", () =>
+  Effect.gen(function* () {
+    const recorded = (choose, left, edited) => {
+      const children = parseChildren(
+        `<form><input name="title" value="a"><input name="tone" value="quiet"><button>Use it</button></form>`,
+      );
+      return Effect.gen(function* () {
+        const s = yield* Story.make(Playground, props(verbs({ choose }), children));
+        if (edited) s.send(Message.Edited({ name: "tone", value: edited }));
+        settleKept(s);
+        s.send(
+          Message.ReadPage({ left, instruction: "", showsOutput: false, labels: [] }),
+        );
+        s.send(Message.Submitted({ left, button: 0, says: "Use it" }));
+        const made = s.pending
+          .map(({ command }) => command.args)
+          .filter(({ verb } = {}) => verb === "choose")
+          .map(({ detail }) => detail.values);
+        settle(s);
+        return made;
+      });
+    };
+    const choose = { values: { title: "a" } };
+    assert.deepEqual(yield* recorded(choose, [], null), []);
+    assert.deepEqual(yield* recorded(choose, [], "bold"), [
+      { title: "a", tone: "bold" },
+    ]);
+    assert.deepEqual(yield* recorded(choose, ["tone"], "bold"), []);
+  }).pipe(Effect.scoped, Effect.runSync));
+
 test("an edited configuration submits a replacement choice, recording its settings first", () => {
   const values = { title: "Field note", tone: "quiet" };
   story(verbs({ choose: { values }, undoable: true }), (s) => {
@@ -260,7 +290,12 @@ test("a choice records what the form sends: its enabled fields, the button press
       </form>`);
     const s = yield* Story.make(Playground, props(verbs(), children));
     s.send(
-      Message.ReadWords({ instruction: "Build it.", showsOutput: true, labels: [] }),
+      Message.ReadPage({
+        left: [],
+        instruction: "Build it.",
+        showsOutput: true,
+        labels: [],
+      }),
     );
     s.send(Message.Submitted({ left: ["tone"], button: 1, says: "Team, for £24" }));
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
@@ -287,9 +322,9 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
   };
   const answers = `<button name="plan" value="solo">Solo</button>
     <button name="plan" value="team">Team</button>`;
-  for (const [seats, stands] of [
-    ["3", "✓ Sent to Claude"],
-    ["9", "Changes not sent to Claude yet"],
+  for (const [seats, stands, undo] of [
+    ["3", "✓ Sent to Claude", "Undo"],
+    ["9", "Changes not sent to Claude yet", ""],
   ])
     for (const [values, buttons, words] of [
       [{ plan: "team" }, answers, "Team"],
@@ -308,9 +343,11 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
           "false",
         );
       }
-      s.expect(Locator.className("lf-playground-note")).toHaveCount(0);
-      s.send(Message.ReadWords({ instruction: "", showsOutput: false, labels: [] }));
-      s.expect(Locator.className("lf-playground-note")).toHaveText(stands);
+      s.expect(Locator.className("lf-playground-undo")).toHaveCount(undo ? 1 : 0);
+      s.send(
+        Message.ReadPage({ left: [], instruction: "", showsOutput: false, labels: [] }),
+      );
+      s.expect(Locator.className("lf-playground-note")).toHaveText(stands + undo);
     }
 });
 

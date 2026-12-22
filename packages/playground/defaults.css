@@ -78,14 +78,16 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* What a button's own words leave unsaid, over its lower edge and within the window, so
- * it moves nothing on the page. */
+/* What a button's own words leave unsaid, within the window and clear of the button, so it
+ * moves nothing on the page and the second click of a double click never lands on Undo. */
 .lf-playground-note {
   position: absolute;
   position-anchor: --lf-playground-submit;
   inset: anchor(bottom) var(--lf-sp-2) auto;
   justify-self: anchor-center;
-  translate: 0 -30%;
+  display: flex;
+  gap: 0.6em;
+  margin-block-start: 3px;
   position-visibility: anchors-valid;
   z-index: 1;
   max-inline-size: 22rem;
@@ -96,6 +98,21 @@ lf-playground {
   color: var(--lf-ink);
   font: var(--lf-font-small);
   pointer-events: none;
+}
+.lf-playground-undo {
+  padding: 0;
+  border: 0;
+  color: var(--lf-accent);
+  font: inherit;
+  text-decoration: underline;
+  pointer-events: auto;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 -10px auto;
+    inline-size: 5em;
+  }
 }
 lf-playground [data-lf-playground-submit]:not([data-lf-playground-submit=""]) {
   anchor-name: --lf-playground-submit;

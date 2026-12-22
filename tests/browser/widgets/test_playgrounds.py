@@ -1482,6 +1482,7 @@ PLAIN_PAGE = """<!doctype html><html lang="en"><head><title>Studio plan</title>
   };
   form.addEventListener("input", draw);
   form.addEventListener("reset", () => setTimeout(draw));
+  form.addEventListener("submit", (event) => event.preventDefault());
   draw();
 </script></body></html>"""
 
@@ -1552,7 +1553,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     # so, and nothing moves.
     note, where = page.locator(".lf-playground-note"), solo.bounding_box()
     email.fill("grace@example.com")
-    expect(note).to_have_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changes not sent to Claude yet")
     assert solo.bounding_box() == where
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", re.compile("ada@example.com")
@@ -1560,7 +1561,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     with sending(page, "the newer words"):
         team.click()
-    expect(note).to_have_text("✓ Sent to Claude")
+    expect(note).to_contain_text("✓ Sent to Claude")
     detail = actions(serve.page_dir)[-1]["detail"]
     assert detail["values"]["email"] == "grace@example.com"
 
@@ -1625,6 +1626,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     with sending(page, "the first answer"):
         page.get_by_role("button", name="Send it").click()
     says("✓ Sent")
+    expect(page.locator(".lf-playground-note")).to_have_text("Undo")
     expect(page.get_by_role("button", name="Start again")).to_be_visible()
 
     # A changed setting: one press of the reset button goes back to what was sent.
@@ -1767,28 +1769,67 @@ def test_a_double_press_sends_once_and_leaves_the_answer_standing(browser, serve
     assert [event["verb"] for event in actions(serve.page_dir)] == ["choose"]
 
 
-@pytest.mark.parametrize("hears", ["document.querySelector('form')", "document"])
-def test_the_pages_own_submit_handler_can_hold_the_form_back(browser, serve, hears):
+def test_a_pages_own_check_holds_the_form_back_as_the_browser_does(browser, serve):
     page = open_page(
         browser,
         serve(
             TICKET_PAGE.replace(
                 "</body>",
-                f"""<script>{hears}.addEventListener("submit", (event) => {{
-  if (!event.target.elements.note.value) event.preventDefault();
-}});</script></body>""",
+                """<script>const { note } = document.querySelector("form").elements;
+  const check = () => note.setCustomValidity(note.value ? "" : "Say why");
+  note.addEventListener("input", check);
+  check();</script></body>""",
             )
         ),
     )
-    url = page.url
-    page.get_by_role("button", name="Send it").click()
+    send, note = page.get_by_role("button", name="Send it"), page.get_by_label("Note")
+    send.click()
+    expect(note).to_be_focused()
+    expect(note).to_have_js_property("validationMessage", "Say why")
     round_trip(page)
     assert not actions(serve.page_dir)
-    page.get_by_label("Note").fill("It rains")
+    note.fill("It rains")
     with sending(page, "the form"):
-        page.get_by_role("button", name="Send it").click()
+        send.click()
     assert actions(serve.page_dir)[-1]["detail"]["values"]["note"] == "It rains"
-    assert page.url == url
+
+
+def test_a_setting_added_after_the_choice_is_sent_once_the_reader_moves_it(
+    browser, serve
+):
+    def source(*names):
+        fields = "".join(
+            f'<label>{name} <input type="range" name="{name}" max="9" value="5"></label>'
+            for name in names
+        )
+        return leaf_page(
+            "Sliders",
+            f"""<h1>Sliders</h1><lf-playground id="card" label="Which card?">
+<form>{fields}<button>Save</button><button type="reset">Start again</button></form></lf-playground>""",
+        )
+
+    page = open_page(browser, live_url(serve(source("corners", "hue"))))
+    save, note = (
+        page.get_by_role("button", name="Save"),
+        page.locator(".lf-playground-note"),
+    )
+    with sending(page, "the choice"):
+        save.click()
+    stamp_page(serve.page_dir, source("corners", "hue", "shadow"), "a third slider")
+    wait_for_revision(page, 2)
+    shadow = page.get_by_role("slider", name="shadow")
+    expect(shadow).to_be_visible()
+    expect(note).to_contain_text("✓ Sent to Claude")
+    shadow.press("ArrowRight")
+    expect(note).to_contain_text("Changes not sent to Claude yet")
+    page.get_by_role("button", name="Undo changes").click()
+    expect(shadow).to_have_value("5")
+    shadow.press("ArrowRight")
+    with sending(page, "all three"):
+        save.click()
+    values = {"corners": 5, "hue": 5, "shadow": 6}
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == values
+    expect(note).to_contain_text("✓ Sent to Claude")
 
 
 def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
@@ -1934,9 +1975,12 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
 @pytest.mark.parametrize(
     "sentence", ["", "<details><summary>Task</summary>{}</details>"]
 )
-def test_an_action_says_on_its_edge_where_the_choice_stands(browser, serve, sentence):
-    """Where the page shows no sentence that says it, words over the button's edge do. The
-    button keeps its words and place, and On Me takes the choice back after a reload."""
+def test_a_button_says_under_it_where_the_choice_stands_and_takes_it_back(
+    browser, serve, sentence
+):
+    """Where the page shows no sentence that says it, words under the button do. The button
+    keeps its words and place. Undo beside them, clear of the button so the second click of
+    a double click misses it, takes the choice back, after a reload too."""
     output = (
         '<lf-playground-output>Set <output for="size"></output></lf-playground-output>'
     )
@@ -1966,21 +2010,27 @@ def test_an_action_says_on_its_edge_where_the_choice_stands(browser, serve, sent
         (save.click, "✓ Sent to Claude"),
     ):
         press()
-        expect(note).to_have_text(stands)
+        expect(note).to_contain_text(stands)
         assert note.evaluate(IN_WINDOW)
         assert save.bounding_box() == where
     round_trip(page)
     page.reload()
     wait_until_ready(page)
-    expect(note).to_have_text("✓ Sent to Claude")
+    expect(note).to_contain_text("✓ Sent to Claude")
     recorded = actions(serve.page_dir)
     save.click()
     round_trip(page)
-    expect(note).to_have_text("✓ Sent to Claude")
+    expect(note).to_contain_text("✓ Sent to Claude")
     assert actions(serve.page_dir) == recorded
+    back = note.get_by_role("button", name="Undo")
+    bottom = where["y"] + where["height"]
+    assert back.bounding_box()["y"] >= bottom
     with sending(page, "the undo"):
-        undo_from_done(page, "widget:card")
-    expect(note).to_have_text("Changes not sent to Claude yet")
+        back.click()
+    # The choice before it stands again.
+    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(back).to_have_count(0)
+    expect(save).to_be_focused()
 
 
 def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):

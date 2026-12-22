@@ -2808,6 +2808,80 @@ def test_explore_playground_syncs_locally_without_actions_or_questions(browser, 
     assert not any(e.get("verb") in ("tune", "choose") for e in after), after
 
 
+def _ring_explorers(script, key, points):
+    """Two explorers of the same fields, and a page script that says which key it finds
+    in each as it runs."""
+    explorers = "".join(
+        f"""<lf-playground id="{ring}" explore><aside>
+  <label><input type="checkbox" name="replica"> Replica</label>
+  <fieldset><legend>Load</legend>
+    <label><input type="radio" name="load" value="even" checked> Even</label>
+    <label><input type="radio" name="load" value="skewed"> Skewed</label>
+  </fieldset>
+  <label>Key <input name="key" value="{key}"></label>
+  <label>Hash <select name="hash"><option>md5</option><option>fnv</option></select></label>
+  <label>Points <input type="number" name="points" value="{points}"></label>
+  <label>Servers <input type="number" name="servers" value="4"></label>
+</aside>
+<lf-playground-preset id="{ring}-busy" label="Busy">
+  <lf-playground-setting for="servers" value="9"></lf-playground-setting>
+</lf-playground-preset>
+<p>Ring {ring}</p></lf-playground>"""
+        for ring in ("first", "second")
+    )
+    return leaf_page(
+        "Rings",
+        f"""<h1>Rings</h1>{explorers}<p id="drawn"></p><script>
+  document.getElementById("drawn").textContent = "{script}: " +
+    [...document.querySelectorAll("lf-playground")]
+      .map(ring => ring.getAttribute("data-lf-playground-field-key")).join(", ");
+</script>""",
+    )
+
+
+def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve):
+    """What a user sets in an explorer, by hand or with a preset, stands after a reload
+    and after a revision that changes the page's script, which finds it there as it runs.
+    A control they left alone takes the revision's value, each explorer keeps its own
+    settings, and nothing is recorded or asked."""
+    page = open_page(browser, live_url(serve(_ring_explorers("one", "user:1", 128))))
+    before = len(events_model.read_events(serve.page_dir))
+    first, second = page.locator("#first"), page.locator("#second")
+    first.get_by_role("checkbox", name="Replica").check()
+    first.get_by_role("radio", name="Skewed").check()
+    first.get_by_label("Key").fill("cart:42")
+    first.get_by_label("Hash").select_option("fnv")
+    first.get_by_role("button", name="Busy").click()
+    second.get_by_label("Key").fill("cart:7")
+    settings = {
+        "replica": True,
+        "load": "skewed",
+        "key": "cart:42",
+        "hash": "fnv",
+        "points": 128,
+        "servers": 9,
+    }
+    others = {"replica": False, "load": "even", "hash": "md5", "servers": 4}
+    assert _field_values(first) == settings
+
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#drawn")).to_have_text("one: cart:42, cart:7")
+    assert _field_values(first) == settings
+    assert _field_values(second) == {**others, "key": "cart:7", "points": 128}
+
+    stamp_page(serve.page_dir, _ring_explorers("two", "user:2", 16), "an answer")
+    wait_for_revision(page, 2)
+    expect(page.locator("#drawn")).to_have_text("two: cart:42, cart:7")
+    assert _field_values(first) == {**settings, "points": 16}
+    assert _field_values(second) == {**others, "key": "cart:7", "points": 16}
+
+    round_trip(page)
+    after = events_model.read_events(serve.page_dir)[before:]
+    assert not [event for event in after if event.get("verb") in ("tune", "choose")]
+    assert on_lists.on_lists(page)["onUser"] == []
+
+
 def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, serve):
     """When a top-bar `<aside>` wraps across lines, `--lf-playground-controls-height`
     measures its real height so sticky stage headers and scrolled targets land below the

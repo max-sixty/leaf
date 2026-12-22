@@ -709,10 +709,7 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumOf(moment).split(";")[2], "x=2026-06-01T14:00:00Z");
   // Each series' points are found by where they stand, the series coming first.
   assert.equal(datumPoint(line, datumOf(moment)), moment);
-  assert.equal(
-    datumWords(datumOf(day)),
-    "back end; ops, x 2026-05-04, y 31",
-  );
+  assert.equal(datumWords(datumOf(day)), "back end; ops, x 2026-05-04, y 31");
   // A channel an author names with a space keeps the token one token.
   const named = read({
     marks: [

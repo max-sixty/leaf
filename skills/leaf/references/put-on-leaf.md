@@ -34,9 +34,10 @@ then takes the answer back. `required`, Enter and reset work as on any page.
   the same form.
 - Leaf finds the questions in `index.html`, so write each form there, even where a script
   draws the rest of the page.
-- Take out what your script did to send or save the answer, and to change the submit
-  button's words. A handler that refuses an incomplete answer also calls
-  `event.stopPropagation()`, or Leaf records it.
+- Take out what your script did to send or save the answer. The submit button's words are
+  Leaf's once it's pressed, so neither set them nor quote them elsewhere on the page. A
+  handler that refuses an incomplete answer also calls `event.stopPropagation()`, or Leaf
+  records it.
 - A control that only explores the page, such as a tab or a filter, stays as it is.
 
 ## Keep the page's own record of it

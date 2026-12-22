@@ -472,10 +472,6 @@ class SourceDocument:
             current = current.parent
         return (1, 0)
 
-    def line_of(self, element) -> int:
-        """The 1-based source line where `element` opens."""
-        return self._position(element)[0]
-
     def offsets(self, span) -> tuple[int, int]:
         """Where one of the parser's source spans starts and ends in this source, so
         a caller can splice the source at an element's own tags."""

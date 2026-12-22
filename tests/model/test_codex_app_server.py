@@ -16,6 +16,7 @@ from interact_support import STATED_TIMEOUT
 
 from leaf.agents import app_server as app_server_model
 from leaf.agents import codex as codex_model
+from leaf.agents import codex_dialog as codex_dialog_model
 from leaf.base import sessions as sessions_model
 
 
@@ -36,6 +37,32 @@ def test_a_request_waits_for_its_answer_however_long_it_takes():
 
     answer = app_server_model.app_server_request(Slow(), "thread/resume", 1, {})
     assert answer == {"thread": {"id": "codex-thread"}}
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"thread": {"status": "active"}}])
+def test_a_shared_server_that_answers_badly_says_no_dialog_is_open(
+    monkeypatch, app_server, socket_dir, answer
+):
+    """A Codex task's adapter asks the server Codex's terminals share about a dialog
+    between delivering the user's comments, so a server that never answers, or answers
+    in a shape Leaf doesn't know, neither holds the adapter nor ends it."""
+
+    def handle(socket):
+        for raw in socket:
+            request = json.loads(raw)
+            if request["method"] == "initialize":
+                socket.send(json.dumps({"id": request["id"], "result": {}}))
+            elif "id" in request and answer is not None:
+                socket.send(json.dumps({"id": request["id"], "result": answer}))
+
+    control = socket_dir / "app-server-control"
+    control.mkdir()
+    app_server(handle, control / "app-server-control.sock")
+    monkeypatch.setenv("CODEX_HOME", str(socket_dir))
+    monkeypatch.setattr(codex_dialog_model, "SILENCE_S", 0.2 if answer is None else 5)
+    dialog = codex_dialog_model.CodexDialog("codex-thread")
+    assert dialog.shown() is False
+    dialog.close()
 
 
 @pytest.mark.parametrize(

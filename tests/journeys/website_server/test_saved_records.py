@@ -209,9 +209,7 @@ def test_saved_website_record_restores_comments_choices_and_private_revision(
         assert read_drafts(recovered) == drafts
         assert (recovered / media_path.lstrip("/")).read_bytes() == media
         assert not (recovered / "page" / "obsolete.txt").exists()
-        recovered_state = website_server.initial_state(
-            recovered, "/example", manifest["release"]
-        )
+        recovered_state = website_server.initial_state(recovered, manifest["release"])
         assert {
             key: view["document"]
             for key, view in recovered_state["browser"]["views"].items()
@@ -367,9 +365,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
         replacement = tmp_path / "replacement"
         shutil.copytree(site, replacement)
         restore(replacement)
-    recovered = website_server.initial_state(
-        replacement / "page", "/example", "release"
-    )
+    recovered = website_server.initial_state(replacement / "page", "release")
     assert recovered["active"]["activated_at"] == expected
 
 

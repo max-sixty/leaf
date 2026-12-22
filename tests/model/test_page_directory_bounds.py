@@ -10,6 +10,8 @@ import pytest
 from interact_support import PAGE, leaf
 
 from leaf.base import files as files_model
+from leaf.base.refusals import Refused
+from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
 from leaf.source import capture_refusals as capture_refusals_model
 from leaf.source import revision_artifact as artifact_model
@@ -33,8 +35,9 @@ def write_line(page_dir, event: dict) -> None:
 def test_a_page_with_a_link_in_place_of_leaf_s_own_file_is_refused(
     page_dir, tmp_path, name
 ):
-    """Every command names the link, `page init` included, and nothing it leads to
-    changes. A record's file carries its shape in its name (`Record.file`)."""
+    """Every command names the link, `page init` and a renewal's rewrite included, and
+    nothing it leads to changes. A record's file carries its shape in its name
+    (`Record.file`)."""
     bind_file(page_dir, "notes", page_dir / "index.html")
     (page_dir / "revisions").mkdir(exist_ok=True)
     outside = tmp_path / "outside"
@@ -50,6 +53,10 @@ def test_a_page_with_a_link_in_place_of_leaf_s_own_file_is_refused(
         refused = leaf("page", command, page_dir)
         assert refused.exit_code != 0
         assert f"{link} is a symbolic link" in refused.output
+    log = (page_dir / "events.jsonl").read_bytes()
+    with pytest.raises(Refused, match="is a symbolic link"):
+        vendoring_model._reinit(page_dir, None, None)
+    assert (page_dir / "events.jsonl").read_bytes() == log
     assert snapshot(outside) == before
 
 

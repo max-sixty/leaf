@@ -58,8 +58,8 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
             f"{page_dir} is a file, and a page is a directory holding index.html;"
             " `leaf page init <directory>` makes one to save this file in"
         )
+    refuse_stray_link(page_dir)
     if not initialized(page_dir):
-        refuse_stray_link(page_dir)
         raise click.ClickException(
             f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
             " keeps its files"

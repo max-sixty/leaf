@@ -118,7 +118,6 @@ def cmd_init(
     whose URL carries the machine key. A directory the caller already made keeps
     the mode they chose, and a refused init takes back the empty directory it made.
     """
-    refuse_stray_link(page_dir)
     instructions = user_instructions()
     made = not page_dir.exists()
     if dry_run and made:
@@ -542,8 +541,9 @@ def _plan_page(
     *,
     fresh: bool,
 ) -> _PagePlan:
-    """Compose the selected layer, refusing a selection this Leaf cannot compose,
-    before anything is written.
+    """Compose the selected layer, refusing a selection this Leaf cannot compose, and a
+    page that holds a link where Leaf would write (`refuse_stray_link`), before
+    anything is written.
 
     A page a newer Leaf initialized, at a higher page protocol, is refused rather
     than taken back to this Leaf's: a process the session started before its plugin
@@ -551,6 +551,7 @@ def _plan_page(
     page down, and the newer Leaf's next command or hook up again, reloading the
     user's tabs each time. A page an older Leaf initialized keeps its selection
     (`layer_packages`)."""
+    refuse_stray_link(page_dir)
     previous = None
     if not fresh:
         try:

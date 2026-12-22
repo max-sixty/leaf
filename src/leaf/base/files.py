@@ -225,8 +225,8 @@ def require_revision(page_dir: Path) -> int:
 def stray_link(page_dir: Path) -> Path | None:
     """A symbolic link in a page's directory under a name Leaf alone writes
     (`schema.PAGE_WRITTEN`), or None. Leaf makes none, and what it wrote through one
-    would go wherever the link leads, so a command naming the page refuses it
-    (`refuse_stray_link`) and every other reader passes the page by."""
+    would go wherever the link leads, so a command naming the page refuses it, as does
+    whatever writes the page's layer record (`refuse_stray_link`)."""
     try:
         with os.scandir(page_dir) as entries:
             return next(

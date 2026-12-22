@@ -48,7 +48,9 @@ new MutationObserver(draw).observe(document.body, { subtree: true, attributeFilt
 ```
 
 `draw` is the page's own function, reading `sent(…)` where it read its saved copy. The time
-of an answer isn't in it, so keep that in the page's own storage.
+of an answer isn't in it, so keep that in the page's own storage. What the user changes
+after sending, such as a note, goes with their next press; until then the element also has
+`data-lf-playground-edited`, and the page says that the change isn't sent.
 
 ## Let Leaf open what the page hides
 

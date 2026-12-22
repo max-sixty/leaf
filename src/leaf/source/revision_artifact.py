@@ -978,7 +978,7 @@ def latest_title(page_dir: Path) -> tuple[int | None, str]:
     revision = latest_revision(page_dir)
     if revision is None:
         return None, ""
-    return revision, read_revision(page_dir, revision).document.authoring.title.strip()
+    return revision, read_revision(page_dir, revision).document.title
 
 
 class _Readings:

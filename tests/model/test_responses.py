@@ -851,48 +851,6 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     )
 
 
-@pytest.mark.parametrize("obsolete", ["record", "envelope"])
-def test_codex_ignores_obsolete_addressed_envelopes_and_recaptures_input(
-    page_dir, obsolete
-):
-    prepared = _codex_delivery(page_dir)
-    identity = prepared.payload["id"]
-    path = codex_model.record_path("codex-thread", identity)
-    record = files_model.read_json(codex_model.RECORD.file(path))
-    record.update(state="queued", pending=[0])
-    if obsolete == "record":
-        # The record is one a Leaf of another shape wrote.
-        file = path.with_name(f"{path.stem}@999{path.suffix}")
-        codex_model.RECORD.remove(path)
-        record["format"] = "leaf-codex-delivery/999"
-    else:
-        # The envelope this Leaf's record addresses is one a Leaf of another shape
-        # froze.
-        envelope = delivery_model.delivery_path(identity)
-        delivery_model.DELIVERY.remove(envelope)
-        cleanup_model.write_json(
-            envelope.with_name(f"{envelope.stem}@999{envelope.suffix}"),
-            dict(prepared.payload, format="leaf-delivery/999"),
-        )
-        file = codex_model.RECORD.file(path)
-    cleanup_model.write_json(file, record)
-    held = file.read_bytes()
-    assert codex_model.read_record(path) is None
-    assert not codex_model.recover_codex_acks("codex-thread")
-    assert acknowledged_through(page_dir) == 0
-    fresh = codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
-    )
-    assert fresh.payload["id"] != identity
-    assert fresh.payload["format"] == delivery_model.DELIVERY.format
-    assert fresh.payload["batches"][0]["events"][0]["answer"]["ref"].startswith(
-        fresh.payload["id"]
-    )
-    # Another checkout's record is not ours to retire.
-    assert file.read_bytes() == held
-
-
 @pytest.mark.parametrize("invalid", ["source", "html", "resolve"])
 def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, invalid):
     revisioning_model.activate_source(page_dir)

@@ -577,11 +577,11 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
     (page_dir / "index.html").write_text("<main>unfinished")
 
     with pytest.raises(ValueError):
@@ -639,11 +639,11 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
     post_reply(
         page_dir,
         {"parent": comment["id"], "responds": comment["id"]},
@@ -673,15 +673,15 @@ def test_an_old_website_completion_does_not_close_the_new_leaf_turn(page_dir):
         {"kind": "comment", "author": "user", "text": "first"},
     )
     harness = website_server.website_harness("hosted-thread", os.getpid())
-    website_server.prepare_codex_delivery(page_dir, harness)
-    accept_in_turn("hosted-thread", "old-app-turn")
+    prepared = website_server.prepare_codex_delivery(page_dir, harness)
+    accept_in_turn(prepared, "hosted-thread", "old-app-turn")
     website_server.close_session_turn("hosted-thread")
     second = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "second"},
     )
-    website_server.prepare_codex_delivery(page_dir, harness)
-    accept_in_turn("hosted-thread", "new-app-turn")
+    prepared = website_server.prepare_codex_delivery(page_dir, harness)
+    accept_in_turn(prepared, "hosted-thread", "new-app-turn")
 
     website_server.WebsiteCodexHarness("codex")._finish_turn(
         page_dir,

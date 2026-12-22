@@ -46,8 +46,7 @@ before a Leaf first has for this user (`bin/leaf`). Claude Code's PreToolUse run
 once before each `leaf` command, and in an unclaimed session opens the turn the
 skipped prompt hook would have, so a claim that command makes joins it. Hooks that
 do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
-reach `hook_transport`; Codex's tool and Stop hooks reach its delivery records in
-`codex`. Claude Code's background Stop and prompt hooks and Pi's extension watch
+reach `hook_transport`, as Codex's tool hook does. Claude Code's background Stop and prompt hooks and Pi's extension watch
 between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
 Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
@@ -58,9 +57,9 @@ hook` (`cli.hook`) dispatches here.
 Claude Code's PostToolBatch carries pending input before the next model call,
 after successful or failed tools, using the same envelope and ack as its
 prompt hook. A boundary with nothing pending adds no response-debt reminders.
-Claude Code may still drop what a hook hands over, so each of its hooks first
+Claude Code and Codex may still drop what a hook hands over, so each of their hooks first
 records the ack of what its transcript shows entered the model's context
-(`delivery.confirm_entered`). Its hooks name the turn by `prompt_id`
+(`delivery.confirm_entered`). Claude Code's hooks name the turn by `prompt_id`
 (`ClaudeCodeHarness.hook_payload`).
 
 Before it opens its turn, the prompt hook serves again each page the session still
@@ -103,6 +102,7 @@ from leaf.base.sessions import (
     record_hook_seen,
     session_lock_path,
     session_record,
+    step_turn,
     turn_closed,
 )
 from leaf.base.state import (
@@ -203,6 +203,9 @@ def cmd_hook(
                 if record["provider"] or event != "PostToolUse":
                     return
                 expected = advance_turn(sid, turn_id, running=True)
+            elif event == "PostToolUse":
+                # Codex says nothing of a running turn, so each step dates it.
+                expected = step_turn(record)
             else:
                 expected = record
     if event == "Interrupt":
@@ -217,7 +220,7 @@ def cmd_hook(
         )
         return
     if (
-        event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
+        event in {"UserPromptSubmit", "PostToolBatch", "PostToolUse", "Stop"}
         and hooked.delivery_ack == "transcript"
     ):
         from leaf.agents.delivery import confirm_entered
@@ -234,7 +237,7 @@ def cmd_hook(
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 
-    ended, expected = carry_turn(
+    ended = carry_turn(
         hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
     if ended:

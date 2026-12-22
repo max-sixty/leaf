@@ -157,7 +157,7 @@ def blocking_answers(state: dict) -> list[dict]:
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
     the queue opens, where the turn's `leaf delivery read` (or `leaf delivery ack`) of
-    the queued pointer records it `opened` (`codex.confirm_codex_pointer`) and it
+    the queued pointer records it `opened` (`delivery.receive`) and it
     blocks from then on."""
     return [item for item in acknowledged_answers(state) if not item["queued"]]
 

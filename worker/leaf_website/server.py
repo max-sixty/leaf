@@ -67,11 +67,9 @@ from leaf.agents.app_server import (
     private_app_server,
 )
 from leaf.agents.codex import (
-    abandon_codex_delivery,
     delivery_owed_updates,
-    open_app_server_delivery,
     prepare_codex_delivery,
-    recover_codex_acks,
+    record_taken,
     start_app_server_delivery,
 )
 from leaf.agents.delivery import read_delivery, select_pickups
@@ -367,7 +365,7 @@ def write_failure_answer(
     def unclaimed(page: PageTransaction) -> bool:
         return not select_pickups(page.events, phase=None, input_id=responds)
 
-    accepted = fail_answer(
+    return fail_answer(
         page_dir,
         responds,
         failure,
@@ -376,15 +374,6 @@ def write_failure_answer(
         identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
         fence=unclaimed if only_if_unclaimed else None,
     )
-    # A record no turn has accepted would still ask the agent to answer the move:
-    # an offer a hook made into the running turn, which also keeps the turn's hooks
-    # from offering anything newer, or the input a hook collected behind that
-    # offer. Retiring a record moves no cursor, so the next capture finds its
-    # other moves again, whether they are unread or read and still owed.
-    claim = page_claim(page_dir)
-    if claim and claim["harness"] == EmbeddedHarness.name:
-        abandon_codex_delivery(claim["id"], responds)
-    return accepted
 
 
 def fail_unanswered(
@@ -410,13 +399,8 @@ def fail_unanswered(
     followed turn started with, whose moves have no pickup yet where the turn
     failed before opening it. A thread runs one turn at a time, and the harness's
     lock keeps the next from starting until this returns, so every such pickup
-    belongs to a turn that has ended. An acknowledgement cut short between accepting a
-    hook's offer and writing its pickup leaves that pickup to
-    `recover_codex_acks`, so the recovery runs first, as the terminal Codex
-    adapter runs it before each offer.
+    belongs to a turn that has ended.
     """
-    while recover_codex_acks(session_id):
-        pass
     with PageTransaction(page_dir) as page:
         owed = read_work(page_dir, page.events).answers
     named = {target["responds"] for target in started_with}
@@ -645,13 +629,10 @@ class HostedTurn:
         self.record("turn_following_started")
         if not turn_open(self.epoch()):
             raise RuntimeError("the hosted turn no longer owns its session epoch")
-        open_app_server_delivery(
-            self.page_dir,
-            self.session_id,
-            self.delivery_id,
-            self.event_ids,
-            self.turn_id,
-        )
+        if not record_taken(
+            read_delivery(self.delivery_id), self.session_id, self.turn_id
+        ):
+            raise RuntimeError("the App Server delivery no longer owns its page")
         self.record("turn_delivery_bound", deliveryId=self.delivery_id)
 
     def observe(self, message: dict) -> None:
@@ -1119,7 +1100,7 @@ class WebsiteCodexHarness:
             # No turn to follow, and after an uncertain start possibly one this
             # request made and never named. This harness owns the thread, so it tells
             # the provider to drop whatever it began rather than waiting to adopt it.
-            # The delivery stays unaccepted, and the next start retires it
+            # Its input stays unread, and the next start takes it up
             # (`prepare_codex_delivery`).
             self._interrupt(thread_id, "", **agent_event_fields(prepared_events))
             restore_page_claim(page_dir, prepared.claim_transition)

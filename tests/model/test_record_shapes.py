@@ -5,7 +5,6 @@ any shape of it stands, and the agent learns what an update left in a page
 
 import json
 import os
-import re
 import threading
 
 import pytest
@@ -54,14 +53,12 @@ def another_shapes(record, path, value):
     return other
 
 
-def claim_at_another_shape(page_dir):
-    """Leave the page's claim, with its session's locator, as a Leaf at another shape
-    of `CLAIM` writes them."""
-    payload = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
-    [locator] = claims_model.claims_home().glob(f"*/{payload.name}")
-    name = re.sub("@[0-9]+", "@999", payload.name)
-    payload.rename(payload.with_name(name))
-    locator.rename(locator.with_name(name))
+def claim_at_another_shape(page_dir, monkeypatch, session="s1"):
+    """Record `session`'s claim on the page as a Leaf at another shape of `CLAIM`
+    does."""
+    with monkeypatch.context() as other_leaf:
+        other_leaf.setattr(claims_model.CLAIM, "since", 999)
+        record_claim(page_dir, id=session)
 
 
 def run_hook(monkeypatch, event):
@@ -162,7 +159,7 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
-    claim_at_another_shape(claimed)
+    claim_at_another_shape(claimed, monkeypatch)
     if protocol == "older":
         vendored_at_another_protocol(claimed)
 
@@ -182,7 +179,7 @@ def test_a_stop_closes_the_turn_of_a_session_whose_claim_changed_shape(
 ):
     """The older copy's watch wakes the session for what the user wrote during a turn
     only once the turn has closed, which the new copy's Stop hook says."""
-    claim_at_another_shape(claimed)
+    claim_at_another_shape(claimed, monkeypatch)
     sessions_model.prompt_turn("s1", HOOKED["prompt_id"])
 
     run_hook(monkeypatch, "Stop")
@@ -197,12 +194,13 @@ def test_a_page_taken_while_a_prompt_starts_it_stays_taken(
     again, and before that start has the page's lock, keeps it."""
     fixture_service(claimed, 1, "session")
     if shape == "another":
-        claim_at_another_shape(claimed)
+        claim_at_another_shape(claimed, monkeypatch)
     renew = vendoring_model.renew_for_serve
 
     def taken_after(page_dir, *args, **kwargs):
         renew(page_dir, *args, **kwargs)
         record_claim(page_dir, id="other")
+        serving(page_dir, 1)
 
     monkeypatch.setattr(vendoring_model, "renew_for_serve", taken_after)
     run_hook(monkeypatch, "UserPromptSubmit")
@@ -218,7 +216,7 @@ def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, move
     holds: none that another session took under either Leaf, took and released, or was
     taking when it crashed, or that a developer preview's own command serves."""
     serving(claimed, 1)
-    claim_at_another_shape(claimed)
+    claim_at_another_shape(claimed, monkeypatch)
     payload = claims_model.claim_path(claimed)
     if moved == "taken-here":
         record_claim(claimed, id="other")
@@ -226,7 +224,7 @@ def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, move
         # Under this Leaf the takeover removes s1's payload; a claim the other Leaf
         # writes next has the name s1's locator kept.
         record_claim(claimed, id="other")
-        claim_at_another_shape(claimed)
+        claim_at_another_shape(claimed, monkeypatch, "other")
     elif moved == "released":
         record_claim(claimed, id="other")
         claims_model.remove_claim(payload)

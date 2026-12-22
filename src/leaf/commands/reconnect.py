@@ -110,13 +110,13 @@ def serve_again(
                 with (
                     preparing_delivery(harness, deadline),
                     claim_and_start(
-                        page_dir,
-                        prepared_claim=prepared,
-                        deadline=deadline,
-                        still=lambda page=page_dir: _still_held(page, harness),
+                        page_dir, prepared_claim=prepared, deadline=deadline
                     ),
                 ):
-                    pass
+                    if not _still_held(page_dir, harness):
+                        raise Refused(
+                            "another session has taken the page, or it was released"
+                        )
             except Refused as error:
                 found.append(
                     Finding(

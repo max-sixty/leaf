@@ -797,7 +797,7 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
             "server",
             "start",
             "--host",
-            "127.0.0.1",
+            "0.0.0.0",
             str(page_dir),
         ],
         cwd=plugin_dir,

@@ -116,7 +116,8 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     when the accepting listener also set it; on BSD/macOS leaving it off for
     port 0 keeps fresh ephemeral picks off any existing listener).
 
-    A stated host binds both IP families. Only `::` falls back to IPv4 when
+    A host stated beyond this machine binds both IP families. Only `::` falls back
+    to IPv4 when
     IPv6 is unavailable; a literal IPv6 address never widens to every
     interface.
     """

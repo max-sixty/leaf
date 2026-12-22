@@ -4458,6 +4458,40 @@ def test_a_local_session_is_served_on_loopback(page_dir, monkeypatch):
     assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
 
 
+def test_a_session_whose_sshd_names_no_address_is_served_on_loopback(
+    page_dir, monkeypatch
+):
+    """An sshd run over a pipe, as container tools run one, calls both ends UNKNOWN."""
+    monkeypatch.setenv("SSH_CONNECTION", "UNKNOWN 65535 UNKNOWN 65535")
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
+
+
+@pytest.mark.parametrize(
+    "stated,bind",
+    [
+        ("127.0.0.1", "127.0.0.1"),
+        ("localhost", "127.0.0.1"),
+        ("::1", "::1"),
+        ("0.0.0.0", "::"),
+        ("10.20.30.40", "::"),
+    ],
+)
+@pytest.mark.parametrize("through", ["flag", "setting"])
+def test_a_host_stated_as_this_machine_is_open_to_no_network(
+    page_dir, monkeypatch, stated, bind, through
+):
+    """A user who states loopback, such as one on a tunnel, wants a port no network
+    reaches, whatever address their session came in on."""
+    monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
+    if through == "setting":
+        config = machine_model.settings_path()
+        config.parent.mkdir(parents=True)
+        config.write_text(f'host = "{stated}"\n')
+    access = server_model.page_access(page_dir, stated if through == "flag" else None)
+    assert (access["host"], access["bind"]) == (stated, bind)
+
+
 def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch):
     """The `host` setting names the host a user reaches every page by, so a page
     with no record takes it as `--host` would give it, over what SSH_CONNECTION

@@ -156,7 +156,8 @@ def loopback_only(page_dir: Path) -> bool:
     Read from the recorded bind rather than from SSH_CONNECTION, because the
     record is what the server bound: a restart re-serving a loopback record says
     the same thing in an environment that would derive something else. A stated
-    host binds the wildcard, which is not loopback, and says nothing."""
+    host beyond this machine binds the wildcard, which is not loopback, and says
+    nothing."""
     service = read_service(page_dir)
     if service is None:
         return False
@@ -177,8 +178,9 @@ def page_access(
     field is this machine as the client just reached it: a route the session
     carrying the request has already demonstrated, rather than a guess about what
     resolves from where. No SSH_CONNECTION is the same answer for a user on
-    this machine: loopback. The server binds that address alone, so the open port
-    faces only the network the session crossed.
+    this machine: loopback. So is one that names no address, as an sshd run over a
+    pipe sets it. The server binds that address alone, so the open port faces only
+    the network the session crossed.
 
     But a route the session demonstrated is not one the user's browser
     shares: a jump host or NAT between them and this machine leaves it
@@ -189,7 +191,9 @@ def page_access(
     NAT'd public IP), let alone say which family the user reaches it by. An
     overlay network the machine has joined (a tailnet) is just one more
     interface. That widens exposure to the machine's other networks and no
-    further — leaf never creates a route that didn't exist.
+    further — leaf never creates a route that didn't exist. `localhost` and the
+    loopback addresses name this machine alone, so stating one binds that alone, for
+    a user on this machine or on a tunnel to it.
 
     A user who reaches every page by one name, such as a phone on their tailnet,
     states it once as the `host` setting (`machine.settings`), which a page with no
@@ -210,8 +214,10 @@ def page_access(
         # The record's one door checks what it keeps: a scheme, a port, or a
         # path pasted into --host would mint a URL no browser resolves, handed
         # to the one user who can't report it.
+        bind = "127.0.0.1" if stated.lower() == "localhost" else "::"
         try:
-            ipaddress.ip_address(stated)
+            if ipaddress.ip_address(stated).is_loopback:
+                bind = stated
         except ValueError:
             if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?", stated):
                 source = (
@@ -225,10 +231,10 @@ def page_access(
         # is reached, and the record's other facts — the exact port an open tab
         # polls, the persistent lifetime — restate nothing and must survive, or
         # the recovery this flag exists for demotes the dashboard it recovers.
-        access = {**(access or {}), "host": stated, "bind": "::"}
+        access = {**(access or {}), "host": stated, "bind": bind}
     else:
         ssh = os.environ.get("SSH_CONNECTION", "").split()
-        addr = ssh[2] if len(ssh) == 4 else "127.0.0.1"
+        addr = ssh[2] if len(ssh) == 4 and ssh[2] != "UNKNOWN" else "127.0.0.1"
         access = {"host": addr, "bind": addr}
     if port is not None:
         access = {**access, "port": port}

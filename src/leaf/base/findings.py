@@ -2766,14 +2766,15 @@ _TEXT = {
 }
 
 # What a browser shows the person whose update a refusal turned down, where the
-# agent's words name internals that person never sees (`Rejected.user`).
+# agent's words name internals that person never sees (`Rejected.user`). They end in no
+# full stop, since the page may go on after them, as with “Draft kept”.
 _USER = {
-    "stale-move": "The page changed while I moved this; move it again.",
-    "stale-edit": "The message changed while I edited it; edit it again.",
-    "withdrawn-event": "This has already been undone.",
-    "withdrawn-parent": "The message this answers was deleted.",
-    "withdrawn-message": "The message was deleted.",
-    "missing-thread": "The comment that started this thread was deleted.",
+    "stale-move": "The page changed while I moved this; move it again",
+    "stale-edit": "The message changed while I edited it; edit it again",
+    "withdrawn-event": "This has already been undone",
+    "withdrawn-parent": "The message this answers was deleted",
+    "withdrawn-message": "The message was deleted",
+    "missing-thread": "The comment that started this thread was deleted",
 }
 
 

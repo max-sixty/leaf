@@ -1023,9 +1023,10 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
 def test_a_file_s_folders_leave_its_own_name_in_view_on_a_phone(
     browser, serve, tmp_path
 ):
-    """Files in one folder are told apart by the open file's name, read whole."""
+    """Files in one folder are told apart by the open file's name, read whole on a row
+    of its own."""
     files = {
-        "values": tmp_path / "deploy/receipts-worker/values-production.yaml",
+        "values": tmp_path / "deploy/receipts_worker/ValuesProduction.yaml",
         "runbook": tmp_path / "docs/runbook.md",
     }
     url = serve(
@@ -1042,10 +1043,18 @@ def test_a_file_s_folders_leave_its_own_name_in_view_on_a_phone(
     context = browser.new_context(viewport={"width": 390, "height": 844})
     page = open_page(browser, live_url(url), context=context)
     name = page.locator(".lf-file-editor-name")
-    expect(name).to_have_text("deploy/receipts-worker/values-production.yaml")
+    expect(name).to_have_text("deploy/receipts_worker/ValuesProduction.yaml")
     assert name.evaluate(
         "el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]"
     ) == [0, 0]
+    rows = name.evaluate(
+        """el => {
+          const own = new Range();
+          own.selectNodeContents(el.lastChild);
+          return own.getClientRects().length;
+        }"""
+    )
+    assert rows == 1
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):

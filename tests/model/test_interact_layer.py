@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import tomllib
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click

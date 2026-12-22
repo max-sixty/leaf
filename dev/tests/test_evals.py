@@ -232,6 +232,18 @@ def test_linux_sandbox_keeps_samples_and_host_plugins_apart(tmp_path, monkeypatc
         subprocess.run([*linux_sandbox(work), "sh", "-c", script], check=True)
         assert (work / "own").read_text() == "kept\n"
         assert other.read_text() == "unrelated sample"
+        # Killing the prefix, as a turn's timeout does, ends the child it runs.
+        turn = subprocess.Popen(
+            [*linux_sandbox(work), "sh", "-c", "echo ready; exec sleep 60"],
+            stdout=subprocess.PIPE,
+        )
+        assert turn.stdout is not None
+        turn.stdout.readline()
+        (child,) = psutil.Process(turn.pid).children()
+        turn.kill()
+        turn.wait()
+        psutil.wait_procs([child], timeout=30)
+        assert not child.is_running() or child.status() == psutil.STATUS_ZOMBIE
     assert skill.read_text() == "other installed instructions"
 
 

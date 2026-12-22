@@ -6,8 +6,8 @@ instructions load, under a home of its own beside that cwd, so its bypassed perm
 write to that home rather than the user's `~` (children given the user's home once
 appended to the user's `~/.claude/CLAUDE.md`). The home carries only the host's login;
 on macOS, native authoring sessions run under `authoring_sandbox` to isolate shared
-`/tmp`, host plugin payloads and other processes, and on Linux, Claude Code's run under
-`linux_sandbox` to isolate the first two.
+`/tmp`, host plugin payloads and other processes, and on Linux, Claude Code's single
+turns run under `linux_sandbox`.
 """
 
 import base64
@@ -340,8 +340,8 @@ def scratch():
 
 
 def host_plugins() -> tuple[Path, ...]:
-    """Where the host's harnesses keep installed plugins and rules, which must not
-    replace a sample's own instructions."""
+    """Where the host's harnesses keep installed plugins and rules: a guessed path
+    there must not replace a sample's installed instructions."""
     return (
         host_codex_home() / "plugins",
         claude_code_config() / "plugins",
@@ -352,20 +352,20 @@ def host_plugins() -> tuple[Path, ...]:
 
 def linux_sandbox(*owned: Path) -> list[str]:
     """The Bubblewrap command prefix that gives a child on Linux its own `/tmp`,
-    empty but for `owned`, and empty host plugin directories (`authoring_sandbox` says
-    why both are kept from it). A fixed name such as `/tmp/chk` works, and no other
-    sample sees it. Leaf's path locks and Claude Code's message sockets stay the
-    machine's, since processes outside the sandbox use them with the child."""
-    shared = (PATH_LOCKS, Path("/tmp/cc-socks"))
-    for path in shared:
-        path.mkdir(mode=0o700, exist_ok=True)
+    empty but for `owned`, and empty `host_plugins`. A fixed name such as `/tmp/chk`
+    works, and no other sample sees it. Leaf's path locks stay the machine's, since the
+    harness runs `leaf` on the child's page too.
+
+    `bwrap` passes no signal on, so a caller can kill the child but not ask it to shut
+    down, as a live session's close does."""
+    PATH_LOCKS.mkdir(mode=0o700, exist_ok=True)
     hidden = (Path("/tmp"), *(path for path in host_plugins() if path.is_dir()))
     return [
-        "bwrap", "--dev-bind", "/", "/",
+        "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
         *(arg for path in hidden for arg in ("--tmpfs", str(path.resolve()))),
         *(
             arg
-            for path in (*shared, *owned)
+            for path in (PATH_LOCKS, *owned)
             for arg in ("--bind", str(path.resolve()), str(path.resolve()))
         ),
         "--",
@@ -384,8 +384,7 @@ def authoring_sandbox(*owned: Path) -> str:
     unique, Leaf's per-user package locks and each App Server's socket directory,
     and Codex's per-user daemon sockets and locks. Metadata remains readable for
     runtime directory traversal. The sandbox resolves `/tmp` to `/private/tmp`,
-    so the rules name that. Host plugin payloads are inaccessible: a guessed global
-    cache path must not replace the sample's installed instructions. Credentials
+    so the rules name that. `host_plugins` are inaccessible. Credentials
     outside those payloads remain available. Signals stay within the inherited sandbox:
     an author's browser cleanup cannot terminate another sample's or the host's browser.
     A child without a default keychain cannot ask the user to create one, even when

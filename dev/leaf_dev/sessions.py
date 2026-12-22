@@ -57,11 +57,11 @@ def claude_child(
     `args` follow `-p`, so a prompt goes first. `dirs` are what the child may read
     beyond `cwd`, and `env` adds to `environment()`. Output is verbose stream-json.
     `model` defaults to the Claude Code pin as `MODELS` holds it when called, which
-    a run's `--model` sets. The child runs under `authoring_sandbox` on macOS and
-    `linux_sandbox` where Bubblewrap is installed, owning `cwd`, its home and `dirs`,
-    unless `sandbox` is False, as a child that drives the harness's own browser is. On
-    macOS its private-home CLAUDE.md names the sandbox's scratch directory and
-    restriction; any other launch retires that generated file."""
+    a run's `--model` sets. On macOS the child runs under `authoring_sandbox`,
+    owning `cwd`, its home and `dirs`, unless `sandbox` is False, as a child that
+    drives the harness's own browser is. Its private-home CLAUDE.md names the
+    sandbox's scratch directory and restriction; an unsandboxed launch retires that
+    generated file."""
     dirs = list(dirs)
     (cwd / "tmp").mkdir(exist_ok=True)
     home = claude_home(child_home(cwd))
@@ -79,8 +79,6 @@ def claude_child(
         command = ["sandbox-exec", "-p", profile, *command]
     else:
         instructions.unlink(missing_ok=True)
-        if sandbox and shutil.which("bwrap"):
-            command = [*linux_sandbox(cwd, home, *dirs), *command]
     child_env = claude_environment(
         home,
         TMPDIR=str(cwd / "tmp"),
@@ -110,7 +108,8 @@ def run_agent(
     bounds its turn more tightly; a timeout retains partial native evidence and
     marks `out.with_suffix(".timed-out")` without fabricating completion. `model`
     overrides the harness's author default; `sandbox` controls macOS Seatbelt
-    isolation for Claude Code and Antigravity children.
+    isolation for Claude Code and Antigravity children, and `linux_sandbox` for Claude
+    Code's where Bubblewrap is installed.
     """
     if harness == CodexHarness.name:
         with (
@@ -132,17 +131,22 @@ def run_agent(
                 if record.get("type") == "result":
                     break
     elif harness == ClaudeCodeHarness.name:
+        dirs = list(dirs)
+        child = claude_child(
+            cwd,
+            *args,
+            dirs=dirs,
+            env=env,
+            model=model or MODELS[harness],
+            sandbox=sandbox,
+        )
+        if sandbox and shutil.which("bwrap"):
+            owned = (cwd, child_home(cwd), *dirs)
+            child["args"] = [*linux_sandbox(*owned), *child["args"]]
         with out.open("w") as stdout, err.open("w") as stderr:
             try:
                 subprocess.run(
-                    **claude_child(
-                        cwd,
-                        *args,
-                        dirs=dirs,
-                        env=env,
-                        model=model or MODELS[harness],
-                        sandbox=sandbox,
-                    ),
+                    **child,
                     stdin=subprocess.DEVNULL,
                     stdout=stdout,
                     stderr=stderr,

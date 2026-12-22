@@ -364,9 +364,8 @@ id, beside the HTML in its `transform`, as `findings-show-their-cases` does.
 Authoring adds tool turns and a render check to each sample; `setup_seconds`,
 native trace accounting and Promptfoo's `latencyMs` expose those costs
 separately. Each sample has its own temp directory. Native tool permissions
-match the complete-task executors: Codex allows native tools without approval;
-Claude Code's sandbox keeps it out of shared temporary paths while
-allowing its owned directories, as described under **Isolation and models**.
+match the complete-task executors: Codex allows native tools without approval,
+and **Isolation and models** says what each author's sandbox keeps it from.
 
 Internal instruction cases exercise developing Leaf itself;
 `.claude/skills/developing-leaf/references/instruction-changes.md`, "Score an
@@ -456,10 +455,10 @@ Every provider runs in a fresh workspace outside the repository, under a home of
 own using only the host's login, so runs spend the signed-in accounts'
 usage and never an API key. On macOS, native authoring sessions use
 `authoring_sandbox` in `dev/leaf_dev/sandbox.py` to isolate shared `/tmp` content and
-host plugin payloads; their own `TMPDIR` holds scratch files. On Linux, Claude Code
-sessions get a private `/tmp` and no host plugins from `linux_sandbox` in the same file,
-which needs Bubblewrap (`leaf-dev setup` installs it); without it, samples share `/tmp`,
-where one author can overwrite another's files. Each case has its own
+host plugin payloads; their own `TMPDIR` holds scratch files. On Linux,
+`linux_sandbox` there does the same for Claude Code's single turns and needs Bubblewrap,
+which `leaf-dev setup` installs; every other session shares the machine's `/tmp`, so run
+those with `-j 1`. Each case has its own
 directory of staged inputs. Codex authors run with web search and account connectors
 (`apps`) off. Eval
 defaults to serial provider calls and assertions for browser load. The decision round's

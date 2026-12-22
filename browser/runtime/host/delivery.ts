@@ -143,7 +143,8 @@ function createDelivery({
           }),
         ),
       );
-      if (!answered) return { accepted: null, refusal: notSaved("Leaf has been updated") };
+      if (!answered)
+        return { accepted: null, refusal: notSaved("Leaf has been updated") };
       // The page reloads onto the server that took it once the queue is empty, and that
       // document draws it.
       if ("logged" in answered) return { accepted: answered.logged };

@@ -680,9 +680,7 @@ function createServerClient({
     event: BrowserCommand,
     held = heldReading(),
   ): Promise<EventAnswer | null> =>
-    layerReloading
-      ? Promise.resolve(null)
-      : runPromise(postEventEffectFn(event, held));
+    layerReloading ? Promise.resolve(null) : runPromise(postEventEffectFn(event, held));
 
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)

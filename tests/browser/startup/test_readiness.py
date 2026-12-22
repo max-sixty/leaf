@@ -2557,10 +2557,10 @@ def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
 def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
     browser, serve
 ):
-    """A user goes on answering while Leaf updates. The first pick waits for the server
-    to come back, the second behind it, and the updated server's first answer arms the
-    reload onto its own runtime. Both picks reach the log before that reload drops the
-    document holding them, and the page it loads shows them."""
+    """A user goes on answering while Leaf updates. The first pick is still out, with the
+    second behind it, when a state read finds the updated server and arms the reload onto
+    its runtime. Both picks reach the log before that reload drops the document holding
+    them."""
     page = open_page(browser, live_url(serve(QUESTION_PAGE)))
     held = []
     page.route("**/api/event", held.append)
@@ -2568,8 +2568,13 @@ def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
     page.locator("#tl-clamp").click()
     holding(page, held, 1, "the first pick")
     answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
     with page.expect_event("load"):
-        refuse(held[0])
+        held[0].continue_()
     wait_until_ready(page)
     page.unroute("**/api/**")
     page.unroute("**/registry.json")

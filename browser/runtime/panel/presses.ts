@@ -6,7 +6,7 @@ import { Atom, Command, Component, Effect, Schema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { pageControls } from "../base/page-controls.js";
 import { readAtom } from "../base/state-atom.js";
-import { Versions, showLatest } from "../features/version.js";
+import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import { openWalkedRewrite } from "../records/thread/message-edit.js";
@@ -193,11 +193,7 @@ export const ShowVersion = Command.make(
       active: Schema.Boolean,
     },
   },
-  (row) =>
-    Effect.map(Versions, ({ showVersion }) => {
-      putAwayThen(() => showVersion(row));
-      return Component.noop;
-    }),
+  runs((version) => putAwayThen(() => showVersion(version))),
 );
 export const ShowLatest = Command.make(
   "FloatingPanel.latest",
@@ -207,11 +203,7 @@ export const ShowLatest = Command.make(
 export const CompareVersion = Command.make(
   "FloatingPanel.compare",
   { args: { version: Schema.NullOr(Schema.Number) } },
-  ({ version }) =>
-    Effect.map(Versions, ({ pressComparison }) => {
-      putAwayThen(() => pressComparison(version));
-      return Component.noop;
-    }),
+  runs(({ version }) => putAwayThen(() => pressComparison(version))),
 );
 export const PressError = Command.make(
   "FloatingPanel.error",

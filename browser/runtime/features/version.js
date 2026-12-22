@@ -592,7 +592,7 @@ function compare(next                 ) {
 export function showComparison(base                ) {
   // Claim the shared page-mode slot before starting the comparison so any other page
   // mode exits and open views yield (`dom/page-modes.js`).
-  enterPageMode("changes", stopComparing);
+  enterPageMode("changes", () => endComparison({ spoken: false }));
   // Selection is immediate even though its result needs two documents. Clear the prior
   // marks, move the menu's checked state to the requested base, and expose the wait as
   // busy. A fast walk then never leaves the last completed base highlighted under focus
@@ -619,11 +619,29 @@ export function changesSince(base                ) {
   });
 }
 
-// Ends any comparison standing, and says whether one did.
-const stopComparing = () => {
-  if (comparisonState.peek().phase === "off") return false;
+// A press that ends a comparison says so, as `g H` does when it hides annotations, so a
+// screen reader hears the marks go rather than keeping the comparison's count; the page
+// field's standing words go with it, so it shows where they don't.
+export const endComparison = ({ spoken = true }                       = {}) => {
+  if (comparisonState.peek().phase === "off") return;
   compare(OFF);
-  return true;
+  if (spoken)
+    getService(Notifications).notice("Changes hidden", {
+      about: "comparison",
+      stands: (get) => !get(comparisonBaseAtom),
+    });
+};
+
+// A press names one stamped version, so pressing the current one again is the way off
+// it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
+// opens on its version, so `g V v` is the keyboard's way off, from whichever base.
+export const pressComparison = (version               ) => {
+  if (version === null) return;
+  const entry = stamped(version);
+  if (!entry) return;
+  return readAtom(selectedBaseAtom)?.revision === entry.revision
+    ? endComparison()
+    : showComparison(revisionBase(entry));
 };
 
 const underSource = (
@@ -695,6 +713,18 @@ function goVersion(version        ) {
   location.href = url.href;
 }
 
+/** Show the version a Versions row names: the one shown ends any comparison, the live
+ *  latest installs or opens, and any other opens pinned. */
+export function showVersion(
+  entry                                                                         ,
+) {
+  if (entry.current) {
+    endComparison();
+    if (entry.active && !LIVE_ROOT) showLatest();
+  } else if (entry.active) showLatest();
+  else if (entry.version !== null) goVersion(entry.version);
+}
+
 // ---------- live revisions ----------
 
 /** What a revision asks of the chrome above this module, which the root provides
@@ -731,17 +761,6 @@ export class RevisionHost extends Context.Service                               
 
 /** The answer a state's admission gives at the commit: the revision an install leaves
  *  showing and the install, or null while the move waits. */
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1087,42 +1106,9 @@ export class Versions extends Context.Service                           ()(
           Stream.provideService(AtomRegistry.AtomRegistry, registry),
         );
 
-        // A press that ends a comparison says so, as `g H` does when it hides
-        // annotations, so a screen reader hears the marks go rather than keeping the
-        // comparison's count; the page field's standing words go with it, so it shows
-        // where they don't.
-        const endComparison = () => {
-          if (stopComparing())
-            notifications.notice("Changes hidden", {
-              about: "comparison",
-              stands: (get) => !get(comparisonBaseAtom),
-            });
-        };
-
         return {
           prepareActivation,
           rereads,
-          endComparison,
-          // A press names one stamped version, so pressing the current one again is
-          // the way off it: Compare is a toggle where it is lit and a switch of base
-          // where it isn't. Versions opens on its version, so `g V v` is the keyboard's
-          // way off, from whichever base.
-          pressComparison: (version) => {
-            const entry = version === null ? undefined : stamped(version);
-            if (!entry) return;
-            if (readAtom(selectedBaseAtom)?.revision === entry.revision)
-              endComparison();
-            else showComparison(revisionBase(entry));
-          },
-          // The version shown ends any comparison, the live latest installs or opens,
-          // and any other opens pinned.
-          showVersion: (entry) => {
-            if (entry.current) {
-              endComparison();
-              if (entry.active && !LIVE_ROOT) showLatest();
-            } else if (entry.active) showLatest();
-            else if (entry.version !== null) goVersion(entry.version);
-          },
           installArrival: continuity.installArrival,
           captureControls: () =>
             continuity.departing(pageState(pageDocument(), shown.source)),

@@ -35,6 +35,7 @@ const {
   Versions,
   captureInitialDocument,
   changesSince,
+  endComparison,
   selectedBaseAtom,
   showComparison,
 } = await import("/runtime/features/version.js");
@@ -134,7 +135,7 @@ test("superseding or ending showComparison aborts in-flight fetches and releases
     );
 
     // Ending the comparison aborts its fetches and cancels its hold without raising an error.
-    getService(Versions).endComparison();
+    endComparison({ spoken: false });
     assert.equal(readAtom(selectedBaseAtom), null);
     await setImmediate();
     assert.equal(

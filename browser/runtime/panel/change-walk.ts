@@ -30,8 +30,8 @@ import {
   comparisonBaseAtom,
   comparisonChanges,
   comparisonChangesAtom,
+  endComparison,
   selectedBaseAtom,
-  Versions,
   type Change,
 } from "../features/version.js";
 import { objectIds } from "../base/ids.js";
@@ -208,7 +208,6 @@ const comparisonKeys = Atom.make((get): readonly KeyScope[] => {
 export const changeWalkLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const notifications = yield* Notifications;
-    const { endComparison } = yield* Versions;
     yield* registered(() =>
       declareKeys(comparisonKeys, (row, _scope, binding) => {
         sayRan(row, binding);

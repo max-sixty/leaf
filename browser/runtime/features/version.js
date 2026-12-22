@@ -59,7 +59,6 @@ import {
   Effect,
   Exit,
   Fiber,
-  FiberSet,
   HtmlHead,
   Layer,
   Scheduler,
@@ -818,7 +817,7 @@ export class Versions extends Context.Service                           ()(
 
                  = null;
         const serviceScope = yield* Effect.scope;
-        const runLoad = yield* FiberSet.makeRuntimePromise();
+        const runLoad = Effect.runPromiseWith(yield* Effect.context       ());
         const loadSheet = Effect.fn(function* (link                 ) {
           const sheet = yield* Effect.acquireRelease(
             Effect.sync(() => {
@@ -860,11 +859,10 @@ export class Versions extends Context.Service                           ()(
             source: runLoad(
               (older ? Scope.close(older, Exit.interrupt()) : Effect.void).pipe(
                 Effect.andThen(loadRevision(revision.url)),
-                Effect.forkScoped({ startImmediately: true }),
-                Effect.flatMap(Fiber.join),
                 Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
                 Scope.provide(scope),
               ),
+              { onFiberStart: Fiber.runIn(scope) },
             ),
           };
           arriving = loading;

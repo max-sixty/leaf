@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { URL, fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
-import { parse } from "acorn";
+import { parseSync } from "oxc-parser";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { publicRuntimeEntries, runtimeEntries } from "../../build/runtime-bundle.mjs";
@@ -14,24 +14,9 @@ const temporary: string[] = [];
 
 /** The names a module exports, as its own text states them. */
 async function exportsOf(path: string) {
-  const module = parse(await readFile(path, "utf8"), {
-    ecmaVersion: "latest",
-    sourceType: "module",
-  });
-  return module.body
-    .flatMap((node) => {
-      if (node.type !== "ExportNamedDeclaration") return [];
-      const declared = node.declaration;
-      if (declared?.type === "VariableDeclaration")
-        return declared.declarations.map(
-          ({ id }) => id.type === "Identifier" && id.name,
-        );
-      return declared
-        ? [declared.id.name]
-        : node.specifiers.map(
-            ({ exported }) => exported.type === "Identifier" && exported.name,
-          );
-    })
+  const { module } = parseSync(path, await readFile(path, "utf8"));
+  return module.staticExports
+    .flatMap(({ entries }) => entries.map(({ exportName }) => exportName.name))
     .sort();
 }
 
@@ -208,7 +193,7 @@ describe("published runtime bundle", () => {
           await readFile(join(output, file), "utf8"),
           `${file} loads a second Effect UI`,
         ).not.toMatch(effectImport);
-      // Nothing on this page names Effect UI, so none of it is published whole.
+      // Nothing on this page names Effect UI, so the bundle writes no whole copy.
       await expect(readFile(join(output, "vendor", "effect-ui.js"))).rejects.toThrow();
       // A widget's runtime imports are compiled chunks, never the public module URL.
       // The compiled widget-api.js entry can be one of them, holding modules the

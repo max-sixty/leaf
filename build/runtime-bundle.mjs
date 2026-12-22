@@ -278,18 +278,17 @@ function kernelFacts(layerRoot, read) {
  */
 function effectUi(layerRoot) {
   const adaptations = effectUiAdaptations();
-  const loaded = [];
   return {
     name: "leaf-effect-ui",
     resolveId: (path) => (path === effectUiEntry ? path : null),
     async load(path) {
       if (path === join(layerRoot, EFFECT_UI))
         return `export * from ${JSON.stringify(effectUiEntry)};`;
-      loaded.push(path);
       const adaptation = adaptations.find(({ file }) => file.test(path));
       return adaptation ? adaptation.edit(await readFile(path, "utf8"), path) : null;
     },
     buildEnd(error) {
+      const loaded = [...this.getModuleIds()];
       if (error || !loaded.includes(effectUiEntry)) return;
       for (const { file } of adaptations)
         if (!loaded.some((path) => file.test(path)))

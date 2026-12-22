@@ -50,9 +50,6 @@ On Me list, and threads with messages they haven't read).
 Put first what the user's answer unblocks most: a question other sessions' work depends
 on, a session that can't go on without it, a decision that takes one click. Put later
 what can wait: threads that only report, and sessions with nothing waiting on the user.
-A page no session holds has no agent to act on an answer until a session takes it up, so
-rank its questions after those on pages a session holds, as Fleet's own count of what
-waits on the user does.
 Fleet itself lifts sessions that sit idle until the user answers above those whose agent
 is working, the moment either changes, so rank each row by what answering it is worth,
 not by whether its agent is working right now. Weigh how long something has waited.

@@ -7,6 +7,12 @@ and `leaf thread reply` checks the page again when it writes, so a stale
 `answer` settles nothing. Each batch lists each distinct handling clause once, under an id
 its events refer to; the ids mean nothing outside that batch.
 
+A batch exists only where the page holds input that needs the agent
+(`transaction.unacknowledged`, `unreferenced`). What else the user has changed there, such
+as a saved draft or a moved card, wakes nobody and owes nothing, and goes along with that
+input as it then stands (`changes_since`), so an agent asked to send a letter has the
+letter as the user left it.
+
 The ack (`receive_batch`) checks, under the page transaction, that the receiver
 still owns the page and the events are the ones captured, then advances the page's
 acknowledgement cursor with an `ack` event (`record_ack`). The pickup it
@@ -433,7 +439,7 @@ DELIVERY = Record(
     "delivery",
     described(
         "The immutable envelope `leaf delivery read` prints, in the state home's "
-        "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
+        "`deliveries/<id>.json`: what is new for the agent, one batch per page. Registry "
         "`when` clauses read its events, with an event's thread digest as `thread` "
         "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
         object_schema(
@@ -1234,7 +1240,9 @@ def deliverable(
     (`awaiting_ack`), and
     each update the cursor has passed that still owes an answer the owner holds no
     usable `answer.ref` for (`unreferenced`), by the page's fold, `work`, where the
-    caller has already folded the page.
+    caller has already folded the page. With any of these go what wakes nobody by itself:
+    the render check's advice (`handover_pass`) and what the user has changed
+    (`changes_since`).
 
     A handover the harness's record never showed in the model's context is input
     again once its turn reads ended: Escape while Claude Code still ran a prompt hook
@@ -1254,12 +1262,12 @@ def deliverable(
     so input waits here only on a page whose renewal was refused, and the hooks name
     why (`hook_transport.remedies`).
 
-    Which updates are owed is the page's fold, whose page model costs about 70 ms
-    of CPU to import. A tool hook runs after every tool call, so Codex's passes
-    `received=False`, as Claude Code's does before it folds its pages
-    (`hook_transport.new_input`), and hands over only what the cursor has not
-    passed, read from the log alone, without the page's layer. The adapter, or the
-    Stop hook where no adapter runs, hands over the rest (`hook_transport.carry_turn`)."""
+    Which updates are owed, and what the user has changed, is the page's fold, whose page
+    model costs about 70 ms of CPU to import. A tool hook runs after every tool call, so
+    it first passes `received=False` (`hook_transport.new_input`,
+    `codex.offer_hook_delivery`), which reads only what the cursor has not passed, from
+    the log alone, without the page's layer. That says whether the page has input. The
+    hook hands over the full reading, since an ack passes every change before it."""
     cursor = page.cursor
     pending = unacknowledged(page.events, cursor)
     held = awaiting_ack(page) if pending else ()
@@ -1278,10 +1286,8 @@ def deliverable(
 
     if write_refusal(page.page_dir):
         return []
-    # What the agent has been told through: a handover awaiting its ack told it too.
+    # A handover awaiting its ack told the agent of the log before it too.
     told = max([cursor, *(e["seq"] for e in page.events if e["id"] in held)])
-    # Advice (`handover_pass`) and the user's changes wake nobody, so they go with
-    # what does.
     advice = [
         event
         for event in page.events
@@ -1429,8 +1435,8 @@ def wake_inputs(batch: list[dict], work: "WorkState") -> list[dict]:
     reports, errors and widget actions) remains transport input,
     independent of whether it opens a task. Only what admission
     marked for the agent's attention wakes a hook (`requires_agent_attention`):
-    advice rides in the batch beside such input (`deliverable`) and wakes nobody,
-    even once that input has settled.
+    advice and the user's other changes ride in the batch beside such input
+    (`deliverable`) and wake nobody, even once that input has settled.
     """
     from leaf.records.workflows import agent_inputs
 
@@ -1538,10 +1544,10 @@ def confirm_entered(harness, payload: dict) -> None:
 
 
 def receive_passed(page: PageTransaction, passed: set[str]) -> None:
-    """Record the ack of the page's pending input through the last of the
-    unbroken run, from the cursor, of inputs in `passed`, under the caller's page
-    transaction (`record_ack`): the cursor passes every input before the
-    position it moves to, so it stops at the first input nobody has taken."""
+    """Record the ack of the page's log through the last event in `passed` before the
+    first input past the cursor that isn't, under the caller's page transaction
+    (`record_ack`): the cursor passes every input before the position it moves to, so it
+    stops short of one nobody has taken."""
     through = page.cursor
     for event in page.events:
         if event["id"] in passed:

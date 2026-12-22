@@ -39,9 +39,7 @@ stage container so the preview and controls fill the window (especially with
 `controls="rail"`). Use `data-width="available"` when embedding a playground
 inside a longer document.
 The surrounding `lf-group` asks the question. Put controls beside what they
-change. Set side-by-side alternatives in a `.lf-compare` container (its
-vocabulary entry says how) so their headers, captions and previews stay
-level when one wraps. Direct stage children stay unwrapped inside `<lf-playground>`; the
+change. Direct stage children stay unwrapped inside `<lf-playground>`; the
 `lf-playground` registry entry covers `<aside>`, `<form method="dialog">`, and
 radio-capsule rules. Add `controls="rail"` for narrow or fluid stages, and omit
 it for wide fixed-width comparisons. A preview that adapts to its width with

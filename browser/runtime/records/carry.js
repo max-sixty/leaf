@@ -92,7 +92,7 @@ import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { runtime } from "../state/context.js";
-import { declarationFor } from "../state/registry.js";
+import { declarationFor, registry } from "../state/registry.js";
 import { readApplication } from "../state/semantic-state.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 
@@ -346,8 +346,8 @@ function keyedFocus(
   );
 }
 
-// What says which field a control is: the widget that records it and its `name` there,
-// or for any other, its id.
+// What says which field a control is: the widget that records it, by its id and tag, and
+// the field's `name` there; or for any other, its own id.
 
 // The words in an editor the user wrote in, after its label (`captureTyped`).
 
@@ -416,7 +416,8 @@ const identity = (node         )                => {
   const field = node.getAttribute("name");
   if (field)
     for (let at = upFrom(node); at; at = upFrom(at))
-      if (at.id && recordsFields(at)) return { widget: at.id, field };
+      if (at.id && recordsFields(at))
+        return { widget: at.id, tag: at.localName, field };
   return node.id ? { id: node.id } : {};
 };
 
@@ -451,9 +452,12 @@ const lastRecorded = (
   );
   return last?.kind === "action" && holds(last.detail, record);
 };
-/** Whether the agent has the record's words: its widget sent them. */
+/** Whether the agent has the record's words: its widget sent them (`$verbs.unsent`). */
 export const agentHas = (record            ) =>
-  lastRecorded(record, (action) => action.attention);
+  lastRecorded(
+    record,
+    ({ verb }) => !registry[record.tag ?? ""]?.verbs?.[verb]?.unsent,
+  );
 // Whether the record's widget has let go of its words, as one the page asks again does:
 // it recorded them, and nothing in force on it says them now.
 const letGo = (record            ) =>

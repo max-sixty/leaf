@@ -33,6 +33,7 @@ from render_harness import (
     sending,
     stamp_page,
     tab_onto,
+    told,
     undo,
     wait_for_revision,
     write,
@@ -878,6 +879,22 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
     # The words watch reports each field that left with words it saw typed, sent or not.
     if arrives == "live":
         consume_browser_errors(page, {"code": "words-left-screen"})
+
+
+def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):
+    """A version without the form waits while the user types in it, and lands once they
+    press Submit, when the page no longer asks what they answered."""
+    page = open_page(browser, live_url(serve(_dinner_asks("first"))))
+    page.locator("#sent-field").fill("Curry on Friday")
+    stamp_page(serve.page_dir, _dinner_asks(None), "no questions")
+    told(page)
+    expect(page.locator("#sent-field")).to_have_value("Curry on Friday")
+    page.locator("#sent-ask .lf-playground-submit").click()
+    wait_for_revision(page, 2)
+    round_trip(page)
+    assert actions(serve.page_dir)[-1]["verb"] == "choose"
+    expect(panel_field(page)).to_have_js_property("value", "")
+    consume_browser_errors(page, {"code": "words-left-screen"})
 
 
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(

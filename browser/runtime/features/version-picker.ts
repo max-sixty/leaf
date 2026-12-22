@@ -1,6 +1,6 @@
-/* The version picker's commands and immutable presentation model, for the floating
- * panel's Versions list (panel/versions-list.js), menu, field and keys (panel/keys.js),
- * and page controls (`versions`, `latest`).
+/* The version picker's immutable presentation model, for the floating panel's Versions
+ * list (panel/versions-list.js), menu, field and keys (panel/keys.js), and page controls
+ * (`versions`, `latest`).
  *
  * The picker paints its immutable reading from what it reads of the application's
  * publication and comparison signals. The picker owns the complete version list,
@@ -13,25 +13,27 @@
  * picker's presentation needs no application capability, so it lives at module scope,
  * one per document, and other surfaces import its readers directly.
  *
- * Version travel supplies stable commands, which `versionPicker` holds for the panel.
- * This owner never fetches a document, chooses a revision, or decides what a
- * comparison means. `versionsOffered` controls the destination and the Versions row.
+ * Each press runs version travel's act (features/version.js, `showVersion`,
+ * `showLatest`, `pressComparison`). This owner never fetches a document, chooses a
+ * revision, or decides what a comparison means. `versionsOffered` controls the
+ * destination and the Versions row.
  */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { type AtomRead } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { LIVE_ROOT, runtime, runtimeAtoms } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
-import type { ServedRevision, ServedState } from "../../types/contract.js";
+import {
+  comparisonSelectionAtom,
+  lastSeenAtom,
+  showLatest,
+  versionToken,
+  type ComparisonSelection,
+} from "./version.js";
+import type { BaseRevision, ComparisonBase } from "./version-comparison.js";
+import type { ServedState } from "../../types/contract.js";
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
-
-// A revision a comparison can start from: a stamped version, or a draft the user saw,
-// which `visit` names by when.
-export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> & {
-  visit?: "your last visit" | "an earlier visit";
-};
 
 export type VersionRow = {
   revision: number;
@@ -42,42 +44,6 @@ export type VersionRow = {
   active: boolean;
   comparable: boolean;
 };
-
-// What showing a revision reads of its row.
-type Shown = Readonly<Pick<VersionRow, "revision" | "current" | "active">>;
-type VersionCommands = {
-  activate: (entry: Shown) => unknown;
-  compare: (revision: number) => unknown;
-  latest: () => unknown;
-};
-
-class VersionPicker {
-  #activate: VersionCommands["activate"] | null = null;
-  #compare: VersionCommands["compare"] | null = null;
-  #latest: VersionCommands["latest"] | null = null;
-
-  // Holds the commands until what this returns lets them go.
-  configure({ activate, compare, latest }: VersionCommands) {
-    this.#activate = activate;
-    this.#compare = compare;
-    this.#latest = latest;
-    return () => {
-      this.#activate = this.#compare = this.#latest = null;
-    };
-  }
-
-  activate(entry: Shown) {
-    this.#activate?.(entry);
-  }
-  compare(revision: number) {
-    this.#compare?.(revision);
-  }
-  latest() {
-    this.#latest?.();
-  }
-}
-
-export const versionPicker = new VersionPicker();
 
 // The latest control's words, or null while it isn't offered: the save hasn't failed
 // and the page isn't behind.
@@ -90,34 +56,12 @@ const latestVersionLabel = ({
 }): string | null =>
   failed ? LATEST_FAILED : activeLabel ? `Open latest · ${activeLabel}` : null;
 
-// A comparison's base: the revision the page is compared with, its document's address,
-// and its name in what the comparison says.
-export const revisionBase = ({ revision, version, url, visit }: BaseRevision) =>
-  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
-
-export type ComparisonBase = ReturnType<typeof revisionBase>;
-
 // Whether a revision can be compared with the one being read: any earlier one, which
 // is which rows the menu builds a press onto.
 export const comparableAt = (revision: number, currentRevision: number | null) =>
   currentRevision !== null && revision < currentRevision;
 export const comparable = (get: AtomRead, revision: number) =>
   comparableAt(revision, get(runtimeAtoms.revision));
-
-export type ComparisonSelection = Readonly<{
-  base: ComparisonBase | null;
-  on: boolean;
-}>;
-const NO_COMPARISON: ComparisonSelection = Object.freeze({ base: null, on: false });
-
-// Live comparison selection, bound by `features/version.js` so the picker reads the
-// active comparison without a cycle back into it.
-const boundComparisonAtom = Atom.make<Atom.Atom<ComparisonSelection> | null>(null).pipe(
-  Atom.keepAlive,
-);
-export const bindComparisonSelection = (selection: Atom.Atom<ComparisonSelection>) => {
-  documentRuntime.registry.set(boundComparisonAtom, selection);
-};
 
 // The version picker: a press that says which revision this is, and a menu that says
 // what each one was and what it changed. Rejected: a <select>, whose two costs are
@@ -140,9 +84,8 @@ export const bindComparisonSelection = (selection: Atom.Atom<ComparisonSelection
 // Keep it to one stable version token (or Draft) through disclosure and comparison;
 // those states remain in the menu, class, title, and accessible name. A state arriving
 // with the news therefore cannot resize this control and displace controls to its left.
-// The visible label prefixes this token with Showing; comparisons keep the bare token.
-export const versionToken = (currentStamp: number | null) =>
-  currentStamp === null ? "Draft" : `v${currentStamp}`;
+// The visible label prefixes this token with Showing; comparisons keep the bare token
+// (features/version.js, `versionToken`).
 
 // Whether there is a menu to open is not whether there is anywhere to walk: a first
 // revision has no neighbour, but its menu still explains that revision. The browser
@@ -179,16 +122,7 @@ const shownBehind = (
       ? `v${currentStamp}`
       : `v${currentStamp} of ${active.version}`;
 
-// The version the user last saw, or the draft they left where no version is that old, as
-// their arrival found it (host/since-seen.js, `sawLast`).
-const lastSeen = createStateAtom<BaseRevision | null>(null);
-export const sawLast = (base: BaseRevision | null) => {
-  lastSeen.set(base);
-};
-// A row of Versions older than the one shown, by its revision.
-export const listed = (revision: number) =>
-  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
-// The base above while the page being read is newer than it, which Versions offers first,
+// The base the user last saw (version.js, `sawLast`) while the page being read is newer than it, which Versions offers first,
 // or null.
 const seenBaseFor = (seen: BaseRevision | null, currentRevision: number | null) =>
   seen && currentRevision !== null && seen.revision < currentRevision ? seen : null;
@@ -397,7 +331,6 @@ export const holdFailedSave = Layer.effectDiscard(
 // panel's Versions view, derived where it is read so that paint follows its inputs.
 export type VersionsReading = ReturnType<typeof pickerModel>;
 export const versionsAtom: Atom.Atom<VersionsReading> = Atom.make((get) => {
-  const bound = get(boundComparisonAtom);
   return pickerModel({
     state: get(runtimeAtoms.state),
     active: get(runtimeAtoms.active),
@@ -407,8 +340,8 @@ export const versionsAtom: Atom.Atom<VersionsReading> = Atom.make((get) => {
     currentLabel: get(runtimeAtoms.currentLabel),
     versions: get(runtimeAtoms.versions),
     revisionLabels: get(runtimeAtoms.revisionLabels),
-    lastSeen: get(lastSeen.atom),
-    comparison: bound ? get(bound) : NO_COMPARISON,
+    lastSeen: get(lastSeenAtom),
+    comparison: get(comparisonSelectionAtom),
   });
 });
 
@@ -435,6 +368,6 @@ registerPageControl({
   offered: (get) => get(versionsAtom).latest.news,
   disabled: (get) => get(versionsAtom).latest.disabled,
   urgent: "new",
-  press: () => versionPicker.latest(),
+  press: showLatest,
   group: "page",
 });

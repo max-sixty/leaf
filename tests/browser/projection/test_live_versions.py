@@ -50,7 +50,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import ticked
+from leaf_dev.browser import PANEL_THREAD, ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -398,9 +398,10 @@ def test_a_version_ready_while_the_user_writes_in_the_panel_waits_beside_its_ope
     """The user is writing in the panel's own box, a page comment, a thread's reply or,
     where the page draws its own annotations, a comment on a passage, as
     versions whose script changed arrive, which wait for them. The panel says one is ready
-    on a line over the words, which moves nothing they are writing and stays as further
-    versions arrive, and a press on its Open latest draws the newest, its script running,
-    with the words and the caret in the box."""
+    on a line over the words, or on an open thread's head line, which moves nothing they
+    are writing or reading and stays as further versions arrive, and a press on its Open
+    latest draws the newest, its script running, with the words and the caret in the
+    box."""
 
     def version(source, mark):
         if where == "passage":
@@ -427,7 +428,8 @@ def test_a_version_ready_while_the_user_writes_in_the_panel_waits_beside_its_ope
     page.keyboard.type("For the lesson I also want")
     for _ in range(4):
         page.keyboard.press("ArrowLeft")
-    stands = box.bounding_box()
+    held = [box] + ([page.locator(PANEL_THREAD)] if where == "reply" else [])
+    stands = [part.bounding_box() for part in held]
     ready = page.locator(".lf-fp-ready")
     expect(ready).to_have_count(0)
 
@@ -439,7 +441,7 @@ def test_a_version_ready_while_the_user_writes_in_the_panel_waits_beside_its_ope
     source.write_text(version(LIVE_V3, "three"))
     told(page)
     assert line.evaluate("line => line.isConnected")
-    assert box.bounding_box() == stands
+    assert [part.bounding_box() for part in held] == stands
     assert page.evaluate("window.__leafRevisionMark") == "one"
 
     with page.expect_event("load"):

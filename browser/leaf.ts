@@ -52,7 +52,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
 import { documentRuntime, syncScheduler } from "./runtime/base/effect-runtime.js";
-import { takeInitialDocument } from "./runtime/features/version.js";
+import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 import {
@@ -75,6 +75,7 @@ installMoveSelection(holdSelection);
 // level (`js-top-level-await` in src/leaf/source/js_lint.py says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
+  if (document.documentElement.hasAttribute("data-lf-outdated")) return;
   initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
@@ -87,7 +88,7 @@ async function boot() {
   const serverClient = Context.get(coreContext, ServerClient);
   try {
     const initialStateRead = beginRead(coreContext);
-    const initialDocument = takeInitialDocument();
+    const initialDocument = captureInitialDocument();
     // Keep `entryScope` open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))

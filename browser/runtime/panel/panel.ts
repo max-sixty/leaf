@@ -11,7 +11,7 @@
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
  * base/page-controls.js), the threads (`readThreads`), the On lists (`onListsAtom`), the
- * versions (`versionPicker`), the drafts (records/drafts.js), the passing notices
+ * versions (features/version-picker.js, features/version.js), the drafts (records/drafts.js), the passing notices
  * (transport/notifications.js) and the errors (transport/errors.js). It decides only how they are shown.
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
@@ -198,7 +198,8 @@
  * mode-specific controls beside it. Content opens in a view; response choices
  * use a picker. Features contribute to those surfaces rather than adding strips;
  * a newer page alone takes a line over the row, while the user's words or another box
- * cover the field that would say it (field.ts, `covered`).
+ * cover the field that would say it (field.ts, `covered`), and with a thread open stands
+ * among the facts on its head line instead (panel-view.ts, `readyLine`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a

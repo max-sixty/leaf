@@ -1989,11 +1989,10 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     reset = first.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     expect(second.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
-    # The host's controls stand with its label, outside the indented child page.
+    # The host's controls stand with its label, above the child page.
     controls = first.locator(".lf-sample-controls").bounding_box()
     frame = first.locator("iframe").bounding_box()
     assert abs(controls["x"] - first.bounding_box()["x"]) < 1
-    assert controls["x"] < frame["x"]
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()

@@ -19,10 +19,10 @@ leaf page export <page> --draft -o <file>
 The copy is one file that opens on a phone or a computer, and prints. It needs no
 connection unless the page loads something from another site. It shows the page as it
 stands and keeps nothing done in it, such as a pick or a ticked box, so the user makes
-their choices on the page first. It doesn't follow the page: say so, and make a new one
-when a change matters to whoever reads it. Send the user the file if your harness can.
-Otherwise write it where they can get it from the device they're on, and tell them to
-pass it to anyone else who needs it.
+their choices on the page first. It doesn't follow the page: say so, and remake it after
+a change that matters to them, once you have saved and answered. Send the user the file
+if your harness can. Otherwise write it where they can get it from the device they're
+on, and tell them to pass it on.
 
 When the page asks something of a user who isn't at this machine, ask it in the chat
 instead, or serve the page at an address their browser reaches ("Unreachable URLs and

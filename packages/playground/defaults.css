@@ -157,7 +157,8 @@ lf-playground {
   /* The browser hides a box whose anchor is hidden. */
   position-visibility: always;
   inset: anchor(top) auto auto anchor(left);
-  z-index: 1;
+  /* Over the page's own bar, such as one that sticks, where the button stands in one. */
+  z-index: 10;
   inline-size: max-content;
   max-inline-size: none;
   block-size: anchor-size(height);

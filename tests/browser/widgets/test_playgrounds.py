@@ -2805,6 +2805,14 @@ def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
     expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
 
 
+def test_undo_stands_over_a_pages_own_bar_that_holds_the_button(browser, serve):
+    page = open_page(browser, serve(named_source("alert-thresholds")))
+    resized(page, 1280, 800)
+    with sending(page, "the thresholds"):
+        page.get_by_role("button", name="Apply these settings").click()
+    assert page.locator(".lf-playground-undo").evaluate(UNCOVERED)
+
+
 @pytest.mark.parametrize("keyed", [False, True])
 def test_two_presses_on_undo_only_take_the_answer_back(browser, serve, keyed):
     """The button comes back under the second, by pointer or by key, and doesn't send

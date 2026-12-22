@@ -30,7 +30,6 @@ import { fileURLToPath } from "node:url";
 import { applyPatch, parsePatch } from "diff";
 import { build } from "./esbuild.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
-import { mathFont } from "./math-font.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assets = "browser";
@@ -304,8 +303,9 @@ const codemirrorAdaptations = (fullViewport = false) => [
  * license notices. Rows give esbuild either `entry`, a module's source, or their own
  * entry points, and may add `adapt`ations, esbuild options, and a `place` for an
  * output committed outside the build's directory, and name in `inlined` the packages
- * a prebuilt input carries inside it, which no input names (`bundledPackages`). A
- * `copy` row takes a published file as it stands instead, and may `finish` it.
+ * a prebuilt input carries inside it, which no input names (`bundledPackages`), and
+ * in `notice` the license file of an input no package ships. A `copy` row takes a
+ * published file as it stands instead, and may `finish` it.
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
@@ -814,24 +814,31 @@ const bundles = {
 
   // Temml typesets the LaTeX in a page's `<code class="language-math">` as MathML the
   // browser draws itself (`runtime/lib/formulas.js`). Its sheet travels in the module as
-  // text, as PhotoSwipe's does, so only a page that shows a formula loads it. The font
-  // that sheet names for primes and script capitals travels inside the sheet, so an
-  // export needs no file beside the module, and is one this build makes, since the file
-  // Temml ships can't go to everyone (`math-font.mjs`).
-  temml: ({ ttf, notice } = mathFont()) => ({
+  // text, as PhotoSwipe's does, so only a page that shows a formula loads it, and the
+  // font that sheet names for primes and script capitals travels inside the sheet, so
+  // an export needs no file beside the module. The font is one made from KaTeX's, as its
+  // notice describes, because the file Temml ships says it may not be used commercially.
+  // TODO: embed Temml's own `Temml.woff2` again, and delete the notice and the font, once
+  // a release replaces it (https://github.com/ronkok/Temml/issues/165).
+  temml: () => ({
     out: `${assets}/vendor/temml.esm.js`,
-    notice,
+    notice: input("entries/temml/leaf-math-script.LICENSE.txt"),
     entryPoints: [input("entries/temml/entry.mjs")],
     loader: { ".css": "text" },
-    banner: { js: `/*! Temml ${version("temml")} — MIT — temml.org */` },
+    banner: {
+      js: `/*! Temml ${version("temml")} — MIT; its font OFL-1.1 — licenses: temml.LICENSES.txt */`,
+    },
     adapt: [
       {
         file: /temml\/dist\/Temml-Local\.css$/,
         edit: (source) =>
           seam(
             source,
-            "url('Temml.woff2') format('woff2')",
-            `url(data:font/ttf;base64,${ttf.toString("base64")}) format('truetype')`,
+            "url('Temml.woff2')",
+            `url(data:font/woff2;base64,${readFileSync(
+              input("entries/temml/leaf-math-script.woff2.base64"),
+              "utf8",
+            ).trim()})`,
             "Temml font",
           ),
       },
@@ -1234,7 +1241,7 @@ async function bundle(spec) {
     notices,
     Buffer.from(
       licenseNotices(path.posix.basename(notices, ".LICENSES.txt"), packages) +
-        (notice ? `\n${notice}\n` : ""),
+        (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );
   return outputs;

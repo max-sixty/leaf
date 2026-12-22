@@ -1,3 +1,14 @@
+===== Leaf Math Script 1.0 (OFL-1.1) =====
+Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)
+Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
+with Reserved Font Names KaTeX_Script and KaTeX_Main.
+
+This font is a Modified Version of two fonts from the npm package katex 0.19.1. Its
+script capitals are the letters A to Z of KaTeX_Script-Regular, moved to Unicode's
+mathematical script capitals. Its primes (U+2032, U+2033, U+2034 and U+2057) are the
+prime of KaTeX_Main-Regular drawn one to four times, 240/1000 em apart, and its
+reversed primes (U+2035 to U+2037) are their mirror images.
+
 SIL OPEN FONT LICENSE
 
 Version 1.1 - 26 February 2007

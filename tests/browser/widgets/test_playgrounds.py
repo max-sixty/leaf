@@ -839,7 +839,7 @@ def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):
 <button>Order them</button></form></lf-playground><script>
   const {{ qty, instead, total }} = document.getElementById("order-form").elements;
   const work = () => {{ total.value = String(qty.value * {price}); }};
-  qty.addEventListener("input", () => {{ work(); instead.value = ""; }});
+  qty.addEventListener("input", () => {{ work(); if (instead.value) instead.value = ""; }});
   work();
 </script>""",
         )
@@ -2359,6 +2359,7 @@ SILENT_PAGE = leaf_page(
   }}
   document.addEventListener("input", () => on === "input" && set());
   form.addEventListener("submit", () => on === "submit" && set());
+  if (sessionStorage.drawn) rows("", "");
 </script>""",
 )
 ROUNDS = [
@@ -2455,11 +2456,9 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
             )
 
     # The script draws its fields again after a reload, and Leaf fills them in with the rest.
+    page.evaluate("() => { sessionStorage.drawn = '1'; }")
     page.reload()
     wait_until_ready(page)
-    page.evaluate(
-        "rows('', ''), document.dispatchEvent(new Event('lf-page-interface'))"
-    )
     expect(page.locator("[name=guest]").first).to_have_value("Maps A")
     expect(page.locator("[name=total]")).to_have_value("30")
     expect(note).to_contain_text("✓ Sent “Book it” to Claude")

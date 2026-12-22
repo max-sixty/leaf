@@ -1577,6 +1577,34 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     ).to_be_visible()
 
 
+def test_a_decision_answered_on_its_card_stays_under_the_goal_the_card_carries(
+    browser, serve
+):
+    """A question asked about a page's decision puts the decision's card under its goal,
+    and the card stays there once the decision is answered and the question isn't."""
+    url = serve(TWO_DECISIONS_PAGE)
+
+    def leaf(*args) -> str:
+        made = CliRunner().invoke(
+            cli_model.cli, [*args[:2], str(serve.page_dir), *args[2:]]
+        )
+        assert made.exit_code == 0, made.output
+        return json.loads(made.output.splitlines()[-1])["id"]
+
+    goal = leaf("task", "create", "page", "--title", "Set the timeline")
+    leaf(
+        *("thread", "create", "--element", "timeline-ask", "--title", "Freeze"),
+        *("--question", "--parent", goal, "--text", "When does the freeze start?"),
+    )
+    page = open_page(browser, url)
+    view = open_on_me(page)
+    heads = view.locator(".lf-fp-on-list > .lf-rows-head")
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+    on_card(page, "widget:timeline").get_by_role("button", name="Land it").click()
+    round_trip(page)
+    expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
+
+
 def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     browser, serve
 ):

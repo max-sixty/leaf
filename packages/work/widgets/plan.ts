@@ -26,16 +26,20 @@ export const goalNames = Atom.make((get) => {
 // An open gate explains why a question waits. Its outcome explains what
 // changed when the question came back, even if the task failed.
 export const gatingTasks = Atom.make((get) => {
-  const { on_agent, finished } = readWork(get).work;
+  const { all, work } = readWork(get);
+  const endings = new Map(work.finished.map((row) => [row.record.id, row.status]));
   const open = new Map<string, Inline[]>();
   const ended = new Map<string, Inline[]>();
-  for (const { record, status } of [...on_agent, ...finished]) {
+  for (const record of all) {
+    if (!("gates" in record)) continue;
     const done = record.state === "ended";
     const gates = done ? ended : open;
     for (const id of record.gates ?? []) {
       const titles = gates.get(id) ?? [];
       const title = nameOf(get, record);
-      titles.push(done ? joinInline([status?.text, title], " · ") : title);
+      titles.push(
+        done ? joinInline([endings.get(record.id)?.text, title], " · ") : title,
+      );
       gates.set(id, titles);
     }
   }

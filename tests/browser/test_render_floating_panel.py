@@ -4993,8 +4993,8 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     under = ("--parent", goal)
     reading, asking = task("Read the old schema", *under), task("Ask the DBA", *under)
     leaf(
-        *("thread", "create", page_dir, "--title", "Downtime", "--question", *under),
-        *("--text", "How long may writes stop?"),
+        *("thread", "create", page_dir, "--element", "schema-decision", *under),
+        *("--title", "Downtime", "--question", "--text", "How long may writes stop?"),
     )
     task("Write the note", "--status", "later", *under)
     tidying = task("Tidy the changelog")
@@ -5008,16 +5008,16 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     page.locator(".lf-fp-leaf").click()
     view = page.locator(panel_view("on-list"))
     expect(page.get_by_role("combobox", name="Group On Me")).to_have_value("plan")
-    # Each band counts what waits under it, and each card says its place, and no kind.
+    # A question about one the page asks shares its row, which stands under the goal.
     expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
         [
             re.compile(r"^\s*Ship the migration\s*1\s*$"),
-            re.compile(r"^\s*Not in the plan\s*2\s*$"),
+            re.compile(r"^\s*Not in the plan\s*1\s*$"),
         ]
     )
 
     tabs = page.locator(".lf-fp-filters button")
-    expect(tabs).to_have_text(["Menu", "On Me 3", "On Claude 1", "Threads 1"])
+    expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 1"])
     page.keyboard.press("g")
     page.keyboard.press("Shift+a")
     expect(page.locator(".lf-fp-title")).to_have_text("On Claude")

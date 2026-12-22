@@ -6,10 +6,10 @@ words or through a widget in it. The task named is a goal, and the records under
 its steps, in the order they opened (`goal_steps`). A step that is a task can have steps
 of its own. The log's field isn't `parent`, which on a reply is the message it answers.
 
-The link is written with the record, rather than by a second command that files it, since
-agents seldom ran one: a separate outline of the page's records (`leaf task plan`) held
-15 of the 105 tasks opened after it was written. It is an id, so two goals never merge
-or split on a spelling. The user chose both.
+The link is written with the record, since agents seldom ran a second command that filed
+it, and it is an id, so two goals never merge or split on a spelling. The user chose this
+over an outline of the page's records kept in an event of its own, and over free
+metadata a session names as it likes.
 
 A goal owns nothing under it. Each step keeps its own owner, rules and end, so ending a
 goal ends no step, and a step may open under a goal that has ended. Admission
@@ -24,10 +24,9 @@ one of its steps speaks for only waits on that step (`waits_on_step`), so it is 
 neither list, wakes nobody and is no work of the page's own: the step says all that.
 Once its last open step ends, it is the agent's again, to end or to go on with.
 
-A widget on the page, which markup opens rather than an event, is in no goal.
-
-The browser draws the goals and their steps as the plan (`state/on-list-api.ts`,
-`planAtom`): above On <agent>'s list, as a grouping of On Me, and in `lf-work-plan`.
+A question a widget on the page asks, which markup opens rather than an event, is in no
+goal. The browser draws the goals and their steps as the plan (`state/on-list-api.ts`,
+`planAtom`).
 
 Experimental, like tasks and the lists; nothing outside this repository depends on it.
 """
@@ -68,16 +67,17 @@ def goal_leads(steps: dict[str, list[str]], records: list[dict]) -> dict[str, st
     """The id of the record under each open goal that speaks for it, for each one that
     doesn't speak for itself. `records` are the open own tasks and the questions, as
     `activity` stands them."""
-    by_id = {record["id"]: record for record in records}
-    speaks: dict[str, dict | None] = {}
+    speaks = {record["id"]: record for record in records}
     leads = {}
     # A goal is a step of the one above it before it has steps itself, so from the last
-    # each is read after every goal under it.
+    # each is read after every goal under it, and hands on the record that speaks for it.
     for goal, under in reversed(steps.items()):
-        own = by_id.get(goal)
-        held = [own, *(speaks.get(step, by_id.get(step)) for step in under)]
-        lead = speaks[goal] = leading([record for record in held if record])
-        if own and lead and lead is not own:
+        own = speaks.get(goal)
+        lead = leading([speaks[each] for each in (goal, *under) if each in speaks])
+        if lead is None:
+            continue
+        speaks[goal] = lead
+        if own is not None and lead is not own:
             leads[goal] = lead["id"]
     return leads
 

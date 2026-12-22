@@ -608,7 +608,7 @@ export function createOnLists({
     const finished = lists.done.filter(({ id }) => !shown.has(id));
     const doneOpen = unfolded(get).has("done:user");
     const groups: Group[] = onMe
-      .groupsWith(get, items, grouping, held)
+      .groupsWith(get, items, grouping, carrying)
       .map((group) => ({
         key: group.key,
         title: group.title,

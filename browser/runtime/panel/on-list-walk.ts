@@ -187,6 +187,9 @@ type Stops = {
 };
 type Seat = { stop: OnListStop; place: Element | null; heading: Element | null };
 type Grouping = "place" | "kind" | "plan";
+// The records each card On Me draws carries beside its own, by their ids.
+type Carrying = ReadonlyMap<string, readonly string[]>;
+const NO_CARDS: Carrying = new Map();
 
 const regionId = objectIds();
 // Each stop's pip (header): the user's mark, with its thread's news where it has any.
@@ -453,24 +456,25 @@ export function createOnListWalk({
   // a goal, else in page order. Items arrived at in one place, such as a question in a
   // thread and an update to send again there, are one stop of the walk, so they stand
   // together in the first of their groups. A list leaves out of that order what it
-  // draws on another item's card (`carried`, record ids), so a question a decision's
-  // card carries, standing on a row of its own once the decision is answered, moves no
-  // group while the card holds it.
+  // draws on another item's card (`carrying`, the record ids each card carries), so a
+  // question a decision's card carries, standing on a row of its own once the decision is
+  // answered, moves no group while the card holds it.
   // The view reads its seats through `get` (`seatsWith`), as the walk's stops do.
   const onMeGroupsWith = (
     get: AtomRead,
     items: readonly OnListItem[],
     by: Grouping,
-    carried: Set<string>,
-  ) => groupsOf(get, seatsWith(get), items, by, carried);
+    carrying: Carrying,
+  ) => groupsOf(get, seatsWith(get), items, by, carrying);
   function groupsOf(
     get: AtomRead,
     seatOf: (item: OnListItem) => Seat,
     items: readonly OnListItem[],
     by: Grouping,
-    carried: Set<string>,
+    carrying: Carrying,
   ) {
     const heldItems = heldOnMe(get(onListsAtom));
+    const carried = new Set([...carrying.values()].flat());
     const keyed = new Map(
       [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
@@ -497,9 +501,20 @@ export function createOnListWalk({
       group(`goal:${goal.record.id}`, onListTitleWith(get, goal.record), namedIn(goal)),
     );
     const unplanned = by === "plan" ? group("goal:", "Not in the plan") : null;
+    // A row stands under the goal of any question its card carries, as a page's question
+    // carries the one a thread about it asks.
+    const idsOf = ({ id, also }: OnListItem) => [
+      id,
+      ...also,
+      ...(carrying.get(id) ?? []),
+    ];
     const groupOf = (item: OnListItem) => {
       if (unplanned)
-        return planGroups.find((held) => held.named?.includes(item.id)) ?? unplanned;
+        return (
+          planGroups.find(({ named }) =>
+            idsOf(item).some((id) => named?.includes(id)),
+          ) ?? unplanned
+        );
       if (by === "kind") {
         const noun = seatOf(item).stop.noun;
         return group(`kind:${noun}`, noun);
@@ -549,7 +564,10 @@ export function createOnListWalk({
       const named = seat.named;
       const rank = named
         ? Math.min(
-            ...stop.items.map((item) => named.indexOf(item.id)).filter((at) => at >= 0),
+            ...stop.items
+              .flatMap(idsOf)
+              .map((id) => named.indexOf(id))
+              .filter((at) => at >= 0),
           )
         : stop.at;
       seat.held.push({ rank, items: listed });
@@ -609,7 +627,7 @@ export function createOnListWalk({
         seatsWith(get),
         get(onListsAtom).on_user,
         groupingWith(get),
-        new Set(),
+        NO_CARDS,
       ).flatMap((group) => group.items),
     ),
   ).pipe(Atom.keepAlive);

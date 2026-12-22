@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -9,7 +10,7 @@ import pytest
 from interact_support import WIDGET_FIXTURES
 from interact_support import append_carried_log_record as append_event
 from playwright.sync_api import expect
-from render_harness import hold_routes, leaf_page, open_page
+from render_harness import leaf_page, open_page
 
 from leaf.base.files import revision_path
 from leaf.pages.hosting import TemporaryPageServer
@@ -141,10 +142,12 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
 @pytest.fixture
 def published(page_dir, tmp_path, browser):
     """Publishes a page holding `body`, and gives a browser page that asks for its files
-    as they are published, with the address of its first version."""
-    with TemporaryPageServer(page_dir) as server, browser.new_context(
-        viewport={"width": 390, "height": 700}
-    ) as context:
+    as they are published, the address of its first version, and a context in which the
+    runtime's entry module waits."""
+    with (
+        TemporaryPageServer(page_dir) as server,
+        browser.new_context(viewport={"width": 390, "height": 700}) as context,
+    ):
 
         def publish(body):
             (page_dir / "index.html").write_text(leaf_page("Arriving", body))
@@ -164,18 +167,39 @@ def published(page_dir, tmp_path, browser):
             write_live_shell(page_dir, destination, server_id=server.httpd.server_id)
             assert context.request.get(server.url).ok
 
-            def public_files(route):
+            waiting: list | None = None
+
+            def answer(route):
                 path = urlsplit(route.request.url).path
-                if path.startswith("/api/"):
-                    route.continue_()
-                    return
                 route.fulfill(
                     body=(destination / path.lstrip("/")).read_bytes(),
                     content_type=resource_type(path),
                 )
 
+            def public_files(route):
+                path = urlsplit(route.request.url).path
+                if path.startswith("/api/"):
+                    route.continue_()
+                elif waiting is not None and path.endswith("/leaf.js"):
+                    waiting.append(route)
+                else:
+                    answer(route)
+
+            @contextmanager
+            def before_the_runtime():
+                nonlocal waiting
+                waiting = []
+                yield
+                held, waiting = waiting, None
+                for route in held:
+                    answer(route)
+
             context.route(server.origin + "/**", public_files)
-            return context.new_page(), server.origin + "/versions/v1.html"
+            return (
+                context.new_page(),
+                server.origin + "/versions/v1.html",
+                before_the_runtime,
+            )
 
         yield publish
 
@@ -183,13 +207,13 @@ def published(page_dir, tmp_path, browser):
 def test_a_published_page_reads_before_its_runtime_loads(published):
     """A visitor on a slow connection reads the page while the runtime is on its way,
     and the runtime's own drawing then takes its place."""
-    page, url = published(
+    page, url, before_the_runtime = published(
         '<h1>Arriving</h1><p>Words to read. <a href="#more">More</a></p>'
         '<p><label>Town <input id="town"></label></p>'
         '<h2 id="more">More</h2>'
         "<script>window.ran = (window.ran ?? 0) + 1;</script>"
     )
-    with hold_routes(page, "**/leaf.js"):
+    with before_the_runtime():
         page.goto(url, wait_until="commit")
         expect(page.get_by_text("Words to read.")).to_be_visible()
         page.get_by_role("link", name="More").click()
@@ -207,17 +231,15 @@ LONG = "".join(f'<p id="p{n}">Paragraph {n} says a little.</p>' for n in range(4
 
 def test_the_runtime_leaves_a_reader_where_they_were(published):
     """A reader scrolls, opens a disclosure and selects words before the runtime loads.
-    Its drawing keeps all three, though the page above them draws taller than the copy
-    did."""
-    page, url = published(
-        '<h1>Arriving</h1><script id="grows">'
-        "document.getElementById('late').style.height = '300px';</script>"
-        '<lf-tabs id="views"><lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
+    Its drawing keeps all three, though the tabs above them draw a strip the copy only
+    left room for."""
+    page, url, before_the_runtime = published(
+        '<h1>Arriving</h1><lf-tabs id="views"><lf-tab id="one" label="One"><p>First view.</p></lf-tab>'
         '<lf-tab id="two" label="Two"><p>Second view.</p></lf-tab></lf-tabs>'
         '<details id="aside"><summary>Aside</summary><p>Within.</p></details>' + LONG
     )
     top = "() => document.getElementById('p20').getBoundingClientRect().top"
-    with hold_routes(page, "**/leaf.js"):
+    with before_the_runtime():
         page.goto(url, wait_until="commit")
         expect(page.get_by_text("First view.")).to_be_visible()
         expect(page.get_by_text("Second view.")).to_be_hidden()
@@ -242,8 +264,8 @@ def test_a_published_page_lands_on_its_fragment_before_its_runtime_loads(
 ):
     """An address naming a section shows it at once, and the runtime's arrival pulls no
     reader back who has since moved on."""
-    page, url = published("<h1>Arriving</h1>" + LONG)
-    with hold_routes(page, "**/leaf.js"):
+    page, url, before_the_runtime = published("<h1>Arriving</h1>" + LONG)
+    with before_the_runtime():
         page.goto(url + "#p20", wait_until="commit")
         expect(page.locator("#p20")).to_be_in_viewport()
         if moves:

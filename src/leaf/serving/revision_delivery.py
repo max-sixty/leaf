@@ -347,9 +347,7 @@ _ALL_VIEWS = (
 )
 
 
-def standing_copy(
-    doc: SourceDocument, start: int, end: int, registry: Mapping
-) -> str:
+def standing_copy(doc: SourceDocument, start: int, end: int, registry: Mapping) -> str:
     """The body markup `doc` holds from `start` to `end`, to show until the runtime
     draws the page.
 
@@ -391,7 +389,8 @@ def standing_copy(
             mark(element, inert=True)
         if (
             element.tag == "a"
-            and urlsplit(element.attrs.get("href") or "").scheme in {"http", "https"}
+            and urlsplit(element_attrs(element).get("href", "")).scheme
+            in {"http", "https"}
             and element.text.strip()
         ):
             mark(element, data_lf_external=True)

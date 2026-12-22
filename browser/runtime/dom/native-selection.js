@@ -19,6 +19,22 @@ import {
   isText,
 } from "../lib/shadow-tree.js";
 
+/** `selection`'s composed ranges, naming an end inside any of `shadowRoots` where it
+ *  stands. Safari takes the options from 26. Before that it takes the roots themselves,
+ *  and throws at anything else (browser/browser-support.md). */
+export function composedRanges(selection           , shadowRoots              ) {
+  try {
+    return selection.getComposedRanges({ shadowRoots });
+  } catch {
+    const ranges                = Reflect.apply(
+      selection.getComposedRanges,
+      selection,
+      shadowRoots,
+    );
+    return ranges;
+  }
+}
+
 // The range the user actually drew. Chrome keeps the legacy Range in the light DOM: a
 // drag wholly inside a widget's shadow tree comes back with `commonAncestorContainer` at
 // BODY and its ends clamped to the host, so `sel.toString()` says the right words while
@@ -46,12 +62,12 @@ import {
 // moves out to its host's edge, and the range takes in the whole widget, as it does a
 // whole formula. The legacy Range holds only one side of such a selection, or nothing.
 export function pageRange(sel           ) {
-  const [outer] = sel.getComposedRanges({ shadowRoots: [] });
+  const [outer] = composedRanges(sel, []);
   if (!outer) throw new Error("pageRange reads a selection that holds a range");
   const root = declaredRootAt(outer.startContainer, outer.startOffset, false);
   const [ends = outer] =
     root && root === declaredRootAt(outer.endContainer, outer.endOffset, true)
-      ? sel.getComposedRanges({ shadowRoots: [root] })
+      ? composedRanges(sel, [root])
       : [];
   const range = document.createRange();
   range.setStart(ends.startContainer, ends.startOffset);
@@ -134,7 +150,7 @@ export function userCaret()
 function drawnRange(sel           ) {
   const shadowRoots = new Set            ();
   for (;;) {
-    const [range] = sel.getComposedRanges({ shadowRoots: [...shadowRoots] });
+    const [range] = composedRanges(sel, [...shadowRoots]);
     if (!range) return null;
     const roots = [
       edgeAt(range.startContainer, range.startOffset, false)?.shadowRoot,

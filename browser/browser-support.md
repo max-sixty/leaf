@@ -26,9 +26,8 @@ that isn't here may still differ.
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
   slides differ as they do in Firefox.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the on-screen keyboard can cover an open comment box. Tapping the
-  floating panel's box scrolls the page to lift the box over the keyboard, and closing
-  the keyboard leaves the page there.
+  Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
+  comment box.
 - **Safari before 26.2, on a Mac or an iPhone.** Back, Forward and a reload don't return
   you to where you were reading, and Back doesn't close an open dialog. Tapping words
   someone commented on doesn't open their thread, which opens from its marker beside the
@@ -490,16 +489,14 @@ both. A page with no `window.navigation` keeps no place in its history entries, 
 sandboxed sample's page does (`browser/runtime/records/history.ts`). Where the caret
 can't be read, a press on words names their element. Once Safari 26.2 is the oldest
 version worth supporting, take the `?.` off both names.
-`test_a_browser_with_no_navigation_api_answers_comments_and_hears_back` removes the two
+`test_an_older_safari_answers_comments_and_hears_back` removes the two
 features.
 
 The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
 an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Until then Safari lifts the field itself by scrolling the page. On iOS 26.5 it
-doesn't lift a field that a script focused with `preventScroll`, and on 27.2 it does, so
-the browser's own press focuses an empty text field (`text-field.ts`, `#pressPadding`).
-Playwright's Linux WebKit logs the unread viewport key as a console error, which
+2026). Playwright's Linux
+WebKit logs the unread viewport key as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the
@@ -601,6 +598,12 @@ back once the traversal has applied. Recheck: log `focusout` during Forward in a
 Firefox. A `focusout` just before `popstate` with no script on its stack is this gap.
 Playwright's Firefox 162 kept focus through Back on a plain page, so the drop may be
 gone.
+
+### `hashchange` for an intercepted step
+
+Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so
+`records/history.ts` fires it; its header lists what each engine does. Recheck: log
+`popstate` and `hashchange` on a page that intercepts every `navigate` event.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 

@@ -1,10 +1,8 @@
-import { URL } from "node:url";
-import { readFileSync } from "node:fs";
-
 import * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
+import batchSchema from "../../src/leaf/log/interaction-batch.schema.json";
 import { interactionBatch } from "../src/interactions";
 
 // Annotations say what a field means and constrain nothing either door checks.
@@ -42,12 +40,7 @@ const normalizeOpenObjects = (value: unknown): unknown => {
 };
 
 it("admits the batches the local server admits", () => {
-  const declared = JSON.parse(
-    readFileSync(
-      new URL("../../src/leaf/log/interaction-batch.schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const { $defs: _kept, ...declared } = batchSchema;
   const generated = Schema.toJsonSchemaDocument(interactionBatch, {
     onExcessProperty: "error",
   });

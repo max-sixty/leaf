@@ -187,7 +187,9 @@
         const probe = script.getAttribute("data-lf-probe");
         if (probe === null)
           throw new Error("Startup recovery requires its delivery probe");
-        const response = await fetch(probe, { cache: "no-store" });
+        // Unlike every other request (transport/http.js, `pageFetch`), this names no
+        // page: a document that hasn't started asks whichever server stands here now.
+        const response = await window.fetch(probe, { cache: "no-store" });
         // The release this document names is gone, so nothing this document can load
         // will come back and only a newer one can start the page. A marked document
         // that arrives still naming the dead release says something between here and

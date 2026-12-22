@@ -404,10 +404,7 @@ export type PanelOptions = {
   onMe: OnListWalk["onMe"];
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
-  threadOpening: Pick<
-    ReturnType<typeof createThreadDestinations>,
-    "drawn" | "record" | "showsOnPage"
-  >;
+  threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
   // Show in message and Show on page, which anchor travel runs
   // (features/thread-routes.js), and where the panel says it puts itself away under an
   // arrival, while its box stands (features/anchor-travel.js, `supplyClearance`).

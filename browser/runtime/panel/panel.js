@@ -418,9 +418,6 @@ const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 
 
 
-
-
-
 const LeafIconMessage = UiSchema.TaggedEnum({ PressedLeaf: {} });
 
 // Registers the Leaf icon's seat with the panel and says whether the panel stands open

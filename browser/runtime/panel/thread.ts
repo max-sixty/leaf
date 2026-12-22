@@ -54,10 +54,12 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
-import type {
-  OpenPrimary,
-  createThreadDestinations,
-  ShowElement,
+import {
+  drawn as whereDrawn,
+  record,
+  type OpenPrimary,
+  type createThreadDestinations,
+  type ShowElement,
 } from "../records/thread/destination.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -143,10 +145,7 @@ export function createPanelThread({
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
-  threadOpening: Pick<
-    ReturnType<typeof createThreadDestinations>,
-    "drawn" | "record" | "showsOnPage"
-  >;
+  threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
   // Show in message, and Show on page, which moves the thread to the page
   // (features/thread-routes.js, `showElement`, `moveThread`).
   showElement: ShowElement;
@@ -401,7 +400,7 @@ export function createPanelThread({
     // here before the route, or the one the thread arrives in place of, whose reply's
     // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
     const standing = drawnThreadId(shownView());
-    const drawn = threadOpening.drawn(readAtom);
+    const drawn = whereDrawn(readAtom);
     const again = standing !== null && standing === drawn?.id;
     const before = panelNow().under?.thread;
     if (standing && !again && before && before !== key) dismissReply(before);
@@ -427,7 +426,7 @@ export function createPanelThread({
       return Promise.resolve(
         openInPackage(key, { part: "thread", focus, travel: false }),
       ).then(() => true);
-    threadOpening.record(key, "primary");
+    record(key, "primary");
     const route = panelTop();
     if (
       !route?.thread ||

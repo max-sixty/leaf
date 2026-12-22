@@ -12,7 +12,7 @@ import {
 import { readAtom } from "/runtime/base/state-atom.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { createThreadDestinations } from "/runtime/records/thread/destination.js";
+import { attachPrimary } from "/runtime/records/thread/destination.js";
 import { threadRouter } from "./thread-router.mjs";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
@@ -59,9 +59,8 @@ const surfaceView = {
 };
 
 // The page's thread presenter with every capability standing still.
-// A presenter whose readers take the primary's place in a thread opening of their own.
+// A presenter whose readers take the primary's place in the page's thread opening.
 function threadPresenter() {
-  const { attachPrimary } = createThreadDestinations({ threadIdsAt: () => [] });
   return { presenter: createThreadPresentation({ surfaceView, attachPrimary }) };
 }
 

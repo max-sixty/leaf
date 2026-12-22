@@ -46,8 +46,10 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // the nodes under its start, read after the event has gone, when the platform no longer
 // reports its path. `onPress(start, path)` hears each press begin and returns what
 // hears it end, as `end(event, completed)`, which may in turn return what hears it be
-// over. Only an unclaimed release completes it. A touch scroll can cancel a press,
-// a native menu can swallow its release, and the window can lose the press altogether.
+// over. Only an unclaimed release completes it, or its click where Safari on iOS 27
+// holds a finger's release back until the next finger lands. A touch scroll can cancel a
+// press, a native menu can swallow its release, and the window can lose the press
+// altogether.
 // A gesture judged where it starts and acted on where it ends reads both from one press.
 //
 // An ended press is `released` and still the one `pressing()` returns until the browser
@@ -222,8 +224,9 @@ export function startPressTracking(hooks                     ) {
     addEventListener(
       type,
       (event) => {
-        if (press?.released && event.isTrusted && !pressIsKeyboardActivation(event))
-          overSoon(press);
+        if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
+        if (type === "click") endPress(event, true);
+        if (press.released) overSoon(press);
       },
       { capture: true, passive: true },
     );

@@ -92,15 +92,17 @@ def command_record_schema(contract: dict) -> dict:
     """
     schema = contract["record"]
     derived = kernel_event_ownership()["derived"]
-    return {
-        **schema,
-        "properties": {
-            key: value
-            for key, value in schema["properties"].items()
-            if key not in derived
-        },
-        "required": [key for key in schema["required"] if key not in derived],
-    }
+    return with_leaf_resources(
+        {
+            **schema,
+            "properties": {
+                key: value
+                for key, value in schema["properties"].items()
+                if key not in derived
+            },
+            "required": [key for key in schema["required"] if key not in derived],
+        }
+    )
 
 
 def browser_command_error(contract: dict, event: dict) -> Finding | None:
@@ -789,14 +791,8 @@ def admission_error(
 
 
 def _activation_error(view, event: dict) -> Finding | None:
-    if "activation" not in event:
-        return None
-    activation = {"activation": event["activation"]}
-    if (
-        not isinstance(view, CandidatePageView)
-        or event["activation"] != view.activation
-    ):
-        return Finding("activation-owner", values=activation)
+    if "activation" in event and not isinstance(view, CandidatePageView):
+        return Finding("activation-owner", values={"activation": event["activation"]})
     return None
 
 

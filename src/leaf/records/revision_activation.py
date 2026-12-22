@@ -91,7 +91,7 @@ def _records(
     brings it, and those that follow."""
     revision = checked.revision.candidate
     first, *rest = admitted_events(
-        CandidatePageView(page_dir, revision, checked.reading, name),
+        CandidatePageView(page_dir, revision, checked.reading),
         log,
         [
             {

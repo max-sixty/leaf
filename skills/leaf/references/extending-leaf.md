@@ -57,8 +57,8 @@ Non-`$` keys in `registry.json` declare `lf-*` tags with `description`, a valid
 `example`, and optional `attributes` (boolean attributes use HTML presence; others are
 strings), `owners`, `content` (`"markup"`, `"members"`, `"data"`, `"markdown"`,
 `"empty"`), `verbs`, `awaits`, `inputs`, `outputs`, `views`, `bound`, `visual`,
-`refers`, or `instructions` (what every use needs first, then a paragraph for each
-rarer one, which prints only for an author who names the tag). Leaf supplies
+`refers`, or `instructions` (what every use needs, then what rarer ones do, printed only
+for an author who names the tag). Leaf supplies
 `"type": "object"`, `"additionalProperties": false`, standard global attributes, and
 `id` as a string, and auto-requires `id` on any tag declaring `verbs`, `awaits`,
 `views`, `reading-role`, or `visual`.

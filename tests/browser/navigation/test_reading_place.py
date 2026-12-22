@@ -482,10 +482,10 @@ addEventListener("hashchange", (event) => {
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engine):
-    """A page that shows a view for each address redraws on `popstate` or `hashchange`. It
-    hears each once, in that order, for every step Leaf lands, as it would without Leaf,
-    so a router bound to both draws once a step: a link and a script's address that name
-    an element of the page, and Back and Forward, for which Firefox fires both itself."""
+    """A page that shows a view for each address redraws on `popstate` or `hashchange`. For
+    every step Leaf lands it hears each once, in that order, with the new address already
+    in place, as it would without Leaf: a link and a script's address that name an element
+    of the page, and Back and Forward, for which Firefox fires both itself."""
     page = open_page(request.getfixturevalue(engine), live_url(serve(ROUTED_PAGE)))
     shown = page.locator("#shown")
     for step, was, now in (

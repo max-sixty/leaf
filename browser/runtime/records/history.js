@@ -1005,12 +1005,10 @@ export function mountHistory({
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();
   });
+  for (const type of ["popstate", "hashchange"]) addEventListener(type, stopTold);
   window.navigation.addEventListener("navigate", (event) => {
     if (!event.destination.sameDocument || !event.canIntercept) return;
-    if (!writing) {
-      nextStep.abort();
-      nextStep = new AbortController();
-    }
+    if (!writing) told.clear();
     const url = new URL(event.destination.url);
     if (event.navigationType !== "replace")
       window.navigation.updateCurrentEntry({ state: leaving ?? readRecord() });
@@ -1128,24 +1126,18 @@ export function mountHistory({
   });
 }
 
-// Aborts as the next step within the document begins.
-let nextStep = new AbortController();
 // Fires the events a step Leaf intercepts owes the page (the header's table), as the
 // browser would. It waits for nothing to learn what this engine fires: a step commits
 // with `currententrychange`, the browser's `popstate` follows in the same task, and its
 // `hashchange` in a task queued after that. So Leaf's come first, and the browser's own,
-// where one follows, stops before the page's listeners. Every engine fires `popstate`
-// for a traversal, so Leaf leaves that one to it and joins there.
+// where one follows, stops at `stopTold`. Every engine fires `popstate` for a traversal,
+// so Leaf leaves that one to it and joins there, after the page's own listeners.
 function tellPageOfStep({ destination, navigationType, signal }               ) {
-  const [oldURL, newURL] = [location.href, destination.url];
+  const oldURL = location.href;
+  const newURL = destination.url ;
   const tell = (event       ) => {
     dispatchEvent(event);
-    const own = { capture: true, once: true, signal: nextStep.signal };
-    addEventListener(
-      event.type,
-      (native) => native.isTrusted && native.stopImmediatePropagation(),
-      own,
-    );
+    told.add(event.type);
   };
   const tellHash = () => {
     if (new URL(oldURL).hash !== new URL(newURL).hash)
@@ -1163,6 +1155,13 @@ function tellPageOfStep({ destination, navigationType, signal }               ) 
       { once: true, signal },
     );
 }
+// The events Leaf has fired for the step under way, whose own from the browser is one
+// too many. A window's listeners hear in the order they joined, in Chromium whatever
+// their phase, so `stopTold` joins as Leaf mounts, before any script of the page runs.
+const told = new Set        ();
+const stopTold = (event       ) => {
+  if (event.isTrusted && told.delete(event.type)) event.stopImmediatePropagation();
+};
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every
 // engine fires as it applies a same-document traversal, or when the traversal is

@@ -46,7 +46,7 @@ from leaf.source import render_probes as render_probes_model
 pytestmark = pytest.mark.shifts_unsurveyed
 
 # The status the panel's empty field says while the server does not answer.
-OFFLINE = re.compile(r"^Lost the connection")
+OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
 
 
 # Counts, in the page, each news stream and each state read it asks, keeps a record of
@@ -706,7 +706,7 @@ def test_a_page_whose_module_failed_to_load_asks_its_server_once_more(
         assert len(failed) == 1, failed
     else:
         expect(
-            page.get_by_text("Leaf couldn't start. Waiting for Leaf to update.")
+            page.get_by_text("Leaf couldn't start. This page reloads when it can.")
         ).to_be_visible()
         holding(page, rounds, 3, "three probe rounds from the replacement document")
     assert len(documents) == 2, documents

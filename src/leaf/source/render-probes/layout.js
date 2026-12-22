@@ -16,6 +16,7 @@ import {
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import {
+  closings,
   isSVG,
   openRoot,
   renderedParent,
@@ -250,6 +251,8 @@ function containedSpace() {
 // to what the browser draws, leaving out skipped content such as a tab not chosen: a
 // reading of the view the user has asks nothing of it, and asking would make the
 // browser style and lay out each such subtree first (runtime/lib/shadow-tree.js, `skipped`).
+// Either way it stops at a closed box, such as a disclosure, whose arrangement no window
+// shows until the user opens it.
 /** @param {string[]} open */
 export function arrangedBoxes(open, { shown = false } = {}) {
   const page = pageDocument();
@@ -287,9 +290,10 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     const authored = widget ? authoredIn(el) : null;
     const container = authored ?? el;
     const basePath = authored ? pathBetween(el, authored, path) : path;
-    [...container.children].forEach((child, i) =>
-      walk(child, `${basePath} > :nth-child(${i + 1})`),
-    );
+    [...container.children].forEach((child, i) => {
+      if (!closings(container, child).length)
+        walk(child, `${basePath} > :nth-child(${i + 1})`);
+    });
   };
   walk(page, "body");
   return boxes.flatMap(([box, path]) => {
@@ -542,10 +546,11 @@ function misplacements() {
     descendants,
     { styleOf, rectOf },
   );
-  const wides = new Set(
-    [...main.querySelectorAll("[data-lf-space]")].filter((el) =>
-      breaksOut(styleOf(el)),
-    ),
+  // Asked only of a box the page draws and those it stands in: the style of one in a
+  // closed disclosure makes the browser lay out all the disclosure holds to answer
+  // (`skipped`, runtime/lib/shadow-tree.js), again at every width.
+  const isWide = memo(
+    (el) => el.hasAttribute("data-lf-space") && breaksOut(styleOf(el)),
   );
   // A widget the registry declares wide is answered for out here, the way
   // absolutely-positioned margin content is: standing past the column is what it was
@@ -585,13 +590,12 @@ function misplacements() {
   // and wrong in the direction that costs: a child that paints past its own widget's
   // box does not grow that box, so exempting the subtree makes the widget's rect prove
   // something about itself alone.
-  /** @param {Element} el */
-  const insideWide = (el) => {
-    if (!wides.size) return null;
-    for (let a = el.parentElement; a && a !== main; a = a.parentElement)
-      if (wides.has(a)) return a;
-    return null;
-  };
+  /** @type {(el: Element) => Element | null} */
+  const insideWide = memo((el) => {
+    const a = el.parentElement;
+    if (!a || a === main) return null;
+    return isWide(a) ? a : insideWide(a);
+  });
   // What a wide widget may not escape, whatever the page has room for: the nearest
   // thing between it and the column that draws a box of its own. Asked of the drawing
   // rather than of a list of tags, because the fault is visual and so is the property
@@ -657,7 +661,8 @@ function misplacements() {
   /** @type {Map<Element, [number, boolean, Element | null, Element | null]>} */
   const over = new Map();
   for (const el of descendants) {
-    const wide = wides.has(el);
+    if (!pageBox(el) || !visible(el)) continue;
+    const wide = isWide(el);
     // A wide widget is asked whatever it stands in, where everything else is excused
     // by a scroll container above it. The excuse is about the column — a box inside a
     // scroller is drawn only as far as the scroller reaches, so it cannot spill onto
@@ -665,7 +670,7 @@ function misplacements() {
     // against the box that frames it, and a board scrolls, so the excuse would spare
     // every card on every board the only reading that applies to it, and a diagram in
     // a card drawn across the neighbouring column would read as clean.
-    if (!pageBox(el) || !visible(el) || (!wide && answeredFor(el))) continue;
+    if (!wide && answeredFor(el)) continue;
     const b = rectOf(el);
     if (b.width < 1) continue;
     const frame = wide ? framing(el) : null;
@@ -775,8 +780,8 @@ function misplacements() {
   // positioned label does. Report a wide exhibit that crosses that occupied room.
   // Blocks in the document's native flow own their boxes; this reading covers only
   // furniture `marginReading` finds outside the column.
-  for (const el of wides) {
-    if (!visible(el)) continue;
+  for (const el of main.querySelectorAll("[data-lf-space]")) {
+    if (!visible(el) || !isWide(el)) continue;
     const b = rectOf(el);
     const hit = marginElements.find((r) => {
       if (el.contains(r) || r.contains(el)) return false;

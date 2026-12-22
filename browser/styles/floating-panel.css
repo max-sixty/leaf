@@ -15,7 +15,7 @@
    so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
    report of trouble that the page retries on its own reads red, dimmer than an error
    (`data-lf-tone="blocked"`, below). Every row is one line. */
-@scope (.lf-chrome) {
+:where(.lf-chrome) {
   .lf-floating-panel {
     --lf-fp-surface: light-dark(
       var(--lf-paper),
@@ -234,6 +234,29 @@
   .lf-floating-panel[data-lf-open] .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
+  }
+  /* What waits for the user while the field can't say it (panel/field.ts, `covered`), on a
+     line of its own over the words, on the side the row grows toward, so its coming and
+     going moves none of them. It wears the empty field's faces, and stands on the panel's
+     ground outside the box the caret makes of the field, which reaches one of the gap's two
+     pads toward it. Under a finger the line and a pad on each side hold its press's reach. */
+  .lf-fp-row:has(> .lf-fp-ready) {
+    flex-wrap: wrap;
+    row-gap: calc(2 * var(--lf-thread-pad));
+  }
+  .lf-fp-ready {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    gap: 0.35em;
+    box-sizing: border-box;
+    min-height: calc(var(--lf-aim-floor) - 2 * var(--lf-thread-pad));
+    padding-inline-start: var(--lf-thread-text-inset);
+    color: var(--lf-quiet);
+    font: var(--lf-font-message);
+  }
+  .lf-floating-panel[data-lf-flipped] .lf-fp-ready {
+    order: 1;
   }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
@@ -477,7 +500,8 @@
      panel's hairline stays just outside the ring: covering it would stand the ring
      outside the card, whose clip Safari can't widen (`overflow-clip-margin`).
 
-     The row gives up its line while the ring stands. The ring is the field's slot's
+     The row gives up its hairline while the ring stands at its top, which it doesn't
+     under a newer page's line (`.lf-fp-ready`). The ring is the field's slot's
      (`.lf-fp-field`), which the editor names as its face, rather than the editor's, so
      Send, standing in the editor's corner, stays put. It
      is drawn on a box laid over what the slot holds (surfaces.css, "A focused box
@@ -500,13 +524,18 @@
     z-index: 1;
     border-radius: inherit;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus),
+  .lf-floating-panel:not([data-lf-flipped])
+    .lf-fp-row
+    > .lf-fp-ready
+    ~ .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
   .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
+  .lf-floating-panel[data-lf-open]
+    .lf-fp-row:has(leaf-text:focus):not(:has(> .lf-fp-ready)) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just outside the box
@@ -1075,6 +1104,7 @@
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
+    .lf-fp-ready,
     .lf-fp-opened {
       display: none;
     }
@@ -1838,13 +1868,10 @@
     font: var(--lf-font-small);
     color: var(--lf-muted);
   }
-  /* The message a card quotes from its thread stands as a quote, a stripe in the
-     ring's ink down its start edge, so its author's line reads as part of the card
-     rather than the start of the next one. Messages a decision's card carries from
-     several threads stand as separate quotes. */
+  /* The message a card quotes from its thread stands indented, so its author's line
+     reads as part of the card rather than the start of the next one. */
   .lf-fp-on-item .lf-fp-asked:not(:empty) {
-    border-inline-start: 2px solid var(--lf-fp-ring);
-    padding-inline-start: 10px;
+    padding-inline-start: 12px;
   }
   .lf-fp-asked + .lf-fp-asked {
     margin-block-start: calc(var(--lf-msg-gap) / 2);
@@ -1868,13 +1895,11 @@
     color: var(--lf-muted);
   }
   /* A line of answers is a button's height even where it holds only words, so the Undo
-     a reading brings an answer later moves nothing beside it. Its minimum sizes the
-     content, leaving any card spacing outside the line a button fills. Wrapped lines
-     stand two reaches apart, since each answer's reach stands `--lf-reach-room` past
-     its face under a finger (surfaces.css). */
+     a reading brings an answer later moves nothing beside it. Wrapped lines stand two
+     reaches apart, since each answer's reach stands `--lf-reach-room` past its face
+     under a finger (surfaces.css). */
   .lf-fp-answers {
     --lf-line: var(--lf-fp-press);
-    box-sizing: content-box;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2276,10 +2301,10 @@
   /* The active `<lf-leaf-icon>` owns the seat's outer box (`idioms.css`,
      `panel/leaf-icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
      the real `.lf-fp-leaf` button (`panel/panel.js`, `LeafIcon`), so the button
-     sits as a descendant of `.lf-chrome` (matching this `@scope`, `chrome-guard.css`,
+     sits as a descendant of `.lf-chrome` (matching this block, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */
-  :scope.lf-fp-seat {
+  &.lf-chrome.lf-fp-seat {
     display: flex;
     inline-size: 100%;
     block-size: 100%;
@@ -2289,7 +2314,7 @@
     color-scheme: inherit;
     transition: background-color var(--lf-motion-disclosure);
   }
-  :scope.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
+  &.lf-fp-seat[data-lf-cleared] {
     background: var(--lf-ok-wash);
   }
   .lf-fp-leaf[data-lf-seated] {

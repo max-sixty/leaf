@@ -51,11 +51,13 @@ def test_the_band_follows_the_pages_the_session_holds(
     assert server is not None
     url, title = server["url"], published["title"]
     band([(f"Leaf {title}", url)])
-    # A /clear ends the session and starts none; the next turn follows again.
+    # A /clear ends the session, and a /resume back to it starts none. The next prompt
+    # takes its pages back, and the turn it opens follows them again.
     claude_code.emit(
         "session.end", {"reason": "clear", "sessionId": claude_code.session}
     )
     band([])
+    claude_code.emit("prompt.submit", {"text": "Carry on."})
     claude_code.emit("turn.start", {"text": "", "turnId": "t"})
     band([(f"Leaf {title}", url)])
     comment = append_carried_log_record(

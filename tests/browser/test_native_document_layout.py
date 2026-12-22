@@ -1,6 +1,8 @@
 """Document geometry the Layouts give natively, complete before runtime modules
 activate."""
 
+from urllib.parse import urlsplit
+
 import pytest
 from in_page import native_document_layout
 from playwright.sync_api import expect
@@ -262,6 +264,32 @@ def test_a_framed_image_keeps_its_height_as_it_loads(request, serve, engine):
     page.wait_for_function("""() =>
       [...document.querySelectorAll("#room img")].every((image) => image.naturalWidth)""")
     assert [size[:2] for size in sizes()] == [size[:2] for size in before]
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_lazy_image_far_down_the_page_waits_for_the_reader(request, serve, engine):
+    """The page draws every image in one task, so once the near one has arrived a far
+    one that was asked for with it would have been asked for too."""
+    near, far = SHOT_SRC["before"], SHOT_SRC["after"]
+    source = leaf_page(
+        "Pictures",
+        f"""<h1>Pictures</h1><p><img id="near" src="{near}" alt="Near"></p>
+<div style="height: 20000px"></div>
+<p><img id="far" src="{far}" loading="lazy" alt="Far"></p>""",
+    )
+    context = request.getfixturevalue(engine).new_context()
+    asked = []
+    context.on("request", lambda sent: asked.append(urlsplit(sent.url).path))
+    page = open_page(
+        context.browser,
+        serve(source, media={near: SHOTS["before"], far: SHOTS["after"]}),
+        context=context,
+    )
+    drawn = "id => document.getElementById(id).naturalWidth > 0"
+    page.wait_for_function(drawn, arg="near")
+    assert near in asked and far not in asked
+    page.locator("#far").scroll_into_view_if_needed()
+    page.wait_for_function(drawn, arg="far")
 
 
 def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):

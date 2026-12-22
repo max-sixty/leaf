@@ -224,7 +224,7 @@ import type {
 } from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
-import type { createThreadDestinations } from "./thread/destination.js";
+import type { OpenThread, ShowElement } from "./thread/destination.js";
 import type { Anchor, Event, Message } from "../../types/domain.js";
 import type { createCommandDispatch, UndoCandidate } from "./pending/dispatch.js";
 import type { NoticePress } from "../transport/notifications.js";
@@ -345,7 +345,7 @@ function reactionPlace(event: {
   anchor?: Anchor | null | undefined;
   about?: EventMap["comment"]["about"];
 }): Inline {
-  if (event.kind === "reply") return "the reply";
+  if (event.kind === "reply") return "the message";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }
@@ -756,8 +756,8 @@ export function createUndo({
   resumeDraft,
 }: {
   post: ReturnType<typeof createCommandDispatch>["post"];
-  openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
-  showElement: ReturnType<typeof createThreadDestinations>["showElement"];
+  openThread: OpenThread;
+  showElement: ShowElement;
   resumeDraft: (context: string, route?: DraftRoute) => Promise<void>;
 }) {
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,

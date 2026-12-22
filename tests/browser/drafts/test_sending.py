@@ -1457,6 +1457,27 @@ def test_a_held_selection_comment_preserves_a_newer_exact_draft(held_events, ser
     assert comments[0]["attempt"]
 
 
+def test_a_comment_logged_under_an_empty_box_on_its_passage_leaves_the_box(
+    held_events, serve
+):
+    """The box opened again on a passage before its last comment is logged holds none of
+    that comment's words, so logging it leaves the box, and the next key lands there."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "The first comment.")
+    page.keyboard.press("ControlOrMeta+Enter")
+    holding(page, held, 1, "the first comment")
+    compose(page, "#p3")
+
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    page.keyboard.type("Next")
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Next")
+
+
 def test_taking_back_a_message_puts_its_words_back_in_its_box(browser, serve):
     """Undo takes a sent message back to draft rather than discarding it. A reply's
     words go back to its thread's reply box, and those of the comment that opened the
@@ -1623,7 +1644,7 @@ def test_a_package_widget_that_declares_its_words_gets_them_back_on_undo(
     words = "Words the user wrote, then took back."
     write(box, words)
     with sending(page, "the note"):
-        page.get_by_role("button", name="Save").click()
+        page.get_by_role("button", name="Save", exact=True).click()
     expect(page.locator("#note .note-saved")).to_have_text(words)
     expect(box).to_have_js_property("value", "")
     undo(page)

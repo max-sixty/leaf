@@ -31,6 +31,7 @@ from render_harness import (
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
+    hide_and_show,
     hold_routes,
     holding,
     is_problem,
@@ -93,12 +94,13 @@ VISUAL_ACTION_TIMING = """
 
 
 def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
-    """Acquiring web storage can itself throw before any method is called.
+    """Acquiring web storage can itself throw before any method is called, and a
+    browser that refuses cookies drops each write silently.
 
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the Leaf icon.
+    panel folds to the Leaf icon and stays folded as the reader comes back to the tab.
     """
     page = open_page(
         browser,
@@ -109,6 +111,11 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
               configurable: true,
               get() { throw new DOMException('blocked', 'SecurityError'); },
             });
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
         """,
     )
     expect(page.locator("main")).to_be_visible()
@@ -124,6 +131,8 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     page.locator("body").focus()
     page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    hide_and_show(page)
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
 
 
@@ -302,6 +311,56 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
         playground.get_by_role("radio", name="Status strip", exact=True)
     ).to_be_checked()
     expect(panel_field(page)).not_to_have_attribute("placeholder", LOADING)
+
+
+# Each value the recorded option's pick shows, in order, from the document's start.
+RECORDED_PICK_STATES = """
+  window.__lfPickStates = [];
+  new MutationObserver(() => {
+    const shown = document.querySelector('#recorded-b .lf-pick')?.getAttribute('aria-checked');
+    const states = window.__lfPickStates;
+    if (shown != null && states.at(-1) !== shown) states.push(shown);
+  }).observe(document, {subtree: true, childList: true, attributes: true});
+"""
+
+
+def test_a_widget_first_draws_the_answer_its_page_already_holds(browser, serve):
+    """A page whose first state answer is in hand before a widget's module arrives draws
+    the user's recorded answer in the widget's first draw, rather than the author's
+    starting state and then the user's. Holding the module until the page has applied
+    the answer puts the answer first."""
+    url = serve(
+        leaf_page(
+            "Recorded",
+            '<lf-group id="recorded-question" label="Which colour?">'
+            "<h2>Which colour?</h2>"
+            '<lf-options id="recorded"><lf-option id="recorded-a">Red</lf-option>'
+            '<lf-option id="recorded-b">Blue</lf-option></lf-options></lf-group>',
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "recorded",
+            "verb": "choose",
+            "detail": {"value": ["recorded-b"]},
+            "answered": True,
+        },
+    )
+    page = browser.new_page()
+    page.add_init_script(RECORDED_PICK_STATES)
+    with hold_routes(page, "**/widgets/lf-options.js") as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the widget's module")
+        page.wait_for_function("() => document.body.hasAttribute('data-lf-reading')")
+    wait_until_ready(page)
+    expect(page.locator("#recorded-b .lf-pick")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    assert page.evaluate("() => window.__lfPickStates") == ["true"]
 
 
 def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
@@ -775,7 +834,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
 
 
 # The notice the readable page a failed entry module leaves shows.
-WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+WAITING = "Leaf couldn't start. This page reloads when it can."
 
 
 def recover_from_a_failed_entry(page, replacement, meanwhile):

@@ -270,6 +270,7 @@
         margin-top: 0.3rem;
       }
       .ws-slider {
+        --fill: calc(var(--part) * 100%);
         position: relative;
         display: block;
         height: 30px;
@@ -282,7 +283,7 @@
         content: "";
         position: absolute;
         inset: 0 auto 0 0;
-        width: var(--fill, 0%);
+        width: var(--fill);
         background: var(--ws-fill);
         pointer-events: none;
       }
@@ -291,7 +292,7 @@
         position: absolute;
         top: 8px;
         bottom: 8px;
-        left: calc(var(--fill, 0%) - 5px);
+        left: calc(var(--fill) - 5px);
         width: 2px;
         border-radius: 1px;
         background: var(--ws-ink);
@@ -399,22 +400,115 @@
       .decision-card__meta span:last-child {
         width: 70%;
       }
+      /* A finger moves a slider only from its handle, on an iPhone at least, so here each
+         shows one, 28px across in a reach of 44. Its name and number stand over the bar,
+         clear of the handle at either end. */
+      @media (any-pointer: coarse) {
+        .ws-slider {
+          --reach: 44px;
+          --bar: linear-gradient(
+            90deg,
+            var(--ws-ink-2) calc(var(--reach) / 2 + (100% - var(--reach)) * var(--part)),
+            var(--ws-fill) 0
+          );
+          --handle: radial-gradient(
+            circle,
+            var(--ws-card) 12.5px,
+            var(--ws-ink-2) 13px 14px,
+            transparent 14.5px
+          );
+          height: auto;
+          padding-top: 14px;
+          border-radius: 0;
+          background: none;
+          overflow: visible;
+        }
+        .ws-slider::before,
+        .ws-slider::after {
+          content: none;
+        }
+        .ws-slider-name,
+        .ws-slider-value {
+          line-height: 18px;
+        }
+        .ws-slider-name {
+          left: 0;
+        }
+        .ws-slider-value {
+          right: 0;
+        }
+        .ws-slider input {
+          position: static;
+          display: block;
+          height: var(--reach);
+          appearance: none;
+          background: none;
+          opacity: 1;
+        }
+        .ws-slider input::-webkit-slider-runnable-track {
+          height: 6px;
+          border-radius: 3px;
+          background: var(--bar);
+        }
+        .ws-slider input::-moz-range-track {
+          height: 6px;
+          border-radius: 3px;
+          background: var(--bar);
+        }
+        .ws-slider input::-webkit-slider-thumb {
+          appearance: none;
+          width: var(--reach);
+          height: var(--reach);
+          margin-top: calc(3px - var(--reach) / 2);
+          background: var(--handle);
+          box-shadow: none;
+        }
+        .ws-slider input::-moz-range-thumb {
+          width: var(--reach);
+          height: var(--reach);
+          border: 0;
+          background: var(--handle);
+        }
+        .ws-colour {
+          height: 44px;
+        }
+      }
+      /* On a phone the cards and the controls are one run, so the card being changed can
+         stay at the window's top while its sliders are used. */
       @media (width < 47.5rem) {
         lf-shadow-workshop {
-          grid-template-columns: 1fr;
+          display: block;
+        }
+        .ws-stage,
+        .ws-stage-levels {
+          display: contents;
+        }
+        .ws-stage > :first-child {
+          padding: 1.5rem 1rem 0;
+        }
+        .ws-level {
+          grid-template-columns: minmax(0, 196px) minmax(0, 7rem);
+          justify-content: center;
+          width: 100%;
+        }
+        lf-shadow-workshop .ws-level {
+          padding: 0.875rem 1rem;
+        }
+        .ws-level::before {
+          left: 0;
+        }
+        .ws-level[aria-pressed="true"] {
+          position: sticky;
+          top: var(--lf-top);
+          z-index: 1;
+          background: var(--ws-canvas);
+        }
+        .ws-level .decision-card {
+          width: auto;
         }
         .ws-inspector {
           border-left: 0;
           border-top: 1px solid var(--ws-rule);
-        }
-        .ws-stage {
-          padding: 1.5rem 1rem;
-        }
-        .ws-level {
-          grid-template-columns: minmax(0, 196px) minmax(0, 7rem);
-        }
-        .ws-level .decision-card {
-          width: auto;
         }
       }
     </style>
@@ -427,7 +521,8 @@
         <lf-playground id="shadow-playground" data-width="available">
           <lf-shadow-workshop id="shadow-workshop"></lf-shadow-workshop>
           <lf-playground-output id="shadow-instruction">
-            Keep the current shadow tokens in <code>src/styles/tokens.css</code>.
+            Set the shadow tokens in <code>src/styles/tokens.css</code> to these values,
+            then show me the DecisionCard at all three elevations in light and dark.
           </lf-playground-output>
         </lf-playground>
       </lf-group>

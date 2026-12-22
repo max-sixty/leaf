@@ -12,7 +12,7 @@ Your agent gives every plan, review and design an interface of its own. Explore 
 question any part, decide on the page, and watch the work change in response. Leaf works
 with Claude Code, Codex and Antigravity.
 
-![A sentence is selected and commented on, the agent answers beside it and revises the sentence, and an option is picked](https://raw.githubusercontent.com/max-sixty/leaf-assets/95e1e7f14729375200f40d69901b8460e068fe68/demo/demo.gif)
+<p align="center"><img width="456" alt="A sentence in a step of a plan is selected and commented on. 20 seconds later the step says what the comment asked for, and the agent’s answer is under it." src="https://raw.githubusercontent.com/max-sixty/leaf-assets/e57e0ffbe55d9299e34c4cb665576c2d36ee3e34/demo/demo.gif"></p>
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your own copy in about half a minute.
@@ -40,14 +40,17 @@ later:
 <summary>Codex</summary>
 
 ```
-git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
-codex plugin marketplace add ~/.codex/leaf
+mkdir -p ~/.codex/leaf && curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf leaf-main &&
+codex plugin marketplace add ~/.codex/leaf &&
 codex plugin add leaf@leaf
 ```
 
 When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks can pass on
 your comments while the agent works. The first time it asks to run Leaf’s tool, choose
 “Allow for this session”, or it asks again at every step.
+
+The download holds only what Leaf runs. To update it, see
+[How it works](https://leaf.page/how-it-works/#machine-update).
 
 </details>
 
@@ -69,7 +72,7 @@ pi install git:github.com/max-sixty/leaf
 
 </details>
 
-Then ask: “Use Leaf to suggest three improvements to this project, and let me pick one.”
+Then ask: “Use Leaf to suggest three improvements to this project, and do the one I pick.”
 
 ## Examples
 
@@ -79,15 +82,15 @@ Agents built these pages, and you can use each one, or any in the
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95e1e7f14729375200f40d69901b8460e068fe68/examples/example-notification-playground.jpg"></a><br>
+      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/e57e0ffbe55d9299e34c4cb665576c2d36ee3e34/examples/example-notification-playground.jpg"></a><br>
       Move the sliders on two notification designs and send the agent the settings you chose
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95e1e7f14729375200f40d69901b8460e068fe68/examples/example-wt-merge.jpg"></a><br>
+      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/e57e0ffbe55d9299e34c4cb665576c2d36ee3e34/examples/example-wt-merge.jpg"></a><br>
       Flip the flags of a merge command and replay each step it runs
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/95e1e7f14729375200f40d69901b8460e068fe68/examples/example-pr-walkthrough.jpg"></a><br>
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/e57e0ffbe55d9299e34c4cb665576c2d36ee3e34/examples/example-pr-walkthrough.jpg"></a><br>
       Review a pull request with the findings, the diff and the approval on one page
     </td>
   </tr>

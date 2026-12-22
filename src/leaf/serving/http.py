@@ -26,6 +26,7 @@ import re
 import time
 from collections.abc import Mapping
 from dataclasses import replace
+from email.utils import formatdate
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
@@ -35,12 +36,13 @@ import anyio
 import anyio.from_thread
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import preview_metadata
+from leaf.base.server import is_loopback, preview_metadata
 from leaf.log.observation_log import append_observations
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
@@ -219,6 +221,7 @@ class PageEndpoint:
         async def deliver(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
+                headers["Date"] = formatdate(usegmt=True)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
                 headers.update(self._delivery_headers())
                 if self.sample_request:
@@ -229,6 +232,11 @@ class PageEndpoint:
                 message = {**message, "body": b""}
             await send(message)
 
+        # A reader on another device waits on the network, and one on this machine would
+        # wait on the compression. A website's edge compresses for its own readers.
+        client = scope.get("client")
+        if self.release is None and client and not is_loopback(client[0]):
+            response = GZipMiddleware(response, compresslevel=6)
         await response(scope, receive, deliver)
 
     def _response(self) -> Response:

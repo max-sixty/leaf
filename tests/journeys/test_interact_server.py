@@ -64,6 +64,8 @@ from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.package import read_package
+from leaf.source.registry.contract import browser_registry
 from leaf.source.runtime_selection import executing, execution_identity, serving_runtime
 from leaf_dev.page_fixtures import package_selection_args
 
@@ -1557,7 +1559,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     sheet.write_text("p { color: red; }")
     page = tmp_path / "page"
     page.mkdir()
-    vendoring_model.start_throwaway_page(page, package)
+    vendoring_model.start_throwaway_page(page, read_package(package))
     document = structure_model.SourceDocument(
         "<!doctype html><html><head><title>Frozen</title></head>"
         '<body><main><p>Frozen</p><template id="practice" data-sample>'
@@ -1575,7 +1577,9 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
     # Replace the copied package before the preview's first request. Its live
     # reader moves on; the frozen check still loads exactly what it captured.
     sheet.write_text("p { color: blue; }")
-    vendoring_model.start_throwaway_page(page, package)
+    copy = page / "package-copies/custom"
+    shutil.rmtree(copy)
+    read_package(package).write(copy)
     assert execution_identity(original) != identity
     assert executing(original).resources["/theme.css"].data != frozen_sheet
     with hosting_model.TemporaryPageServer(
@@ -1595,7 +1599,8 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert fetch(preview.origin + root + "/theme.css") == (200, frozen_sheet)
         status, registry = fetch(preview.origin + root + "/registry.json")
         assert status == 200
-        assert json.loads(registry) == snapshot.context.registry
+        assert snapshot.context.registry is not None
+        assert json.loads(registry) == browser_registry(snapshot.context.registry)
 
         status, raw = fetch(
             preview.origin + "/api/samples",
@@ -1668,8 +1673,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             )
             assert answer.headers["Referrer-Policy"] == "no-referrer"
             assert answer.headers.get("Access-Control-Allow-Credentials") is None
-        with urllib.request.urlopen(first + "/") as answer:
-            assert answer.headers.get("Content-Security-Policy") is None
+        assert fetch(first + "/", token=None)[0] == 200
         assert fetch(first + "/api/state", token=None)[0] == 200
         assert (
             fetch(

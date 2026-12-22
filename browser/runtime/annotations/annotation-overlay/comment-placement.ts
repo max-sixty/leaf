@@ -9,7 +9,9 @@
 
    A comment stands by what it is about. `clear` is the box it keeps
    clear of, as the page shows it: the paragraph holding a passage, the element, or the
-   row a pointing gesture named in it (readings/pointed-place.js). `extent` is that box whole,
+   row a pointing gesture named in it (readings/pointed-place.js). A part of a drawing,
+   such as a chart's point or a diagram's box, is such a row of the drawing, so beside it
+   a surface leaves in view what the part is compared with. `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
    from. `row` is the line it stands level with beside `clear`, and `firstRow` and
    `lastRow` the first and last it may be held level with: a passage's first line for
@@ -19,7 +21,8 @@
    the unclipped box: the top of a clipped box is the window's edge, and a card level
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
-   or its right edge where their text's `direction` is right-to-left (`direction`).
+   or its right edge where their text's `direction` is right-to-left (`direction`); or
+   the left edge of a drawing's part.
    Under or over, a card's place keeps room for the measure (`--lf-thread-card`), or the
    boundary's width where that is narrower, running from `column` the way the words
    read, so where it would carry the card past the boundary's edge it stands further in
@@ -64,8 +67,9 @@
    itself the target over the pane beside it.
 
    `commentSide` chooses the side (`side-order`, `side-under-or-over`) for the thread's
-   footprint rather than the box's, so the box stands where its card can, and counts
-   what the reading region can still scroll toward a side's room. A touch screen
+   footprint rather than the box's, so the box stands where its card can. It counts
+   what the reading region can still scroll toward a side's room only where neither
+   under nor over shows the least height. A touch screen
    prefers under because Leaf cannot read where the platform's selection menu stands.
    `commentPlacement` holds the side (`side-held`) until the boundary's `key`, the
    chrome over the columns the surface landed across, or `extent`'s width changes.
@@ -205,6 +209,7 @@
    scale, and `fit` is handed lengths in that space, as CSS sizes the surface in it. */
 
 import { scrollAxes } from "../../dom/element-axes.js";
+import { visualOwner } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import {
   carried,
@@ -341,27 +346,38 @@ type ScaledData = {
   last: number;
 };
 
+// The drawing a part such as a chart's point belongs to (`side-drawing`), or `about`
+// itself where it is no drawing's part.
+export const drawingOf = (about: Element) =>
+  visualOwner(about, { unclaimed: false })?.element ?? about;
+
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
-// isn't drawn. A surface making its room reads this alone (`makeRoom`).
+// isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
+// `column` is the part's left edge. A surface making its room reads this alone
+// (`makeRoom`).
 export function attachmentClearance(
   target: Element,
   point: Element | null = null,
-): Clearance | null {
+): (Clearance & { column: number | null }) | null {
   if (!visibleTargetParts(target).length) return null;
+  const about = point ?? target;
+  const drawing = drawingOf(about);
+  const [subject, row] = drawing === about ? [target, point] : [drawing, about];
   const clips = new Map();
   const shown = union(
-    shownParts(target)
+    shownParts(subject)
       .map((part: Element) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
-  const whole = shownExtent(target) ?? target.getBoundingClientRect();
-  const extent = point ? pointBand(whole, point) : whole;
+  const whole = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const extent = row ? pointBand(whole, row) : whole;
   return {
-    element: point ?? target,
-    clear: point ? extent : (shown ?? whole),
+    element: row ?? subject,
+    clear: row ? extent : (shown ?? whole),
     extent,
-    room: markRoom(target, whole, COMMENT_GAP, commentMarkSpan()),
+    room: markRoom(subject, whole, COMMENT_GAP, commentMarkSpan()),
+    column: drawing === about ? null : about.getBoundingClientRect().left,
   };
 }
 export function commentAttachment({
@@ -395,7 +411,7 @@ export function commentAttachment({
     row: (first ?? extent).top,
     firstRow: held ? extent.top : first.top,
     lastRow: held ? extent.bottom : first.top,
-    column: first ? (direction === "rtl" ? first.right : first.left) : null,
+    column: first ? (direction === "rtl" ? first.right : first.left) : near.column,
     direction,
     margin: marginSpot(target, point, passage?.range),
     scroller: enclosingScroller(context),
@@ -730,16 +746,18 @@ export function commentSide({
   if (besideFits("left", { clear, room, boundary, width })) return "left";
   const below = reachableRoom("bottom", extent, room, boundary, scroller, element);
   const above = reachableRoom("top", extent, room, boundary, scroller, element);
-  // Prefer a side that already shows the compact surface. Reachable room breaks
-  // the tie; a fresh card may then use makeRoom to open clear of its target.
+  // Prefer a side that already shows the compact surface.
   const fitsBelow = below.shown >= LEAST_HEIGHT;
   const fitsAbove = above.shown >= LEAST_HEIGHT;
   if (fitsBelow !== fitsAbove) return fitsBelow ? "bottom" : "top";
   if (coarse && below.reachable >= LEAST_HEIGHT) return "bottom";
-  return below.reachable > above.reachable ||
-    (below.reachable === above.reachable && below.shown > above.shown)
-    ? "bottom"
-    : "top";
+  // Where both show it, the side showing more room: growing never scrolls the page
+  // (`size-page-still`), so an answer arriving under the text has only the room that
+  // shows. Where neither does, the room depends on what opening can scroll (`makeRoom`).
+  const [down, up] = fitsBelow
+    ? [below.shown, above.shown]
+    : [below.reachable, above.reachable];
+  return down > up || (down === up && below.shown > above.shown) ? "bottom" : "top";
 }
 
 // The minimum width chooses the side: a side whose room holds less stands nothing. The

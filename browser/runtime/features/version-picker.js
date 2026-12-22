@@ -6,7 +6,8 @@
  * publication and comparison signals. The picker owns the complete version list,
  * where each version older than the one shown offers a Compare that marks what
  * changed since it, and names the version the user last saw (host/since-seen.js)
- * "last seen" while the page has changed since it. Versions opens on the version it
+ * "last seen" while the page has changed since it, or lists the draft they left as "Your
+ * last visit" where no version is that old. Versions opens on the revision it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
  * (panel/keys.ts). A lit Compare clears the comparison. The
  * picker's presentation needs no application capability, so it lives at module scope,
@@ -25,6 +26,10 @@ import { Errors } from "../transport/errors.js";
 
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
+
+// A revision a comparison can start from: a stamped version, or a draft the user saw,
+// which `visit` names by when.
+
 
 
 
@@ -64,8 +69,8 @@ class VersionPicker {
   activate(entry       ) {
     this.#activate?.(entry);
   }
-  compare(version               ) {
-    this.#compare?.(version);
+  compare(revision        ) {
+    this.#compare?.(revision);
   }
   latest() {
     this.#latest?.();
@@ -83,25 +88,17 @@ const latestVersionLabel = ({
 
 
  )                =>
-  failed
-    ? LATEST_FAILED
-    : activeLabel
-      ? `New page available → open ${activeLabel}`
-      : null;
+  failed ? LATEST_FAILED : activeLabel ? `Open latest · ${activeLabel}` : null;
 
-// Version facts are selectors of the accepted application reading.
-export const stamped = (version        ) =>
-  runtime.versions.find((candidate) => candidate.version === version);
-
-// A comparison's base, built from a stamped version's entry: the revision the page is
-// compared with, its document's address, and its name in what the comparison says.
-export const revisionBase = ({ revision, version, url }                ) =>
-  Object.freeze({ revision, url, name: `v${version}` });
+// A comparison's base: the revision the page is compared with, its document's address,
+// and its name in what the comparison says.
+export const revisionBase = ({ revision, version, url, visit }              ) =>
+  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
 
 
 
 // Whether a revision can be compared with the one being read: any earlier one, which
-// is which stamped rows the menu builds a press onto.
+// is which rows the menu builds a press onto.
 export const comparableAt = (revision        , currentRevision               ) =>
   currentRevision !== null && revision < currentRevision;
 export const comparable = (get          , revision        ) =>
@@ -182,14 +179,18 @@ const shownBehind = (
       ? `v${currentStamp}`
       : `v${currentStamp} of ${active.version}`;
 
-// The version the user last saw, as their arrival found it (host/since-seen.js, `sawLast`).
-const lastSeen = createStateAtom                       (null);
-export const sawLast = (version                       ) => {
-  lastSeen.set(version);
+// The version the user last saw, or the draft they left where no version is that old, as
+// their arrival found it (host/since-seen.js, `sawLast`).
+const lastSeen = createStateAtom                     (null);
+export const sawLast = (base                     ) => {
+  lastSeen.set(base);
 };
-// The version the user last saw while the page being read is newer than it, which
-// Versions names "last seen" and offers first, or null.
-const seenBaseFor = (seen                       , currentRevision               ) =>
+// A row of Versions older than the one shown, by its revision.
+export const listed = (revision        ) =>
+  [...runtime.versions, lastSeen.peek()].find((entry) => entry?.revision === revision);
+// The base above while the page being read is newer than it, which Versions offers first,
+// or null.
+const seenBaseFor = (seen                     , currentRevision               ) =>
   seen && currentRevision !== null && seen.revision < currentRevision ? seen : null;
 // What a version's name says it is after its number, as in "v3 (latest version, last
 // seen)".
@@ -237,13 +238,23 @@ function menuRows(
     version: entry.version,
     name: `v${entry.version}${parenthesized([
       entry.version === latest && "latest version",
-      entry.revision === seen && "last seen",
+      entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
     current: entry.version === currentStamp,
     active: entry.revision === active.revision,
     comparable: currentRevision !== null && entry.revision < currentRevision,
   }));
+  if (seen?.visit)
+    entries.push({
+      revision: seen.revision,
+      version: null,
+      name: seen.visit.charAt(0).toUpperCase() + seen.visit.slice(1),
+      note: null,
+      current: false,
+      active: false,
+      comparable: true,
+    });
   for (const revision of drafts) {
     const isActive = revision === active.revision;
     entries.push({
@@ -274,7 +285,7 @@ function menuRows(
 // replaying an accepted state or consulting the rendered DOM as authority.
 const offeredRevision = (
   base                       ,
-  seen                       ,
+  seen                     ,
   versions                         ,
   revision               ,
 ) =>
@@ -317,9 +328,13 @@ function pickerModel(inputs              ) {
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
       // On the live page a newer revision stands behind it only while it waits for the
-      // user (features/version.js, `prepareActivation`), so the field says what is ready,
-      // in the token the picker names it by, and Open latest takes it.
-      ready: behind && LIVE_ROOT ? `${versionToken(active.version)} is ready` : null,
+      // user (features/version.js, `prepareActivation`), so the panel says what is ready,
+      // by its number where it has one, and Open latest takes it. A draft is a newer page
+      // here, since the user's own unsent words can stand beside it.
+      ready:
+        behind && LIVE_ROOT
+          ? `${active.version === null ? "A newer page" : versionToken(active.version)} is ready`
+          : null,
       news: sourceFailed || behind,
     }),
     rows:
@@ -330,7 +345,7 @@ function pickerModel(inputs              ) {
             currentStamp,
             currentLabel,
             revisionLabels,
-            seen: seen?.revision,
+            seen,
             drafts,
           }),
     selection: Object.freeze({
@@ -342,8 +357,8 @@ function pickerModel(inputs              ) {
   });
 }
 
-// The version Versions offers to compare with, which it opens at: the base, else the
-// version the user last saw while the page has changed since, else the newest version
+// The revision Versions offers to compare with, which it opens at: the base, else the
+// one the user last saw while the page has changed since, else the newest version
 // older than the one being read; null where none is older.
 export const offeredVersion = (get          ) => get(versionsAtom).selection.offered;
 

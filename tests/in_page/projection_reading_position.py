@@ -8,5 +8,5 @@ saved_place = InPage("tests/in_page/projection_reading_position.js", "savedPlace
 place_round_trip = InPage("tests/in_page/projection_reading_position.js", "placeRoundTrip")
 place_through_rewrap = InPage("tests/in_page/projection_reading_position.js", "placeThroughRewrap")
 place_through_growth = InPage("tests/in_page/projection_reading_position.js", "placeThroughGrowth")
-scroll_at_handover = InPage("tests/in_page/projection_reading_position.js", "scrollAtHandover")
-later_reading = InPage("tests/in_page/projection_reading_position.js", "laterReading")
+await_handover = InPage("tests/in_page/projection_reading_position.js", "awaitHandover")
+handed_over = InPage("tests/in_page/projection_reading_position.js", "handedOver")

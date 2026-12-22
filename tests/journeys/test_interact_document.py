@@ -663,7 +663,7 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
     """A block a user points at whole needs an id, or the aim falls through to
     the enclosing section. Advice on a passing run, not a gate, and quiet where a
     tight wrapper (a figure around a table) already gives the aim something to
-    hold, or where the id around a block encloses nothing else but a heading. One id
+    hold, or where the id around a block encloses nothing else but a heading or caption. One id
     around several such blocks holds none of them: a comment aimed at one screenshot in
     a table of them lands on the table."""
     drawing = '<svg viewBox="0 0 8 8" role="img" aria-label="{}"><rect width="8" height="8" /></svg>'
@@ -679,6 +679,8 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
         '<img alt="" /></td>'
         "</tr></table>"
         # A comment on any of these lands on the id around it, which holds nothing else.
+        f'<section id="shot"><figure>{drawing.format("Now")}<figcaption>Now</figcaption>'
+        "</figure></section>"
         '<section id="alone"><h3>Runs</h3><table><tr><td>1</td></tr></table></section>'
         '<div id="wrapped"><section><p>Wrapped once.</p></section></div>'
         '<section id="twice"><div><article><p>Wrapped twice.</p></article></div></section>'

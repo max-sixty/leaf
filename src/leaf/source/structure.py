@@ -683,11 +683,12 @@ def quoted_in(rec: dict, registry: dict) -> bool:
 
 
 def _holds_only(parent, child) -> bool:
-    """Whether `parent` shows nothing beside `child` but the heading that names it."""
+    """Whether `parent` shows nothing beside `child` but the heading or caption that
+    names it."""
     return all(
         node is child
         or (
-            node.tag in {*HEADINGS, "hgroup", "script", "style", "template"}
+            node.tag in {*HEADINGS, "hgroup", "figcaption", "script", "style", "template"}
             if isinstance(node, turbohtml.Element)
             else not (isinstance(node, turbohtml.Text) and node.data.strip())
         )
@@ -747,7 +748,7 @@ class Authoring:
         # nearest ancestor carrying an id, which is where a user's aim would otherwise
         # land, holds says something inside it takes an aim: a whole block that
         # lands there too, or an element with an id of its own, and lone says that
-        # ancestor holds nothing else but the block's heading (`_holds_only`).
+        # ancestor holds nothing else but the block's heading or caption (`_holds_only`).
         self.bare_blocks = []
         self._bare_wholes = {}  # each whole block's record, by where it starts
         # (tag, line, markers) per element wearing a data-lf-* attribute or lf-* class

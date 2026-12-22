@@ -129,7 +129,7 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
     A reader can select words directly. An image, table or other block needs
     a single target. An enclosing id serves unless it names an entire section
     or several blocks share it, and any id does where it encloses nothing else but a
-    heading. Only count the innermost targets, so a figure holding an image needs one
+    heading or caption. Only count the innermost targets, so a figure holding an image needs one
     id and a table of images needs one per image.
     Markup tells us which element a comment names, not how tightly its box
     fits the subject.

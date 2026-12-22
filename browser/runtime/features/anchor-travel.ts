@@ -311,8 +311,12 @@ export function createAnchorTravel({
   const clearFor: ClearFor = (destination, landed) =>
     clearance.peek()?.(destination, landed);
   // A placement through the margin where it stands, with `focusDestination`'s arguments.
-  const focusForNavigation: typeof focusDestination = (node, cause, options) =>
-    (marginFocus.peek() ?? focusDestination)(node, cause, options);
+  const focusForNavigation: typeof focusDestination = (node, cause, options) => {
+    const margin = marginFocus.peek();
+    return margin
+      ? margin(node, cause, options)
+      : focusDestination(node, cause, options);
+  };
 
   // The navigation the user's latest gesture started. A newer one supersedes it: its
   // intent ends, so it commits no handover, focus or history step, and an open it has

@@ -470,9 +470,6 @@ export function createMarginCard({
 
 
 
-
-
-
  ) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the

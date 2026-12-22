@@ -164,9 +164,7 @@ export function createThreadActions({
       {
         message = null,
         ...options
-      }
-
-           = {},
+      }                                                          = {},
     ) {
       const thread = threadNamed(key, readAtom(threadStateAtom));
       if (!thread) return null;

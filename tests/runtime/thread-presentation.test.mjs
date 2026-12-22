@@ -189,13 +189,13 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
     { placedAt: () => ({ place: host }) },
     {
       scrollToThread: async (_id, options) => {
-      order.push("scrollToThread:before-open");
-      host.style.display = "";
-      const opened = options?.open?.();
-      assert.ok(opened);
-      order.push("scrollToThread:after-open");
-      return true;
-    },
+        order.push("scrollToThread:before-open");
+        host.style.display = "";
+        const opened = options?.open?.();
+        assert.ok(opened);
+        order.push("scrollToThread:after-open");
+        return true;
+      },
       revealThread: async () => true,
       arrive: async () => true,
     },
@@ -261,11 +261,11 @@ test("a superseded navigation step to an undrawn thread target does not fall bac
     { placedAt: () => ({ place: host }) },
     {
       scrollToThread: async () => {
-      travelled += 1;
-      // Simulate a later gesture superseding the walk before `open` runs.
-      live = false;
-      return false;
-    },
+        travelled += 1;
+        // Simulate a later gesture superseding the walk before `open` runs.
+        live = false;
+        return false;
+      },
       revealThread: async () => true,
       arrive: async () => true,
     },

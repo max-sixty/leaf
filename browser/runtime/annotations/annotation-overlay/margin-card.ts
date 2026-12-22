@@ -469,10 +469,7 @@ export function createMarginCard({
   // The opening the card's own acts change: a card shown for no route records its
   // thread, a step to the next thread at its passage moves it on, and a close lets it go;
   // and where the margin reports what its card can draw (`supplyCard`).
-  opening: Pick<
-    typeof Opening,
-    "record" | "advance" | "release" | "supplyCard"
-  >;
+  opening: Pick<typeof Opening, "record" | "advance" | "release" | "supplyCard">;
 }) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the

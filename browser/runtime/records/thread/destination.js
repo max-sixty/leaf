@@ -91,7 +91,12 @@ import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";
-import {                createStateAtom, readAtom, stateOf } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  readAtom,
+  stateOf,
+} from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
 

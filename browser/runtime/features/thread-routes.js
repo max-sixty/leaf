@@ -480,7 +480,8 @@ export function createThreadRoutes(
         handOn();
         return opening.threadFocusTarget(id, { part, page: true });
       }
-      const place = preview && !navigationStep ? opening.threadTarget(readAtom, id) : null;
+      const place =
+        preview && !navigationStep ? opening.threadTarget(readAtom, id) : null;
       if (place && scroll && !opening.placeDrawn(readAtom, id)) {
         await reveal(place, intent).ready;
         if (!mayPresent()) return null;
@@ -613,7 +614,6 @@ export function createThreadRoutes(
     // which the opening records as Leaf's placement there (`drawnAtom`).
     return primary ? inPrimary(primary) : null;
   }
-
 
   // Where the user stands on a thread, or stood in a place a draw took away
   // (`holdCurrentLocation`): in its reply box, on Send among its controls, which names
@@ -818,9 +818,7 @@ export function createThreadRoutes(
         yield* seatDraws(thread.id, on.part);
         yield* landIn(thread.id, on, true, intent);
       } else if (on.part === "reply")
-        yield* Effect.promise(() =>
-          goOnReplying(thread.id, intent, on.control),
-        );
+        yield* Effect.promise(() => goOnReplying(thread.id, intent, on.control));
       else {
         const landed = yield* Effect.promise(() => {
           opening.placeFirst(thread.id);

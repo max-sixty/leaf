@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from starlette.responses import Response
 
+from leaf.agents.llm import LLMError, generate
 from leaf.base.files import (
     missing_revision,
     revision_num,
@@ -32,7 +33,12 @@ from leaf.base.schema import (
     REVISION_NAME,
     SERVED_PATH,
 )
-from leaf.log.observation_log import admit_batch, append_observations, client_records
+from leaf.log.observation_log import (
+    admit_batch,
+    append_observations,
+    client_records,
+    kept,
+)
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
 from leaf.serving.http_assets import (
@@ -43,9 +49,11 @@ from leaf.serving.http_assets import (
     resource_response,
     serve_file_beside,
 )
+from leaf.serving.http_connections import ConnectionError, fetch
 from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
 from leaf.serving.media import MediaUploadError, store_uploaded_media
 from leaf.serving.news import news_route
+from leaf.serving.page_inspection import inspect_artifact
 from leaf.serving.reader import observe_reader
 from leaf.serving.revision_delivery import DeliveryAddress, deliver_resource
 from leaf.serving.samples import Samples
@@ -386,10 +394,10 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         # than the one `_answer` resolved before the read.
         endpoint.response_layer = state["layer"]["identity"]
         answer = endpoint.json(endpoint.sent(state))
-        # What the answer holds turns on the reading, data and revision the tab
-        # names (`CACHE_CONTROL`).
+        # What the answer holds turns on the page, reading, data and revision the
+        # tab names (`CACHE_CONTROL`).
         answer.headers["Vary"] = (
-            "Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
+            "Leaf-Page, Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
         )
         return answer
     if path == "/api/view":
@@ -403,8 +411,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         return endpoint.json(comparison)
     if path == "/api/inspect":
-        from leaf.serving.page_inspection import inspect_artifact
-
         try:
             revision = requested_view_revision(endpoint.query, endpoint.headers)
             if revision is None:
@@ -500,8 +506,6 @@ connection_gate = _live_page_gate("HTTP connections are")
 
 
 def fetch_connection(endpoint: RouteEndpoint, name: str) -> Response:
-    from leaf.serving.http_connections import ConnectionError, fetch
-
     try:
         return endpoint.json(fetch(endpoint.page_dir, name, endpoint.posted))
     except ConnectionError as error:
@@ -509,9 +513,6 @@ def fetch_connection(endpoint: RouteEndpoint, name: str) -> Response:
 
 
 def generate_llm(endpoint: RouteEndpoint) -> Response:
-    # Keep inference off page startup and ordinary request paths.
-    from leaf.agents.llm import LLMError, generate
-
     try:
         return endpoint.json(generate(endpoint.page_dir, endpoint.posted))
     except LLMError as error:
@@ -562,7 +563,7 @@ def record_interactions(endpoint: RouteEndpoint) -> Response:
         else "/"
     )
     append_observations(
-        owner.page_dir, client_records(batch["tab"], page, batch["entries"])
+        owner.page_dir, client_records(batch["tab"], page, kept(batch["entries"]))
     )
     return endpoint.content(204, "text/plain", b"")
 

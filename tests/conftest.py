@@ -567,6 +567,15 @@ def isolated_session(tmp_path_factory, monkeypatch):
     return cleanup_model.state_home()
 
 
+@pytest.fixture
+def full_trace():
+    """The user set `full_trace`, so a page's trace keeps browser rows whole
+    (`observation_log.kept`)."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("full_trace = true\n")
+
+
 @pytest.fixture(autouse=True)
 def fast_checks_open_no_browser(request, monkeypatch):
     """In `model/` and `process/`, an in-process check's browser finds nothing and saves

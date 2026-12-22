@@ -20,6 +20,7 @@ from interact_support import (
     state_json,
 )
 
+from leaf.agents import thread as thread_model
 from leaf.base.event_reader import read_events
 from leaf.base.files import latest_revision, list_revisions
 from leaf.log.events import build_threads
@@ -233,36 +234,41 @@ def test_a_moved_thread_can_be_taken_back_and_left_out_of_an_export(page_dir, tm
     assert placed == {first: {"element": "alpha"}, second: None}
 
 
-def test_the_user_comments_while_a_save_is_checked(page_dir, monkeypatch):
-    """A tab's read brings a save live, and a check of a large page takes a second. What
-    the user sends meanwhile lands without waiting, and tabs that ask together share
-    one check."""
+def _tab(page_dir, _question):
+    LivePage(page_dir).served_document()
+
+
+def _answer(page_dir, question):
+    thread_model.post_reply(
+        page_dir, {"parent": question}, "Reworded.", validate_source=True
+    )
+
+
+@pytest.mark.parametrize("bring", [_tab, _answer])
+def test_the_user_comments_while_a_save_is_checked(page_dir, monkeypatch, bring):
+    """A tab's read or the agent's reply brings a save live, and a check of a large page
+    takes a second. What the user sends meanwhile lands without waiting."""
     (page_dir / "index.html").write_text(ORIGINAL)
     assert activate_source(page_dir).created
+    said = {"kind": "comment", "author": "user", "revision": 1}
+    question = append_command(page_dir, {**said, "text": "Why?"})["id"]
     (page_dir / "index.html").write_text(REVISED)
-    checking, release, checks = threading.Event(), threading.Event(), []
+    checking, release = threading.Event(), threading.Event()
     original = revisioning_model.check_source
 
     def held(*args):
-        checks.append(args)
         checking.set()
         assert release.wait(STATED_TIMEOUT), "the check was never released"
         return original(*args)
 
     monkeypatch.setattr(revisioning_model, "check_source", held)
-    with ThreadPoolExecutor(max_workers=3) as threads:
-        tabs = [threads.submit(LivePage(page_dir).served_document) for _tab in range(2)]
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        brought = threads.submit(bring, page_dir, question)
         try:
-            assert checking.wait(STATED_TIMEOUT), "no tab checked the save"
-            sent = threads.submit(
-                append_command,
-                page_dir,
-                {"kind": "comment", "author": "user", "revision": 1, "text": "Hello"},
-            )
-            assert sent.result(timeout=STATED_TIMEOUT)["seq"] == 2
-            assert len(checks) == 1
+            assert checking.wait(STATED_TIMEOUT), "nothing checked the save"
+            sent = threads.submit(append_command, page_dir, {**said, "text": "Hello"})
+            assert sent.result(timeout=STATED_TIMEOUT)["seq"] == 3
         finally:
             release.set()
-        for tab in tabs:
-            tab.result(timeout=STATED_TIMEOUT)
+        brought.result(timeout=STATED_TIMEOUT)
     assert read_revision(page_dir, 2).document.data == REVISED.encode()

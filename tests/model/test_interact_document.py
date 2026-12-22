@@ -4294,7 +4294,7 @@ def test_a_crlf_source_rechecked_unchanged_is_the_active_revision(page_dir):
         assert activated.revision is not None
         reading = artifact_model.read_revision(page_dir, activated.revision)
         assert reading.document.data == data
-        assert predecessor_reading(page_dir, data, events, checked.artifact).unchanged
+        assert predecessor_reading(page_dir, checked.artifact).unchanged
 
 
 def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monkeypatch):

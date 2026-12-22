@@ -22,8 +22,7 @@ from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.base.files import list_revisions, stamped_version
-from leaf.base.findings import Finding
+from leaf.base.files import latest_revision
 from leaf.log.events import build_threads
 from leaf.log.projection import page_reading
 from leaf.source.anchor_capture import copies
@@ -34,32 +33,29 @@ from leaf.source.structure import SourceDocument
 
 
 class PredecessorReading(NamedTuple):
-    """The active and predecessor documents this exact source is checked against."""
+    """The live revision a source is checked against, and the number the source would
+    take."""
 
+    # 0 where none is live.
     active: int
     candidate: int
     # The candidate's captured artifact is the active revision's: its transition
     # was checked when that revision activated.
     unchanged: bool
-    predecessor: int
-    # The predecessor's document under the vocabulary it captured; an empty
-    # document where there is none.
+    # The active revision under the vocabulary it captured, or an empty document.
     previous: SourceReading
 
 
 # The predecessor of a first revision or an unreadable source.
 EMPTY_READING = SourceReading(SourceDocument(""), {})
-NO_PREDECESSOR = PredecessorReading(0, 1, False, 0, EMPTY_READING)
+NO_PREDECESSOR = PredecessorReading(0, 1, False, EMPTY_READING)
 
 
 def revision_moves(
-    events: list,
-    reading: SourceReading,
-    revision: PredecessorReading,
-    *,
-    candidate_revision: int,
-) -> tuple[dict, list[Finding]]:
-    """Relocate open threads whose authored anchor no longer survives.
+    events: list, reading: SourceReading, revision: PredecessorReading
+) -> dict[str, dict | None]:
+    """Where a revision leaves each open thread whose authored anchor no longer
+    survives, by the thread's id: on its element, or None where that is gone too.
 
     A surviving element is a precise fallback the document supplies. A dropped
     element detaches instead of guessing a different subject. Data-backed and
@@ -68,10 +64,10 @@ def revision_moves(
     # A logged action may retire a passage within the same authored revision, but
     # another action can restore it. Only an authored revision transition may
     # record a permanent move.
-    if revision.unchanged or not revision.predecessor:
-        return {}, []
-    previous = page_reading(revision.previous, events, revision.predecessor)
-    current = page_reading(reading, events, candidate_revision)
+    if revision.unchanged or not revision.active:
+        return {}
+    previous = page_reading(revision.previous, events, revision.active)
+    current = page_reading(reading, events, revision.candidate)
 
     # Each reading holds its passages, so a stamp's second look at the same
     # candidate, and the next activation's look at this one as its predecessor,
@@ -80,7 +76,7 @@ def revision_moves(
         return cache(lambda: page.reading.decided_passages(**page.logged_words))
 
     previous_passages, current_passages = passages(previous), passages(current)
-    moves, advice = {}, []
+    moves = {}
     for thread in build_threads(events, previous.within).values():
         anchor = thread["anchor"]
         if thread["resolved"] or not anchor:
@@ -108,46 +104,21 @@ def revision_moves(
             ) and not copies(current_passages(), anchor["quote"], element)
         else:
             missing = bool(element) and not surviving
-        if not missing:
-            continue
-        moves[thread["id"]] = {"element": element} if surviving else None
-        advice.append(
-            Finding(
-                "relocated-anchor",
-                values={
-                    "thread": thread["id"],
-                    "element": element if surviving else None,
-                },
-            )
-        )
-    return moves, advice
+        if missing:
+            moves[thread["id"]] = {"element": element} if surviving else None
+    return moves
 
 
 def predecessor_reading(
-    page_dir: Path,
-    data: bytes,
-    events: list,
-    artifact: RevisionArtifact | None = None,
+    page_dir: Path, artifact: RevisionArtifact | None
 ) -> PredecessorReading:
-    """Read the predecessor used to place threads after a source revision."""
-    revisions = list_revisions(page_dir)
-    active = revisions[-1] if revisions else 0
-    active_data = read_revision(page_dir, active).document.data if active else None
-    same_as_active = active_data == data and (
-        artifact is None or artifact.digest == read_revision(page_dir, active).digest
-    )
-    committed_active = bool(
-        active and same_as_active and stamped_version(events, active) is not None
-    )
-    predecessor = (
-        active
-        if committed_active
-        else (revisions[-2] if same_as_active and len(revisions) > 1 else active)
-    )
+    """What a source captured as `artifact`, or None where it has errors, would
+    replace."""
+    active = latest_revision(page_dir)
+    if active is None:
+        return NO_PREDECESSOR
+    previous = read_revision(page_dir, active)
+    unchanged = artifact is not None and artifact.digest == previous.digest
     return PredecessorReading(
-        active,
-        active if same_as_active and artifact is not None else active + 1,
-        bool(active and same_as_active and artifact is not None),
-        predecessor,
-        read_revision(page_dir, predecessor) if predecessor else EMPTY_READING,
+        active, active if unchanged else active + 1, unchanged, previous
     )

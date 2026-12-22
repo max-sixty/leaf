@@ -2111,6 +2111,16 @@ def test_a_change_not_sent_goes_once_it_is(changed_page):
     done = p.act("choice", "answer", {}, answered=True)
     assert p.heard() == ids(ticked, done)
 
+    # A verb that declares `unsent` keeps its input for the message about its widget.
+    declare_on_page(
+        p.dir,
+        lambda registry: registry["lf-board"]["verbs"]["move"].update(unsent=True),
+    )
+    stamp_version(p.dir)
+    p.move("card-0", "doing")
+    asked = p.comment()
+    assert p.heard() == ids(asked)
+
 
 def test_a_change_a_revision_took_back_is_not_delivered(changed_page):
     p = changed_page

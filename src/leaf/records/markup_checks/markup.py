@@ -62,8 +62,7 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
         if "`" not in text and "**" not in text and "](" not in text:
             return False
         return any(
-            token.type == "code_inline"
-            or (token.type == "strong_open" and token.markup == "**")
+            token.type in {"code_inline", "strong_open"}
             or (
                 token.type == "link_open"
                 and token.markup not in {"linkify", "autolink"}

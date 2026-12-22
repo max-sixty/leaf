@@ -73,7 +73,7 @@ from leaf.base.service import (
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
 from leaf.log.observation_log import expire_observations
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
@@ -782,7 +782,6 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import reading_page
     from leaf.log.event_log import read_events
     from leaf.records.activity import unanswered
 
@@ -835,7 +834,7 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.base.refusals import PageUnreadable
     from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 

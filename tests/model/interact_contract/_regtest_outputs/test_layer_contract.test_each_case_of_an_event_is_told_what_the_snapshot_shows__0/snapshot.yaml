@@ -105,30 +105,31 @@
 #              change, save the change and answer in one command, with `leaf thread
 #              reply <answer.ref> <declaration> <<'EOF'`: what changed and where it
 #              shows, in a sentence or two. The reply checks your saved source and
-#              activates it before posting. If it asks a question, answer as soon as
-#              you know, with a command that only replies, before you write any edit:
-#              the user sees nothing until the whole command is written. If the page
-#              had it wrong or should have told them, say so and declare that edit
-#              with `--task` and `--running`, even when the reply also asks them to
-#              choose. Make the edit in your next command, and end that command with
-#              `leaf page check <page> && leaf task status <page> <reply-id> done`.
-#              Anything else a change needs comes after the reply too, such as a look
-#              at its layout (`leaf page check <page> --render`) or a new copy for
-#              someone who reads the page as a file (`leaf page export`). The
-#              declaration says whose turn your answer leaves, which completing what
-#              was asked doesn't settle. `--question` when it is the user's (a
-#              decision, something to try or review before deciding, or an answer or
-#              permission) — puts the reply on On Me even where the decision itself is
-#              already there. When choices are listable, put them in an asking widget
-#              such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-#              choice so the user answers with a press (`references/threads.md`, "Ask
-#              for a pick"). `--task "<what you owe>"` when it is yours, with
-#              `--running "<line>"` to start now, `--later` for deferred work, or
-#              `--on-hold "<what>"` if blocked externally. `--done` when nobody has a
-#              next move, or `--no-reply` (no text) to settle quietly as for 👍 or
-#              "thanks!". The user closes the thread, so add `--resolve` with either
-#              only where they asked you to, another clause says to, or nothing they
-#              could say would change the outcome.
+#              activates it before posting, so a change made this way needs no task.
+#              If it asks a question, read what answers it, then answer before you
+#              write any edit, with a command that only replies: the user sees nothing
+#              until the whole command is written. If the page had it wrong or should
+#              have told them, say so and declare that edit with `--task "<the edit>"
+#              --running "<line>"`, even when the reply also asks them to choose. Make
+#              the edit in your next command, and end that command with `leaf page
+#              check <page> && leaf task status <page> <reply-id> done`. Anything else
+#              a change needs comes after the reply too, such as a look at its layout
+#              (`leaf page check <page> --render`) or a new copy for someone who reads
+#              the page as a file (`leaf page export`). The declaration says whose
+#              turn your answer leaves, which completing what was asked doesn't
+#              settle. `--question` when it is the user's (a decision, something to
+#              try or review before deciding, or an answer or permission) — puts the
+#              reply on On Me even where the decision itself is already there. When
+#              choices are listable, put them in an asking widget such as `<lf-options
+#              id="…">` holding an `<lf-option id="…">` per choice so the user answers
+#              with a press (`references/threads.md`, "Ask for a pick"). `--task
+#              "<what you owe>"` when it is yours, with `--running "<line>"` to start
+#              now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
+#              externally. `--done` when nobody has a next move, or `--no-reply` (no
+#              text) to settle quietly as for 👍 or "thanks!". The user closes the
+#              thread, so add `--resolve` with either only where they asked you to,
+#              another clause says to, or nothing they could say would change the
+#              outcome.
 #      clause 9, does not apply:
 #        when: {"required": ["discussed"]}
 #        text: The user's decisions in `discussed` are what their message is about, so
@@ -165,7 +166,7 @@
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
 #    from step 2 less `attempt`, the browser's retry key, and `element`, what the
 #    section the anchor names is, which reaches the agent only as a whole-section
-#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `handling` and `answer`.
+#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to acknowledge it before work;
@@ -203,7 +204,7 @@
 #              }
 #            ],
 #            "handling": {
-#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. If the event asks for a change, save the change and answer in one command, with `leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting. If it asks a question, answer as soon as you know, with a command that only replies, before you write any edit: the user sees nothing until the whole command is written. If the page had it wrong or should have told them, say so and declare that edit with `--task` and `--running`, even when the reply also asks them to choose. Make the edit in your next command, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`. Anything else a change needs comes after the reply too, such as a look at its layout (`leaf page check <page> --render`) or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
+#              "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. If the event asks for a change, save the change and answer in one command, with `leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so a change made this way needs no task. If it asks a question, read what answers it, then answer before you write any edit, with a command that only replies: the user sees nothing until the whole command is written. If the page had it wrong or should have told them, say so and declare that edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Make the edit in your next command, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`. Anything else a change needs comes after the reply too, such as a look at its layout (`leaf page check <page> --render`) or a new copy for someone who reads the page as a file (`leaf page export`). The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) \u2014 puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"\u2026\">` holding an `<lf-option id=\"\u2026\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for \ud83d\udc4d or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
 #              "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
 #            },
 #            "events": [
@@ -227,16 +228,16 @@
 #                "threads": [
 #                  "1946b466"
 #                ],
-#                "handling": [
-#                  "h1",
-#                  "h2"
-#                ],
 #                "answer": {
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
 #                  "ref": "e8417b8a:0:1946b466"
-#                }
+#                },
+#                "handling": [
+#                  "h1",
+#                  "h2"
+#                ]
 #              }
 #            ]
 #          }
@@ -286,11 +287,12 @@
 #              --text "<what you will do>"`. If the event asks for a change, save the change
 #              and answer in one command, with `leaf thread reply <answer.ref> <declaration>
 #              <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-#              checks your saved source and activates it before posting. If it asks a question,
-#              answer as soon as you know, with a command that only replies, before you
-#              write any edit: the user sees nothing until the whole command is written.
-#              If the page had it wrong or should have told them, say so and declare that
-#              edit with `--task` and `--running`, even when the reply also asks them to
+#              checks your saved source and activates it before posting, so a change made
+#              this way needs no task. If it asks a question, read what answers it, then
+#              answer before you write any edit, with a command that only replies: the
+#              user sees nothing until the whole command is written. If the page had it
+#              wrong or should have told them, say so and declare that edit with `--task
+#              "<the edit>" --running "<line>"`, even when the reply also asks them to
 #              choose. Make the edit in your next command, and end that command with `leaf
 #              page check <page> && leaf task status <page> <reply-id> done`. Anything
 #              else a change needs comes after the reply too, such as a look at its layout
@@ -334,11 +336,12 @@ comment:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -381,11 +384,12 @@ comment on a decision:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -442,11 +446,12 @@ comment on the page, written while slides showed:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -501,11 +506,12 @@ comment with a drawing:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -549,11 +555,12 @@ comment with a pasted image:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -597,11 +604,12 @@ comment on a page with a held task:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -659,11 +667,12 @@ suggestion:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -714,11 +723,12 @@ design comment:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -772,11 +782,12 @@ comment with unsent widget work:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -828,11 +839,12 @@ reaction on the page:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -875,11 +887,12 @@ reply:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -922,11 +935,12 @@ reply in an untitled thread:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -973,11 +987,12 @@ reply with a pasted image:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1029,11 +1044,12 @@ reply in a long thread:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1086,11 +1102,12 @@ reply in words to a choice the agent sent:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1148,11 +1165,12 @@ reply in words that answered the agent's question:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1209,11 +1227,12 @@ reply with unsent widget work:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1268,11 +1287,12 @@ reaction on a message:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1321,11 +1341,12 @@ rewritten message:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1372,11 +1393,12 @@ deleted message:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1434,11 +1456,12 @@ rewritten message in a summarized thread:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1501,11 +1524,12 @@ rewritten message with unsent widget work:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1559,11 +1583,12 @@ rewritten suggestion:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1611,11 +1636,12 @@ deleted suggestion:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout
@@ -1842,11 +1868,12 @@ pick inside a thread:
         --text "<what you will do>"`. If the event asks for a change, save the change
         and answer in one command, with `leaf thread reply <answer.ref> <declaration>
         <<'EOF'`: what changed and where it shows, in a sentence or two. The reply
-        checks your saved source and activates it before posting. If it asks a question,
-        answer as soon as you know, with a command that only replies, before you
-        write any edit: the user sees nothing until the whole command is written.
-        If the page had it wrong or should have told them, say so and declare that
-        edit with `--task` and `--running`, even when the reply also asks them to
+        checks your saved source and activates it before posting, so a change made
+        this way needs no task. If it asks a question, read what answers it, then
+        answer before you write any edit, with a command that only replies: the
+        user sees nothing until the whole command is written. If the page had it
+        wrong or should have told them, say so and declare that edit with `--task
+        "<the edit>" --running "<line>"`, even when the reply also asks them to
         choose. Make the edit in your next command, and end that command with `leaf
         page check <page> && leaf task status <page> <reply-id> done`. Anything
         else a change needs comes after the reply too, such as a look at its layout

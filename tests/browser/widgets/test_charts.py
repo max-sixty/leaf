@@ -1661,16 +1661,6 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     ]
 
 
-# Where the frontend line's second vertex stands in the window.
-LINE_VERTEX = """() => {
-  const [, line] = document.querySelectorAll('#p-line [data-lf-plot=line] path');
-  const [x, y] = line.getAttribute('d').match(/-?[\\d.]+,-?[\\d.]+/g)[1]
-    .split(',').map(Number);
-  const at = new DOMPoint(x, y).matrixTransform(line.getScreenCTM());
-  return [at.x, at.y];
-}"""
-
-
 @pytest.mark.parametrize(
     ("chart", "keys", "ringed", "words"),
     [
@@ -1690,12 +1680,11 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     another point, on a line another vertex of the same line, Alt aims at the point
     under the pointer, and Alt and a click comment on it."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
-    expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
-    x, y = (
-        _shape_middle(page, chart, 2)
-        if chart == "p-dots"
-        else page.evaluate(LINE_VERTEX)
-    )
+    drawing = page.locator(f"#{chart} svg[role=img]")
+    expect(drawing).to_be_visible()
+    corner = drawing.bounding_box()
+    x, y = page.evaluate(DATUM_AT, [chart, POINT_SHAPES.get(chart), 2])["at"]
+    x, y = corner["x"] + x, corner["y"] + y
     page.mouse.move(x - 2, y - 2)
     page.mouse.move(x, y)
     page.mouse.click(x, y)

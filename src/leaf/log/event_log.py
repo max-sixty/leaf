@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from copy import deepcopy
 from pathlib import Path
 
-from leaf.base.event_reader import _parse_events, _Tail, read_events
+from leaf.base.event_reader import Tail, parse_events, read_events
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, Rejected
 from leaf.base.refusals import Refused
@@ -49,7 +49,7 @@ def write_json_line(record: dict) -> int:
 class EventRefused(Rejected):
     """The append door turned one event down, on the one finding that says why.
 
-    Raised by `event_contracts`, the one door every writer appends through, and
+    Raised by `event_contracts`, which admits every event, and
     answered by the browser's endpoint as an event rejection.
     The finding carries the refused event's `kind` beside what it names."""
 
@@ -151,7 +151,7 @@ def end_last_line(f) -> None:
     write. The line discipline is the writer's, so the lease holder restores it.
     Without this, the next event glues onto the torn fragment and one lost event
     becomes an unreadable line mid-file. And a reader takes only whole lines
-    (`_Tail`), so a record the tear left complete but for its newline would stay
+    (`Tail`), so a record the tear left complete but for its newline would stay
     unread, and a retry of its attempt would be appended again."""
     f.seek(0, os.SEEK_END)
     if f.tell():
@@ -257,7 +257,7 @@ def append_event(page_dir: Path, event: dict) -> dict:
         pass
     with flocked(log) as f:
         f.seek(0)
-        events = _parse_events(f.read())
+        events = parse_events(f.read())
         if "id" not in event:
             event["id"] = new_event_id(events)
         event.setdefault("ts", now_iso())
@@ -273,7 +273,7 @@ def follow_events(page_dir: Path, after: int) -> Iterator[dict]:
     It waits on the page's native subscription (`file_changes.page_changes`), so an
     event any process appends wakes it, and each wake compares the log's own stamp
     with the one taken before the last read. A moved stamp reads on from the
-    follower's place in the log (`_Tail`), and a log that is another file now or
+    follower's place in the log (`Tail`), and a log that is another file now or
     gone ends the follower.
     """
     # Only a follower waits on the page's changes, so the log's other readers, the
@@ -282,7 +282,7 @@ def follow_events(page_dir: Path, after: int) -> Iterator[dict]:
 
     log = page_dir / EVENTS_FILE
     gone = FileNotFoundError(f"{log} is gone")
-    tail = _Tail(log)
+    tail = Tail(log)
     stamp = file_stamp(log)
     while True:
         if stamp is None:

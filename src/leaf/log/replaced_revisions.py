@@ -21,7 +21,7 @@ widgets that once asked the user (`once_asked`), every id a revision authored
 (`replaced_bindings`).
 
 A record says what the revision held as the Leaf that replaced it read it, as
-admission records an event's meaning (`event_contracts.append_admitted`), so a
+admission records an event's meaning (`event_contracts.admitted_events`), so a
 later Leaf whose vocabulary reads old markup differently reads the same history.
 """
 

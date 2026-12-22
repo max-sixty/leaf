@@ -86,6 +86,7 @@ from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
 from leaf.base import claims as claims_model
 from leaf.base import detached as detached_model
+from leaf.base import event_reader as event_reader_model
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
@@ -3732,15 +3733,24 @@ def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
     page_dir, monkeypatch
 ):
     """The writer is told its records didn't land, so none stands for a retry to
-    repeat, though the disk took every byte."""
+    repeat, though the disk took every byte. Another process that read them before they
+    were taken back reads the log as it then stands, however long the next event is."""
+    event_model.append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "first"}
+    )
+    log = page_dir / "events.jsonl"
+    before = log.read_bytes()
+    reader = event_reader_model.Tail(log)
+    reader.read_on()
     real_fsync = event_model.os.fsync
 
     def sync_then_fail(fd):
         real_fsync(fd)
+        assert [event["text"] for event in reader.read_on()] == ["landed"]
         raise OSError("failed after syncing")
 
     with transaction_model.PageTransaction(page_dir) as page:
-        assert page.events == []
+        assert len(page.events) == 1
         with monkeypatch.context() as patch:
             patch.setattr(event_model.os, "fsync", sync_then_fail)
             with pytest.raises(OSError, match="failed after syncing"):
@@ -3755,8 +3765,13 @@ def test_an_append_that_fails_as_it_syncs_leaves_nothing_in_the_log(
                         }
                     ]
                 )
-        assert page.events == []
-    assert (page_dir / "events.jsonl").read_bytes() == b""
+        assert len(page.events) == 1
+    assert log.read_bytes() == before
+    event_model.append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "next " * 99}
+    )
+    with pytest.raises(FileNotFoundError):
+        reader.read_on()
 
 
 def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):

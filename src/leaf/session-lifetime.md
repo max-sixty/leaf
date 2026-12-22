@@ -361,5 +361,5 @@ Then locks are taken in this order, and nothing is taken under the last:
 
 A page's own server never waits for the serving lock to commit or to exit, since a
 restart holding it waits for that server to exit. Only the thread that hands the server
-to a new copy takes it (`server_lifetime.start_follow`). A hook that needs the serving lock waits no longer than its own
-deadline allows.
+to a new copy takes it (`server_lifetime.start_follow`). A hook that needs the serving
+lock waits no longer than its own deadline allows.

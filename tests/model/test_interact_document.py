@@ -4272,8 +4272,8 @@ def test_an_activated_revision_adopts_the_reading_its_check_took(page_dir, monke
     monkeypatch.setattr(reading_model, "page_passages", counted)
     assert activated.revision is not None
     reading = artifact_model.read_revision(page_dir, activated.revision)
-    marker = artifact_model.revision_path(page_dir, activated.revision)
-    assert reading.document.data == marker.read_bytes()
+    stored = artifact_model.revision_path(page_dir, activated.revision)
+    assert reading.document.data == stored.read_bytes()
     assert b"\r\n" in reading.document.data
     assert reading.spoken
     assert len(walks) == 1

@@ -79,10 +79,10 @@ checks it before reading anything else in the record (`registry.storage.layer_re
 Renewal keeps the log and the selection. It refuses a log with a line it can't read or
 an event kind it doesn't know (`refusals.PageUnreadable`), since every reading would
 otherwise skip that event, and a page that lacks the files of a revision its log names.
-It decides both with the page still served, so the user's tab keeps the server it has, and what they send
-there lands in the log. The session's hooks and watch then skip the page, and the
-prompt hook names it to the agent, which moves the page's work to a new directory.
-Besides `format`, `packages` is the only field a Leaf reads from a layer record at
+It decides both with the page still served, so the user's tab keeps the server it has,
+and what they send there lands in the log. The session's hooks and watch then skip the
+page, and the prompt hook names it to the agent, which moves the page's work to a new
+directory. Besides `format`, `packages` is the only field a Leaf reads from a layer record at
 another protocol, so both keep their names and meanings through any change to that
 record.
 

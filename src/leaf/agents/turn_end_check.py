@@ -633,6 +633,7 @@ def apply_answer(
     no asks where another turn stopped it (`dropped`). Each page's diagnostics note what
     the fork named there and what came of it, with `run`."""
     from leaf.base.leases import page_locked
+    from leaf.records.revisioning import check_ahead
     from leaf.records.transaction import PageTransaction, held_pages
 
     wrote: list[dict] = []
@@ -654,6 +655,8 @@ def apply_answer(
         # session, in the lifecycle's lock order (`PageTransaction.publishing_claim`),
         # so no turn opens between reading the turn and queueing what it wrote.
         try:
+            if mine["findings"]:
+                check_ahead(page_dir)
             with (
                 page_locked(page_dir),
                 PageTransaction(page_dir) as page,

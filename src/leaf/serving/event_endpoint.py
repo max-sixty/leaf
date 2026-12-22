@@ -2,8 +2,8 @@
 
 Transport only: what a tab is allowed to send, how a retry is answered, and the
 HTTP shape of an acceptance or a refusal. Which events the log takes, and what
-they mean once it has them, is `event_contracts.append_admitted` — the one door
-this endpoint shares with every other writer.
+they mean once it has them, is `event_contracts`' to say, for this endpoint as
+for every other writer.
 """
 
 from pathlib import Path

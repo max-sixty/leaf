@@ -414,12 +414,10 @@
             <h2>Running <code>leaf</code></h2>
             <p>
               The <code>leaf</code> command comes with
-              <a href="https://github.com/max-sixty/leaf#install">Leaf’s plugin</a>. An
-              agent with the plugin can run every command here, so the simplest way is
-              to ask it to. The command isn’t on your own terminal’s <code>PATH</code>:
-              there, or wherever a shell doesn’t find <code>leaf</code>, run
-              <code>bin/leaf</code> in the plugin’s directory, which the agent can print
-              with <code>leaf --root</code>.
+              <a href="https://github.com/max-sixty/leaf#install">Leaf’s plugin</a>, and
+              an agent with the plugin can run every command here for you. In your own
+              terminal, run <code>bin/leaf</code> from the plugin’s directory, which the
+              agent can print with <code>leaf --root</code>.
             </p>
           </section>
           <section id="start">
@@ -454,8 +452,10 @@ packages/signoff/
           <section id="declaration">
             <h2>The declaration</h2>
             <p>
-              This is all of <code>registry.json</code> for <code>lf-verdict</code>, a
-              widget that asks whether to ship a release:
+              This is all of <code>registry.json</code> for <code>lf-verdict</code>,
+              which asks whether to ship a release. The one
+              <code>package init</code> writes has no <code>awaits</code> or
+              <code>visual</code>.
             </p>
             <pre id="verdict-registry"><code class="language-json">{
   "lf-verdict": {
@@ -544,7 +544,7 @@ packages/signoff/
               </thead>
               <tbody>
                 <tr>
-                  <td>Read an attribute the author wrote</td>
+                  <td>Read an attribute the author wrote, such as <code>low</code></td>
                   <td><code>h.props.attrs?.low</code></td>
                 </tr>
                 <tr>
@@ -639,13 +639,11 @@ packages/signoff/
                 <tr>
                   <td>moves an element or puts elements in order</td>
                   <td>
-                    <code>"record": {"kind": "position", "within": "lf-ranking"}</code>
+                    <code>"record": {"kind": "position", "within": "lf-list"}</code>
                   </td>
                   <td>
-                    <code>unit</code>, <code>value</code> and <code>rank</code> (<a
-                      href="#order"
-                      >An order</a
-                    >)
+                    <code>unit</code>, the element’s id, <code>value</code>, its list’s,
+                    and <code>rank</code>, its place there
                   </td>
                 </tr>
                 <tr>
@@ -665,104 +663,47 @@ packages/signoff/
                 </tr>
               </tbody>
             </table>
-            <h3 id="order">An order</h3>
-            <p>
-              A list the user puts in order takes two tags, one for the list and one for
-              each item:
+            <p id="record-members">
+              Elements inside the widget take a tag of their own, which names the
+              widget’s tag in <code>owners</code>. They arrive in
+              <code>h.props.children</code>, where the author’s line breaks between them
+              are strings to leave out.
             </p>
-            <pre id="ranking-registry"><code class="language-json">{
-  "lf-ranking": {
-    "description": "A short list the user puts in order. Put it in an `lf-group` whose label asks the question.",
-    "attributes": { "properties": { "restated": { "type": "boolean" } } },
-    "content": "members",
-    "verbs": {
-      "move": { "record": { "kind": "position", "within": "lf-ranking" } }
-    },
-    "awaits": { "value": "move" },
-    "example": "&lt;lf-group id=\"first\" label=\"Which goes first?\"&gt;&lt;lf-ranking id=\"order\"&gt;\n&lt;lf-ranked id=\"auth\"&gt;Auth&lt;/lf-ranked&gt;\n&lt;lf-ranked id=\"billing\"&gt;Billing&lt;/lf-ranked&gt;\n&lt;/lf-ranking&gt;&lt;/lf-group&gt;"
-  },
-  "lf-ranked": {
-    "description": "One item to put in order.",
-    "owners": ["lf-ranking"],
-    "attributes": {
-      "properties": { "restated": { "type": "boolean" } },
-      "required": ["id"]
-    }
-  }
-}</code></pre>
-            <p>
-              <code>state.move.value</code> maps the list’s id to its items’ ids in
-              their current order, which is the author’s until the user moves one. To
-              move an item, record its new place in the list:
+            <p id="record-order">
+              For a list the user puts in order, start from
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/tests/fixtures/packages/sortable/widgets/lf-test-list.js"
+                ><code>lf-test-list.js</code></a
+              >
+              and
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/tests/fixtures/packages/sortable/registry.json"
+                >its declaration</a
+              >, which Leaf’s tests drag and move by keyboard.
             </p>
-            <pre
-              id="ranking-module"
-            ><code class="language-js">const Message = UiSchema.TaggedEnum({
-  Placed: { item: Schema.String, index: Schema.Number },
-});
-
-// in update
-Placed: ($, { item, index }) =&gt; {
-  const { move } = $.props.state;
-  const list = $.props.id;
-  const rank = rankAt(move, list, index, item); // from "/runtime/lib/rank.js"
-  return $.run(
-    RecordAction.make({
-      verb: "move",
-      detail: { unit: item, value: list, rank },
-    }).pipe(Command.asNoop),
-  );
-},
-
-// in view
-const { move } = h.props.state;
-const items = h.props.children.filter((node) =&gt; typeof node !== "string");
-const order = move.value[h.props.id];
-const press = (item, index, label, available = move.available) =&gt; {
-  const button = h.button
-    .attrs(pressAttributes("word"))
-    .attr("aria-disabled", String(!available))
-    .children(label);
-  return available ? button.on("click", Message.Placed({ item, index })) : button;
-};
-return drawRoot(h, (root) =&gt;
-  root.children(
-    order.map((id, at) =&gt;
-      h.div.key(id).children(
-        drawSource(h, items.find((node) =&gt; node.attrs.id === id)),
-        press(id, at - 1, "Up", move.available &amp;&amp; at &gt; 0),
-      ),
-    ),
-    press(order[0], 0, "Keep this order"),
-  ),
-);</code></pre>
-            <p id="ranking-notes">
-              <code>index</code> is the item’s place in the new order, from 0. The
-              author’s line breaks between items arrive in <code>children</code> as
-              strings, so the view leaves them out. Giving each row its id with
-              <code>.key(id)</code> keeps the user’s focus on a row as it moves.
-              <code>aria-disabled</code> only shows that a button is unavailable, so the
-              first row’s Up button also has no click. “Keep this order” records the
-              first item where it already is, which answers the question for a user who
-              agrees with the order as written.
+            <p id="record-empty">
+              An empty list or an order nobody has moved leaves the question open. For a
+              user who picks none, or agrees with the order as written, add a button that
+              records that, and for an empty list also tell Leaf that it is an answer
+              (<a href="#awaits"><code>awaits</code></a
+              >).
             </p>
-            <p id="order-restated">
-              The user’s moves carry over to later versions of the page. An agent that
-              changes an item and wants a fresh answer adds the attribute
-              <code>restated</code> to that item, which drops the item’s own move and
-              keeps the others. On the list itself, <code>restated</code> drops every
-              move. Declare the attribute on both tags, as above: Leaf adds it for you
-              only where a verb records one answer for the whole widget.
+            <p id="record-restated">
+              Answers carry over to later versions of the page. To ask again, the agent
+              adds the attribute <code>restated</code> to the element it changed. Leaf
+              accepts it on a widget that keeps one answer. Declare it, as
+              <code>{"type": "boolean"}</code>, on the elements inside, and on a list the
+              user puts in order.
             </p>
           </section>
           <section id="theme">
             <h2>A theme</h2>
             <p>
               A theme is a package whose rules are in <code>theme.css</code>. It needs
-              no other file, so make the directory yourself. Three colors recolor most
-              of what Leaf draws, since it mixes its borders, muted text and surfaces
-              from them. The green of the user’s own marks, such as what is On Me, is
-              <code>--lf-ok</code>:
+              no other file, so make the directory yourself. These three colors recolor
+              most of what Leaf draws, since it mixes its borders, muted text and
+              surfaces from them. The green of the user’s own marks is a fourth,
+              <code>--lf-ok</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);
@@ -775,10 +716,11 @@ h3 {
   font-family: var(--lf-sans);
 }</code></pre>
             <p id="theme-base">
-              Select a theme after <code>reading</code>, Leaf’s own, and it states only
-              what it changes. Selected alone, it starts from the browser’s defaults, so
-              it also sets <code>color-scheme: light dark</code> and the
-              <code>body</code>’s background, color and font.
+              On a page that selects <code>reading</code>, Leaf’s own theme, before
+              yours, yours needs only what it changes. Selected alone, it starts from the
+              browser’s defaults, so it also needs
+              <code>color-scheme: light dark</code> and the <code>body</code>’s
+              background, color and font.
               <code>theme.css</code> styles what the page’s author wrote. To change how
               a widget looks, use <code>overrides.css</code> (<a
                 href="#styles-stylesheet-roles"

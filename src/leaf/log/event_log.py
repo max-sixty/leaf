@@ -17,6 +17,7 @@ from pathlib import Path
 from leaf.base.event_reader import Tail, read_events
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, Rejected
+from leaf.base.leases import release_on_termination
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
 from leaf.base.state import EVENTS_FILE, replace_bytes
@@ -302,7 +303,7 @@ def cmd_events(
     a closed stdout all exit 0. Each line is flushed as it is printed, since a
     follower's stdout is a pipe whose reader waits on that line.
     """
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    release_on_termination((signal.SIGINT, signal.SIGTERM), status=0)
     records = (
         follow_events(page_dir, after)
         if follow
@@ -311,8 +312,6 @@ def cmd_events(
     try:
         for event in records:
             write(event)
-    except KeyboardInterrupt:
-        sys.exit(0)
     except BrokenPipeError:
         # The interpreter flushes stdout again on exit, into the same closed pipe.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

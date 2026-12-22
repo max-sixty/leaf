@@ -42,7 +42,7 @@
         var(--lf-key-badge-room) + var(--lf-sp-1) + var(--lf-key-badge-size)
       );
       min-height: var(--lf-key-badge-size);
-      margin-block: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
+      margin: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
       margin-inline-start: var(--lf-sp-1);
       margin-inline-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
       padding-inline-end: calc((var(--lf-key-badge-size) - var(--lf-option-mark)) / 2);
@@ -111,13 +111,12 @@
   }
   /* Done is the group's last row, and a stack keeps no room between its rows for a reach,
    * so its face is the floor's height where that is taller than the line, and it hangs
-   * none (surfaces.css). It is its digit's containing block only while the digit shows:
-   * a positioned box is one Chromium's hit test visits on every call. Its digit stands
-   * in the options' digit column, centred on the button, and at a card's end where its
-   * options are cards. Its padding, like Add's margin below, is in longhands because
-   * Safari 26 drops a logical shorthand holding a `var()` on what Leaf draws. */
+   * none (surfaces.css). It is always its digit's containing block, and the add cell
+   * below too: Safari 26 doesn't recheck a `:has()` when a digit's text arrives. Its
+   * digit stands in the options' digit column, centred on the button, and at a card's end
+   * where its options are cards. Its padding, like Add's margin below, is in longhands
+   * because Safari 26 drops a logical shorthand holding a `var()` on what Leaf draws. */
   :scope > lf-options-done > .lf-done {
-    position: static;
     width: 100%;
     padding-block-start: max(
       4px,
@@ -129,9 +128,6 @@
     );
     &::after {
       content: none;
-    }
-    &:has(> .lf-key-badge:not(:empty)) {
-      position: relative;
     }
   }
   :scope > lf-options-done > .lf-done > .lf-key-badge {
@@ -226,15 +222,9 @@
       /* Add stands in the field's end corner by the field's own grid, sharing the words'
        * cell and painted over them in document order, its face centred on their last
        * line as the seat's insets (above) stand it: no positioned box, which Chromium's
-       * hit test visits on every call. The cell is the containing block of its badge and
-       * of the field's error only while one shows. Under a mouse, Add's face meets the
-       * aim floor, so it hangs no reach (surfaces.css); under a finger the floor is
-       * taller than the face, so Add keeps its reach and is the reach's containing
-       * block. */
-      position: static;
-      &:has(> .lf-key-badge:not(:empty), .lf-compose-error:not([hidden])) {
-        position: relative;
-      }
+       * hit test visits on every call. Under a mouse, Add's face meets the aim floor, so
+       * it hangs no reach (surfaces.css); under a finger the floor is taller than the
+       * face, so Add keeps its reach and is the reach's containing block. */
       & .lf-option-add {
         grid-area: 1 / 1;
         position: static;

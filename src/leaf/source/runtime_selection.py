@@ -73,14 +73,17 @@ from leaf.source.revision_artifact import (
 )
 
 
-def _served(package: Package) -> dict[str, bytes]:
+def _served(package: Package) -> dict[str, Resource]:
     """The files of one of `layer.runtime_packages` by their rooted layer path, each
     stylesheet as a page receives it (`Package.sheet`)."""
-    return {
-        f"/{path}": package.sheet(path).encode() if path.endswith(".css") else data
-        for path, data in package.files.items()
-        if path.partition("/")[0] in (RUNTIME_ENTRY, *RUNTIME_DIRS)
-    }
+    served = {}
+    for path, data in package.files.items():
+        if path.partition("/")[0] in (RUNTIME_ENTRY, *RUNTIME_DIRS):
+            sheet = package.sheet(path) if path.endswith(".css") else None
+            served[f"/{path}"] = Resource(
+                sheet.text.encode() if sheet else data, resource_type(path), sheet
+            )
+    return served
 
 
 @dataclass(frozen=True, eq=False)
@@ -102,8 +105,8 @@ class ServingRuntime:
     """One Leaf's browser runtime, read whole: its source modules, the compiled
     kernel where it is current, and the probes."""
 
-    source: Mapping[str, bytes]
-    kernel: Mapping[str, bytes] | None
+    source: Mapping[str, Resource]
+    kernel: Mapping[str, Resource] | None
     replaces: frozenset[str]
     probes: Mapping[str, bytes]
     # What Leaf's own browser directory and each package it ships give a layer.
@@ -122,9 +125,10 @@ class ServingRuntime:
         browser's runtime identity."""
         return files_identity(
             {
-                **self.source,
+                **{path: resource.data for path, resource in self.source.items()},
                 **{
-                    f"kernel:{path}": data for path, data in (self.kernel or {}).items()
+                    f"kernel:{path}": resource.data
+                    for path, resource in (self.kernel or {}).items()
                 },
                 **{
                     f"layer:/{package.name}/{path}": data
@@ -136,22 +140,18 @@ class ServingRuntime:
 
     @cached_property
     def _variants(self) -> dict[bool, Mapping[str, Resource]]:
-        def resources(files: Mapping[str, bytes]) -> Mapping[str, Resource]:
-            return MappingProxyType(
-                {
-                    path: Resource(data, resource_type(path))
-                    for path, data in {**files, **self.probes}.items()
-                }
-            )
-
-        variants = {False: resources(self.source)}
+        probes = {
+            path: Resource(data, resource_type(path))
+            for path, data in self.probes.items()
+        }
+        variants = {False: MappingProxyType({**self.source, **probes})}
         if self.kernel is not None:
             kernelled = {
-                path: data
-                for path, data in self.source.items()
+                path: resource
+                for path, resource in self.source.items()
                 if path not in self.replaces
             }
-            variants[True] = resources({**kernelled, **self.kernel})
+            variants[True] = MappingProxyType({**kernelled, **self.kernel, **probes})
         return variants
 
     def resources(
@@ -206,7 +206,7 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         read_by_build = {
             path: hashlib.sha256(data).hexdigest()
             for path, data in {
-                **{path.removeprefix("/"): data for path, data in source.items()},
+                **{path.removeprefix("/"): file.data for path, file in source.items()},
                 **kernel_layer.under("widgets"),
             }.items()
             if path.endswith(".js") or path in built["inputs"]
@@ -280,7 +280,7 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     if held is not None and held.layer is composition:
         return held
     layer = {
-        path: Resource(data, resource_type(path))
+        path: Resource(data, resource_type(path), composition.sheets.get(path))
         for path, data in composition.files.items()
     }
     # The original artifact may have cached a vocabulary from an earlier package

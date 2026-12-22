@@ -519,3 +519,63 @@ test("a form that sends nothing refreshes untouched field defaults and drops rem
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("an explorer keeps what the user set, records none of it, and lets go of what they put back or reset", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(
+      Playground,
+      props(
+        verbs(),
+        parseChildren(
+          `<form><input name="title" value="Field note"><input name="tone" value="quiet"></form>`,
+        ),
+      ),
+    );
+    // What the tab keeps once the gesture that `message` starts has ended.
+    let unsent;
+    const keptAfter = (message) => {
+      for (const each of [message, Message.ReadTune(), Message.Ended()]) {
+        s.send(each);
+        for (const { command } of s.pending)
+          if (command.name === "leaf/Kept.set") unsent = command.args.value;
+        settleKept(s);
+        s.props((current) => ({ ...current, kept: { unsent } }));
+      }
+      return unsent;
+    };
+    assert.deepEqual(keptAfter(edited({ title: "Ridge note" })), {
+      title: "Ridge note",
+    });
+    assert.deepEqual(keptAfter(Message.PressedPreset({ settings: { tone: "loud" } })), {
+      title: "Ridge note",
+      tone: "loud",
+    });
+    assert.deepEqual(keptAfter(edited({ title: "Field note" })), { tone: "loud" });
+    assert.equal(keptAfter(Message.WasReset({ names: ["title", "tone"] })), undefined);
+    assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+for (const button of ["", "<button>Use it</button>"])
+  test(`kept edits return to the fields that still take them ${button ? "in a form that is sent" : "in an explorer"}`, () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(Playground, {
+        ...props(
+          verbs(),
+          parseChildren(`
+            <form>
+              <input name="title" value="Revised note">
+              <select name="tone"><option>calm</option><option>quiet</option></select>
+              <input name="size" value="8">${button}
+            </form>`),
+        ),
+        kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
+      });
+      assert.deepEqual(s.model.values, {
+        title: "Ridge note",
+        tone: "calm",
+        size: "8",
+      });
+      settle(s);
+    }).pipe(Effect.scoped, Effect.runSync));

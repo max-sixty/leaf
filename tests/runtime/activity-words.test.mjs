@@ -37,6 +37,7 @@ const STRANDED = {
 };
 const GONE = { presence: "gone" };
 const RECLAIM = { ...GONE, state: "waiting", intervention: "reclaim" };
+const RELAY = { ...AWAY, intervention: "relay" };
 const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
@@ -67,7 +68,7 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
   assert.deepEqual(said({ ...work, counts: { undelivered: 1 } }), [
     "revising the plan",
-    "revising the plan (just now). 1 response owed on updates awaiting delivery.",
+    "revising the plan (just now). Updates are queued for Claude.",
   ]);
   assert.deepEqual(said({ ...work, ts: minutesAgo(5) }), [
     "revising the plan",
@@ -142,7 +143,7 @@ test("a step the transport watched names the work and stands beside the agent's 
     }),
     [
       "revising the plan",
-      "revising the plan (just now) · in the background. 1 response owed on updates awaiting delivery.",
+      "revising the plan (just now) · in the background. Updates are queued for Claude.",
     ],
   );
 });
@@ -182,7 +183,7 @@ test("ready says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
   assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [
     "Claude awaits",
-    "Claude awaits. 1 response owed on updates awaiting delivery.",
+    "Claude awaits. Updates are queued for Claude.",
   ]);
   // Before the server names its agent, the line names none.
   const unnamed = pageStatus(readAtom, { activity: servedActivity(READY) });
@@ -207,6 +208,17 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
     "Haven't checked in yet",
     "Haven't checked in yet. Updates are saved.",
   ]);
+});
+
+test("nothing the user did is called saved while any of it is still being sent", () => {
+  const words = (activity) => {
+    const { explanation, adds } = pageStatus(readAtom, state(activity), {}, true);
+    return `${explanation} ${adds}`;
+  };
+  for (const activity of [QUIET, STRANDED, AWAY, GONE]) {
+    assert.doesNotMatch(words(activity), /saved/u);
+    assert.match(words(activity), /Updates are still being sent\./u);
+  }
 });
 
 test("away asks for a nudge only once an update is stranded", () => {
@@ -381,8 +393,8 @@ test("an unreachable unheld local page reports closure calmly without On lists",
     tone: "",
     summary: "Page closed — the agent left",
     explanation:
-      "Page closed — the agent left. Reopening it in a session reconnects this tab.",
-    adds: "Reopening it in a session reconnects this tab.",
+      "Page closed — the agent left. This tab reconnects when an agent reopens the page.",
+    adds: "This tab reconnects when an agent reopens the page.",
   });
   assert.equal(
     pageStatus(
@@ -408,7 +420,7 @@ test("an unreachable unheld local page reports closure calmly without On lists",
   );
   assert.equal(
     closed.explanation,
-    "Page closed — the agent left. Reopening it in a session reconnects this tab.",
+    "Page closed — the agent left. This tab reconnects when an agent reopens the page.",
   );
 });
 
@@ -547,7 +559,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
   );
   assert.equal(
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
-    "1 response owed on updates awaiting delivery.",
+    "Updates are queued for Claude.",
   );
   assert.equal(
     adds({ ...AWAY, detail: "" }),
@@ -579,4 +591,13 @@ test("a hosted copy's agent is on call", () => {
   const working = published({ ...WORKING, detail: "revising the plan" });
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
+});
+
+test("the status says that comments don't reach the agent, and what to do", () => {
+  const { asks, tone } = pageStatus(readAtom, state(RELAY));
+  assert.deepEqual([asks, tone], [true, "away"]);
+  assert.deepEqual(said(RELAY), [
+    "Comments aren't reaching Claude",
+    "Comments aren't reaching Claude. Updates are saved. In the terminal, ask Claude to read them.",
+  ]);
 });

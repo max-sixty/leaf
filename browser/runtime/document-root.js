@@ -85,11 +85,7 @@ import {
   CaptureArea,
   captureAreaCommands,
 } from "./annotations/composing/capture-area.js";
-import {
-  MarginReactions,
-  marginReactionCommands,
-  RaisedReactions,
-} from "./annotations/reactions.js";
+import { MarginReactions, RaisedReactions } from "./annotations/reactions.js";
 import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
@@ -133,9 +129,9 @@ import { DocumentConfig, offlineInteractive } from "./state/context.js";
 import {
   AnchoredCommentBox,
   BoxStands,
-  CommentSeat,
   LeaveBox,
-} from "./annotations/composing/anchored-comment-box.js";
+} from "./annotations/composing/box-view.js";
+import { CommentSeat } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -278,7 +274,7 @@ export const ChromeRoot = Html.component({
     comment: CommentSeat,
     // Whether the comment box stands. Its going is how the chrome hears a close put the
     // box away, and the user the box held is handed on once that close's draw has
-    // committed (annotations/composing/anchored-comment-box.js, `LeaveBox`).
+    // committed (annotations/composing/box-view.js, `LeaveBox`).
     box: {
       provider: BoxStands,
       onChange: (stands) => (stands ? undefined : ChromeMessage.LeftBox()),
@@ -316,7 +312,7 @@ export const ChromeRoot = Html.component({
       .onMount(KeepChromeKeys())
       .children(
         // The comment box floats over the page beside its target while no widget's
-        // outlet draws it (annotations/composing/anchored-comment-box.js); a page that draws its
+        // outlet draws it (annotations/composing/box-view.js); a page that draws its
         // own annotations stands it in the floating panel's row instead. It stands
         // first, as the box Tab leaves for the page behind it and the panel after it.
         h.reads.comment === "floating"
@@ -513,7 +509,8 @@ const LeafDocument = Html.component({
     },
     waiting: {
       provider: Waiting,
-      onChange: (waiting        ) => DocumentMessage.Counted({ waiting }),
+      onChange: (waiting        ) =>
+        DocumentMessage.Counted({ waiting: offlineInteractive ? 0 : waiting }),
     },
   },
 }).make({
@@ -710,7 +707,6 @@ const chromeCommands = Layer.mergeAll(
   reportAboutErrorLayer,
   tellStatusLayer,
   commandReferenceLayer,
-  marginReactionCommands,
   captureAreaCommands,
 );
 

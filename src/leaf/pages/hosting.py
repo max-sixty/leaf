@@ -51,7 +51,6 @@ from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
     SERVICE,
     host_key,
-    loopback_only,
     page_access,
     page_origin,
     page_url,
@@ -124,6 +123,9 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     def bound(family: int, host: str) -> socket.socket:
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
+            # Accepted connections inherit it. asyncio sets it only on a socket whose
+            # `proto` names TCP, and one accepted on macOS never does.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:
@@ -466,11 +468,6 @@ def server_reading(page_dir: Path) -> dict:
 
 
 def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
-    """A started server's URL and reading (`server_reading`) as one object, noting
-    an address that stays on this machine (`server.loopback_only`), and adding the
-    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
-    if loopback_only(page_dir):
-        note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:
@@ -627,13 +624,12 @@ def preparing_delivery(
     harness: Harness, deadline: float | None = None
 ) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
-    it until then. A harness whose delivery travels through the detached adapter's
-    record (`Harness.delivery_ack == "record"`) starts or joins it
+    it until then. A harness with a detached adapter (`Harness.adapter`) starts or joins it
     (`codex_adapter.preparing_adapter`, which a hook's `deadline` bounds); hooks,
     push wakes, or a host own every other harness's delivery, which needs no
     process of its own. It comes before the page's serving lock
     (`leases.serving_locked`), since the adapter takes that lock under its own."""
-    if harness.delivery_ack != "record":
+    if not harness.adapter:
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 
@@ -661,7 +657,7 @@ def hide_from_git(page_dir: Path) -> None:
     virtual environment does, so Git never offers the user's comments for a commit,
     and lists the user's own files in `.leaf/` as before."""
     ignore = page_dir / ".gitignore"
-    if ".leaf" in page_dir.parts and not ignore.exists():
+    if ".leaf" in page_dir.parts and not ignore.exists(follow_symlinks=False):
         ignore.write_text("*\n")
 
 
@@ -670,7 +666,8 @@ def handoff_page(page_dir: Path) -> dict:
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`.
 
-    Updates still owed an answer are noted with the command that answers each.
+    Updates still owed an answer are noted with the command that answers each, and so
+    is a session nothing hands its input (`Harness.hooks_silent`).
     Returns an empty dict when this Leaf cannot write the page (for example,
     when `page claim` takes an older-protocol page whose renewal failed so the
     caller can repair it with `page init`)."""
@@ -680,6 +677,8 @@ def handoff_page(page_dir: Path) -> dict:
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
+    if (harness := session_harness()) is not None and harness.hooks_silent():
+        note(Finding("hooks-silent", values={"page": str(page_dir)}))
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()

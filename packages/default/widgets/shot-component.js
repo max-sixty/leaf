@@ -350,11 +350,7 @@ export const shotQueries = Layer.suspend(() => {
       Effect.tryPromise({
         try: async () => {
           const images = await loadPair(sources).catch(() => {
-            throw new Error(
-              metadata.focus
-                ? "focus needs two decoded images"
-                : "capture pair not loaded",
-            );
+            throw new Error("a screenshot didn't load");
           });
           return inspectCapture(sources, metadata, images);
         },

@@ -52,8 +52,7 @@ that module's header:
   (static export waits on `pending-task`; page scripts that write code call `dressCode`).
 - Keyboard `?` lists only commands that work where it opened; Leaf dialogs are native
   modals (`records/dialog-opening.ts`); one Mount per enrolled root hears page layers.
-- Each surface draws a fresh anchored comment box
-  (`annotations/composing/anchored-comment-box.ts`).
+- Each surface draws a fresh anchored comment box (`annotations/composing/box-view.ts`).
 - `leaf page check --render` checks once the tree draws with no busy widget and again
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint`: typed words return into
@@ -317,14 +316,20 @@ The landings, in order:
   Readers of `notifications.ts` take the atoms the service sets. Gone: the `boxMotion()`
   slot, the opening record, `arriving`, the `places` WeakMap, the page box's promise,
   the field's `leftReply`, the four pass-through hops and the panel's `PanelFlush`.
-- **3b. Comment box** (`annotations/composing/`), from the trial `735870df62` rebased
-  onto 3a. Each piece of the box's state is private to the module that writes it,
-  readers get a read-only `StateReading`, and the box's second copy of the draft
-  store's record goes, as do the trial's slots and late lookups (`standOverlay`,
-  `box-acts.ts`'s `ThreadActions`, `getService(PageField)`). It weighs mounting
-  CodeMirror with a `Mount` in place of the `<leaf-text>` shim (`text-field.ts`). The
-  trial measured against the panel's earlier head `7836cb8857`, so 3b measures again
-  against landed 3a.
+- **3b. Comment box: done (#10631).** The box's state lives in `annotations/composing/box.ts`
+  alone, changed through its operations and read elsewhere as a `StateReading`. The draft
+  store is the one copy of the box's words, mode and drawing (`boxDraftAtom`). What a
+  gesture does to the box is `box-acts.ts`, where `c` goes is `comment-destination.ts`,
+  and the selection gesture is `page-selection.ts`. `box-view.ts` draws the box and runs
+  its events through one Command service (`boxActsLayer`). The aim, Design mode, Select
+  mode, drawing, capture and page geometry are modules. The margin reaches them through
+  `supplyMargin` (`annotations/overlay.ts`), which the overlay's own Layer writes. Where
+  the user is among threads (`ThreadsHere`) and the page's field (`PageField`) are
+  services the comment Layer acquires as it builds. Gone: `surface.ts`,
+  `anchored-comment-box.ts`, `selection.ts`, the factories those modes were built by,
+  their forward declarations in `application.ts`, and the `standOverlay` slot.
+  CodeMirror stays behind `<leaf-text>` (`text-field.ts`), whose textarea-like host 25
+  runtime modules and 150 test files address.
 - **3c. Opening and moving a thread** (`records/thread/`, `features/anchor-travel.ts`).
   One destination owns the opening and decides how it changes: on a gesture, when the
   readers that can draw it change, when the margin's entries change, and on restoration

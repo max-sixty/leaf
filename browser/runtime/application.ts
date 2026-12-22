@@ -70,7 +70,10 @@ import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.j
 import { openThreadLayer } from "./host/leaf-services.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { endGoneReplies } from "./records/thread/replies.js";
-import { createThreadDestinations } from "./records/thread/destination.js";
+import {
+  createThreadDestinations,
+  ThreadOpening,
+} from "./records/thread/destination.js";
 import {
   createThreadActions,
   ThreadActions,
@@ -826,6 +829,7 @@ function createApplication({
   // The chrome's controllers that the Layers below reach, each as the application made
   // it.
   const controllers = Layer.mergeAll(
+    Layer.succeed(ThreadOpening, threadDestinations),
     Layer.succeed(ResponseSurface, responseSurface),
     Layer.succeed(SelectMode, targets),
     Layer.succeed(OnListWalk, onListWalk),

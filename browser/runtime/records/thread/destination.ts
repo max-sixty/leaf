@@ -130,6 +130,7 @@ import {
   Atom,
   AtomRegistry,
   Cause,
+  Context,
   Effect,
   FiberSet,
   Equal,
@@ -270,7 +271,7 @@ export type OpenPrimary = (
 export type ThreadReader = "page" | "primary" | "card" | null;
 /** The thread opening: the thread the user asked to open, by its key, and the reader they
  *  asked for (the header). */
-type ThreadOpening = { readonly key: string; readonly reader: ThreadReader };
+type Asked = { readonly key: string; readonly reader: ThreadReader };
 /** Where the open thread is drawn (the header): in the primary, a widget's seat or the
  *  margin's card; and whether Leaf placed it in the primary (`placed`), which it does
  *  only until the page can draw it. */
@@ -289,6 +290,12 @@ export type PrimaryPresentation = {
   reader: ReaderDestinations;
   takes?: ((get: AtomRead, key: string) => boolean) | undefined;
 };
+/** The page's thread opening (`createThreadDestinations`), which the application makes
+ *  before its owners and provides at the root, so a Layer acquires it as it is built. */
+export class ThreadOpening extends Context.Service<
+  ThreadOpening,
+  ReturnType<typeof createThreadDestinations>
+>()("leaf/ThreadOpening") {}
 export function createThreadDestinations({
   placedAt = placedThread,
   placeFirst = placeUnread,
@@ -323,7 +330,7 @@ export function createThreadDestinations({
   // The thread opening (the header): the open thread and the reader asked for, which a
   // route records as it commits to a reader (`record`) and the views that draw it change
   // as the user closes it or moves on from it (`release`, `advance`).
-  const opening = createStateAtom<ThreadOpening | null>(null, { equals: sameFields });
+  const opening = createStateAtom<Asked | null>(null, { equals: sameFields });
   // The readers that report what they can draw, each registered by its supplier for as
   // long as it stands: the page's primary reader (presentation.js, `attach`) and the
   // margin's card (margin-projection.js). Each change of either is a change of the
@@ -1226,7 +1233,7 @@ export function createThreadDestinations({
   // (threads-in-panel.js). A seat taking or letting go of another thread, or of the open
   // thread beside where it is drawn, is followed by `seatWork`.
   type Reading = {
-    asked: ThreadOpening | null;
+    asked: Asked | null;
     chosen: boolean;
     drawn: ThreadDrawn | null;
     seats: Seats;

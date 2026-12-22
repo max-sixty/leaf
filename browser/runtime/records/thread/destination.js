@@ -130,6 +130,7 @@ import {
   Atom,
   AtomRegistry,
   Cause,
+  Context,
   Effect,
   FiberSet,
   Equal,
@@ -289,6 +290,12 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
+/** The page's thread opening (`createThreadDestinations`), which the application makes
+ *  before its owners and provides at the root, so a Layer acquires it as it is built. */
+export class ThreadOpening extends Context.Service
+
+
+ ()("leaf/ThreadOpening") {}
 export function createThreadDestinations({
   placedAt = placedThread,
   placeFirst = placeUnread,
@@ -323,7 +330,7 @@ export function createThreadDestinations({
   // The thread opening (the header): the open thread and the reader asked for, which a
   // route records as it commits to a reader (`record`) and the views that draw it change
   // as the user closes it or moves on from it (`release`, `advance`).
-  const opening = createStateAtom                      (null, { equals: sameFields });
+  const opening = createStateAtom              (null, { equals: sameFields });
   // The readers that report what they can draw, each registered by its supplier for as
   // long as it stands: the page's primary reader (presentation.js, `attach`) and the
   // margin's card (margin-projection.js). Each change of either is a change of the

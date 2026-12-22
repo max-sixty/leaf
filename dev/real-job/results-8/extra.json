@@ -123,6 +123,130 @@
    "dollars": 0.65
   }
  },
+ "patch-review-leaf-plain-1": {
+  "leaf": {
+   "seconds": {
+    "instructions": 9.1,
+    "writing": 164.6,
+    "checks": 148.0,
+    "later": 141.4,
+    "hooks": 1.9
+   },
+   "dollars": {
+    "instructions": 0.776,
+    "writing": 0.859,
+    "checks": 0.189,
+    "later": 0.619,
+    "hooks": 0.34
+   },
+   "instruction_tokens": {
+    "added": 53709,
+    "carried": 1067395
+   }
+  },
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 223.0,
+    "checks": 6.6,
+    "later": 85.3,
+    "hooks": 0.1
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 1.074,
+    "checks": 0.075,
+    "later": 0.488,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 11,
+    "carried": 109
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 9.1,
+    "writing": -58.4,
+    "checks": 141.4,
+    "later": 56.1,
+    "hooks": 1.8
+   },
+   "dollars": {
+    "instructions": 0.776,
+    "writing": -0.215,
+    "checks": 0.114,
+    "later": 0.131,
+    "hooks": 0.34
+   }
+  },
+  "measured": {
+   "seconds": 150,
+   "dollars": 1.14
+  }
+ },
+ "patch-review-plain-leaf-1": {
+  "plain": {
+   "seconds": {
+    "instructions": 0.0,
+    "writing": 231.4,
+    "checks": 9.2,
+    "later": 84.2,
+    "hooks": 0.0
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 1.11,
+    "checks": 0.109,
+    "later": 0.462,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 11,
+    "carried": 123
+   }
+  },
+  "leaf": {
+   "seconds": {
+    "instructions": 7.8,
+    "writing": 134.7,
+    "checks": 60.8,
+    "later": 74.6,
+    "hooks": 1.5
+   },
+   "dollars": {
+    "instructions": 0.582,
+    "writing": 0.588,
+    "checks": 0.236,
+    "later": 0.436,
+    "hooks": 0.43
+   },
+   "instruction_tokens": {
+    "added": 42603,
+    "carried": 704656
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 7.8,
+    "writing": -96.7,
+    "checks": 51.6,
+    "later": -9.6,
+    "hooks": 1.5
+   },
+   "dollars": {
+    "instructions": 0.582,
+    "writing": -0.522,
+    "checks": 0.127,
+    "later": -0.026,
+    "hooks": 0.43
+   }
+  },
+  "measured": {
+   "seconds": -42,
+   "dollars": 0.59
+  }
+ },
  "plan-meals-leaf-plain-1": {
   "leaf": {
    "seconds": {

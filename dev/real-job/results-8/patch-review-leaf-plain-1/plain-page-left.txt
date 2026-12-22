@@ -1,0 +1,255 @@
+Artifact uploader: retry on timeout
+
+Waiting on Rina's deadline test. Rollout day depends on the release calendar.
+
+Tests not run
+Make the decision
+4 files in the patch
+src/
+artifacts/
+uploader.py
+Modified
++19 −4
+tests/
+artifacts/
+test_uploader.py
+New
++77
+docs/
+operations/
+upload-retries.md
+New
++29
+releases/
+artifact-uploader.md
+New
++11
+src/artifacts/uploader.py
+Previous file
+Next file
+Implementation. Replaces the current four-line function. Select a line number to comment.
+As written
+With both changes
+1
+−
+def upload(client, job, payload):
+2
+−
+    response = client.post("/objects", json=payload, timeout=10)
+3
+−
+    response.raise_for_status()
+4
+−
+    return response.json()["object_id"]
+1
++
+"""Upload one job's artifact, recovering a lost response through idempotency."""
+2
++
+3
++
+import time
+4
++
+5
++
+6
++
+def upload(client, job, payload, max_attempts=3):Past the deadline
+7
++
+    key = f"upload:{job.id}"tenant_id to be added
+8
++
+    for attempt in range(max_attempts):
+9
++
+        try:
+10
++
+            response = client.post(
+11
++
+                "/objects", json=payload,
+12
++
+                headers={"Idempotency-Key": key}, timeout=10,
+13
++
+            )
+14
++
+            response.raise_for_status()
+15
++
+            return response.json()["object_id"]
+16
++
+        except TimeoutError:Confirm the exception type
+17
++
+            if attempt + 1 == max_attempts:
+18
++
+                raise
+19
++
+            time.sleep(0.5 * 2**attempt)
+Status
+Risks
+Failure cases
+Contract
+Decision
+Where this stands
+
+Not final. Two things are still open; update them here as you hear back.
+
+Attempts: default of two
+
+Only if Rina adds the test below first. Without it, this is a hold.
+
+Open: Rina's deadline test
+
+A call that times out on every attempt still ends inside the 22 seconds.
+
+Asked, no reply yet
+Test added
+Rina won't add it
+
+Suggestion: the test should use the default, not pass max_attempts, and add up the request timeouts and sleeps. A fake client fails instantly, so timing the run would prove nothing.
+
+Key: add tenant_id
+
+upload:{job.tenant_id}:{job.id}. The security team want to see the tenant when they read the server's logs.
+
+Open: rollout day
+
+There may be a release freeze on Thursday. If so, rollout moves to the Monday after.
+
+Calendar not checked yet
+No freeze: Thursday
+Freeze: the Monday after
+Risks
+
+Fix the deadline and confirm the timeout type before this ships.
+
+Problem in the patch as written
+
+Three attempts outlast the caller
+
+The interactive caller gives up at 22 seconds. If every attempt times out, the default of three runs for 31.5. Two attempts finish in 20.5, leaving 1.5 seconds for everything else the caller does.
+
+22 s deadline
+3 attempts
+31.5 s
+2 attempts
+20.5 s
+
+10 s requestbackoff, 0.5 s then 1 s
+
+Default, line 6
+Backoff, lines 16–19
+
+Ask Rina. Not covered in your notes
+
+Does this client raise the built-in TimeoutError?
+
+The patch doesn't show which HTTP client is passed in. requests and httpx raise their own timeout exceptions, which the built-in TimeoutError doesn't catch. With either one unwrapped, a timeout would never be retried.
+
+The tests can't reveal this, because their fake client raises the built-in directly.
+
+except, line 16
+Fake timeout, test line 40
+
+Test gap. Not covered in your notes
+
+No test pins the default attempt count
+
+The cap test passes max_attempts=2 itself, so it would not notice a default of three. The test you asked Rina for closes this gap if it uses the default. The key tests compare attempts with each other and never check what the key contains, so they would still pass if tenant_id were left out.
+
+Cap test, lines 48–57
+Key test, lines 75–77
+
+Settled: add it
+
+The key gains tenant_id, for the server's logs
+
+job.id is already globally unique, so upload:{job.id} can't collide between tenants. The tenant is there so the security team can see it when they read the server's logs.
+
+That only works if the server logs the idempotency key. The patch and your notes don't say whether it does.
+
+Key, line 7
+
+If this ships with both changes
+
+Both documents still describe three attempts
+
+The operations page and the release record need the new default. The release record should also give the final key and rollout day.
+
+Operations, lines 16–17
+Release record, lines 7–11
+Failure cases
+
+Five proposed acceptance checks. None has been run.
+
+Fast success
+
+One request. Returns the created object ID.
+
+Code, lines 10–15
+Test, lines 30–33
+Response lost after creation
+
+Retries with the same key and returns the same object ID. The fake server is told to return that ID, so this doesn't test the real server's behavior.
+
+Code, lines 7–19
+Test, lines 36–45
+All attempts time out
+
+Raises the final TimeoutError after the selected attempt cap.
+
+Code, lines 16–19
+Test, lines 48–57
+HTTP 403
+
+One request. The HTTP error propagates without a retry.
+
+Code, lines 14–16
+Test, lines 60–66
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+Code, lines 7–12
+Test, lines 69–77
+Contract
+
+What the patch relies on, from your notes.
+
+Lost responses
+The server may have created the object before the client times out. Retrying with the same key recovers it instead of creating another.
+Server keys
+Kept for 24 hours. The same key on the same endpoint returns the original object ID. Different uploads need different keys.
+Jobs
+Each job creates one object, and every retry carries the same payload. job.id is globally unique; the job also has a tenant_id.
+Key timing
+Computed before the retry loop and unchanged across attempts.
+Errors
+Only TimeoutError is retried. A 403 or any other HTTP failure propagates immediately.
+Alternative patch
+Proposed to add tenant_id to the key and default to two attempts. You are taking both. Endpoint, timeout, error handling and backoff formula stay the same.
+Decision
+
+This records your review. It does not deploy code, and rollout still waits for passing tests.
+
+What should happen to this patch?
+Ship with two attempts and tenant_id in the key
+The worst case is 20.5 seconds. Available once Rina's test is added; until then this is a hold.
+Hold
+Nothing ships. This is the outcome if Rina's test doesn't arrive.
+Overall comment
+Record decision
+Copy review as text
+
+Comments and the decision are saved in this browser only. Copy the review to share it.

@@ -1,0 +1,212 @@
+Artifact uploader: retry timed-out uploads
+
+Owner Rina
+4 files, +138 −4
+Rollout date not set
+On hold for a deadline test
+Tests not run
+
+3
+docs/
+releases/
+artifact-uploader.md
++11 −0 · added
+1
+# Artifact uploader retry proposal
+2
+3
+Status: on hold until the deadline test is added and all tests pass
+4
+Owner: Rina
+5
+Rollout: date not set; Thursday, or the Monday after if there is a release freeze
+6
+7
+The proposed uploader retries timeouts with a stable idempotency key.
+8
+Its default is two attempts.
+9
+10
+The key holds the tenant ID as well as the job ID, so the server's logs can show the tenant.
+11
+Update this record when the test is in and the rollout date is set.
+Decision
+Risks
+Changes
+Failure cases
+Ship at two attempts, once a deadline test exists
+Default: two attempts.
+Key: tenant ID and job ID, changed so the security team can see the tenant when they read the server’s logs.
+Condition: Rina first adds a test that a call timing out on every attempt still ends inside 22 s. Without it, the patch stays on hold. You’ve asked Rina and have no reply yet.
+Date: open until you see the release calendar tonight.
+Open risks
+No test proves the 22 s deadline yet
+
+The proposed exhaustion test passes max_attempts=2 itself and never adds up the time, so it would still pass if the default went back to three.
+
+To meet your condition, the new test has to leave max_attempts unset and count both request time and backoff, for example on a fake clock.
+
+The retry may never fire with the real client
+
+Only the built-in TimeoutError is caught, and the patch doesn’t show which library client is. requests and httpx both raise timeout classes that don’t inherit from it. With either one unwrapped, a timeout would go straight to the caller after one attempt.
+
+A mocked deadline test won’t show this either, if its mock raises TimeoutError itself as these do. Rina would need to confirm the client’s timeout class.
+
+The logs may not show the key
+
+The tenant travels in the Idempotency-Key header. Security will see it only if the server logs that header, and nothing in the patch or your notes says it does.
+
+Zero attempts returns nothing
+
+Minor: with max_attempts=0 the loop never runs, so upload returns None with no request and no error.
+
+Changes to Rina’s patch
+
+The patch on this page now has your two-attempt default and the tenant in the key, with both docs updated to match. You didn’t give a key format, so upload:{tenant_id}:{job id} is my choice. These edits exist only here; Rina’s copy still needs them.
+
+Why two attempts
+Three attempts, as first written
+10 s
+10 s
+31.5 s
+10 s
+Two attempts, as decided
+10 s
+10 s
+20.5 s
+22 s deadline
+Worst case, every request timing out. Gaps are the 0.5 s and 1 s backoffs.
+
+Two attempts leave 1.5 s to spare, with one fewer chance to recover a lost response.
+
+Every line I changed
+3 files
+docs/
+operations/
+upload-retries.md
++6 −4
+9 unmodified lines
+10
+A different upload requires a different key.
+10
+Each key holds the tenant ID and job ID, so a different upload has a different key.
+5 unmodified lines
+16
+The proposed default of three attempts can consume 31.5 seconds.
+17
+A default of two attempts consumes at most 20.5 seconds.
+16
+The default of two attempts consumes at most 20.5 seconds.
+17
+Three attempts could consume 31.5 seconds.
+10 unmodified lines
+28
+Rina may begin rollout Thursday after approval and passing tests.
+28
+A test must first show that a call timing out on every attempt ends within 22 seconds.
+29
+Rina may begin rollout once that test is added and all tests pass.
+30
+The date is not set: Thursday, or the Monday after if there is a release freeze.
+docs/
+releases/
+artifact-uploader.md
++5 −5
+2 unmodified lines
+3
+Status: awaiting review and acceptance tests
+3
+Status: on hold until the deadline test is added and all tests pass
+1 unmodified line
+5
+Earliest rollout: Thursday, after approval and passing tests
+5
+Rollout: date not set; Thursday, or the Monday after if there is a release freeze
+2 unmodified lines
+8
+Its initial default is three attempts.
+8
+Its default is two attempts.
+1 unmodified line
+10
+The review also considers a tenant-and-job key and a two-attempt default.
+11
+Update this record with the selected behavior when the review is approved.
+10
+The key holds the tenant ID as well as the job ID, so the server's logs can show the tenant.
+11
+Update this record when the test is in and the rollout date is set.
+src/
+artifacts/
+uploader.py
++2 −2
+5 unmodified lines
+6
+def upload(client, job, payload, max_attempts=3):
+7
+    key = f"upload:{job.id}"
+6
+def upload(client, job, payload, max_attempts=2):
+7
+    key = f"upload:{job.tenant_id}:{job.id}"
+Failure cases none run
+
+Expected results, with what the code appears to do from reading it. Each linked title opens its proposed test.
+
+Fast success
+
+One request; return the created object ID.
+
+Returns on the first pass.
+
+Response lost after creation
+
+Retry with the same key; return the same object ID.
+
+Resends the same key and payload. Depends on the client raising TimeoutError.
+
+All attempts time out
+
+Raise the final TimeoutError after the selected attempt cap.
+
+Re-raises at the cap, at 20.5 s in the worst case. The object may still exist on the server.
+
+Deadline holds by default not written
+
+A call that times out on every attempt ends inside 22 s.
+
+Your condition for shipping. Rina to add it.
+
+HTTP 403
+
+One request; propagate the HTTP error without retrying.
+
+raise_for_status raises an error the retry doesn’t catch.
+
+Stable key
+
+Every attempt for the same upload sends the same key.
+
+The key is computed once, before the loop. No test checks that it includes the tenant.
+
+Contract the patch relies on
+The same key on the same endpoint returns the original object ID for 24 hours. A different upload needs a different key.
+Each job creates one object, and each retry carries the same payload.
+job.id is globally unique; the job also has a tenant_id.
+Only TimeoutError is retried. HTTP failures propagate immediately.
+
+Reviewed from the patch and notes you pasted, with no repository or revision given. The patch shown is that one plus the changes listed above.
+
+When does it roll out?
+
+Pick once you’ve seen the calendar, and I’ll put the date in the release record. It still waits for the deadline test and a passing run.
+
+choose one
+No freeze: roll out Thursday
+choose one
+Freeze: roll out the Monday after
+2 agent messages in 2 threads
+1 comment
+1 comment
+1 comment
+Respond to figure · Worst case, every request timing out. Gaps are the 0.5 s and 1 s backoffs.

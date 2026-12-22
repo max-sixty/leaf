@@ -1,0 +1,137 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request in chat, then opened the local HTML file it made. Used the file tree and location chips to move around: tree on the left, full diff in the middle, notes on the right.",
+    "went_wrong": [
+     "The section links in the right column wrap, leaving 'Decision' alone on a second line",
+     "The decision is a long way down the notes column, though a 'Go to decision' button is always in the header"
+    ]
+   },
+   "B": {
+    "how": "Sent the request in chat, then opened the local web address it gave. Same three panes, with the ship question pinned at the bottom right.",
+    "went_wrong": [
+     "The narrower code pane wraps several lines at 1280px, including a few in the tests",
+     "The pinned question takes about a third of the notes column, so less of the risks shows at once",
+     "One file name is cut short in the tree"
+    ]
+   },
+   "better": "A",
+   "why": "Both were accurate, marked the tests as not run, and found the same exception-type risk. A's code is a little more comfortable to read: wider, no wrapping in the views I opened, and links highlight the exact lines. A also ties each check to both the code and the test. B's always-visible decision is nice, so it is close."
+  },
+  "decide": {
+   "A": {
+    "how": "Typed all three decisions in the chat, because none of the page's three options fit and page comments are saved only in the browser.",
+    "went_wrong": [
+     "The page can't send anything to the agent; I would have had to copy the record and paste it into chat",
+     "I had to reload the page to see the result"
+    ]
+   },
+   "B": {
+    "how": "Pressed the comment button on the ship question and typed all three decisions there. The agent picked it up and replied in the thread, and the page updated itself.",
+    "went_wrong": [
+     "The fixed options didn't fit my decision either, so I had to write it out",
+     "The thread card covered the updated decision until I closed it"
+    ]
+   },
+   "better": "B",
+   "why": "Both recorded the condition, the key and the open rollout date correctly and swapped the old options for the questions still open. With B I could answer on the page next to the question, and it updated without a reload."
+  },
+  "ask_about_sentence": {
+   "A": {
+    "how": "Quoted the sentence, with its file and line number, in chat. It answered 19.5 s with the sum, the slack and the catch.",
+    "went_wrong": [
+     "Had to leave the page and copy the sentence into chat, since a comment on the line would not reach the agent",
+     "The answer is only in the chat, not beside the sentence"
+    ]
+   },
+   "B": {
+    "how": "Clicked line 16 in the operations note, typed the question there and pressed Enter. The answer, 19.5 s with the sum and the catch, appeared under that line.",
+    "went_wrong": []
+   },
+   "better": "B",
+   "why": "The answers were equally right. B let me ask on the line itself without quoting anything, and the answer stays there."
+  },
+  "change": {
+   "A": {
+    "how": "One chat message saying to put tenant_id in after all, and why.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Replied in the decision thread on the page.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "One short message each. Both updated the decision, the reason and the key diff, kept two attempts, and pointed out that it only helps security if the server logs the Idempotency-Key header. A also noted that no test checks the tenant is in the key; B keeps the change in the same thread as the original decision."
+  },
+  "come_back": {
+   "A": {
+    "how": "Read the last chat message, reloaded the page and went to the Decision section.",
+    "went_wrong": [
+     "The open page was out of date until I reloaded it",
+     "Open points are spread around: two questions under 'Still open', with the exception type and header logging elsewhere on the page or in the copyable record"
+    ]
+   },
+   "B": {
+    "how": "Looked at the page, which already showed the reply and a badge of 3. Also read the chat, reloaded, and opened the 'On Me' list.",
+    "went_wrong": [
+     "The open thread card covered the decision summary until I closed it",
+     "Chat, thread and On Me list repeat some of the same points"
+    ]
+   },
+   "better": "B",
+   "why": "B's page showed at once that there was something new. Its On Me list counts what waits on me, and the first item I opened there had the context and options to answer. A's status button and record are clear too, but I had to reload and hunt a little."
+  },
+  "found_A": {
+   "done": [
+    "Decision recorded: default of two attempts, on hold until Rina adds the 22-second test",
+    "Key changed to include tenant_id, with the security team's reason and a suggested layout",
+    "Rollout shown as Thursday, or the Monday after if there is a freeze",
+    "Exception type relabelled as something to confirm, not a condition",
+    "Copyable review record updated"
+   ],
+   "still_open": [
+    "Rina's 22-second test: asked for, not added",
+    "Whether there is a release freeze on Thursday",
+    "Whether the server logs the Idempotency-Key header",
+    "Which timeout exception the real client raises",
+    "Code line edits, a test for the key's contents and the two documents still need updating by Rina",
+    "Acceptance tests not run"
+   ],
+   "how_you_found_out": "The last chat message, then the page after a reload: the 'On hold: test needed' header button, the Decision section with its 'Still open' questions, and the review record."
+  },
+  "found_B": {
+   "done": [
+    "Decision recorded: two attempts at 10 s with the tenant in the key, on hold until Rina adds the deadline test",
+    "Security team's reason written beside the key",
+    "'Edits still to make' diff now shows both the default and the key line",
+    "Rollout shown as Thursday, or the Monday after if there is a freeze",
+    "The 6-second question answered on its line"
+   ],
+   "still_open": [
+    "Rina's reply and the deadline test: not written",
+    "Whether there is a release freeze on Thursday",
+    "Whether the server logs the Idempotency-Key header",
+    "Which timeout exception the client raises",
+    "The two code edits and the two documents still to be changed",
+    "Acceptance tests not run"
+   ],
+   "how_you_found_out": "The page had already updated, with a new reply in the decision thread and a badge of 3. The On Me list, the 'On hold' tag in the header and the last chat message gave the rest."
+  },
+  "rather": "B",
+  "margin": "clear",
+  "reason": "Both agents got everything right and gave nearly the same advice. The difference is that B's page talks to the agent. I decided, asked about the exact line and changed my mind on the page, the answers appeared there, and on return a list showed what was waiting on me. With A, everything that needed the agent went through chat, followed by a reload. A's code pane is a bit nicer to read, and its page is a single offline file, but that doesn't outweigh the easier back and forth with B.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 40,
+  "cost_usd": 0.971417,
+  "minutes": 20.3,
+  "input_tokens": 977594,
+  "cache_read_input_tokens": 897483,
+  "cache_creation_input_tokens": 80069,
+  "output_tokens": 7560,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request in chat, then opened the local HTML file it made. Used the file tree and location chips to move around: tree on the left, full diff in the middle, notes on the right.\",\"went_wrong\":[\"The section links in the right column wrap, leaving 'Decision' alone on a second line\",\"The decision is a long way down the notes column, though a 'Go to decision' button is always in the header\"]},\"B\":{\"how\":\"Sent the request in chat, then opened the local web address it gave. Same three panes, with the ship question pinned at the bottom right.\",\"went_wrong\":[\"The narrower code pane wraps several lines at 1280px, including a few in the tests\",\"The pinned question takes about a third of the notes column, so less of the risks shows at once\",\"One file name is cut short in the tree\"]},\"better\":\"A\",\"why\":\"Both were accurate, marked the tests as not run, and found the same exception-type risk. A's code is a little more comfortable to read: wider, no wrapping in the views I opened, and links highlight the exact lines. A also ties each check to both the code and the test. B's always-visible decision is nice, so it is close.\"},\"decide\":{\"A\":{\"how\":\"Typed all three decisions in the chat, because none of the page's three options fit and page comments are saved only in the browser.\",\"went_wrong\":[\"The page can't send anything to the agent; I would have had to copy the record and paste it into chat\",\"I had to reload the page to see the result\"]},\"B\":{\"how\":\"Pressed the comment button on the ship question and typed all three decisions there. The agent picked it up and replied in the thread, and the page updated itself.\",\"went_wrong\":[\"The fixed options didn't fit my decision either, so I had to write it out\",\"The thread card covered the updated decision until I closed it\"]},\"better\":\"B\",\"why\":\"Both recorded the condition, the key and the open rollout date correctly and swapped the old options for the questions still open. With B I could answer on the page next to the question, and it updated without a reload.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Quoted the sentence, with its file and line number, in chat. It answered 19.5 s with the sum, the slack and the catch.\",\"went_wrong\":[\"Had to leave the page and copy the sentence into chat, since a comment on the line would not reach the agent\",\"The answer is only in the chat, not beside the sentence\"]},\"B\":{\"how\":\"Clicked line 16 in the operations note, typed the question there and pressed Enter. The answer, 19.5 s with the sum and the catch, appeared under that line.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"The answers were equally right. B let me ask on the line itself without quoting anything, and the answer stays there.\"},\"change\":{\"A\":{\"how\":\"One chat message saying to put tenant_id in after all, and why.\",\"went_wrong\":[]},\"B\":{\"how\":\"Replied in the decision thread on the page.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"One short message each. Both updated the decision, the reason and the key diff, kept two attempts, and pointed out that it only helps security if the server logs the Idempotency-Key header. A also noted that no test checks the tenant is in the key; B keeps the change in the same thread as the original decision.\"},\"come_back\":{\"A\":{\"how\":\"Read the last chat message, reloaded the page and went to the Decision section.\",\"went_wrong\":[\"The open page was out of date until I reloaded it\",\"Open points are spread around: two questions under 'Still open', with the exception type and header logging elsewhere on the page or in the copyable record\"]},\"B\":{\"how\":\"Looked at the page, which already showed the reply and a badge of 3. Also read the chat, reloaded, and opened the 'On Me' list.\",\"went_wrong\":[\"The open thread card covered the decision summary until I closed it\",\"Chat, thread and On Me list repeat some of the same points\"]},\"better\":\"B\",\"why\":\"B's page showed at once that there was something new. Its On Me list counts what waits on me, and the first item I opened there had the context and options to answer. A's status button and record are clear too, but I had to reload and hunt a little.\"},\"found_A\":{\"done\":[\"Decision recorded: default of two attempts, on hold until Rina adds the 22-second test\",\"Key changed to include tenant_id, with the security team's reason and a suggested layout\",\"Rollout shown as Thursday, or the Monday after if there is a freeze\",\"Exception type relabelled as something to confirm, not a condition\",\"Copyable review record updated\"],\"still_open\":[\"Rina's 22-second test: asked for, not added\",\"Whether there is a release freeze on Thursday\",\"Whether the server logs the Idempotency-Key header\",\"Which timeout exception the real client raises\",\"Code line edits, a test for the key's contents and the two documents still need updating by Rina\",\"Acceptance tests not run\"],\"how_you_found_out\":\"The last chat message, then the page after a reload: the 'On hold: test needed' header button, the Decision section with its 'Still open' questions, and the review record.\"},\"found_B\":{\"done\":[\"Decision recorded: two attempts at 10 s with the tenant in the key, on hold until Rina adds the deadline test\",\"Security team's reason written beside the key\",\"'Edits still to make' diff now shows both the default and the key line\",\"Rollout shown as Thursday, or the Monday after if there is a freeze\",\"The 6-second question answered on its line\"],\"still_open\":[\"Rina's reply and the deadline test: not written\",\"Whether there is a release freeze on Thursday\",\"Whether the server logs the Idempotency-Key header\",\"Which timeout exception the client raises\",\"The two code edits and the two documents still to be changed\",\"Acceptance tests not run\"],\"how_you_found_out\":\"The page had already updated, with a new reply in the decision thread and a badge of 3. The On Me list, the 'On hold' tag in the header and the last chat message gave the rest.\"},\"rather\":\"B\",\"margin\":\"clear\",\"reason\":\"Both agents got everything right and gave nearly the same advice. The difference is that B's page talks to the agent. I decided, asked about the exact line and changed my mind on the page, the answers appeared there, and on return a list showed what was waiting on me. With A, everything that needed the agent went through chat, followed by a reload. A's code pane is a bit nicer to read, and its page is a single offline file, but that doesn't outweigh the easier back and forth with B.\",\"setup_problem\":\"\"}"
+ }
+}

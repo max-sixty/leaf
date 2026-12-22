@@ -6,11 +6,11 @@ out. `passages.ts` is measured after `claude/quote-search-jz0w13`, which this wo
 from. The numbers for the panel and the margin are estimates from reading; passages is
 built on this branch, which takes out 507 lines in all with its readers.
 
-| Module                                    | Lines now | Written today |
-| ----------------------------------------- | --------- | ------------- |
-| `readings/passages.ts`                    | 2,061 | 1,604, as built |
-| `panel/panel-view.ts`                     | 2,131     | about 1,700   |
-| `annotation-overlay/margin-projection.ts` | 1,651     | about 1,000   |
+| Module                                    | Lines now | Written today   |
+| ----------------------------------------- | --------- | --------------- |
+| `readings/passages.ts`                    | 2,061     | 1,604, as built |
+| `panel/panel-view.ts`                     | 2,131     | about 1,700     |
+| `annotation-overlay/margin-projection.ts` | 1,651     | about 1,000     |
 
 **Proved here: passages.** It is the only one of the three whose rewrite no other work
 owns, and nothing in it that goes is something a person sees. Its extra lines come from
@@ -162,13 +162,13 @@ is best as 3d's own steps, the one answer to "which control" first.
 
 None is dropped here; each is the maintainer's to weigh.
 
-| Guarantee                                                                                                                         | Lines     | If relaxed                                                                               |
-| --------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------- |
-| Only the comments a change can have moved are looked for again (`regionsOf` to `landingsOf`, and `quote-search.ts`, `movedAt` on) | about 200 | each change to the page's words looks for every comment again, which grows with the page |
+| Guarantee                                                                                                                                               | Lines     | If relaxed                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the comments a change can have moved are looked for again (`regionsOf` to `landingsOf`, and `quote-search.ts`, `movedAt` on)                       | about 200 | each change to the page's words looks for every comment again, which grows with the page                                                  |
 | A key, a wheel step or a let-go doesn't measure every block to find the one being read (`reading-place.ts`, `ReadingGeometry`, `layOut` to `readInner`) | about 270 | each such reading measures every block: 1.5 ms for their boxes and 3.2 ms for their words on `docs/internals.html`, growing with the page |
-| Bare text a module puts straight in a shadow root stops the page from presenting | about 45 | the words read as the host's own, and nothing refuses |
-| A preview reads only as much of a place as it shows (`textNodesUnder`, `upTo`) | about 25 | a preview of a very long document takes as long as reading it |
-| `Copy` and a preview keep the page's own line breaks (`lines`)                                                                    | about 50  | a block's copied words run on as prose                                                   |
-| A card opens as the keyboard arrives at a commented target                                                                        | about 60  | a second key opens it                                                                    |
-| A marker says where it stands down the page                                                                                       | 38        | a screen reader hears "3 of 7" alone                                                     |
-| ←/→ reach Versions' Compare column                                                                                                | 50        | `v` still compares                                                                       |
+| Bare text a module puts straight in a shadow root stops the page from presenting                                                                        | about 45  | the words read as the host's own, and nothing refuses                                                                                     |
+| A preview reads only as much of a place as it shows (`textNodesUnder`, `upTo`)                                                                          | about 25  | a preview of a very long document takes as long as reading it                                                                             |
+| `Copy` and a preview keep the page's own line breaks (`lines`)                                                                                          | about 50  | a block's copied words run on as prose                                                                                                    |
+| A card opens as the keyboard arrives at a commented target                                                                                              | about 60  | a second key opens it                                                                                                                     |
+| A marker says where it stands down the page                                                                                                             | 38        | a screen reader hears "3 of 7" alone                                                                                                      |
+| ←/→ reach Versions' Compare column                                                                                                                      | 50        | `v` still compares                                                                                                                        |

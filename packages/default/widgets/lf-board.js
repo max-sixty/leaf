@@ -897,10 +897,13 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
           },
           { signal },
         );
-        host.addEventListener(
+        document.addEventListener(
           "pointermove",
-          ({ timeStamp }) => {
+          ({ buttons, clientX, clientY, timeStamp }) => {
             moved = timeStamp;
+            if (!buttons) return;
+            host.style.setProperty("--lf-hand-x", `${clientX}px`);
+            host.style.setProperty("--lf-hand-y", `${clientY}px`);
           },
           { signal },
         );

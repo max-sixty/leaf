@@ -291,15 +291,13 @@ lf-card:is(.lf-lands-before, .lf-lands-after)::after {
 lf-card.lf-lands-after::after {
   inset-block: auto -1px;
 }
-/* The card's name under the pointer that drags it, no wider than its words, so the line
-   beside it shows. `Sortable` writes how far the pointer has gone from the press, plus
-   what the page has scrolled, which the anchor makes up for. */
+/* The card's name by the pointer that drags it (`TrackCards`), no wider than its words, so
+   the line beside it shows, and moved back in where the window would cut it. */
 lf-column:has(> lf-card.lf-inhand),
 lf-card.lf-inhand {
   z-index: 1;
 }
 lf-card.lf-inhand {
-  anchor-name: --lf-inhand;
   color: var(--lf-muted);
   cursor: grabbing;
 }
@@ -310,10 +308,10 @@ lf-card.lf-inhand::after {
   content: attr(data-lf-hand);
   white-space: pre-line;
   position: fixed;
-  position-anchor: --lf-inhand;
-  inset: anchor(top) anchor(right) auto auto;
-  translate: var(--sortable-drag-x, 0px) var(--sortable-drag-y, 0px);
-  max-inline-size: calc(0.75 * anchor-size(width));
+  inset: 0 auto auto 0;
+  translate: clamp(0px, var(--lf-hand-x) + var(--lf-grip-room) / 2 - 100%, 100vw - 100%)
+    clamp(0px, var(--lf-hand-y) - var(--lf-grip-block) / 2, 100vh - 100%);
+  max-inline-size: 75cqi;
   box-sizing: border-box;
   padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);

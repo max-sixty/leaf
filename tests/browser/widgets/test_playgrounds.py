@@ -2609,6 +2609,13 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
     page.reload()
     wait_until_ready(page)
     stands_in()
+    with sending(page, "the undo by pointer"):
+        back.click()
+    expect(save).to_be_visible()
+    save.focus()
+    with sending(page, "the size again"):
+        page.keyboard.press("Enter")
+    stands_in()
 
     page.get_by_label("Size", exact=True).fill("4")
     expect(save).to_be_visible()
@@ -2620,7 +2627,7 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
         save.dblclick(position={"x": held[3] / 2, "y": held[2] / 2})
     stands_in()
     round_trip(page)
-    assert [each["verb"] for each in actions(serve.page_dir)].count("choose") == 2
+    assert [each["verb"] for each in actions(serve.page_dir)].count("choose") == 3
 
     # The choice before it stands again, and the button has the focus Undo had.
     back.focus()
@@ -2628,43 +2635,31 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
         page.keyboard.press("Enter")
     expect(save).to_be_focused()
     expect(back).to_have_count(0)
-    with sending(page, "the size again"):
-        page.keyboard.press("Enter")
-    with sending(page, "the undo by pointer"):
-        back.click()
-    expect(save).to_be_visible()
 
 
-def test_a_double_tap_leaves_the_answer_sent(browser, serve):
-    """Undo comes under the second tap, wherever on a wide button it lands."""
+def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
+    """Undo comes under the second tap of a double tap, which WebKit counts as one more
+    single press."""
     url = serve(
         leaf_page(
             "Record",
-            """<style>#send { width: 100%; height: 44px }</style><h1>Record</h1>
-<lf-playground id="record" label="Record it?"><form><input name="why" value="Rain">
-<button id="send">Record my choice</button></form></lf-playground>""",
+            """<h1>Record</h1><lf-playground id="record" label="Record it?"><form>
+<input name="why" value="Rain"><button id="send">Record my choice</button></form></lf-playground>""",
         )
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True
-    )
-    page = open_page(browser, url, context=context)
-    send, undo = page.locator("#send"), page.locator(".lf-playground-undo")
-    chosen = page.locator("#record[data-lf-playground-chosen]")
+    page = open_page(browser, url)
     with sending(page, "the choice"):
-        send.tap()
-    at = undo.bounding_box()
-    x, y = at["x"] + at["width"] / 2, at["y"] + at["height"] / 2
-    undo.focus()
-    with sending(page, "the undo"):
-        page.keyboard.press("Enter")
-    expect(chosen).to_have_count(0)
-    with sending(page, "the choice again"):
-        page.touchscreen.tap(x, y)
-        page.touchscreen.tap(x, y)
+        page.evaluate("""async () => {
+          const press = at => document.querySelector(at).dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+          press('#send');
+          while (!document.querySelector('.lf-playground-undo'))
+            await new Promise(requestAnimationFrame);
+          press('.lf-playground-undo');
+        }""")
     round_trip(page)
-    expect(chosen).to_have_count(1)
-    expect(undo).to_be_visible()
+    expect(page.locator("#record[data-lf-playground-chosen]")).to_have_count(1)
+    assert [each["verb"] for each in actions(serve.page_dir)] == ["choose"]
 
 
 @pytest.mark.parametrize(

@@ -10,7 +10,12 @@ import pytest
 from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
+from render_cases_interaction import (
+    QUESTION_PAGE,
+    SHORT_SUGGESTION,
+    SUGGESTION_PAGE,
+    live_url,
+)
 from render_cases_layout import CODE_DIFF
 from render_cases_navigation import FIRST_PRESENTATION, _publish
 from render_cases_widgets import (
@@ -2546,13 +2551,12 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=40)
 
 
-def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
+def test_a_comment_sent_while_a_runtime_reload_is_deferred_reaches_the_log(
     browser, serve
 ):
-    """Submitting an anchored comment box with Cmd+Enter while a forced runtime reload is deferred
-    triggers the reload without losing the submitted words: `postEvent` short-circuits
-    once a delivery reload is armed, and the reloaded document restores the unsent draft
-    in the anchored comment box rather than dropping it."""
+    """The user typing holds a reload onto an updated Leaf back. Their Send goes to the
+    log as any other does, and the page then reloads by itself, with the comment on it
+    and its box empty."""
     url = serve(
         leaf_page(
             "Deferred submit",
@@ -2582,13 +2586,43 @@ def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
     page.unroute("**/registry.json")
 
     assert page.evaluate("performance.timeOrigin") != original_document
-    expect(page_comment(page)).to_have_js_property(
-        "value", "Keep these words across reload"
-    )
-    assert all(
-        event.get("text") != "Keep these words across reload"
+    expect(page_comment(page)).to_have_js_property("value", "")
+    assert [
+        event["text"]
         for event in events_model.read_events(serve.page_dir)
-    )
+        if event["kind"] == "comment"
+    ] == ["Wake.", "Keep these words across reload"]
+
+
+def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
+    browser, serve
+):
+    """A user goes on answering while Leaf updates. The first pick is still out, with the
+    second behind it, when a state read finds the updated server, whose runtime the page
+    owes a reload. Both picks reach the log before that reload drops the document
+    holding them."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    held = []
+    page.route("**/api/event", held.append)
+    page.locator("#br-cedar").click()
+    page.locator("#tl-clamp").click()
+    holding(page, held, 1, "the first pick")
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    with page.expect_event("load"):
+        held[0].continue_()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["br-cedar"], ["tl-clamp"]]
 
 
 @pytest.mark.parametrize("view", ["threads", "on-list"])

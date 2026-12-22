@@ -188,7 +188,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(
         page.locator("#draft .lf-draft-tools > :last-child")
-    ).to_have_accessible_name("Copy Markdown")
+    ).to_have_accessible_name("Copy draft")
     widget_copy = page.locator("#numbered .lf-code-bar > :last-child")
     expect(widget_copy).to_have_count(1)
     # A document block's Copy is drawn only while it shows.

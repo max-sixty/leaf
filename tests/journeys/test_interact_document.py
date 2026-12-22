@@ -578,8 +578,10 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
     """A block a user points at whole needs an id, or the aim falls through to
     the enclosing section. Advice on a passing run, not a gate, and quiet where a
     tight wrapper (a figure around a table) already gives the aim something to
-    hold. One id around several such blocks holds none of them: a comment aimed at
-    one screenshot in a table of them lands on the table."""
+    hold, or where the id around a block encloses nothing else but a heading or caption.
+    A section that opens with a heading still needs its own, which the heading's link names. One id
+    around several such blocks holds none of them: a comment aimed at one screenshot in
+    a table of them lands on the table."""
     drawing = '<svg viewBox="0 0 8 8" role="img" aria-label="{}"><rect width="8" height="8" /></svg>'
     blocks = (
         "<pre><code>uv run backfill --check</code></pre>"
@@ -592,6 +594,19 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
         '<td><svg viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" /></svg>'
         '<img alt="" /></td>'
         "</tr></table>"
+        # A comment on any of these lands on the id around it, which holds nothing else.
+        f'<section id="shot"><figure>{drawing.format("Now")}<figcaption>Now</figcaption>'
+        "</figure></section>"
+        '<section id="alone"><h3>Runs</h3><table><tr><td>1</td></tr></table></section>'
+        '<div id="wrapped"><section><p>Wrapped once.</p></section></div>'
+        '<figure id="art"><picture><source media="print" srcset="data:," />'
+        '<img src="data:," alt="Now" /></picture><figcaption>Now</figcaption></figure>'
+        '<section id="run"><header><h3>Run it</h3></header><pre>make</pre></section>'
+        '<div id="titled"><section><h3>Titled</h3><p>Words.</p></section></div>'
+        '<div id="linked"><section><h3 id="own">Linked</h3><p>Words.</p></section></div>'
+        # A header with prose of its own shares its id's aim with the block.
+        '<section id="lead"><header><h3>Lead</h3><p>Prose.</p></header><pre>x</pre></section>'
+        '<section id="twice"><div><article><p>Wrapped twice.</p></article></div></section>'
     )
     (page_dir / "index.html").write_text(
         PAGE.replace("<main>", "<main><h1>Report</h1><p>The standalone summary.</p>")
@@ -609,10 +624,16 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
         for f in findings
         if f.code.startswith("unpointable")
     ) == [
-        ("unpointable-section", [("section", None)]),
+        ("unpointable-section", [("section", None), ("section", None)]),
         (
             "unpointable-wide",
-            [("pre", "plan"), ("aside", "plan"), ("svg", "shots"), ("svg", "shots")],
+            [
+                ("pre", "plan"),
+                ("aside", "plan"),
+                ("svg", "shots"),
+                ("svg", "shots"),
+                ("pre", "lead"),
+            ],
         ),
     ]
 

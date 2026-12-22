@@ -15,13 +15,8 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
-from leaf.records.authored_checks.declarations import declaration_advice
-from leaf.source.registry import validation as registry_validation
-from leaf.source.registry.contract import complete_declarations
-from leaf.source.registry.layer import stamp_composition
 from leaf.source.registry.schema import check_schema
 from leaf.source.structure import SourceDocument
-from leaf.source.vocabulary import load_registry
 from leaf_dev import declared_records, docs
 from leaf_dev.docs import EXAMPLES, product_sources
 from leaf_dev.example_data import named_source, published_sources
@@ -128,18 +123,25 @@ def test_package_catalog_routes_every_optional_package_to_inspectable_content():
             assert (ROOT / href.removeprefix(source_prefix)).is_file()
 
 
-def test_package_tutorial_registry_entry_is_valid(page_dir):
+def test_extending_declarations_are_valid(tmp_path):
+    """Extending prints the declaration of the example package `docs/verdict`, and its
+    data example passes `leaf package check` as printed."""
     tree = SourceDocument(named_source("extending").read_text()).tree
-    select_one_result = tree.select_one("#callout-registry")
-    assert select_one_result is not None
-    entry = json.loads(select_one_result.text)
-    # As composing the tutorial's package completes each declaration.
-    registry = complete_declarations(load_registry(page_dir) | entry)
-
-    stamp_composition(
-        registry_validation.validate_registry(registry, "package tutorial")
+    verdict, data = (
+        tree.select_one("#verdict-registry"),
+        tree.select_one("#data-registry"),
     )
-    assert declaration_advice(entry, registry, "package tutorial") == []
+    assert verdict is not None and data is not None
+    shipped = (ROOT / "docs" / "verdict" / "registry.json").read_text()
+    assert json.loads(verdict.text) == json.loads(shipped)
+
+    (tmp_path / "widgets").mkdir()
+    (tmp_path / "registry.json").write_text(data.text)
+    # The check reads that the tag has a module and runs none of it.
+    (tmp_path / "widgets" / "lf-bars.js").write_text("export default null;\n")
+    checked = leaf("package", "check", tmp_path)
+    assert checked.exit_code == 0, checked.output
+    assert json.loads(checked.output)["findings"] == []
 
 
 # The event log is the internals page's "Event log" tab.
@@ -375,12 +377,13 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
     expected = [
         starts[0],  # what the browser sent, from the record's first line
         line_of(0, "meaning"),  # stamped meaning, from the line that opens it
+        line_of(0, "facts"),  # what the version said of what it names
         line_of(0, "id"),  # the minted id and seq
         line_of(answered, "answer"),  # the answer that record's meaning names
         starts[undo],  # the gesture an undo names, on its first line
     ]
     notes = source.tree.select("lf-code#captured-log > lf-note")
-    assert '"answer": ' in lines[expected[3] - 1]
+    assert '"answer": ' in lines[expected[4] - 1]
     positions = []
     for note in notes:
         position = note.attrs["at"]
@@ -448,7 +451,10 @@ def test_every_command_the_docs_show_is_one_leaf_has():
     )
 
     def named(tokens):
-        """The subcommand path these tokens walk from the root Click group."""
+        """The subcommand path these tokens walk from the root Click group, or the
+        root's own option they open with."""
+        if any(tokens[0] in param.opts for param in cli_model.cli.params):
+            return tokens[:1]
         command, path = cli_model.cli, []
         for token in tokens:
             if not isinstance(command, click.Group):

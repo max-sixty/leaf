@@ -1382,12 +1382,10 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
 
     def said():
         """What the user's choice says, in the words they chose it in."""
-        from leaf.log.action_words import ActionWords
-        from leaf.source.vocabulary import require_registry
+        from leaf.log.action_words import action
 
         events = events_model.read_events(page_dir)
-        words = ActionWords(events, require_registry(page_dir), {}.__getitem__)
-        return words.action(next(e for e in events if e["id"] == chosen["id"]))
+        return action(next(e for e in events if e["id"] == chosen["id"]))
 
     # The page moves on to a second revision, which the edit is checked against.
     (page_dir / "index.html").write_text(

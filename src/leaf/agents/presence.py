@@ -412,6 +412,9 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # When that session's current generation began, from which on a start of
         # its holds (`activity.start_holds`).
         "session_began": claim["session_began"] if claim else None,
+        # When that session took the page, which ended every start another session
+        # had written on it by then (`activity._lapse`).
+        "claimed_at": claim["ts"] if claim else None,
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),

@@ -52,6 +52,7 @@ from leaf.agents.codex_state import (
 from leaf.agents.delivery import delivery_pointer_xml
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
+from leaf.base.harness import harness_argument
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import adapter_is_live, wait_is_live
 from leaf.base.refusals import Refused
@@ -291,7 +292,8 @@ def start_adapter(
     command answers. The caller holds the task's start lock, `lock`, which the adapter
     holds too until then."""
     with starting_detached(
-        ["codex", "run", "--codex-path", codex_path],
+        ["codex", "run", "--codex-path", codex_path]
+        + ["--harness", harness_argument(harness)],
         harness=harness,
         what="Codex delivery",
         log=adapter_log_path(harness.session),

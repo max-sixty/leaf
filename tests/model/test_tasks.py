@@ -20,7 +20,6 @@ from interact_support import (
     command_findings,
     delivered,
     freeze_events,
-    heard_next,
     leaf,
     model_layer,
     open_own_tasks,
@@ -422,14 +421,14 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     ] == [(asked, "ended", "done")]
     assert ("task", left["id"]) in kinds(state_json(page_dir)["on_lists"]["on_agent"])
     outline = page_dir.parent / "plan.json"
-    # A step that skips a level reads one level below the step before it, so the plan
-    # is written and the command says where the step went.
-    outline.write_text(json.dumps([{"depth": 1, "item": left["id"]}]))
+    # A step stands under the nearest step above it at a lesser depth, whatever
+    # levels it skips.
+    outline.write_text(
+        json.dumps([{"depth": 0, "title": "Chores"}, {"depth": 2, "item": left["id"]}])
+    )
     written(leaf("task", "plan", page_dir, "--file", outline))
-    [skipped] = heard_next()
-    assert f"plan step {left['id']!r} is at depth 1, more than one below" in skipped
-    [step] = state_json(page_dir)["plan"]["steps"]
-    assert (step["title"], step["steps"]) == ("Tidy up", [])
+    [chores] = state_json(page_dir)["plan"]["steps"]
+    assert [step["title"] for step in chores["steps"]] == ["Tidy up"]
     # An empty heading (with no steps under it yet) is accepted and stands as waiting (0 of 0).
     written(plan([{"depth": 0, "title": "Later phase"}]))
     [empty_goal] = state_json(page_dir)["plan"]["steps"]

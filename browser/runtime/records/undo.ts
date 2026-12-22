@@ -21,7 +21,7 @@
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action's ids are words only
    in the document it was made in, so the server serves what the head did in that
-   document's words (`action`, `ActionWords.action`), and the widget goes by its name
+   document's words (`action`, `action_words.action`), and the widget goes by its name
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
@@ -762,7 +762,7 @@ export function createUndo({
 }) {
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
-  function withdraw(event: UndoEvent) {
+  function withdraw(event: UndoEvent, about: string | null = "undo") {
     if (!withdrawable(readAtom, event)) {
       getService(Errors).raiseError(WAIT);
       return null;
@@ -773,9 +773,7 @@ export function createUndo({
       if (accepted) {
         getService(Notifications).notice(
           inlineWords(joinInline(["Undone: ", taken], "")),
-          {
-            holds: true,
-          },
+          { holds: true, about },
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
@@ -899,7 +897,7 @@ export function createUndo({
     const away = outOfView(event);
     const travels = resolved || away;
     const intent = retainUserIntent();
-    const answer = withdraw(event);
+    const answer = withdraw(event, null);
     if (!answer) return null;
     owed = { event, travels, away, intent };
     shows.set(String(event.id));

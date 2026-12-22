@@ -12,6 +12,7 @@ from interact_support import (
     PAGE_GROUP,
     ModelPage,
     _start,
+    activity_reading,
     append_carried_log_record,
     append_command,
     claim_page,
@@ -985,14 +986,10 @@ def test_quiet_exact_workflow_reads_blocked_quiet(claimed):
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "new input"}
     )
-    declare_work(
-        claimed,
-        "reading it",
-        item=comment["id"],
-        ts=(datetime.now().astimezone() - timedelta(minutes=20)).isoformat(),
-    )
+    declare_work(claimed, "reading it", item=comment["id"], session="s2")
 
-    [workflow] = page_state(claimed)["workflows"]
+    later = datetime.now().astimezone() + timedelta(minutes=20)
+    [workflow] = activity_reading(claimed, later.isoformat())["workflows"]
     assert (workflow["state"], workflow["reason"]) == ("stalled", "quiet")
 
 
@@ -1388,7 +1385,6 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     untitled thread, never keeps a withdrawn parent alive as a ghost, stays out of
     the log's history rows (`log_history`), cannot be named as a reply parent, and
     refuses an already-answered reference with `no-reply-nothing-owed`."""
-    from leaf.log.action_words import ActionWords
     from leaf.log.history import history as log_history
 
     assert revisioning_model.activate_source(page_dir).error is None
@@ -1433,18 +1429,9 @@ def test_no_reply_lifecycle_undo_title_history_and_refusals(page_dir):
     # row.
     from leaf.log.events import build_threads
     from leaf.log.thread_context import thread_names
-    from leaf.serving.served_state.context import read_page
 
     events = events_model.read_events(page_dir)
-    ctx = read_page(page_dir, events)
-    reading = ctx.revision(1)
-    rows = log_history(
-        events,
-        build_threads(events, {}),
-        ActionWords(events, reading.registry, ctx.revision),
-        thread_names(events),
-        {},
-    )
+    rows = log_history(events, build_threads(events, {}), thread_names(events), {})
     assert settled["id"] not in {row["id"] for row in rows}
 
     # Undoing the root after `--no-reply` removes the thread completely (no ghost).

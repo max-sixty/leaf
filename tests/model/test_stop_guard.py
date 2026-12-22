@@ -1415,8 +1415,8 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
     )
     assert draft_refused.code == "unowed-update"
 
-    # Late `done` after editing out an accepted suggestion is admitted once and clears
-    # its running start; a second `done` is refused.
+    # The agent folded the accepted suggestion into prose, then says where the result
+    # is, as it does after any press: the `done` goes in though its widget has gone.
     ended = CliRunner().invoke(
         cli_model.cli,
         [
@@ -1430,8 +1430,6 @@ def test_removing_widgets_settles_decided_suggestions_and_never_owes_optional_dr
         ],
     )
     assert ended.exit_code == 0, ended.output
-    [second_done] = command_findings("task", "status", claimed, accepted["id"], "done")
-    assert second_done.code == "unowed-update"
     leases_model.release_lease(lease)
 
 
@@ -1526,125 +1524,6 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
     assert state_json(claimed)["workflows"] == []
     assert _stop(capsys) is None
     leases_model.release_lease(lease)
-
-
-def test_removed_widget_late_done_matches_workflows_clock_rules(claimed):
-    """Late `task status … done` on a removed widget shares `workflows`'s coordinate
-    and widget-settlement clocks: undoing a second settled pick before removal leaves
-    the restored pick settleable once, while settling a newer pick on the widget
-    refuses a late `done` on an earlier pick."""
-    first_widget = (
-        '<lf-options id="undo-choice">'
-        '<lf-option id="u-a" label="A">Option A</lf-option>'
-        '<lf-option id="u-b" label="B">Option B</lf-option>'
-        "</lf-options>"
-    )
-    second_widget = (
-        '<lf-options id="settled-choice">'
-        '<lf-option id="s-a" label="A">Option A</lf-option>'
-        '<lf-option id="s-b" label="B">Option B</lf-option>'
-        "</lf-options>"
-    )
-    source = PAGE.replace("</section>", f"{first_widget}{second_widget}</section>")
-    (claimed / "index.html").write_text(source)
-    stamp_version(claimed)
-
-    # 1. Undo-on-coordinate: settle A -> pick B -> settle B -> undo B -> remove widget.
-    u_a = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "undo-choice",
-            "verb": "choose",
-            "detail": {"value": ["u-a"]},
-            "answered": True,
-        },
-    )
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["task", "status", str(claimed), u_a["id"], "done"])
-        .exit_code
-        == 0
-    )
-    u_b = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "undo-choice",
-            "verb": "choose",
-            "detail": {"value": ["u-b"]},
-            "answered": True,
-        },
-    )
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["task", "status", str(claimed), u_b["id"], "done"])
-        .exit_code
-        == 0
-    )
-    append_command(
-        claimed,
-        {
-            "kind": "undo",
-            "author": "user",
-            "undoes": u_b["id"],
-            "answered": True,
-        },
-    )
-    assert [item["input"] for item in owed(state_json(claimed))] == [u_a["id"]]
-
-    # 2. Widget-level settlement: pick A -> pick B -> settle B -> remove widget.
-    s_a = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "settled-choice",
-            "verb": "choose",
-            "detail": {"value": ["s-a"]},
-            "answered": True,
-        },
-    )
-    s_b = append_command(
-        claimed,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "settled-choice",
-            "verb": "choose",
-            "detail": {"value": ["s-b"]},
-            "answered": True,
-        },
-    )
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["task", "status", str(claimed), s_b["id"], "done"])
-        .exit_code
-        == 0
-    )
-
-    # Remove both widgets and stamp.
-    (claimed / "index.html").write_text(PAGE)
-    assert stamp(claimed, "Retired both choices").exit_code == 0
-
-    # Restored u_a is settleable once after removal, then refused by settled_widget_seq.
-    late_ok = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(claimed), u_a["id"], "done"]
-    )
-    assert late_ok.exit_code == 0, late_ok.output
-    [u_a_again] = command_findings("task", "status", claimed, u_a["id"], "done")
-    assert u_a_again.code == "unowed-update"
-
-    # Settled widget refuses late `done` on both the superseded pick and settled pick.
-    for stale in (s_a["id"], s_b["id"]):
-        [finding] = command_findings("task", "status", claimed, stale, "done")
-        assert finding.code == "unowed-update"
 
 
 def test_a_pick_of_an_added_option_settles_with_task_status_without_markup_echo(

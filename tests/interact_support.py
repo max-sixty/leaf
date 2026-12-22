@@ -66,6 +66,7 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
 from leaf.base.harnesses import base as harness_base_model
@@ -77,6 +78,7 @@ from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.log import events as event_folds_model
 from leaf.log import thread_context as thread_context_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -150,6 +152,26 @@ def leaf(*args: object, **options) -> Result:
     return CliRunner().invoke(cli_model.cli, [str(arg) for arg in args], **options)
 
 
+def over_current_words(events: list, command: dict) -> dict:
+    """`command`, a user's rewrite naming the words it was written over in `base`, as a
+    browser posts one: those the message now reads as, unless the test names others."""
+    if (
+        command.get("kind") != "edit"
+        or command.get("author", "user") != "user"
+        or "base" in command
+    ):
+        return command
+    withdrawn = event_folds_model.withdrawn_ids(events)
+    versions = [
+        event["id"]
+        for event in events
+        if event["kind"] == "edit"
+        and event["message"] == command["message"]
+        and event["id"] not in withdrawn
+    ]
+    return {**command, "base": [command["message"], *versions][-1]}
+
+
 def append_command(page_dir, command):
     """Seed a widget command through the real append door.
 
@@ -157,7 +179,9 @@ def append_command(page_dir, command):
     event, including meaning and attention, to event_log.append_event instead.
     """
     with transaction_model.PageTransaction(page_dir) as page:
-        return event_contracts_model.append_admitted(page, command)[0]
+        return event_contracts_model.append_admitted(
+            page, over_current_words(page.events, command)
+        )[0]
 
 
 def response_reference(page_dir, event):
@@ -179,7 +203,8 @@ def append_carried_log_record(page_dir, event):
     page's questions is taken to change them. Semantic attention cases use
     `append_command`.
     A raw fixture can explicitly declare `attention=False` for quiet input. A kind
-    whose record requires the `revision` it was made on is placed on the first.
+    whose record requires the `revision` it was made on is placed on the first, and a
+    widget event that states no `facts` names nothing its document described.
     """
     from leaf.source.registry.kernel import kernel_event_kinds
 
@@ -188,6 +213,9 @@ def append_carried_log_record(page_dir, event):
     record = {"attention": attention is not False, **event}
     if "revision" in contract["record"]["required"]:
         record.setdefault("revision", 1)
+    if "verb_writer" in contract:
+        record.setdefault("facts", {"says": {}, "names": {}})
+    record = over_current_words(read_events(page_dir), record)
     return events_model.append_event(page_dir, record)
 
 
@@ -997,17 +1025,11 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 ROUTE_ANSWERS = {
     r"/api/events": ("EventsResponse",),
     r"/api/drafts": ("DraftsResponse",),
-    r"/api/draft": ("DraftWriteResponse", "Refusal", "LayerResponse"),
-    r"/api/event": ("EventResponse", "Refusal", "LayerResponse"),
-    r"/api/samples": ("SampleResponse", "Refusal", "LayerResponse"),
-    r"/api/media": ("MediaResponse", "Refusal", "LayerResponse"),
-    r"/api/files/[^/]+": (
-        "FileSnapshot",
-        "null",
-        "StaleFile",
-        "Refusal",
-        "LayerResponse",
-    ),
+    r"/api/draft": ("DraftWriteResponse", "Refusal"),
+    r"/api/event": ("EventResponse", "Refusal"),
+    r"/api/samples": ("SampleResponse", "Refusal"),
+    r"/api/media": ("MediaResponse", "Refusal"),
+    r"/api/files/[^/]+": ("FileSnapshot", "null", "StaleFile", "Refusal"),
 }
 
 

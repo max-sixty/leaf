@@ -68,6 +68,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
+import { orderChildren } from "../dom/dom-children.js";
 import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
@@ -326,30 +327,21 @@ function reviseAttributes(
   }
 }
 
+/** Bring the head's authored nodes to the revision's, keeping each one the revision
+ *  leaves equal, so an unchanged sheet doesn't load again. One a page script changed is
+ *  not equal, so the author's own goes back in its place. */
 function activateHead(
   doc: Document,
   revision: ServedRevision,
   authoredHeadNodes: Set<Element>,
 ) {
-  const source = [...doc.head.children].filter(versionedHeadNode);
-  const current = [...document.head.children].filter((node) =>
-    authoredHeadNodes.has(node),
-  );
-  let nextHeadNodes = authoredHeadNodes;
-  if (
-    current.length !== authoredHeadNodes.size ||
-    current.length !== source.length ||
-    current.some((node, index) => !node.isEqualNode(source[index] ?? null))
-  ) {
-    for (const node of authoredHeadNodes) node.remove();
-    const next = new Set<Element>();
-    for (const node of source) {
-      const imported = document.importNode(node, true);
-      document.head.append(imported);
-      next.add(imported);
-    }
-    nextHeadNodes = next;
-  }
+  const leaving = [...authoredHeadNodes];
+  const next = [...doc.head.children].filter(versionedHeadNode).map((node) => {
+    const at = leaving.findIndex((held) => held.isEqualNode(node));
+    return at < 0 ? document.importNode(node, true) : leaving.splice(at, 1)[0]!;
+  });
+  for (const node of leaving) node.remove();
+  orderChildren(document.head, next);
   let marker: HTMLMetaElement | null = document.querySelector(
     'meta[name="lf-revision"][data-lf-runtime]',
   );
@@ -360,7 +352,7 @@ function activateHead(
     document.head.append(marker);
   }
   marker.content = String(revision.revision);
-  return nextHeadNodes;
+  return new Set(next);
 }
 
 let initialTaken = false;

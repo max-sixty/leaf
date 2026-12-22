@@ -27,6 +27,7 @@ from render_harness import (
     press_visible,
     regions_side_by_side,
     resized,
+    told,
     write,
 )
 
@@ -513,6 +514,43 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
             || b.bottom <= act.top || act.bottom <= b.top;
         }""",
     )
+
+
+def test_a_pin_in_a_scrolling_box_moves_with_it_when_a_save_pushes_it_far_down(
+    browser, serve
+):
+    """A save that puts a tall block above a commented table, below what the window
+    shows, leaves the comment's pin by its cell and the page answering."""
+
+    def source(above):
+        return leaf_page(
+            "Plan",
+            f"""<h1>Plan</h1><div style="height: 900px"></div>{above}
+            <div style="overflow-x: auto"><table style="width: 100%"><tbody><tr>
+            <td>Held</td><td id="target">The words the comment is about.</td>
+            </tr></tbody></table></div><div style="height: 2400px"></div>""",
+        )
+
+    page = open_page(
+        browser, live_url(serve(source(""), events=[_comment_on("target")]))
+    )
+    margins_laid_out(page)
+    row = page.locator('[data-lf-margin-for="target"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    stands = """row => {
+      const pin = row.getBoundingClientRect();
+      const cell = document.getElementById('target').getBoundingClientRect();
+      return [cell.top + scrollY, pin.top - cell.top, pin.left - cell.left];
+    }"""
+    before, *beside = row.evaluate(stands)
+    (serve.page_dir / "index.html").write_text(
+        source('<div style="height: 1200px"></div>')
+    )
+    told(page)
+    margins_laid_out(page)
+    after, *still_beside = row.evaluate(stands)
+    assert after == pytest.approx(before + 1200, abs=1)
+    assert still_beside == pytest.approx(beside, abs=1)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

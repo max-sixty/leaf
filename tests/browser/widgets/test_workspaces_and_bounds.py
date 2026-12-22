@@ -1681,8 +1681,8 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     incorporated = current
     revisions = (
         (
-            "Replacing stable <code>checkout-v1</code> · last observed 14:24:44",
-            "Expanding to 100% traffic · last observed 14:25:10",
+            "Replacing <code>checkout-v1</code> · last checked at 14:24:44",
+            "Expanding to 100% traffic · last checked at 14:25:10",
         ),
         (
             "<strong>Paused at 25%.</strong>",
@@ -1690,24 +1690,17 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
         ),
         (
             (
-                "Automatic promotion stopped when the finance-parity check failed "
-                "(1,998 of 1,999 expected rows — missing order <code>co_18427</code> "
-                "in <code>partially_refunded</code> state). Customer checkout is "
-                "healthy, and <code>checkout-v2</code> stays live at 25% while "
-                "<code>ledger</code> traces a partial-refund fixture mismatch; the "
-                "exact failing producer is not yet established."
+                "This time one is missing from the finance export: order 18427, which "
+                "was partly refunded."
             ),
-            (
-                "The rebuilt export contains every expected order. Traffic is increasing "
-                "while the observer keeps the release checks active."
-            ),
+            "The export now holds every order.",
         ),
         (
-            '<dl id="lp-k-traffic" class="lf-metric"><dt>Candidate traffic</dt><dd><strong>25%</strong> <small>paused canary</small></dd></dl>',
+            '<dl id="lp-k-traffic" class="lf-metric"><dt>Traffic on v2</dt><dd><strong>25%</strong> <small>paused at 14:09</small></dd></dl>',
             '<dl id="lp-k-traffic" class="lf-metric"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
         ),
         (
-            '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance parity failing</small></dd></dl>',
+            '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance export failing</small></dd></dl>',
             '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
         ),
         (
@@ -1715,7 +1708,7 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
             '<small class="lf-tag ok">done · 14:25</small>',
         ),
         (
-            "Finance export has 1,998 of 1,999 expected rows.",
+            "The finance export is one row short.",
             "All five production checks pass.",
         ),
         (
@@ -1723,7 +1716,7 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
             '<li id="lp-step-promote" class="lp-step"><span class="lp-step-num">4</span><div class="lp-step-head"><strong>Expand to 100%</strong><small class="lf-tag warn">active · now</small>',
         ),
         (
-            "Four checks pass. One blocks promotion.",
+            "The finance export is stopping the release.",
             "All five checks pass. Promotion is running.",
         ),
         (
@@ -1731,8 +1724,8 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
             '<span class="lf-tag ok release-check-result" data-status="pass">Pass</span>',
         ),
         (
-            '<td align="right">1,998 rows</td>',
             '<td align="right">1,999 rows</td>',
+            '<td align="right">2,000 rows</td>',
         ),
     )
     # The example's line wrapping is layout, not content: match each passage across
@@ -1749,7 +1742,7 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     stamp = stamp_page(
         serve.page_dir,
         incorporated,
-        "Pass finance parity and promote checkout-v2",
+        "Pass the finance check and promote checkout-v2",
     )
     wait_for_revision(page, stamp["version"])
     expect(page.locator("#lp-lede")).to_contain_text("Expanding")

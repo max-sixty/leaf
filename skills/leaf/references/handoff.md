@@ -24,13 +24,13 @@ A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitti
 needn't be told, and one on another address opens only where the network reaches it.
 
 When the user wants the page on another device, such as their phone, and its URL doesn't
-open there, ask once in the chat, before you write the page, whether to open it to their
-network, and carry on meanwhile. Say that the link opens every Leaf page on this
-computer, not only this one, so anyone on that network who gets it can read them all and
-act on them as the user. On a yes, run `leaf server start <page> --host <name>`, with
-this computer's name on that network, and give them the new URL. On a no, or with no
-answer by the time the page is ready, make them a copy. After a later yes, say that the
-copy won't follow the page.
+open there, ask once whether to open it to their network. Ask as soon as you read this,
+in a chat message before any more work, and carry on without waiting. Say that the link
+opens every Leaf page on this computer, not only this one, so anyone on that network who
+gets it can read them all and act on them as the user. On a yes, run `leaf server start
+<page> --host <name>`, with this computer's name on that network, and give them the new
+URL. On a no, or with no answer by the time the page is ready, make them a copy. After a
+later yes, say that the copy won't follow the page.
 
 Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report, make
 it at the first handoff. Otherwise offer one, and make it from the page as it stands when

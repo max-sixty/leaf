@@ -528,6 +528,37 @@ def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engi
         expect(page.locator("#shown")).to_have_text(shown)
 
 
+NAMES_ITS_PLACE = leaf_page(
+    "Names its place",
+    """
+<h1>Report</h1>
+<p><button id="push" onclick="history.pushState(null, '', '#far')">Push</button>
+<button id="replace" onclick="history.replaceState(null, '', '#also')">Replace</button>
+<button id="keep" onclick="history.replaceState({ read: 1 }, '', location.href)">Keep</button>
+<a id="follow" href="#also">Also far</a></p>
+<div style="height:3000px"></div>
+<section id="far"><h2>Far</h2></section>
+<details id="fold"><summary>More</summary><section id="also"><h2>Also far</h2></section></details>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_page_s_own_history_writes_leave_the_reader_in_place(request, serve, engine):
+    page = open_page(request.getfixturevalue(engine), live_url(serve(NAMES_ITS_PLACE)))
+    for press, address in (
+        ("#push", "#far"),
+        ("#replace", "#also"),
+        ("#keep", "#also"),
+    ):
+        page.locator(press).click()
+        page.wait_for_function("navigation.transition === null")
+        assert page.evaluate("[location.hash, scrollY]") == [address, 0], press
+
+    page.locator("#follow").click()
+    expect(page.locator("#also")).to_be_focused()
+
+
 UNNAMED_PROSE = """
 <h1>Unnamed prose</h1>
 <div><p>The passage without a name carries the words to select and more after them.</p></div>

@@ -430,7 +430,7 @@ export const threadHeadingNodes = <Msg>(
 ) =>
   pending
     ? [
-        h.span.class("lf-thread-name-pending").children("Generating thread name…"),
+        h.span.class("lf-thread-name-pending").children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [drawInline(h, name)];

@@ -93,7 +93,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
   // A refused pair draws no frames beside its refusal.
   assert.deepEqual(
     evidenceOf({
-      capture: AsyncResult.fail("capture pair not loaded"),
+      capture: AsyncResult.fail("a screenshot didn't load"),
       reading: none,
       mask: none,
     }),
@@ -101,7 +101,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
       capture: null,
       reading: null,
       mask: null,
-      error: "capture pair not loaded",
+      error: "a screenshot didn't load",
     },
   );
 });
@@ -180,7 +180,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
 
     // A refused pair draws no frames and nothing reads it.
     story.props(props(undefined, "slider", attrs("/wide.png")));
-    story.loadFailed("capture", "capture pair not loaded");
+    story.loadFailed("capture", "a screenshot didn't load");
     assert.equal(reads("reading"), null);
     story.send({ _tag: "OutlinesChanged", outlines: false });
     settleKept(story, {});
@@ -205,10 +205,10 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     scene.expectMount(ReadingRegion({ name: "before" }));
     scene.expectMount(ReadingRegion({ name: "after" }));
     scene.props(props(undefined, "pixels", attrs("/wide.png")));
-    scene.loadFailed("capture", "capture pair not loaded");
+    scene.loadFailed("capture", "a screenshot didn't load");
     assert.deepEqual(
       Scene.children(scene.view, ShowFailure).map(({ props }) => props),
-      [{ reason: "capture pair not loaded" }],
+      [{ reason: "a screenshot didn't load" }],
     );
 
     const outlined = Scene.start(Shot, props({ outlines: true }));

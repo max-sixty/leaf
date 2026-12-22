@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+from contextlib import nullcontext
 
 import pytest
 from conftest import LEAF_COMMAND
@@ -198,8 +199,8 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
     gate = primed(browser.unwatched, route_modules)
     monkeypatch.setattr(
         render_command_model,
-        "run_in_browser",
-        lambda read, engine: (read(gate), "the suite's browser"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(gate), "the suite's browser")),
     )
     # Screens open a context of their own, which this browser doesn't lend.
     report, _ = check_page(serve.page_dir, render=True, screens=False)
@@ -910,12 +911,12 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     failed_view.focus()
     refuse(route_of(failing))
     refusal = failed.locator(".lf-error")
-    expect(refusal).to_contain_text("focus needs two decoded images")
-    consume_browser_errors(page, "focus needs two decoded images")
+    expect(refusal).to_contain_text("a screenshot didn't load")
+    consume_browser_errors(page, "a screenshot didn't load")
     expect(failed_view).to_be_focused()
     failed.get_by_role("radio", name="Pair", exact=True).click()
     expect(failed).to_have_attribute("data-lf-shot-mode", "pair")
-    expect(refusal).to_contain_text("focus needs two decoded images")
+    expect(refusal).to_contain_text("a screenshot didn't load")
     held_view = page.locator("#held-focus").get_by_role("radio").first
     held_view.focus()
     for route in images:

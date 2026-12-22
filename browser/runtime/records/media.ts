@@ -650,7 +650,7 @@ const prepared = (
       failure,
     });
     const unavailable = (message: string) =>
-      `Image viewer unavailable: ${message.replace(/\.+$/, "")}.`;
+      `This image can't be shown: ${message.replace(/\.+$/, "")}.`;
     const url =
       typeof source === "string"
         ? source

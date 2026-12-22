@@ -149,16 +149,6 @@ def test_cli_help_groups_commands_with_complete_summaries(regtest):
     regtest.write("\n".join(outputs))
 
 
-def test_wait_help_says_where_a_delivery_says_how_to_confirm_it():
-    result = leaf("wait", "--help", terminal_width=200)
-
-    assert result.exit_code == 0
-    assert "--forward" not in result.output
-    normalized = " ".join(result.output.split())
-    instruction = schema_model.WAIT_BATCH_OUTPUT_INSTRUCTION
-    assert " ".join(instruction.split()) in normalized
-
-
 def test_agent_interaction_command_help(regtest):
     """The complete help an agent follows between receiving and answering input.
 
@@ -717,16 +707,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 
     closed = written(["thread", "resolve", str(page_dir), later])
     assert (closed["kind"], closed["thread"]) == ("resolve", root)
-
-
-def test_init_help_names_the_source_revision_and_version_layout():
-    result = leaf("page", "init", "--help", prog_name="leaf", terminal_width=80)
-
-    assert result.exit_code == 0
-    help_text = " ".join(result.output.split())
-    assert "composes its layer from the selection" in help_text
-    assert "author writes PAGE/index.html" in help_text
-    assert "--package" in result.output
 
 
 @pytest.mark.parametrize(

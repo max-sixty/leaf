@@ -4,7 +4,7 @@
       "unified-diff": {
         "description": "A unified patch, either as one text value or as a file manifest holding each file's patch.",
         "instructions": {
-          "producer": "In the repository, give this package's producer script `git diff`'s own arguments:\n\n```bash\nleaf package run diff patch_manifest.py <base>...<head> | leaf data set \"$PAGE\" <source-id>\n```\n\nGiven no arguments, it reads a patch from elsewhere, such as `gh pr diff`, on stdin. It keys each file by its destination path and includes each modified file's preimage, where the repository holds it, so `lf-diff` can expand hidden lines. A patch with no files shows as \"No changes.\" A file `lf-diff` can't present shows its refusal on the page and reports it to you as the page's error."
+          "producer": "In the repository, give this package's producer script `git diff`'s own arguments:\n\n```bash\nleaf package run diff patch_manifest.py <base>...<head> | leaf data set <page> <source-id>\n```\n\nGiven no arguments, it reads a patch from elsewhere, such as `gh pr diff`, on stdin. It keys each file by its destination path and includes each modified file's preimage, where the repository holds it, so `lf-diff` can expand hidden lines. A patch with no files shows as \"No changes.\" A file `lf-diff` can't present shows its refusal on the page and reports it to you as the page's error."
         },
         "records": {
           "items": "files",
@@ -42,7 +42,7 @@
       "calldiff": {
         "description": "CallDiff's native JSON diff result, including trees, statuses and optional source coordinates.",
         "instructions": {
-          "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set \"$PAGE\" <source-id>\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
+          "producer": "Pipe CallDiff 0.5.0 or newer with `--format json` directly into the source:\n\n```bash\ncalldiff diff <base> <head> --entry <entry> --format json | leaf data set <page> <source-id>\n```\n\nKeep the native JSON object intact. Locations are included in the structured trees even without `--locs`."
         },
         "schema": {
           "type": "object",

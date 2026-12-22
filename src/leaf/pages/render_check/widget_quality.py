@@ -77,7 +77,7 @@ from leaf.source.render_probes import (
     close_render_page,
     evaluate_probe,
     install_driver,
-    observe_output_documents,
+    observe_outputs,
     open_render_page,
     output_values,
     rendered,
@@ -193,7 +193,7 @@ def _readings(
     # no log.
     code = PageCode(page)
     try:
-        observe_output_documents(page)
+        observe_outputs(page)
         page.goto(asked_again(url))
         wait_until_ready(
             page, served(page, url, "/api/state").json(), fixed_server=True

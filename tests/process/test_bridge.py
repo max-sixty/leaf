@@ -99,8 +99,8 @@ def test_a_bridged_refusal_reads_the_callers_streams(tmp_path, apart):
         check=False,
     )
     assert refused.returncode == 1, (refused.stdout, refused.stderr)
-    assert "is not an initialized page" in json.loads(refused.stdout)["error"]
-    assert ("is not an initialized page" in (refused.stderr or "")) == apart
+    assert "no page at" in json.loads(refused.stdout)["error"]
+    assert ("no page at" in (refused.stderr or "")) == apart
 
 
 @pytest.mark.usefixtures("bridged")

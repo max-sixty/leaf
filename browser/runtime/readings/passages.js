@@ -204,7 +204,7 @@ import {
 
 } from "../lib/inline.js";
 import { hasFormulaClass, isFormula } from "../lib/formulas.js";
-import { keptQuotes, spellingOf } from "./quote-search.js";
+import { keptQuotes, spellingOf,              } from "./quote-search.js";
 
 
 
@@ -2206,18 +2206,10 @@ function hear(walker      , records                           ) {
   tellReaders(walker, touched, ids, refiled);
   if (!moved && !ids.size && !data.size) return;
   const { quotes } = walker;
-  const put = regions.map(wordsIn);
-  const landed = new Set      (put.flat());
   tell(walker, {
     quotes: unseen
       ? quotes.all()
-      : quotes.moved(left, landed, (reach) =>
-          regions.map((region, at) => ({
-            before: wordsBeside(region, true, reach, landed),
-            within: put[at]          ,
-            after: wordsBeside(region, false, reach, landed),
-          })),
-        ),
+      : quotes.moved(left, (reach) => landingsOf(regions, reach)),
     ids,
     data,
   });
@@ -2335,6 +2327,17 @@ function wordsBeside(
     if (stop !== ENOUGH) throw stop;
   }
   return words;
+}
+// The words where each region stands, and `reach` letters that stood before the change on
+// each side of it.
+function landingsOf(regions                   , reach        )            {
+  const put = regions.map((region) => ({ region, within: wordsIn(region) }));
+  const landed = new Set      (put.flatMap(({ within }) => within));
+  return put.map(({ region, within }) => ({
+    before: wordsBeside(region, true, reach, landed),
+    within,
+    after: wordsBeside(region, false, reach, landed),
+  }));
 }
 // Takes the changes the browser holds unreported, and forgets the page's reading where
 // the vocabulary or a settlement moved since it was made, for a reading in the task

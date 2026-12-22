@@ -251,12 +251,13 @@ export function keptQuotes() {
       return copy ? spanOf(reading, copy.from, copy.to) : [];
     },
     /** The kept quotes a change can have moved, each to be asked again: it took the text
-     *  `left` out of its place, put in or wrote the text `landed`, and landed where
-     *  `read` says, given how many letters that stood there before to read beside it. It
-     *  may name a quote whose place turns out the same. */
+     *  `left` out of its place, and landed where `read` says, given how many letters to
+     *  read on each side besides those it put in. It may name a quote whose place turns
+     *  out the same. A generated box whose first word comes, or last goes, becomes or
+     *  stops being a cell (passages.ts, `indexed`), and a quote across its far edge isn't
+     *  named. */
     moved(
       left                   ,
-      landed                   ,
       read                                       ,
     )                      {
       if (!kept.size) return new Set();
@@ -266,7 +267,9 @@ export function keptQuotes() {
         for (const side of [...prefixes, ...suffixes])
           reach = Math.max(reach, letters.length + side.length);
       }
-      const tests = read(reach).map((landing) => movedAt(landing, landed));
+      const landings = read(reach);
+      const landed = new Set      (landings.flatMap(({ within }) => within));
+      const tests = landings.map((landing) => movedAt(landing, landed));
       return name(
         (quote) =>
           !quote.nodes.isDisjointFrom(left) ||

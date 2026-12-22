@@ -25,7 +25,12 @@ from pathlib import Path
 from leaf.base.refusals import Refused
 from leaf.base.state import PLUGIN_ROOT, state_home
 
-SETTINGS: dict[str, type] = {"host": str, "instructions": str, "full_trace": bool}
+SETTINGS: dict[str, type] = {
+    "host": str,
+    "instructions": str,
+    "full_trace": bool,
+    "own_model_calls": bool,
+}
 SETTINGS_FILE = Path("leaf") / "config.toml"
 
 
@@ -75,6 +80,17 @@ def user_instructions() -> str | None:
     """Stripped `instructions` from `settings`, or None when unset or blank."""
     text = settings().get("instructions", "").strip()
     return text or None
+
+
+def own_model_calls() -> bool:
+    """Whether Leaf may make the model calls it starts by itself: a thread's title and
+    the background forks (`agent-context.md`). It may unless the user set
+    `own_model_calls = false`. Settings that can't be read may hold that, so Leaf makes
+    none then."""
+    try:
+        return settings().get("own_model_calls", True)
+    except (Refused, OSError, ValueError):
+        return False
 
 
 def pid_alive(pid: int) -> bool:

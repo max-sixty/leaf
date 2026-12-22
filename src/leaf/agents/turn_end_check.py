@@ -77,6 +77,7 @@ from collections import Counter
 from pathlib import Path
 
 from leaf.agents import agent_queue, instructions, page_repair
+from leaf.base.machine import own_model_calls
 from leaf.base.sessions import session_lock_path, session_record
 from leaf.base.state import flocked
 from leaf.source.passages import collapse
@@ -457,11 +458,11 @@ def basis(session_id: str) -> dict | None:
 def turn_ended(session_id: str, pages: list[dict]) -> dict | None:
     """The fork to make as a main-loop turn ends (`hooks.cmd_fork`), asked about
     `pages`, the facts of each page the session holds (`page_facts`), or None where it
-    holds none. Its basis names the turn the fork reads (`basis`), and `checked` takes
-    its report."""
+    holds none or the user turned Leaf's own calls off. Its basis names the turn the
+    fork reads (`basis`), and `checked` takes its report."""
     import uuid
 
-    if not pages:
+    if not pages or not own_model_calls():
         return None
     turn = {"kind": "check", **(basis(session_id) or {})}
     return {

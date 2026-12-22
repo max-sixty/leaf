@@ -729,6 +729,35 @@ def test_the_pages_follower_lists_a_line_fork_for_each_round_newer_than_itself(
     ]
 
 
+def test_a_follower_lists_no_fork_with_own_calls_off(
+    claimed, own_calls_off, monkeypatch, capsys
+):
+    """It leaves the lane free, so a delivery asks the agent for a long thread's summary
+    (`thread_context.batch_threads`)."""
+    serving(claimed, 1)
+    publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    opened, _ = long_thread(claimed)
+    asked = []
+
+    class Stopped(Exception):
+        pass
+
+    def wait(_marks, _timeout):
+        if asked:
+            raise Stopped
+        asked.append(said(claimed, "And the newest?", parent=opened["id"]))
+        with PageTransaction(claimed) as page:
+            [delivered] = delivery_model.batch_data(claimed, page, asked)["threads"]
+        assert "summary_hint" in delivered
+        return True
+
+    monkeypatch.setattr(file_changes_model, "wait", wait)
+    with pytest.raises(Stopped):
+        hooks_model.cmd_pages(FOLLOWER)
+    shown = [json.loads(line)["do"] for line in capsys.readouterr().out.splitlines()]
+    assert shown and not any(shown)
+
+
 @pytest.mark.parametrize("moved", ["protocol", "removed"])
 def test_the_follower_ends_once_its_tree_moves_on_under_it(
     claimed, monkeypatch, capsys, moved

@@ -1290,6 +1290,19 @@ def test_a_fenced_answer_is_read():
     assert instructions_model.read_answer(fenced, turn_end_check_model.ANSWER) == answer
 
 
+def test_a_turn_ends_with_no_check_with_own_calls_off(claimed, own_calls_off, capsys):
+    """Settings Leaf can't read may be the ones that turn its calls off, so they stop
+    the check too, and the hook still exits cleanly."""
+    hook(capsys, "UserPromptSubmit")
+    ended = {"session_id": "s1", "turn_end": True}
+    assert hooks_model.cmd_fork(ended) is None
+    for unreadable in ("own_model_calls = [\n", "own_model_calls = 'false'\n"):
+        own_calls_off.write_text(unreadable)
+        assert hooks_model.cmd_fork(ended) is None
+    own_calls_off.write_text("own_model_calls = true\n")
+    assert hooks_model.cmd_fork(ended) is not None
+
+
 def test_closed_pages_are_omitted_from_the_turn_end_check_and_receive_no_writes(
     claimed, tmp_path, capsys
 ):

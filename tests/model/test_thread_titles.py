@@ -435,6 +435,29 @@ def test_a_comment_on_a_claude_code_page_is_named_as_it_arrives(claimed):
     assert (logged["inputTokens"], logged["outputTokens"]) == (300, 12)
 
 
+def test_a_thread_takes_its_opening_words_with_own_calls_off(claimed, own_calls_off):
+    assert stamp(claimed, "first").exit_code == 0
+    comment = {
+        "kind": "comment",
+        "revision": 1,
+        "text": "Why does the export take a minute?",
+    }
+    with claude_code_module("s1", '{"title": "Export speed"}') as asked:
+        status, body = endpoint_model.accept_event(claimed, comment)
+        assert status == 200, body
+        [title] = wait_for(
+            lambda: [
+                e
+                for e in events_model.read_events(claimed)
+                if e["kind"] == "thread_title"
+            ],
+            bool,
+            failure="the thread was never named",
+        )
+    assert title["title"] == comment["text"]
+    assert asked == []
+
+
 def test_a_claude_code_completion_that_gets_no_answer_says_why(page_dir, monkeypatch):
     """A provider's 429 to the session's model reads as a rate limit, which a title
     asks again; a session whose module answers nothing, as one whose Claude Code

@@ -1,7 +1,7 @@
 """Name a thread from its opening message, with one request to a small model
 through the harness the page's agent runs in, or a deterministic fallback from
-its opening words or quote when no inference harness is available or inference
-fails.
+its opening words or quote when no inference harness is available, inference fails
+or the user turned Leaf's own model calls off (`machine.own_model_calls`).
 
 An opening comment or reply may carry its untitled thread's first title
 atomically; `thread_title` names one independently or renames it. The agent's
@@ -90,6 +90,7 @@ from leaf.agents.inference.base import RateLimited
 from leaf.agents.inference.dispatch import harness_generator
 from leaf.base.harness import claim_harness
 from leaf.base.leases import follower_up
+from leaf.base.machine import own_model_calls
 from leaf.base.service import claim_is_active, page_claim
 from leaf.log.event_log import EventRefused, read_events
 from leaf.log.events import spoken_messages
@@ -259,7 +260,7 @@ def _safe_fallback(page_dir: Path, thread_id: str, session_id: str) -> None:
 
 
 def _name_thread(
-    generate: Generate,
+    generate: Generate | None,
     page_dir: Path,
     message: str,
     session_id: str,
@@ -280,6 +281,9 @@ def _name_thread(
                     record("thread_title_skipped", thread=thread, refusals=refusals)
                 return
             thread, request = asked
+            if generate is None:
+                _safe_fallback(page_dir, thread, session_id)
+                return
             if key is None:
                 candidate = (page_dir.resolve(), thread)
                 with _IN_FLIGHT_LOCK:
@@ -405,14 +409,15 @@ def title_untitled_threads(page_dir: Path) -> bool:
 
 
 def name_thread(
-    generate: Generate,
+    generate: Generate | None,
     page_dir: Path,
     message: str,
     session_id: str,
     record: Record,
 ) -> None:
     """Start naming the thread `message` is in as `session_id`, if it is untitled
-    (`title_request`), on a daemon thread of its own, and return at once."""
+    (`title_request`), on a daemon thread of its own, and return at once. Without
+    `generate`, its name is `fallback_title`."""
     threading.Thread(
         target=_name_thread,
         args=(generate, page_dir, message, session_id, record),
@@ -446,4 +451,5 @@ def name_admitted_thread(
         except OSError:
             return
 
-    name_thread(generate, page_dir, message, session_id, record)
+    asks = generate if own_model_calls() else None
+    name_thread(asks, page_dir, message, session_id, record)

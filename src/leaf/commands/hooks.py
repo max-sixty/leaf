@@ -95,7 +95,7 @@ from leaf.base.leases import (
     take_lane,
 )
 from leaf.base.loaded_copy import CopyReplaced
-from leaf.base.machine import settings_path, user_instructions
+from leaf.base.machine import own_model_calls, settings_path, user_instructions
 from leaf.base.page_memory import memory_of
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import SKILL_FILE
@@ -387,10 +387,11 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
     queued = watch(sid)
     # Claude Code's forks lane: (lease, resolved lane path, rename watcher),
-    # cleared once a later follower takes the lane. Non-Claude followers start
-    # without one and carry completions only.
+    # cleared once a later follower takes the lane. Non-Claude followers, and all
+    # where the user turned Leaf's own calls off, start without one and carry
+    # completions only.
     forks = None
-    if claude:
+    if claude and own_model_calls():
         lane = take_lane(sid)
         # Resolved, as notifications name it.
         named = lane_path(sid).resolve()

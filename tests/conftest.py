@@ -578,6 +578,16 @@ def full_trace():
     config.write_text("full_trace = true\n")
 
 
+@pytest.fixture
+def own_calls_off():
+    """The user turned the model calls Leaf starts by itself off
+    (`machine.own_model_calls`). Gives the settings file."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("own_model_calls = false\n")
+    return config
+
+
 @pytest.fixture(autouse=True)
 def fast_checks_open_no_browser(request, monkeypatch):
     """In `model/` and `process/`, an in-process check's browser finds nothing and saves

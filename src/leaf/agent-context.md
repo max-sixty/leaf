@@ -40,7 +40,8 @@ one. Each line says when, what the text is, and which function or file holds the
 
 ### Background forks
 
-Only Claude Code has these. Each sends the session's conversation again with a prompt,
+Only Claude Code has these, and none where the user set `own_model_calls = false`
+(`machine.own_model_calls`). Each sends the session's conversation again with a prompt,
 and adds nothing to the conversation.
 
 - **The turn-end check**, as a turn ends: `turn_end_check.fork_prompt`.
@@ -53,6 +54,8 @@ and adds nothing to the conversation.
 - **An ask's writer**, when the turn-end check finds a question to put to the user:
   `turn_end_check.writer`.
 - **A thread's title**, for a thread the user opened: `thread_titles.title_request`.
+  Where the user set `own_model_calls = false`, Leaf takes the title from the thread's
+  opening words instead.
 - **A widget's request**: the text and instructions its code sends (`llm.generate`).
 
 ### Commands and files the agent reads

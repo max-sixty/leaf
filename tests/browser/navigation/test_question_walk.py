@@ -532,9 +532,8 @@ def test_a_questions_digits_are_drawn_whole(browser, serve):
 
     So the cell holds a place for it, and this asks the two questions that place
     answers — does any ancestor cut it, is it on anybody's words — in both forms,
-    stepped through with the key that reaches them. Rows reserve a leading gutter;
-    titled cards share their trailing header-state slot with the same question-owned binding badge
-    that temporarily replaces status.
+    stepped through with the key that reaches them. Rows reserve a leading gutter, and
+    titled cards a seat beside the mark.
 
     How far down the column it stands is each form's own answer, so each is asked for the
     fact it states rather than for one number covering both. A card's digit is level with
@@ -1795,6 +1794,43 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
     expect(page.locator("lf-option[selected]")).to_have_count(2)
     expect(page.locator("#second-here")).to_have_attribute("selected", "")
     expect(page.locator("#third-now")).to_have_attribute("selected", "")
+
+
+def test_a_click_on_an_answer_in_a_thread_leaves_the_user_on_the_thread(browser, serve):
+    """A user who answers a question in a thread by clicking it stays on the thread, as
+    after a digit, so its keys go on working and `m` goes on down the page from what the
+    thread is about rather than back to the page's first question."""
+    source = leaf_page(
+        "Release charts",
+        '<h1>Release charts</h1><lf-group id="above-ask" label="Ship it?">'
+        '<lf-options id="above"><lf-option id="above-ship">Ship'
+        ' it</lf-option><lf-option id="above-wait">Wait</lf-option></lf-options></lf-group>'
+        '<p id="between">The page draws ten charts as images.</p>'
+        '<lf-group id="below-ask" label="When?"><lf-options id="below"><lf-option id="below-now">Now</lf-option>'
+        '<lf-option id="below-later">Later</lf-option></lf-options></lf-group>',
+    )
+    ask = {
+        "kind": "comment",
+        "author": "agent",
+        "agent": "Claude",
+        "revision": 1,
+        "id": "ask",
+        "anchor": {"element": "between"},
+        "text": "Should the charts stay images?\n\n"
+        '<lf-options id="told"><lf-option id="told-keep">Keep them</lf-option>'
+        '<lf-option id="told-inline">Inline them</lf-option></lf-options>',
+    }
+    page = open_page(browser, serve(source, events=[ask]))
+    page.keyboard.press("t")
+    thread = page.locator(f'{CARD} .lf-page-thread[data-lf-thread="ask"]')
+    expect(thread).to_be_focused()
+    chosen = page.locator("#told-inline")
+    chosen.click(position={"x": 100, "y": 14})
+    expect(chosen).to_have_attribute("selected", "")
+    round_trip(page)
+    expect(thread).to_be_focused()
+    page.keyboard.press("m")
+    expect(page.locator("#below-ask")).to_be_focused()
 
 
 QUESTION_IN_A_PANE_PAGE = leaf_page(

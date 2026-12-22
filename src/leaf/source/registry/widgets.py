@@ -119,16 +119,13 @@ def widget_advice(tag: str, registry: dict, path) -> list[Finding]:
     """What the element declaration of `tag` in `registry`, read with its defaults
     written in, advises its author, each finding naming the file `path`: a data
     input's source attribute not declared a string, which `leaf data`'s own grammar
-    still checks; a measured input whose source or run receipt an instance may
-    leave out, so that instance is never compared with its source's latest run; and
-    a position record whose `within` names no container the declarations place
-    at or inside the widget (`_containers`), so a drop of the widget's own members is
-    refused at admission. The last is advice, not a refusal, because it can still
-    work: a container outside the declared membership may stand in a member's
-    markup, and another package may declare the membership that places it."""
+    still checks; and a position record whose `within` names no container the
+    declarations place at or inside the widget (`_containers`), so a drop of the
+    widget's own members is refused at admission. The last is advice, not a refusal,
+    because it can still work: a container outside the declared membership may stand in
+    a member's markup, and another package may declare the membership that places it."""
     entry = registry[tag]
     properties = entry["attributes"].get("properties", {})
-    required = set(entry["attributes"].get("required", []))
     found = []
     members = _members(registry)
     for verb, spec in state_specs(entry):
@@ -152,26 +149,6 @@ def widget_advice(tag: str, registry: dict, path) -> list[Finding]:
             found.append(
                 registry_finding(
                     "data-source", path, tag, input=input_name, attr=source_attr
-                )
-            )
-        if (run_attr := spec.get("measured")) is None:
-            continue
-        if source_attr not in required:
-            found.append(
-                registry_finding(
-                    "measured-source", path, tag, input=input_name, attr=source_attr
-                )
-            )
-        run_schema = properties.get(run_attr)
-        if not (
-            run_attr in required
-            and isinstance(run_schema, dict)
-            and run_schema.get("type") == "string"
-            and run_schema.get("minLength", 0) >= 1
-        ):
-            found.append(
-                registry_finding(
-                    "measured-run", path, tag, input=input_name, attr=run_attr
                 )
             )
     return found
@@ -308,9 +285,6 @@ def _validate_widget_predicates(tag: str, entry: dict, properties: dict, path) -
     }
     if dynamic := sorted(data_bindings & mutable_values):
         raise registry_error("binding-written", path, tag, attrs=dynamic)
-    for spec in entry.get("inputs", {}).values():
-        if (run_attr := spec.get("measured")) in mutable_values:
-            raise registry_error("run-written", path, tag, attr=run_attr)
     return awaits
 
 

@@ -470,17 +470,21 @@
           <li id="machine-folder">
             <strong>A folder for each page</strong>, usually under
             <code>~/.local/state/leaf/pages/</code>, or under
-            <code>$XDG_STATE_HOME/leaf/pages/</code> if you set that. It holds
-            <code>index.html</code>, the event log and every revision as plain files,
-            which you can read, copy or delete.
+            <code>$XDG_STATE_HOME/leaf/pages/</code> if you set that. Codex’s sandbox
+            can’t write there, so Codex keeps pages in a <code>.leaf</code> folder in
+            your project, which Git ignores. Deleting the project, or its Git worktree,
+            deletes them. A page’s folder holds <code>index.html</code>, the event log
+            and every revision as plain files, which you can read, copy or delete.
           </li>
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,
-            <code>observations.jsonl</code>. It records how you used the page, including
-            the words you type and select there, except in password fields. Leaf doesn’t
-            send it anywhere or hand it to the agent, though the agent can read it like
-            any other file. There is no setting to turn it off, and you can delete the
-            file.
+            <code>observations.jsonl</code>. It records which kind of control you used
+            and when, but not the words you type, paste or select. Each time Leaf starts
+            serving a page, it deletes such records older than 14 days. It doesn’t send
+            them anywhere or hand them to the agent, though the agent can read them like
+            any other file. Setting <code>full_trace = true</code> in
+            <code>~/.config/leaf/config.toml</code>
+            keeps the words too, except in password fields, and stops the deletion.
           </li>
         </ul>
         <p id="machine-network">
@@ -494,13 +498,16 @@
         <p id="machine-update">
           To update Leaf in Claude Code, run
           <code>claude plugin update leaf@leaf</code>, then
-          <code>/reload-plugins</code> in an open session. After an update, Codex asks
-          you to trust Leaf’s hooks again.
+          <code>/reload-plugins</code> in an open session. In Codex, run
+          <code>git -C ~/.codex/leaf pull && codex plugin add leaf@leaf</code>, start
+          Codex again and choose “Trust all and continue”.
         </p>
         <p id="machine-removal">
           To remove it, run <code>/plugin uninstall leaf@leaf</code> in Claude Code,
-          <code>codex plugin remove leaf@leaf</code>,
-          <code>agy plugin uninstall leaf</code> or
+          <code
+            >codex plugin remove leaf@leaf && codex plugin marketplace remove leaf && rm
+            -rf ~/.codex/leaf</code
+          >, <code>agy plugin uninstall leaf</code> or
           <code>pi remove git:github.com/max-sixty/leaf</code>. Your pages stay on disk
           until you delete the folder that holds them.
         </p>
@@ -549,8 +556,8 @@
           <li id="tokens-instructions">
             <strong>Leaf’s instructions.</strong> A session without a page carries about
             110 tokens of them. In a session that uses Leaf, the agent reads about 5,000
-            words before its first page and about 5,500 more before it answers your
-            first comment.
+            words before its first page, and opens more later when the work needs it. An
+            answer to a comment needs none of them.
           </li>
           <li id="tokens-extra">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.

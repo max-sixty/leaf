@@ -1028,7 +1028,9 @@ def earlier_pickup(payload: dict, session_id: str):
     turns, answers = set(), []
     for batch in payload["batches"]:
         page_dir = Path(batch["page"])
-        inputs = {event["id"] for event in batch["events"]}
+        inputs = {
+            event["id"] for event in batch["events"] if requires_agent_attention(event)
+        }
         with PageTransaction(page_dir) as page:
             earlier = {
                 pickup["turn"]
@@ -1118,7 +1120,7 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:
-    """The exact attention inputs recorded as entering a harness's context."""
+    """The events recorded as entering a harness's context."""
     return {
         input_id
         for pickup in select_pickups(events, phase="opened")
@@ -1137,7 +1139,7 @@ def record_pickup(
     refs: dict[str, dict] | None = None,
     reminder: bool = False,
 ) -> dict | None:
-    """Durably record one delivery transition for exact attention-bearing inputs,
+    """Durably record one delivery transition for everything the delivery carried,
     or (`reminder=True`) a ref-less `opened` reminder of updates the agent owes and due
     active own tasks (`reminded`), which whatever gives the agent the reminder records: the wake
     (`wake.record_reminder`), or a prompt or Stop hook (`hook_transport.pick_up_acknowledged`).
@@ -1161,18 +1163,14 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    updates the agent owes or due own tasks (`reminder=True`, skipping the
-    user-attention filter so the agent's own task ids share `reminded()`
-    deduplication), passes none.
+    updates the agent owes or due own tasks (`reminder=True`), passes none.
     """
     claim = page.claim
     if session is None and claim:
         session = claim["id"]
     if phase == "opened" and turn is None and claim and claim["id"] == session:
         turn = claim["turn"]
-    wanted = [
-        event["id"] for event in events if reminder or requires_agent_attention(event)
-    ]
+    wanted = [event["id"] for event in events]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
@@ -1349,7 +1347,18 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
         and not spec.get("unsent")
         and not shown_in(elements[event["widget"]], durable.registry)
     }
-    then, now = standing(told), standing(events[-1]["seq"])
+    # A delivery its harness gave up on told the agent of nothing it carried.
+    lost = {
+        identity
+        for pickup in select_pickups(events, phase="failed")
+        for identity in pickup["events"]
+    } - opened_input_ids(events)
+    then = {
+        coordinate: action
+        for coordinate, action in standing(told).items()
+        if action["id"] not in lost
+    }
+    now = standing(events[-1]["seq"])
     changes = [
         action
         for coordinate, action in now.items()
@@ -1527,13 +1536,7 @@ def confirm_entered(harness, payload: dict) -> None:
                     for event_id in pickup["events"]
                     if event_id in entered
                 }
-                # What went along with that input has no pickup of its own.
-                along = {
-                    event["id"]
-                    for event in page.events
-                    if event["id"] in entered and not requires_agent_attention(event)
-                }
-                receive_passed(page, shown | along)
+                receive_passed(page, shown)
         except FileNotFoundError:
             continue
         except Refused:

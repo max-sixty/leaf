@@ -240,6 +240,66 @@ def test_a_saved_draft_goes_to_a_codex_turn_only_with_what_opens_a_delivery(
     assert offered(hook("PostToolUse")) == [later["id"], asked["id"]]
 
 
+@pytest.mark.parametrize("outcome", ["queued", "abandoned"])
+def test_a_saved_draft_s_mark_says_what_became_of_its_codex_delivery(page_dir, outcome):
+    """Codex's queue holds the edit with the comment it went with, so its mark reads
+    queued, past the time after which one nothing took reads still queued. A delivery
+    Leaf gave up on told Codex of neither, so the edit isn't marked delivered and goes
+    with what the user sends next."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": "Pay by 13 January."},
+            "answered": True,
+        },
+    )
+
+    def comment():
+        said = {"kind": "comment", "author": "user", "text": "Please send it."}
+        return append_carried_log_record(page_dir, said)
+
+    asked = comment()
+    host = harness_base_model.EmbeddedHarness("hosted", "Leaf guide", os.getpid())
+    offer = codex_model.prepare_codex_delivery(page_dir, host).payload
+    if outcome == "queued":
+        codex_model.accept_codex_delivery("hosted", offer["id"], None)
+    else:
+        codex_model.abandon_uncertain_delivery("hosted", offer)
+    [pickup] = [
+        event
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "pickup"
+    ]
+    assert pickup["phase"] == ("queued" if outcome == "queued" else "failed")
+    assert pickup["events"] == [saved["id"], asked["id"]]
+    [mark] = [
+        workflow
+        for workflow in page_state(page_dir)["workflows"]
+        if workflow["input"] == saved["id"]
+    ]
+    assert (mark["queued"], mark["taken_in"]) == (outcome == "queued", False)
+
+    again = comment()
+    with transaction_model.PageTransaction(page_dir) as page:
+        carried = [event["id"] for event in delivery_model.deliverable(page)]
+    assert carried == [
+        *([saved["id"]] if outcome == "abandoned" else []),
+        again["id"],
+    ]
+
+
 @pytest.mark.parametrize("delivery_hook", ["PostToolUse", "Stop"])
 def test_a_hosted_turn_takes_input_that_arrives_while_it_runs(
     page_dir, capsys, delivery_hook

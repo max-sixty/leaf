@@ -1108,8 +1108,9 @@ def test_the_transcript_confirms_a_change_that_went_after_the_last_comment(
     claimed, capsys, monkeypatch
 ):
     """The user comments and then saves the letter while a tool runs, and its boundary
-    hands over both. Once the transcript shows them, the ack passes the edit as well as
-    the comment, so the agent hears of it once, and hears if the user takes it back."""
+    hands over both, which the letter's mark then says was delivered. Once the
+    transcript shows them, the ack passes the edit as well as the comment, so the agent
+    hears of it once, and hears if the user takes it back."""
     contexts = []
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
@@ -1133,10 +1134,20 @@ def test_the_transcript_confirms_a_change_that_went_after_the_last_comment(
             claimed, {"kind": "comment", "author": "user", "text": text}
         )
 
+    def mark() -> tuple[str, str, bool]:
+        [letter] = [
+            workflow
+            for workflow in page_state(claimed)["workflows"]
+            if workflow["subject"] == {"kind": "widget", "id": "letter"}
+        ]
+        return letter["input"], letter["state"], letter["taken_in"]
+
     first = save_letter(claimed, "Pay by 13 January.")
     asked = comment("Thanks, please send it.")
     second = save_letter(claimed, "Pay by 15 January.")
+    assert mark() == (second["id"], "waiting", False)
     assert boundary() == [asked["id"], second["id"]]
+    assert mark() == (second["id"], "waiting", True)
     again = comment("Is it sent?")
     assert boundary() == [again["id"]]
     assert acknowledged_through(claimed) == second["seq"]
@@ -1146,7 +1157,9 @@ def test_the_transcript_confirms_a_change_that_went_after_the_last_comment(
         {"kind": "undo", "author": "user", "undoes": second["id"], "answered": True},
     )
     last = comment("I put the date back.")
+    assert mark() == (first["id"], "waiting", False)
     assert boundary() == [first["id"], undo["id"], last["id"]]
+    assert mark() == (first["id"], "waiting", True)
 
 
 def test_a_saved_draft_alone_wakes_no_claude_code_session(

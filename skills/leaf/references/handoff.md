@@ -20,10 +20,11 @@ Tell the user what they can do on the page. From the first handoff on, every tur
 response includes the exact page URL (progress messages omit it; exports give their file
 URL; harnesses with an embedded panel use their handoff link).
 
-A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
-needn't be told. When someone who will read the page can't reach that address, such as
-the user on their phone, a person they send it to or whoever gets a scheduled report,
-make a copy at the first handoff, without waiting to be asked:
+When someone who will read the page can't reach its URL, make them a copy at the first
+handoff, without waiting to be asked. That may be the user on their phone, a person they
+send it to, or whoever gets a scheduled report. A URL on `127.0.0.1` opens only in a
+browser on this machine, which a user sitting at it needn't be told, and one on another
+address opens only where the network reaches it:
 
 ```bash
 leaf page export <page> --draft -o <file>

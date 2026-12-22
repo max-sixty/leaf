@@ -216,6 +216,14 @@ lf-draft > pre {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
   }
+  .lf-draft-tools > .lf-btn {
+    block-size: var(--lf-mark-size);
+    padding-block: 0;
+    padding-inline: var(--lf-sp-1);
+    border-width: 0;
+    font: var(--lf-font-fine);
+    white-space: nowrap;
+  }
   .lf-draft-saved {
     display: grid;
     place-items: center;

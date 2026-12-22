@@ -9,7 +9,7 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import { placedMarkdownTokens, renderMarkdown } from "/runtime/lib/markdown.js";
-import { loadFieldEditor } from "/runtime/annotations/composing/field-editor.js";
+import { fieldState } from "/runtime/annotations/composing/field-editor.js";
 import { EditorView, keymap } from "/vendor/codemirror.esm.js";
 
 import { random } from "./seeded.mjs";
@@ -17,7 +17,6 @@ import { random } from "./seeded.mjs";
 /** Press Enter with the caret after `code` in `source`, returning the press's result
  * and the words after it. */
 async function enterAfterCode(source, { message, readOnly = false }) {
-  const { fieldState } = await loadFieldEditor();
   const caret = source.indexOf("code") + "code".length;
   const state = fieldState(
     { base: source, text: source, anchor: caret, head: caret, steps: [] },
@@ -75,7 +74,6 @@ test("Enter continues the indented code a Markdown body reads, as a file does", 
 });
 
 test("read-only fields keep paragraph and list words when Return is pressed", async () => {
-  const { fieldState } = await loadFieldEditor();
   for (const [source, message] of [
     ["hello world", false],
     ["- hello", true],
@@ -118,7 +116,6 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
  * step keeps the column on the line beside, carrying it as CodeMirror carries its goal,
  * and stays put at the draft's ends. */
 async function draftField(source, caret = source.length, message = true) {
-  const { fieldState } = await loadFieldEditor();
   const { EditorSelection } = await import("/vendor/codemirror.esm.js");
   const view = {
     state: fieldState(

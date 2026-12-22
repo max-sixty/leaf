@@ -46,7 +46,7 @@
    The live region hears all three. The user asked for this, so that the peek says
    nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
    the seat, so a notice a surface leaves out still holds it for its moment, with news
-   waiting behind it.
+   waiting behind it. News that offers no press holds it only until newer news comes.
 
    The user chose a notice's press, so a Resolve that moves the
    panel on leaves something there offering to take it back, over a notice of text
@@ -353,7 +353,12 @@ export class Notifications extends Context.Service<
           const { background, announce: speak = true, press, stands } = options;
           if (!premisesHold(readInRegistry, stands ?? null, press ?? null)) return;
           if (speak) announceInLayer(message);
-          if (background && (registry.get(yields) || seat.kind !== "idle"))
+          const replaces =
+            seat.kind === "notice" && seat.news && !seat.news.options.press;
+          if (
+            background &&
+            (registry.get(yields) || (seat.kind !== "idle" && !replaces))
+          )
             waiting = { message, options };
           else showNotice(message, options);
         }

@@ -76,6 +76,18 @@ test("news passes with its press, and a gesture's press stays until the next inp
   assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
+test("newer news replaces news with no press, and waits behind news with one", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  notice("Updated to Draft after v1", { background: true });
+  notice("2 changes since v1", { background: true, press });
+  assert.equal(readAtom(noticeReadingAtom).message, "2 changes since v1");
+  notice("Updated to v2", { background: true });
+  assert.equal(readAtom(noticeReadingAtom).message, "2 changes since v1");
+  t.mock.timers.tick(NOTICE_MS);
+  assert.equal(readAtom(noticeReadingAtom).message, "Updated to v2");
+});
+
 test("retiring a notice early clears its timer so a later step or news is not cut short", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());

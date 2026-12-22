@@ -596,10 +596,10 @@ def transcript(
             follows = next(
                 record for record in reversed(records) if "message" in record
             )
-            event = (
-                "UserPromptSubmit"
+            name, event = (
+                ("prompt.submit", "UserPromptSubmit")
                 if isinstance(follows["message"]["content"], str)
-                else "PostToolBatch"
+                else ("tool.call", "PostToolUse")
             )
             add(
                 {
@@ -607,13 +607,13 @@ def transcript(
                     "attachment": {
                         "type": "hook_additional_context",
                         "content": [turn["leaf"]],
-                        "hookName": event,
+                        "hookName": name,
                         "toolUseID": f"hook-{uuid.uuid4()}",
                         "hookEvent": event,
                     },
                     "rendered": [
                         {
-                            "content": f"<system-reminder>\n{event} hook additional "
+                            "content": f"<system-reminder>\n{name} hook additional "
                             f"context: {turn['leaf']}\n</system-reminder>"
                         }
                     ],

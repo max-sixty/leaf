@@ -48,15 +48,15 @@
    acknowledgement does. Ending a step above a user's later message changes earlier
    content and uses the ordinary reading hold. A step itself is no reply: it is the
    thread's working message while the work runs, not one of its replies
-   (transcript.js). The working message's arrival, its departure, and a new step
-   whose words wrap to another height change the thread's height, so a seat holds any change of its words
-   when that growth would move the reader. Its notice doesn't say that change (the
-   user's choice): progress never counts as unread, and the receipt on the
-   user's message, such as "On it", already says the agent is working, so a red
-   "1 new message" over a draft announces news the user owes nothing. Held alone, it
-   shows by any route below but the notice. Rejected: counting each held step as
-   "1 new message", and "Work in progress" or "Work
-   changed" where the working message changes alone, which repeat that receipt.
+   (transcript.js). The working message's arrival, its departure, and a new step taller
+   than those before it (transcript.js, `holdStepRoom`) change the thread's height, so a
+   seat holds any change of its words when that growth would move the reader. Its notice
+   doesn't say that change (the user's choice): progress never counts as unread, and the
+   receipt on the user's message, such as "On it", already says the agent is working, so
+   a red "1 new message" over a draft announces news the user owes nothing. Held alone,
+   it shows by any route below but the notice. Rejected: counting each held step as "1
+   new message", and "Work in progress" or "Work changed" where the working message
+   changes alone, which repeat that receipt.
    A step goes when the message that ended it shows. Changes to other existing
    messages, reactions, folds and resolution use the same hold as a seat in page flow,
    and a notice calls a changed message an edit.

@@ -1339,7 +1339,7 @@ def test_an_ack_never_passes_a_handover_the_transcript_does_not_show(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "entered_context",
-        lambda harness, payload, marker: entered_contexts(shown),
+        lambda harness, payload, marker: entered_contexts(harness, shown),
     )
 
     def hook(event: str) -> str:

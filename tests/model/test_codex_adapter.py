@@ -380,6 +380,48 @@ def test_a_restarted_app_server_takes_its_thread_over_with_the_unread_input(
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
 
 
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_hosted_start_leaves_out_what_the_transcript_shows_was_read(
+    page_dir, capsys, tmp_path, dead_pid, restarted
+):
+    """A hosted turn can be interrupted after its agent read a comment and before
+    another hook ran to confirm it. The next start takes only what the thread's
+    transcript doesn't show, whether or not App Server has started again since."""
+    comment(page_dir, "make this editable")
+    harness = harness_base_model.EmbeddedHarness(
+        "hosted-thread", "Leaf guide", os.getpid()
+    )
+    prompt = codex_model.prepare_codex_delivery(page_dir, harness)
+    sessions_model.prompt_turn("hosted-thread", "app-turn")
+    codex_model.record_taken(prompt.payload, "hosted-thread", "app-turn")
+    rollout = CodexRollout(tmp_path / "rollout.jsonl", "hosted-thread")
+    rollout.started("app-turn")
+    comment(page_dir, "and keep the colours")
+    hooks_model.cmd_hook(
+        "codex",
+        {
+            "hook_event_name": "PostToolUse",
+            "session_id": "hosted-thread",
+            "turn_id": "app-turn",
+            "transcript_path": str(rollout.path),
+        },
+    )
+    rollout.hooked(capsys.readouterr().out)
+    rollout.aborted("app-turn")
+    sessions_model.close_session_turn("hosted-thread")
+    if restarted:
+        with cleanup_model.flocked(sessions_model.session_lock_path("hosted-thread")):
+            record = sessions_model.session_record("hosted-thread")
+            assert record is not None
+            sessions_model.write_session({**record, "owner": {"app_server": dead_pid}})
+    newest = comment(page_dir, "now the footer")
+
+    following = codex_model.prepare_codex_delivery(page_dir, harness)
+
+    [batch] = following.payload["batches"]
+    assert [event["id"] for event in batch["events"]] == [newest["id"]]
+
+
 def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
     """The turn a host started takes its input once, and a page write that failed is
     made good by recording it again."""
@@ -1007,6 +1049,37 @@ def test_two_codex_hooks_at_once_hand_a_comment_over_once(
     assert [event["id"] for event in envelope["batches"][0]["events"]] == [asked["id"]]
     hook("PostToolUse")
     assert not capsys.readouterr().out
+
+
+def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
+    page_dir, task, capsys, monkeypatch
+):
+    """A tool call's hook can finish while Stop is about to hand over a comment. That
+    hook hands it over, Stop says nothing, and the check Stop would have made on the
+    agent's running item is still made as the turn ends."""
+    begin(task)
+    declare_work(
+        page_dir, "reading the traces", session="codex-thread", turn="user-turn"
+    )
+    comment(page_dir)
+    freeze = hook_transport_model.freeze_delivery
+    overtaking = []
+
+    def overtaken(batches):
+        monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze)
+        hook("PostToolUse")
+        overtaking.append(capsys.readouterr().out)
+        return freeze(batches)
+
+    monkeypatch.setattr(hook_transport_model, "freeze_delivery", overtaken)
+    hook("Stop")
+    assert not capsys.readouterr().out
+    [handed] = overtaking
+    assert inlined(hook_context(handed))
+    task.rollout.hooked(handed)
+
+    hook("Stop")
+    assert "reading the traces" in hook_context(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(
@@ -1753,6 +1826,28 @@ def test_comments_sent_while_a_pointer_waits_share_the_turn_it_opens(
     ]
 
 
+def test_a_comment_after_a_pointer_codex_never_opened_gets_a_turn_of_its_own(
+    page_dir, task, monkeypatch
+):
+    """Codex can lose the pointer it queued, as where the user deletes it. Leaf waits on
+    it only as long as Codex may take to open one, so a comment that comes after it
+    still reaches the idle session."""
+    asked = comment(page_dir)
+    assert task.adapter.run()
+    later = comment(page_dir, "And the footer")
+    assert not task.adapter.run()
+    past = time.monotonic() + codex_adapter_model.SETTLE_WINDOW + 1
+    monkeypatch.setattr(
+        codex_adapter_model, "time", SimpleNamespace(monotonic=lambda: past)
+    )
+
+    assert task.adapter.run()
+    assert not task.adapter.run()
+    [_, second] = task.adapter.queued
+    [batch] = delivery_model.read_delivery(second)["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"], later["id"]]
+
+
 def test_a_comment_after_an_interrupted_queued_turn_gets_a_turn_with_what_it_left(
     page_dir, task
 ):
@@ -2043,6 +2138,37 @@ def test_a_desktop_start_nothing_confirms_fails_only_what_no_turn_has_read(
     assert adapter.run()
     [batch] = delivery_model.read_delivery(adapter.queued[0])["batches"]
     assert [event["id"] for event in batch["events"]] == [later["id"]]
+
+
+def test_a_desktop_start_nothing_confirms_fails_an_update_an_earlier_owner_read(
+    page_dir, desktop_chat, monkeypatch, socket_dir
+):
+    """A comment another session read and never answered is owed by the page's new owner,
+    though the page counts it as acknowledged. The user hears that nothing confirmed its
+    start as they do for a new comment, and Leaf doesn't send it again."""
+    asked = desktop_chat.asked
+    with transaction_model.PageTransaction(page_dir) as page:
+        delivery_model.record_ack(page, asked["seq"])
+    monkeypatch.setattr(codex_desktop_model, "START_TIMEOUT", 0.2)
+    with desktop_router(
+        monkeypatch, socket_dir, {"thread-owner-discovery": OWNED}
+    ) as requests:
+        assert not desktop_chat.adapter.run()
+    [batch] = inlined(sent_delivery(requests))["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"]]
+    past = time.monotonic() + codex_adapter_model.SETTLE_WINDOW + 1
+    monkeypatch.setattr(
+        codex_adapter_model, "time", SimpleNamespace(monotonic=lambda: past)
+    )
+
+    for _ in range(3):
+        assert not desktop_chat.adapter.run()
+    assert desktop_chat.adapter.queued == []
+    assert [
+        event["failure"]
+        for event in events_model.read_events(page_dir)
+        if event["kind"] == "reply"
+    ] == [codex_model.UNCONFIRMED_DELIVERY]
 
 
 def test_a_refused_desktop_start_stays_for_the_queue_when_the_queue_fails(

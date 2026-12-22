@@ -65,8 +65,9 @@ points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later b
 hands nothing from that page until the pointer's input is confirmed; the page's later
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
 again hand unconfirmed input over again, as they do input Escape dropped. A Codex turn
-that Stop kept going over a pointer, and that still leaves it unread, ends: the adapter
-opens a turn for the input. The turn the adapter's queue opens has a pointer for its
+that Stop kept going over a pointer, and that still leaves it unread, ends: the hooks of
+its next turn hand the input over, which the adapter opens where it hasn't queued that
+input before. The turn the adapter's queue opens has a pointer for its
 prompt, so its hooks treat that input as pointed at too.
 
 Claude Code and Codex wait for their tool-boundary hook before every model call, and nearly
@@ -729,13 +730,6 @@ def carry_turn(
         plans, batches, repeated=repeated, reminds=watches
     ):
         return True
-    # Record reminders only once Stop has settled on emitting this turn's hook output,
-    # excluding items handed over as batches.
-    if event == "UserPromptSubmit" or (event == "Stop" and not watches):
-        handed = {
-            (batch["page"], item["id"]) for batch in batches for item in batch["events"]
-        }
-        pick_up_acknowledged(sid, plans, handed=handed)
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
     # neither reopens nor ends a turn.
@@ -793,6 +787,14 @@ def carry_turn(
         message = "\n".join(attention)
     if message:
         assert event is not None
+        # Record only the reminders this output gives, less the items it hands over.
+        if prompted or (event == "Stop" and not watches):
+            handed = {
+                (batch["page"], item["id"])
+                for batch in batches
+                for item in batch["events"]
+            }
+            pick_up_acknowledged(sid, plans, handed=handed)
         print(json.dumps(harness.hook_context(event, message)), flush=True)
         heard(sid, told)
     return False

@@ -25,6 +25,7 @@ from leaf.agents.delivery import (
     DeliveryRefused,
     batch_data,
     batch_refs,
+    confirm_entered,
     confirmed_envelope,
     deliverable,
     freeze_delivery,
@@ -36,7 +37,9 @@ from leaf.agents.delivery import (
 )
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
+from leaf.base.harness import hook_harness
 from leaf.base.harnesses.base import Harness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.sessions import session_record, start_session_turn
@@ -190,7 +193,7 @@ UNCONFIRMED_TEXT = (
 def fail_unconfirmed(payload: dict, session_id: str) -> None:
     """Tell the user, on each input of a delivery whose start nothing confirmed, that no
     answer is coming, and let the cursor pass it, so nothing sends it again. Input another
-    turn has read since is that turn's to answer. A call cut short can be repeated
+    turn has taken since is that turn's to answer. A call cut short can be repeated
     (`attempt`)."""
     for batch in payload["batches"]:
         page_dir = Path(batch["page"])
@@ -200,11 +203,12 @@ def fail_unconfirmed(payload: dict, session_id: str) -> None:
                 PageTransaction(page_dir) as page,
                 receive_batch(page, batch, session_id=session_id, confirm=False),
             ):
-                unread = [e for e in batch["events"] if e["seq"] > page.cursor]
-            if not unread:
+                waiting = {event["id"] for event in deliverable(page)}
+            events = [event for event in batch["events"] if event["id"] in waiting]
+            if not events:
                 continue
-            batch = {**batch, "events": unread}
-            for event in unread:
+            batch = {**batch, "events": events}
+            for event in events:
                 fail_answer(
                     page_dir,
                     event["id"],
@@ -248,15 +252,25 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
     under the page's serving lock, as every claim is
     (`PageTransaction.publishing_claim`). The host starts a turn only on a thread that
     runs none, so what a hook handed an earlier turn and its transcript never showed is
-    among it."""
+    among it. A turn cut short leaves what its transcript does show unconfirmed, so that
+    is confirmed first, from the path the session's record holds before a claim starts a
+    new generation."""
+    transcript = (session_record(harness.session) or {}).get("transcript_path")
     transition = None
     try:
-        with serving_locked(page_dir), PageTransaction(page_dir) as page:
-            transition = page.take_claim(harness)
-            batch = deliverable(page)
-            if not batch:
-                raise RuntimeError("the page has no Leaf input to deliver")
-            payload = freeze_delivery([batch_data(page_dir, page, batch)])
+        with serving_locked(page_dir):
+            with PageTransaction(page_dir) as page:
+                transition = page.take_claim(harness)
+            # Codex runs the thread, whichever harness holds the page.
+            confirm_entered(
+                hook_harness(CodexHarness.name, harness.session),
+                {"transcript_path": transcript},
+            )
+            with PageTransaction(page_dir) as page:
+                batch = deliverable(page)
+                if not batch:
+                    raise RuntimeError("the page has no Leaf input to deliver")
+                payload = freeze_delivery([batch_data(page_dir, page, batch)])
             return PreparedDelivery(payload, transition)
     except BaseException:
         restore_page_claim(page_dir, transition)

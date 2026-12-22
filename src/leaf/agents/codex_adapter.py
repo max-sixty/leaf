@@ -16,8 +16,10 @@ one line the user sees identifies Leaf as its source.
 
 Input in the queue is still unread, so the page doesn't acknowledge it and the hooks of
 whichever turn runs next hand it over. The adapter queues each input once
-(`codex.needs_turn`), whether or not Codex ever opens its pointer. It queues one pointer
-at a time: that turn's hooks also hand over whatever comes before it opens.
+(`codex.needs_turn`), whether or not Codex ever opens its pointer. What comes before a
+pointer opens is handed over by that turn's hooks, so the adapter queues no second pointer
+until a turn has opened, or until one should have (`SETTLE_WINDOW`), since Codex may have
+lost the first.
 
 On the macOS desktop, the adapter wakes a queued chat
 through the app's background deep link: an external queue write alone waits for
@@ -59,7 +61,7 @@ from leaf.records.transaction import held_pages
 QUEUE_TIMEOUT = 20
 # How long an idle chat may take to show a start the app never confirmed: longer than
 # the app's router waits on one (`app_server.START_TIMEOUT`), with room for the app to
-# load the chat first.
+# load the chat first. Codex opens a queued pointer sooner, within its ten-second check.
 SETTLE_WINDOW = 60
 
 
@@ -160,8 +162,8 @@ class Offers:
         self.harness = harness
         self.session_id = harness.session
         self.handed: Handed | None = None
-        # The turn that was the session's latest when Codex's queue last took a pointer.
-        self.queued_after: str | None = None
+        # When Codex's queue last took a pointer, and the session's latest turn then.
+        self.queued: tuple[float, str | None] | None = None
 
     def step(self, waits: bool) -> bool:
         """Settle the last offer, then offer the task what waits on its pages where the
@@ -174,13 +176,8 @@ class Offers:
             self._settle()
         if self.handed is not None or not waits:
             return False
-        pointer_waits = (
-            self.queued_after is not None
-            and observed is not None
-            and observed["turn"] == self.queued_after
-        )
         if (hooks_ran(self.session_id) or self._transcript()) and (
-            pointer_waits or self._turn_running()
+            self._pointer_waits(observed) or self._turn_running()
         ):
             # Codex runs a queued pointer only once the running turn ends, as a turn
             # of its own on a message in the user's name. So the input waits for the
@@ -189,8 +186,8 @@ class Offers:
             # this instance, or through Codex's transcript, read above, which shows
             # a turn before the instance's first hook has run. With neither, nothing
             # shows the end before the claim's turn ages out, so the input goes to
-            # the queue at once. While no turn has opened since the last pointer was
-            # queued, that pointer's turn is still to come and takes this input too.
+            # the queue at once. It waits the same way for the turn a pointer already
+            # queued is about to open.
             return False
         # An interrupted turn runs no later hook to confirm what it read.
         self._confirm_entered()
@@ -209,7 +206,7 @@ class Offers:
         # second turn's `leaf delivery read` says it repeats the first
         # (`delivery.earlier_pickup`).
         self.handed = Handed(payload)
-        self.queued_after = observed["turn"] if observed else None
+        self.queued = time.monotonic(), observed["turn"] if observed else None
         self._settle()
         _wake_desktop_queue(self.session_id)
         return True
@@ -263,6 +260,14 @@ class Offers:
             self._confirm_entered()
             fail_unconfirmed(payload, self.session_id)
         self.handed = None
+
+    def _pointer_waits(self, observed: dict | None) -> bool:
+        """Whether the last pointer queued may still open a turn: none has opened since,
+        and Codex has had no longer than it may take."""
+        if self.queued is None or observed is None:
+            return False
+        at, turn = self.queued
+        return observed["turn"] == turn and time.monotonic() - at <= SETTLE_WINDOW
 
     def _transcript(self) -> str | None:
         return (session_record(self.session_id) or {}).get("transcript_path")

@@ -45,8 +45,8 @@ turn a later claim rests on, so they run in every session, except that no hook r
 before a Leaf first has for this user (`bin/leaf`). Claude Code's PreToolUse runs
 once before each `leaf` command, and in an unclaimed session opens the turn the
 skipped prompt hook would have, so a claim that command makes joins it. Hooks that
-do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
-reach `hook_transport`, as Codex's tool hook does. Claude Code's background Stop and prompt hooks and Pi's extension watch
+do run with no retained claim avoid page reading. The prompt, tool-boundary and Stop
+hooks of a session holding a page reach `hook_transport`. Claude Code's background Stop and prompt hooks and Pi's extension watch
 between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
 Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the

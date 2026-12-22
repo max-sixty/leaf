@@ -2184,11 +2184,16 @@ def comment_once_served():
         thread.join(timeout=STATED_TIMEOUT)
 
 
-def entered_contexts(event_ids) -> list[str]:
+def entered_contexts(harness, event_ids) -> list[str]:
     """What a harness's record shows entered the model's context where the inputs
-    `event_ids` did (`Harness.entered_context`): one inline handover of them."""
+    `event_ids` did (`Harness.entered_context`): one inline handover of them, from the
+    pages its session holds."""
     events = [{"id": event_id} for event_id in sorted(event_ids)]
-    return [delivery_model.inline_context({"batches": [{"events": events}]})]
+    batches = [
+        {"page": str(page), "events": events}
+        for page in transaction_model.held_pages(harness.session)
+    ]
+    return [delivery_model.inline_context({"batches": batches})]
 
 
 class ContextRecord:
@@ -2220,7 +2225,9 @@ def context_record(monkeypatch):
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "entered_context",
-        lambda harness, payload, marker: entered_contexts(record.entered(harness)),
+        lambda harness, payload, marker: entered_contexts(
+            harness, record.entered(harness)
+        ),
     )
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,

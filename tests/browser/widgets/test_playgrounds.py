@@ -772,9 +772,10 @@ DINNER_ASKS = (
 )
 
 
-def _dinner_form(name, fields, attributes=""):
-    return f"""<lf-playground id="{name}" {attributes}><aside>{fields}</aside>
-<lf-playground-output>Cook these.</lf-playground-output></lf-playground>"""
+def _dinner_form(ask, widget, fields, again=""):
+    return f"""<lf-group id="{ask}-ask"><h2>The {ask} ask</h2>
+<lf-playground id="{widget}" {again}><aside>{fields}</aside>
+<lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>"""
 
 
 def _dinner_asks(turn):
@@ -792,12 +793,9 @@ def _dinner_asks(turn):
             return f"<p>{by_id}</p>"
         fields = by_id + f"<label>{name} by name {by_name}</label>"
         again = "restated" if name.startswith("restated") and not first else ""
-        form = _dinner_form(
-            name if kept else f"{name}-{turn}",
-            by_id if name in ("joining", "leaving") else fields,
-            again,
-        )
-        return f'''<lf-group id="{name}-ask"><h2>The {name} ask</h2>{form}</lf-group>'''
+        if name in ("joining", "leaving"):
+            fields = by_id
+        return _dinner_form(name, name if kept else f"{name}-{turn}", fields, again)
 
     cards = "".join(
         f'''<lf-card id="{who}" label="{who}"><label>{who} by id
@@ -894,7 +892,8 @@ def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve
         why = f"<p><label>Why <input {why}></label></p>"
         return leaf_page("Dinners", f"<h1>Dinners</h1>{form}{why}")
 
-    form = _dinner_form("dinners", '<label>Dinner <input name="dinner"></label>')
+    dinner = '<label>Dinner <input name="dinner"></label>'
+    form = _dinner_form("dinner", "dinners", dinner)
     page = open_page(browser, live_url(serve(source("", form))))
     why = page.get_by_label("Why")
     why.fill("Because")

@@ -12,6 +12,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
@@ -47,7 +48,11 @@ export async function hostKeyboard(
   const root = Effect.runFork(
     Layer.launch(
       BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(Layer.merge(documentRuntime.layer, layer))),
+    ).pipe(
+      Effect.provide(Layer.merge(documentRuntime.layer, layer)),
+      // The services the document's root draws its views with, as a box's needs.
+      Effect.provideContext(documentContextFor(document)),
+    ),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));

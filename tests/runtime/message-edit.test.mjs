@@ -9,20 +9,10 @@ import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { getService } from "/runtime/base/document-context.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
-import {
-  Atom,
-  Component,
-  Effect,
-  Exit,
-  Html,
-  Schema,
-  Scope,
-  UiAtom,
-} from "/vendor/effect-ui.js";
+import { Effect, Exit, Html, Schema, Scope, UiAtom } from "/vendor/effect-ui.js";
 import { fieldRoot, type } from "./comment-fields.mjs";
-import { mountChrome, withKeys } from "./chrome-root.mjs";
+import { hostKeyboard } from "./keyboard-host.mjs";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   clearDraft,
   loadDraft,
@@ -34,7 +24,7 @@ import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { UndoKeys, createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -142,24 +132,6 @@ const UndoAndBoxes = Html.component({
       ),
     ]),
 });
-/** The keyboard with ⌘Z's owner, running in `layer`, and the rewrite boxes, until the
- *  test `t` ends. */
-async function keyboardWithUndo(t, layer) {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = mountChrome(
-    withKeys(Component.provide(UndoAndBoxes, layer)),
-    host,
-    Atom.make({}),
-  );
-  t.after(() => {
-    root.close();
-    host.remove();
-    standingBoxes.set([]);
-  });
-  await setImmediate();
-}
-
 /** The box of the rewrite of the message `id`, which says "Original words", as its
  *  message's view draws it (transcript.js), beside the keyboard, until it goes. */
 const rewriteBox = async (id) => {
@@ -252,7 +224,8 @@ const pressUndo = async () => {
 };
 
 test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
-  await keyboardWithUndo(t, undo.layer);
+  await hostKeyboard(t, UndoAndBoxes, undo.layer);
+  t.after(() => standingBoxes.set([]));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);
   applicationState.adopt(reading(["base"]));

@@ -572,9 +572,13 @@ def _plan_page(
 
     roots = checked_layer_inputs(inputs)
     _refuse_input_destination_overlap(roots, page_dir.resolve())
-    composition = compose_layer(roots, shipped=False)
-    from leaf.records.authored_checks.declarations import layer_advice
-
+    # Leaf's own suite composes the packages it ships, so a selection of those alone
+    # needs only its vocabulary read.
+    registry = (
+        incoming_registry(roots)
+        if all(map(ships, roots))
+        else compose_layer(roots, shipped=False).vocabulary.registry
+    )
     # Named by the packages the selection names, before any copy into the page.
     advice = tuple(layer_advice(roots, registry))
     copies = _copies(selected) if named else {}

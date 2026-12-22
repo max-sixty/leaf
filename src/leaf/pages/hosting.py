@@ -121,7 +121,7 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     """
 
     def bound(family: int, host: str) -> socket.socket:
-        sock = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+        sock = socket.socket(family, socket.SOCK_STREAM)
         try:
             # Accepted connections inherit it. asyncio sets it only on a socket whose
             # `proto` names TCP, and one accepted on macOS never does.

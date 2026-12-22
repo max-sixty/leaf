@@ -811,6 +811,44 @@ def test_an_artifact_that_changes_height_leaves_the_stage_where_it_stands(
     assert first.bounding_box()["y"] == before
 
 
+def test_a_recorded_setting_leaves_the_preview_beside_the_rail_where_it_stands(
+    browser, serve
+):
+    """Leaf puts words for a listener first in a playground whose settings the log holds.
+    The author's first block keeps its place as they arrive and once the page reopens,
+    and only a later block stands apart from the one above it."""
+    source = leaf_page(
+        "Rail",
+        """<h1>Rail</h1><lf-playground id="rail" controls="rail" data-width="available">
+<form><label>Rows <input type="range" name="rows" max="8" value="4"></label>
+<button>Use these settings</button></form>
+<div id="first">First</div><div id="second">Second</div></lf-playground>""",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 900)
+    words = page.locator("#rail > .lf-quiet")
+
+    def tops():
+        return [
+            page.locator(at).bounding_box()["y"] for at in ("#rail > form", "#first")
+        ]
+
+    expect(words).to_have_count(0)
+    before = tops()
+    assert before[0] == before[1]
+    first, second = (page.locator(at).bounding_box() for at in ("#first", "#second"))
+    assert second["y"] > first["y"] + first["height"]
+    with sending(page, "the setting"):
+        page.get_by_label("Rows").press("ArrowRight")
+        page.get_by_label("Rows").blur()
+    expect(words).to_have_count(1)
+    assert tops() == before
+    page.reload()
+    wait_until_ready(page)
+    expect(words).to_have_count(1)
+    assert tops() == before
+
+
 def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     browser, serve
 ):

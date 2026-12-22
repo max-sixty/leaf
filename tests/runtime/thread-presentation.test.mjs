@@ -41,7 +41,6 @@ const serve = (threads) =>
 // What a view of a thread asks of the page, as the runtime hands it.
 const surfaceView = {
   composition: {
-    active: () => null,
     outlet: () => null,
     open: () => {},
   },

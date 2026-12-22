@@ -17,13 +17,14 @@
    pointer goes, and the board hears them while it holds the press (`pressing`). The card
    measures its box as the press starts, which the label under the pointer keeps.
 
-   A phone's button that moves the card puts the user on its grip once the board has
-   drawn the move, and so do a press on the grip and the release that ends its drag. In
-   between, the card holds no focus: Chromium scrolls the page to a focused element as
-   the board moves it to another column, which took a user far down a long column to the
-   top of the page with the card still in hand. The board passes its writing direction in `CardFace`, which names the Left and
-   Right keys and resolves column arrow steps, and as an arrow is pressed the card reads
-   whether its board stacks its columns from `--lf-board-stacked` (board.css). */
+   A press on the grip puts the user on it, as WebKit doesn't by itself, so the keys go on
+   from there, and so does a key on a phone's button, since the move takes the button
+   away. A tap on that button leaves the user where they are, at the card they take next,
+   so it takes no focus either (`pointed`).
+
+   The board passes its writing direction in `CardFace`, which names the Left and Right
+   keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
+   its board stacks its columns from `--lf-board-stacked` (board.css). */
 import {
   Command,
   Component,
@@ -149,7 +150,7 @@ const CardMessage = UiSchema.TaggedEnum({
   ResolvedStep: { column: Schema.Number, row: Schema.Number, crosses: Schema.Boolean },
   PressedDrop: {},
   PressedCancel: {},
-  PressedDestination: { column: Schema.String },
+  PressedDestination: { column: Schema.String, pointed: Schema.Boolean },
   PressedGrip: { at: Point, pointer: Schema.Number, touch: Schema.Boolean },
   Measured: { box: Schema.NullOr(BOARD_CARD_MESSAGES.MeasuredCard.box) },
   MovedPointer: { at: Point },
@@ -179,12 +180,8 @@ const ResolveArrow = Command.make(
     }),
 );
 
-// The user on the grip, from a control beside it the move took away.
-const returning = HtmlCommand.focus(Grip, () => Component.noop, {
-  preventScroll: true,
-});
-// The user off the grip while a pointer drags its card.
-const leaving = HtmlCommand.blur(Grip, () => Component.noop);
+// The user on the grip.
+const standing = HtmlCommand.focus(Grip, () => Component.noop, { preventScroll: true });
 
 const gripRows = (face          )                               => {
   const back = ListNavigation.arrowKeys("horizontal", face.rtl).previous;
@@ -294,14 +291,14 @@ export const Card = Html.component({
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
-    PressedDestination: ($, { column }) => {
+    PressedDestination: ($, { column, pointed }) => {
       const card = $.props.id ?? "";
-      return card
-        ? $.send(
-            BoardCardShare,
-            BoardCardMessage.PressedDestination({ card, column }),
-          ).run(returning)
-        : $.model;
+      if (!card) return $.model;
+      const step = $.send(
+        BoardCardShare,
+        BoardCardMessage.PressedDestination({ card, column }),
+      );
+      return pointed ? step : step.run(standing);
     },
     PressedGrip: ($, press) => {
       const card = $.props.id ?? "";
@@ -312,7 +309,7 @@ export const Card = Html.component({
                 CardMessage.Measured({ box: Option.getOrNull(box) }),
               ),
             )
-            .run(returning)
+            .run(standing)
         : $.model;
     },
     Measured: ($, { box }) =>
@@ -326,9 +323,9 @@ export const Card = Html.component({
           )
         : $.model,
     MovedPointer: ($, { at }) =>
-      $.send(BoardCardShare, BoardCardMessage.MovedPointer({ at })).run(leaving),
+      $.send(BoardCardShare, BoardCardMessage.MovedPointer({ at })),
     ReleasedPointer: ($, { at }) =>
-      $.send(BoardCardShare, BoardCardMessage.ReleasedPointer({ at })).run(returning),
+      $.send(BoardCardShare, BoardCardMessage.ReleasedPointer({ at })),
     CancelledPointer: ($) =>
       $.send(BoardCardShare, BoardCardMessage.CancelledPointer()),
   },
@@ -418,7 +415,13 @@ export const Card = Html.component({
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
                         .attr("disabled", face.movable ? undefined : "")
-                        .on("click", CardMessage.PressedDestination({ column }))
+                        .on("mousedown", () => undefined, { preventDefault: "always" })
+                        .on("click", ({ pointerType }) =>
+                          CardMessage.PressedDestination({
+                            column,
+                            pointed: pointerType !== "",
+                          }),
+                        )
                         .children(label),
                   ),
                 ),

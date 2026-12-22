@@ -880,7 +880,8 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
     expect(page.locator("#sq-col-0 > #sq-card-0")).to_have_count(1)
 
 
-# An inbox many windows long beside an empty column, as a triage starts.
+# An inbox many windows long beside an empty column, as a triage starts. One card far
+# down it shows an answer given under the board.
 INBOX_PAGE = leaf_page(
     "inbox",
     """
@@ -889,13 +890,20 @@ INBOX_PAGE = leaf_page(
   <lf-column id="inbox" label="Inbox">
 """
     + "".join(
-        f"""    <lf-card id="report-{i}" label="Report {i}"><strong>Report {i}</strong> The warden heard it at dawn, and again before the rain.</lf-card>
+        f"""    <lf-card id="report-{i}" label="Report {i}"{' for="answer"' if i == 22 else ""}><strong>Report {i}</strong> The warden heard it at dawn, and again before the rain.</lf-card>
 """
         for i in range(30)
     )
     + """  </lf-column>
-  <lf-column id="later" label="Later"></lf-column>
+  <lf-column id="later" label="Later" value="later"></lf-column>
 </lf-board>
+<lf-group id="asked" label="Report 22">
+  <h2 id="asked-h">Report 22</h2>
+  <lf-options id="answer">
+    <lf-option id="answer-now" value="now">Now</lf-option>
+    <lf-option id="answer-later" value="later">Later</lf-option>
+  </lf-options>
+</lf-group>
 """,
 )
 
@@ -947,6 +955,9 @@ def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
     page.keyboard.press("Enter")
     page.keyboard.press("ArrowRight")
     expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+    page.wait_for_function(
+        "() => !document.querySelector('#card-heater').getAnimations().length"
+    )
     x, y = centre(page.locator("#card-heater .lf-grip"))
     page.mouse.move(x, y)
     page.mouse.down()
@@ -964,27 +975,34 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
 ):
     """A card dragged into a column whose cards end far above the window goes to the end
     of that column, and the page stays where the user's pointer and the rest of the long
-    column are, both while they hold the card and once they drop it. The pointer crosses
-    in one move, as a quick hand's does. WebKit has no `moveBefore`, so there the grip
-    leaves the document for an instant while the pointer holds it."""
+    column are, both while they hold the card and once they drop it. So it does where the
+    release follows the crossing at once, as a quick hand's does, and where the card shows
+    an answer, whose owner moves it once more after the drop. WebKit has no `moveBefore`,
+    so there the grip leaves the document for an instant while the pointer holds it."""
     page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
     page.locator("#report-20").evaluate(
         "card => card.scrollIntoView({block: 'center'})"
     )
     scroll_settled(page)
     before = page.evaluate("scrollY")
-    grip = page.locator("#report-20 .lf-grip").bounding_box()
     later = page.locator("#later").bounding_box()
-    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(later["x"] + later["width"] / 2, grip["y"] + 20)
-    expect(page.locator("#later > #report-20")).to_have_count(1)
-    scroll_settled(page)
-    held = page.evaluate("scrollY")
-    with sending(page, "the drop"):
-        page.mouse.up()
-    scroll_settled(page)
-    assert (held, page.evaluate("scrollY")) == (before, before)
+    for i, pauses in ((20, True), (21, False), (22, True)):
+        page.wait_for_function(
+            "id => !document.getElementById(id).getAnimations().length",
+            arg=f"report-{i}",
+        )
+        x, y = centre(page.locator(f"#report-{i} .lf-grip"))
+        page.mouse.move(x, y)
+        page.mouse.down()
+        with sending(page, "the drop"):
+            page.mouse.move(later["x"] + later["width"] / 2, y + 20)
+            if pauses:
+                expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
+                assert page.evaluate("scrollY") == before, i
+            page.mouse.up()
+        expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
+        scroll_settled(page)
+        assert page.evaluate("scrollY") == before, i
 
 
 ANSWERS_BOARD_PAGE = leaf_page(

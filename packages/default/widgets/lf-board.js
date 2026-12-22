@@ -57,11 +57,14 @@
  *   move or frame.
  * - The hold and a keyboard grab's end as focus leaves are Subscriptions that stand
  *   while the Model holds a card. So is Escape while a pointer drags one, which the
- *   document hears, since the dragged card holds no focus (lf-card.ts).
+ *   document hears, since the dragged card holds no focus (`LeaveGrip`).
  * - One Mount on `<lf-board>`, `MoveCards`, glides each card from where the board drew
  *   it to where it draws it now, from where it is painted when a move supersedes one
- *   still under way, and brings a moved card the keyboard is on into view where it
- *   lands, unless a pointer drags it.
+ *   still under way, and brings a moved card the user is on into view where it lands.
+ *   Keys act on the card they move, so the view goes with it. A pointer's drag or a tap
+ *   on a phone's button leaves focus off the card, so the view stays at the card the user
+ *   takes next: on a stacked board the one they moved can land many screens away. While a
+ *   pointer drags a card, the Mount also keeps the pointer on its grip (`keepPointer`).
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Native HTML5 `draggable` / `dropTarget` was rejected: iOS Safari does not fire HTML5
@@ -267,6 +270,9 @@ export const ChooseShown = Command.make(
     }),
 );
 
+const gripOf = (host             , card        ) =>
+  host.querySelector             (`#${CSS.escape(card)} > .lf-grip`);
+
 // How near an edge of a scroller the pointer brings it to scroll, and how far it
 // scrolls in a frame at the very edge, in px.
 const EDGE = 32;
@@ -357,6 +363,22 @@ export const Follow = Command.make(
       return release
         ? BoardMessage.Released({ to })
         : BoardMessage.Followed({ to, edge });
+    }),
+);
+
+/** Takes focus off `card`'s grip as a pointer starts to drag it, since Chromium scrolls
+ *  the page to a focused element as the board moves its card to another column
+ *  (browser-support.md, "State-preserving content reordering"). The drop doesn't put it
+ *  back: a card with `for` moves again after the drop, once its owner has answered. */
+export const LeaveGrip = Command.make(
+  "BoardLeaveGrip",
+  { args: { card: Schema.String } },
+  ({ card }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
+      if (host) gripOf(host, card)?.blur();
+      return Component.noop;
     }),
 );
 
@@ -970,7 +992,9 @@ export const Board = Html.component({
         ...held,
         pointer: { at, hand: press.hand, edge: false },
       };
-      return $.evolve({ press: null, drag: dragging }).run(following($, dragging, at));
+      return $.evolve({ press: null, drag: dragging })
+        .run(LeaveGrip.make({ card: held.card }))
+        .run(following($, dragging, at));
     },
     Followed: ($, { to, edge }) => {
       const { drag } = $.model;
@@ -1099,7 +1123,7 @@ export const Board = Html.component({
         .onMount(
           MoveCards({
             placement: exhibit ? null : placement,
-            follow: !drag?.pointer,
+            pointer: pointer && { card: pointer.card, id: pointer.hand.pointer },
           }),
         )
         .children(
@@ -1160,16 +1184,12 @@ const measured = (host             , boxes       )        => {
 // Each card whose place changed from `prev` to `next` glides from where it was
 // painted to where it stands: from its last box, or, where a glide still moves it,
 // from that glide's current frame. Each moved card is measured where it lands, before
-// its glide starts. With `follow`, a moved card the keyboard is on first comes into
-// view where it lands, since the next key acts on it. A tap on a phone's button leaves
-// the view where it is, at the card the user takes next: on a stacked board the card
-// can land many screens away.
+// its glide starts. A moved card the user is on first comes into view where it lands.
 function glided(
   host             ,
   boxes       ,
   prev           ,
   next           ,
-  follow         ,
 )        {
   const changed = new Set        ();
   for (const column of new Set([...Object.keys(prev), ...Object.keys(next)])) {
@@ -1199,8 +1219,8 @@ function glided(
     return [{ card, from }];
   });
   if (!moved.length) return measured(host, boxes);
-  const followed =
-    follow && moved.find(({ card }) => card.querySelector(":focus-visible"));
+  const on = (host.getRootNode()                         ).activeElement;
+  const followed = on && moved.find(({ card }) => card.contains(on));
   if (followed) scrollIntoView(followed.card, { block: "nearest" });
   const hostBox = host.getBoundingClientRect();
   const landed                      = {};
@@ -1225,6 +1245,18 @@ function glided(
   return { ...measured(host, boxes), ...landed };
 }
 
+// Gives a dragging pointer back to its card's grip, which hears the drag. WebKit has no
+// `moveBefore`, so the board moves a card there by taking it out of the document for an
+// instant, which ends the grip's capture: the release then went to whatever stood under
+// the pointer, and the card stayed in the user's hand.
+const keepPointer = (
+  host             ,
+  { pointer }                                                  ,
+) => {
+  const grip = pointer && gripOf(host, pointer.card);
+  if (grip && !grip.hasPointerCapture(pointer.id)) grip.setPointerCapture(pointer.id);
+};
+
 /** Each placement the board draws glides the cards it moves (`glided`), and
  *  each change to the board's size reads their boxes again.
  *
@@ -1239,7 +1271,12 @@ function glided(
  *  glance, so it stays as it is. */
 const MoveCards = Mount.makeStream(
   "BoardMoveCards",
-  { args: { placement: Schema.NullOr(Placement), follow: Schema.Boolean } },
+  {
+    args: {
+      placement: Schema.NullOr(Placement),
+      pointer: Schema.NullOr(Schema.Struct({ card: Schema.String, id: Schema.Number })),
+    },
+  },
   (host             , _args, changes) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
@@ -1253,19 +1290,14 @@ const MoveCards = Mount.makeStream(
             return () => observer.disconnect();
           }),
         ).pipe(
+          Stream.tap((change) => Effect.sync(() => change && keepPointer(host, change))),
           Stream.runFold(
             () => ({ placement: null                    , boxes: {}          }),
             (state, change) =>
               change?.placement && state.placement
                 ? {
                     placement: change.placement,
-                    boxes: glided(
-                      host,
-                      state.boxes,
-                      state.placement,
-                      change.placement,
-                      change.follow,
-                    ),
+                    boxes: glided(host, state.boxes, state.placement, change.placement),
                   }
                 : {
                     placement: change?.placement ?? state.placement,

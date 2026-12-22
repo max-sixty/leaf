@@ -17,6 +17,11 @@
    pointer goes, and the board hears them while it holds the press (`pressing`). The card
    measures its box as the press starts, which the label under the pointer keeps.
 
+   A press on the grip puts the user on it, as WebKit doesn't by itself, so the keys go on
+   from there, and so does a key on a phone's button, since the move takes the button
+   away. A tap on that button leaves the user where they are, at the card they take next,
+   so it takes no focus either (`pointed`).
+
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
    its board stacks its columns from `--lf-board-stacked` (board.css). */
@@ -92,19 +97,14 @@ export type Point = typeof Point.Type;
 /** What a card sends its board, as fields by tag, which the board's own messages
  *  carry too. `PressedStep`'s `crosses`: whether a row step past the column's end
  *  continues into the column the step points at, which stands there only where the
- *  board stacks its columns. `PressedDestination`'s `pointed`: whether a pointer pressed
- *  the button, rather than a key. `PressedGrip`: a pointer pressing the grip, where, and
+ *  board stacks its columns. `PressedGrip`: a pointer pressing the grip, where, and
  *  whether a finger; `MeasuredCard`, the card's box as the press began. */
 export const BOARD_CARD_MESSAGES = {
   PressedGrab: { card: Schema.String },
   PressedStep: { column: Schema.Number, row: Schema.Number, crosses: Schema.Boolean },
   PressedDrop: {},
   PressedCancel: {},
-  PressedDestination: {
-    card: Schema.String,
-    column: Schema.String,
-    pointed: Schema.Boolean,
-  },
+  PressedDestination: { card: Schema.String, column: Schema.String },
   PressedGrip: {
     card: Schema.String,
     at: Point,
@@ -140,8 +140,9 @@ export const BoardCardShare = Component.sharedKey({
 // tooltip. A press on a button says no key of its own there, so the words name it.
 const GRAB = "Drag to move, or press Enter";
 
-// The card's own `<lf-card>`.
+// The card's own `<lf-card>`, and its grip.
 const CardRoot = Renderer.ref<HTMLElement>("Card.root");
+const Grip = Html.ref("Card.grip", "button");
 
 const CardMessage = UiSchema.TaggedEnum({
   PressedGrab: {},
@@ -179,6 +180,8 @@ const ResolveArrow = Command.make(
     }),
 );
 
+// The user on the grip.
+const standing = HtmlCommand.focus(Grip, () => Component.noop, { preventScroll: true });
 
 const gripRows = (face: CardFace): readonly DrawnRow<CardMsg>[] => {
   const back = ListNavigation.arrowKeys("horizontal", face.rtl).previous;
@@ -288,26 +291,25 @@ export const Card = Html.component({
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
-    PressedDestination: ($, press) => {
+    PressedDestination: ($, { column, pointed }) => {
       const card = $.props.id ?? "";
-      return card
-        ? $.send(
-            BoardCardShare,
-            BoardCardMessage.PressedDestination({ card, ...press }),
-          )
-        : $.model;
+      if (!card) return $.model;
+      const step = $.send(
+        BoardCardShare,
+        BoardCardMessage.PressedDestination({ card, column }),
+      );
+      return pointed ? step : step.run(standing);
     },
     PressedGrip: ($, press) => {
       const card = $.props.id ?? "";
       return card
-        ? $.send(
-            BoardCardShare,
-            BoardCardMessage.PressedGrip({ card, ...press }),
-          ).run(
-            HtmlCommand.measure(CardRoot, (box) =>
-              CardMessage.Measured({ box: Option.getOrNull(box) }),
-            ),
-          )
+        ? $.send(BoardCardShare, BoardCardMessage.PressedGrip({ card, ...press }))
+            .run(
+              HtmlCommand.measure(CardRoot, (box) =>
+                CardMessage.Measured({ box: Option.getOrNull(box) }),
+              ),
+            )
+            .run(standing)
         : $.model;
     },
     Measured: ($, { box }) =>
@@ -351,6 +353,7 @@ export const Card = Html.component({
                 (press) =>
                   keys
                     .control(keys.scope(press))
+                    .ref(Grip)
                     // A page styles it as `lf-card [part~="grip"]`.
                     .attr("part", "grip")
                     // A revision that rewrites any card replaces the board, and a
@@ -412,6 +415,7 @@ export const Card = Html.component({
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
                         .attr("disabled", face.movable ? undefined : "")
+                        .on("mousedown", () => undefined, { preventDefault: "always" })
                         .on("click", ({ pointerType }) =>
                           CardMessage.PressedDestination({
                             column,

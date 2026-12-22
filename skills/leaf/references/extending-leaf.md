@@ -482,7 +482,8 @@ authored blocks trims the adjacent top margin itself
 
 Chrome inherits role tokens, colour scheme, and text direction from `:root` or `body`.
 Which other page rules reach it, and the controls widgets build, is in
-`page-authoring.md`, "Style the page"; a rule in a cascade layer does too. Target a chrome surface by its `part`:
+`page-authoring.md`, "Style the page", and for a rule in a cascade layer in
+`page-margins-and-layers.md`. Target a chrome surface by its `part`:
 
 | Part          | Surface                                             |
 | ------------- | --------------------------------------------------- |

@@ -30,6 +30,10 @@
               "type": "object",
               "additionalProperties": {}
             },
+            "changed": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
             "says": {
               "type": "object",
               "additionalProperties": { "type": "string" }
@@ -46,7 +50,6 @@
           "properties": {
             "values": {
               "type": "object",
-              "minProperties": 1,
               "additionalProperties": {}
             }
           },

@@ -474,7 +474,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     assert [
         (event["verb"], event["detail"]["values"])
         for event in events_model.read_events(serve.page_dir)[before:]
-    ] == [("tune", {"radius": 10, "format": "strip"})]
+    ] == [("tune", {"format": "strip"})]
     page.reload()
     wait_until_ready(page)
     expect(strip).to_be_checked()
@@ -490,6 +490,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     choice = events_model.read_events(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
+        "changed": ["format"],
         "instruction": "Build the strip.",
     }
     quoted = source.replace(

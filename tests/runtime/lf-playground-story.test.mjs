@@ -103,14 +103,14 @@ const command = (s, name) => {
   return pending.command;
 };
 
-test("an edit is recorded once input pauses, as one tune of the whole configuration", () =>
+test("an edit is recorded once input pauses, with no field the user left alone", () =>
   story(verbs(), (s) => {
     s.send(edited({ title: "Ridge note" }));
     assert.deepEqual(s.model.retained, { title: true });
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
       verb: "tune",
-      detail: { values: { title: "Ridge note", tone: "quiet" } },
+      detail: { values: { title: "Ridge note" } },
       says: "Changed the playground's settings",
     });
     assert.deepEqual(s.model.retained, { title: false });
@@ -172,7 +172,7 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     assert.equal(s.model.values.tone, "bold");
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: { title: "Field note", tone: "bold" },
+      values: { tone: "bold" },
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -304,6 +304,7 @@ test("a choice records what the form sends: its enabled fields, the button press
     );
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: { title: "Field note", plan: "team" },
+      changed: [],
       says: { plan: "Team, for £24" },
       instruction: "Build it.",
     });

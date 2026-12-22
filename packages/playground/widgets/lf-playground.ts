@@ -802,6 +802,13 @@ const picked = (values: Configuration, names: readonly string[]): Configuration 
     ),
   );
 
+/** The values that aren't the page's own, which are the user's or a script's. */
+const differing = (values: Configuration, defaults: Configuration): Configuration =>
+  picked(
+    values,
+    Object.keys(values).filter((name) => !same(values[name], defaults[name])),
+  );
+
 const fieldsOf = (props: Props, model: Pick<Model, "live">): readonly Field[] =>
   model.live?.children === props.children && model.live
     ? model.live.fields
@@ -860,7 +867,7 @@ function restore(model: Model, props: Props) {
   const fields = fieldsOf(props, model);
   const defaults = fieldDefaults(fields);
   const sent = fields.filter((field) => field.sent).map(({ name }) => name);
-  const recorded = tuneValues(props.state) ?? picked(defaults, sent);
+  const recorded = { ...picked(defaults, sent), ...tuneValues(props.state) };
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
@@ -894,8 +901,10 @@ function commit(props: Props, model: Model) {
       commands: [stop, ...keepUnsent(props, model)],
     };
   const names = sentNames(props, model);
-  const values = picked(model.values, names);
-  const recorded = tuneValues(props.state) ?? picked(model.defaults, names);
+  const held = picked(model.values, names);
+  // A field the user left alone isn't recorded, so it follows the page's next version.
+  const values = differing(held, model.defaults);
+  const recorded = tuneValues(props.state) ?? {};
   if (same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
@@ -928,7 +937,9 @@ function commit(props: Props, model: Model) {
         says: "Changed the playground's settings",
       }).pipe(
         Command.map((delivery) =>
-          delivery === "admitted" ? Message.TuneAdmitted({ values }) : Component.noop,
+          delivery === "admitted"
+            ? Message.TuneAdmitted({ values: held })
+            : Component.noop,
         ),
       ),
     ],
@@ -1814,13 +1825,15 @@ export const Playground = Html.component({
       const answer = Object.fromEntries(name ? [[name, value]] : []);
       const standing = standingChoice(props, model);
       if (standing?.chosen && same(answer, standing.answer)) return $;
+      const values = sending(props, model);
       const { retained, commands } = commit(props, model);
       return $.evolve({ retained, cleared: null }).run(
         ...commands,
         RecordAction.make({
           verb: "choose",
           detail: {
-            values: { ...sending(props, model), ...answer },
+            values: { ...values, ...answer },
+            changed: Object.keys(differing(values, model.defaults)),
             ...(name && { says: Object.fromEntries([[name, says]]) }),
             ...(instruction && { instruction }),
           },

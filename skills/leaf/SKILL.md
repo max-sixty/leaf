@@ -111,8 +111,9 @@ then on the page, so end the turn in chat with a line.
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs
 no copy, check or reading first. Look at the page again where it could upset the layout.
-Where they answered a question in chat, take it out before you start the work, but leave
-the controls they may use again, without its button.
+Where they answered a question in chat, take it out before you start the work. Where they
+may still change the answer, write `settled` on its `lf-playground` instead: it no longer
+asks, and its button still sends you a change.
 A save that leaves the script as it was doesn't run it again, so what a script draws from
 the page it draws again on the document's `lf-page-interface` event, looking each element up
 anew.

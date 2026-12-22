@@ -264,6 +264,20 @@ def shown_log(records: list[dict]) -> str:
     return "\n".join(shown)
 
 
+def test_how_it_works_shows_records_leaf_writes():
+    """Each step of a comment shows the line it puts in the log, cut to a few fields
+    with an ellipsis for the rest. The fields it does show are ones the kind declares,
+    so a renamed or removed one fails here."""
+    kinds = kernel_registry()["$events"]["kinds"]
+    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    lines = [node.text for node in tree.select("#exchange pre code")]
+    assert len(lines) == 5
+    for line in lines:
+        record = json.loads(line.replace(", …}", "}").replace("[… ", "["))
+        declared = kinds[record["kind"]]["record"]["properties"]
+        assert record.keys() <= declared.keys(), line
+
+
 def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
     """The page's log was captured from its own sample driven in a browser. The
     commands it records go back through the append door on the same markup, and

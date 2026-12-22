@@ -3385,11 +3385,12 @@ flowchart TD
               back: where that was out of view, the page goes there. A tint marks what
               changed for about a second, and a notice names the action and how long ago
               it was made until the user's next key, press or scroll. Undoing a resolve
-              opens the thread again where they had it open. Undoing a message or a
-              rewrite puts its words back in the box they were written in, as a draft to
-              edit or send again. While discarding a draft is the user's newest gesture
-              in the tab, <kbd>⌘Z</kbd> brings that draft back. Each undo appends an
-              event naming its target, so the recomputed result survives reloads.
+              reopens the thread and, in the tab that resolved it, shows it again.
+              Undoing a message or a rewrite puts its words back in the box they were
+              written in, as a draft to edit or send again. While discarding a draft is
+              the user's newest gesture in the tab, <kbd>⌘Z</kbd> brings that draft
+              back. Each undo appends an event naming its target, so the recomputed
+              result survives reloads.
             </p>
           </section></lf-tab
         ><lf-tab id="progress" label="Progress"
@@ -3820,7 +3821,7 @@ flowchart TD
               </p>
 
               <p id="progress-lists-thread">
-                A thread’s attention identifies which side it awaits, using its updates,
+                A thread’s leading record says which side it awaits, from its updates,
                 questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
                 its unanswered update represents the work on the agent’s list; the
@@ -6864,7 +6865,9 @@ flowchart LR
               destination for an SSH session, otherwise loopback. Where the user sets
               <code>host</code> in Leaf's config file to a hostname, such as the
               machine's name on a tailnet, a new page binds every interface and carries
-              that name in its URL instead. The page keeps its host and port in
+              that name in its URL instead. A loopback name there or in
+              <code>--host</code>, such as <code>localhost</code>, keeps the page on
+              this machine. The page keeps its host and port in
               <code>service.json</code>, so serving it again, changing its packages or
               reviving it keeps the same URL, and a watcher restarts a server whose
               process dies at that URL.

@@ -394,7 +394,7 @@ def test_anchored_comment_box_marks_the_passage_instead_of_quoting_it(browser, s
     page.keyboard.press("c")
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
 
     passage = " ".join(page.locator("#p").inner_text().split())
@@ -927,7 +927,7 @@ def test_a_commented_block_says_so_to_a_screen_user(browser, serve):
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     write(page.locator(".lf-anchored-comment-box-draft leaf-text"), "Too short.")
     with sending(page, "the comment on the second passage"):

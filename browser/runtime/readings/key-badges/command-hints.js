@@ -63,7 +63,7 @@ import { createStateAtom,               } from "../../base/state-atom.js";
 
 
 /** Where `c` goes now and the seat of its key there, while the box's words cover its
- *  placeholder (annotations/composing/surface.ts, `commentBadge`). */
+ *  placeholder (annotations/composing/comment-destination.ts, `commentBadge`). */
 
 
 // The faces lent from where the user is: `c`'s in the box it enters, and `text.enter`'s

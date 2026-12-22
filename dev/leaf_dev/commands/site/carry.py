@@ -96,12 +96,14 @@ def file_count(tree: Path) -> int:
     return sum(1 for path in tree.rglob("*") if path.is_file())
 
 
-def carry_release(assets: Path, live: Path) -> str | None:
-    """Move the `live` release's asset tree into `assets` and name it in the manifest
-    the Worker reads. Returns its release, or None where the two exceed Cloudflare's
-    limit, which leaves `assets` to deploy alone."""
-    if file_count(assets) + file_count(live) > MAX_FILES:
-        return None
+def carry_release(assets: Path, live: Path) -> str:
+    """Move the `live` release's asset tree into `assets`, name it in the manifest the
+    Worker reads, and return it. Where the two exceed Cloudflare's limit this refuses,
+    leaving `assets` to deploy alone."""
+    if (count := file_count(assets) + file_count(live)) > MAX_FILES:
+        raise click.ClickException(
+            f"the two releases hold {count:,} files, and Cloudflare takes {MAX_FILES:,}"
+        )
     release = json.loads((live / SITE_MANIFEST).read_text(encoding="utf-8"))["release"]
     carried = f"/_leaf/releases/{release}"
     shutil.move(live, assets / carried.lstrip("/"))
@@ -127,10 +129,4 @@ def carry(tree: Path | None) -> None:
             release = live_release()
             if not download(release, tree):
                 raise click.ClickException(f"no publish-site run saved {release}")
-        release = carry_release(assets, tree)
-    if release is None:
-        click.echo(
-            f"Not carrying the live release: the two exceed {MAX_FILES:,} files."
-        )
-    else:
-        click.echo(f"✓ Carrying release {release}")
+        click.echo(f"✓ Carrying release {carry_release(assets, tree)}")

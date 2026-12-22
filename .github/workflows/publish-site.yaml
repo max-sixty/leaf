@@ -113,8 +113,9 @@ jobs:
           compression-level: 0
 
       # Where this fails, the deploy goes out without the live release's files and opens at
-      # once.
+      # once, and the last step fails the run.
       - name: Carry the live release's files
+        id: carry
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,3 +141,9 @@ jobs:
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
           uv run leaf-dev site verify --release "$release" --wait 900
           uv run leaf-dev journey run https://leaf.page --release "$release"
+
+      - name: Report a deploy that carried no release
+        if: ${{ !cancelled() && steps.carry.outcome == 'failure' }}
+        run: |
+          echo "::error::This deploy went out without the live release's files, so visitors who arrived during it could be left on a page that couldn't start. The step that carries them says why."
+          exit 1

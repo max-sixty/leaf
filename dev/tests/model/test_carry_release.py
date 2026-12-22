@@ -2,6 +2,7 @@
 
 import json
 
+import click
 import pytest
 
 from leaf_dev.commands.site import carry
@@ -32,7 +33,8 @@ def test_an_upload_holds_the_live_release_beside_its_own(trees):
 def test_an_upload_too_large_with_the_live_release_goes_out_alone(trees, monkeypatch):
     assets, live = trees
     monkeypatch.setattr(carry, "MAX_FILES", 3)
-    assert carry.carry_release(assets, live) is None
+    with pytest.raises(click.ClickException):
+        carry.carry_release(assets, live)
     assert json.loads((assets / "_leaf" / "site.json").read_text()) == {
         "release": "new"
     }

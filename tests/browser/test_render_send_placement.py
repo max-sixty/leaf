@@ -963,15 +963,18 @@ def test_a_comment_on_a_part_of_a_drawing_leaves_the_other_parts_in_view(
             "node => node.scrollIntoView({block: 'center', behavior: 'instant'})"
         )
         rendered(page)
-        subject = page.locator(part)
-        subject.click(modifiers=["Alt"])
+        # A dot drawn as an outline leaves its middle to the drawing beneath, so the
+        # pointer goes to where the part stands.
+        at = page.locator(part).bounding_box()
+        page.keyboard.down("Alt")
+        page.mouse.click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+        page.keyboard.up("Alt")
         side = re.compile("^right" if room == "margin" else "^(top|bottom)")
         expect(bar, part).to_have_attribute("data-lf-placement", side)
         page.keyboard.insert_text("Was the boiler off?")
         rendered(page)
         box = page.evaluate(RECT, ".lf-anchored-comment-box")
         whole = page.evaluate(RECT, drawing)
-        at = subject.bounding_box()
         if room == "margin":
             assert box["left"] >= whole["right"], (part, box, whole)
             level = first_slot(page, box) - at["y"]

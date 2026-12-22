@@ -112,6 +112,7 @@ GLOBAL_ATTRIBUTES = "|".join(
 # anchors". Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
+HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}
 # Where an aim that found no tighter id has escaped to: naming one of these is
 # naming most of the page.
@@ -681,6 +682,19 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     )
 
 
+def _holds_only(parent, child) -> bool:
+    """Whether `parent` shows nothing beside `child` but the heading that names it."""
+    return all(
+        node is child
+        or (
+            node.tag in {*HEADINGS, "hgroup", "script", "style", "template"}
+            if isinstance(node, turbohtml.Element)
+            else not (isinstance(node, turbohtml.Text) and node.data.strip())
+        )
+        for node in parent.children
+    )
+
+
 class Authoring:
     """A `SourceDocument`'s indexes beyond its element index, read in one walk of
     its tree (`SourceDocument.authoring`): its assets, metadata, styles, references,
@@ -729,10 +743,11 @@ class Authoring:
         # (`AUTHORED_ALLOCATIONS`).
         self.authored_allocations = []
         self.title = ""  # what <title> says, for the transcript's heading
-        # {tag, line, under, holds} per id-less pointable block, where under is the
+        # {tag, line, under, holds, lone} per id-less pointable block, where under is the
         # nearest ancestor carrying an id, which is where a user's aim would otherwise
-        # land, and holds says something inside it takes an aim: a whole block that
-        # lands there too, or an element with an id of its own.
+        # land, holds says something inside it takes an aim: a whole block that
+        # lands there too, or an element with an id of its own, and lone says that
+        # ancestor holds nothing else but the block's heading (`_holds_only`).
         self.bare_blocks = []
         self._bare_wholes = {}  # each whole block's record, by where it starts
         # (tag, line, markers) per element wearing a data-lf-* attribute or lf-* class
@@ -936,10 +951,11 @@ class Authoring:
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
             return
-        under = None
+        under, lone, inside = None, True, element
         for ancestor in element.ancestors:
             if not isinstance(ancestor, turbohtml.Element):
                 continue
+            lone, inside = lone and _holds_only(ancestor, inside), ancestor
             ancestor_id = element_attrs(ancestor).get("id")
             if ancestor_id:
                 under = (ancestor.tag, ancestor_id)
@@ -950,7 +966,13 @@ class Authoring:
                     holder["holds"] = True
         if named:
             return
-        block = {"tag": element.tag, "line": line, "under": under, "holds": False}
+        block = {
+            "tag": element.tag,
+            "line": line,
+            "under": under,
+            "holds": False,
+            "lone": under is not None and lone,
+        }
         self.bare_blocks.append(block)
         if whole:
             self._bare_wholes[_start(element)] = block

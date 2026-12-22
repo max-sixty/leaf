@@ -4,6 +4,27 @@ Give the user the exact keyed URL
 `leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
 the flags; this reference says when to use them and what the user should know.
 
+## A copy for where the address doesn't reach
+
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told. When the page will also be read where that address doesn't reach, such as
+on the user's phone or by someone they send it to, make a copy at the first handoff,
+without waiting to be asked:
+
+```bash
+leaf page export <page> --draft -o <file>
+```
+
+The copy is one file that opens on a phone or a computer with no connection, and prints. It
+shows the page as it stands and keeps nothing done in it, such as a pick or a ticked box, so
+the user makes their choices on the page first. It doesn't follow the page: say so, and make
+a new one when a change matters to whoever reads it. Send it to the user if your harness
+can. Otherwise write it where they keep files and tell them to send it on.
+
+A user who isn't at this machine at all can't answer on a copy. Ask in the chat what the
+page would have asked, or serve the page at an address their browser reaches ("Unreachable
+URLs and `--host`").
+
 ## Exported files
 
 When `$ARGUMENTS` asks for `--export`, build the page as a finished record, then run `leaf page export <page> -o <file>`, writing the file
@@ -13,8 +34,11 @@ sample cannot be exported.
 
 The default export is small enough to attach and has no script, so its controls don't
 respond, and it shows every tab, under its name, and every deck card one after another.
-Add `--runtime` (~11 MB) when the reader should operate the controls, such as a
-playground. Neither records a new choice; that needs a served page.
+Add `--runtime` (~15 MB) when the reader should operate the controls, such as a
+playground, and will open the file in a browser. An iPhone opens a file in a preview that
+runs no script, and there a `--runtime` file lacks its images and whatever a script draws,
+which can be the part the reader needs. Neither file records a new choice; that needs a
+served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into
@@ -40,18 +64,18 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-`server start` notes `loopback-only` when its server answers only on this machine. If the
-user is elsewhere, ask for a hostname their browser can reach and restart on it, or export
-the page.
+To put the live page on another of the user's devices, ask for a hostname its browser can
+reach and restart on it. A name on their home network works only at home, and any name only
+while this machine and the server run.
 
-Otherwise only the user can report a URL that doesn't load. Where it is on the address an
-SSH session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
+Only the user can report a URL that doesn't load. Where it is on the address an SSH
+session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
 their own machine: `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`, with the URL's port and
-address and the HOST they connect to. While it runs, the URL opens there with `127.0.0.1`
-in place of its address. Or restart on a hostname their browser can reach: an
-overlay-network name works even where this machine can't resolve it, and a container with a
-published port takes the name of the machine that runs it. Export the page if no route
-works:
+address and the HOST they connect to. While it runs, the URL opens there with
+`127.0.0.1` in place of its address. Or restart on a hostname their browser can reach:
+an overlay-network name works even where this machine can't resolve it, and a container
+with a published port takes the name of the machine that runs it. Export the page if no
+route works:
 
 ```bash
 leaf server start <page> --host <reachable-name>
@@ -78,9 +102,11 @@ the same URL, when it changes the page's packages or protocol.
 ## Page lifetime
 
 The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it. A page served with `--lifetime persistent` runs until `leaf server stop
-<page>`. That start claims nothing, so the page's input reaches an agent only if a
-session already holds the page or claims it later. Tell the user when you hand one over.
+session holds it, and `leaf server start <page>` in a later session brings it back at
+the same URL with all that was recorded on it, so a user needn't be warned that it
+stops. A page served with `--lifetime persistent` runs until `leaf server stop <page>`.
+That start claims nothing, so the page's input reaches an agent only if a session
+already holds the page or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

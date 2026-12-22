@@ -761,9 +761,7 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
             held,
             "layer",
             lambda: _composition(
-                roots := checked_layer_inputs(list(inputs)),
-                held,
-                modules=not all(map(ships, roots)),
+                checked_layer_inputs(list(inputs)), held, shipped=False
             ),
         )
     except Refused as error:
@@ -1100,23 +1098,24 @@ def _vocabulary(roots: list[Path], incoming: dict) -> LayerVocabulary:
     )
 
 
-def compose_layer(roots: list[Path]) -> LayerComposition:
+def compose_layer(roots: list[Path], *, shipped: bool = True) -> LayerComposition:
     """Read and validate the complete layer produced by checked inputs: its
-    vocabulary (`LayerVocabulary`) and every file it serves.
+    vocabulary (`LayerVocabulary`) and every file it serves. `shipped` is
+    `_composition`'s.
 
     The kernel's own runtime, `leaf.js` and its `runtime/` and `vendor/` files, is
     not part of it: the Leaf serving a page supplies that (`runtime_selection`), so
     the layer holds what packages add beside it, and the registry, theme and widgets
     every root contributes."""
-    return _composition(roots, {}, modules=True)
+    return _composition(roots, {}, shipped=shipped)
 
 
-def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerComposition:
+def _composition(roots: list[Path], held: dict, *, shipped: bool) -> LayerComposition:
     """Validate the registry even when a reader already holds the vocabulary.
     Use the held vocabulary if any, otherwise build it from this registry.
-    `modules` says whether to hold the packages' modules to what they may import and to
-    being loaded. That reads every import in every package, and a page that selects
-    only packages Leaf ships skips it, since Leaf's own suite checks those."""
+    Each package's modules are held to what they may import and to being loaded, which
+    reads every import in the package. `shipped` says whether to read the packages Leaf
+    ships too: a page skips those, since Leaf's own suite checks them."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
@@ -1146,10 +1145,14 @@ def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerCompos
             for entry in sorted(_directory(root, sub))
         }
         files.update(own)
-        if kernel or not modules:
+        if kernel:
             continue
         # Each package may import from itself, earlier packages and the public kernel.
         available.update(own)
+        if ships(root) and not shipped:
+            # A page may replace a module that only Leaf's own package imports.
+            imported.update(own)
+            continue
         for path, data in own.items():
             if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
                 continue
@@ -1189,7 +1192,7 @@ def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerCompos
         and f"widgets/{name}" not in loaded
         and f"/widgets/{name}" not in imported
     )
-    if modules and unloaded:
+    if unloaded:
         raise Refused(
             "nothing loads these modules: no declared tag has the name and no module "
             "imports them. A widget's module is `widgets/<tag>.js`:\n"

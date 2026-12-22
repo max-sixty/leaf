@@ -393,7 +393,7 @@ test("a thread preview mounts with no thread's commands before any conversation 
   );
 });
 
-test("the card's selection tracks open, switch without transient null, canonical-ID refresh, and close", async (t) => {
+test("the card's selection tracks open, switch without transient null, canonical-ID refresh, a step on from a thread the inventory drops, and close", async (t) => {
   const { createMarginCard } =
     await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
@@ -444,17 +444,26 @@ test("the card's selection tracks open, switch without transient null, canonical
   const itemA = makeItem("k-a", "t-a");
   const itemB = makeItem("k-b", "t-b");
   const itemBCanonical = makeItem("k-b", "t-b-server");
+  const itemC = makeItem("k-c", "t-c");
   const entryA = makeEntry("e1", [itemA]);
   const entryB = makeEntry("e2", [itemB]);
-  const entryBCanonical = makeEntry("e2", [itemBCanonical]);
+  const entryBCanonical = makeEntry("e2", [itemBCanonical, itemC]);
 
   inventoryAtom.set([entryA, entryB]);
   preview.show({ entry: entryA, choice: entryA.choices[0], reader: "card" });
   preview.show({ entry: entryB, choice: entryB.choices[0], reader: "card" });
   inventoryAtom.set([entryA, entryBCanonical]);
+  // Resolve moves the card on in the batch that commits the inventory without the
+  // thread it showed (margin-projection.js, `followCard`), so the opening moves on from
+  // the thread the card's place stood for, which that inventory no longer holds.
+  const shown = preview.intent();
+  Atom.batch(() => {
+    inventoryAtom.set([entryA, makeEntry("e2", [itemC])]);
+    preview.setIntent({ ...shown, threadKey: "k-c", index: 0 }, false);
+  });
   preview.close();
 
-  assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", null]);
+  assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", "t-c", null]);
 });
 
 // A key asking whether the user is on the entry the card hangs from reads what the card

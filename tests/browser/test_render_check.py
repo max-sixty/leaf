@@ -5153,8 +5153,8 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     phone's window its last column stands past the right edge. The page scrolls sideways
     to it, as on the open web: a wheel over the table brings that column into view. Were
     the live root to clip sideways overflow, the wheel would move the page nowhere and
-    the column could not be reached. `page check --render` still tells
-    the author (`page-scrolls`)."""
+    the column could not be reached. `page check --render` still tells the author what
+    takes the page out."""
     page = open_page(
         browser,
         serve(

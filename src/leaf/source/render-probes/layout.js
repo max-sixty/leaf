@@ -44,8 +44,8 @@ const MAX_OVERFLOWING = 3;
 // by an ancestor, fixed to the viewport, or inside an SVG (whose overflow is ink-only
 // and does not expand `scrollWidth`). What reaches no further than the edge of a box
 // around it that a finding already names (`misplacements`) is left out, since that box's
-// remedy brings it in. Text running past the box's own edge stays, as the remedy leaves
-// it there. Null where the named boxes account for every element. Called only when
+// remedy brings it in. Text that runs past the box's own edge is still listed, because
+// fixing the box doesn't bring it in. Null where the named boxes account for every element. Called only when
 // `rootOverflow() > 0`.
 /**
  * @param {Element[]} drawn

@@ -236,7 +236,9 @@ attributes, and under `box-sizing: border-box` applies that ratio to the box wit
 border and padding, where Chromium and WebKit apply it to the picture alone. A 320px
 image with 12px of padding and a 2px border grew from 160px to 174px tall as it loaded.
 So `browser/base.css` counts an image's frame into its width everywhere but Firefox,
-where an image that fills its column stands past it by its frame. Recheck with
+where an image that fills its column stands past it by its frame. `max-width: stretch`
+instead would draw an image in a table cell, a flex item or an inline block at its file's
+full width, or in WebKit at none. Recheck with
 `test_a_framed_image_keeps_its_height_as_it_loads`: once it passes in Firefox without the
 `@supports` condition, drop the condition.
 

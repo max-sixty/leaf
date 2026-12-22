@@ -201,14 +201,23 @@ export function unmarkableElements() {
 
 // Each label the page shows that labels no control, by its `for` or by holding one. One
 // that an `aria-labelledby` names does its work that way, as a custom listbox's does.
+// A label in a closed disclosure or tab counts as hidden, so it isn't read.
 export const deadLabels = () =>
-  [...document.querySelectorAll("label")].flatMap((label) =>
-    !label.control &&
-    inPage(label) &&
-    label.checkVisibility({ visibilityProperty: true }) &&
-    !document.querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`)
-      ? [{ code: "dead-label", at: at(label), words: label.textContent?.trim() }]
-      : [],
+  unique(
+    [...document.querySelectorAll("label")].flatMap((label) =>
+      !label.control &&
+      inPage(label) &&
+      label.checkVisibility({ visibilityProperty: true }) &&
+      !document.querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`)
+        ? [
+            {
+              code: "dead-label",
+              at: at(label),
+              words: label.textContent?.trim().slice(0, 40),
+            },
+          ]
+        : [],
+    ),
   );
 
 // Text nodes under widget chrome that no comment can be anchored on.

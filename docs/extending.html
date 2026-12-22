@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Each guide has one reader. Using: the person working on a page. How it works:
-  the mechanism. Extending: whoever writes a package, and after them whoever writes a page.
+  the mechanism. Extending: whoever builds pages and packages.
 -->
 <html lang="en">
   <head>
@@ -345,28 +345,15 @@
         white-space: nowrap;
       }
       /* Marks particular to these drawings, on the same tokens as Leaf's
-         svg.lf-drawing idiom: the rail, a surface drawn over the page, an
-         attribute's outline, a split that lands somewhere new, and a scroll thumb. */
+         svg.lf-drawing idiom: the rail, an attribute's outline and a scroll thumb. */
       svg.lf-drawing .rail {
         fill: var(--lf-accent-tint);
-      }
-      svg.lf-drawing .over {
-        fill: var(--lf-paper);
-        fill-opacity: 0.92;
-        stroke: var(--lf-accent);
-        stroke-width: 1.5;
-        stroke-dasharray: 5 4;
       }
       svg.lf-drawing .attr {
         fill: none;
         stroke: var(--lf-ok);
         stroke-width: 1.5;
         stroke-dasharray: 2 3;
-      }
-      svg.lf-drawing .split {
-        stroke: var(--lf-danger);
-        stroke-width: 1.2;
-        stroke-dasharray: 4 3;
       }
       svg.lf-drawing .thumb {
         fill: var(--lf-muted);
@@ -496,9 +483,10 @@ packages/signoff/
               <dd>
                 A JSON Schema of the attributes the tag takes. An attribute’s value is
                 text, even where it looks like a number, except that
-                <code>{"type": "boolean"}</code> means present or absent. Every tag
-                takes an <code>id</code>, and <code>page check</code> refuses any other
-                attribute the schema doesn’t name.
+                <code>{"type": "boolean"}</code> means present or absent. Every tag also
+                takes HTML’s global attributes, such as <code>id</code> and
+                <code>class</code>, and <code>page check</code> refuses any other that
+                the schema doesn’t name.
               </dd>
               <dt><code>content</code></dt>
               <dd>
@@ -528,7 +516,8 @@ packages/signoff/
             <p>
               <a href="#keys">Registry keys</a> has the rest. The fields inside
               <code>verbs</code> and <code>awaits</code>, and the attributes that mean
-              the same on every widget, come from a page that selects the package:
+              the same on every widget, come from
+              <a href="#check">a page that selects the package</a>:
             </p>
             <pre
               id="page-reference-command"
@@ -726,10 +715,10 @@ Placed: ($, { item, index }) =&gt; {
 const { move } = h.props.state;
 const items = h.props.children.filter((node) =&gt; typeof node !== "string");
 const order = move.value[h.props.id];
-const press = (item, index, label, available = move.available) =&gt;
+const press = (item, index, label) =&gt;
   h.button
     .attrs(pressAttributes("word"))
-    .attr("aria-disabled", String(!available))
+    .attr("aria-disabled", String(!move.available))
     .on("click", Message.Placed({ item, index }))
     .children(label);
 return drawRoot(h, (root) =&gt;
@@ -737,7 +726,7 @@ return drawRoot(h, (root) =&gt;
     order.map((id, at) =&gt;
       h.div.key(id).children(
         drawSource(h, items.find((node) =&gt; node.attrs.id === id)),
-        press(id, at - 1, "Up", move.available &amp;&amp; at &gt; 0),
+        at &gt; 0 &amp;&amp; press(id, at - 1, "Up"),
       ),
     ),
     press(order[0], 0, "Keep this order"),
@@ -747,7 +736,9 @@ return drawRoot(h, (root) =&gt;
               <code>index</code> is the item’s place in the new order, from 0. The
               author’s line breaks between items arrive in <code>children</code> as
               strings, so the view leaves them out. Giving each row its id with
-              <code>.key(id)</code> keeps the user’s focus on a row as it moves. “Keep
+              <code>.key(id)</code> keeps the user’s focus on a row as it moves. The
+              first row has no Up button, because a press on an
+              <code>aria-disabled</code> one still reaches <code>update</code>. “Keep
               this order” records the first item where it already is, which answers the
               question for a user who agrees with the order as written.
             </p>
@@ -821,10 +812,11 @@ h3 {
               id="page-check-command"
             ><code class="language-bash">$ leaf page check PAGE --render</code></pre>
             <p id="page-package-copy">
-              <code>--render</code> also saves screenshots of the page on a desktop and
-              a phone, in light and dark. The page keeps a copy of a package selected by
-              path. After changing the package, run <code>page init</code> again to
-              update the copy.
+              <code>--render</code> also saves screenshots of the page on a desktop, in
+              light and dark, and on a phone. The page keeps a copy of a package
+              selected by path. After changing the package, run the same
+              <code>page init</code> command again, with its
+              <code>--package</code> options, to update the copy.
             </p>
           </section>
           <section id="share">
@@ -1360,8 +1352,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <p id="keys-source">
               A name that starts with <code>$</code>, such as <code>$verbs</code>, is an
-              entry Leaf keeps for all widgets. Print any of them, or a tag’s
-              declaration, from a page:
+              entry that all widgets share. Print any of them, or a tag’s declaration,
+              from a page:
               <code>leaf page reference PAGE | jq '.["$verbs"], .["lf-options"]'</code>.
               The
               <a
@@ -1560,10 +1552,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           >
             <div class="developer-galleries-copy">
               <h2 id="developer-galleries-title">Galleries</h2>
-              <p>
-                Two pages show Leaf’s own controls and default widgets together, to
-                check a theme against.
-              </p>
+              <p>Two pages show Leaf’s own controls and default widgets together.</p>
               <a
                 class="developer-gallery-link"
                 id="product-gallery"

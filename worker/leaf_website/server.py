@@ -1466,12 +1466,16 @@ def published_revision_root(
     the container runs the compiled kernel. An execution leaves out the document's own
     text, and the release publishes the whole of Effect UI only beside a revision that
     names it (`bundle-runtime.mjs`, `namesEffectUi`), so the two documents must agree
-    on that as well."""
+    on that as well. A page an earlier release wrote can name another layer than the
+    release's copy of the same revision, whose registry would have the tab reload on
+    each load, so it matches nothing."""
 
     def names_effect_ui(number: int) -> bool:
         return b"/effect-ui.js" in source.artifact(number).html
 
     published = set(page["revisions"])
+    if published and source.layer(revision)["identity"] != page["layer"]:
+        return None
     identity = execution_for_revision(page_dir, source, revision)
     for other, other_name in source.revision_names.items():
         stem = other_name.removesuffix(".html")

@@ -3644,7 +3644,7 @@ def test_a_drawn_diagram_keeps_clear_of_its_scrollbar(
     box there is the drawing's height.
     """
     source = named_source("security-boundary").read_text()
-    # The example's chain fits any column it is laid out for; a row of six calls
+    # The page's chain fits any column it is laid out for; a row of six calls
     # still runs past a 678px viewport and scrolls, which this test needs.
     source, drawn = re.subn(
         r'(id="security-before-flow">\s*<pre>).*?</pre>',

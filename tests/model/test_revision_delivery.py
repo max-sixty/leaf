@@ -552,9 +552,9 @@ def test_a_declared_shadow_root_is_delivered_open():
 
 def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     """Every reference a document makes to a page file, including a `<link>` of any
-    relation, is delivered at the address where the revision serves the file. A
-    preload left at its authored address would ask the server's root for a file that
-    only the revision serves."""
+    relation and each attribute that opens a document, is delivered at the address where
+    the revision serves the file. A preload or a link left at its authored address would
+    ask the server's root for a file that only the revision serves."""
     authored = tmp_path / "page"
     authored.mkdir()
     (authored / "font.woff2").write_bytes(b"wOF2")
@@ -565,6 +565,15 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     )
     (authored / "image.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
     (authored / "image-2.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (authored / "notes.txt").write_text("Notes")
+    opened = {
+        "a": "href",
+        "area": "href",
+        "iframe": "src",
+        "object": "data",
+        "form": "action",
+        "button": "formaction",
+    }
     source = PAGE.replace(
         "</head>",
         '<link rel="preload" href="/page/font.woff2" as="font" crossorigin>'
@@ -575,8 +584,13 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
     ).replace(
         "</main>",
         '<svg><image href="./page/image.svg"></image></svg>'
-        '<img srcset="./page/image.svg 1x, ./page/image-2.svg 2x" '
-        'alt="Leaf"></main>',
+        '<img srcset="./page/image.svg 1x, ./page/image-2.svg 2x" alt="Leaf">'
+        + "".join(
+            f'<{tag} class="opens" {name}="page/notes.txt?raw=1#last">'
+            + ("" if tag == "area" else f"</{tag}>")
+            for tag, name in opened.items()
+        )
+        + "</main>",
     )
     artifact = capture_artifact(tmp_path, SourceDocument(source), {})
     delivered = SourceDocument(rebase_document(source, ADDRESS))
@@ -592,6 +606,9 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
         find_result_6.attrs["href"],
         *(candidate.split()[0] for candidate in srcset.split(",")),
     ]
+    opening = delivered.tree.select(".opens")
+    assert len(opening) == len(opened)
+    entries += [element.attrs[opened[element.tag]] for element in opening]
     for address in ("/p/user/", "/p/user/versions/v1.html", ROOT + ".html"):
         for entry in entries:
             assert isinstance(entry, str)
@@ -602,11 +619,15 @@ def test_captured_document_entries_resolve_at_every_public_address(tmp_path):
             assert deliver_resource(artifact.resources[logical], logical, ADDRESS)
 
 
-def test_capture_refuses_a_missing_svg_resource(tmp_path):
-    source = PAGE.replace(
-        "</main>",
-        '<svg><image href="/page/missing.svg"></image></svg></main>',
-    )
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<svg><image href="/page/missing.svg"></image></svg>',
+        '<a href="page/missing.svg">The drawing</a>',
+    ],
+)
+def test_capture_refuses_a_missing_page_file(tmp_path, markup):
+    source = PAGE.replace("</main>", markup + "</main>")
 
     with pytest.raises(ArtifactError) as refused:
         capture_artifact(tmp_path, SourceDocument(source), {})

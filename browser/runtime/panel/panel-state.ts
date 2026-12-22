@@ -545,8 +545,7 @@ const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-/** Whether the row is folded to the Leaf icon or stands, where the panel is drawn now. */
-export const panelRestAtom: Atom.Atom<ChromeRest> = restAtom;
+/** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest: ChromeRest) =>
   documentRuntime.registry.set(restAtom, rest);
 /** The same for a panel seated in the page, now or once its seat returns. */

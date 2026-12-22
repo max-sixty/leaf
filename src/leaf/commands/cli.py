@@ -55,7 +55,8 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
     page_dir = page_path(dir_arg)
     if page_dir.is_file():
         raise click.ClickException(
-            f"{page_dir} is a file; a page command takes the page's directory"
+            f"{page_dir} is a file, and a page is a directory holding index.html;"
+            " `leaf page init <directory>` makes one to save this file in"
         )
     if not initialized(page_dir):
         raise click.ClickException(

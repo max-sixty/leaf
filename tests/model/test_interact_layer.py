@@ -257,8 +257,11 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     assert len(batch["events"]) == 2
     reference = batch["events"][0]["answer"]["ref"]
     references.append(reference)
-    # Delivered, the note names the delivery's exact reference.
     record(["thread", "reply", str(page), "--text", "Answer", "--done"], 1)
+    # `--done` would leave the owed message unanswered beside words that say it is
+    # answered, so its refusal names the delivery's exact reference, as the note
+    # beside a plain message does.
+    record(["thread", "reply", str(page), ids[0], "--text", "Answer", "--done"], 1)
     record(["thread", "reply", str(page), ids[0], "--text", "Answer"], 0)
 
     def response_args(*extra):
@@ -268,20 +271,10 @@ def test_reply_command_guides_selection_and_followup(claimed, server, regtest):
     answered_events = events_model.read_events(page)
     record(response_args(), 0)
     assert events_model.read_events(page) == answered_events
-    for addressed_option in (["--done"],):
-        record(
-            [
-                "thread",
-                "reply",
-                str(page),
-                ids[0],
-                "--text",
-                "Follow-up",
-                *addressed_option,
-            ],
-            2,
-        )
+    # Answered, the thread owes nothing, so a follow-up there may say so.
+    record(["thread", "reply", str(page), ids[0], "--no-reply"], 1)
     assert events_model.read_events(page) == answered_events
+    record(["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--done"], 0)
     record(
         ["thread", "reply", str(page), ids[0], "--text", "Follow-up", "--question"],
         0,
@@ -526,9 +519,45 @@ def test_hook_options_use_click_order_and_help():
     assert "--harness" in help_result.output
 
 
+def test_a_page_command_takes_the_pages_index_html(tmp_path):
+    """An agent that has just edited `PAGE/index.html` names the page by it, to `page
+    init` as to a command on a page that stands."""
+    page_dir = tmp_path / "page"
+    created = leaf("page", "init", page_dir / "index.html")
+    assert created.exit_code == 0, created.output
+    assert json.loads(created.stdout)["page"] == str(page_dir.resolve())
+    (page_dir / "index.html").write_text(PAGE)
+    read = leaf("page", "state", page_dir / "index.html")
+    assert read.exit_code == 0, read.output
+    assert json.loads(read.stdout)["page"] == str(page_dir.resolve())
+
+
+def test_every_command_that_prints_json_takes_the_flag_that_asks_for_it():
+    """`--json` asks a `leaf` command for what it prints anyway."""
+    plain, flagged = leaf("package", "list"), leaf("package", "list", "--json")
+    assert plain.exit_code == flagged.exit_code == 0, flagged.output
+    assert json.loads(flagged.stdout) == json.loads(plain.stdout)
+
+
+@pytest.mark.parametrize(
+    ("guess", "named"),
+    [
+        (("thread", "show"), "`leaf page state PAGE MESSAGE`"),
+        (("task", "list"), "`leaf page state PAGE`"),
+        (("server", "status"), "`leaf page list`"),
+        (("media",), "`leaf page media`"),
+    ],
+)
+def test_a_command_leaf_lacks_names_the_one_that_does_its_job(guess, named):
+    """An agent that guesses at a command is told the one that gives what it wanted."""
+    refused = leaf(*guess, prog_name="leaf")
+    assert refused.exit_code == 2
+    assert named in json.loads(refused.stdout)["error"]
+
+
 def test_a_page_command_names_what_its_path_holds_instead(tmp_path, regtest):
-    """A page command given the page's `index.html`, or a page source elsewhere, is
-    told it was handed a file, and a directory with no log is offered `page init`."""
+    """A page command given a file that is no page's `index.html` is told so, and a
+    directory with no log is offered `page init`."""
     source = tmp_path / "page.html"
     source.write_text(PAGE)
     for path in (source, tmp_path / "missing"):

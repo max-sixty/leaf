@@ -1631,8 +1631,8 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
 
 def test_a_number_box_records_what_it_shows(browser, serve):
     """The digits on the way to a number stay in its box while they are below its
-    minimum, and a box the user empties records that it is empty, whether or not the
-    author gave it a number."""
+    minimum, and a box the user empties stays empty, whether or not the author gave it a
+    number. The record holds each only while it differs from the author's."""
     source = leaf_page(
         "Grant",
         '<lf-group id="ask-q" label="How much?"><lf-playground id="ask">'
@@ -1655,14 +1655,14 @@ def test_a_number_box_records_what_it_shows(browser, serve):
         expect(pounds).to_have_value(typed)
     with sending(page, "the number"):
         page.keyboard.press("Tab")
-    assert recorded() == {"pounds": 3590, "beds": 4}
+    assert recorded() == {"pounds": 3590}
     for box in (pounds, beds):
         box.focus()
         page.keyboard.press("ControlOrMeta+a")
         with sending(page, "the emptied box"):
             page.keyboard.press("Delete")
             page.keyboard.press("Tab")
-    assert recorded() == {"pounds": None, "beds": None}
+    assert recorded() == {"beds": None}
     page.reload()
     wait_until_ready(page)
     expect(pounds).to_have_value("")

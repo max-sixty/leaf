@@ -66,13 +66,6 @@ place of `hidden`, and show it when Leaf or the browser's search asks:
 document.addEventListener("beforematch", (event) => show(event.target.id));
 ```
 
-## Keep the page's foot clear
-
-Leaf's icon floats over the window's bottom-right corner. Where the page keeps controls at
-the window's foot, give the icon a place in the layout, such as a sidebar's foot or a
-header, with `<lf-leaf-icon></lf-leaf-icon>`. Closing the panel then leaves nothing of it over
-the page.
-
 ## Compare the two, then move it over
 
 `leaf page check <copy>` says what keeps the page from showing. Fix each `error`, and weigh

@@ -17,6 +17,7 @@ from interact_support import (
     leaf,
     neighbour_page,
     publisher_model,
+    record_claim,
 )
 from model_folds import leaf_page
 
@@ -109,6 +110,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
     monkeypatch.setattr(order, "leaf", run_leaf)
     neighbor = state_model.state_home() / "pages" / "neighbor"
     neighbour_page(neighbor, title="Neighbor")
+    record_claim(neighbor)
 
     def say(event):
         append_carried_log_record(neighbor, event)
@@ -243,3 +245,32 @@ def test_a_row_out_of_the_listing_wakes_no_one(order, tmp_path, monkeypatch, cap
     order.cmd_keep(page)
     with pytest.raises(SystemExit, match="server stopped"):
         watch([a, b_asks])
+
+
+def test_a_page_no_session_holds_wakes_no_one(order, tmp_path, monkeypatch, capsys):
+    """Fleet's rail draws a page no session holds below every held page whatever the
+    order says, so a question there, as on an agent's test copy of its page, moves no
+    row the user sees; once a session holds the page, the question wakes the holder."""
+    page = tmp_path / "fleet"
+    copy = fleet_row(ORIGIN, "copy", "Launch", "Agent", 0, 0)
+    copy_asks = fleet_row(ORIGIN, "copy", "Launch", "Agent", 2, 0, presence="gone")
+    held_asks = fleet_row(ORIGIN, "copy", "Launch", "Agent", 2, 0)
+    order.write_state(page, {"read": {"copy": order.waiting_on(copy)}})
+    fleet = {"page_key": "fleet", "url": ORIGIN, "claim_session": "holder"}
+    monkeypatch.setattr(order, "fleet_listing", lambda _page: (fleet, [fleet]))
+
+    def watch(*listings):
+        monkeypatch.setattr(
+            order,
+            "pages_listings",
+            lambda _url: iter({"reading": "r", "pages": rows} for rows in listings),
+        )
+        order.cmd_watch(page)
+
+    with pytest.raises(SystemExit, match="server stopped"):
+        watch([copy_asks])
+    watch([copy_asks], [held_asks])
+    assert capsys.readouterr().out == (
+        "What waits on the user changed since your last order:\n"
+        '- Launch: a question asked, "untitled"; a question asked, "untitled"\n'
+    )

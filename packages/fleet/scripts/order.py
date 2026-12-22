@@ -16,7 +16,7 @@ page's directory:
 - `watch PAGE` waits until what waits on the user changes in a row since the agent last
   ordered or kept the order (`waiting_changed`), prints what changed in each such row,
   and exits. Rows of pages the session holding Fleet holds don't count, since it
-  changed them.
+  changed them, and neither do rows of pages no session holds (`changed_rows`).
 - `keep PAGE` records that the agent read the change `watch` woke it for and the order
   stands, so `watch` waits for the next one.
 
@@ -324,13 +324,17 @@ def cmd_set(page: Path) -> None:
 
 def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
     """The page keys of listed rows whose waiting changed since `read`, apart from
-    `own`. A row that leaves the listing moves no other row, since the order names
-    each by its page, and its server's restart, such as each in-place Leaf update
-    brings, takes it out only until the restarted server lists it again."""
+    `own` and from pages no session holds. Fleet's rail draws those below every held
+    page whatever the order says (`urgencyRank` in `widgets/model.ts`), and agents'
+    previews and test copies come and go there, each with its questions. A row that
+    leaves the listing moves no other row, since the order names each by its page,
+    and its server's restart, such as each in-place Leaf update brings, takes it out
+    only until the restarted server lists it again."""
     return [
         row["page_key"]
         for row in sorted(rows, key=lambda row: row["page_key"])
         if row["page_key"] not in own
+        and row["activity"]["presence"] != "gone"
         and waiting_changed(read.get(row["page_key"]), waiting_on(row))
     ]
 

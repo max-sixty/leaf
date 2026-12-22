@@ -387,32 +387,34 @@ def test_a_generated_title_is_collapsed_onto_one_line(page_dir):
     assert title == " ".join(words.split())
 
 
+def titles_on_arrival(page_dir) -> list[dict]:
+    """The titles the page's log holds once a user's comment there has been named."""
+    assert stamp(page_dir, "first").exit_code == 0
+    status, body = endpoint_model.accept_event(
+        page_dir,
+        {
+            "kind": "comment",
+            "revision": 1,
+            "text": "Why does the export take a minute?",
+        },
+    )
+    assert status == 200, body
+    return wait_for(
+        lambda: [
+            e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"
+        ],
+        bool,
+        failure="the thread was never named",
+    )
+
+
 def test_a_comment_on_a_claude_code_page_is_named_as_it_arrives(claimed):
     """Claude Code's agent names a thread only when it replies, which can be minutes
     on; its page server asks Haiku for a title as the comment opening the thread
     arrives, through the claimant session's own model client, which Leaf's hooks
     module calls, and writes it in the claimant's voice."""
-    assert stamp(claimed, "first").exit_code == 0
-
     with claude_code_module("s1", '{"title": " Export speed "}') as asked:
-        status, body = endpoint_model.accept_event(
-            claimed,
-            {
-                "kind": "comment",
-                "revision": 1,
-                "text": "Why does the export take a minute?",
-            },
-        )
-        assert status == 200, body
-        titles = wait_for(
-            lambda: [
-                e
-                for e in events_model.read_events(claimed)
-                if e["kind"] == "thread_title"
-            ],
-            bool,
-            failure="the thread was never named",
-        )
+        titles = titles_on_arrival(claimed)
     [comment] = [e for e in events_model.read_events(claimed) if e["kind"] == "comment"]
     [title] = titles
     assert (title["thread"], title["title"]) == (comment["id"], "Export speed")
@@ -436,25 +438,9 @@ def test_a_comment_on_a_claude_code_page_is_named_as_it_arrives(claimed):
 
 
 def test_a_thread_takes_its_opening_words_with_own_calls_off(claimed, own_calls_off):
-    assert stamp(claimed, "first").exit_code == 0
-    comment = {
-        "kind": "comment",
-        "revision": 1,
-        "text": "Why does the export take a minute?",
-    }
     with claude_code_module("s1", '{"title": "Export speed"}') as asked:
-        status, body = endpoint_model.accept_event(claimed, comment)
-        assert status == 200, body
-        [title] = wait_for(
-            lambda: [
-                e
-                for e in events_model.read_events(claimed)
-                if e["kind"] == "thread_title"
-            ],
-            bool,
-            failure="the thread was never named",
-        )
-    assert title["title"] == comment["text"]
+        [title] = titles_on_arrival(claimed)
+    assert title["title"] == "Why does the export take a minute?"
     assert asked == []
 
 

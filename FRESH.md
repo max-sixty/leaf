@@ -3,12 +3,12 @@
 What the browser runtime's three largest modules would be if they were written now from
 what a person or an agent relies on. "Lines" are lines of code, comments and blanks left
 out. `passages.ts` is measured after `claude/quote-search-jz0w13`, which this work starts
-from. Savings for the panel and the margin are estimates from reading; the one for
-passages is to be proved by the branch.
+from. The numbers for the panel and the margin are estimates from reading; passages is
+built on this branch, which takes out 507 lines in all with its readers.
 
 | Module                                    | Lines now | Written today |
 | ----------------------------------------- | --------- | ------------- |
-| `readings/passages.ts`                    | 2,061     | about 1,500   |
+| `readings/passages.ts`                    | 2,061 | 1,604, as built |
 | `panel/panel-view.ts`                     | 2,131     | about 1,700   |
 | `annotation-overlay/margin-projection.ts` | 1,651     | about 1,000   |
 
@@ -78,9 +78,16 @@ a person can tell apart: is this Leaf's, may I comment on it, does it print, may
 redrawn. Only one step would remove several: drawing every widget's own words in a shadow
 root. That would take them out of the reach of the page's CSS, so it is no simplification.
 
-**What anyone would notice:** nothing intended. On a page holding a very large text
-document, the first reading after a change includes that document; a selection inside it no
-longer reads it again at each pointer move.
+**What anyone would notice:** nothing in what a page says. The first reading after a change
+now takes in data as well as prose. So a selection inside a datum, or a search's first
+matches, costs one walk of the page where it cost one of the datum or the prose; a
+selection made without a change between reads nothing again. Smaller differences:
+
+- Words on both sides of an empty datum can be quoted together until it fills.
+- An option's name reads the words on both sides of an `<hr>` run together, as the drawn
+  option already did.
+- A page whose widgets stage shadow trees is walked once as it starts, to refuse bare text.
+- A widget that changes the `name` or `slot` of an element has the page read again.
 
 ## The floating panel's views
 
@@ -158,8 +165,9 @@ None is dropped here; each is the maintainer's to weigh.
 | Guarantee                                                                                                                         | Lines     | If relaxed                                                                               |
 | --------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------- |
 | Only the comments a change can have moved are looked for again (`regionsOf` to `landingsOf`, and `quote-search.ts`, `movedAt` on) | about 200 | each change to the page's words looks for every comment again, which grows with the page |
-| Bare text a module puts straight in a shadow root stops the page from presenting                                                  | about 70  | the words read as the host's own, and nothing refuses                                    |
-| A preview reads only as much of a place as it shows (`textNodesUnder`, `upTo` and `lines`)                                        | about 50  | a preview of a very long document takes as long as reading it                            |
+| A key, a wheel step or a let-go doesn't measure every block to find the one being read (`reading-place.ts`, `ReadingGeometry`, `layOut` to `readInner`) | about 270 | each such reading measures every block: 1.5 ms for their boxes and 3.2 ms for their words on `docs/internals.html`, growing with the page |
+| Bare text a module puts straight in a shadow root stops the page from presenting | about 45 | the words read as the host's own, and nothing refuses |
+| A preview reads only as much of a place as it shows (`textNodesUnder`, `upTo`) | about 25 | a preview of a very long document takes as long as reading it |
 | `Copy` and a preview keep the page's own line breaks (`lines`)                                                                    | about 50  | a block's copied words run on as prose                                                   |
 | A card opens as the keyboard arrives at a commented target                                                                        | about 60  | a second key opens it                                                                    |
 | A marker says where it stands down the page                                                                                       | 38        | a screen reader hears "3 of 7" alone                                                     |

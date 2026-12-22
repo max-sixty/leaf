@@ -327,14 +327,10 @@ function reviseAttributes(
   }
 }
 
-const LINKED_SHEET = 'link[rel~="stylesheet" i]:not([disabled])';
-
-/** Bring the head's authored nodes to the revision's, keeping each one the revision
- *  leaves equal, so an unchanged sheet doesn't load again. One a page script changed is
- *  not equal, so the author's own goes back in its place. A linked sheet that leaves
- *  stands until those that arrive have loaded or failed, so the page is never unstyled
- *  between them. Until then it is among the nodes returned, for the next revision to
- *  keep or remove. */
+/** Bring the head's authored nodes to the revision's, in its order. A node equal to one
+ *  the revision writes stays, so an unchanged sheet doesn't load again and leave the page
+ *  unstyled until it has. One a page script changed is not equal, so the author's own
+ *  goes back in its place. */
 function activateHead(
   doc: Document,
   revision: ServedRevision,
@@ -345,28 +341,8 @@ function activateHead(
     const at = leaving.findIndex((held) => held.isEqualNode(node));
     return at < 0 ? document.importNode(node, true) : leaving.splice(at, 1)[0]!;
   });
-  const arriving = next.filter(
-    (node) => !authoredHeadNodes.has(node) && node.matches(LINKED_SHEET),
-  );
-  // One that hasn't loaded styles nothing, so it leaves at once.
-  const held = leaving.filter(
-    (node) => arriving.length && node instanceof HTMLLinkElement && node.sheet,
-  );
-  for (const node of leaving) if (!held.includes(node)) node.remove();
-  const loads = arriving.map(
-    (link) =>
-      new Promise((done) => {
-        link.addEventListener("load", done, { once: true });
-        link.addEventListener("error", done, { once: true });
-      }),
-  );
+  for (const node of leaving) node.remove();
   orderChildren(document.head, next);
-  if (held.length)
-    void Promise.all(loads).then(() => {
-      // A later revision that took one of these links away decides what stands.
-      if (arriving.every((link) => link.isConnected))
-        for (const node of held) node.remove();
-    });
   let marker: HTMLMetaElement | null = document.querySelector(
     'meta[name="lf-revision"][data-lf-runtime]',
   );
@@ -377,7 +353,7 @@ function activateHead(
     document.head.append(marker);
   }
   marker.content = String(revision.revision);
-  return new Set([...next, ...held]);
+  return new Set(next);
 }
 
 let initialTaken = false;

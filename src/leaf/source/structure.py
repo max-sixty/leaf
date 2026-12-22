@@ -640,8 +640,7 @@ class SourceDocument:
 
     @property
     def restated(self) -> set:
-        """Ids this revision declares it has rewritten, which the user's decisions
-        resting on them lose (`events.md`, "Widget answers")."""
+        """Ids this revision marks `restated`."""
         return {
             rec["attrs"]["id"]
             for rec in self.lf_elements

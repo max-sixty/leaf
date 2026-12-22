@@ -654,8 +654,7 @@ type Sequence = {
 
 // Each box whose sequence runs, with how many of its scrolls have been heard, the glide
 // under way in it, the stop a walk's glide takes focus to, kept until the sequence ends,
-// and where the box stood when the reader's input started it
-// (`startReaderScroll`).
+// and where the box stood when the reader's input started it (`startReaderScroll`).
 const sequences = new Map<Element, Sequence>();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
 const placed: WeakMap<Element, { top: number; left: number }> = new WeakMap();
@@ -775,9 +774,8 @@ const awaitsReader = (box: Element) => {
 // Chromium's stop of a smooth scroll does, ends after the quiet spell, and one the
 // reader's own scroll took over ends at that scroll's `scrollend`.
 const awaitsGlide = (box: Element) => {
-  const sequence = sequences.get(box);
-  const glide = sequence?.glide;
-  return Boolean(glide && !sequence.reader && scrollMoves(box, { top: glide.top }));
+  const glide = sequences.get(box)?.glide;
+  return Boolean(glide && scrollMoves(box, { top: glide.top }));
 };
 // A busy browser can start a smooth scroll well after the quiet spell, and ending the
 // sequence before then would forget where the walk is going, as a `scrollend` short of

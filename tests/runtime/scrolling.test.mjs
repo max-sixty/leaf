@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { finishGlides, glideTo } from "/runtime/dom/arrivals.js";
+import { finishGlides, glideStep } from "/runtime/dom/arrivals.js";
 import {
   aimScroll,
   followEnd,
@@ -193,16 +193,15 @@ test("an entry drawn during a glide keeps the reader at the end only where the g
     scrollHeight: { get: () => height },
     clientHeight: { get: () => 100 },
   });
-  // The browser starts a smooth scroll after the key, so it hasn't moved the box yet.
-  box.scrollTo = (/** @type {ScrollToOptions} */ { top: to = top, behavior }) => {
-    if (behavior === "instant") top = to;
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top: to = top }) => {
+    top = to;
   };
   const end = followEnd(box);
-  glideTo(box, 200, null);
+  glideStep(box, 200);
   height += 20;
   end.check();
   assert.equal(top, 220, "d to the end stopped at the end it was pressed at");
-  glideTo(box, 120, null);
+  glideStep(box, 120);
   height += 20;
   end.check();
   assert.equal(top, 220, "u was taken back to the end");

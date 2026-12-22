@@ -289,13 +289,13 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_reading_step_glides_unless_motion_is_reduced(request, serve, engine):
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
-    page.evaluate(
-        "() => addEventListener('scroll', () => { window.first = scrollY; }, {once: true})"
-    )
-    page.keyboard.press("d")
-    page.wait_for_function("window.first")
+    with held_frames(page) as step:
+        page.keyboard.press("d")
+        step(3)
+        passing = page.evaluate("scrollY")
+    page.wait_for_function("passing => scrollY > passing", arg=passing)
+    assert passing > 0
     scroll_settled(page)
-    assert page.evaluate("window.first < scrollY"), "the step jumped"
 
     page.emulate_media(reduced_motion="reduce")
     with held_frames(page):

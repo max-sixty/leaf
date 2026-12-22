@@ -867,7 +867,7 @@ def test_a_preview_relinquishes_a_service_another_session_claims(
         # A plain-terminal --user preview has no harness session. Exercise its same
         # cleanup boundary directly; the subprocess owns the serving resource.
         monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
-        cleanup = preview_model.PreviewService(directory, user=True)
+        cleanup = preview_model.PreviewService(directory, True, ROOT / "bin/leaf", ROOT)
     with transaction_model.PageTransaction(directory) as transaction:
         transaction.take_claim(
             claude_code_model.ClaudeCodeHarness("successor", "Claude")

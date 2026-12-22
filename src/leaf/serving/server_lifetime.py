@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 from leaf.base import state
 from leaf.base.detached import retry_delay, starting_detached
-from leaf.base.leases import end_if_terminated
+from leaf.base.leases import end_if_terminated, serving_locked
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
 from leaf.base.schema import ORPHAN_GRACE_SECS
@@ -261,15 +261,20 @@ def start_follow(
     copy it runs (`vendoring.follow_copy`), through `launcher` or else this
     process's interpreter, and return once it has taken the restart on or, at `deadline`,
     a `time.monotonic()` reading, leave it to finish by itself
-    (`detached.StillStarting`).
+    (`detached.StillStarting`). It waits its turn for the page's serving lock
+    (`leases.serving_locked`), which `_follow` then holds until it is done.
 
     The child's environment names no session, as a server a hook starts runs; it
     reads the session from the page's claim."""
-    with starting_detached(
-        ["server", "_follow", str(page_dir), "--server-id", server_id],
-        harness=None,
-        what=f"the restart of the server for {page_dir} under the new copy",
-        launcher=launcher,
-        deadline=deadline,
+    with (
+        serving_locked(page_dir, deadline=deadline) as lock,
+        starting_detached(
+            ["server", "_follow", str(page_dir), "--server-id", server_id],
+            harness=None,
+            what=f"the restart of the server for {page_dir} under the new copy",
+            lock=lock,
+            launcher=launcher,
+            deadline=deadline,
+        ),
     ):
         pass

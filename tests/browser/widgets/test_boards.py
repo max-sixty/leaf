@@ -865,7 +865,6 @@ def test_a_phone_board_stacks_its_columns_and_moves_a_card_by_its_destination_bu
     with sending(page, "the phone category move"):
         to_lane_1.tap()
     expect(page.locator("#sq-col-1 > #sq-card-0")).to_have_count(1)
-    expect(card.locator(".lf-grip")).to_be_focused()
     # Each column is its own height: the emptied lane stands at its floor above the lane
     # now holding two cards.
     after = page.locator("#crowd").evaluate(columns_of)
@@ -929,6 +928,7 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(browser, serve):
     with sending(page, "the pressed move"):
         page.keyboard.press("Enter")
     expect(page.locator("#later > #report-12")).to_be_in_viewport(ratio=1)
+    expect(page.locator("#report-12 .lf-grip")).to_be_focused()
 
 
 def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):

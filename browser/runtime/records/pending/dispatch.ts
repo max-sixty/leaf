@@ -6,11 +6,8 @@
    question as the gesture leaves its state (`awaits`): the ledger asks the widget
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
-import {
-  actionForWidget,
-  isThreadEvent,
-  isTurnEvent,
-} from "../../state/pending/model.js";
+import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
+import { isReaction } from "../../state/thread/model.js";
 import { createPendingLedger } from "./state.js";
 import {
   applicationState,
@@ -100,8 +97,11 @@ export function createCommandDispatch() {
       return null;
     }
     afterEnqueue(entry);
-    // A message says when it goes on its own receipt (records/thread/workflow.js).
-    if (readAtom(pageClosedAtom) && !isTurnEvent(entry.event))
+    // A message's receipt says when it goes (records/thread/workflow.js), and a reaction
+    // draws none.
+    const sent = entry.event;
+    const receipted = isThreadEvent(sent) ? !isReaction(sent) : sent.kind === "edit";
+    if (readAtom(pageClosedAtom) && !receipted)
       getService(Notifications).notice("Kept in this tab until the page reopens");
     return entry;
   };

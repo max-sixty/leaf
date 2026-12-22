@@ -179,7 +179,7 @@ def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
         "placeholder", re.compile(r"^Not on this page right now\b")
     )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
-    closed = re.compile("Page closed — ask Claude in the terminal to reopen it")
+    closed = re.compile("Page closed — start Claude and ask for the page")
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf).to_have_attribute("aria-label", closed)
 
@@ -203,8 +203,10 @@ def test_a_closed_page_keeps_what_the_user_did_until_it_reopens(browser, serve):
     serve.servers.append(server)
     wait_for(
         lambda: [event["kind"] for event in event_log.read_events(serve.page_dir)],
-        lambda kinds: [kind for kind in kinds if kind in ("action", "comment")]
-        == ["action", "comment"],
+        lambda kinds: (
+            [kind for kind in kinds if kind in ("action", "comment")]
+            == ["action", "comment"]
+        ),
         failure="what the user did never reached the reopened page",
     )
     expect(leaf).not_to_have_attribute("aria-label", closed)

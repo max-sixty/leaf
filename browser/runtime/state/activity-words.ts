@@ -313,7 +313,7 @@ export function pageStatus(
   // and the words stay a report (floating-panel.css).
   if (reach !== "reached") {
     if (isClosed({ reach: options, authoritative: state })) {
-      const summary = `Page closed — ask ${state?.agent ?? "the agent"} in the terminal to reopen it`;
+      const summary = `Page closed — start ${state?.agent ?? "the agent"} and ask for the page`;
       return {
         kind: "closed",
         tone: "",

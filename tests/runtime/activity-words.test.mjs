@@ -389,11 +389,11 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 test("an unreachable unheld local page reports closure calmly without On lists", () => {
   const closedLine =
-    "Page closed — ask Claude in the terminal to reopen it. This tab reconnects when an agent reopens the page. Keep it open so changes made here go through.";
+    "Page closed — start Claude and ask for the page. This tab reconnects when an agent reopens the page. Keep it open so changes made here go through.";
   assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
     kind: "closed",
     tone: "",
-    summary: "Page closed — ask Claude in the terminal to reopen it",
+    summary: "Page closed — start Claude and ask for the page",
     explanation: closedLine,
     adds: "This tab reconnects when an agent reopens the page. Keep it open so changes made here go through.",
   });

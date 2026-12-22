@@ -976,17 +976,9 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
         page.keyboard.press("ControlOrMeta+s")
     expect(retry).to_be_hidden()
 
-    # A clean refresh replaces earlier acknowledged editing history too. The words watch
-    # reports the saved words going, and takes a key pressed before its next frame as
-    # what put them away, so it judges them before the undo.
+    # A clean refresh replaces earlier acknowledged editing history too.
     file.write_text("Latest file version.\n")
     expect(editor).to_contain_text("Latest file version.")
-    page.evaluate("lfWordsJudged()")
-    consume_browser_errors(
-        page,
-        NO_ANSWER_CONSOLE,
-        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
-    )
     page.keyboard.press("ControlOrMeta+z")
     rendered(page)
     expect(editor).to_have_text("Latest file version.")
@@ -1000,6 +992,12 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     with receipt("Latest file version.\nNew draft."):
         page.keyboard.press("ControlOrMeta+Shift+z")
         page.keyboard.press("ControlOrMeta+s")
+    page.evaluate("lfWordsJudged()")
+    consume_browser_errors(
+        page,
+        NO_ANSWER_CONSOLE,
+        {"code": "words-left-screen", "words": "Baseline notes.Draft."},
+    )
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):

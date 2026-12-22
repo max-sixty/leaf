@@ -76,13 +76,13 @@ import {
 const TabsPanel = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
-  summary: Schema.NullOr(Schema.String),
-  group: Schema.NullOr(Schema.String),
+  summary: Schema.optional(Schema.String),
+  group: Schema.optional(Schema.String),
   // The markup of the <template> the panel opens with, which its tab shows.
-  face: Schema.NullOr(Schema.String),
-  changes: Schema.Number,
+  face: Schema.optional(Schema.String),
+  changes: Schema.optional(Schema.Number),
   // A side list's questions in this panel, with the answer's words to a single one.
-  asked: Schema.NullOr(
+  asked: Schema.optional(
     Schema.Struct({
       onUser: Schema.Number,
       onAgent: Schema.Number,
@@ -91,7 +91,7 @@ const TabsPanel = Schema.Struct({
       words: InlineSchema,
     }),
   ),
-  onMe: Schema.Boolean,
+  onMe: Schema.optional(Schema.Boolean),
 });
 export type TabsPanel = typeof TabsPanel.Type;
 
@@ -155,14 +155,14 @@ export const TabFacts = UiAtom.family(
         return {
           panels: panelsIn(key.children).map((node) => {
             const held = readWork(get, node);
-            const items = key.side && held.asks ? held.all : null;
+            const items = key.side && held.asks ? held.all : undefined;
             const first = node.children.find((child) => typeof child !== "string");
             return {
               id: node.attrs.id ?? "",
               label: node.attrs.label ?? "",
-              summary: node.attrs.summary ?? null,
-              group: node.attrs.group ?? null,
-              face: first?.tag === "template" ? (first.markup ?? "") : null,
+              summary: node.attrs.summary,
+              group: node.attrs.group,
+              face: first?.tag === "template" ? (first.markup ?? "") : undefined,
               changes: comparisonChanges(get, node).length,
               asked: items && {
                 ...tally(items),
@@ -193,7 +193,7 @@ export function rowFacts(
   const { onUser = 0, onAgent = 0, open = 0, total = 0, words = "" } = asked ?? {};
   const mine = onMe || onUser > 0;
   const answer = total === 1 && !open ? words : "";
-  const summarized = side && face === null && summary !== null;
+  const summarized = side && face === undefined && summary !== undefined;
   const status = mine
     ? "To answer"
     : onAgent
@@ -217,7 +217,7 @@ export function rowFacts(
       matches && counted(matches, "match", "matches"),
       status,
       total > 1 && (mine || open) && `${total - open} of ${total} answered`,
-      face !== null && inlineText(answer),
+      face !== undefined && inlineText(answer),
     ]
       .filter(Boolean)
       .join(". "),
@@ -472,7 +472,7 @@ const Tab = (
     .attrs({
       id: tabId(id),
       "aria-controls": id,
-      "aria-label": face === null ? undefined : label,
+      "aria-label": face === undefined ? undefined : label,
       "aria-selected": open ? "true" : "false",
       "aria-description": row.description || undefined,
       tabindex: open ? "0" : "-1",
@@ -484,7 +484,9 @@ const Tab = (
         .class("lf-tab-name")
         .attrs(said ?? {})
         .children(
-          face === null ? label : h.span.class("lf-tab-face").prop("innerHTML", face),
+          face === undefined
+            ? label
+            : h.span.class("lf-tab-face").prop("innerHTML", face),
         ),
       row.summarized &&
         h.span
@@ -765,14 +767,6 @@ export function inlineTabs<Msg, const C extends View.Input<Msg, unknown>>(
   },
   drawnPanels: C,
 ) {
-  const plain = {
-    summary: null,
-    group: null,
-    face: null,
-    changes: 0,
-    asked: null,
-    onMe: false,
-  };
   return h
     .el("lf-tabs")
     .attrs({
@@ -788,7 +782,7 @@ export function inlineTabs<Msg, const C extends View.Input<Msg, unknown>>(
         key: id,
         props: {
           facts: {
-            panels: panels.map((panel) => ({ ...plain, ...panel })),
+            panels,
             label,
             root: false,
             flow: false,

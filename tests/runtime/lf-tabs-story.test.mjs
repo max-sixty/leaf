@@ -20,23 +20,10 @@ import {
 } from "../../packages/default/widgets/lf-tabs.js";
 import { EMPTY_SEARCH_COUNTS } from "../../packages/default/widgets/search-counts.js";
 
-/** @param {string} id @param {object} [more] */
-const panel = (id, more = {}) => ({
-  id,
-  label: id,
-  summary: null,
-  group: null,
-  face: null,
-  changes: 0,
-  asked: null,
-  onMe: false,
-  ...more,
-});
-
 /** @param {string | null} activeView */
 const setOf = (activeView, ids = ["one", "two", "three"]) => ({
   facts: {
-    panels: ids.map((id) => panel(id)),
+    panels: ids.map((id) => ({ id, label: id })),
     root: false,
     flow: false,
     label: "Views",
@@ -135,10 +122,13 @@ const asked = (counts) => ({
 test("a tab says whose turn its panel is, and what it shows only as a mark", () => {
   /** @param {object} given @param {boolean} [side] */
   const row = (given, side = true) => {
-    const { answer, icon, description } = rowFacts(panel("item", given), {
-      side,
-      agent: "Claude",
-    });
+    const { answer, icon, description } = rowFacts(
+      { id: "item", label: "item", ...given },
+      {
+        side,
+        agent: "Claude",
+      },
+    );
     return [icon, answer, description];
   };
   const cases = [

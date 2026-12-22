@@ -903,8 +903,8 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(engine, request, serve):
     """A phone's user sorts a long column one card after another. The column a card goes
     to can stand many windows below, so the view stays where the card was, and the next
     card is under the thumb. A key on the same button takes the view along, since the
-    next key acts on the card it moved. The user has pressed an earlier card's grip,
-    which holds focus until the first tap. A ratio of 1 fails where the browser rounds a
+    next key acts on the card it moved. The user has pressed the card's own
+    grip, which holds focus until the first tap. A ratio of 1 fails where the browser rounds a
     card's edge."""
     browser = request.getfixturevalue(engine)
     context = browser.new_context(
@@ -914,6 +914,7 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(engine, request, serve):
     page.locator("#report-1 .lf-grip").tap()
     expect(page.locator("#report-1 .lf-grip")).to_be_focused()
     page.locator("#report-10").evaluate("card => card.scrollIntoView()")
+    page.locator("#report-10 .lf-grip").tap()
     for i in (10, 11):
         button = page.get_by_role("button", name=f"Move Report {i} to Later")
         with sending(page, "the tapped move"):
@@ -969,9 +970,10 @@ def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
 # The last move and the release in one task, as a busy page hears them, which the driver
 # can't send.
 RELEASED_AS_IT_CROSSES = """(grip, [clientX, clientY]) => {
+  const { pointerId } = window.pressed;
   for (const type of ["pointermove", "pointerup"])
     grip.dispatchEvent(new PointerEvent(type, {
-      bubbles: true, composed: true, clientX, clientY, pointerId: 1, pointerType: "mouse",
+      bubbles: true, composed: true, clientX, clientY, pointerId, pointerType: "mouse",
       isPrimary: true, buttons: type === "pointerup" ? 0 : 1,
     }));
 }"""
@@ -992,7 +994,12 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
     )
     scroll_settled(page)
     before = page.evaluate("scrollY")
+    page.evaluate(
+        "() => addEventListener('pointerdown', (event) => { window.pressed = event; })"
+    )
     later = page.locator("#later").bounding_box()
+    # The user has clicked the first card's grip, which holds focus until they drag it.
+    page.locator("#report-20 .lf-grip").click()
     for i in (20, 21, 22):
         grip = page.locator(f"#report-{i} .lf-grip")
         x, y = centre(grip)

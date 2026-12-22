@@ -17,7 +17,7 @@
    (browser-support.md, "State-preserving content reordering"), and lets go of another card
    the keys hold. A click puts the user on the grip, where the keys go on from. A key on a phone's button that moves the card focuses the grip too, since
    the move takes that button away, and brings the card into view where it lands. A tap
-   there leaves the view, and the focus, where the user is.
+   there leaves the view where the user is, so it takes focus off the grip first.
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -132,6 +132,7 @@ const CardMessage = UiSchema.TaggedEnum({
   PressedDestination: { column: Schema.String, byKey: Schema.Boolean },
   PressedGrip: {},
   ClickedGrip: {},
+  PressedButton: {},
 });
 type CardMsg = typeof CardMessage.Type;
 
@@ -284,6 +285,7 @@ export const Card = Html.component({
         ? $.model
         : $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
     ClickedGrip: ($) => $.run(standing),
+    PressedButton: ($) => $.run(HtmlCommand.blur(Grip, noop)),
   },
   view: (h) => {
     const face = h.reads.face ?? null;
@@ -352,7 +354,9 @@ export const Card = Html.component({
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
                         .attr("disabled", face.movable ? undefined : "")
-                        .on("mousedown", () => undefined, { preventDefault: "always" })
+                        .on("mousedown", CardMessage.PressedButton(), {
+                          preventDefault: true,
+                        })
                         .on("click", ({ pointerType }) =>
                           CardMessage.PressedDestination({
                             column,

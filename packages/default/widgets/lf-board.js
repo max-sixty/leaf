@@ -850,16 +850,19 @@ export const Board = Html.component({
 const REST = 120;
 
 /** The board's cards dragged by a pointer (`Sortable.trackDrag`), and the board's
- *  writing direction.
+ *  writing direction. A drag takes focus off a grip that has it, since Chromium scrolls
+ *  to a focused card as it moves (browser-support.md, "State-preserving content
+ *  reordering").
  *
- *  Works around Effect: `Sortable` drags from more presses than a board can give it, and
- *  misses a scroll. Leaf needs a mouse on a card's words to select them, a finger's swipe
- *  from a grip to move nothing, and the mark to stay under a still pointer as the wheel
- *  scrolls the page. `Sortable` starts a mouse's drag anywhere on a row, a finger's as
- *  soon as it moves, and reads the slot only as the pointer moves. Changed args let its
- *  press go, so the board changes them for a press it refuses, and a scroll repeats the
- *  last move. An option in `Sortable` for each press, and its own reading of a scroll,
- *  would remove this. */
+ *  Works around Effect: what starts a drag in `Sortable`, and what moves its slot.
+ *  - A mouse selects a card's words, which `Sortable` takes as a drag of the card.
+ *  - A finger's swipe that starts on a grip moves nothing, where `Sortable` drags at once.
+ *  - The mark stays under a still pointer as the wheel scrolls, where `Sortable` reads the
+ *    slot again only as the pointer moves.
+ *
+ *  Changed args let go of a press, so the first two change them (`refuse`), and a scroll
+ *  repeats the last move. The first goes if a card drags by its words too, and the others
+ *  if a swipe may drag and the mark may lag. */
 const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =>
   Stream.callback         ((queue) =>
     Effect.gen(function* () {
@@ -897,8 +900,13 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
         Stream.runForEach((event) =>
           Effect.sync(() => {
             dragging = event._tag !== "Dropped" && event._tag !== "Cancelled";
-            if (event._tag === "Started" && performance.now() < rested) refuse();
-            else Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
+            if (event._tag === "Started" && last && last.timeStamp < rested) {
+              refuse();
+              return;
+            }
+            Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
+            if (event._tag === "Started")
+              host.querySelector             (".lf-grip:focus")?.blur();
           }),
         ),
       );

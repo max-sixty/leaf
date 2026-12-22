@@ -639,8 +639,8 @@ selector for the focused editor asks for `:focus`. A plain page shows that in no
 
 `moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
 moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the
-page where it is. Effect UI moves keyed nodes this way, so a press that drags a board's
-card gives its grip no focus (`lf-card.ts`, `PressedGrip`). Recheck: on a page of 60
+page where it is. Effect UI moves keyed nodes this way, so a drag of a board's card
+gives its grip no focus and takes off what it has (`lf-board.ts`, `TrackCards`). Recheck: on a page of 60
 paragraphs scrolled to 3,750px, move the paragraph whose button has focus to the top of
 the page; the gap closes once the page stays.
 

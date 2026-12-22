@@ -274,9 +274,8 @@ lf-card.lf-lands-after::after {
   inset-block: auto -1px;
 }
 /* The card's name under the pointer that drags it, no wider than its words, so the line
-   beside it shows. `Sortable` writes how far the pointer
-   has gone from the press, plus what the page has scrolled, which the anchor makes up
-   for. */
+   beside it shows. `Sortable` writes how far the pointer has gone from the press, plus
+   what the page has scrolled, which the anchor makes up for. */
 lf-column:has(> lf-card.lf-inhand),
 lf-card.lf-inhand {
   z-index: 1;
@@ -295,7 +294,7 @@ lf-card.lf-inhand::after {
   position-anchor: --lf-inhand;
   inset: anchor(top) anchor(right) auto auto;
   translate: var(--sortable-drag-x, 0px) var(--sortable-drag-y, 0px);
-  max-inline-size: 75%;
+  max-inline-size: calc(0.75 * anchor-size(width));
   box-sizing: border-box;
   padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);
@@ -305,4 +304,7 @@ lf-card.lf-inhand::after {
   font: var(--lf-font-title);
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
+}
+lf-card.lf-inhand:not([label])::after {
+  content: attr(id);
 }

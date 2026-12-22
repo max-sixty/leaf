@@ -388,8 +388,14 @@ test("board card placement and drag invariants hold across every gesture interle
     ],
     invariant: ({ model, pending }) => {
       if (model.drag !== null) {
-        const placed = Object.values(model.drag.placement).flat().sort();
+        const { card, to, placement } = model.drag;
+        const placed = Object.values(placement).flat().sort();
         assert.deepEqual(placed, cardIds, "drag never drops or duplicates a card");
+        const beside = to && placement[to.column]?.filter((id) => id !== card);
+        assert.ok(
+          to === null || (beside && to.index >= 0 && to.index <= beside.length),
+          "the card lands at a slot of a declared column",
+        );
         assert.ok(
           cardIds.includes(model.drag.card),
           "dragged card belongs to the board",

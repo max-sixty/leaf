@@ -18,8 +18,8 @@ when that turn ends. A repeated start for the same event starts nothing new. Ear
 when the visitor focuses a text box, the Worker posts `/_leaf/agent/prewarm`, and the
 adapter composes the page's layer while they type, so their write doesn't wait for it.
 Codex has the prepared Leaf plugin installed and runs its hooks, as a terminal agent's
-Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds only
-the session's environment and scope. Each turn is bound to its delivery id, sent as
+Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds the
+session's environment and scope and how to answer a visitor. Each turn is bound to its delivery id, sent as
 `clientUserMessageId`, so the turn's follower knows its turn from the start. The agent
 answers each update with `leaf thread reply`, as on every other harness.
 
@@ -207,8 +207,8 @@ HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-# Environment facts supplement the installed Leaf skill. The agent discovers and
-# reads that skill and its references through Codex's ordinary plugin mechanism.
+# What a visitor's comment needs, in one text: the agent opens the installed skill, which
+# it finds through Codex's ordinary plugin mechanism, only to look something up.
 CODEX_INSTRUCTIONS = (
     (Path(__file__).parent / "hosted-agent.md").read_text(encoding="utf-8").strip()
 )

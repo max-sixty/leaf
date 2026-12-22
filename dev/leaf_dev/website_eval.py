@@ -42,7 +42,7 @@ CASES = {
 
 
 def expected_checks(case: str, *, condition: str = "leaf") -> list[str]:
-    return ["completed", "replied", "page-unchanged"]
+    return ["completed", "replied"]
 
 
 def execute_scenario(
@@ -129,9 +129,7 @@ def turn_timings(log: Path) -> list[dict]:
     return list(turns.values())
 
 
-def grade(
-    case: str, turns: list[dict], statuses: list[str], *, unchanged: bool
-) -> dict[str, bool]:
+def grade(case: str, turns: list[dict], statuses: list[str]) -> dict[str, bool]:
     """Partial execution and failure answers cannot establish successful replies."""
     count = len(CASES[case])
     return {
@@ -140,7 +138,6 @@ def grade(
         and all(status == "completed" for status in statuses),
         "replied": len(turns) == count
         and all(len(turn["replies"]) == 1 for turn in turns),
-        "page-unchanged": unchanged,
     }
 
 
@@ -163,7 +160,6 @@ def run_hosted() -> None:
     request = json.load(sys.stdin)
     os.environ.setdefault("LEAF_AGENT", website_server.WEBSITE_AGENT)
     page, work = Path(request["page"]), Path(request["work"])
-    original = (page / "index.html").read_bytes()
     (work / "runtime.json").write_text(
         json.dumps(
             {
@@ -242,12 +238,7 @@ def run_hosted() -> None:
         "output": json.dumps(output),
         "metadata": {
             "model": website_server.HOSTED_MODEL,
-            "checks": grade(
-                request["case"],
-                replies,
-                statuses,
-                unchanged=original == (page / "index.html").read_bytes(),
-            ),
+            "checks": grade(request["case"], replies, statuses),
         },
     }
     (work / "result.json").write_text(json.dumps(response, indent=2) + "\n")

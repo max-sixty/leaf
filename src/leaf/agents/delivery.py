@@ -462,6 +462,7 @@ DELIVERY = Record(
     since=82,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
+ANSWER_REF = re.compile(rf"{DELIVERY_ID.pattern}:\d+:.+")
 
 
 class DeliveryIdConflict(RuntimeError):

@@ -35,8 +35,8 @@ one. Each line says when, what the text is, and which function or file holds the
 - **A turn on Codex**: the whole delivery as a `leaf_delivery` tool output, from the
   desktop app or the website's host (`codex.app_server_turn_start_params`), or a pointer
   through `codex queue` (`delivery.delivery_pointer_xml`).
-- **A new conversation on leaf.page**: where the agent is and what its work covers
-  (`worker/leaf_website/hosted-agent.md`).
+- **A new conversation on leaf.page**: where the agent is, what its work covers and how
+  to answer a visitor (`worker/leaf_website/hosted-agent.md`).
 
 ### Background forks
 

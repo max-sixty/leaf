@@ -480,19 +480,6 @@ const sends = (node: SourceElement, form: SourceElement): boolean =>
     : node.tag === "input" && attrOf(node, "type") === "submit") &&
   (node.attrs.formmethod ?? form.attrs.method ?? "").toLowerCase() !== "dialog";
 
-const spoken = (node: SourceNode): string =>
-  typeof node === "string"
-    ? node
-    : node.attrs["aria-hidden"] === "true"
-      ? ""
-      : node.children.map(spoken).join("");
-/** A submit button's own words. */
-const labelOf = (node: SourceElement) =>
-  node.attrs["aria-label"] ||
-  spoken(node).replace(/\s+/g, " ").trim() ||
-  node.attrs.value ||
-  "Submit";
-
 const required = (node: SourceElement, name: string): string => {
   if (!Object.hasOwn(node.attrs, name)) throw new Error(`${node.tag} needs ${name}`);
   return node.attrs[name]!;
@@ -662,11 +649,16 @@ function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
   return reading && "action" in reading ? reading : null;
 }
 
+// The words on the answer pressed, which a choice records under the button's name.
+const answersIn = (says: unknown) =>
+  isRecord(says) ? Object.values(says).map(String) : [];
+
 // The choice in force, or null where the newest one holds no values, as one withdrawn does.
 function recordedChoice(state: WidgetState | undefined) {
   const choice = verbOf(state, "choose");
   if (!choice?.action || !isRecord(choice.detail.values)) return null;
-  return { values: choice.detail.values as Configuration };
+  const { values, says } = choice.detail;
+  return { values: values as Configuration, says: answersIn(says)[0] };
 }
 
 function tuneValues(state: WidgetState | undefined) {
@@ -691,8 +683,12 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { settings: Configuration },
   AimedPreset: { settings: Schema.NullOr(Configuration) },
   // The form's own events. `left` names the disabled fields a submission leaves out, and
-  // `button` is which of the form's submit buttons sent it.
-  Submitted: { left: Schema.Array(Schema.String), button: Schema.Number },
+  // `button` is which of the form's submit buttons sent it, reading `says`.
+  Submitted: {
+    left: Schema.Array(Schema.String),
+    button: Schema.Number,
+    says: Schema.optional(Schema.String),
+  },
   WasReset: { names: Schema.Array(Schema.String) },
   Withdrew: {},
   // A press on a reset button while it undoes, with its form's fields.
@@ -702,7 +698,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedSubmit: { button: Schema.Number },
   PressedReset: {},
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
-  ReadInstruction: { text: Schema.String },
+  // What the page shows now as `<lf-playground-output>` and on each submit button.
+  ReadWords: { instruction: Schema.String, labels: Schema.Array(Schema.String) },
   MeasuredControls: { height: Schema.Number },
   RestoreSampleFocus: {},
 });
@@ -737,8 +734,9 @@ const Model = Schema.Struct({
   // (waiting to commit), `false` means sent (in flight or kept after a refusal).
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
-  // What `<lf-playground-output>` last read as.
+  // What `<lf-playground-output>` and each submit button last read as.
   instruction: Schema.String,
+  labels: Schema.Array(Schema.String),
   controlsHeight: Schema.NullOr(Schema.Number),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
@@ -923,7 +921,7 @@ function standingChoice(props: Props, model: Model, forms: ParsedForms) {
   if (!recorded) return null;
   const { values } = recorded;
   return {
-    values,
+    ...recorded,
     chosen: fields.every(
       ({ name, sent }) =>
         !sent || !Object.hasOwn(values, name) || same(values[name], model.values[name]),
@@ -986,6 +984,26 @@ const submitsOf = (host: HTMLElement) =>
   [
     ...host.querySelectorAll<HTMLButtonElement | HTMLInputElement>(`[${STANDING}]`),
   ].filter((button) => belongsTo(host, button));
+
+/** The words the page shows on a submit button: its `aria-label`, or what its styles leave
+ *  of its own. The page's own reading of the words it draws (`says`, `drawn`) finds none
+ *  on a button in a tab put away, whose question On Me still lists. */
+const labelOn = (button: HTMLButtonElement | HTMLInputElement) => {
+  const { visibility } = getComputedStyle(button);
+  const shown = (node: Node): string => {
+    if (node instanceof Text) return node.data;
+    if (!(node instanceof Element) || node.getAttribute("aria-hidden") === "true")
+      return "";
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.visibility !== visibility) return "";
+    const said = [...node.childNodes].map(shown).join("");
+    return node.localName !== "br" && /^(inline|contents)/.test(style.display)
+      ? said
+      : ` ${said} `;
+  };
+  const own = button.getAttribute("aria-label") ?? [...button.childNodes].map(shown).join("");
+  return own.replace(/\s+/g, " ").trim() || button.value || "Submit";
+};
 
 /** The names of the fields a form's reset clears. */
 const namesIn = (host: HTMLElement, form: HTMLFormElement | null) =>
@@ -1169,11 +1187,9 @@ const hearing = (
             (event) => {
               const form = ownForm(event);
               if (!form) return;
-              const button = submitsOf(host).findIndex(
-                (each) => each === event.submitter,
-              );
+              const button = submitsOf(host).find((each) => each === event.submitter);
               const sending = event.submitter
-                ? button >= 0
+                ? button !== undefined
                 : submitOf(host)?.form === form;
               // A dialog's form closes it; any other would leave the page.
               if (sending || form.method !== "dialog") event.preventDefault();
@@ -1185,7 +1201,8 @@ const hearing = (
                       ? [name]
                       : [],
                   ),
-                  button,
+                  button: button ? submitsOf(host).indexOf(button) : -1,
+                  ...(button && { says: labelOn(button) }),
                 }),
               );
             },
@@ -1383,28 +1400,37 @@ const showing = (
             control.dispatchEvent(new Event(type, { bubbles: true }));
         }
         telling.now = null;
-        readInstruction();
+        readWords();
       };
-      // What the output reads as now. A page script writes its words after the field they
-      // follow has drawn, so the output's own changes read it again.
-      const readInstruction = () => {
+      // What the output and the submit buttons read as now. A page script writes its words
+      // after the field they follow has drawn, and its styles may choose a button's by how
+      // the button stands, so their own changes read them again.
+      const readWords = () => {
         const output = outputElementOf(host);
-        if (!output) return;
-        if (output !== watched) {
-          watched = output;
+        const submits = submitsOf(host);
+        const next = output ? [output, ...submits] : submits;
+        if (next.length !== watched.length || next.some((node, at) => node !== watched[at])) {
+          watched = next;
           rewritten.disconnect();
-          rewritten.observe(output, {
-            childList: true,
-            characterData: true,
-            subtree: true,
-          });
+          for (const node of next)
+            rewritten.observe(node, {
+              attributes: true,
+              childList: true,
+              characterData: true,
+              subtree: true,
+            });
         }
-        const text = says(get, output, { format: "lines" }).trim();
-        Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
+        Queue.offerUnsafe(
+          queue,
+          Message.ReadWords({
+            instruction: output ? says(get, output, { format: "lines" }).trim() : "",
+            labels: submits.map(labelOn),
+          }),
+        );
       };
-      let watched: HTMLElement | null = null;
+      let watched: readonly Element[] = [];
       const rewritten = yield* Effect.acquireRelease(
-        Effect.sync(() => new MutationObserver(readInstruction)),
+        Effect.sync(() => new MutationObserver(readWords)),
         (observer) => Effect.sync(() => observer.disconnect()),
       );
 
@@ -1620,6 +1646,7 @@ export const Playground = Html.component({
       retained: {},
       keptKey: "",
       instruction: "",
+      labels: [],
       controlsHeight: null,
       focusedSample: false,
       restoreSampleFocus: 0,
@@ -1684,7 +1711,7 @@ export const Playground = Html.component({
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands);
     },
-    Submitted: ($, { left, button }) => {
+    Submitted: ($, { left, button, says }) => {
       const { props, model } = $;
       const forms = parseForms(props);
       const standing = standingChoice(props, model, forms);
@@ -1696,6 +1723,8 @@ export const Playground = Html.component({
       if (again || unanswered || !verbOf(props.state, "choose")?.available) return $;
       const { retained, commands } = commit(props, model);
       const names = sentNames(props).filter((name) => !left.includes(name));
+      const { name, value = "" } = pressed?.attrs ?? {};
+      const answer = says ?? standing?.says ?? value;
       return $.evolve({ retained, cleared: null }).run(
         ...commands,
         RecordAction.make({
@@ -1703,15 +1732,12 @@ export const Playground = Html.component({
           detail: {
             values: {
               ...picked(model.values, names),
-              ...(pressed?.attrs.name && {
-                [pressed.attrs.name]: pressed.attrs.value ?? "",
-              }),
+              ...(name && { [name]: value }),
             },
+            ...(name && { says: { [name]: answer } }),
             ...(model.instruction && { instruction: model.instruction }),
           },
-          says: pressed?.attrs.name
-            ? `Chose “${labelOf(pressed)}”`
-            : `Sent ${named(props)}`,
+          says: name ? `Chose “${answer}”` : `Sent ${named(props)}`,
         }).pipe(Command.asNoop),
       );
     },
@@ -1720,12 +1746,11 @@ export const Playground = Html.component({
       const { props, model } = $;
       const standing = standingChoice(props, model, parseForms(props));
       if (!standing || !verbOf(props.state, "choose")?.available) return $;
-      const { button } = standing;
       return $.run(
         RecordAction.make({
           verb: "choose",
           detail: {},
-          says: `Withdrew ${button?.attrs.name ? `“${labelOf(button)}”` : named(props)}`,
+          says: `Withdrew ${standing.says ? `“${standing.says}”` : named(props)}`,
         }).pipe(Command.asNoop),
       );
     },
@@ -1735,8 +1760,10 @@ export const Playground = Html.component({
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
-    ReadInstruction: ($, { text }) =>
-      $.model.instruction === text ? $ : $.evolve({ instruction: text }),
+    ReadWords: ($, words) =>
+      $.model.instruction === words.instruction && same($.model.labels, words.labels)
+        ? $
+        : $.evolve(words),
     MeasuredControls: ($, { height }) =>
       $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
   },
@@ -1778,6 +1805,9 @@ export const Playground = Html.component({
         ? null
         : (refused ?? (stands && (stands === "chosen" ? WITHDRAW : SEND_CHANGES)));
     };
+    // The words on a button, or before the page has drawn it those in its markup.
+    const labelOf = (node: SourceElement) =>
+      model.labels[submits.indexOf(node)] ?? sourceText(node).trim();
     const ready = Boolean(choose?.available);
     const [first] = submits;
     // An answer keeps its own words, so what a press on it would do stands beside it.
@@ -2000,12 +2030,15 @@ export default defineWidget("lf-playground", Playground, {
   answered: (state: WidgetState) => recordedChoice(state) !== null,
   answerWords(value: unknown) {
     if (!isRecord(value) || !isRecord(value.values)) return "Withdrawn";
-    return typeof value.instruction === "string"
-      ? value.instruction
-      : Object.entries(value.values as Configuration)
-          .map(([name, item]) => [name, words(item, ", ")] as const)
-          .filter(([, said]) => said)
-          .map(([name, said]) => `${name}: ${said}`)
-          .join(", ");
+    const { values, says, instruction } = value;
+    const sent =
+      typeof instruction === "string"
+        ? instruction
+        : Object.entries(values as Configuration)
+            .map(([name, item]) => [name, words(item, ", ")] as const)
+            .filter(([name, said]) => said && !(isRecord(says) && name in says))
+            .map(([name, said]) => `${name}: ${said}`)
+            .join(", ");
+    return [...answersIn(says), sent].filter(Boolean).join(" · ");
   },
 });

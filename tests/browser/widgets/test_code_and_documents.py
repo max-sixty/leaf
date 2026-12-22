@@ -1919,9 +1919,8 @@ only
         "        start -= 1;"
     )
     first, last = ends
-    line = page.locator("#walk .lf-code-line").first.bounding_box()
-    assert line is not None
-    for start in (first, (line["x"] + 8, first[1])):
+    for start in (first, (gutter[0] + 8, first[1])):
+        page.evaluate("getSelection().removeAllRanges()")
         select(page, start, last)
         assert page.evaluate("getSelection().toString()") == excerpt
         assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())

@@ -976,16 +976,16 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
     # can be the save's follow-up. That read has to end before the next write: one that
     # brought in the new text would make the words watch take Ctrl+S, whose work it is,
     # as what put the saved words away.
-    answered = []
-
-    def read_back(response):
-        if not response.url.endswith("/api/files/notes"):
-            return False
-        if response.request.method == "POST":
-            answered.append(response)
-        return bool(answered) and response.request.method == "GET"
-
-    with page.expect_response(read_back), receipt("Baseline notes.\nDraft."):
+    with (
+        receipt("Baseline notes.\nDraft.") as saved,
+        page.expect_response(
+            lambda response: (
+                response.request.method == "GET"
+                and response.url.endswith("/api/files/notes")
+                and saved.is_done()
+            )
+        ),
+    ):
         page.keyboard.press("ControlOrMeta+s")
     expect(widget.locator(".lf-file-editor-retry")).not_to_have_attribute(
         "aria-disabled", "true"

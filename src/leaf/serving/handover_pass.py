@@ -17,7 +17,8 @@ the millisecond, so one made in the millisecond of the save counts as after it. 
 inside a turn coalesce into the one reading at its handover, and `QUIET_S` coalesces
 saves that keep landing after it, such as a build the agent left running. The server
 makes a save live only once a reading is due, so on a page with no tab open the saves
-inside a turn make no revisions. A page nobody holds has nobody to tell. The reading
+inside a turn make no revisions. A page nobody holds has nobody to tell, so its revision
+waits for the session that takes it up. The reading
 outlives the server, so a page served again reads only a revision no reading has read:
 an older page, its first time served by this Leaf, is read once. A reading runs in a process of its own at low priority, away from the server that
 answers the user's updates, and a server waits for its reading before it looks again.

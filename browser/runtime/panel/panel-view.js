@@ -170,7 +170,7 @@ import {
 import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
 import { CommentSeat } from "../annotations/composing/box.js";
 import { attachPanelLeaf, PanelSeat } from "./leaf-icon.js";
-import { CommentField, restPress } from "../records/comment-field.js";
+import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 
@@ -512,18 +512,23 @@ const fieldBox = (
             : null,
         );
 };
-// The newer page that waits for the user, on a line over the row while the field can't say
-// it (field.ts, `covered`), in the field's own words and with its press.
+// The newer page that waits for the user, on a line over the words while the field can't
+// say it (field.ts, `covered`), in the field's own words and with its press beside them,
+// away from Send.
 const readyLine = (h   , ready        ) =>
   h.div
     .key("ready")
     .class("lf-fp-ready")
     .children(
       h.span.attr("data-lf-voice", "leaf").children(ready),
-      restPress(
-        h,
-        { word: actionName("open-latest"), keys: [] },
-        FloatingPanelMessage.PressedReady(),
+      actionPress(h, "inline", "lf-compose-press", undefined, { key: "latest" }, (press) =>
+        press
+          .attr("data-lf-control", "")
+          .attr("tabindex", "-1")
+          .on("mousedown", () => undefined, keepsFocus)
+          .on("click", FloatingPanelMessage.PressedReady())
+          .onMount(StandsWhereTheUserIs({}))
+          .children(actionName("open-latest")),
       ),
     );
 // Enter on the thread lands the user in its reply as a card's does

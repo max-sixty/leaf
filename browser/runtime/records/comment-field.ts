@@ -1452,7 +1452,7 @@ const CommentFieldNoDeps = Html.component({
             ).onMount(StandsWhereTheUserIs({}))
           : null,
         BoxHint(h, { key: "hint", props: hint }),
-        rest ? restPress(h, rest, FieldMessage.PressedRest()) : null,
+        rest ? restPress(h, rest) : null,
       );
     return h.div
       .class("lf-compose-seat")
@@ -1573,7 +1573,7 @@ export const SeatedSend = Component.provide(SeatedSendNoDeps, [fieldServices]);
 // where it stands, and acts there, as the key it shows would, so it is pressed where the
 // user stands (dom/press.js, `standsFor`), and a surface open there, such as a thread's
 // card, isn't put away at its release.
-const StandsWhereTheUserIs = Mount.make(
+export const StandsWhereTheUserIs = Mount.make(
   "CommentField.restPress",
   {},
   (press: HTMLElement) =>
@@ -1582,11 +1582,7 @@ const StandsWhereTheUserIs = Mount.make(
       return Component.noop;
     }),
 );
-export const restPress = <M>(
-  h: Html.H<M>,
-  { word, keys, hint, tone }: RestPress,
-  pressed: M,
-) =>
+const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
   h.span
     .key("rest")
     .attrs(selectableAttributes("button", "lf-compose-press", "inline"))
@@ -1597,7 +1593,7 @@ export const restPress = <M>(
     .attr("tabindex", "-1")
     .attr(NOTICE_PRESS, "")
     .on("mousedown", () => undefined, { preventDefault: "always" })
-    .on("click", pressed)
+    .on("click", FieldMessage.PressedRest())
     .onMount(StandsWhereTheUserIs({}))
     .children(
       h.span.class("lf-compose-press-word").children(word),

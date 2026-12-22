@@ -38,6 +38,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import codex as codex_model
+from leaf.commands import hooks as hooks_model
 from leaf.records import transaction as transaction_model
 
 # Each harness's own registrations of Leaf's hooks (`harness.hook_harness`); Pi's
@@ -311,7 +312,7 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
     """Where Leaf's hooks module isn't running in the session, only a `leaf wait` the
     agent runs brings it a comment, so taking a page says so, and so does the message
     that wakes it for one. The page tells the user that comments don't reach the agent,
-    until the agent waits for them. Where the module delivers, none of them does."""
+    until the agent waits for them, and still does after a compaction. Where the module delivers, none of them does."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-silent")
     monkeypatch.delenv("LEAF_DELIVERS")
 
@@ -332,7 +333,17 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
 
     assert activity_reading(page_dir)["intervention"] == "relay"
     assert f"`leaf wait {page_dir}` hands you" in woken_with()
-    sessions_model.record_hook_seen("cc-silent")
+    # A compaction's command hook runs without the module, and hands over nothing.
+    compacted = {
+        "hook_event_name": "SessionStart",
+        "source": "compact",
+        "session_id": "cc-silent",
+    }
+    monkeypatch.delenv("LEAF_DELIVERS")
+    hooks_model.cmd_hook("claude-code", compacted)
+    assert activity_reading(page_dir)["intervention"] == "relay"
+    monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
+    hooks_model.cmd_hook("claude-code", compacted)
     assert activity_reading(page_dir)["intervention"] is None
     assert "arrives with this message" in woken_with()
 

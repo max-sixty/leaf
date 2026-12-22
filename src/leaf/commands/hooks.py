@@ -139,10 +139,12 @@ def cmd_hook(
     sid = payload.get("session_id") or ""
     if not sid:
         return
-    # Capability evidence for hook transport and open-turn activity, plus the
-    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
-    moved = record_hook_seen(sid)
     hooked = hook_harness(harness, sid)
+    # Capability evidence for hook transport and open-turn activity, plus the
+    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`). A command hook that runs
+    # where nothing hands over input, as Claude Code's after a compaction does without
+    # Leaf's module, is no such evidence.
+    moved = not hooked.hooks_silent() and record_hook_seen(sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
     if moved and event != "UserPromptSubmit":

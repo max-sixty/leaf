@@ -1,9 +1,10 @@
 /* Leaf's CodeMirror adapter owns focus admission and document-local reveals.
  *
- * Runtime comment fields and package file editors share this view. Native focus never
- * reveals an enclosing frame, and editor reveal requests use Leaf's scroll owner
- * before CodeMirror can invoke its native mobile-viewport fallback. That fallback
- * also runs on desktop when a classic horizontal scrollbar reduces visualViewport.
+ * Runtime comment fields and package file editors share this view. Except under a finger
+ * (`focus`), native focus never reveals an enclosing frame, and editor reveal requests
+ * use Leaf's scroll owner before CodeMirror can invoke its native mobile-viewport
+ * fallback. That fallback also runs on desktop when a classic horizontal scrollbar
+ * reduces visualViewport.
  * The canonical navigation compartment survives retained states and is installed
  * when a caller replaces the complete state. Editor history and local scrollports
  * remain CodeMirror's. The scroll handler honors its requested alignment and
@@ -15,6 +16,7 @@
  * this one: that keeps CodeMirror off the opening of a page that never edits, and a
  * caller that imports CodeMirror statically still gets the class synchronously.
  */
+import { coarsePointer } from "../base/pointer.js";
 import { setScroll } from "../dom/arrivals.js";
 import { canPlaceFocus } from "../dom/focus-targets.js";
 import { scrollContainer } from "../dom/geometry.js";
@@ -229,6 +231,8 @@ function editorViewOver({
     // Safari reveals a retained inactive contenteditable selection even when native
     // focus prevents scrolling. Detach only this editor's selection before arrival,
     // then place its recorded caret; composed ranges reach closed shadow roots.
+    // Under a finger the focus may scroll the page, which is how Safari before iOS
+    // 27.3 lifts a field over the on-screen keyboard (browser/browser-support.md).
     focus() {
       if (!canPlaceFocus()) return;
       const selection = this.#selection();
@@ -248,7 +252,7 @@ function editorViewOver({
         selection.removeAllRanges();
       this.#focusing = true;
       try {
-        this.contentDOM.focus({ preventScroll: true });
+        this.contentDOM.focus({ preventScroll: !coarsePointer.matches });
       } finally {
         this.#focusing = false;
       }

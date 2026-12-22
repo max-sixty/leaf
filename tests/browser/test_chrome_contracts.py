@@ -17,6 +17,7 @@ from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_KEYS_V1,
+    QUESTION_PAGE,
     live_url,
     panel_comment,
 )
@@ -793,6 +794,84 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     )
     page.mouse.up()
     assert after == scrolled
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("surface", ["card", "panel"])
+@pytest.mark.parametrize("spot", ["words", "padding"])
+def test_a_press_on_an_empty_box_starts_writing_and_leaves_the_page_still(
+    engine, surface, spot, request, serve
+):
+    """A press on an empty box, in its words or its padding, starts writing there: the
+    first key lands in the box, and the page stays where it was."""
+    url = serve(LONG_PAGE)
+    if surface == "card":
+        panel_comment(
+            serve.page_dir, "A thread on the page's middle.", {"element": "p40"}
+        )
+    page = open_page(request.getfixturevalue(engine), url)
+    page.locator("#p40").evaluate(
+        "n => scrollBy(0, n.getBoundingClientRect().top - 300)"
+    )
+    rendered(page)
+    if surface == "card":
+        page.locator('[data-lf-margin-for="p40"] .lf-margin-marker').click()
+        box = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
+    else:
+        box = page.locator('.lf-fp-field leaf-text[name="comment"]')
+    expect(box).to_be_visible()
+    rendered(page)
+    scrolled = page.evaluate("scrollY")
+    at = box.bounding_box()
+    x, y = at["width"] / 2 if spot == "words" else 1, at["height"] / 2
+    page.mouse.click(at["x"] + x, at["y"] + y)
+    expect(box).to_be_focused()
+    page.keyboard.type("Hi")
+    expect(box).to_have_js_property("value", "Hi")
+    rendered(page)
+    assert page.evaluate("scrollY") == scrolled
+
+
+# A question whose empty box can stand anywhere in the window.
+BOX_IN_THE_PAGE = QUESTION_PAGE.replace(
+    "</h1>", '</h1><div style="height: 1500px"></div>', 1
+).replace("</main>", '<div style="height: 1500px"></div></main>')
+
+
+def press_a_half_hidden_box(page, press):
+    """Scroll until the lower half of an empty box is below the window, and `press` the
+    half that shows. Returns the box and how far the page then moved."""
+    box = page.locator("#jobs .lf-another leaf-text")
+    box.evaluate("""n => {
+      const at = n.getBoundingClientRect();
+      scrollBy(0, at.top + at.height / 2 - innerHeight);
+    }""")
+    rendered(page)
+    at, scrolled = box.bounding_box(), page.evaluate("scrollY")
+    press(at["x"] + 24, at["y"] + at["height"] / 4)
+    expect(box).to_be_focused()
+    rendered(page)
+    return box, page.evaluate("scrollY") - scrolled
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_press_on_a_half_hidden_box_leaves_the_page_still(engine, request, serve):
+    """A mouse press on an empty box that runs off the window moves nothing under the
+    pointer, where a plain `focus()` scrolls the page, in Firefox by half a window."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(BOX_IN_THE_PAGE)))
+    _, moved = press_a_half_hidden_box(page, page.mouse.click)
+    assert moved == 0
+
+
+def test_a_tap_on_a_half_hidden_box_brings_it_into_view(iphone, serve):
+    """A finger's press may scroll the page, which is how Safari before iOS 27.3 lifts a
+    box over the on-screen keyboard. No keyboard opens here, so the box ends inside the
+    window."""
+    page = open_page(None, live_url(serve(BOX_IN_THE_PAGE)), context=iphone)
+    box, moved = press_a_half_hidden_box(page, page.touchscreen.tap)
+    assert moved > 0
+    at = box.bounding_box()
+    assert at["y"] + at["height"] <= page.evaluate("innerHeight")
 
 
 def test_more_room_for_a_draft_at_the_pages_end_leaves_the_page_still(

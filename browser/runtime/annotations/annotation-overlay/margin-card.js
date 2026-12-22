@@ -129,7 +129,7 @@
    They also chose outward frame expansion for comment-box Send (the card's border, shadow
    and focus ring expand from the comment field around opaque, stationary typed words) and
    smooth reply growth (unfolding arriving turns via `unfoldBlock` in
-   `records/thread/transcript.ts`), over both a detached FLIP backdrop (which carried a
+   `records/thread/answers.ts`), over both a detached FLIP backdrop (which carried a
    ~1,500-line layer and separate ring/clip bookkeeping) and a fade-and-rise opening stub
    (which blinked and shifted the words the user had just typed); stepping between threads
    (Previous/Next/Resolve) lands without a tween (`browser/AGENTS.md`, "Motion is brief
@@ -1788,13 +1788,13 @@ export function createMarginCard({
    *  card (`land`) puts the user on its thread once the card draws it. */
   function setIntent(next            , land         ) {
     if (land) landing = next.threadKey;
-    const shown = shownNow();
     const before = ownPlace();
-    if (shown?.threadKey === next.threadKey) holdReading(next.threadKey);
-    // A step to another thread at the passage moves the opening on to it.
+    if (before?.threadKey === next.threadKey) holdReading(next.threadKey);
+    // A step to another thread at the passage moves the opening on from the thread the
+    // card's place stood for to the next one.
     Atom.batch(() => {
-      if (shown && shown.threadKey !== next.threadKey)
-        opening.advance(shown.threadKey, next.threadKey);
+      if (before && before.threadKey !== next.threadKey)
+        opening.advance(before.threadKey, next.threadKey);
       cardPlace.set({ place: next, leaving: null });
     });
     // A thread or a row of its own places as its draw commits (`CardMount`).

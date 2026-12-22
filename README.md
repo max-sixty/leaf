@@ -49,12 +49,14 @@ demo agent revises your private copy in about half a minute. The
 
 ## Install
 
-Install the Leaf plugin for your harness. It bundles the `leaf` application and
-harness integration with the skills; copying the skills alone doesn't install
-Leaf.
+Leaf runs on macOS and Linux. WSL 2 is untested, and native Windows can't run it.
+Leaf needs [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
-Claude Code 2.1.275 or later, with hooks modules (an early-access Claude Code
-feature), which Leaf's hooks need:
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Claude Code 2.1.287 or later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf
@@ -66,6 +68,10 @@ Codex:
 codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf
 ```
+
+The next time Codex starts, it asks you to review Leaf's hooks. Choose “Trust all and
+continue”: the hooks hand your comments to the agent while it works, and Codex doesn't
+run them until you do.
 
 Antigravity (Desktop App and `agy` CLI):
 

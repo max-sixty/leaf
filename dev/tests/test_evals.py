@@ -413,7 +413,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     metadata = response["metadata"]
     assert metadata["checks"] == checks
     if case == "ask-choice":
-        # Both fork and writer run on claude-opus-5-5 ($4/M in, $20/M out -> $0.014 each).
+        # Both fork and writer run on claude-opus-5-6 ($4/M in, $20/M out -> $0.014 each).
         assert response["cost"] == 0.028
     else:
         assert "cost" not in response

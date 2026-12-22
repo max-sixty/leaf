@@ -243,6 +243,11 @@ lf-toc .lf-toc-start-says {
   }
 }
 
+/* An exported file shows every view of a set at once (`static-export.js`), so a list in one
+ * of them stands in it, where maps fixed to the window would draw over each other. */
+html:not([data-lf-interactive]) [data-lf-view] {
+  --lf-toc-in-view: 1;
+}
 /* In a reading column (`--lf-allocates-space: 1`) with room in its start gutter
  * (`width >= 55rem`, giving at least 80px beside the 720px column: 56px start margin
  * plus 24px column padding) on a screen at least 30rem tall under a mouse, the map
@@ -257,7 +262,7 @@ lf-toc .lf-toc-start-says {
  * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
  * they never clip behind a breakout mid-fade. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
-  @container style(--lf-allocates-space: 1) {
+  @container style(--lf-allocates-space: 1) and (not style(--lf-toc-in-view: 1)) {
     @container (width >= 55rem) {
       lf-toc {
         --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));

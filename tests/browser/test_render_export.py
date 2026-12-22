@@ -34,7 +34,12 @@ from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
-from leaf.source.render_probes import HANDOVER_DEADLINE_MS, rendered, wait_until_ready
+from leaf.source.render_probes import (
+    HANDOVER_DEADLINE_MS,
+    RENDER_VIEWPORT,
+    rendered,
+    wait_until_ready,
+)
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -508,6 +513,126 @@ def test_an_export_without_scripts_opens_views_and_shuts_folds_inside_each_other
             expect(page.get_by_text(word, exact=True)).to_be_hidden()
         page.get_by_text(summary, exact=True).click()
         seen(*inside)
+
+
+def test_an_export_without_scripts_keeps_a_page_whose_own_script_failed(
+    browser, serve, tmp_path
+):
+    """An error in the page's own script leaves the rest of the page working, so the
+    default file holds the page as Leaf drew it."""
+    serve(
+        leaf_page(
+            "Broken script",
+            '<h1>Broken script</h1><section><lf-tabs id="plans">'
+            '<lf-tab id="a" label="First"><p>First words.</p></lf-tab>'
+            '<lf-tab id="b" label="Second"><p>Second words.</p></lf-tab></lf-tabs></section>',
+            head='<script type="module" src="/page/broken.js"></script>',
+        ),
+        page_files={"broken.js": 'throw new Error("the page\'s own");'},
+    )
+    out = tmp_path / "broken.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    expect(page.get_by_text("Second words.", exact=True)).to_be_visible()
+
+
+def test_an_export_without_scripts_is_written_after_its_last_redraw(
+    browser, serve, tmp_path
+):
+    """What measures its own room, as a chart does, shows the room it has in the default
+    file, where a tab draws no box. A redraw can come as late as the machine is busy, so
+    here none comes once the file is being written."""
+    serve(
+        leaf_page(
+            "Measured",
+            '<h1>Measured</h1><section><lf-tabs id="plans">'
+            '<lf-tab id="a" label="First"><p>First words.</p></lf-tab>'
+            '<lf-tab id="b" label="Second"><p id="room"></p></lf-tab></lf-tabs></section>',
+            head='<script type="module" src="/page/measure.js"></script>',
+        ),
+        page_files={
+            "measure.js": """
+const room = document.querySelector("#room");
+let writing = false;
+new ResizeObserver(() => {
+  if (!writing) room.textContent = String(room.offsetWidth);
+}).observe(room);
+const exporter = globalThis.__leafStaticExport;
+const write = exporter?.document;
+if (exporter) exporter.document = () => {
+  writing = true;
+  return write();
+};
+""",
+        },
+    )
+    out = tmp_path / "measured.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(
+        java_script_enabled=False, viewport=RENDER_VIEWPORT
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    room = page.locator("#room")
+    expect(room).to_have_text(str(room.evaluate("room => room.offsetWidth")))
+
+
+def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
+    browser, serve, tmp_path
+):
+    """The default file shows every tab, so a contents list in one stands at that tab's top
+    rather than over the other tabs' lists. The page's own list stays the map beside the
+    column, each marker at its heading's place on the page as the file lays it out."""
+
+    def tab(name, heights):
+        return (
+            f'<lf-tab id="{name}" label="{name.title()}"><lf-toc id="{name}-list"></lf-toc>'
+            + "".join(
+                f'<h2 id="{name}-{at}">{name.title()} {at}</h2>'
+                f'<div style="height: {height}px"></div>'
+                for at, height in enumerate(heights)
+            )
+            + "</lf-tab>"
+        )
+
+    serve(
+        leaf_page(
+            "Lists",
+            '<h1 id="top">Lists</h1><lf-toc id="page-list"></lf-toc>'
+            f'<lf-tabs id="tabs" flow="page">{tab("plan", (500, 900))}'
+            f"{tab('cost', (700, 600))}</lf-tabs>",
+        )
+    )
+    out = tmp_path / "lists.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(
+        java_script_enabled=False, viewport=RENDER_VIEWPORT
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    expect(page.locator("#page-list")).to_have_css("position", "fixed")
+    for name in ("plan", "cost"):
+        listed = page.locator(f"#{name}-list")
+        expect(listed).to_have_css("position", "static")
+        assert (
+            page.locator(f"#{name}").bounding_box()["y"]
+            < listed.bounding_box()["y"]
+            < page.locator(f"#{name}-0").bounding_box()["y"]
+        )
+    off = page.evaluate("""() => {
+      const main = document.querySelector("main");
+      const top = (el) => el.getBoundingClientRect().top;
+      const start = top(document.querySelector("#top"));
+      const end = top(main) + main.scrollHeight - parseFloat(getComputedStyle(main).paddingBottom);
+      const track = document.querySelector("#page-list .lf-toc-rows").offsetHeight;
+      const markers = document.querySelectorAll("#page-list .lf-toc-marker");
+      return [...document.querySelectorAll("h1, h2")].map((heading, at) => Math.abs(
+        parseFloat(markers[at].style.getPropertyValue("--lf-toc-at"))
+          - ((top(heading) - start) / (end - start)) * track));
+    }""")
+    assert len(off) == 5 and max(off) < 2, off
 
 
 def test_an_export_without_scripts_links_its_contents_to_every_heading(

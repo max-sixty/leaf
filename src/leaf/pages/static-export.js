@@ -10,8 +10,9 @@
    find-in-page. So the file holds what each fold draws once open, such as a collapsed
    diff file's lines. Unfolding sets the fold's own state and fires no `beforematch`, so
    no widget moves its selection.
-   Refolding puts each fold back as it was and lets the page answer, so a control that
-   shows whether folds are open, such as a diff's expand-all, says what it said.
+   Refolding puts each fold back as it was, gives the page the file's layout, and lets the
+   page answer, so a control that shows whether folds are open, such as a diff's
+   expand-all, says what it said.
 
    A view an author wrote that isn't shown, such as an unopened tab or a deck's later
    card, is plain `hidden`, and only a script opens it. So the file shows every view, and
@@ -116,12 +117,22 @@
     await nextRendering();
     return opened;
   }
+  // What stands in the page and only a script can work: the Leaf icon's seat, and what a
+  // view holder draws to open one of its views.
+  const IDLE = "lf-leaf-icon, [data-lf-views] > [data-lf-offer]";
   async function refold() {
     for (const [fold, { open, hidden }] of folds) {
       if (fold instanceof HTMLDetailsElement) fold.open = open;
       if (hidden === null) fold.removeAttribute("hidden");
       else fold.setAttribute("hidden", hidden);
     }
+    // The page takes the file's layout here, so what measures itself, such as a chart or a
+    // contents map, settles in it before `document` reads the page. A page that started
+    // after reporting an error keeps `data-lf-startup-error`, which without the mark would
+    // say it couldn't start (prepaint.ts), so that goes too.
+    for (const idle of document.querySelectorAll(IDLE)) idle.setAttribute("hidden", "");
+    for (const mark of ["data-lf-interactive", "data-lf-startup-error"])
+      document.documentElement.removeAttribute(mark);
     await nextRendering();
   }
 
@@ -224,10 +235,9 @@
     // The page's runtime module, by the name the export's import map gives it.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
     for (const node of document.querySelectorAll(
-      ".lf-chrome, body [data-lf-runtime], lf-leaf-icon, [data-lf-views] > [data-lf-offer]",
+      `.lf-chrome, body [data-lf-runtime], ${IDLE}`,
     ))
       node.remove();
-    document.documentElement.removeAttribute("data-lf-interactive");
     markHighlights();
     const shown = trees().filter(
       (tree) => !(tree instanceof ShadowRoot && tree.host.localName === "lf-age"),

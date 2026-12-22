@@ -13,11 +13,11 @@ or waiting; write the file where the project keeps user files. Exporting a live 
 does not end its loop, and a page with a live sample cannot be exported.
 
 The default static export draws the page in the host's browser (as `page check --render`
-needs) with widgets in their recorded state, every tab and card shown one after another
-under its name, disclosures openable, and images/fonts embedded, with no script — small
-enough to attach, though controls do not respond. Add `--runtime` (~11 MB) when the
-reader should operate controls such as a playground; recording new Leaf choices, updates,
-and Undo still require a served page (though not an active agent).
+needs) with widgets in their recorded state, every tab, under its name, and every deck card
+shown one after another, disclosures openable, and images/fonts embedded, with no script
+— small enough to attach, though controls do not respond. Add `--runtime` (~11 MB) when
+the reader should operate controls such as a playground; recording new Leaf choices,
+updates, and Undo still require a served page (though not an active agent).
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into

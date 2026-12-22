@@ -78,8 +78,9 @@ the update or end the task it belongs to. So before you end a turn, mark as `run
 each item that you or your workers are still carrying.
 
 When an update asks for work that will outlast the turn, reply with `--task` rather than
-`--done`. The reply opens the task. Add one of two flags. `--running` says that
-something of yours carries the work, such as a worker, a build or a watch on CI.
+`--done`. The reply opens the task. Add one of two flags. `--running` says that you are
+on it now, or that something of yours carries the work, such as a worker, a build or a
+watch on CI.
 `--on-hold` says that it waits on anything else, such as another session, a review or a
 person. The task persists under the reply's id even if the user resolves the thread or
 the session ends. Where a decision on the page depends on it, `--gates widget:<id>`

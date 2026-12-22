@@ -89,4 +89,5 @@ anything still worth asking as a new decision with new ids.
 Keep a section open while the user is still commenting there.
 
 When a revision completes what an open thread discusses, reply there with the result and
-where the page shows it.
+where the page shows it. An edit you make right after the answer that promised it needs no
+second reply: end the answer's task.

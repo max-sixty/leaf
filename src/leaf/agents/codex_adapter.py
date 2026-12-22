@@ -27,6 +27,7 @@ Codex's ten-second check. Queue acceptance precedes the wake, so a failed wake c
 resend accepted input.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -53,11 +54,12 @@ from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
 from leaf.base.harness import harness_argument
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import adapter_is_live, wait_is_live
+from leaf.base.leases import adapter_is_live, adapter_lease_path, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran, session_record, turn_open
 from leaf.base.state import flocked, session_file
 from leaf.records.transaction import held_pages
+from leaf.source.layer import is_running_leaf
 
 QUEUE_TIMEOUT = 20
 # How long an idle chat may take to show a start the app never confirmed: longer than
@@ -297,7 +299,8 @@ class Offers:
 def preparing_adapter(harness: Harness, deadline: float | None = None):
     """Retain a ready adapter for `harness`'s task until the caller commits page
     ownership (`hosting.preparing_delivery`), unless a model wait this task
-    already selected remains its watcher.
+    already selected remains its watcher. An adapter another copy of Leaf runs, as an
+    update leaves it, gives way to one of this copy (`codex_run.run_adapter`).
 
     The same task start lock serializes adapter startup and no-page retirement.
     Holding it across the caller's publication lets delivery prepare before any
@@ -321,7 +324,9 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
             )
         except TimeoutError:
             raise Refused("the task's Codex delivery is still being prepared") from None
-        if adapter_is_live(session_id):
+        if adapter_is_live(session_id) and is_running_leaf(
+            json.loads(adapter_lease_path(session_id).read_bytes())
+        ):
             yield
             return
         # Existing active ownership already proves the canonical owner and
@@ -330,20 +335,20 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         # lend an ended session their former authority.
         if not held_pages(session_id):
             ensure_session(session_id, harness.owner())
-        start_adapter(harness, executable, None)
+        start_adapter(harness, executable, deadline)
         yield
 
 
-def start_adapter(harness: Harness, codex_path: str, launcher: Path | None) -> None:
-    """Start an adapter for `harness`'s task through `launcher`, or else under this
-    process's interpreter, and return once it holds its leases and its queue
-    command answers. The caller holds the task's start lock."""
+def start_adapter(harness: Harness, codex_path: str, deadline: float | None) -> None:
+    """Start an adapter for `harness`'s task and return once it holds its leases and its
+    queue command answers, or refuse one that hasn't by `deadline`. The caller holds the
+    task's start lock."""
     with starting_detached(
         ["codex", "run", "--codex-path", codex_path]
         + ["--harness", harness_argument(harness)],
         harness=harness,
         what="Codex delivery",
         log=adapter_log_path(harness.session),
-        launcher=launcher,
+        deadline=deadline,
     ):
         pass

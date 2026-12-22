@@ -814,26 +814,30 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     server runs or this Leaf started it.
 
     A server keeps the runtime and layer it started with, so what this process checks
-    may not be what the user's tab draws until the server restarts. Another Leaf is
-    another install or checkout, this one at another commit (as after a commit or an
-    in-place git update under Codex, Pi, or Antigravity), or a non-git copy at
-    another install timestamp, until its server follows the update
-    (`server_lifetime.stop_when_service_ends`, `reconnect.to_follow`). Uncommitted
-    edits don't count, since the record can't say whether they changed after the
-    server started. `leaf server start` restarts such a server under this Leaf
+    may not be what the user's tab draws until the server restarts, as the session's
+    next prompt restarts one an update left behind (`reconnect.to_move`). `leaf server
+    start` restarts such a server under this Leaf
     (`hosting.start_page`), and `page check` notes it
     (`authored_checks.source.source_advice`)."""
     server = running_server(page_dir)
     if server is None:
         return None
     served = server["runtime"]
+    return None if is_running_leaf(served) else served
+
+
+def is_running_leaf(provenance: dict) -> bool:
+    """Whether `provenance`, which another process recorded of itself
+    (`payload_provenance`), is of the Leaf this process runs. Another Leaf is another
+    install or checkout, this one at another commit (as after a commit or an update in
+    place under Codex, Pi or Antigravity), or a non-git copy at another install
+    timestamp. Uncommitted edits don't count, since the record can't say whether they
+    changed after that process started."""
     current = running_leaf()
     here = {"path": str(state.PLUGIN_ROOT), "commit": current.get("commit")}
     if current.get("commit") is None and "installed" in current:
         here["installed"] = current["installed"]
-    if all(served.get(key) == value for key, value in here.items()):
-        return None
-    return served
+    return all(provenance.get(key) == value for key, value in here.items())
 
 
 def provenance_label(provenance: dict) -> str:

@@ -63,7 +63,6 @@ def starting_detached(
     log: Path | None = None,
     deadline: float | None = None,
     module: str = "leaf",
-    launcher: Path | None = None,
 ):
     """Spawn `python -P -m MODULE ARGUMENTS --handshake FD` in a session of its own,
     and yield its announcement, then accept and confirm on context exit. `-P` keeps
@@ -71,18 +70,13 @@ def starting_detached(
 
     Detached children outlive their caller and run in `state_home()` rather than
     inheriting the caller's working directory, which a hook running inside a
-    replaceable plugin tree or a removed worktree can unlink under them (causing
-    `uv` in a later follow launch to fail on `getcwd`).
+    replaceable plugin tree or a removed worktree can unlink under them.
 
     Raises `StartRefused` with the child's reason when it refuses, exits, or has not
     answered by `deadline`, a `time.monotonic()` reading, which also bounds the wait
     for its confirmation; a child that has not answered by then is terminated.
     `what` names the child in a refusal that carries no reason of its own.
-    sys.executable is the resolved uv environment, so this skips uv. A child that
-    the copy now at this one's path runs, as the successor of a server or adapter
-    whose copy was replaced in place does, starts through that copy's `launcher`
-    instead; the handshake descriptor passes through the launcher's exec chain
-    unchanged.
+    sys.executable is the resolved uv environment, so this skips uv.
     """
     caller, child = socket.socketpair()
     try:
@@ -90,11 +84,7 @@ def starting_detached(
         with open(log or os.devnull, "wb", buffering=0) as output:
             process = subprocess.Popen(
                 [
-                    *(
-                        [str(launcher)]
-                        if launcher
-                        else [sys.executable, "-P", "-m", module]
-                    ),
+                    *(sys.executable, "-P", "-m", module),
                     *arguments,
                     "--handshake",
                     str(child.fileno()),

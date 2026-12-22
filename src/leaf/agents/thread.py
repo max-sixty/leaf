@@ -576,6 +576,7 @@ def post_reply(
     text,
     *,
     emoji: str | None = None,
+    done: bool = False,
     no_reply: bool = False,
     settlement: Settlement = REFUSE,
     attempt: str | None = None,
@@ -616,9 +617,14 @@ def post_reply(
     (`superseded-reply`); that is the one check (`_resolve_address`). At the newest input, a write goes in
     whether or not that input is still owed, and answers it only where it is. So
     progress after an answer takes in hand the newest still-open task an earlier
-    answer there opened, and an answer that declares nothing further is noted with
-    the `leaf task status ... done` that ends such a task: `--task` and then `--done` on one
-    reference both go in.
+    answer there opened, and `--task` and then `--done` on one reference both go in.
+
+    ``done`` is the agent's word that the reply leaves nothing owed. Where the thread
+    was already answered, the reply may deliver a task the agent has open there, which
+    no reply ends, so each is noted with the `leaf task status ... done` that ends it
+    (`open-own-task`). With ``parent`` alone it is refused in a thread that owes an
+    answer (`done-while-owed`), before the user reads a message the agent would have to
+    send again as the answer.
 
     A repeated ``attempt`` returns the reply it appended, matched by kind,
     progress, failure answer or answer, and answer address rather than by the
@@ -716,7 +722,7 @@ def post_reply(
             address,
             settlement,
             ephemeral,
-            done=not (ephemeral or task_spec or question or failure is not None),
+            done=done or no_reply,
         )
         if addressed is None:
             return None
@@ -873,7 +879,7 @@ def _resolve_address(
 ) -> _Address | None:
     """Check `address` against the thread it writes to; where the reply goes and what
     the command notes beside it, or None where `settlement` says to write nothing.
-    `done` says the write is an answer that declares nothing further (`post_reply`).
+    `done` says the agent declared that it leaves nothing owed (`post_reply`).
 
     A write at a reference goes in only while the input it names is its thread's
     newest standing input, answered or not (`workflows.Handover`), and an answer then
@@ -940,44 +946,39 @@ def _resolve_address(
             for turn in thread["turns"]
         ):
             answers = None
-            # The tasks earlier answers at this reference opened that are still
-            # open: progress takes the newest in hand, and an answer that declares
-            # nothing further is noted with the `leaf task status ... done` that ends each.
-            opened = {turn["id"] for turn in _answer_turns(thread, responds)}
-            still_open = [
-                task for task in work.durable.log.open_own_tasks if task["id"] in opened
-            ]
-            if ephemeral and still_open:
-                in_hand = still_open[-1]["id"]
-            advice += [
-                Finding(
-                    "open-own-task",
-                    values={
-                        "event": responds,
-                        "page": str(page_dir),
-                        "task": task["id"],
-                        "title": task["prompt"]["text"],
-                    },
-                )
-                for task in still_open
-                if done
-            ]
+            if ephemeral:
+                # Progress takes in hand the newest task still open that an earlier
+                # answer at this reference opened.
+                opened = {turn["id"] for turn in _answer_turns(thread, responds)}
+                for task in work.durable.log.open_own_tasks:
+                    if task["id"] in opened:
+                        in_hand = task["id"]
         elif ephemeral and owed and not isinstance(settlement, OwedOnly):
             in_hand = responds
+    if done and answers is None:
+        # Said where the thread was already answered, `--done` is about the work the
+        # agent still had open there, which a reply doesn't end.
+        advice += [
+            Finding(
+                "open-own-task",
+                values={
+                    "page": str(page_dir),
+                    "task": task["id"],
+                    "title": task["prompt"]["text"],
+                },
+            )
+            for task in work.durable.log.open_own_tasks
+            if task["thread"] == thread_id
+        ]
     if answers is None and not (ephemeral and responds):
         # A message that answers nothing, other than progress on an update, leaves
         # what its thread owes owed.
         owed = work.reply_owed(thread_id)
         if owed is not None:
-            advice.append(
-                Finding(
-                    "owed-response",
-                    values={
-                        "thread": thread_id,
-                        "answer": answer_command(owed, page_dir),
-                    },
-                )
-            )
+            found = {"thread": thread_id, "answer": answer_command(owed, page_dir)}
+            if done:
+                raise Rejected([Finding("done-while-owed", values=found)])
+            advice.append(Finding("owed-response", values=found))
     if (
         isinstance(settlement, OwedOnly)
         and settlement.fence is not None

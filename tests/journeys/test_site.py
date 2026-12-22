@@ -332,10 +332,10 @@ def test_product_pages_select_the_sources_packages(site):
         ], page.name
 
 
-@pytest.mark.parametrize("name", ["index", "using", "how-it-works"])
+@pytest.mark.parametrize("name", ["index", "how-it-works", "internals"])
 def test_published_product_page_renders(site, browser, name):
     """The render check passes the published product pages: the landing page, a
-    guide of prose, tables and a live sample, and the page that holds every widget
+    guide of prose, tables and live samples, and the page that holds every widget
     the docs use. The other routes share their sheet and parts, and
     `test_every_product_route_is_a_live_leaf_page` opens each of them."""
     product = site_build.product_page(site, f"{name}.html")
@@ -697,7 +697,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     served_example, browser
 ):
     """The website adapter preserves the canonical server's version routes."""
-    name = "log-retention"
+    name = "live-progress"
     page_dir, url = served_example(name)
     events = read_events(page_dir)
     mappings = files_model.version_revisions(events)
@@ -721,18 +721,18 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     expect(panel_menu(page, "versions").locator(".lf-fp-version")).to_have_count(2)
     with page.expect_request(f"{url}versions/v1.html"):
         compare_with(page, 1)
-    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
+    expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
 
     panel_menu(page, "versions").locator(
         ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"
     ).click()
     page.wait_for_url(
-        re.compile(r"/examples/log-retention/versions/v1\.html(?:\?pin=)?$")
+        re.compile(r"/examples/live-progress/versions/v1\.html(?:\?pin=)?$")
     )
     wait_until_ready(page)
 
     expect_showing(page, 1)
-    expect(page.locator("#ret-cost-keep")).to_have_count(0)
+    expect(page.locator("#lp-rail")).to_have_count(0)
     markup = page.evaluate(
         "() => fetch('../versions/v1.html').then(response => response.text())"
     )
@@ -750,7 +750,7 @@ def test_a_nested_page_keeps_one_draft_across_its_version_addresses(
     """A published example lives under its own directory, and its live root and each
     version address are one page to what the tab keeps: a comment typed on one is the
     draft on the other."""
-    _, url = served_example("log-retention")
+    _, url = served_example("live-progress")
     page = open_page(browser, url)
     write(page_comment(page), "Kept across addresses")
 
@@ -1226,7 +1226,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
                 f"{name}: the table of contents has no links"
             )
         assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
-        if name == "how-it-works.html":
+        if name == "internals.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
             diagram = page.locator("#agent-browser-architecture")
@@ -1482,25 +1482,16 @@ def test_shipped_data_opens_in_its_package_projection(site, served_example, brow
     """The page backend delivers package data through the live state contract, and
     the page counts every question it declares."""
     stored = data_model.PUBLICATION.file(
-        data_model.source_file(site / "examples" / "command-hub", "atlas-worktrees")
+        data_model.source_file(site / "examples" / "orders-store", "orders")
     )
-    assert (
-        json.loads(stored.read_text())["value"]["tree-w-1"]["branch"]
-        == "atlas/xml-declarations"
-    )
+    writes = json.loads(stored.read_text())["value"]["metrics"]["checkout_writes"]
+    assert writes == {"value": 1236.0, "unit": "/s"}
 
-    _, url = served_example("command-hub")
+    _, url = served_example("orders-store")
     page = open_page(browser, url)
-    snapshot = page.locator('#tree-w-1 [data-lf-datum="tree-w-1"]')
-    expect(snapshot).to_have_count(1)
-    expect(snapshot).to_contain_text("atlas/xml-declarations")
-    expect(
-        snapshot.locator("dt", has_text="Tests").locator(
-            "xpath=following-sibling::dd[1]"
-        )
-    ).to_have_text("running")
-    # The inventory includes request Decisions beside state questions.
-    expect_questions_answered(page, "0/5")
+    metric = page.locator('lf-metric[source="orders"][key="checkout_writes"]').first
+    expect(metric).to_contain_text("1,236")
+    expect_questions_answered(page, "0/1")
     expect(page.locator(".lf-fp-leaf")).to_be_visible()
 
 

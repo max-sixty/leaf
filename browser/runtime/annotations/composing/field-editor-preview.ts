@@ -583,9 +583,11 @@ function decorate(state: EditorState, placed: PlacedTokens) {
     } else if (token.type === "table_open") {
       // A table is a grid around its rows (`box`), each row a line whose cells stand
       // in the grid's columns, so a column is as wide as its widest cell, as the
-      // message's table draws it. Each `|` takes no room and is unseen while the
-      // caret is away from the table, and the spaces around a cell's words, which
-      // the message drops, stay hidden, so reaching the table moves no word. The
+      // message's table draws it. Each `|`, with the spaces after it, takes no room and
+      // is unseen while the caret is away from the table, so reaching the table moves no
+      // word. The message drops the spaces after a cell's words too, and they stay hidden
+      // until the caret touches them: a space typed there would be hidden as it landed,
+      // and WebKit and Firefox would then put the letters after it out of order. The
       // delimiter row is the rule under the head, its source unseen while the caret
       // is away and standing for the rule once shown.
       const aligns = token.lfSource?.aligns ?? [];
@@ -663,9 +665,9 @@ function decorate(state: EditorState, placed: PlacedTokens) {
           a + text.length - text.trimStart().length,
           a + text.trimEnd().length,
         ] as const;
-        if (pipe !== null) add(pipe, pipe + 1, pipeFaces.open[face]);
-        add(a, words[0], hide);
-        add(words[1], b, hide);
+        if (pipe === null) add(a, words[0], hide);
+        else add(pipe, words[0], pipeFaces.open[face]);
+        if (!reveals(state, words[1], b)) add(words[1], b, hide);
         // A `\` before a `|` in the words keeps the `|` from parting cells, and
         // shows as an escape does, hidden until the caret reaches it.
         for (const { index } of text.matchAll(/\\\|/g)) {

@@ -4,7 +4,8 @@
  */
 import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
 import { jointBefore, openingBefore } from "./field-editor-preview.js";
-import { codeAt, lineParts } from "./field-editor-reading.js";
+import { codeAt, lineParts, reading } from "./field-editor-reading.js";
+import { isBlockPlacement } from "../../lib/markdown.js";
 
 
 
@@ -93,6 +94,13 @@ export const lineSteps = [
   },
 ];
 
+function cellsOn(state             , line      ) {
+  for (const c of state.field(reading).placed)
+    if (isBlockPlacement(c, "tr_open") && state.doc.lineAt(c.from).number === line.number)
+      return c.markers;
+  return [];
+}
+
 // Home and End go to the start and end of the row the caret stands on, and Cmd+Left
 // and Cmd+Right to its edge on that side, which in right-to-left words is its end and
 // its start. A second press leaves the caret there, as a textarea's does; CodeMirror's
@@ -102,7 +110,8 @@ export const lineSteps = [
 // they show. A line a file's soft break joins to the one above (`joints`) shows no
 // markers to stop at, and its words may start mid-row. A press toward the end stops
 // before hidden syntax that opens the next row, such as a code span's backtick, so a
-// letter typed there joins the row's words rather than the code.
+// letter typed there joins the row's words rather than the code. In a table's row they
+// go to the first cell's words and the last's.
 export const rowEdge =
   (
     edge                                    ,
@@ -115,6 +124,17 @@ export const rowEdge =
       edge === "end" || (edge === "right" && ltr) || (edge === "left" && !ltr);
     const selection = EditorSelection.create(
       state.selection.ranges.map((range) => {
+        const cell = cellsOn(state, state.doc.lineAt(range.head)).at(forward ? -1 : 0);
+        if (cell) {
+          const words = state.sliceDoc(...cell);
+          const at = !words.trim()
+            ? Math.min(1, words.length)
+            : forward
+              ? words.trimEnd().length
+              : words.length - words.trimStart().length;
+          const caret = EditorSelection.cursor(cell[0] + at, forward ? -1 : 1);
+          return extend ? headTo(range, caret) : caret;
+        }
         let moved = view.moveToLineBoundary(range, forward);
         if (forward) {
           const head = openingBefore(state, moved.head);

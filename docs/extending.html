@@ -22,7 +22,7 @@
       #module-table td:first-child {
         min-width: min(11rem, 30vw);
       }
-      #module-table code {
+      :is(#module-table, #records-table) code {
         overflow-wrap: anywhere;
       }
       .package-catalog {
@@ -679,7 +679,8 @@ $ leaf package check packages/signoff --render</code></pre>
             </table>
             <p id="record-members">
               In <code>state</code>, the module reads the <code>value</code> a verb
-              recorded. A verb with no <code>record</code> has a
+              recorded. For a move, <code>value</code> maps each list’s id to its
+              elements’ ids in order. A verb with no <code>record</code> has a
               <code>detail</code> instead, and its <code>action</code> is
               <code>null</code> until the user acts.
             </p>
@@ -725,8 +726,8 @@ $ leaf package check packages/signoff --render</code></pre>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
               adds the attribute <code>restated</code> to the element it changed. Leaf
-              declares <code>restated</code> for you on a widget that records one value
-              or a list of ids. Declare it yourself, as
+              declares <code>restated</code> on every widget that records an answer,
+              except a list the user puts in order. Declare it yourself, as
               <code>{"type": "boolean"}</code>, on the tag of the elements inside, and
               on the tag of a list the user puts in order.
             </p>
@@ -795,9 +796,8 @@ h3 {
             <p id="page-package-copy">
               <code>--render</code> also saves screenshots of the page on a desktop, in
               light and dark, and on a phone. To use the page, ask the agent to serve
-              it. The page keeps a copy of a package selected by path. After changing
-              the package, run the same <code>page init</code> command again, with its
-              <code>--package</code> options, to update the copy.
+              it. The page keeps a copy of a package selected by path, which running the
+              same <code>page init</code> command again updates.
             </p>
           </section>
           <section id="share">
@@ -1107,10 +1107,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               blocks inside then drop their outer margins, so the padding looks even.
             </p>
             <p id="styles-buttons">
-              In your stylesheet, a rule such as <code>lf-signoff button</code> doesn’t
-              change a button drawn with <code>pressAttributes</code>. To adjust one,
-              give it a class of your own,
-              <code>pressAttributes("answer", "step")</code>, and style
+              A rule such as <code>lf-signoff button</code> restyles every
+              <code>word</code> and <code>commit</code> button in the widget, but loses
+              to Leaf’s look for an <code>answer</code>. To adjust one button, give it a
+              class, <code>pressAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
             <h2 id="styles-packages">Nested widgets</h2>
@@ -1310,11 +1310,11 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </details>
             <p id="cascade-shadow">
               Inside a widget’s shadow root, the order is <code>lf-state</code>,
-              <code>lf-overrides</code>,
               <code>lf-shadow</code> (<code>widget-shadow.css</code>), then
-              <code>lf-base</code>. The page’s own rules stop at the shadow root. Custom
-              properties such as <code>--lf-accent</code> cross it, and a page can style
-              what the widget exposes with <code>::part</code>.
+              <code>lf-base</code>. The page’s own rules and
+              <code>overrides.css</code> stop at the shadow root. Custom properties such
+              as <code>--lf-accent</code> cross it, and a page can style what the widget
+              exposes with <code>::part</code>.
             </p>
           </section></lf-tab
         >
@@ -1540,7 +1540,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           >
             <div class="developer-galleries-copy">
               <h2 id="developer-galleries-title">Galleries</h2>
-              <p>Two pages show Leaf’s own controls and default widgets together.</p>
+              <p>Leaf’s own controls and default widgets, together.</p>
               <a
                 class="developer-gallery-link"
                 id="product-gallery"
@@ -2208,8 +2208,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   </g>
                 </svg>
                 <figcaption id="cap-workspace-full-height">
-                  <strong>A large window</strong> Each pane scrolls under its header,
-                  and a footer stays in view.
+                  <strong>A large window</strong> The workspace fills the window. Each
+                  pane scrolls under its header, and a footer stays in view.
                 </figcaption>
               </figure>
               <figure id="workspace-flows">

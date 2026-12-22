@@ -227,7 +227,7 @@ lf-trace {
   inset-block-start: calc(3px + var(--row, 0) * var(--lf-trace-row-h));
   block-size: calc(var(--lf-trace-row-h) - 4px);
   background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
-  border-inline-start: 2px solid var(--lf-trace-mark);
+  border: 1px solid var(--lf-trace-mark);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -242,8 +242,11 @@ lf-trace {
   pointer-events: none;
 }
 .lf-trace-call-bar[data-lf-error] {
-  border-inline-start-color: var(--lf-danger);
+  border-color: var(--lf-danger);
   background: var(--lf-danger-tint);
+}
+.lf-trace-call-bar[data-lf-error] > .lf-trace-call-name::before {
+  content: "✕ " / "";
 }
 /* An input bar is its call's window, drawn open so it cannot read as a key held
  * down; the solid notch is the Action checkpoint, just before the input is sent. */
@@ -278,12 +281,11 @@ lf-trace {
   box-sizing: border-box;
   cursor: pointer;
 }
-/* A moment flag's staff stands on its time; its numbers read to the right. */
+/* A moment flag starts on its time; its numbers read to the right. */
 .lf-trace-moment-pin {
   inset-block-start: 3px;
   block-size: calc(var(--lf-trace-row-h) - 2px);
   box-sizing: border-box;
-  border-inline-start: 2px solid var(--lf-ink);
   cursor: pointer;
 }
 .lf-trace-moment-flag {
@@ -293,26 +295,17 @@ lf-trace {
   text-overflow: ellipsis;
   padding-inline: 4px;
   padding-block: calc((var(--lf-trace-row-h) - 4px - 1lh) / 2);
-  border-radius: 0 var(--lf-r-s) var(--lf-r-s) 0;
+  border-radius: var(--lf-r-s);
   background: var(--lf-ground);
   border: 1px solid var(--lf-border);
-  border-inline-start: 0;
   font-weight: 600;
 }
-/* Near the end of the scale a label points back from its staff. */
+/* Near the end of the scale a label points back from its time. */
 :is(.lf-trace-moment-pin, .lf-trace-input-label)[data-lf-flip] {
   translate: -100% 0;
-  border-inline-start: 0;
-  border-inline-end: 2px solid var(--lf-ink);
 }
 .lf-trace-input-label[data-lf-flip] {
-  border-inline-end: 0;
   padding-inline: 4px 0;
-}
-.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag {
-  border-radius: var(--lf-r-s) 0 0 var(--lf-r-s);
-  border-inline-start: 1px solid var(--lf-border);
-  border-inline-end: 0;
 }
 /* Ticks with an image are the strong ones; a checkpoint without one is faint. */
 .lf-trace-capture {
@@ -343,7 +336,7 @@ lf-trace {
   color: var(--lf-ground);
   box-shadow: 0 0 0 var(--lf-trace-word-band) var(--lf-accent);
 }
-/* A moment flag shows its selection on its staff and pill instead. */
+/* A moment flag shows its selection on its frame instead. */
 .lf-trace-moment-flag .lf-trace-word[data-lf-current] {
   background: none;
   color: inherit;
@@ -359,15 +352,11 @@ lf-trace {
 }
 .lf-trace-call-bar[data-lf-current] {
   background: var(--lf-accent-tint);
-  border-inline-start-color: var(--lf-accent);
+  border-color: var(--lf-accent);
   color: var(--lf-accent);
 }
 .lf-trace-bar[data-lf-active] {
   box-shadow: inset 0 0 0 1px var(--lf-accent);
-}
-.lf-trace-moment-pin[data-lf-current] {
-  border-inline-start-color: var(--lf-accent);
-  border-inline-end-color: var(--lf-accent);
 }
 .lf-trace-moment-pin[data-lf-current] .lf-trace-moment-flag {
   background: var(--lf-accent-tint);

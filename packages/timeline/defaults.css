@@ -136,7 +136,7 @@ lf-event::before {
 }
 /* Label row 0 sits nearest the bar row. Labels stand in front of the playhead on
    the chart's ground, so the line passes behind words rather than through them. A
-   label's stroke stands at its event's moment, so a label too long for the room
+   label's words start at its event's moment, so a label too long for the room
    beside its mark cuts its words short and keeps its length (`timelineLayout`). */
 .lf-timeline-label {
   inset-block-start: calc(
@@ -148,8 +148,7 @@ lf-event::before {
   block-size: calc(var(--lf-timeline-row) - 4px);
   display: flex;
   align-items: center;
-  padding-inline: 5px;
-  border-inline-start: 2px solid var(--lf-timeline-tone);
+  padding-inline: 0 5px;
   background: var(--lf-timeline-ground);
   color: var(--lf-timeline-tone);
   max-inline-size: calc(100% - var(--lf-axis-x));
@@ -165,8 +164,7 @@ lf-event::before {
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
   max-inline-size: var(--lf-axis-x);
-  border-inline-start: 0;
-  border-inline-end: 2px solid var(--lf-timeline-tone);
+  padding-inline: 5px 0;
 }
 .lf-timeline-event[data-lf-state="current"] .lf-timeline-label {
   font-weight: 600;

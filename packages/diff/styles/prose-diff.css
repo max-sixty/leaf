@@ -211,10 +211,10 @@ lf-prose-diff {
   }
 }
 
-/* Where the tint drops, as on paper or under forced colours, a bar at its start marks a
+/* Where the tint drops, as on paper or under forced colours, an outline marks a
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {
   .lf-prose-diff-block {
-    border-inline-start: 3px solid;
+    outline: 1px solid;
   }
 }

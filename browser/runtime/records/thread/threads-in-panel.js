@@ -43,7 +43,7 @@ export const wouldChoose = (on         ) => on !== inPanel.peek() && windowHolds
 // What each choice leaves holding, as its notice says it. The press that makes the
 // choice says the same words in its tooltip with "from now on".
 export const IN_PANEL = "Threads open in the panel";
-export const BESIDE_PASSAGES = "Threads open on the page";
+export const BESIDE_PASSAGES = "Threads open beside their passages";
 
 // Choose where threads about a passage open, as a press of the user's moves the thread
 // they are in there. On a window too narrow for cards the press chooses nothing, and a

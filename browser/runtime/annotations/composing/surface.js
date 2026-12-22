@@ -1685,7 +1685,7 @@ export function createResponseSurface({
               // drafts) before focusing the field.
               {
                 command: "comment.page",
-                title: "Comment on the page",
+                title: "Comment field",
                 keys: [],
                 through: { command: GO_TO_OPEN, binding: "Shift+c" },
                 travels: true,

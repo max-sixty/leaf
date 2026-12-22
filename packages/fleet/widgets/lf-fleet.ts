@@ -15,7 +15,7 @@
  *   the page. Parking the page shown moves on (`parking`): to the Sweep's next stop on
  *   an unparked page, else to the next page that needs attention (`pageAfterPark`). A
  *   parked page whose standing moves leaves Parked, which Leaf's notice seat says
- *   ("no longer parked"); `parkedKeys` holds the pages last drawn parked, so each move is
+ *   ("resurfaced"); `parkedKeys` holds the pages last drawn parked, so each move is
  *   said once.
  * - Rail fold/group/section-open toggles live in `Kept` (tab-local across reloads).
  * - The agent's order arrives as the `order` input (`fleet-order` data), so every tab
@@ -653,8 +653,8 @@ function resurfacedWords(pages: readonly FleetPage[]): string | null {
   const [only] = pages;
   if (!only) return null;
   return pages.length === 1
-    ? `“${only.title}” changed, so it is no longer parked`
-    : `${pages.length} parked pages changed, so they are no longer parked`;
+    ? `“${only.title}” changed — resurfaced`
+    : `${pages.length} parked pages changed — resurfaced`;
 }
 
 function resolveSelected(
@@ -2016,7 +2016,7 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.focus-page",
-          title: "Go into the page",
+          title: "Focus framed page",
           keys: ["Enter"],
           itself: true,
           when: selected !== null && model.focusSurface === "hub" && !popoverOpen,
@@ -2027,10 +2027,10 @@ const Fleet = Html.component({
           title: model.search
             ? "Clear filter"
             : model.railOverlayOpen
-              ? "Close sidebar"
+              ? "Close sidebar overlay"
               : model.sweep
                 ? "End Sweep"
-                : "Clear filter or close sidebar",
+                : "Clear filter or close sidebar overlay",
           keys: ["Escape"],
           when:
             !popoverOpen &&
@@ -2070,7 +2070,7 @@ const Fleet = Html.component({
       rows: [
         {
           id: "fleet.row.enter-page",
-          title: "Go into the page",
+          title: "Focus framed page",
           keys: ["ArrowRight"],
           itself: true,
           when: model.focusSurface === "hub" && !popoverOpen,
@@ -2113,7 +2113,7 @@ const Fleet = Html.component({
           title: model.search
             ? "Clear filter"
             : model.railOverlayOpen
-              ? "Close sidebar"
+              ? "Close sidebar overlay"
               : "Leave filter",
           keys: ["Escape"],
           when: true,
@@ -2489,7 +2489,7 @@ const Fleet = Html.component({
                               .class("lf-fleet-stage-empty-body")
                               .attr("data-lf-voice", "leaf")
                               .children(
-                                "Other Leaf pages open on this machine appear here.",
+                                "Start a Leaf page server on this machine and it will appear here.",
                               ),
                           )
                       : null,

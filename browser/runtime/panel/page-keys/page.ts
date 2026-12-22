@@ -62,7 +62,7 @@ const BROWSER: readonly KeyRow[] = [
   {
     command: "browser.history.back",
     title: "Back",
-    description: "Return to where I was before the last jump",
+    description: "Return to the place the last walk, Go-to or link left",
     keys: [BACK],
     does: "browser",
   },
@@ -131,7 +131,7 @@ const onPart = (get: AtomRead): readonly KeyScope[] => {
     {
       scope: "page",
       stands: "page",
-      title: "On a collapsible section",
+      title: "On a disclosure",
       rows: [
         {
           command: "disclosure.toggle",

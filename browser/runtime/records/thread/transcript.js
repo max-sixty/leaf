@@ -999,7 +999,7 @@ function controlsView(
                   PresentCopy({
                     action: "copy-link",
                     success: "Link copied",
-                    error: "Link not copied",
+                    error: "Unable to copy link",
                     beforeCopy: () => messageLink(message.id),
                   }),
                 ),

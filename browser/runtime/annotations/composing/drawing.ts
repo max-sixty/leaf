@@ -416,7 +416,7 @@ export function createDrawingController({
   // until it lifts, so its last moves draw nothing and its release presses nothing.
   function dropStroke() {
     drew(null);
-    getService(Notifications).announce("Stroke cancelled. Draw mode is still on.");
+    getService(Notifications).announce("Stroke canceled. Draw mode is still on.");
   }
 
   // A claimed press begins a stroke. A second finger makes the touch a pan or a zoom,
@@ -476,7 +476,7 @@ export function createDrawingController({
     drew(null);
     if (completed.invalid) {
       getService(Notifications).announce(
-        "Stroke cancelled because its page element changed.",
+        "Stroke canceled because its page element changed.",
       );
       return;
     }

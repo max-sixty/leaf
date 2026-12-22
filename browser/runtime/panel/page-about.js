@@ -193,7 +193,7 @@ registerPageControl({
       ...(producer.commit ? [field("Commit", producer.commit, "code")] : []),
       ...(producer.dirty === undefined
         ? []
-        : [field("Uncommitted changes", String(producer.dirty), "boolean")]),
+        : [field("Dirty", String(producer.dirty), "boolean")]),
       ...(producer.committed ? [field("Committed", producer.committed, "time")] : []),
       ...(producer.installed ? [field("Installed", producer.installed, "time")] : []),
       ...(DELIVERY.runtime ? [field("Runtime", DELIVERY.runtime, "code")] : []),

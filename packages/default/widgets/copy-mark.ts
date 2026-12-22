@@ -30,7 +30,7 @@ export const copyMark = <Msg>(
         PresentCopy({
           value,
           success: `${capitalized(noun)} copied`,
-          error: `${capitalized(noun)} not copied`,
+          error: `Unable to copy ${noun}`,
         }),
       ),
   );

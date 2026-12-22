@@ -219,7 +219,7 @@ const selection = (
   picked                                        ,
 ) => Object.freeze(options.filter(picked).map((option) => option.value));
 
-function read(field       , controls                         )                   {
+function read(field       , controls                         )       {
   switch (field.kind) {
     case "radios":
       return inputsOf(controls).find((radio) => radio.checked)?.value ?? null;
@@ -227,7 +227,7 @@ function read(field       , controls                         )                  
       return inputsOf(controls)[0]?.checked ?? false;
     case "number": {
       const [input] = inputsOf(controls);
-      return input ? (number(input) ?? undefined) : undefined;
+      return input ? number(input) : null;
     }
     case "multiple":
       return selection(optionsOf(controls), (option) => option.selected);
@@ -243,11 +243,14 @@ function holds(field       , value         ) {
       return value === null || listed();
     case "checkbox":
       return typeof value === "boolean";
-    case "number": {
-      if (typeof value !== "number" || !field.input) return false;
-      const copy = probe(field.input, String(value));
-      return number(copy) === value && copy.validity.valid;
-    }
+    // A number box shows what is typed whatever its min, max and step, so the digits on
+    // the way to a number in range are the user's words too, and an empty box is null.
+    case "number":
+      return (
+        (value === null || typeof value === "number") &&
+        field.input !== null &&
+        number(probe(field.input, words(value))) === value
+      );
     case "multiple":
       return (
         Array.isArray(value) &&
@@ -561,7 +564,10 @@ function parseFormFromSource(props       )             {
           const target = fields.find((field) => field.name === name);
           if (target) {
             const value = parseSetting(target, raw);
-            if (!holds(target, value))
+            if (
+              !holds(target, value) ||
+              (target.input && !probe(target.input, String(value)).validity.valid)
+            )
               throw new Error(
                 `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, value)}`,
               );
@@ -643,7 +649,6 @@ const PlaygroundReport = Schema.Struct({
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   Edited: { name: Schema.String, value: Schema.Json },
   EditedLocal: { name: Schema.String, value: Schema.Json },
-  Blanked: { name: Schema.String },
   Ended: {},
   ReadTune: {},
   TuneAdmitted: { values: Configuration },
@@ -744,7 +749,6 @@ const Model = Schema.Struct({
   // unsent (waiting to commit), `false` means sent (in flight or kept after a refusal).
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
-  blank: Schema.Array(Schema.String),
   authoredInstruction: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
   customActions: Schema.Boolean,
@@ -800,13 +804,9 @@ const valueOf = (values               , field       ) =>
   Object.hasOwn(values, field.name) ? values[field.name] : field.initial;
 
 // Local `<form method="dialog">` fields are never passed here.
-const missingRequired = (
-  fields                  ,
-  model                                 ,
-) =>
+const missingRequired = (fields                  , model                       ) =>
   fields.some((field) => {
     if (!field.required) return false;
-    if (model.blank.includes(field.name)) return true;
     const value = valueOf(model.values, field);
     return (
       value == null ||
@@ -820,7 +820,7 @@ const canSubmit = (
   choose                           ,
   instruction        ,
   fields                  ,
-  model                                 ,
+  model                       ,
 ) => Boolean(choose?.available && instruction && !missingRequired(fields, model));
 
 function typed(fields                  , name        , value         )       {
@@ -945,7 +945,6 @@ function restore(model       , fields                  , props       ) {
     pending,
     retained,
     keptKey,
-    blank: model.blank.filter((name) => same(values[name], model.values[name])),
   };
   return { next, adopted };
 }
@@ -1017,13 +1016,6 @@ function matchesChoice(
 ) {
   return recorded.instruction === instruction && valuesMatchChoice(recorded, model);
 }
-
-const without = (names                   , dropped                  ) => {
-  const drop = new Set(dropped);
-  return names.filter((name) => !drop.has(name));
-};
-const adding = (names                   , name        ) =>
-  names.includes(name) ? names : [...names, name];
 
 function reconcileSlices(
   model       ,
@@ -1253,7 +1245,6 @@ const ShowArgs = Schema.Struct({
   children: SourceNodes,
   values: Configuration,
   localValues: Configuration,
-  blank: Schema.Array(Schema.String),
   instruction: Schema.NullOr(Schema.String),
   authoredInstruction: Schema.String,
   settled: Schema.Boolean,
@@ -1287,19 +1278,19 @@ const hearing = (
               const found = fieldOfControl(host, fields, target);
               if (found) {
                 const { field, controls } = found;
-                const value = read(field, controls);
                 send(
-                  value === undefined
-                    ? Message.Blanked({ name: field.name })
-                    : Message.Edited({ name: field.name, value }),
+                  Message.Edited({ name: field.name, value: read(field, controls) }),
                 );
                 return;
               }
               const local = dialogFieldOfControl(host, dialogFields, target);
               if (!local) return;
-              const value = read(local.field, local.controls);
-              if (value !== undefined)
-                send(Message.EditedLocal({ name: local.field.name, value }));
+              send(
+                Message.EditedLocal({
+                  name: local.field.name,
+                  value: read(local.field, local.controls),
+                }),
+              );
             },
             { capture: true, signal },
           );
@@ -1504,8 +1495,7 @@ const showing = (host             , args          , changes                     
               keeps(control, "data-lf-carry", field.name);
             if (!next.interactive) control.toggleAttribute("disabled", true);
           }
-          if (next.blank.includes(field.name) || same(read(field, held), value))
-            continue;
+          if (same(read(field, held), value)) continue;
           write(field, held, value);
         }
         const allValues = { ...next.localValues, ...next.values };
@@ -1799,7 +1789,6 @@ export const Playground = Html.component({
       editors: {},
       retained: {},
       keptKey: "",
-      blank: [],
       authoredInstruction: parsed.initialInstruction,
       controlsHeight: null,
       customActions: false,
@@ -1818,13 +1807,11 @@ export const Playground = Html.component({
         ...$.model,
         values: { ...$.model.values, [name]: value },
         retained: isExplore($.props) ? {} : { ...$.model.retained, [name]: true },
-        blank: without($.model.blank, [name]),
       };
       return $.set(next).run(...scheduleTune($.props, next));
     },
     EditedLocal: ($, { name, value }) =>
       $.evolve({ localValues: { ...$.model.localValues, [name]: value } }),
-    Blanked: ($, { name }) => $.evolve({ blank: adding($.model.blank, name) }),
     Ended: ($) => {
       if (!hasUnsent($.model)) return $;
       const { retained, commands } = commit($.props, $.model);
@@ -1891,7 +1878,6 @@ export const Playground = Html.component({
               ...$.model.retained,
               ...Object.fromEntries(names.map((name) => [name, true]         )),
             },
-        blank: without($.model.blank, names),
       };
       return $.set(next).run(...keepUnsent($.props, next));
     },
@@ -1902,7 +1888,6 @@ export const Playground = Html.component({
         values: $.model.defaults,
         pending: {},
         retained: retainedForTarget($.props, $.model, $.model.defaults),
-        blank: [],
       };
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands);
@@ -1930,7 +1915,6 @@ export const Playground = Html.component({
         values,
         pending,
         retained: retainedForTarget($.props, $.model, { ...pending, ...values }),
-        blank: [],
         ...(restoredInstruction === null
           ? {}
           : $.model.instruction === null
@@ -1958,7 +1942,7 @@ export const Playground = Html.component({
         RecordAction.make({
           verb: "choose",
           detail: { values: model.values, instruction },
-          says: "Chose these settings",
+          says: "Playground settings",
         }).pipe(Command.asNoop),
       );
     },
@@ -2123,7 +2107,6 @@ export const Playground = Html.component({
       children: h.props.children ?? [],
       values: model.values,
       localValues: model.localValues,
-      blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
       settled: model.settled,
@@ -2213,7 +2196,7 @@ export const Playground = Html.component({
             const instructionId = `${id}-instruction`;
             const unavailable =
               choose?.unavailable ??
-              (model.settled && !text ? "the instruction is empty" : null);
+              (model.settled && !text ? "no instruction text" : null);
             const actionsFooter =
               explore || customActions
                 ? null
@@ -2253,7 +2236,7 @@ export const Playground = Html.component({
                             "word",
                             "lf-playground-revert",
                             undefined,
-                            { key: "revert", detail: ["Back to the choice I sent"] },
+                            { key: "revert", detail: ["Revert to recorded choice"] },
                             (press) =>
                               press.on("click", Message.Revert()).children("Revert"),
                           )
@@ -2303,7 +2286,7 @@ export const Playground = Html.component({
                                   PresentCopy({
                                     value: text,
                                     success: "Instruction copied",
-                                    error: "Instruction not copied",
+                                    error: "Unable to copy instruction",
                                   }),
                                 ),
                             ),
@@ -2340,7 +2323,7 @@ export const Playground = Html.component({
                       unavailable
                         ? h.span
                             .class("lf-playground-unavailable")
-                            .children(`Can't send: ${unavailable}.`)
+                            .children(`Submission unavailable: ${unavailable}.`)
                         : null,
                     );
 

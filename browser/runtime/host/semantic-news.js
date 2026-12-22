@@ -174,10 +174,7 @@ export function semanticNewsWords(news                         )         {
     clauses.push(`${messages} in ${counted(threads, "thread")}`);
   }
   const failed = news.filter((item) => item.kind === "response_failure").length;
-  if (failed)
-    clauses.push(
-      failed === 1 ? NOT_ANSWERED.text : `${counted(failed, "update")} not answered`,
-    );
+  if (failed) clauses.push(failed === 1 ? NOT_ANSWERED.text : `${failed} not answered`);
   if (questions.length)
     clauses.push(
       questions.length === 1 ? "New On Me" : `${questions.length} new On Me`,

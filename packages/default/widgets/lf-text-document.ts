@@ -146,7 +146,6 @@ import {
   tokenHighlight,
 } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
-import { counted } from "/runtime/lib/words.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
@@ -1730,7 +1729,7 @@ export const TextDocument = Html.component({
           (press) =>
             press
               .on("click", TextDocumentMessage.PressedMore())
-              .children(`Show all ${counted(count, "line")}`),
+              .children(`Show all ${count} lines`),
         ),
       );
     const shown = marks("preview", file, origin);

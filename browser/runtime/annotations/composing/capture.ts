@@ -90,7 +90,9 @@ export function createPassageSelection({
       intent,
     });
     if (!restored && intent())
-      getService(Errors).raiseError("The selected words are not on the page shown");
+      getService(Errors).raiseError(
+        "That selected passage is unavailable on this version",
+      );
   }
   // Restore selection's row, for as long as the document's root stands.
   const layer = Layer.effectDiscard(

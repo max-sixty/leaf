@@ -636,8 +636,8 @@ export const Suggestion = Html.component({
                 const quiet = decided
                   ? null
                   : node.tag === "lf-old"
-                    ? "suggested deletion"
-                    : "suggested insertion";
+                    ? "proposed deletion"
+                    : "proposed insertion";
                 return drawSource(h, node, {
                   children: [quietWord(h, quiet), ...drawSource(h, node.children)],
                 });

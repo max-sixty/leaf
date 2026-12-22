@@ -66,7 +66,7 @@ const dismissal = (of: string): KeyScope => ({
   rows: [
     {
       command: "preview.dismiss",
-      title: "close the preview",
+      title: "put the preview away",
       keys: ["Escape"],
       does: "runs",
     },

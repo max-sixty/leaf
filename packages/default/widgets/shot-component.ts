@@ -1075,7 +1075,7 @@ function toolbar(
   const scaleSays = (scale: typeof Scale.Type) =>
     scale === "actual"
       ? metadata.pixelRatio
-        ? "Actual size"
+        ? "Captured CSS size"
         : "One image pixel per CSS pixel"
       : geometry && `Fit · ${Math.round(geometry.fitScale * 100)}%`;
   const options = h.div

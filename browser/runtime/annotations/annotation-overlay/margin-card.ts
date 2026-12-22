@@ -392,7 +392,7 @@ const cardKeys = (threadKey: string, opener: boolean, first: boolean): KeyScope 
     {
       command: "margin.card.back",
       keys: ["Shift+Tab"],
-      title: "back to the margin",
+      title: "back to the margin entry",
       repeat: true,
       listed: "keys",
       does: opener && first ? "runs" : "unavailable",

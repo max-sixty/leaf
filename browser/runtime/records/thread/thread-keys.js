@@ -209,7 +209,7 @@ export function threadRows({
       ? [
           {
             command: "thread.news",
-            title: "show new messages",
+            title: "show what is waiting",
             keys: [],
             does: "runs",
           }         ,

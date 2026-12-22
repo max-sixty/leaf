@@ -753,7 +753,7 @@ const BrowserSection = (
             .attr("data-lf-tone", "warn")
             .attr("role", "status")
             .children(
-              "This place on the page changed. Close and reopen About this page to inspect it now.",
+              "This location changed. Close and reopen diagnostics to inspect the current page.",
             )
         : null,
       view.unavailable

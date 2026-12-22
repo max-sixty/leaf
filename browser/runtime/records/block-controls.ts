@@ -323,14 +323,14 @@ const WORDS = {
     label: "Copy code",
     action: "copy",
     success: "Code copied",
-    error: "Code not copied",
+    error: "Unable to copy code",
   },
   heading: {
     role: "symbol",
     label: "Copy link to section",
     action: "copy-link",
     success: "Link copied",
-    error: "Link not copied",
+    error: "Unable to copy link",
   },
 } as const;
 const keyScope = (kind: BlockKind, of: string): KeyScope => ({

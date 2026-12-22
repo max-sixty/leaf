@@ -259,7 +259,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
-import { registered } from "../lib/effect-helpers.js";
+
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -316,7 +316,6 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  readThreadsFrom,
   restSeated,
   selectOnListTab,
 
@@ -373,6 +372,9 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { threadCounts } from "../state/thread/model.js";
 import { wordsText } from "../base/voice.js";
+
+
+
 
 
 
@@ -460,6 +462,9 @@ function panelCore({
   onMe,
   withdraw,
   threadOpening,
+  showElement,
+  moveThread,
+  supplyClearance,
   resumeDraft,
   messageCommands,
   commentOnTarget,
@@ -470,6 +475,8 @@ function panelCore({
     threadActions,
     registerChromeThreadPresentation,
     threadOpening,
+    showElement,
+    moveThread,
     firstUnread,
   });
   const onLists = createOnLists({
@@ -816,6 +823,7 @@ function panelCore({
       followPagePlace(host),
       putAwayFrom(host),
       keys.giveWayAt(),
+      supplyClearance(keys.clearFor),
       followGestures(host),
       unstand,
     ];
@@ -901,13 +909,9 @@ function panelCore({
       thread: thread.card,
     },
     yieldToMode,
-    clearFor: keys.clearFor,
     pageComment: field.pageComment,
     showForSample: thread.showForSample,
-    openThread: thread.openThread,
     showTask: onLists.showTask,
-    captureCurrentLocation: thread.captureCurrentLocation,
-    restoreCurrentLocation: thread.restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -1128,7 +1132,6 @@ export function createPanel(options              ) {
       FloatingPanel.toLayer(Panel),
       Layer.effectDiscard(
         Effect.gen(function* () {
-          yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
       ),

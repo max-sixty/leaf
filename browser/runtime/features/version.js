@@ -72,7 +72,6 @@ import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -96,7 +95,6 @@ import {
 
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -793,8 +791,6 @@ export class RevisionHost extends Context.Service                               
 
 
 
-
-
 /** Version travel and live revisions for as long as the document's root stands: each
  *  state's admission of a newer revision (`prepareActivation`), which state application
  *  commits (host/state-application.js); the reads a revision kept out asks for as its
@@ -804,15 +800,7 @@ export class RevisionHost extends Context.Service                               
 export class Versions extends Context.Service                           ()(
   "leaf/Versions",
 ) {
-  static          layer = ({
-    initialDocument,
-    openThread,
-    patchLocations,
-  }
-
-
-
-   ) =>
+  static          layer = (initialDocument                 ) =>
     Layer.effect(
       Versions,
       Effect.gen(function* () {
@@ -820,7 +808,7 @@ export class Versions extends Context.Service                           ()(
         const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
-        const continuity = createVersionContinuity({ host, serverClient, openThread });
+        const continuity = createVersionContinuity({ host, serverClient });
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
         // whose `<html>` holds that revision's attributes too (`source`), the head's
@@ -867,9 +855,6 @@ export class Versions extends Context.Service                           ()(
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
           const view = continuity.captureView();
-          const restoreLocations = patchLocations
-            .map((keep) => keep())
-            .filter((restore) => restore !== null);
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown;
@@ -977,8 +962,6 @@ export class Versions extends Context.Service                           ()(
                 if (currentIntent()) {
                   continuity.restoreView(view, currentIntent);
                   restoreCarryScroll();
-                  for (const restore of restoreLocations)
-                    void continuity.landContinuity(() => restore(currentIntent));
                   await continuity.restoreEditingContinuity(
                     editingContinuity,
                     currentIntent,

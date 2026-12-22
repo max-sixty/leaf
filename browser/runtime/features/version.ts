@@ -72,7 +72,6 @@ import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { UserIntent } from "../dom/user-intent.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -96,7 +95,6 @@ import {
   type RevisionPlan,
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-import type { replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -779,8 +777,6 @@ export type Admission = () => Readonly<{
   install: () => Install | Promise<never>;
 }> | null;
 
-type LocationKeeper = () => ((intent: UserIntent) => unknown) | null;
-
 export type VersionsService = Readonly<{
   /** The move a state asks of the live root, prepared ahead of the commit that makes it,
    *  or null where there is none to follow. */
@@ -804,15 +800,7 @@ export type VersionsService = Readonly<{
 export class Versions extends Context.Service<Versions, VersionsService>()(
   "leaf/Versions",
 ) {
-  static readonly layer = ({
-    initialDocument,
-    openThread,
-    patchLocations,
-  }: {
-    initialDocument: InitialDocument;
-    openThread: Parameters<typeof replyDestination>[1];
-    patchLocations: readonly LocationKeeper[];
-  }) =>
+  static readonly layer = (initialDocument: InitialDocument) =>
     Layer.effect(
       Versions,
       Effect.gen(function* () {
@@ -820,7 +808,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
-        const continuity = createVersionContinuity({ host, serverClient, openThread });
+        const continuity = createVersionContinuity({ host, serverClient });
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
         // whose `<html>` holds that revision's attributes too (`source`), the head's
@@ -867,9 +855,6 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           latestAsked.set(false);
           const currentIntent = retainUserIntent();
           const view = continuity.captureView();
-          const restoreLocations = patchLocations
-            .map((keep) => keep())
-            .filter((restore) => restore !== null);
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
           const outgoing = shown;
@@ -977,8 +962,6 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 if (currentIntent()) {
                   continuity.restoreView(view, currentIntent);
                   restoreCarryScroll();
-                  for (const restore of restoreLocations)
-                    void continuity.landContinuity(() => restore(currentIntent));
                   await continuity.restoreEditingContinuity(
                     editingContinuity,
                     currentIntent,

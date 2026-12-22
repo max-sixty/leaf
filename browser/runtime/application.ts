@@ -28,16 +28,12 @@
    - the aim with select mode, drawing and Design mode, and page geometry with Design
      mode (`refreshAim`, `pageShifted`; `selectMode`, `designMode`): where the aim's
      paint stands as a mode changes or the page moves, and the mode a press is handed
-     to. Whether a mode stands each reads from its owner (dom/page-modes.js);
-   - anchor travel and the thread destinations (`threadFocusTarget`;
-     `scrollToThread`, `revealThread`, `arrive`): a thread's opening and where it is
-     drawn (records/thread/destination.js), with travel's landing issued as a Command;
-   - anchor travel and the floating panel, through Resume writing and the On Me walk
-     (`clearFor`; `arriveEditor`, `arrive`): where travel lands, which the panel gives
-     way to;
-   - the margin's overlay and the floating panel (`openInPanel`; the panel's Show on
-     page through the destinations): the choice of threads in the panel
-     (records/thread/threads-in-panel.js) and the thread's opening.
+     to. Whether a mode stands each reads from its owner (dom/page-modes.js).
+
+   The thread opening and anchor travel come first, since every other owner opens and
+   lands threads through them, and they reach none made after them: the readers and the
+   surfaces over the page supply themselves to them as they stand
+   (records/thread/destination.js; features/anchor-travel.js).
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
@@ -170,11 +166,10 @@ import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
-import { focusDestination } from "./dom/focus.js";
 import { declareReading } from "./dom/focus-layers.js";
 import { landingPlace } from "./readings/reading-place.js";
 import { PageModeSurfaces } from "./dom/page-modes.js";
-import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
+import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex, type WidgetIdentity } from "./state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
 import { ServerClient, type CompletedState } from "./transport/server-client.js";
@@ -220,7 +215,6 @@ function createApplication({
   // The gestures this tab has sent that the log hasn't answered, read through `get`.
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
 
-  let threadDestinations: ReturnType<typeof createThreadDestinations>;
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
   let items: ReturnType<typeof createQuestionView>;
   let onListWalk: ReturnType<typeof createOnListWalk>;
@@ -233,11 +227,17 @@ function createApplication({
   let pageGeometry: ReturnType<typeof createPageGeometry>;
   let writingResume: ReturnType<typeof createWritingResume>;
 
-  // The destinations are built after the overlay, whose thread preview they take, and
-  // the views built below before them hold this forwarder to open a thread.
-  const openPageThread: ReturnType<
-    typeof createThreadDestinations
-  >["openPageThread"] = (...args) => threadDestinations.openPageThread(...args);
+  const annotations = annotationInventory;
+  // The thread opening, which the margin's card and the primary reader report to as they
+  // stand (records/thread/destination.js, `supplyCard`, `attachPrimary`), and anchor
+  // travel above it, the one owner of every route to a thread
+  // (features/thread-routes.js), to which the floating panel and the margin supply what
+  // they do as an arrival lands (`supplyClearance`, `supplyFocus`).
+  const threadDestinations = createThreadDestinations({
+    threadIdsAt: annotations.threadIdsAt,
+  });
+  const anchorTravel = createAnchorTravel({ opening: threadDestinations });
+  const { openPageThread, focusForNavigation } = anchorTravel;
 
   const dataProjectionLayer = createDataProjection({ placeAgain, refuse: refuseData });
 
@@ -259,8 +259,7 @@ function createApplication({
     showDraft: (context) => writingResume.showDraft(context),
     threadDestinations: {
       openPageThread,
-      threadAtCurrentLocation: (get, node) =>
-        threadDestinations.threadAtCurrentLocation(get, node),
+      threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
     },
   });
 
@@ -286,19 +285,6 @@ function createApplication({
     refreshBox: () => responseSurface.refreshBox(),
     scheduleMarginCardPosition: () => overlay?.scheduleMarginCardPosition(),
     reactArmed: () => reactions.isReactArmed(),
-  });
-  // A placement through the margin where it is mounted, which reveals a hidden row first,
-  // with `focusDestination`'s arguments.
-  const focusForNavigation: typeof focusDestination = (node, cause, options) =>
-    overlay?.focusForNavigation
-      ? overlay.focusForNavigation(node, cause, options)
-      : focusDestination(node, cause, options);
-  const anchorTravel = createAnchorTravel({
-    focusForNavigation,
-    threadFocusTarget: (id, options) =>
-      threadDestinations.threadFocusTarget(id, options),
-    clearFor: (destination, landed) =>
-      floatingPanel.clearFor(destination, landed) ?? null,
   });
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
   // Where a landing in the document goes, which is version continuity's reading of what
@@ -345,7 +331,7 @@ function createApplication({
   const undo = createUndo({
     post,
     openThread: openPageThread,
-    showElement: (target, intent) => threadDestinations.showElement(target, intent),
+    showElement: anchorTravel.showElement,
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
 
@@ -438,22 +424,12 @@ function createApplication({
     composition: compositionSurface,
   };
 
-  const annotations = annotationInventory;
   // A press on an item of the inventory, in the margin or the Page Map, runs the act it
   // carries through the owners that do it.
   const actOn = createItemActs({
     openThread: openPageThread,
     goToQuestion: (record) => onListWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
-  });
-  // The thread opening, which the margin's card and the primary reader report to as they
-  // stand (records/thread/destination.js, `supplyCard`, `attachPrimary`).
-  threadDestinations = createThreadDestinations({
-    threadIdsAt: annotations.threadIdsAt,
-    scrollToThread: anchorTravel.scrollToThread,
-    revealThread: anchorTravel.revealThread,
-    arrive: anchorTravel.arrive,
-    travellingTo: anchorTravel.travellingTo,
   });
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
@@ -464,9 +440,10 @@ function createApplication({
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
-    openInPanel: (id) => floatingPanel.openThread(id),
+    openInPanel: (id) => anchorTravel.moveThread(id, "panel"),
     drawn: threadDestinations.drawn,
     opening: threadDestinations,
+    supplyFocus: anchorTravel.supplyFocus,
     // The reactions are made with the chrome's controllers, after the margin they
     // stand in.
     yieldReactions: () => reactions.putAway(false),
@@ -654,7 +631,7 @@ function createApplication({
     if (isTask(item)) return onListActions.open(id);
     if (item.thread !== null && answeredInWords(item)) {
       showHeld(item.thread);
-      return threadDestinations.openPageThread(item.message, {
+      return openPageThread(item.message, {
         part: "message",
       });
     }
@@ -697,6 +674,9 @@ function createApplication({
     onMe: onListWalk.onMe,
     withdraw: undo.withdraw,
     threadOpening: threadDestinations,
+    showElement: anchorTravel.showElement,
+    moveThread: anchorTravel.moveThread,
+    supplyClearance: anchorTravel.supplyClearance,
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),
     messageCommands: inlineView,
@@ -712,9 +692,9 @@ function createApplication({
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    threadHere: (get) => threadDestinations.threadHere(get),
-    threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
-    threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
+    threadHere: threadDestinations.threadHere,
+    threadAtCurrentLocation: threadDestinations.threadAtCurrentLocation,
+    threadTarget: threadDestinations.threadTarget,
     visualActionAnchor,
     designModeActive: designMode.active,
     designTarget: designMode.target,
@@ -774,39 +754,7 @@ function createApplication({
     threadActions,
     commands: inlineView,
   });
-  // Where the user is in the chrome's thread views, a margin card and the panel's
-  // thread, which a live revision carries across a patch.
-  const keepLocation =
-    <T>(
-      capture: () => T | null,
-      restore: (snapshot: T, intent: UserIntent) => unknown,
-    ) =>
-    () => {
-      const snapshot = capture();
-      return snapshot !== null
-        ? (intent: UserIntent) => restore(snapshot, intent)
-        : null;
-    };
-
-  const versionsLayer = Versions.layer({
-    initialDocument,
-    openThread: (id, options) =>
-      openPageThread(id, {
-        reader: "standing",
-        ...options,
-        travel: false,
-      }),
-    patchLocations: [
-      keepLocation(
-        () => floatingPanel.captureCurrentLocation(),
-        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
-      ),
-      keepLocation(
-        () => overlay?.captureCurrentLocation() ?? null,
-        (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
-      ),
-    ],
-  }).pipe(
+  const versionsLayer = Versions.layer(initialDocument).pipe(
     Layer.provide(
       Layer.succeed(RevisionHost, {
         midComposition,
@@ -841,6 +789,7 @@ function createApplication({
     read.layer,
     ...(overlay ? [overlay.layer] : []),
     threadDestinations.layer,
+    anchorTravel.layer,
     onListWalk.layer,
     changeWalkLayer,
     passageSelection.layer,

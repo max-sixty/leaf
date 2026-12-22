@@ -1030,13 +1030,13 @@ const outputElementOf = (host             )                     =>
     belongsTo(host, el),
   ) ?? null;
 
-// A long sentence scrolls in Leaf's layout: brings the words a setting just changed into
-// its view, with a line clear past them, and moves nothing else.
+// A long sentence scrolls in Leaf's layout: brings the words a setting just changed to the
+// top of its view, a line clear of its edge, and moves nothing else.
 function showIn(sentence         , slot         ) {
   const [line, view] = [slot.getBoundingClientRect(), sentence.getBoundingClientRect()];
-  const above = Math.min(0, line.top - line.height - view.top);
-  const below = Math.max(0, line.bottom + line.height - view.bottom);
-  if (above || below) sentence.scrollBy({ top: above || below, behavior: "instant" });
+  const above = line.top - 2 * line.height - view.top;
+  if (above < 0 || line.bottom > view.bottom)
+    sentence.scrollBy({ top: above, behavior: "instant" });
 }
 
 function previewLocation(host             , focusedSample         ) {
@@ -1425,7 +1425,9 @@ const measuring = (host             , changes                         ) =>
       const measure = () => {
         const deck = controls();
         const height =
-          deck && getComputedStyle(deck).position === "sticky"
+          deck &&
+          getComputedStyle(deck).position === "sticky" &&
+          getComputedStyle(deck).order === "0"
             ? Math.round(deck.getBoundingClientRect().height * 64) / 64
             : 0;
         Queue.offerUnsafe(queue, Message.MeasuredControls({ height }));

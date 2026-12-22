@@ -34,6 +34,12 @@ lf-playground {
   }
 }
 
+:where(lf-playground[controls] lf-playground-output) {
+  background-color: var(--lf-card);
+  color: var(--lf-ink-2);
+  font: var(--lf-font-widget);
+}
+
 /* The words the agent gets, under a line that says whether it has them. The box is there
  * before the choice is sent, so sending colours it and moves nothing. */
 :where(lf-playground-output[data-lf-playground-lead]) {
@@ -268,12 +274,6 @@ lf-playground[controls] {
   }
 }
 
-:where(lf-playground[controls] lf-playground-output) {
-  background-color: var(--lf-card);
-  color: var(--lf-ink-2);
-  font: var(--lf-font-widget);
-}
-
 /* The fields of a form in Leaf's layout, at no specificity so a page's rule wins. */
 @scope (lf-playground[controls] > form) to (lf-playground) {
   :where(fieldset) {
@@ -352,6 +352,7 @@ lf-playground[controls] {
     flex: 1 0 auto;
     justify-content: center;
     text-align: center;
+    background-color: var(--lf-ground);
   }
   /* The one press that sends is filled while there is something to send. */
   :where(
@@ -384,6 +385,66 @@ lf-playground[controls] {
     @media screen {
       :where(lf-playground-output[data-lf-playground-lead]) {
         max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
+      }
+    }
+  }
+}
+
+/* Too narrow for the two side by side, as on a phone, the preview stands first and the
+ * settings hold the window's lower half, so a finger on one never covers what it changes.
+ * The deck's lower edge is as deep as the row Leaf's panel rests in, which covers nothing. */
+@media screen and (height >= 30rem) {
+  @container (width < 44rem) {
+    lf-playground[controls] {
+      --lf-playground-deck: max(50dvh, 22rem);
+      reading-flow: grid-rows;
+
+      & > form:first-of-type {
+        grid-row: auto;
+        order: 1;
+        inset-block: auto 0;
+        max-block-size: var(--lf-playground-deck);
+        margin-block-end: calc(-1 * var(--lf-sp-3));
+        border: 0 solid var(--lf-ground);
+        border-block-end-width: var(--lf-foot-room);
+        border-radius: var(--lf-r) var(--lf-r) 0 0;
+        box-shadow:
+          0 -1px 0 var(--lf-border),
+          0 -8px 24px rgb(0 0 0 / 0.12);
+      }
+      & > :not(form, .lf-key-badge, .lf-playground-note) {
+        --lf-top: var(--lf-playground-top);
+
+        &,
+        & * {
+          scroll-margin-block-end: var(--lf-playground-deck);
+        }
+      }
+    }
+    /* The buttons alone stay in reach, each on its own patch of the deck, and the
+     * sentence is the last thing read before them. */
+    @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
+      :where(footer) {
+        display: contents;
+      }
+      :where(footer > button) {
+        position: sticky;
+        inset-block-end: 0;
+        z-index: 1;
+        box-shadow: 0 0 0 var(--lf-sp-2) var(--lf-ground);
+      }
+      :where(lf-playground-output[data-lf-playground-lead]) {
+        flex-basis: 100%;
+        max-block-size: none;
+      }
+    }
+    @container style(--lf-full-height: 1) {
+      lf-playground[controls]:has(> [data-lf-scroll="preview"]) {
+        grid-template-rows: minmax(max(12rem, 50dvh), 1fr) auto;
+
+        &:has(> form ~ form) {
+          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr) auto;
+        }
       }
     }
   }

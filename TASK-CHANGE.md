@@ -7,6 +7,11 @@ An exported copy of a page has nobody to send to. The session building on your b
 
 Try both in an exported copy of an example, at 390 px and at desktop width, in all three browsers. `tests/journeys/test_render_export.py` expects today's words for the reason; another branch changes them, so leave that line alone.
 
+# Two changes to `lf-playground.ts` from another session
+
+- #10727 (Scene settings stay through a reload) is on `main` since 09:11 PT and touches `lf-playground.ts`. Merge `origin/main` before you call the code settled again, and check that a page's own form keeps its Scene settings through a reload too.
+- #10719, branch `new-widgets/tune-changed` at `38fbb3098f`, lands at about 10:00 PT. Your playground has the same `tune` rule, so make the same two edits now: Reset marks `Object.keys({ ...tuneValues($.props.state), ...$.model.retained })`, and `commit` returns early only through `const records = !isExplore(props) && props.state?.tune?.available; if (!records || same(set, tuned))`. Copy its test, "Reset while no tune can be recorded holds only what the record has to let go of", from `lf-playground-story.test.mjs`. Where your version has already dropped what one of these is for, leave it out and say so.
+
 Then push another commit whose subject is "playground code settled".
 
 Delete this file in your last commit.

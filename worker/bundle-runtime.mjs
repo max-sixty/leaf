@@ -127,11 +127,16 @@ async function namesEffectUi(layerRoot) {
 
 export async function bundleLayer(layerRoot, assetRoot, outputRoot = layerRoot) {
   const entries = [...runtimeEntries];
-  if (await namesEffectUi(layerRoot)) entries.push(EFFECT_UI);
+  const whole = await namesEffectUi(layerRoot);
+  if (whole) entries.push(EFFECT_UI);
   for (const file of await readdir(join(layerRoot, "widgets"))) {
     if (file.endsWith(".js")) entries.push(`widgets/${file}`);
   }
-  return bundleRuntime(layerRoot, entries, outputRoot, assetRoot);
+  const graph = await bundleRuntime(layerRoot, entries, outputRoot, assetRoot);
+  // The committed copy would answer an address computed as a script runs with a second
+  // instance.
+  if (!whole) await rm(join(outputRoot, EFFECT_UI), { force: true });
+  return graph;
 }
 
 export async function bundleSite(assets) {

@@ -66,6 +66,7 @@ describe("published runtime bundle", () => {
         join(layer, "page", "state.js"),
         `export const state = { revision: "${revision}" };`,
       );
+      await writeFile(join(layer, "vendor", "effect-ui.js"), "export {};");
     }
 
     await bundleSite(directory);
@@ -102,6 +103,8 @@ describe("published runtime bundle", () => {
       expect(
         await readFile(join(layer, "runtime", "transport", "server-client.js"), "utf8"),
       ).toContain(revision);
+      // Nothing here names Effect UI, so a second instance can't be loaded.
+      expect(await readdir(join(layer, "vendor"))).toEqual([]);
     }
   });
 
@@ -193,8 +196,6 @@ describe("published runtime bundle", () => {
           await readFile(join(output, file), "utf8"),
           `${file} loads a second Effect UI`,
         ).not.toMatch(effectImport);
-      // Nothing on this page names Effect UI, so the bundle writes no whole copy.
-      await expect(readFile(join(output, "vendor", "effect-ui.js"))).rejects.toThrow();
       // A widget's runtime imports are compiled chunks, never the public module URL.
       // The compiled widget-api.js entry can be one of them, holding modules the
       // compiler merged into it.

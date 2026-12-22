@@ -20,6 +20,25 @@ Tell the user what they can do on the page. From the first handoff on, every tur
 response includes the exact page URL (progress messages omit it; exports give their file
 URL; harnesses with an embedded panel use their handoff link).
 
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told. When the page will also be read where that address doesn't reach, such as
+on the user's phone or by someone they send it to, make a copy at the first handoff,
+without waiting to be asked:
+
+```bash
+leaf page export <page> --draft -o <file>
+```
+
+The copy is one file that opens on a phone or a computer with no connection, and prints. It
+shows the page as it stands and keeps nothing done in it, such as a pick or a ticked box, so
+the user makes their choices on the page first. It doesn't follow the page: say so, and make
+a new one when a change matters to whoever reads it. Send it to the user if your harness
+can. Otherwise write it where they keep files and tell them to send it on.
+
+A user who isn't at this machine at all can't answer on a copy. Ask in the chat what the
+page would have asked, or serve the page at an address their browser reaches
+(`serving-pages.md`, "Unreachable URLs and `--host`").
+
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`, except when
 serving or claiming the page noted `hooks-silent`, which says how. Once the user is

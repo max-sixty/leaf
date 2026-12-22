@@ -270,9 +270,11 @@ page protocol moves. So between an update and the session's next prompt, the pag
 serves, still takes input and still wakes the session, all under the old copy. That
 prompt's hook runs the new one and has the session's servers and adapter replaced by the
 new copy's while the turn runs (`reconnect`), as does the first hook of any kind to run
-a copy at another path. It leaves alone a server that some other git checkout started,
-and a developer preview's. The server keeps its address. A page no session holds stays
-on the Leaf that serves it until `leaf server start` or a session claims it.
+a copy at another path. Where an update has Codex ask the user to trust the plugin's
+hooks again, no hook runs until they do, so the move waits for the prompt after that. A
+move leaves alone a server that some other git checkout started, and a developer
+preview's. The server keeps its address. A page no session holds stays on the Leaf that
+serves it until `leaf server start` or a session claims it.
 
 **Whose page it is to change.** Only the session holding a page serves it or changes its
 layer record, whether its server is up or down (`service.refuse_held`). Another session

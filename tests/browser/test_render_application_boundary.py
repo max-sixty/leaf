@@ -84,6 +84,75 @@ THREAD_FILTER_DECLARATION = {
 }
 
 
+@pytest.mark.parametrize("full", [False, True])
+def test_browser_trace_keeps_a_persons_words_only_where_they_ask(
+    browser, serve, request, full
+):
+    """By default a page's trace says what kind of control was used and when. What was
+    typed, pasted, selected or dropped, and the page's own words, reach it only under
+    the `full_trace` setting."""
+    if full:
+        request.getfixturevalue("full_trace")
+    url = serve(
+        leaf_page(
+            "Trace words",
+            '<h1 id="trace-end">Trace words</h1><p id="trace-read">selectedwords</p>'
+            '<input id="trace-entry" aria-label="labelwords">'
+            '<textarea id="trace-note" aria-label="Note"></textarea>',
+        )
+    )
+    page = open_page(browser, url)
+    entry, note = page.locator("#trace-entry"), page.locator("#trace-note")
+    entry.press_sequentially("typedwords")
+    note.evaluate("node => { node.value = 'pastedwords'; }")
+    note.press("ControlOrMeta+a")
+    note.press("ControlOrMeta+x")
+    note.press("ControlOrMeta+v")
+    expect(note).to_have_value("pastedwords")
+    page.locator("#trace-read").select_text()
+    files = page.evaluate_handle("""() => {
+      const carried = new DataTransfer();
+      carried.items.add(new File(["body"], "droppedwords.txt"));
+      return carried;
+    }""")
+    note.dispatch_event("drop", {"dataTransfer": files})
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith("/api/interaction")
+            and response.ok
+            and any(
+                entry["type"] == "click"
+                for entry in response.request.post_data_json["entries"]
+            )
+        )
+    ):
+        page.locator("#trace-end").click()
+
+    trace = (serve.page_dir / observation_model.OBSERVATIONS_FILE).read_text()
+    rows = [json.loads(line) for line in trace.splitlines()]
+    pressed = [row for row in rows if row["type"] == "keydown"]
+    letters = "".join(key for row in pressed if len(key := row.get("key", "")) == 1)
+    words = {
+        "typedwords",
+        "pastedwords",
+        "selectedwords",
+        "droppedwords",
+        "labelwords",
+        "trace-entry",
+    }
+    assert {word for word in words if word in trace} == (words if full else set())
+    assert ("typedwords" in letters) is full
+    assert len(pressed) >= len("typedwords")
+    if not full:
+        assert not any(row.get("code") for row in rows)
+        assert {row["control"] for row in rows if row["type"] == "input"} >= {
+            "input",
+            "textarea",
+        }
+        assert {"paste", "drop", "selectionchange"} <= {row["type"] for row in rows}
+
+
+@pytest.mark.usefixtures("full_trace")
 def test_browser_interactions_are_recorded_beside_server_requests(browser, serve):
     """A user gesture remains visible even when it changes no semantic page state."""
     url = serve(
@@ -270,9 +339,11 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     assert "text" not in shown and "text" not in submitted
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
-    """The trace records typing in a password field, and none of what was typed, though
-    a show-password toggle made it a text field before the user first pressed in it."""
+    """A full trace records typing in a password field, and none of what was typed,
+    though a show-password toggle made it a text field before the user first pressed in
+    it."""
     url = serve(
         leaf_page(
             "Password trace",
@@ -331,6 +402,7 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
         assert not {"key", "code", "data", "value", "selection"} & row.keys(), row
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_browser_trace_records_where_touch_events_are_not_exposed(browser, serve):
     """Firefox on a desktop without a touch screen, and Safari on a Mac, expose no
     `TouchEvent` interface. Chromium and Playwright's WebKit always do, so the page

@@ -27,6 +27,7 @@ from interact_support import (
     start_server_command,
     wait_for,
     woken,
+    write_record,
 )
 
 from leaf.agents import presence as presence_model
@@ -231,7 +232,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     assert revendored.exit_code == 0, revendored.output
     layer_5 = layer_record(page_dir)
     assert layer_5 is not None
-    assert layer_5["packages"][-1] == "./packages/.leaf"
+    assert layer_5["packages"][-1] == "./package-copies/.leaf"
     # The old server went down with the restart, and this checkout's came up in its
     # place at the same URL, under the lifetime and claim it had.
     old_server.wait(timeout=STATED_TIMEOUT)
@@ -433,11 +434,15 @@ def test_server_start_hands_the_page_to_a_process_of_its_own(page_dir):
 
     # Replacing a running server also takes ownership only after binding.
     with socket.create_server(("127.0.0.1", 0)) as busy:
+        port = busy.getsockname()[1]
         refused = start_server_command(
-            page_dir, "--port", str(busy.getsockname()[1]), session_id="successor"
+            page_dir, "--port", str(port), session_id="successor"
         )
     assert refused.returncode != 0
-    assert "can't serve" in json.loads(refused.stdout)["error"]
+    assert (
+        f"can't serve {page_dir} at http://127.0.0.1:{port}: "
+        in (json.loads(refused.stdout)["error"])
+    )
     assert service_model.page_claim(page_dir) == claim
     assert server_model.read_service(page_dir) == service
 
@@ -777,6 +782,28 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
     server.wait(timeout=STATED_TIMEOUT)
 
 
+def test_stating_this_machine_takes_a_running_server_off_the_network(page_dir):
+    """A `--host` that asks for a narrower bind restarts a server its URL already
+    names, so a page open to the network can't be handed over as private."""
+    port = available_loopback_port()
+    exposed = {"host": "localhost", "bind": "::", "port": port}
+    write_record(
+        page_dir / "service.json",
+        {**exposed, "enabled": False, "lifetime": "persistent"},
+    )
+    try:
+        started = start_server_command(page_dir)
+        assert started.returncode == 0, started.stdout
+        assert read_record(page_dir / "service.json").items() >= exposed.items()
+
+        restated = start_server_command(page_dir, "--host", "localhost")
+        assert restated.returncode == 0, restated.stdout
+        assert json.loads(restated.stdout)["url"] == json.loads(started.stdout)["url"]
+        assert read_record(page_dir / "service.json")["bind"] == "127.0.0.1"
+    finally:
+        hosting_model.cmd_stop(page_dir)
+
+
 def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
     page_dir, tmp_path
 ):
@@ -797,7 +824,7 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
             "server",
             "start",
             "--host",
-            "127.0.0.1",
+            "0.0.0.0",
             str(page_dir),
         ],
         cwd=plugin_dir,

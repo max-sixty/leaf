@@ -13,6 +13,8 @@ from dataclasses import replace
 import pytest
 from interact_support import comment as open_thread
 from interact_support import (
+    declare_data_input,
+    leaf,
     owed_answers,
     revision_root,
     running_http_server,
@@ -128,7 +130,7 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
     notes.write_text("Notes.\n")
     bind_file(page_dir, "notes", notes)
     assert website_server.activate_source(page_dir).error is None
-    public = website_server.initial_state(page_dir, "/example", "release")
+    public = website_server.initial_state(page_dir, "release")
     live = website_server.PageStateService(page_dir).page_state()
     assert list(public["files"]) == ["notes"]
     assert public["files"] == live["files"]
@@ -144,10 +146,10 @@ def test_a_first_visit_reads_the_names_of_the_files_the_page_binds(page_dir):
             '<lf-text-document id="notes-doc" source="notes"></lf-text-document></main>',
         )
     )
-    unpublished = website_server.initial_state(page_dir, "/example", "release")
+    unpublished = website_server.initial_state(page_dir, "release")
     assert "notes" not in unpublished["data"]["sources"]
     assert website_server.activate_source(page_dir).error is None
-    published = website_server.initial_state(page_dir, "/example", "release")
+    published = website_server.initial_state(page_dir, "release")
     assert published["data"]["sources"]["notes"]["value"]["text"] == "Notes.\n"
     live = website_server.PageStateService(page_dir).page_state()
     assert published["data"]["version"] == live["data"]["version"]
@@ -577,12 +579,13 @@ def test_a_website_example_uses_the_real_page_server(page_dir, tmp_path, monkeyp
         assert stopped.value.code == 404
 
 
-def test_an_answer_to_a_held_reading_addresses_a_new_revision_at_the_page_root(
+def test_a_hosted_page_is_answered_with_its_data_as_its_author_wrote_it(
     page_dir, tmp_path
 ):
-    """A page served beneath a prefix addresses its revisions there, in an answer that
-    carries only what changed since the tab's reading as in a whole one, so a tab
-    that completes it loads the new revision from its page's own route."""
+    """A page served beneath a prefix gets its data as written, though a field holds
+    what reads as an address of Leaf's, in an answer that carries only what changed
+    since the tab's reading as in a whole one."""
+    declare_data_input(page_dir, "links", {"type": "array"})
     site = tmp_path / "site"
     published = site / "examples" / "decision"
     published.parent.mkdir(parents=True)
@@ -592,19 +595,25 @@ def test_an_answer_to_a_held_reading_addresses_a_new_revision_at_the_page_root(
         ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
     )
     state = f"http://127.0.0.1:{httpd.server_address[1]}/examples/decision/api/state"
+
+    def answer(links, **headers):
+        """The page's state once its author sets `links`, as a tab is sent it."""
+        written = leaf("data", "set", published, "links", input=json.dumps(links))
+        assert written.exit_code == 0, written.output
+        with urllib.request.urlopen(
+            urllib.request.Request(state, headers=headers)
+        ) as response:
+            return json.loads(response.read())
+
     with running_http_server(httpd):
-        held = json.loads(get(state)[0])["browser"]["basis"]["key"]
-        index = published / "index.html"
-        index.write_text(index.read_text().replace("</main>", "<p>More.</p></main>"))
-        request = urllib.request.Request(state, headers={"Leaf-Held-Basis": held})
-        with urllib.request.urlopen(request) as response:
-            tail = json.loads(response.read())
+        links = [{"url": "/versions/v1.html"}]
+        whole = answer(links)
+        assert whole["data"]["sources"]["links"]["value"] == links
+        links = [*links, {"url": "/revisions/r1"}]
+        tail = answer(links, **{"Leaf-Held-Basis": whole["browser"]["basis"]["key"]})
     assert "since" in tail
-    revisions = re.findall(
-        r'"(/[^"]*/revisions/[^"]*|/revisions/[^"]*)"', json.dumps(tail)
-    )
-    assert revisions
-    assert all(url.startswith("/examples/decision/revisions/") for url in revisions)
+    assert '"/versions/v1.html"' in json.dumps(tail)
+    assert '"/revisions/r1"' in json.dumps(tail)
 
 
 def test_a_stale_layer_is_answered_with_the_layer_the_container_holds(

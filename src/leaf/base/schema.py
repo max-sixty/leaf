@@ -21,14 +21,6 @@ ANSWER_INSTRUCTION = (
     "`leaf page state <page>` lists what is owed, and "
     "`leaf page state <page> <message>` reads a thread's history."
 )
-WAIT_BATCH_OUTPUT_INSTRUCTION = (
-    "Print one page's complete ordered batch, thread context, and response "
-    "requirements as an immutable delivery, whose `acknowledge` says how to confirm "
-    "it. `leaf delivery read <id>` rereads that same delivery without confirming it. "
-    "Where the harness's hook carries input into the turn, as in Claude Code, print "
-    "one line naming the page with new input instead, and end."
-)
-
 # The name grammars, declared in the kernel registry's `$names`, which the browser
 # reads too.
 _NAMES = kernel_registry()["$names"]
@@ -271,9 +263,6 @@ DATA_INPUTS_SCHEMA = {
             # The element property the runtime sets to the delivered value
             # (host/widget-seat.js).
             "property": _SET_PROPERTY,
-            # The widget attribute holding the receipt of the source's run that
-            # produced the value written in the element's content.
-            "measured": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         },
         "required": ["contract"],
         "anyOf": [{"required": [key]} for key in INPUT_BINDINGS],
@@ -351,7 +340,7 @@ FACTS: dict[str, dict] = {
         "required": ["members"],
         "additionalProperties": False,
     },
-    "space": {"enum": ["wide", "available"]},
+    "space": {"enum": ["content", "wide", "available"]},
     "bound": {"enum": ["start", "end"]},
     "flow": _conditional({"const": True}),
     "inputs": DATA_INPUTS_SCHEMA,
@@ -589,11 +578,14 @@ MEDIA_TYPES = {
 # browser and the Worker know the directory and never the name.
 MEDIA_DIGEST = 16
 NO_KEY = "open the link your agent gave you; it carries the key"
+ANOTHER_PAGE = "another page is served at this address now"
 FILE_BINDINGS_FILE = "files.json"
 DATA_DIR = "data"
 # The page's copies of the packages it selects by path (`vendoring`), which every
 # Leaf reading the page composes in place of a directory only `page init` could see.
-PACKAGES_DIR = "packages"
+# `page init` replaces each whole, and a page's directory can be a project's own, so the
+# name is none a project gives its own packages, as `packages/` is.
+PACKAGES_DIR = "package-copies"
 # The diagnostic request and interaction trace (`observation_log.py`).
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"

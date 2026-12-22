@@ -219,7 +219,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
 
 @pytest.mark.parametrize(
     "stem",
-    ["notification-playground", "data-explorer", "code-comparison"],
+    ["notification-playground", "release-query", "code-comparison"],
 )
 def test_playground_examples_keep_their_offline_interaction_mode(
     browser, serve, tmp_path, stem
@@ -232,11 +232,11 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     if stem == "notification-playground":
         playground.get_by_role("button", name="Needs attention").click()
         submit = playground.get_by_role("button", name="Create notification")
-    elif stem == "data-explorer":
+    elif stem == "release-query":
         live.locator('.query-row[data-filter-id="filter-2"] input').fill("80")
         submit = playground.get_by_role("button", name="Build query")
     else:
-        width = playground.get_by_role("slider", name="Comparison viewport")
+        width = playground.get_by_role("slider", name="Width, px")
         for _ in range(5):
             width.press("ArrowLeft")
         playground.get_by_role("radio", name="B", exact=True).click()
@@ -284,11 +284,11 @@ def test_playground_examples_keep_their_offline_interaction_mode(
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
-    elif stem == "data-explorer":
+    elif stem == "release-query":
         offline.get_by_role("button", name="Add filter").click()
         expect(offline.locator(".query-row")).to_have_count(3)
     else:
-        width = offline.get_by_role("slider", name="Comparison viewport")
+        width = offline.get_by_role("slider", name="Width, px")
         width.press("Home")
         for _ in range(7):
             width.press("ArrowRight")

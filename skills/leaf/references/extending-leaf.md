@@ -48,7 +48,7 @@ Every file is optional: `registry.json`, `theme.css`, `defaults.css`,
 `widget-shadow.css`, `overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top
 heading; `author.md`'s first paragraph is `leaf package list`'s summary), `widgets/`,
 `vendor/`, and `scripts/`. `--package` takes a bare name or a relative/`~` path (copied
-into `<page>/packages/`). Registries merge in order (kernel, `default`, selected; later
+into `<page>/package-copies/`). Registries merge in order (kernel, `default`, selected; later
 entries replace whole; `$` maps merge one level; `null` deletes).
 
 ### Declaring a widget

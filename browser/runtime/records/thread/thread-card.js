@@ -90,7 +90,7 @@
    cut edge; over a bare chevron at the card's side, which looked unpolished to them;
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -458,13 +458,15 @@ export const threadRecordAtom = Atom.family((key        ) =>
 );
 /** The reading every place drawing the thread `key` names draws from, read once as its
  *  record or the page's agent changes, or null once the thread has left the page. It
- *  stays one value while neither changes, whether or not a card reads it, since the
- *  thread's places tell a reading they decided on by it (held-news.ts, `decide`). */
+ *  stays one value while it reads the same, whether or not a card reads it: the
+ *  thread's places tell a reading they decided on by it (held-news.ts, `decide`), and a
+ *  card's reader keeps a shared value while a new one equals it, as `Equal.equals`
+ *  compares them. */
 export const threadReadingAtom = Atom.family((key        ) =>
   Atom.make((get) => {
     const record = get(threadRecordAtom(key));
     return record ? threadReading(record, get(agentAtom)) : null;
-  }).pipe(Atom.keepAlive),
+  }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
 

@@ -16,6 +16,7 @@ from render_harness import (
     open_page,
     panel_view,
     round_trip,
+    scroll_settled,
     sending,
 )
 
@@ -242,7 +243,7 @@ def test_keys_typed_into_leaf_fields_never_bubble_to_the_page(browser, serve):
 
 @pytest.mark.parametrize("motion", ["reduce", "no-preference"])
 def test_the_reading_keys_accumulate_and_reverse(browser, serve, motion):
-    """Steps land before the next key even on a page with smooth scrolling."""
+    """Quick presses add up, whether each step glides or lands at once."""
     page = open_page(browser, serve(SMOOTH_LONG_PAGE))
     page.emulate_media(reduced_motion=motion)
     for down, up in (("d", "u"), ("j", "k")):
@@ -262,6 +263,10 @@ def reading_keys_walk(page, down, up):
     step = 60 if down == "j" else page_step(page)
 
     def check(expected):
+        page.wait_for_function(
+            "expected => Math.abs(scrollY - expected) <= 1", arg=expected
+        )
+        scroll_settled(page)
         assert page.evaluate("scrollY") == pytest.approx(expected, abs=1)
 
     page.keyboard.press(down)

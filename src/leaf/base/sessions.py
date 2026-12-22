@@ -163,7 +163,8 @@ SESSION_RUNTIME = Record(
         "One harness session's hook and runtime observations, in the state home's "
         "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
         "instance, the Leaf root its hooks last ran, when its tool boundaries last "
-        "checked status lines, and the pages a hook pointed its open turn at.",
+        "checked status lines, the pages a hook pointed its open turn at, and "
+        "since when a dialog in its own terminal has held its turn.",
         object_schema(
             {},
             {
@@ -193,10 +194,15 @@ SESSION_RUNTIME = Record(
                         }
                     ),
                 ),
+                "dialog": described(
+                    "When a dialog the user answers in the session's own terminal was "
+                    "first seen open, absent while none is (`note_dialog`).",
+                    TIME,
+                ),
             },
         ),
     ),
-    since=71,
+    since=72,
 )
 
 
@@ -206,13 +212,19 @@ def session_runtime(session_id: str) -> dict | None:
     return SESSION_RUNTIME.read(session_file(session_id, RUNTIME_SUFFIX))
 
 
-def hooks_run_here(session_id: str) -> bool:
-    """Whether the session's hooks last ran this Leaf (`record_hook_seen`); no hook
-    having run, or one of a Leaf that keeps this record at another shape, reads as
-    no."""
-    record = session_runtime(session_id)
-    root = record.get("root") if record else None
-    return root is not None and Path(root) == state.PLUGIN_ROOT
+def hooks_behind(session_id: str) -> Path | None:
+    """The root of the Leaf the session's hooks last ran (`record_hook_seen`), where it
+    is another copy whose page protocol is earlier than this Leaf's, so those hooks
+    can't read a page at this Leaf's; else None, as where no hook has recorded one, the
+    copy's protocol can't be read, or it keeps `SESSION_RUNTIME` at another shape."""
+    root = (session_runtime(session_id) or {}).get("root")
+    if root is None or (copy := Path(root)) == state.PLUGIN_ROOT:
+        return None
+    try:
+        behind = state.installed_protocol(copy) < state.kernel_protocol()
+    except (OSError, ValueError, KeyError):
+        return None
+    return copy if behind else None
 
 
 def _update_runtime(
@@ -241,9 +253,9 @@ def _update_runtime(
 def _retire_runtime_locked(session_id: str) -> None:
     """Drop per-instance runtime observations while keeping `root`: a session whose
     generation outlives its instance, as a desktop Codex chat's or a background
-    job's does, still has its pages renewed by the copy that replaces its own in
-    place (`vendoring.renew_held`). Removes the runtime record altogether when
-    `root` is absent. The caller holds `session_lock_path`."""
+    job's does, still holds its pages, which a later Leaf must leave readable to its
+    hooks (`hooks_behind`). Removes the runtime record altogether when `root` is
+    absent. The caller holds `session_lock_path`."""
     record = session_runtime(session_id)
     if record is None:
         return
@@ -355,6 +367,20 @@ def note_pointed(
         }
 
     _update_runtime(session_id, add_pages, deadline=deadline)
+
+
+def note_dialog(session_id: str, shown: bool) -> None:
+    """Record whether a dialog in the session's own terminal holds its turn now, for a
+    harness whose watcher asks (`codex_dialog.py`). An unchanged answer costs a single
+    read and takes no lock."""
+    if shown == bool((session_runtime(session_id) or {}).get("dialog")):
+        return
+
+    def change(cur: dict) -> dict:
+        rest = {key: value for key, value in cur.items() if key != "dialog"}
+        return {**rest, "dialog": now_iso()} if shown else rest
+
+    _update_runtime(session_id, change)
 
 
 def session_record(session_id: str) -> dict | None:

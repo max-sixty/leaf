@@ -167,6 +167,7 @@ function environment(overrides: Partial<Env> = {}): Env {
     PAGES: { getByName, ...overrides.PAGES } as unknown as Env["PAGES"],
     WEBSITE_EVENTS: { writeDataPoint: vi.fn() },
     SOURCE_AGENT_RATE_LIMITER: allow,
+    MODEL_RATE_LIMITER: allow,
     OPENAI_API_KEY: "test-key",
     ...rest,
   };
@@ -670,10 +671,10 @@ describe("product-site delivery", () => {
         sequence: 4,
         type: "sample",
         phase: "phase secret",
-        host: -1,
-        allocation: Infinity,
+        host: "host-secret",
+        allocation: "allocation-secret",
         revision: "4",
-        elapsed: -1,
+        elapsed: "elapsed-secret",
         sample: "/?token=capability-secret",
         document: "document-secret",
         leafDocument: "header-secret",
@@ -730,7 +731,7 @@ describe("product-site delivery", () => {
           sampleReference: "645988520964",
           documentReference: "706379782844",
           status: 200,
-          leafDocument: 4,
+          leafDocument: "4",
         },
         {
           monotonic_ms: 123,
@@ -762,9 +763,7 @@ describe("product-site delivery", () => {
           revision: 4,
           elapsed: 101,
           sampleReference: "645988520964",
-          documentReference: null,
           reason: "destroyed",
-          leafDocument: null,
         },
         {
           monotonic_ms: 123,
@@ -832,7 +831,7 @@ describe("product-site delivery", () => {
           observed_at: "2026-09-25T12:00:01.000Z",
           sequence: 2,
           type: "input",
-          target: ['input[name="private-token"]:nth-of-type(2)'],
+          target: ['input[name="private-token"]'],
           key: "s",
           code: "KeyS",
           location: "/?token=location-secret#fragment-secret",
@@ -843,6 +842,7 @@ describe("product-site delivery", () => {
           clipboard: "clipboard-secret",
           label: "label-secret",
           error: "error-secret",
+          userAgent: "agent-secret",
           json: "json-secret",
           arbitrarySecret: "arbitrary-secret",
         },
@@ -929,7 +929,7 @@ describe("product-site delivery", () => {
             observed_at: "2026-09-25T12:00:01.000Z",
             sequence: 2,
             type: "input",
-            target: ["input:nth-of-type(2)"],
+            target: ["input"],
           },
           {
             monotonic_ms: 123,
@@ -2847,8 +2847,8 @@ describe("website page agent", () => {
     );
 
     expect(await response.text()).toBe("ok");
-    expect(env.SOURCE_AGENT_RATE_LIMITER.limit).toHaveBeenCalledWith({
-      key: "model:user-container",
+    expect(env.MODEL_RATE_LIMITER.limit).toHaveBeenCalledWith({
+      key: "user-container",
     });
     const forwarded = upstream.mock.calls[0][0];
     expect(forwarded.headers.get("Authorization")).toBe("Bearer test-key");
@@ -3050,7 +3050,7 @@ describe("website page agent", () => {
     const denied = {
       limit: vi.fn(async () => ({ success: false })),
     } as unknown as RateLimit;
-    const env = environment({ SOURCE_AGENT_RATE_LIMITER: denied });
+    const env = environment({ MODEL_RATE_LIMITER: denied });
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     const handler = outbound;

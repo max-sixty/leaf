@@ -1,0 +1,50 @@
+Loomvoice, if we can pay month to month
+
+We’ll use Loomvoice for podcast transcription if it drops its 12-month contract. We’ve emailed to ask and are waiting for a reply. It costs $407 a month for our 420 hours, within the $420 Priya has agreed to, and it made the fewest errors in both languages.
+
+Costs and test results
+Hours of audio a month 
+Monthly limit, $ 
+Change either number and the costs below update.
+Service	Monthly cost	Speaker labels	English errors	Spanish errors	Results	Also
+Loomvoice
+Chosen, if monthly	$407.00 $13.00 under
+$299 + 120 extra hours × $0.90
+	Both languages	5.1%	7.4%	Minutes	Built-in editor, which Marisol loved; 12-month contract unless they agree to drop it
+Cantrip	$208.00 $212.00 under
+320 paid hours × $0.65
+	Both languages	6.2%	14.8%	About a day for 420 hours, no rush option	First 100 hours free each month
+Parley	$211.40 $208.60 under
+420 hours × $0.43 + 280 English hours × $0.11
+	English only	7.0%	8.1%	Minutes	Spanish labels missing “for now”, with no date
+Whitlock
+Ruled out	$102.90 $317.10 under
+52.5 GPU hours × 2 passes × $0.98
+	Both languages, as a second pass	7.9%	9.6%	Depends on our setup	Ruled out because nobody here will run a server. It’s an open model we would have to host ourselves; the cost shown is GPU rental only
+
+Errors are the share of words each service got wrong on ten of our own clips. Prices are from the services’ pricing pages. A third of the audio is taken as Spanish, and Parley’s label fee is counted on English hours only.
+
+The limit leaves room for 14 extra hours
+
+Loomvoice’s $299 plan includes 300 hours, and each hour after that is $0.90. At 420 hours that leaves $13 under the limit. A month above about 434 hours would go over $420.
+
+What Loomvoice’s reply decides
+If they agree, we go ahead, provided the price holds. The $407 uses the rates listed with the 12-month contract, so check that $299 and $0.90 an hour still apply month to month. The plan fee can rise by at most $13 before 420 hours goes over the limit.
+If they refuse, Loomvoice is out and we choose again. Cantrip is the only other service still in the running that labels Spanish speakers. It costs $199 a month less, but got twice as many Spanish words wrong, so have an editor correct one Spanish episode and time it before choosing it.
+Keeping Whitlock marked as ruled out
+Me
+5m ago
+
+Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't there otherwise. I'm out for the afternoon, will look when I'm back.
+
+Claude
+4m ago
+
+Whitlock is back as the last row of the table, marked "Ruled out", with the reason: nobody here will run a server.
+
+I kept its cost and test results, because at $102.90 a month it's the cheapest and Priya may ask about that. The row says the cost is GPU rental only.
+
+Reply…
+c
+1
+1 comment

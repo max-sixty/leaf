@@ -16,8 +16,8 @@ ran, and its dollars the list price of its model calls, both up to the rig's las
   model steps that wrote no more than such a command.
 - `writing`: everything else in the first turn: thinking, and the page and its rewrites.
 
-A model step goes whole to one name: `writing` when it wrote over 1,500 characters of
-input, or else by its first command. A command goes by the slowest thing in it, as `waits.py` has it. The
+A model step goes whole to one name: `writing` when it wrote 500 tokens or more, thinking
+included, or else by its first command. A command goes by the slowest thing in it, as `waits.py` has it. The
 tokens a result adds are the context's growth from one call to the next, shared among what
 came between by its characters.
 """
@@ -38,23 +38,37 @@ READS = re.compile(
     r"plugin/(skills|packages)|references/|SKILL\.md|SOUL\.md|leaf page reference|"
     r"leaf package list|leaf guide|--help"
 )
-LONG = 1500
+LONG = 500  # tokens
+PICTURE = 6000
 
 
 def text_of(block: dict) -> str:
     inner = block.get("content") or block.get("text") or ""
     if isinstance(inner, list):
-        inner = "".join(x.get("text", "") for x in inner)
+        # A picture's tokens, as the characters of a text that long.
+        inner = "".join(x.get("text", " " * PICTURE) for x in inner)
     return inner
 
 
-def handling(record: dict) -> int:
-    """The characters of a delivery's `handling` in a hook's or a message's words."""
-    said = json.dumps(record.get("attachment") or record.get("message") or {})
-    while "\\\\" in said:
-        said = said.replace("\\\\", "\\")
-    found = re.search(r'\\?"handling\\?":\s*\{(.*?)\}', said, re.S)
-    return len(found[1]) if found else 0
+def strings(value) -> list[str]:
+    if isinstance(value, dict):
+        return [said for v in value.values() for said in strings(v)]
+    if isinstance(value, list):
+        return [said for v in value for said in strings(v)]
+    return [value] if isinstance(value, str) else []
+
+
+def handling(value) -> int:
+    """The characters of every `handling` a delivery in these words prints."""
+    total = 0
+    for said in strings(value):
+        for found in re.finditer(r'"handling": (?=\{)', said):
+            try:
+                given, _ = json.JSONDecoder().raw_decode(said, found.end())
+            except ValueError:
+                continue
+            total += len(json.dumps(given))
+    return total
 
 
 def name_of_call(name: str, given: dict) -> str:
@@ -70,9 +84,9 @@ def name_of_call(name: str, given: dict) -> str:
     return "writing"
 
 
-def session(path: Path, ready: float, until: float) -> tuple[Counter, Counter]:
+def session(path: Path, ready: float, until: float) -> tuple[Counter, ...]:
     """Seconds and dollars by name, from one transcript."""
-    seconds, dollars = Counter(), Counter()
+    seconds, dollars, tokens = Counter(), Counter(), Counter()
     calls: dict[str, dict] = {}
     order, results, between = [], {}, []
     last, running = None, False
@@ -98,7 +112,7 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, Counter]:
             one = calls.get(message["id"])
             if one is None:
                 one = calls[message["id"]] = {
-                    "seconds": 0, "at": now, "names": [], "wrote": 0, "before": between,
+                    "seconds": 0, "at": now, "names": [], "before": between,
                     "side": side,
                 }  # fmt: skip
                 order.append(one)
@@ -113,7 +127,6 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, Counter]:
                     )
                     results[block["id"]] = (name, reads)
                     one["names"].append(name)
-                    one["wrote"] += len(json.dumps(block["input"]))
         else:
             told = [b for b in content if b["type"] == "tool_result"]
             if told:
@@ -124,18 +137,17 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, Counter]:
             else:
                 seconds["hooks"] += spell
             for block in content:
+                words = text_of(block)
                 reads = results.get(block.get("tool_use_id"), ("", False))[1]
-                skill = "Base directory for this skill" in text_of(block)
-                between.append((len(text_of(block)), reads or skill))
-            if share := handling(record):
-                between.append((share, True))
-            if kind == "attachment":
-                between.append(
-                    (len(json.dumps(record["attachment"])) - share, False)
-                    if record["attachment"].get("type")
-                    not in ("prompt_snapshot", "command_permissions")
-                    else (0, False)
-                )
+                reads = reads or "Base directory for this skill" in words
+                share = len(words) if reads else handling(words)
+                between += [(share, True), (len(words) - share, False)]
+            if kind == "attachment" and record["attachment"].get("type") not in (
+                "prompt_snapshot", "command_permissions",
+            ):  # fmt: skip
+                share = handling(record["attachment"])
+                whole = sum(map(len, strings(record["attachment"])))
+                between += [(share, True), (max(0, whole - share), False)]
         running, last = True, now
     carried = size = came_out = 0
     for one in order:
@@ -143,7 +155,8 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, Counter]:
         if rates is None:
             continue
         name = "writing"
-        if one["wrote"] < LONG and one["names"]:
+        out = usage.get("output_tokens") or 0
+        if out < LONG and one["names"]:
             name = one["names"][0]
         if one["at"] > ready and name != "instructions":
             name = "later"
@@ -168,10 +181,11 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, Counter]:
             cached * rates["read"] + (1 - cached) * each_new
         )
         dollars["instructions"] += cost / 1e6
-        out = usage.get("output_tokens") or 0
+        tokens["added"] += new
+        tokens["carried"] += carried
         dollars[name] += (put_in - cost + out * rates["output"]) / 1e6
         carried, size, came_out = carried + new, whole, out
-    return seconds, dollars
+    return seconds, dollars, tokens
 
 
 def first_turn_ended(side: Path) -> float:
@@ -187,18 +201,20 @@ def one_side(side: Path) -> dict:
         float((side / "quiz-at.txt").read_text()),
         first_turn_ended(side),
     )
-    seconds, dollars = Counter(), Counter()
+    seconds, dollars, tokens = Counter(), Counter(), Counter()
     main = set((side / "claude").glob("*.jsonl"))
     for path in (side / "claude").rglob("*.jsonl"):
-        took, paid = session(path, ready, until)
+        took, paid, held = session(path, ready, until)
         # A subagent's seconds pass while its session waits for it.
         if path in main:
             seconds.update(took)
         dollars.update(paid)
+        tokens.update(held)
     dollars["hooks"] += spent(leaf_calls(side, until))["dollars"]
     return {
         "seconds": {n: round(seconds[n], 1) for n in NAMES},
         "dollars": {n: round(dollars[n], 3) for n in NAMES},
+        "instruction_tokens": {n: round(tokens[n]) for n in ("added", "carried")},
     }
 
 

@@ -459,11 +459,9 @@ def test_a_move_answers_its_hook_before_it_restarts_the_server(claimed, monkeypa
         assert heard, "the restart began before the hook had its answer"
         leases_model.release_lease(HELD_LEASES.pop())
 
-    @contextlib.contextmanager
     def starting(page_dir, *, harness, **_options):
         started.append((page_dir, harness))
         raise Refused("another update removed this copy")
-        yield
 
     monkeypatch.setattr(hosting_model.time, "sleep", stop)
     monkeypatch.setattr(hosting_model, "_starting_server", starting)

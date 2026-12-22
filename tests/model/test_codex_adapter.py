@@ -877,11 +877,6 @@ def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch)
     assert not leases_model.wait_is_live(None, CODEX_TASK.session)
 
 
-class _NextPass(BaseException):
-    """Ends an adapter's loop from inside its retry boundary, which catches only
-    `Exception`."""
-
-
 @pytest.mark.parametrize("answered", [True, False])
 def test_the_adapter_reads_from_the_page_whether_a_comment_still_needs_a_turn(
     page_dir, task, answered

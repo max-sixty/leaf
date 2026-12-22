@@ -66,6 +66,8 @@ def run_adapter(
         if handshake is not None and not handshake.announce():
             return 1
         while lease is None:
+            if not watch.holds():
+                return 0
             time.sleep(0.05)
             lease = take_adapter_lease(harness.session, running)
         resources.callback(release_lease, lease)

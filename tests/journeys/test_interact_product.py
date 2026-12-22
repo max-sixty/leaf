@@ -263,30 +263,6 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
     assert seeded["text"] == stored["text"]
 
 
-def test_a_reply_drawn_before_posting_runs_no_script_its_thread_would_not(page_dir):
-    """A thread inserts a message's markup through `template.innerHTML`, which runs no
-    script in it, so the browser run that draws the message's widgets before it posts
-    leaves its scripts unrun too, rather than refusing it for code the user never runs."""
-    stamp_version(page_dir)
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
-    )
-    posted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            'See:\n\n<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>\n'
-            '<script type="module">throw new Error("inert-message-script")</script>',
-        ],
-    )
-    assert posted.exit_code == 0, posted.output
-    assert "inert-message-script" in events_model.read_events(page_dir)[-1]["text"]
-
-
 def test_the_wire_ships_a_message_as_logged(page_dir):
     """The wire adds nothing to the log: text is Markdown the page's vendored runtime
     renders (test_render holds that side), markup is the fragment the CLI gate

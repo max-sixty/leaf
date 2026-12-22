@@ -1284,7 +1284,9 @@ class BrowserEnd:
 
     def source(self, active: dict) -> str | None:
         """The served `active` revision's source, or None where it is not served."""
-        document = self.session.context.request.get(urljoin(self.url, active["url"]))
+        document = self.session.context.request.get(
+            urljoin(self.url, active["url"].lstrip("/"))
+        )
         return document.text() if document.ok else None
 
     def names(self, active: dict, marker: str) -> bool:

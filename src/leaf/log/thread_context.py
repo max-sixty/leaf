@@ -128,7 +128,8 @@ def id_subject(
     A thread is named by its own id, any message in it, a widget in its
     markup, or any other event whose history it is part of
     (`thread_memberships`). An event on a page widget, an action or a worker's report,
-    names that widget, and an undo names what the event it withdraws named.
+    names that widget, and an undo names what the event it withdraws named. A
+    question's id (`widget:<id>`, `message:<id>`) names the widget or message it asks in.
     Revisions and message markup refuse an id the log already gives an event
     (`ids-taken-by-events`), and each other's ids, but the log mints a new event's id
     clear only of other events' (`event_log.new_event_id`). So an id minted equal to
@@ -140,7 +141,10 @@ def id_subject(
     if thread is None:
         event = next((event for event in events if event["id"] == name), None)
         if event is None:
-            return None
+            kind, _, asking = name.partition(":")
+            if kind not in {"widget", "message"}:
+                return None
+            return id_subject(events, page_widgets, thread_by_widget, within, asking)
         if event.get("widget") in page_widgets:
             return {"kind": "widget", "id": event["widget"]}
         if event["kind"] == "undo":

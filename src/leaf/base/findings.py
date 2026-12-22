@@ -2694,24 +2694,31 @@ _TEXT = {
             f" stands and write again: {v['held']}"
         ),
     ),
-    # What `thread.post_reply` notes beside a message that answers nothing: an
-    # answer at a reference whose earlier answer opened a task still open, and
-    # an answer the thread it joins still owes.
+    # What `thread.post_reply` notes beside a message: a task of the agent's still
+    # open after `--done`, and an answer the thread it joins still owes, or refuses
+    # `--done` for.
     "open-own-task": lambda at, v: (
-        f"event {v['event']!r} was already answered by {v['task']!r}, whose task"
-        f" {v['title']!r} is still open, so this reply answers nothing new;"
+        f"your task {v['title']!r} is still open, since a reply ends no task;"
         f' `leaf task status {v["page"]} {v["task"]} done --text "<where the result is>"`'
-        " ends the task"
+        " ends it"
     ),
     "owed-response": lambda at, v: (
         f"thread {v['thread']!r} still owes the user an answer, which this message"
         f" doesn't give; {v['answer']} answers it"
     ),
+    "done-while-owed": _refuses(
+        _SHOWN,
+        lambda at, v: (
+            f"thread {v['thread']!r} still owes the user an answer, which a reply at PAGE"
+            f" MESSAGE doesn't give; {v['answer']} answers it, with --done or --no-reply"
+            " there, and a reply here without either posts beside it"
+        ),
+    ),
     "no-reply-nothing-owed": _refuses(
         _IN_THREAD,
         lambda at, v: (
-            f"thread {v['thread']!r} has no unanswered update at that reference —"
-            " `--no-reply` only settles an update you owe an answer"
+            f"thread {v['thread']!r} has no unanswered update there, and `--no-reply`"
+            " only settles an update you owe an answer"
         ),
     ),
     "not-a-reply": _refuses(

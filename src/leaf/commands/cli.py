@@ -78,10 +78,12 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
 
 
 def page_path(dir_arg: str) -> Path:
-    """The directory a page argument spells, whether or not it holds a page yet."""
+    """The page's directory a page argument spells, by its own path or by its
+    `index.html`'s, whether or not it holds a page yet."""
     from leaf.base.locations import canonical_path
 
-    return canonical_path(Path(dir_arg).expanduser())
+    named = Path(dir_arg).expanduser()
+    return canonical_path(named.parent if named.name == "index.html" else named)
 
 
 class _Page(click.ParamType):
@@ -151,6 +153,17 @@ def _stdout_records(invocation: dict) -> Callable[[dict], None]:
     return write
 
 
+class PrintsResult(click.Command):
+    """A command whose result prints as JSON, so `--json` asks for what it does
+    anyway."""
+
+    def get_params(self, ctx: click.Context) -> list[click.Parameter]:
+        json_option = click.Option(
+            ["--json"], is_flag=True, hidden=True, expose_value=False
+        )
+        return [*super().get_params(ctx), json_option]
+
+
 class PrintsItself(click.Command):
     """A command whose stdout carries something other than a result, such as a
     stream, a hook's answer or a script's output, so nothing on stdout carries what it
@@ -207,18 +220,33 @@ class LeafGroup(click.Group):
     """
 
     group_class = type
+    command_class = PrintsResult
 
     def resolve_command(self, ctx, args):
         try:
             name, command, remaining = super().resolve_command(ctx, args)
         except click.NoSuchCommand as error:
-            # Most guesses are at a command that reads, such as `thread show`.
             has = [n for n in self.list_commands(ctx) if not self.commands[n].hidden]
+            # Some guesses leave out the group, such as `leaf media`. Most of the
+            # others are at a command that reads: `thread show`, `task list`,
+            # `server status`.
+            grouped = [
+                f"`{ctx.command_path} {name} {error.command_name}`"
+                for name in has
+                if isinstance(group := self.commands[name], click.Group)
+                and error.command_name in group.commands
+            ]
+            reads = (
+                "`leaf page state PAGE` reads a page's threads, tasks, data and server"
+                " with its URL, `leaf page state PAGE MESSAGE` one thread, and `leaf"
+                " page list` every page's URL"
+            )
             raise click.NoSuchCommand(
                 error.command_name,
-                f"{error.message} `leaf page state PAGE` reads a page's threads, tasks,"
-                " data and server, and `leaf page state PAGE MESSAGE` one thread;"
-                f" `{ctx.command_path}` has {', '.join(has)}.",
+                f"{error.message} There is {' and '.join(grouped)}."
+                if grouped
+                else f"{error.message} {reads}; `{ctx.command_path}` has"
+                f" {', '.join(has)}.",
                 ctx=ctx,
             ) from error
         # Click has resolved this path, including options before its subcommand.
@@ -1742,11 +1770,12 @@ def thread_reply(
     message.
 
     An answer declares what it leaves with --done, --no-reply, --task, or
-    --question; --ephemeral progress declares nothing, and --done and
-    --no-reply need a reference. Add --resolve with --done, --no-reply, or
-    PAGE MESSAGE to resolve the thread atomically. The reply activates your saved
-    source, checked as `page check` checks it without a browser. The Leaf
-    skill's references/threads.md says which to use and what each leaves.
+    --question; --ephemeral progress declares nothing. A thread that owes the
+    user an answer takes --done or --no-reply only by reference. Add --resolve
+    with --done, --no-reply, or PAGE MESSAGE to resolve the thread atomically.
+    The reply activates your saved source, checked as `page check` checks it
+    without a browser. The Leaf skill's references/threads.md says which to use
+    and what each leaves.
     """
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
@@ -1811,16 +1840,26 @@ def thread_reply(
     )
     # The agent places a thread a revision moved (`rewritten-anchor`).
     options["choices_owed"] = True
-    if message is not None:
-        if done or no_reply:
+    declared = [
+        flag
+        for flag, given in (
+            # `--no-reply` is a `--done` with nothing to say, so the two agree.
+            ("--done", done and not no_reply),
+            ("--no-reply", no_reply),
+            ("--task", options["task"] is not None),
+            ("--question", bool(options["question"])),
+        )
+        if given
+    ]
+    if message is None or done or no_reply:
+        if len(declared) > 1:
+            raise click.UsageError(f"{' and '.join(declared)} cannot be used together")
+        if declared and options["ephemeral"]:
             raise click.UsageError(
-                "--no-reply settles an update with no message; give the update's"
-                " `answer.ref` in place of PAGE MESSAGE"
-                if no_reply
-                else "leave out --done: a reply at PAGE MESSAGE answers no update, so it"
-                " has nothing to declare. To answer an update the thread still owes,"
-                " give its `answer.ref` in place of PAGE MESSAGE"
+                f"{declared[0]} declares what an answer leaves; progress answers nothing"
             )
+    options |= {"done": done, "no_reply": no_reply}
+    if message is not None:
         page_dir = resolve_dir(destination)
         return _with_drawn_visuals(
             lambda drawn: post_reply(
@@ -1834,32 +1873,14 @@ def thread_reply(
             )
         )
 
-    declared = [
-        flag
-        for flag, given in (
-            ("--done", done),
-            ("--no-reply", no_reply),
-            ("--task", options["task"] is not None),
-            ("--question", bool(options["question"])),
-        )
-        if given
-    ]
-    if len(declared) > 1:
-        raise click.UsageError(f"{' and '.join(declared)} cannot be used together")
-    answers = not options["ephemeral"]
-    if declared and not answers:
-        raise click.UsageError(
-            f"{declared[0]} declares what an answer leaves; progress answers nothing"
-        )
     if resolve and not (done or no_reply):
         raise click.UsageError(
             "--resolve with an answer reference requires --done or --no-reply"
         )
-    if answers and not declared:
+    if not declared and not options["ephemeral"]:
         raise click.UsageError(
             "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question"
         )
-    options["no_reply"] = no_reply
     return _with_drawn_visuals(
         lambda drawn: post_answer(
             destination, text, drawn=drawn, check=message_check, **options

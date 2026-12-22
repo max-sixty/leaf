@@ -2618,11 +2618,14 @@ def test_a_root_module_failure_leaves_authored_document_readable(browser, serve)
     )
 
 
-# What Safari 18 lacks of what the runtime calls as it draws and takes input: two
-# features, and the form in which every other browser is told a selection's shadow roots.
+# What Safari 18 lacks of what the runtime calls as it draws and takes input, and the
+# form in which it is told a selection's shadow roots.
 SAFARI_18 = """
 delete window.navigation;
 delete Document.prototype.caretPositionFromPoint;
+for (const { prototype } of [CSSStyleDeclaration, window.CSSStyleProperties].filter(Boolean))
+  for (const name of ["anchorName", "anchorScope", "positionAnchor", "positionArea"])
+    delete prototype[name];
 const composed = Selection.prototype.getComposedRanges;
 Selection.prototype.getComposedRanges = function (...roots) {
   if (roots.some((root) => !(root instanceof ShadowRoot))) throw new TypeError("Type error");
@@ -2631,19 +2634,20 @@ Selection.prototype.getComposedRanges = function (...roots) {
 """
 
 
-def test_an_older_safari_answers_comments_and_hears_back(browser, serve):
+def test_an_older_safari_answers_comments_and_hears_back(webkit_browser, serve):
     """Safari before 26.2 has neither `window.navigation` nor
     `document.caretPositionFromPoint`, and before 26 it takes a selection's shadow roots
     in another form (browser/browser-support.md). There a link that carries its key still
     opens the page, an answer and a comment are recorded, the agent's reply shows, a
     dialog opens and closes, and a reload keeps the answer."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    page = webkit_browser.new_page(viewport={"width": 1200, "height": 900})
     page.add_init_script(SAFARI_18)
     page.goto(serve(QUESTION_PAGE), wait_until="load")
     wait_until_ready(page)
     assert page.evaluate(
-        "() => [typeof window.navigation, typeof document.caretPositionFromPoint]"
-    ) == ["undefined", "undefined"]
+        "() => [window.navigation, document.caretPositionFromPoint,"
+        " getComputedStyle(document.body).positionAnchor].map((had) => typeof had)"
+    ) == ["undefined"] * 3
 
     heater = page.locator("#job-heater")
     with sending(page, "the answer"):

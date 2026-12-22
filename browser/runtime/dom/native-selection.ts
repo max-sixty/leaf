@@ -20,9 +20,18 @@ import {
 } from "../lib/shadow-tree.js";
 
 /** `selection`'s composed ranges, naming an end inside any of `shadowRoots` where it
- *  stands. Safari takes the options from 26. Before that it takes the roots themselves,
- *  and throws at anything else (browser/browser-support.md). */
-export function composedRanges(selection: Selection, shadowRoots: ShadowRoot[]) {
+ *  stands. */
+export function composedRanges(
+  selection: Selection,
+  shadowRoots: ShadowRoot[],
+): AbstractRange[] {
+  if (!("getComposedRanges" in selection)) {
+    const held = [selection, ...shadowRoots.map((root) => root.getSelection?.())];
+    const range = held.findLast((own) => own?.rangeCount)?.getRangeAt(0).cloneRange();
+    const host = range?.collapsed && edgeAt(range.endContainer, range.endOffset, false);
+    if (host) range.setEndAfter(host);
+    return range ? [range] : [];
+  }
   try {
     return selection.getComposedRanges({ shadowRoots });
   } catch {
@@ -175,7 +184,7 @@ export function drawnEnds(selection: Selection) {
 // `range`'s ends as the selection's anchor and focus.
 function directedEnds(
   selection: Selection,
-  range: StaticRange,
+  range: AbstractRange,
 ): [anchor: SelectionEnd, focus: SelectionEnd] {
   const start: SelectionEnd = [range.startContainer, range.startOffset];
   if (closedCaret(selection, range)) return [start, start];
@@ -184,7 +193,7 @@ function directedEnds(
 }
 // Whether the selection is a caret inside a closed shadow tree. `drawnRange` hands over
 // every open root, so a caret it still reads as a range stands in a closed one.
-const closedCaret = (selection: Selection, range: StaticRange) =>
+const closedCaret = (selection: Selection, range: AbstractRange) =>
   !range.collapsed && isCaret(selection, range);
 // Characters that draw nothing, so a letter made of one has no box to measure or keep:
 // the zero-width space, the joiners, the word joiner and the zero-width no-break space
@@ -350,7 +359,8 @@ export function selectionBackward(
   selection: Selection,
   range: Range = pageRange(selection),
 ) {
-  if (selection.direction !== "none") return selection.direction === "backward";
+  const direction = selection.direction ?? "none";
+  if (direction !== "none") return direction === "backward";
   const anchor = selection.anchorNode;
   if (!anchor) return false;
   if (anchor.getRootNode() !== range.commonAncestorContainer.getRootNode())

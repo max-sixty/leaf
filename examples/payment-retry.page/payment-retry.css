@@ -32,6 +32,11 @@
 .retry-page > :is(section, lf-group) {
   margin-block-start: 3.5rem;
 }
+.retry-page > .retry-example {
+  margin-block: 0 0.75rem;
+  color: var(--lf-ink-2);
+  font-size: var(--lf-t-5);
+}
 #retry-facts {
   display: flex;
   flex-wrap: wrap;
@@ -398,19 +403,9 @@ label.retry-line {
   & > li.copy > * {
     color: inherit;
   }
-  & > li.turn {
-    background: var(--retry-pink-wash);
-  }
 }
-#retry-key-log {
-  padding-block: 8px;
-  border: 1px solid var(--lf-rule);
-  border-radius: 6px;
-  background: var(--lf-card);
-}
-#retry-together + #retry-tests {
-  margin-block-start: 2.5rem;
-}
+
+/* ---------- The results table and the options ---------- */
 
 #retry-tried-table {
   & td {
@@ -422,8 +417,54 @@ label.retry-line {
     font-weight: 600;
   }
 }
+/* Each option's three figures stand in one row at its foot. */
+#retry-decision-options dl.lf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  float: none;
+  gap: 4px 22px;
+  inline-size: auto;
+  margin: 10px 0 0;
+
+  & > div {
+    display: block;
+  }
+  & dt {
+    margin: 0;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  & dd {
+    font-weight: 600;
+  }
+}
 
 /* ---------- Narrow ---------- */
+
+/* On a phone each result's name stands over its four cells, so every version shows. */
+@container (width < 40rem) {
+  #retry-tried-table {
+    & tr {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    & tr > :first-child {
+      grid-column: 1 / -1;
+      border-block-end: 0;
+      padding-block-end: 0;
+    }
+    & thead tr > :first-child {
+      display: none;
+    }
+    & :is(td, th) {
+      padding-inline: 5px;
+      font-size: var(--lf-t-6);
+    }
+    & tr > th:first-child {
+      font-size: var(--lf-t-5);
+    }
+  }
+}
 
 @container retry-runs (width < 60rem) {
   .retry-versions {

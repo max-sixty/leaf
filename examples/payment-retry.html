@@ -17,6 +17,9 @@
         --lf-ink: light-dark(#1b2045, #dfe3f7);
         --lf-accent: light-dark(#2e45b5, #a5b4ff);
         --lf-card: light-dark(#fff, #1d2040);
+        --lf-pre-bg: light-dark(#fff, #1d2040);
+        --lf-code-chrome: light-dark(#f5f7fb, #181b36);
+        --lf-code-border: light-dark(#d3daea, #363a66);
         --retry-pink: light-dark(#f9c5d2, #7a2747);
         --retry-pink-ink: light-dark(#8b0f38, #ffc4d3);
         --retry-pink-wash: light-dark(#fdebf0, #3a1a33);
@@ -27,7 +30,7 @@
   <body>
     <main class="layout-column retry-page">
       <hgroup id="retry-title">
-        <p>Review of a pull request to an example payments service</p>
+        <p>Review of a pull request to a payments service</p>
         <h1>Make payment retries safe</h1>
       </hgroup>
       <p class="lf-lede" id="retry-verdict">
@@ -35,6 +38,10 @@
         key from the customer’s app, so that a retry gets the first answer back instead
         of a second charge. But when the card processor replies too late, the timeout
         erases the key, and the retry charges the card again.
+      </p>
+      <p class="retry-example" id="retry-example">
+        The service and the pull request are an example written for this page. Every
+        result is a recorded run of their code.
       </p>
       <p id="retry-facts">
         <span class="lf-tag">3 files, +68 −4</span>
@@ -46,9 +53,10 @@
       <section id="retry-map">
         <h2>A failure at every step</h2>
         <p id="retry-map-how">
-          Choose a step. At a line of code, the server is killed just before that line
-          runs. The steps in italics say what goes wrong. The app then retries with the
-          same key. Pink steps charge the card twice.
+          Choose where the first request fails: at a line of code, where the server is
+          killed just before the line runs, or at a failure written in italics. The app
+          then retries with the same key. The slips beside each step are the charges on
+          the card. A pink slip is a second charge.
         </p>
         <lf-playground id="retry-runs" explore data-width="wide">
           <fieldset
@@ -59,22 +67,22 @@
             <label id="retry-version-before"
               ><input type="radio" name="version" value="before" />
               <strong>Before</strong>
-              <span>6 of 10 failures charge twice</span></label
+              <span>Charges twice at 6 of 10 steps</span></label
             >
             <label id="retry-version-pr"
               ><input type="radio" name="version" value="pr" checked />
               <strong>This pull request</strong>
-              <span>5 of 15 failures charge twice</span></label
+              <span>Charges twice at 5 of 15 steps</span></label
             >
             <label id="retry-version-send"
               ><input type="radio" name="version" value="send" />
               <strong>Fix 1: send the key on</strong>
-              <span>0 of 15 failures charge twice</span></label
+              <span>Charges twice at 0 of 15 steps</span></label
             >
             <label id="retry-version-save"
               ><input type="radio" name="version" value="save" />
               <strong>Fix 2: save the key first</strong>
-              <span>0 of 19 failures charge twice</span></label
+              <span>Charges twice at 0 of 19 steps</span></label
             >
           </fieldset>
           <div class="retry-stage">
@@ -184,7 +192,7 @@
                 </thead>
                 <tbody></tbody>
               </table>
-              <details id="retry-log">
+              <details id="retry-log" open>
                 <summary>Recorded log</summary>
                 <ol class="retry-log"></ol>
               </details>
@@ -204,24 +212,16 @@
           The comment on the new block is right: the key and the payment are saved
           together or not at all. But Postgres can’t take back the charge. The timeout
           raises an exception, the block rolls back, and only the processor still knows
-          that the card was charged.
+          that the card was charged. For the late reply, the log above shows the
+          <code>ROLLBACK</code> at 5.009 s and the second charge at
+          6.020 s.
         </p>
-        <ol class="retry-log" id="retry-key-log" aria-label="Recorded log of the timeout and the retry">
-<li><span>0.000</span><span>app</span><span>POST /payments</span></li>
-<li><span>0.002</span><span>postgres</span><span>BEGIN</span></li>
-<li><span>0.002</span><span>postgres</span><span>INSERT INTO idempotency_keys …</span></li>
-<li><span>0.004</span><span>processor</span><span>charge ch_1, $84.00</span></li>
-<li class="turn"><span>5.009</span><span>postgres</span><span>ROLLBACK</span></li>
-<li><span>5.011</span><span>app</span><span>504 after 5.0 s</span></li>
-<li><span>6.016</span><span>app</span><span>retry POST /payments, same key</span></li>
-<li><span>6.018</span><span>postgres</span><span>BEGIN</span></li>
-<li><span>6.019</span><span>postgres</span><span>INSERT INTO idempotency_keys …</span></li>
-<li class="copy"><span>6.020</span><span>processor</span><span>charge ch_2, $84.00</span></li>
-<li><span>6.021</span><span>postgres</span><span>INSERT INTO payments …</span></li>
-<li><span>6.021</span><span>postgres</span><span>UPDATE idempotency_keys …</span></li>
-<li><span>6.021</span><span>postgres</span><span>COMMIT</span></li>
-<li><span>6.023</span><span>app</span><span>201, ch_2</span></li>
-        </ol>
+        <p id="retry-key-processor">
+          The processor could have caught the repeat. <code>processor.charge()</code>
+          already takes an <code>idempotency_key</code>, and the processor runs each key
+          once, but nothing passes one. The diff doesn’t show this, because the pull
+          request never opens <code>shop/processor.py</code>.
+        </p>
       </section>
 
       <section id="retry-together">
@@ -229,8 +229,8 @@
         <p id="retry-together-body">
           A double tap sends the payment twice, 0.3 s apart. The table’s primary
           key makes the second request wait for the first, which normally works. Here the
-          first one times out, its rollback hands over the key, and the second one
-          charges the card again. Nobody retried.
+          first one times out. Its rollback lets the second one save the key instead and
+          charge the card again. Nobody retried.
         </p>
         <lf-timeline
           id="retry-race"
@@ -358,7 +358,7 @@ FAILED tests/test_timeout.py::test_retry_after_a_timeout_charges_once - Assertio
       <section id="retry-connections">
         <h2>Connections held during a charge</h2>
         <p id="retry-connections-body">
-The new block also holds a database connection while it waits for the processor, and the pool has ten. I had ten customers pay while the processor took 3 seconds to answer, and loaded an order page ten times a second. The page usually takes 3 ms. With the pull request it took up to 3.0 s, waiting for a payment to give a connection back.
+The new block also holds a database connection while it waits for the processor, and the pool has ten. I had ten customers pay, one for each connection, while the processor took 3 seconds to answer, and loaded an order page ten times a second. The page usually takes 3 ms. With the pull request it took up to 3.0 s, waiting for a payment to give a connection back. Fix 1 does the same. With fix 2 the page stays as fast as before.
         </p>
         <lf-chart id="retry-connections-chart" data-height="260">
           <pre>
@@ -366,12 +366,12 @@ The new block also holds a database connection while it waits for the processor,
   ariaLabel: "Time to load an order page while ten customers pay through a slow processor: up to 3.0 s with the pull request, a few milliseconds with fix 2",
   x: {label: "seconds since the test began"},
   y: {grid: true, label: "seconds to load the order page"},
-  color: {legend: true, domain: ["Pull request and fix 1", "Today and fix 2"], range: ["var(--lf-accent)", "var(--lf-muted)"]},
+  color: {legend: true, domain: ["Pull request", "Fix 2"], range: ["var(--lf-accent)", "var(--lf-muted)"]},
   marks: [
     Plot.ruleY([0]),
     ...Object.entries({
-      "Pull request and fix 1": [0.009, 0.003, 0.003, 0.003, 0.002, 0.003, 0.003, 0.003, 0.002, 0.003, 2.974, 2.879, 2.781, 2.683, 2.585, 2.489, 2.389, 2.295, 2.196, 2.103, 2.004, 1.909, 1.803, 1.702, 1.598, 1.508, 1.415, 1.313, 1.215, 1.111, 1.013, 0.911, 0.814, 0.717, 0.616, 0.516, 0.418, 0.318, 0.218, 0.118, 0.018, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003],
-      "Today and fix 2": [0.012, 0.004, 0.004, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.004, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.002, 0.003, 0.003, 0.002, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003],
+      "Pull request": [0.009, 0.003, 0.003, 0.003, 0.002, 0.003, 0.003, 0.003, 0.002, 0.003, 2.974, 2.879, 2.781, 2.683, 2.585, 2.489, 2.389, 2.295, 2.196, 2.103, 2.004, 1.909, 1.803, 1.702, 1.598, 1.508, 1.415, 1.313, 1.215, 1.111, 1.013, 0.911, 0.814, 0.717, 0.616, 0.516, 0.418, 0.318, 0.218, 0.118, 0.018, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003],
+      "Fix 2": [0.012, 0.004, 0.004, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.004, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.002, 0.003, 0.003, 0.002, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003],
     }).map(([code, times]) =&gt;
       Plot.lineY(times.map((load, i) =&gt; ({at: i / 10, load, code})), {x: "at", y: "load", stroke: "code", strokeWidth: 2}),
     ),
@@ -383,11 +383,6 @@ The new block also holds a database connection while it waits for the processor,
 
       <section id="retry-fixes">
         <h2>Two fixes</h2>
-        <p id="retry-fixes-body">
-          <code>processor.charge()</code> already takes an <code>idempotency_key</code>,
-          and the processor runs each key once. Nothing passes one. The diff doesn’t show
-          this, because the pull request never opens <code>shop/processor.py</code>.
-        </p>
         <h3 id="retry-fix-send">Fix 1: send the key on</h3>
         <lf-diff id="retry-fix-send-patch"><pre>
 diff --git a/shop/payments.py b/shop/payments.py
@@ -409,7 +404,7 @@ The retry still reaches the processor, which returns <code>ch_1</code> instead o
         </p>
         <h3 id="retry-fix-save">Fix 2: save the key first</h3>
         <p id="retry-fix-save-note">
-This one commits the key, gives the connection back, charges, and saves the payment in a second transaction. It sends the key on too, so a retry that finds a key with no response can safely ask the processor again. The cost is that our database no longer stops a double tap by itself. Twenty copies at once made 15 calls to the processor instead of 1, and still one charge. When the processor refused a key that was still in use, as Stripe does, 19 of the twenty got a 500. The patch still has to handle that reply.
+This one commits the key, gives the connection back, charges, and saves the payment in a second transaction. It sends the key on too, so a retry that finds a key with no response can ask the processor again. The cost is that our database no longer stops a double tap by itself. Twenty copies at once made 15 calls to the processor instead of 1, and still one charge. When the processor refused a key that was still in use, as Stripe does, 19 of the twenty got a 500.
         </p>
         <details id="retry-fix-save-details">
           <summary>Fix 2 as a patch on the pull request, +27 −22</summary>
@@ -522,7 +517,7 @@ index 8c50c26..962de2d 100644
             </tr>
           </thead>
           <tbody>
-<tr id="retry-tried-lines"><th scope="row">Fail once at each step, then retry</th><td class="twice">6 of 10 charge twice</td><td class="twice">5 of 15 charge twice</td><td>0 of 15 charge twice</td><td>0 of 19 charge twice</td></tr>
+<tr id="retry-tried-lines"><th scope="row">Fail once at each step, then retry</th><td class="twice">twice at 6 of 10</td><td class="twice">twice at 5 of 15</td><td>twice at 0 of 15</td><td>twice at 0 of 19</td></tr>
 <tr id="retry-tried-late"><th scope="row">The processor answers too late, then a retry</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>1 charge</td><td>1 charge</td></tr>
 <tr id="retry-tried-tap"><th scope="row">Two copies, and the processor answers too late</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>1 charge</td><td>1 charge</td></tr>
 <tr id="retry-tried-crowd"><th scope="row">Twenty copies at the same instant</th><td class="twice">20 charges</td><td>1 charge</td><td>1 charge</td><td>1 charge</td></tr>
@@ -530,7 +525,7 @@ index 8c50c26..962de2d 100644
 <tr id="retry-tried-amount-late"><th scope="row">The same, after a timeout</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>refused, 500</td><td>refused, 422</td></tr>
 <tr id="retry-tried-customer"><th scope="row">The same key from another customer</th><td>own charge</td><td>own charge</td><td>own charge</td><td>own charge</td></tr>
 <tr id="retry-tried-nokey"><th scope="row">An app that sends no key yet</th><td>charged</td><td>refused, 500</td><td>refused, 500</td><td>refused, 500</td></tr>
-<tr id="retry-tried-slow"><th scope="row">The slowest order page while the processor is slow</th><td>5 ms</td><td><strong>3.0 s</strong></td><td><strong>3.0 s</strong></td><td>12 ms</td></tr>
+<tr id="retry-tried-slow"><th scope="row">The slowest order page while the processor is slow</th><td>5 ms</td><td><strong>3.0 s</strong></td><td><strong>3.0 s</strong></td><td>4 ms</td></tr>
 <tr id="retry-tried-gone"><th scope="row">The processor answers too late, and nobody retries</th><td>charged, nothing saved</td><td>charged, nothing saved</td><td>charged, nothing saved</td><td>charged, unfinished key left</td></tr>
 <tr id="retry-tried-forgot"><th scope="row">The same, then a retry once the processor has forgotten the key</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td class="twice">2 charges</td><td class="twice">2 charges</td></tr>
           </tbody>
@@ -538,7 +533,9 @@ index 8c50c26..962de2d 100644
         <h3 id="retry-open-heading">Still open with either fix</h3>
         <ul id="retry-open">
 <li>An app that doesn’t send a key yet gets a 500. The app has to ship first, or the key has to be optional for a while.</li>
-<li>A customer who gives up after a timeout has been charged for a payment we never saved. Fix 2 leaves an unfinished key for a scheduled job to follow up. Fix 1 leaves nothing.</li>
+<li>A processor that refuses a key still in use answers a quick retry with an error, and the app gets a 500.</li>
+<li>An app that makes a new key for each attempt still pays twice. Nothing checks whether the order is already paid.</li>
+<li>A customer who gives up after a timeout may have been charged for a payment we never saved. Fix 2 leaves an unfinished key, which someone can check with the processor. Fix 1 leaves nothing.</li>
 <li>Processors forget keys. Stripe can <a href="https://docs.stripe.com/api/idempotent_requests">remove one after 24 hours</a>, and if the first attempt timed out, a retry after that is a new charge.</li>
 <li>Nothing deletes old keys from our table.</li>
         </ul>
@@ -547,19 +544,19 @@ index 8c50c26..962de2d 100644
       <lf-group id="retry-decision">
         <h2>What should the author change?</h2>
         <p id="retry-decision-why">
-I recommend fix 2. Both fixes stopped the second charge in every failure I tried, unless the processor had forgotten the key. Only fix 2 gives the database connection back while the processor works, and only fix 2 leaves a record of a charge that nobody retried. It still has to handle a key that is in use.
+I recommend fix 2. Both fixes stopped the second charge in every failure I tried, unless the processor had forgotten the key. Only fix 2 gives the database connection back while the processor works, and only fix 2 leaves a record of an attempt that nobody retried. It isn’t ready to merge: it still has to handle a key in use and a declined card.
         </p>
         <lf-options id="retry-decision-options" across data-width="wide">
-<lf-option id="retry-decision-merge" label="Merge it as it is"><strong>Merge it as it is</strong> A lost reply stops costing a second charge. A timeout still does.<dl class="lf-facts"><div><dt>Double charges</dt><dd>5 of 15</dd></div><div><dt>Order page</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>none</dd></div></dl></lf-option>
-<lf-option id="retry-decision-send" label="Send the key on"><strong>Send the key on</strong> Fix 1. Each payment still holds a database connection until the processor answers.<dl class="lf-facts"><div><dt>Double charges</dt><dd>0 of 15</dd></div><div><dt>Order page</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>+1 −1</dd></div></dl></lf-option>
-<lf-option id="retry-decision-save" label="Save the key first, and send it on" recommended><strong>Save the key first, and send it on</strong> Fix 2. The processor, not our database, is then what stops a double tap.<dl class="lf-facts"><div><dt>Double charges</dt><dd>0 of 19</dd></div><div><dt>Order page</dt><dd>12 ms</dd></div><div><dt>Patch</dt><dd>+27 −22</dd></div></dl></lf-option>
+<lf-option id="retry-decision-merge" label="Merge it as it is"><strong>Merge it as it is</strong> A lost reply stops costing a second charge. A timeout, or a crash before the commit, still does.<dl class="lf-facts"><div><dt>Charges twice at</dt><dd>5 of 15 steps</dd></div><div><dt>Slowest order page</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>none</dd></div></dl></lf-option>
+<lf-option id="retry-decision-send" label="Send the key on"><strong>Send the key on</strong> Fix 1. Each payment still holds a database connection until the processor answers.<dl class="lf-facts"><div><dt>Charges twice at</dt><dd>0 of 15 steps</dd></div><div><dt>Slowest order page</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>+1 −1</dd></div></dl></lf-option>
+<lf-option id="retry-decision-save" label="Save the key first, and send it on" recommended><strong>Save the key first, and send it on</strong> Fix 2. The processor, not our database, is then what stops a double tap, and it may answer the extra taps with errors.<dl class="lf-facts"><div><dt>Charges twice at</dt><dd>0 of 19 steps</dd></div><div><dt>Slowest order page</dt><dd>4 ms</dd></div><div><dt>Patch</dt><dd>+27 −22</dd></div></dl></lf-option>
         </lf-options>
       </lf-group>
 
       <section id="retry-source">
         <h2>Source and method</h2>
         <p id="retry-method">
-The service and the pull request were written for this page. Every result was recorded by running that code on Python 3.13.18 and PostgreSQL 16.16, with a stand-in card processor. It charges when a request arrives, runs each key once, and refuses a key reused with other details. The pull request’s own tests use the simpler stand-in shown above. I didn’t test declined cards, refunds, a processor that is down, or an app that makes a new key for every attempt.
+The code ran on Python 3.13.18 and PostgreSQL 16.16, with a stand-in card processor. It charges when a request arrives, runs each key once, and refuses a key reused with other details. In some runs it also replied late, refused a key still in use, or forgot a key. The pull request’s own tests use the simpler stand-in shown above. I didn’t test declined cards, refunds, or a processor that is down.
         </p>
         <details id="retry-patch-details">
           <summary>The whole pull request, 3 files, +68 −4</summary>

@@ -46,6 +46,7 @@ from browser.widgets import (
     expect_accept_all,
     observe_live_region,
 )
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -966,13 +967,12 @@ def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve)
 def test_question_action_binding_badges_use_the_available_card_action_seats(
     browser, serve
 ):
-    """The draft route borrows an empty Add seat and moves beside a live Add press.
+    """The draft route stands in the cards' digit column, then beside a live Add press.
 
-    The cards share one trailing column. An empty draft has only the route into its
-    field, so that badge stands over the hidden Add press, in the digit column every
-    card's badge shares. Once content reveals Add and
-    focus leaves the field, both actions are available and the route takes the inner
-    seat. The field reserves both seats before either face appears.
+    The cards share one digit column, beside their marks, and an empty draft's route
+    into its field stands in it. Once content reveals Add and focus leaves the field,
+    both actions are available and the route stands clear of Add. The field reserves
+    both seats before either face appears.
     """
     page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
@@ -994,11 +994,9 @@ def test_question_action_binding_badges_use_the_available_card_action_seats(
     submit = addition.locator(".lf-compose-submit")
     empty_submit = submit.evaluate(
         """el => { const box = el.getBoundingClientRect();
-                    return {x: box.left + box.width / 2, left: box.left,
-                            right: box.right}; }"""
+                    return box.left + box.width / 2; }"""
     )
     assert question_centers[-1]["x"] == pytest.approx(question_centers[0]["x"], abs=0.5)
-    assert empty_submit["left"] < question_centers[-1]["x"] < empty_submit["right"]
 
     page.keyboard.press("Tab")
     focused = page.locator(selector)
@@ -1034,11 +1032,11 @@ def test_question_action_binding_badges_use_the_available_card_action_seats(
     submit_box = submit.bounding_box()
     assert badge_box is not None
     assert submit_box is not None
-    # The press remains in the seat the empty badge borrowed. With both actions now live,
-    # the write badge takes the adjacent seat at the form's declared action gap.
+    # The press remains in its seat. With both actions now live, the write badge stands
+    # beside it at the form's declared action gap.
     assert submit_box["x"] + submit_box["width"] > question_centers[0]["right"]
     assert submit_box["x"] + submit_box["width"] / 2 == pytest.approx(
-        empty_submit["x"], abs=0.5
+        empty_submit, abs=0.5
     )
     gap = submit_box["x"] - badge_box["x"] - badge_box["width"]
     expected_gap = page.locator("html").evaluate(
@@ -1106,20 +1104,10 @@ def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
 
 
 def walked_to(page, key, target):
-    """Press `key`, then wait for the walk to put focus on `target` and its travel to end.
-
-    The arrival focuses and issues its smooth scroll in one task, but the page's scroll
-    position first moves frames later, and `scroll_settled` counts those frames as
-    stillness. So the travel must be seen to start before its end is waited for, which
-    holds only for a destination the arrival moves the page to.
-    """
-    before = page.evaluate("document.scrollingElement.scrollTop")
+    """Press `key`, then wait for the walk to put focus on `target` and its glide to end."""
     page.keyboard.press(key)
     expect(page.locator(target)).to_be_focused()
-    page.wait_for_function(
-        "(before) => document.scrollingElement.scrollTop !== before", arg=before
-    )
-    scroll_settled(page)
+    rendered(page)
 
 
 def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_there(

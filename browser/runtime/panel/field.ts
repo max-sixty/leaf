@@ -406,7 +406,7 @@ export function createField({
   const OPEN_RELOADED: FieldPress = {
     action: "open-latest",
     command: null,
-    run: () => getService(ServerClient).flushDeliveryReload(),
+    run: () => getService(ServerClient).takeReload(),
     anywhere: true,
   };
   const OPEN_LATEST: FieldPress = {

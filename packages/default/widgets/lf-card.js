@@ -9,16 +9,17 @@
    via `$.send(BoardCardShare, ...)`, and collects the card's bound `choice` input (when
    the card carries `for`). A card records nothing itself.
 
+   With `for`, the card's title, its first direct `<strong>`, links to the question it
+   shows, unless the author wrote a link in it.
+
    The grip's own events carry a pointer's press: a press captures its pointer
    (`capturePointer`), so the grip hears the press's moves and its release wherever the
    pointer goes, and the board hears them while it holds the press (`pressing`). The card
    measures its box as the press starts, which the label under the pointer keeps.
 
-   A phone's button that moves the card puts the user on its grip once the board has
-   drawn the move, and a press on the grip puts them there too, so Escape reaches the
-   drag. The board passes its writing direction in `CardFace`, which names the Left and
-   Right keys and resolves column arrow steps, and as an arrow is pressed the card reads
-   whether its board stacks its columns from `--lf-board-stacked` (board.css). */
+   The board passes its writing direction in `CardFace`, which names the Left and Right
+   keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
+   its board stacks its columns from `--lf-board-stacked` (board.css). */
 import {
   Command,
   Component,
@@ -37,15 +38,17 @@ import {
   drawRoot,
   drawSource,
   InputReading,
+
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { PRESS } from "/runtime/lib/keys.js";
+import { placeLink } from "/runtime/lib/tooltip.js";
 import { Choice } from "./choice-schema.js";
 
 /** Which of a card's grip rows the board's drawing makes available: a grab, and the
- *  steps and drop of a keyboard grab. Escape cancels whatever holds the card (`held`). */
+ *  steps, drop and cancel of a keyboard grab. */
 export const CardOpen = Schema.Struct({
   grab: Schema.Boolean,
   held: Schema.Boolean,
@@ -97,6 +100,7 @@ export const BOARD_CARD_MESSAGES = {
   PressedDrop: {},
   PressedCancel: {},
   PressedDestination: { card: Schema.String, column: Schema.String },
+  TappedDestination: { card: Schema.String, column: Schema.String },
   PressedGrip: {
     card: Schema.String,
     at: Point,
@@ -143,6 +147,7 @@ const CardMessage = UiSchema.TaggedEnum({
   PressedDrop: {},
   PressedCancel: {},
   PressedDestination: { column: Schema.String },
+  TappedDestination: { column: Schema.String },
   PressedGrip: { at: Point, pointer: Schema.Number, touch: Schema.Boolean },
   Measured: { box: Schema.NullOr(BOARD_CARD_MESSAGES.MeasuredCard.box) },
   MovedPointer: { at: Point },
@@ -172,10 +177,7 @@ const ResolveArrow = Command.make(
     }),
 );
 
-// The user on the grip, from a control beside it the move took away.
-const returning = HtmlCommand.focus(Grip, () => Component.noop, {
-  preventScroll: true,
-});
+const standing = HtmlCommand.focus(Grip, () => Component.noop, { preventScroll: true });
 
 const gripRows = (face          )                               => {
   const back = ListNavigation.arrowKeys("horizontal", face.rtl).previous;
@@ -218,10 +220,36 @@ const gripRows = (face          )                               => {
       keys: ["Escape"],
       title: "cancel the move",
       travels: true,
-      when: face.held,
+      when: face.open.held,
       message: CardMessage.PressedCancel(),
     },
   ];
+};
+
+const holdsLink = (node            )          =>
+  typeof node !== "string" && (node.tag === "a" || node.children.some(holdsLink));
+
+const words = (
+  h                 ,
+  children                       ,
+  question                    ,
+) => {
+  const title = children.find(
+    (node) => typeof node !== "string" && node.tag === "strong",
+  );
+  if (!question || !title || typeof title === "string" || holdsLink(title))
+    return drawSource(h, children);
+  return children.map((node) =>
+    node === title
+      ? drawSource(h, title, {
+          children: placeLink(
+            h,
+            h.a.attr("href", `#${question}`).children(drawSource(h, title.children)),
+            "question",
+          ),
+        })
+      : drawSource(h, node),
+  );
 };
 
 export const Card = Html.component({
@@ -257,15 +285,16 @@ export const Card = Html.component({
       $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
-    PressedDestination: ($, { column }) => {
-      const card = $.props.id ?? "";
-      return card
-        ? $.send(
-            BoardCardShare,
-            BoardCardMessage.PressedDestination({ card, column }),
-          ).run(returning)
-        : $.model;
-    },
+    PressedDestination: ($, { column }) =>
+      $.send(
+        BoardCardShare,
+        BoardCardMessage.PressedDestination({ card: $.props.id ?? "", column }),
+      ).run(standing),
+    TappedDestination: ($, { column }) =>
+      $.send(
+        BoardCardShare,
+        BoardCardMessage.TappedDestination({ card: $.props.id ?? "", column }),
+      ),
     PressedGrip: ($, press) => {
       const card = $.props.id ?? "";
       return card
@@ -275,7 +304,7 @@ export const Card = Html.component({
                 CardMessage.Measured({ box: Option.getOrNull(box) }),
               ),
             )
-            .run(returning)
+            .run(standing)
         : $.model;
     },
     Measured: ($, { box }) =>
@@ -351,11 +380,12 @@ export const Card = Html.component({
                     )
                     .on("pointercancel", () =>
                       pressing ? CardMessage.CancelledPointer() : undefined,
-                    ),
+                    )
+                    .on("dragstart", () => undefined, { preventDefault: "always" }),
               ),
             )
           : null,
-        drawSource(h, h.props.children ?? []),
+        words(h, h.props.children ?? [], h.props.attrs?.for),
         face?.destinations.length
           ? h.div
               .key("destinations")
@@ -381,7 +411,11 @@ export const Card = Html.component({
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
                         .attr("disabled", face.movable ? undefined : "")
-                        .on("click", CardMessage.PressedDestination({ column }))
+                        .on("click", ({ pointerType }) =>
+                          pointerType
+                            ? CardMessage.TappedDestination({ column })
+                            : CardMessage.PressedDestination({ column }),
+                        )
                         .children(label),
                   ),
                 ),

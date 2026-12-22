@@ -8,6 +8,9 @@ agent's own list.
 
 ## What a question holds
 
+Ask about outcomes the user would notice, steps that can't be undone, and what only they
+know or can permit. Settle the rest yourself, and say what you chose.
+
 Make each question self-contained, so the user can decide from it alone, without
 recalling the conversation or reading your notes. Say why the choice arises, what each
 option leads to in a case the user can picture, and what each costs, including the one

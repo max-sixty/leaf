@@ -714,7 +714,7 @@ export const Options = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(OptionsRoot)
-        .onMount(ShowChoice({}))
+        .onMount(ShowChoice({ onPage: props.surface === "page" }))
         .children(
           OptionsReport(h, {
             key: "report",
@@ -825,46 +825,52 @@ export const Options = Html.component({
 });
 
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
-const ShowChoice = Mount.makeStream("ShowChoice", {}, (host: HTMLElement) =>
-  listenEvents<OptionsMessage>((say, signal) => {
-    // A click aimed at an option's body or mark picks it, where the mark is a live
-    // checkbox, and is the group's: a press on an option card's marked words opens no
-    // thread (annotations/composing/box-acts.ts). Where the group takes no pick now, the
-    // click stays the page's, so those words still open theirs.
-    host.addEventListener(
-      "click",
-      (event) => {
-        const { target } = event;
-        const option = target instanceof Element ? target.closest("lf-option") : null;
-        if (!option || option.parentElement !== host) return;
-        const mark = markOf(option);
-        if (!mark || mark.ariaDisabled === "true") return;
-        const aimed = aimedAt(event, option);
-        if (aimed !== option && aimed !== mark) return;
-        event.preventDefault();
-        say(OptionsMessage.Picked({ id: option.id }));
-      },
-      { signal },
-    );
-    host.addEventListener(
-      "command",
-      (event) => {
-        const { command, source } = event as CommandEvent;
-        if (command === "--choose" && source instanceof HTMLButtonElement)
-          say(
-            OptionsMessage.Asked({
-              value: source.value,
-              words: source.textContent?.trim() ?? "",
-            }),
-          );
-      },
-      { signal },
-    );
-    host.addEventListener("beforematch", () => say(OptionsMessage.Revealed()), {
-      capture: true,
-      signal,
-    });
-  }),
+const ShowChoice = Mount.makeStream(
+  "ShowChoice",
+  { args: { onPage: Schema.Boolean } },
+  (host: HTMLElement, { onPage }) =>
+    listenEvents<OptionsMessage>((say, signal) => {
+      // A click aimed at an option's body or mark picks it, where the mark is a live
+      // checkbox, and is the group's: a press on an option card's marked words opens no
+      // thread (annotations/composing/box-acts.ts). Where the group takes no pick now, the
+      // click stays the page's, so those words still open theirs.
+      host.addEventListener(
+        "click",
+        (event) => {
+          const { target } = event;
+          const option = target instanceof Element ? target.closest("lf-option") : null;
+          if (!option || option.parentElement !== host) return;
+          const mark = markOf(option);
+          if (!mark || mark.ariaDisabled === "true") return;
+          const aimed = aimedAt(event, option);
+          if (aimed !== option && aimed !== mark) return;
+          if (event.detail && aimed === option && mark.matches(":focus")) return;
+          event.preventDefault();
+          if (aimed === option && onPage && !option.matches(":focus-within"))
+            focusDestination(option, "press");
+          say(OptionsMessage.Picked({ id: option.id }));
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "command",
+        (event) => {
+          const { command, source } = event as CommandEvent;
+          if (command === "--choose" && source instanceof HTMLButtonElement)
+            say(
+              OptionsMessage.Asked({
+                value: source.value,
+                words: source.textContent?.trim() ?? "",
+              }),
+            );
+        },
+        { signal },
+      );
+      host.addEventListener("beforematch", () => say(OptionsMessage.Revealed()), {
+        capture: true,
+        signal,
+      });
+    }),
 );
 
 const isSourceElement = (value: unknown): value is SourceElement =>

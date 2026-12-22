@@ -216,6 +216,10 @@ lf-draft > pre {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
   }
+  .lf-draft-discard {
+    padding-inline: var(--lf-sp-1);
+    font: var(--lf-font-fine);
+  }
   .lf-draft-saved {
     display: grid;
     place-items: center;

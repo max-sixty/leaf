@@ -1051,11 +1051,7 @@ def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
         '<h1 id="heading">A dark document</h1>',
         head="<style>:root { color-scheme: only dark; }</style>",
     )
-    context = browser.new_context(color_scheme="light")
-    context.add_init_script(
-        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-    )
-    open_page(browser, serve(source), context=context)
+    open_page(browser, serve(source), color_scheme="light")
     observed = wait_for(
         lambda: reader_model.read_reader(serve.page_dir),
         bool,

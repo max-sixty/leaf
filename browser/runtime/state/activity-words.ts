@@ -265,11 +265,13 @@ function statusWords({
 // Leaf (`summaryParts`, `explanationParts`, `addsParts`). Each reading the user acts on differently
 // has its own `kind`, since a change of kind is what the status announces
 // (panel/page-status.js): a server that went away and then starts refusing this tab's key
-// asks something new of the user.
+// asks something new of the user. `sending` says that something the user did still waits
+// for the log to take it, so no wording calls it saved.
 export function pageStatus(
   get: AtomRead,
   state: ActivityReading | null,
   options: Exclude<Reach, { reach: "waiting" }> | { reach?: never } = {},
+  sending = false,
 ) {
   const { reach = "reached" } = options;
   if (reach === "broken")
@@ -344,7 +346,7 @@ export function pageStatus(
   const detail = onCall ? "" : activity.detail;
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
-  const saved = "Updates are saved.";
+  const saved = sending ? "Updates are still being sent." : "Updates are saved.";
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
     : "Haven't checked in yet";

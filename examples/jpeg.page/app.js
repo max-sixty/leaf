@@ -11,6 +11,9 @@ let a,
   trip,
   frame = 0;
 
+const say = (element, words) => {
+  if (element.textContent !== words) element.textContent = words;
+};
 const quality = () => Number($("quality").value);
 const chosen = () => $("chosen").value.split(",").map(Number);
 const partId = (r, c, q) => `block:r${r}c${c}-q${q}`;
@@ -103,20 +106,23 @@ function draw() {
     trip = roundTrip(a, q);
     trip.lost = lostPixels(a.rgba, trip.rgba);
   }
-  $("quality-value").textContent = q;
+  say($("quality-value"), String(q));
   $("quality").style.setProperty("--part", (q - 1) / 99);
-  $("totals").textContent =
+  say(
+    $("totals"),
     `About ${(trip.bytes / 1000).toFixed(1)} kB, ${Math.round((W * H * 3) / trip.bytes)}× smaller than raw. ` +
-    `${(100 * trip.zero).toFixed(0)}% of pattern amounts are now zero.`;
+      `${(100 * trip.zero).toFixed(0)}% of pattern amounts are now zero.`,
+  );
   context("out").putImageData(
     new ImageData($("peek").checked ? a.rgba : trip.rgba, W, H),
     0,
     0,
   );
   context("lost").putImageData(new ImageData(trip.lost, W, H), 0, 0);
-  document.querySelector("#blocks figcaption strong").textContent = $("peek").checked
-    ? "Original"
-    : "Decoded JPEG";
+  say(
+    document.querySelector("#blocks figcaption strong"),
+    $("peek").checked ? "Original" : "Decoded JPEG",
+  );
   inspect();
 }
 const schedule = () => {
@@ -156,17 +162,24 @@ function grid(label, values, levels) {
   wrap.append(p, g);
   return wrap;
 }
+let inspected = "";
 function inspect() {
   if (!trip) return;
   const [r, c] = chosen(),
-    b = block(a, trip, r, c);
+    now = `${r},${c},${trip.quality}`;
+  if (now === inspected && $("grids").firstChild && cell(r, c).matches(".chosen"))
+    return;
+  inspected = now;
+  const b = block(a, trip, r, c);
   for (const el of document.querySelectorAll(".cells > .chosen"))
     el.classList.remove("chosen");
   cell(r, c)?.classList.add("chosen");
   cell(r, c, "lost")?.classList.add("chosen");
-  $("block-name").textContent = `Block row ${r}, column ${c}`;
-  $("block-facts").textContent =
-    `Keeps ${b.y.kept} of 64 brightness patterns in ${b.y.bits} bits, and ${b.cb.kept + b.cr.kept} of 128 for colour. RMS error ${b.rmse.toFixed(1)}.`;
+  say($("block-name"), `Block row ${r}, column ${c}`);
+  say(
+    $("block-facts"),
+    `Keeps ${b.y.kept} of 64 brightness patterns in ${b.y.bits} bits, and ${b.cb.kept + b.cr.kept} of 128 for colour. RMS error ${b.rmse.toFixed(1)}.`,
+  );
   $("tiles").replaceChildren(
     tile("Original", a.rgba, b),
     tile("Decoded", trip.rgba, b),

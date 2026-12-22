@@ -268,8 +268,9 @@ protocol, such as a checkout's or a newer installed one run by its path, neither
 a page the session holds nor takes one for it. The refusal comes before the page
 changes, and names the launcher of the copy the hooks run (`service.refuse_past_hooks`).
 Copies at one protocol share pages freely, any copy may change or serve a page no
-session holds, and a developer preview is exempt. Nothing is refused in a session no
-hook has run in, or whose hooks' record is at another shape.
+session holds, and a developer preview is exempt. Nothing is refused in a session whose
+hooks have recorded no root, as Antigravity's record none before its first claim, or
+whose hooks' record is at another shape.
 
 **When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
 at the shapes it writes (`layer-registry.md`, "Page protocol"). It treats a page as held

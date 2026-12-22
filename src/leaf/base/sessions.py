@@ -215,8 +215,8 @@ def session_runtime(session_id: str) -> dict | None:
 def hooks_behind(session_id: str) -> Path | None:
     """The root of the Leaf the session's hooks last ran (`record_hook_seen`), where it
     is another copy whose page protocol is earlier than this Leaf's, so those hooks
-    can't read a page at this Leaf's; else None, as where no hook has run, the copy's
-    protocol can't be read, or it keeps `SESSION_RUNTIME` at another shape."""
+    can't read a page at this Leaf's; else None, as where no hook has recorded one, the
+    copy's protocol can't be read, or it keeps `SESSION_RUNTIME` at another shape."""
     root = (session_runtime(session_id) or {}).get("root")
     if root is None or (copy := Path(root)) == state.PLUGIN_ROOT:
         return None

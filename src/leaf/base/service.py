@@ -276,8 +276,8 @@ def prepare_claim(
     harness: Harness, page_dir: Path, directory: str | None = None
 ) -> dict:
     """Capture an unpublished acquisition in the claimant's process, for a page the
-    session's hooks can read (`refuse_past_hooks`). Every claim is prepared here, before
-    its caller changes the page.
+    session's hooks can read (`refuse_past_hooks`). Every claim is prepared here, and a
+    command that takes a page prepares it before changing the page.
 
     Lifetime and cwd come from the launching harness, not a detached child: the
     session's `directory` as a hook's payload names it, or else the directory the

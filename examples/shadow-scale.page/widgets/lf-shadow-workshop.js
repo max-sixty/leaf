@@ -301,11 +301,11 @@ const ShadowWorkshop = Html.component({
             h.div.class("ws-sliders").children(
               SLIDERS.map(([key, name, min, max]) => {
                 const value = current[key];
-                const fill = ((value - min) / (max - min)) * 100;
+                const part = (value - min) / (max - min);
                 return h.label
                   .key(key)
                   .class("ws-slider")
-                  .style({ "--fill": `${fill}%` })
+                  .style({ "--part": String(part) })
                   .children(
                     h.span.class("ws-slider-name").children(name),
                     h.span.class("ws-slider-value").children(String(value)),

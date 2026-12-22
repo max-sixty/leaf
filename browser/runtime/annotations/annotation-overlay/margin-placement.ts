@@ -25,7 +25,7 @@ export type SeatSet = {
   along: readonly Box[];
   /** The target's own union box, bounding horizontal slides so no seat leaves the target. */
   span?: Box | undefined;
-  /** Seat just outside the target's start edge (when clear of neighbour blocks). */
+  /** Seat outside the target's left edge (when clear of neighbour blocks). */
   outsideLeft?: Box | null | undefined;
 };
 export type Row = {
@@ -196,7 +196,9 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
 // where they stand off it; `parts` are the subject's boxes, `inline` whether it is a
 // run of words, which adds the seat after its last word, and `passage` whether the
 // above seat hangs off quoted words. `cover` is what a pin keeps off, and `beside` says
-// whether another block stands across a rect (pin-seating.js, `coverIn`).
+// whether another block stands across a rect (pin-seating.js, `coverIn`). `lane` is where
+// the target's bars stand (features/margin-bars.js, `barLane`): a seat beside the subject
+// that would meet it stands `gap` beyond it instead, whether or not a bar stands there.
 //
 // A seat outside the subject, beside its corner or its last word, is offered only where
 // no other block stands level with the part it stands by: a pin in a neighbour's box
@@ -225,19 +227,25 @@ export function seatsBy(
     gap,
     inset,
     bounds,
+    lane,
     floor = Infinity,
-  }: { size: number; gap: number; inset: number; bounds: Box; floor?: number },
+  }: {
+    size: number;
+    gap: number;
+    inset: number;
+    bounds: Box;
+    lane: Pick<Box, "left" | "right">;
+    floor?: number;
+  },
 ): SeatSet {
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
+  const meetsLane = (left: number) => left < lane.right && lane.left < left + size;
   const outside = (part: Box) => {
-    const edge = {
-      left: part.right + gap,
-      right: part.right + gap + size,
-      top: part.top,
-      bottom: part.top + height,
-    };
+    const near = part.right + gap;
+    const left = meetsLane(near) ? lane.right + gap : near;
+    const edge = { left, right: left + size, top: part.top, bottom: part.top + height };
     // A passage's highlight identifies its words even where the clip makes
     // the marker straddle their edge. Other subjects keep the outside seat.
     const seat = passage ? boundedHome(edge, bounds) : edge;
@@ -302,16 +310,14 @@ export function seatsBy(
         Math.max(box.left, bounds.left),
       )) ||
     aboveCorner;
-  // A seat just outside the target's start edge (distance `gap`), offered when no
-  // neighbour block stands level with it: lets a crowded row use a left gutter beside
-  // itself without sliding across the viewport away from the target.
+  // A seat outside the target's left edge, `gap` from it or, where the bars' lane stands
+  // there, beyond the lane; offered when no neighbour block stands level with it: lets a
+  // crowded row use a left gutter beside itself without sliding across the viewport away
+  // from the target.
   const outsideLeft = (() => {
-    const seat = {
-      left: box.left - gap - size,
-      right: box.left - gap,
-      top: home.top,
-      bottom: home.top + height,
-    };
+    const near = box.left - gap - size;
+    const left = meetsLane(near) ? lane.left - gap - size : near;
+    const seat = { left, right: left + size, top: home.top, bottom: home.top + height };
     const level = {
       ...seat,
       top: Math.max(seat.top, box.top),
@@ -335,8 +341,8 @@ export function seatsBy(
 // stands for the first spot down the target's right edge, as far as the target's
 // `floor`, that clears what is there: the empty end of a line below a full one.
 //
-// A pin is meant to read as its target's, so every seat touches the target. Its corner
-// seat slid left along the target's top, past the controls, pins and words there, to the
+// A pin is meant to read as its target's, so every seat touches the target, or the lane
+// its bars stand in. Its corner seat slid left along the target's top, past the controls, pins and words there, to the
 // first room that covers nothing, is one more clear seat, tried after the others: beside
 // an option's mark, in the room its title leaves, rather than over the heading above.
 // Where no seat is clear, the pin still stands by its target rather than wandering off

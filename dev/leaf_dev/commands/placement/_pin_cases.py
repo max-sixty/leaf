@@ -294,13 +294,13 @@ CASES = (
         "A panel's table rows, each drawing a meter and a sparkline beside its figures,"
         " Ask at its right; every column but the sparkline's is as wide as what it holds,"
         " so the only room in a row's top clear of words, Ask and the sparkline is on its"
-        " meter, and past the row's start, where the panel stands in from the window's"
-        " edge. The comments are on the second and fourth rows.",
+        " meter, and past the row's start, between the lane its bars stand in and the"
+        " window's edge. The comments are on the second and fourth rows.",
         _chart_rows(),
         ({"element": "chart-rows-1"}, {"element": "chart-rows-3"}),
-        allow={"drawings": ("phone",)},
-        why="On a phone a pin is a finger's width, too wide for the room past a row's"
-        " start, and every other place by the row is on Ask, words or a drawing, so the"
+        allow={"drawings": ("desktop", "phone")},
+        why="The room between the window's edge and the lane where a row's bars stand is"
+        " narrower than a pin, and every other place by the row is on Ask, words or a drawing, so the"
         " pin stands on a drawing, the end of a meter or a sparkline, rather than over a"
         " figure.",
     ),

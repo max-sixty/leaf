@@ -44,6 +44,7 @@ import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
 import { overlaps, shifted, union } from "../../lib/rect.js";
 import { createStateAtom } from "../../base/state-atom.js";
+import { barLane } from "../../features/margin-bars.js";
 
 import type { Box } from "../../base/box.js";
 import type { ClipCache } from "../../dom/geometry.js";
@@ -812,8 +813,9 @@ export function pinSeating(
         clipped?.bottom ?? Infinity,
       ),
     };
+    const lane = barLane(target, read.extent);
     const seatsAt = (size: number) => {
-      const space = { size, gap, inset, bounds };
+      const space = { size, gap, inset, bounds, lane };
       const seats = seatsBy(parts, home, inline, Boolean(words), room, {
         ...space,
         floor,

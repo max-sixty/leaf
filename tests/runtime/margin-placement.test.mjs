@@ -299,7 +299,13 @@ test("a pin with no clear seat covers a drawing before any words", () => {
     false,
     false,
     { cover, controls: [], beside: () => false },
-    { size: 44, gap: 4, inset: 0, bounds: box(4, -Infinity, 386, Infinity) },
+    {
+      size: 44,
+      gap: 4,
+      inset: 0,
+      bounds: box(4, -Infinity, 386, Infinity),
+      lane: box(8, 0, 11, 0),
+    },
   );
   const row = (words) =>
     pin({
@@ -384,6 +390,7 @@ test("a seat beside its subject is offered only where no other block stands leve
       gap: 4,
       inset: 0,
       bounds,
+      lane: box(8, 0, 11, 0),
     });
   const corner = box(304, 600, 348, 644);
   const afterWord = box(274, 627, 318, 671);
@@ -411,7 +418,7 @@ test("a block's below seat is omitted when its bottom lies past floor", () => {
   const tall = [box(24, 100, 300, 900)];
   const home = box(256, 100, 300, 144);
   const room = { cover: [], controls: [], beside: () => false };
-  const space = { size: 44, gap: 4, inset: 0, bounds: box(0, 0, 400, 1000) };
+  const space = { size: 44, gap: 4, inset: 0, bounds: box(0, 0, 400, 1000), lane: box(8, 0, 11, 0) };
   assert.equal(
     seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
     null,
@@ -621,6 +628,7 @@ test("a block's above seat slides left past a corner control while keeping its i
     gap: 4,
     inset: 0,
     bounds: box(4, -Infinity, 386, Infinity),
+    lane: box(8, 0, 11, 0),
   };
   const seats = seatsBy(
     target,
@@ -760,6 +768,7 @@ test("a block's above seat slides left past any cover, not only controls", () =>
     gap: 4,
     inset: 0,
     bounds: box(4, -Infinity, 386, Infinity),
+    lane: box(8, 0, 11, 0),
   };
   const seats = seatsBy(
     target,

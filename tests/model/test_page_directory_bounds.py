@@ -132,17 +132,35 @@ def test_a_revision_edited_by_hand_reads_no_file_outside_the_page(
                 _ = artifact_model.read_revision(page_dir, 1).document
 
 
-def test_an_activation_in_the_log_names_only_a_revision_of_the_page(page_dir, tmp_path):
-    """An event edited to put another directory's files live is refused, and nothing
-    outside the page is read as its document or written."""
+def test_a_revision_edited_by_hand_names_no_path_outside_a_copy_of_the_page(page_dir):
+    """A sample and a published site write each file at the path its manifest gives."""
+    authored = page_dir / "page"
+    authored.mkdir(exist_ok=True)
+    (authored / "notes.txt").write_text("The page's own\n", encoding="utf-8")
     assert revisioning_model.activate_source(page_dir).revision == 1
-    site = tmp_path / "site"
-    site.mkdir()
-    manifest = {"html": "sha256:page", "layer": {}, "resources": {}}
-    (site / "manifest.json").write_text(json.dumps(manifest))
-    (site / "page.html").write_text("Another project's page", encoding="utf-8")
-    before = snapshot(site)
-    named = os.path.relpath(site / "manifest", page_dir / "revisions")
+    stored = artifact_model.manifest_path(
+        page_dir, files_model.revision_name(page_dir, 1)
+    )
+    manifest = json.loads(stored.read_bytes())
+    digest = manifest["resources"]["/page/notes.txt"]
+    for named in ("/../../notes.txt", "/page/../../../notes.txt", "/notes.txt"):
+        stored.write_text(json.dumps({**manifest, "resources": {named: digest}}))
+        with (
+            fresh_process(),
+            pytest.raises(capture_refusals_model.ArtifactError) as refused,
+        ):
+            artifact_model.read_artifact(page_dir, 1)
+        assert [finding.code for finding in refused.value.findings] == [
+            "dependency-escapes"
+        ]
+
+
+@pytest.mark.parametrize("name", ["r2-../../site", "../../site-{digest}"])
+def test_an_activation_in_the_log_names_only_a_revision_of_the_page(page_dir, name):
+    """A command passes by an event edited to name anything but a revision, since the
+    name becomes a path: the page stays on the revision before."""
+    assert revisioning_model.activate_source(page_dir).revision == 1
+    live = files_model.revision_name(page_dir, 1)
     write_line(
         page_dir,
         {
@@ -151,14 +169,13 @@ def test_an_activation_in_the_log_names_only_a_revision_of_the_page(page_dir, tm
             "id": "outside",
             "ts": "2026-12-01T00:00:00Z",
             "revision": 2,
-            "activation": f"r2-{named}",
+            "activation": name.format(digest=live.partition("-")[2]),
         },
     )
 
-    refused = leaf("page", "state", page_dir)
-    assert refused.exit_code != 0 and "dependency escapes the page" in refused.output
-    assert "Another project's page" not in refused.output
-    assert snapshot(site) == before
+    state = leaf("page", "state", page_dir)
+    assert state.exit_code == 0, state.output
+    assert files_model.revision_names(page_dir) == {1: f"{live}.html"}
 
 
 def test_a_message_whose_id_is_a_path_has_no_picture(page_dir, tmp_path):

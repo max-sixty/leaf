@@ -5,12 +5,14 @@ and the revisions they put live, each kept as the log grows (`page_memory`).
 
 import json
 import os
+import re
 import threading
 from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
 from leaf.base.page_memory import memo
+from leaf.base.schema import REVISION_NAME
 from leaf.base.state import EVENTS_FILE
 
 
@@ -85,8 +87,13 @@ class _Read:
         self.attempts.update(
             event["attempt"] for event in events if event.get("attempt")
         )
-        # Replaced rather than added to, since readers hold it (`revision_events`).
-        if live := {e["revision"]: e for e in events if "activation" in e}:
+        # Replaced rather than added to, since readers hold it (`revision_events`). Only
+        # a revision's own name counts, since the name becomes a path.
+        if live := {
+            event["revision"]: event
+            for event in events
+            if re.fullmatch(REVISION_NAME, event.get("activation", ""))
+        }:
             self.revisions = self.revisions | live
 
 

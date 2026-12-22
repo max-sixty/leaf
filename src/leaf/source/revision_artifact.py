@@ -1048,15 +1048,22 @@ def _compose_revision(
 
 
 def _materialize(page_dir: Path, name: str) -> RevisionArtifact:
-    """Read one immutable revision's manifest and retain its exact resource paths, each
-    inside `revisions/` whatever the manifest names, since the page's directory may have
-    been edited by hand."""
+    """Read one immutable revision's manifest and retain its exact resource paths. The
+    page's directory may have been edited by hand, so each path must be one a capture
+    admits, since a copy of the page is written at it, and each file inside
+    `revisions/`."""
     manifest_bytes = _read_stored(page_dir, name, manifest_path(page_dir, name))
     manifest = json.loads(manifest_bytes)
     resources = {
         logical: Resource(_stored(page_dir, digest, logical), resource_type(logical))
         for logical, digest in manifest["resources"].items()
     }
+    for logical in resources:
+        if (
+            not logical.startswith(("/page/", "/media/"))
+            or ".." in PurePosixPath(logical).parts
+        ):
+            raise artifact_error("dependency-escapes", logical)
     root = path_location(page_dir / REVISIONS_DIR)
     for file, at in located(resource.content for resource in resources.values()):
         if not location_is_within(at, root):

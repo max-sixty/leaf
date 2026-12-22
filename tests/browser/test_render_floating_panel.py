@@ -5496,6 +5496,48 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     expect(field(page)).to_have_attribute("data-lf-says", "status")
 
 
+STRAY_LETTERS_PAGE = leaf_page(
+    "stray letters",
+    """<h1 id="t">Notes</h1>
+<p id="lede">Your agent gives every plan, review and design an interface of its own,
+which you explore, question and decide on.</p>
+<p><a id="on" href="#later">Read on</a></p>
+<h2 id="later">Later</h2>
+<p>The rest of the notes.</p>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_mode_stays_named_under_the_menu_until_escape_leaves_it(
+    engine, request, serve
+):
+    """A question typed over a selection runs as Leaf's keys: `w` enters Draw mode and
+    `o` opens the menu over it, whose search takes the rest. The row names Draw beside
+    its ✕ while the menu stands, so each Escape closes a step the user can see: the
+    search's words, the menu, then Draw mode, after which a click follows a link."""
+    page = floating(request.getfixturevalue(engine), serve(STRAY_LETTERS_PAGE))
+    chip = page.locator(".lf-fp-mode")
+    select_words(page, "#lede")
+    page.keyboard.type("what about data analyses? I work in notebooks")
+    search = page.get_by_role("combobox", name="Search menu")
+    expect(search).to_have_value("ut data analyses? I work in notebooks")
+    expect(chip).to_have_text("Draw")
+    expect(page.locator(".lf-fp-row > .lf-fp-exit")).to_have_accessible_name(
+        "Exit Draw mode"
+    )
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    expect(chip).to_have_text("Draw")
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("menu"))).to_have_count(0)
+    expect(chip).to_have_text("Draw")
+    page.keyboard.press("Escape")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(chip).to_be_hidden()
+    page.locator("#on").click()
+    expect(page).to_have_url(re.compile(r"#later$"))
+
+
 def test_the_leaf_s_menu_marks_what_opens_a_list_and_includes_navigate_routes(
     browser, serve
 ):

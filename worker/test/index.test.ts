@@ -167,6 +167,7 @@ function environment(overrides: Partial<Env> = {}): Env {
     PAGES: { getByName, ...overrides.PAGES } as unknown as Env["PAGES"],
     WEBSITE_EVENTS: { writeDataPoint: vi.fn() },
     SOURCE_AGENT_RATE_LIMITER: allow,
+    MODEL_RATE_LIMITER: allow,
     OPENAI_API_KEY: "test-key",
     ...rest,
   };
@@ -2847,8 +2848,8 @@ describe("website page agent", () => {
     );
 
     expect(await response.text()).toBe("ok");
-    expect(env.SOURCE_AGENT_RATE_LIMITER.limit).toHaveBeenCalledWith({
-      key: "model:user-container",
+    expect(env.MODEL_RATE_LIMITER.limit).toHaveBeenCalledWith({
+      key: "user-container",
     });
     const forwarded = upstream.mock.calls[0][0];
     expect(forwarded.headers.get("Authorization")).toBe("Bearer test-key");

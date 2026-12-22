@@ -1,0 +1,71 @@
+We’re going with Loomvoice, if it drops the 12-month contract
+
+Loomvoice costs $407 a month at our volume, within the $420 Priya has agreed to. It was the most accurate in both languages. We’ve asked to pay month to month and are waiting for a reply. If the answer is no, we’ll use Cantrip, at $208 a month.
+
+The four at 420 hours a month
+Assumes 280 hours of English and 140 of Spanish. Error rate is the share of words wrong in our own test; lower is better.Service	Cost a month	Against $420	Spanish speaker labels	English errors	Spanish errors	Results in
+Loomvoice	$407	$13 under	Yes	5.1%	7.4%	Minutes
+Cantrip	$208	$212 under	Yes	6.2%	14.8%	About a day
+Parley	$211	$209 under	No	7.0%	8.1%	Minutes
+Whitlock ruled out	$103 + our time	$317 under	Yes	7.9%	9.6%	Depends on our setup
+What the choice rests on
+Loomvoice makes half as many Spanish errors as Cantrip. It also returns results in minutes, and Marisol loved its built-in editor. That costs $199 a month more than Cantrip.
+Cantrip is the fallback. It labels speakers in both languages, but gets about one Spanish word in seven wrong and takes about a day, with no rush option.
+Parley can’t label Spanish speakers. Our editors won’t use transcripts without labels, so a third of our audio would be unusable.
+Whitlock is ruled out because nobody here will run a server. It is a free model we would have to host ourselves on a rented GPU. The $103 covers the rental only.
+Loomvoice leaves room for 14 more hours
+
+The $299 plan covers 300 hours, and each hour after that is $0.90. That reaches $420 at 434 hours a month, 14 more than we expect to use.
+
+If a month runs longer, sending some English audio to Cantrip would keep us under the limit, because its first 100 hours each month are free. Editors would then work with two services.
+
+Try other numbers
+Hours a month
+Spanish, % of hours
+Budget, $ a month
+Service	Cost a month	Against budget	Words wrong overall	How the cost adds up
+Loomvoice	$407.00	$13.00 under	5.9%	$299, plus 120 extra hours × $0.90
+Cantrip	$208.00	$212.00 under	9.1%	320 paid hours × $0.65
+Parley (no Spanish labels)	$211.40	$208.60 under	7.4%	420 hours × $0.43, plus 280 English × $0.11
+Loomvoice + Cantrip	$312.00	$108.00 under	6.2%	$299, plus 20 paid Cantrip hours × $0.65
+
+Whitlock is left out because it is ruled out. Loomvoice + Cantrip puts 300 hours on Loomvoice, Spanish first, and the rest on Cantrip. Parley’s cost assumes it charges for labels only on English audio. If it charges on every hour, it is $227 at 420 hours.
+
+Check before signing
+Loomvoice’s month-to-month price. The $299 is its price with a 12-month contract. If it charges more without one, we can afford a plan fee of up to $312 at 420 hours, with extra hours still at $0.90.
+The test was small. With ten clips, the Spanish gap between Loomvoice and Cantrip is large, but differences of a point or two may not hold up.
+We have no score for speaker labels. We know who offers them, not how often they name the right speaker.
+
+Prices come from the services’ pricing pages. Error rates come from our test on ten of our own clips.
+
+Kept. The opening now says "If the answer is no, we'll use…
+Loomvoice contract, budget, and Whitlock
+Me
+13m ago
+
+Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, no reply yet. 2) Priya has agreed to go up to $420 a month, so that's the limit now, not $300. 3) Take Whitlock off the page, nobody here is going to run a server.
+
+Claude
+12m ago
+Waiting on me
+
+The page now says we're going with Loomvoice if it drops the 12-month contract, uses the $420 limit throughout, and no longer includes Whitlock.
+
+At 420 hours Loomvoice costs $407, so there is room for only 14 more hours a month before you pass $420. I've named Cantrip as the fallback if they say no. That's my suggestion, not something you've decided.
+
+When Loomvoice replies, what did they say about paying month to month, and is the plan still $299 without the contract? You can afford a plan fee of up to $312 at 420 hours.
+
+Claude
+11m ago
+Waiting on me
+
+Two things here have moved on: you've since confirmed Cantrip as the fallback, and Whitlock is back on the page, marked as ruled out.
+
+Still open: when Loomvoice replies, will they let you pay month to month, and at what plan price?
+
+Your turn
+Reply…
+c
+1
+1 comment
+1 comment

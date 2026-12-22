@@ -1,0 +1,53 @@
+Decision: Loomvoice at $407 a month, if they agree to month-to-month billing
+
+Loomvoice had the fewest errors in both languages, labels speakers in both, and fits the $420 monthly limit Priya has agreed. Its listed terms are a 12-month contract, which we won’t sign. We have emailed to ask for month to month and are waiting for a reply.
+
+If Loomvoice says no, Cantrip at $208 is the only other service still in the running that labels both languages. The catch is Spanish: it got about 1 word in 7 wrong, twice Loomvoice’s rate.
+
+The options at 420 hours a month
+
+280 hours English, 140 hours Spanish. Every option is within $420. Red marks a missed requirement or the weakest Spanish result.
+
+Option	Cost a month	Speaker labels	English
+errors	Spanish
+errors	Turnaround	Main drawback
+Loomvoice	$407	Both languages	5.1%	7.4%	Minutes	12-month contract, unless they agree to drop it
+Loomvoice + Cantrip	$312	Both languages	5.1% / 6.2%	7.4%	Minutes; Cantrip’s share up to about a day	Two services to manage, and the same Loomvoice contract
+Cantrip	$208	Both languages	6.2%	14.8%	About a day, no rush option	Spanish transcripts need far more correction
+Parley	$211	English only	7.0%	8.1%	Minutes	Editors can’t use a third of the transcripts
+Whitlock
+Ruled out	$103	Both languages	7.9%	9.6%	Depends on our setup	Ruled out because nobody here will run a server. It is an open model we would have to host ourselves
+
+Loomvoice + Cantrip means Loomvoice for its included 300 hours, with all the Spanish, and Cantrip for the other 120 hours of English.
+
+Why Loomvoice
+Spanish decides it. The services are within 3 points of each other in English. In Spanish, Cantrip’s error rate is double Loomvoice’s, and Parley can’t label speakers.
+The extra cost is small next to editing time. Loomvoice costs $199 a month more than Cantrip, or about $1.42 per hour of Spanish audio. If better transcripts save editors a few minutes on each of those hours, it pays for itself.
+Editors get the tool they liked. Loomvoice has a built-in editor, which Marisol loved.
+There is a cheaper way to use it. Sending 120 hours of English to Cantrip would save $95 a month, but we would have two services to manage and those hours may have to be edited elsewhere.
+How each cost is worked out
+Option	Working	A month	Against $420	12 months
+Loomvoice	$299 for 300 hours, plus 120 extra hours × $0.90 = $108.00	$407.00	$13.00 under	$4,884
+Loomvoice + Cantrip	$299 for 300 hours, plus Cantrip: 120 hours − 100 free = 20 × $0.65 = $13.00	$312.00	$108.00 under	$3,744
+Cantrip	420 hours − 100 free = 320 × $0.65	$208.00	$212.00 under	$2,496
+Parley	420 × $0.43 = $180.60, plus labels on 280 English hours × $0.11 = $30.80	$211.40	$208.60 under	$2,537
+Whitlock
+Ruled out	420 ÷ 8 = 52.5 GPU hours, doubled for the speaker-label pass = 105 × $0.98. Leaves out staff time, and assumes we pay for the GPU only while it runs	$102.90	$317.10 under	$1,235
+Try other volumes
+Hours a month 
+of which Spanish 
+Budget $ 
+Option	Cost a month	Against budget	Errors across all audio
+Loomvoice	$407.00	$13.00 under	5.9%
+Loomvoice + Cantrip	$312.00	$108.00 under	6.2%
+Cantrip	$208.00	$212.00 under	9.1%
+Parley (no Spanish labels)	$211.40	$208.60 under	7.4%
+
+Loomvoice + Cantrip fills Loomvoice’s 300 hours first, starting with Spanish, and sends the rest to Cantrip. “Errors across all audio” weights each language’s test result by its hours. Whitlock is left out because it is ruled out. Only this table changes with the inputs.
+
+Before we start
+Get month to month in writing, with the price. There is only $13 a month to spare, so at 420 hours the $299 fee can’t rise above $312 without going over the limit.
+Watch the monthly hours. Loomvoice alone stays within $420 up to about 434 hours, then costs 90 cents for each extra hour. In a busy month, up to 100 hours could go to Cantrip free.
+Test more Spanish audio. The error rates come from ten of our own clips, only some of them Spanish, so the gap could shift with more.
+
+Prices are from each company’s pricing page. Error rate is the share of words each service got wrong in our test; lower is better.

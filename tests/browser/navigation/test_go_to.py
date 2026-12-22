@@ -69,8 +69,8 @@ def test_a_render_of_an_external_links_words_keeps_its_mark(browser, serve):
     rendered(page)
     expect(link).to_have_attribute("data-lf-external", "")
 
-    # A source revision compares authored hrefs, not the marker prepaint lent the
-    # first document. An unrelated edit leaves the same link and its mark.
+    # A source revision compares authored hrefs, not the mark the runtime put on
+    # the link. An unrelated edit leaves the same link and its mark.
     page.evaluate("window.keptLink = document.getElementById('ext')")
     (serve.page_dir / "index.html").write_text(
         source.replace("Other words.", "Revised other words.")

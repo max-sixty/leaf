@@ -503,7 +503,7 @@ lf-trace {
   --lf-holds-height: 1;
 }
 /* The scroller and the rows it holds stand their rings inside their edges, which the
-   scroller clips (base.css, "Where it stands"). */
+   scroller clips (tokens.css, "Where it stands"). */
 :where(.lf-trace-metadata):is(
   .lf-trace-metadata,
   .lf-trace-metadata > details > summary

@@ -308,7 +308,7 @@ _DELIVERED_EVENT = {
         {
             "says": described(
                 "The words of each element the event names, by id, as the page "
-                "it was made on wrote them.",
+                "it was made on wrote them, cut short with `…` where they are long.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(

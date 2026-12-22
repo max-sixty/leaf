@@ -133,7 +133,7 @@ that the session holding the page before took and left unanswered.
   stops a background command after two hours and a hook only at its own `timeout`. A
   plain `claude --print` run has no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
-  starts and as each run settles.
+  starts and, in place of the last, as each run settles.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step.
@@ -201,10 +201,7 @@ acknowledges it (`agents/delivery.py`).
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
 command noted, waits in the session's queue for its next prompt or tool boundary, or on
-Pi for its next input (`agents/agent_queue.py`). A line that gives the agent something
-to do, which only `vendoring.follow_copy` queues, also wakes an idle session where a
-watch between turns or a nudge can reach it. Codex has neither, so there it waits like
-any other.
+Pi for its next input (`agents/agent_queue.py`). A line never wakes an idle session.
 
 ### Serving again at the next prompt
 
@@ -244,8 +241,8 @@ watcher revives it, whether that is a background watch, the Codex adapter or a
 `leaf wait`. A page that was never served, whose revival is refused, or whose server
 dies again, is **lost**. A `leaf wait` that names one page ends when that page is lost.
 One that covers all the session's pages ends once none of them is left to watch. A watch
-between turns then ends without waking the session, unless a line queued to wake it
-still waits, and leaves the page to the next prompt. A stopped server isn't lost:
+between turns then ends without waking the session, and leaves the page to the next
+prompt. A stopped server isn't lost:
 stopping is the agent's choice, and `page init` stops a server for a moment too, so a
 wait goes on watching the page.
 
@@ -260,13 +257,18 @@ runs that checkout, still for the session its environment names.
 
 **How a new version of Leaf arrives.** Claude Code installs it at a new path and moves a
 running session to it at `/reload-plugins`, or when a new process of the session starts.
-Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it. A
-process that outlives hooks would then import new modules beside its old ones. So page
-servers, watches and the Codex adapter each check, on every pass, whether another copy
-now stands at their path (`loaded_copy.LoadedCopy.replaced`), and hand over to it. When
-the new copy is at another path, the session's hooks move the session's servers to it
-(`reconnect`). They leave alone a server that some other git checkout started, and a
-developer preview's. Either way the server keeps its address.
+Codex, Pi and Antigravity replace their one copy in place, so the next hook runs it.
+
+No process watches for an update or starts its own successor. One that outlives hooks
+and whose copy can be replaced (a page server, the Codex adapter, Pi's watch and pages
+follower) loads its whole copy as it starts (`loaded_copy.load_copy`) and goes on running
+it. So between an update and the session's next prompt, the page still serves, still
+takes input and still wakes the session, all under the old copy. That prompt's hook runs
+the new one and moves the session's servers and adapter to it (`reconnect`), as does the
+first hook of any kind to run a copy at another path. It leaves alone a server that some
+other git checkout started, and a developer preview's. The server keeps its address. A
+page no session holds stays on the Leaf that serves it until `leaf server start` or a
+session claims it.
 
 **Whose page it is to change.** Only the session holding a page serves it or changes its
 layer record, whether its server is up or down (`service.refuse_held`). Another session
@@ -274,8 +276,9 @@ claims the page first. Whether the session that a claim names still holds the pa
 read from that session's own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
-hook or writing command of the session that holds it, or as its server moves to the new
-copy (`layer-registry.md`, "Page protocol"). Until then its input waits.
+hook or writing command of the session that holds it (`layer-registry.md`, "Page
+protocol"). Until then its input waits, though a watch or adapter of the old copy still
+wakes the session for it.
 
 **When a command's protocol is later than the hooks'.** Hooks hand over nothing the user
 writes on a page at a later protocol than their own. So each hook records the root of

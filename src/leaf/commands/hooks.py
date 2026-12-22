@@ -4,7 +4,7 @@ Every hook marks that it ran for its session and records the Leaf it runs in
 `sessions.SESSION_RUNTIME` (`sessions.record_hook_seen`), evidence that its harness
 supports hook delivery (`Harness.hooks_carry`). The first hook to run another Leaf
 than the session's last hook did moves the session's page servers to it, as each
-prompt does (`reconnect.follow_session_copy`). The skill the agent read stays
+prompt does (`reconnect.move_servers`). The skill the agent read stays
 in its conversation as the harness keeps it: when an update or a merge changes
 the skill under a running session, Leaf tells the agent nothing, and the
 harness's own means, such as Claude Code's `/reload-skills`, pick the change up.

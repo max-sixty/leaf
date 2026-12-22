@@ -57,6 +57,7 @@ from leaf.base.files import (
     revision_path,
 )
 from leaf.base.findings import Finding, note
+from leaf.base.locations import located, location_is_within, path_location
 from leaf.base.page_memory import Slot, Stamped, memo, once
 from leaf.base.schema import (
     CONTENT_TYPES,
@@ -1147,7 +1148,9 @@ def _bundle_declarations(bundle: Path) -> bytes | None:
 
 
 def _materialize(path: Path) -> RevisionArtifact:
-    """Read one immutable revision's manifest and retain its exact resource paths."""
+    """Read one immutable revision's manifest and retain its exact resource paths, each
+    inside the bundle whatever the manifest names, since the page's directory may have
+    been edited by hand."""
     bundle = path.with_suffix("")
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
@@ -1158,6 +1161,10 @@ def _materialize(path: Path) -> RevisionArtifact:
         )
         for logical, record in manifest["resources"].items()
     }
+    root = path_location(bundle)
+    for file, at in located(resource.content for resource in resources.values()):
+        if not location_is_within(at, root):
+            raise artifact_error("dependency-escapes", file)
     html = path.read_bytes()
     artifact = RevisionArtifact(
         html, MappingProxyType(resources), manifest_bytes, bundle.parent.parent

@@ -150,11 +150,11 @@ serve the page and give them its URL before anything else you do to it: `leaf se
 checks the saved source and prints an error in it as `source_error`, and each later save
 reaches their open tab. A fix to wording or spacing needs no second check.
 
-A revision answering a user's message, on the page or in chat, changes what they asked for
-and gets one save. Then answer them: the save already shows in their tab, a reply refuses an
-error in it, and Leaf wakes you if something fails to draw. Look at the page first only
-where the change could break what they are looking at, such as a rebuilt chart or table, and
-only at their window's size.
+A revision answering a user's message, on the page or in chat, gets no review. Work out
+what you'd tell them and say it where they wrote, before you write the edit. Then change
+what they asked for in one save, look once at their window's size if you rebuilt something
+they look at, such as a chart or table, and stop: Leaf draws the page at other sizes itself
+and wakes you if something fails.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone

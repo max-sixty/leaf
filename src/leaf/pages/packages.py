@@ -630,7 +630,8 @@ def cmd_package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
     rather than a path on this machine, and an installed package's tools run on
     the same terms as a bundled one's. Each script is a Python file whose inline
     metadata (PEP 723) declares its dependencies; `uv run --script` builds that
-    environment, apart from Leaf's own. The run replaces this process, so the
+    environment, apart from Leaf's own, on the uv running Leaf, which names itself in
+    `UV` and may stand outside PATH (`bin/leaf`). The run replaces this process, so the
     script owns stdin, stdout, stderr, and the exit status.
     """
     if (
@@ -649,6 +650,7 @@ def cmd_package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
             f"package {name!r} has no script {script!r}; available: {offered}"
         )
     env = {**os.environ, "LEAF_BIN": str(launcher())}
-    command = ["uv", "run", "--quiet", "--script", str(scripts / script), *arguments]
+    uv = os.environ.get("UV", "uv")
+    command = [uv, "run", "--quiet", "--script", str(scripts / script), *arguments]
     sys.stdout.flush()
     os.execvpe(command[0], command, env)

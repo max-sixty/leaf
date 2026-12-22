@@ -21,10 +21,12 @@ import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
     HELD_LEASES,
+    PAGE,
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
     claim_page,
+    fetch,
     fixture_service,
     leaf,
     lock_contention,
@@ -58,6 +60,15 @@ from leaf.records import transaction as transaction_model
 from leaf.serving import server_lifetime as lifetime_model
 
 
+def exiting_through(patch, exit_) -> None:
+    """Have `exit_serving` end through `exit_` rather than end this process, whose own
+    exit handlers stay for its own end."""
+    patch.setattr(lifetime_model, "os", SimpleNamespace(_exit=exit_))
+    patch.setattr(
+        lifetime_model, "atexit", SimpleNamespace(_run_exitfuncs=lambda: None)
+    )
+
+
 def reaper_retires(page: Path, monkeypatch) -> bool:
     """Run the real lifetime decision for three cycles, advancing its grace clock.
 
@@ -86,7 +97,7 @@ def reaper_retires(page: Path, monkeypatch) -> bool:
             "time",
             SimpleNamespace(monotonic=lambda: clock.now, sleep=next_check),
         )
-        controlled.setattr(lifetime_model, "os", SimpleNamespace(_exit=retire))
+        exiting_through(controlled, retire)
         try:
             lifetime_model.stop_when_service_ends(page)
         except ChecksComplete:
@@ -1106,6 +1117,32 @@ def test_server_stop_waits_for_the_live_server_to_release_its_lease(
     assert not leases_model.lock_is_held(page_dir / "server.lock")
 
 
+def test_a_stopped_server_leaves_nothing_in_the_temporary_folder(
+    page_dir, persistent_server, tmp_path, monkeypatch
+):
+    """A page's live samples each stand in a temporary directory for as long as its
+    server runs, so a server that left them would add a tree to the user's temporary
+    folder for every sample they ever opened."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setenv("TMPDIR", str(scratch))
+    server = persistent_server(page_dir)
+    running = server_model.running_server(page_dir)
+    assert running is not None
+    url = urllib.parse.urlsplit(running["url"])
+    status, answer = fetch(
+        f"{url.scheme}://{url.netloc}/api/samples",
+        data=json.dumps({"source": PAGE}).encode(),
+        token=urllib.parse.parse_qs(url.query)["t"][0],
+    )
+    assert status == 200, answer
+    assert len(list(scratch.iterdir())) == 1
+
+    assert hosting_model.cmd_stop(page_dir) is True
+    server.wait(timeout=STATED_TIMEOUT)
+    assert list(scratch.iterdir()) == []
+
+
 def test_server_run_persistent_declines_the_claim_a_harness_session_offers(
     page_dir, spawn
 ):
@@ -1285,7 +1322,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     exited: list[int] = []
     with open(trace, "ab") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
-        monkeypatch.setattr(lifetime_model, "os", SimpleNamespace(_exit=exited.append))
+        exiting_through(monkeypatch, exited.append)
         lifetime_model.exit_serving(1, page_dir, "serve-ended")
     assert exited == [1]
     assert len(read_observations(page_dir, types=("server_exit",))) == 2

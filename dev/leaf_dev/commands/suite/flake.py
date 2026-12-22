@@ -117,7 +117,7 @@ def flake(
     Exits 1 unless every copy of every test passed.
     """
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-flake-") as directory:
+    with tempfile.TemporaryDirectory(dir=out) as directory:
         scratch = Path(directory)
         candidate = scratch / "snapshot"
         snapshot(candidate)

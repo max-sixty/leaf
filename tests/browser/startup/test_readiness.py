@@ -2644,10 +2644,13 @@ def test_an_older_safari_answers_comments_and_hears_back(webkit_browser, serve):
     page.add_init_script(SAFARI_18)
     page.goto(serve(QUESTION_PAGE), wait_until="load")
     wait_until_ready(page)
-    assert page.evaluate(
-        "() => [window.navigation, document.caretPositionFromPoint,"
-        " getComputedStyle(document.body).positionAnchor].map((had) => typeof had)"
-    ) == ["undefined"] * 3
+    assert (
+        page.evaluate(
+            "() => [window.navigation, document.caretPositionFromPoint,"
+            " getComputedStyle(document.body).positionAnchor].map((had) => typeof had)"
+        )
+        == ["undefined"] * 3
+    )
 
     heater = page.locator("#job-heater")
     with sending(page, "the answer"):

@@ -255,9 +255,9 @@ lf-code lf-note code {
 }
 /* A block draws Copy, and its notes mark where it has notes, on one toolbar
    (integration.css, `.lf-mark-bar`) in the seat a lone Copy takes, inside the block's
-   top-right corner, taking no room, and shows it as Copy shows: while the pointer or focus is on the
-   block. A finger has no pointer to rest there, so under one the toolbar always shows, on
-   the block's bottom border, where neither it nor its marks' reach covers code. Hidden, the notes leave the code whole
+   top-right corner, taking no room, and shows it as Copy shows: while the pointer or
+   focus is on the block. Under a finger, which can't rest there, it always shows, on the
+   block's bottom border. Hidden, the notes leave the code whole
    and each annotated line keeps its number in the accent, so the reader can see where
    they were. Paper shows the notes whatever the screen chose. */
 .lf-code-bar {

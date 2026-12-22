@@ -15,13 +15,13 @@
  * page made editable (dom/focus-targets.js, `typesText`), cross a reload beside its
  * state and every draw of the page (records/typed-words.js), read from the editor
  * itself (`captureTyped`). The editor is their one unit: where a replacement leaves no
- * editor holding them, neither the one they were typed in nor, for a field with an id,
- * the one the id names now, they join the page's own draft, once, and the editor is no
- * longer theirs (`keepTyped`). A field that has ever held a password carries nothing
- * (dom/user-inputs.js, `UserInputs`).
+ * editor holding them, neither the one they were typed in nor the one that is the same
+ * field now (`fieldFor`), they join the page's own draft, once, unless the agent has
+ * them (`agentHas`), and the editor is no longer theirs (`keepTyped`). A field that has
+ * ever held a password carries nothing (dom/user-inputs.js, `UserInputs`).
  *
- * A control's state (`state`) crosses only where it differs from the outgoing authored
- * node's. Read both nodes through the same platform properties: reflected attributes
+ * A control's state (`state`) crosses only to the same field (`sameField`), and only
+ * where it differs from the outgoing authored node's. Read both nodes through the same platform properties: reflected attributes
  * and defaultValue do not provide a consistent baseline for these controls.
  * A popover or dialog the browser holds open in its top layer opens again, a dialog
  * as the modal it was (`layer`), as where the user opened one before Leaf's root drew
@@ -92,7 +92,11 @@ import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { runtime } from "../state/context.js";
+import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
+
+
+
 
 
 // The named element a generated control's key is unique within: the nearest above it,
@@ -344,8 +348,10 @@ function keyedFocus(
   );
 }
 
-// The words in an editor the user wrote in, after its label, with its id where it has
-// one (`captureTyped`).
+// What says which field a control is: its `name` in the widget that records it, whose
+// `tag` says how; or for any other control, its own id.
+
+// The words in an editor the user wrote in, after its label (`captureTyped`).
 
 
 
@@ -359,6 +365,29 @@ function keyedFocus(
 
 
 
+
+
+
+
+const verbsOf = (tag = "")                       => registry[tag]?.verbs ?? {};
+// Where a verb records its widget's fields' values: the property of its detail declared
+// as a map by name (`propertyNames`), or undefined where it records none.
+const valuesIn = ({ detail }      ) =>
+  Object.entries(detail?.properties ?? {}).find(
+    ([, schema]) => "propertyNames" in schema,
+  )?.[0];
+const identity = (node         )                => {
+  const field = node.getAttribute("name");
+  if (field)
+    for (let at = upFrom(node); at; at = upFrom(at))
+      if (at.id && Object.values(verbsOf(at.localName)).some(valuesIn))
+        return { widget: at.id, tag: at.localName, field };
+  return node.id ? { id: node.id } : {};
+};
+// Whether two controls are one field: the same `name` in the same widget, or neither in
+// a widget that records it, where their id has already said so.
+const sameField = (one               , other               ) =>
+  one.widget === other.widget && one.field === other.field;
 
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
 // so an in-place install can skip restoration on the nodes it kept. Only a key naming
@@ -379,7 +408,7 @@ export function captureCarry(root            , authored            ) {
       Object.assign(record, focus, { focus: true });
     const state = controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      record.state = state;
+      Object.assign(record, { state, ...identity(node) });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -402,18 +431,83 @@ const takesWords = (node         ) => typesText(node) && !userInputs().secret(no
 const said = (node         ) =>
   holdsValue(node) ? node.value : says(node, { format: "lines" });
 
+
+
+// What an action records for the record's field, undefined where it doesn't name it.
+const recorded = ({ verb, detail }           , { tag, field = "" }            ) => {
+  const spec = verbsOf(tag)[verb];
+  const values = spec && valuesIn(spec);
+  return values && (detail[values]                                       )?.[field];
+};
+// Whether an action records the record's words, as text or as the number they are.
+const holds = (action           , record            ) => {
+  const value = recorded(action, record);
+  return value === (typeof value === "number" ? Number(record.words) : record.words);
+};
+// The logged actions that record the record's field, but for those taken back.
+const actionsOn = ({ authoritative }              , record            )           => {
+  if (record.widget === undefined) return [];
+  const events = authoritative?.events ?? [];
+  const undone = new Set(events.map((event) => event.kind === "undo" && event.undoes));
+  return events.filter(
+    (event)                  =>
+      event.kind === "action" &&
+      event.widget === record.widget &&
+      !undone.has(event.id) &&
+      recorded(event, record) !== undefined,
+  );
+};
+/** Whether the agent has the record's words, as `root` reads the page: the last send of
+ *  its field says them, and the question it answered hadn't been asked again when they
+ *  were last recorded (`answered`). */
+export const agentHas = (root              , record            ) => {
+  const actions = actionsOn(root, record);
+  const verbs = verbsOf(record.tag);
+  const sent = actions.findLast(({ verb }) => !verbs[verb]?.unsent);
+  const last = actions.findLast((action) => holds(action, record));
+  return Boolean(sent && holds(sent, record) && last?.answered !== false);
+};
+// Whether the record's widget has let go of its words, as one the page asks again does:
+// the log recorded them last, and nothing in force on the widget says them now.
+const letGo = (root              , record            ) => {
+  const last = actionsOn(root, record).at(-1);
+  const inForce = last && root.effective.widgets.get(last.widget)?.entries;
+  return Boolean(
+    last && holds(last, record) && !inForce?.some(({ e }) => holds(e, record)),
+  );
+};
+
+/** The control that is the record's field now, or null: `was`, the one it was captured
+ *  from, where the draw kept it, or else the one that is the same field. */
+export const fieldFor = (
+  root              ,
+  record            ,
+  was          ,
+)                 => {
+  const { id, widget, field } = record;
+  const page = pageDocument();
+  const controls = was?.isConnected
+    ? [was]
+    : field === undefined
+      ? [elementById(id, page)]
+      : (elementById(widget, page)?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ??
+        []);
+  const found = [...controls].find(
+    (node) => node && takesWords(node) && sameField(record, identity(node)),
+  );
+  return found && !letGo(root, record) ? found : null;
+};
+
 // The page's editors the user wrote in, with their words: those its author wrote, a
 // Markdown file's among them (`markdownFileFragment` marks them), or its script put
-// there. A widget keeps the words typed in the fields its own view draws, and in an
-// author's field it names `data-lf-carry` (the header).
+// there. A widget keeps the words typed in the fields its own view draws.
 export const captureTyped = ()                          =>
   [...userInputs().changed].flatMap((node) => {
-    if (!takesWords(node) || node.hasAttribute("data-lf-carry")) return [];
-    if (!inPage(node) || !authorWrote(node)) return [];
+    if (!takesWords(node) || !inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
     const label = accessibleName(node) || node.getAttribute("name");
     return words.trim()
-      ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
+      ? [[node, { words, ...(label && { label }), ...identity(node) }]]
       : [];
   });
 
@@ -424,8 +518,9 @@ export const pageState = (
   root         ,
   authored            ,
 )                               => [
-  ...captureCarry(root, authored).records.flatMap(({ id, name, state }) =>
-    state ? [{ id, name, state }] : [],
+  ...captureCarry(root, authored).records.flatMap(
+    ({ id, name, state, widget, field }) =>
+      state ? [{ id, name, state, ...(widget && field && { widget, field }) }] : [],
   ),
   ...captureTyped().map(([, words]) => words),
 ];
@@ -464,7 +559,11 @@ export function restoreCarry(
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);
-    if (record.state && (!kept || arrived instanceof HTMLSelectElement))
+    if (
+      record.state &&
+      (!kept || arrived instanceof HTMLSelectElement) &&
+      sameField(record, identity(arrived))
+    )
       putControlState(arrived, record.state);
     // A dialog drawn open from markup stands open but not modal, so it closes first.
     if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {

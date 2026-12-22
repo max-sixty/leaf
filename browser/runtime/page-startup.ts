@@ -256,6 +256,7 @@ export const pageStartup = ({
             landAutofocus,
             releaseInitialFocus: () => recovery.handoff(releaseFocus),
             wasDraftOpened: () => draftOpened,
+            get: read,
           });
         const savedAnchoredCommentBox = offlineInteractive ? null : newestDraft();
         threadAddress.followOpenThread();

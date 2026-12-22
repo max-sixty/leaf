@@ -69,7 +69,7 @@ pi install git:github.com/max-sixty/leaf
 
 </details>
 
-Then ask: “Use Leaf to suggest three improvements to this project, and let me pick one.”
+Then ask: “Use Leaf to suggest three improvements to this project, and do the one I pick.”
 
 ## Examples
 

@@ -95,7 +95,7 @@ from leaf.base.sessions import (
     session_record,
     turn_open,
 )
-from leaf.base.state import flocked
+from leaf.base.state import flocked, kernel_registry
 from leaf.log.event_log import read_events
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
@@ -212,6 +212,29 @@ HOSTED_TURN_RECORDS = {
 CODEX_INSTRUCTIONS = (
     (Path(__file__).parent / "hosted-agent.md").read_text(encoding="utf-8").strip()
 )
+
+
+def hosted_delivery(payload: dict) -> dict:
+    """`payload` with Leaf's clause on how to answer a comment, the first of
+    `$events.answering.reply`, replaced by a pointer to `hosted-agent.md`, which says it
+    for a visitor. The hosted model follows the clause beside a comment over its
+    instructions wherever the two differ."""
+    how_to_answer = kernel_registry()["$events"]["answering"]["reply"][0]["text"]
+    return {
+        **payload,
+        "batches": [
+            {
+                **batch,
+                "handling": {
+                    name: "Answer as your instructions say under “On leaf.page”."
+                    if text == how_to_answer
+                    else text
+                    for name, text in batch["handling"].items()
+                },
+            }
+            for batch in payload["batches"]
+        ],
+    }
 
 
 def log_agent(event: str, **fields) -> None:
@@ -1106,7 +1129,7 @@ class WebsiteCodexHarness:
             admitted = start_app_server_delivery(
                 lambda method, params: self._send(socket, method, params, pending),
                 thread_id,
-                prepared.payload,
+                hosted_delivery(prepared.payload),
             )
         except (RuntimeError, Refused) as error:
             # No turn to follow, and after an uncertain start possibly one this

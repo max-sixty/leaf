@@ -747,6 +747,31 @@ def test_the_door_refuses_a_task_off_the_page_and_an_outcome_twice(page_dir):
     assert events_model.read_events(page_dir) == before
 
 
+def test_a_task_ends_before_its_page_has_a_first_save(page_dir):
+    (page_dir / "index.html").unlink()
+    task = written(leaf("task", "create", page_dir, "page", "--title", "Read notes"))
+    written(leaf("task", "status", page_dir, task["id"], "done"))
+
+
+def test_a_task_is_not_done_over_a_save_the_page_cannot_show(page_dir):
+    stamp_version(page_dir)
+    task = written(leaf("task", "create", page_dir, "page", "--title", "Fix the date"))
+    source = page_dir / "index.html"
+    shown = source.read_text()
+    source.write_text(
+        shown.replace("</body>", '<i id="twice"></i><i id="twice"></i></body>')
+    )
+
+    [refused] = command_findings("task", "status", page_dir, task["id"], "done")
+    assert refused.code == "invalid-source"
+    assert not any(
+        event["kind"] == "task_status" for event in events_model.read_events(page_dir)
+    )
+
+    source.write_text(shown)
+    written(leaf("task", "status", page_dir, task["id"], "done"))
+
+
 @pytest.mark.parametrize("answer_kind", ["reply", "reaction"])
 def test_an_opening_question_retains_its_answer_in_the_question_inventory(
     page_dir, answer_kind

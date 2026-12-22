@@ -788,27 +788,38 @@ def post_reply(
             )
     if activated is not None:
         # Read apart from the page lease, so the user's page sees the reply at once.
-        note(*_revision_advice(page_dir, activated))
+        note(*revision_advice(page_dir, activated))
     return record
 
 
-class _Activated(NamedTuple):
-    """A successful reply's checked activation: its preceding log, the revision,
-    the source check, and the thread whose place the reply settles itself, by moving
-    or resolving it, if it does."""
+def valid_source(page_dir: Path, events: list, operation: str) -> SourceCheck:
+    """The saved source's check, refusing `operation` over a source with an error, since
+    its words would tell the user of an edit their page doesn't show."""
+    checked = check_source(page_dir, events)
+    if checked.errors:
+        error = "; ".join(map(str, checked.errors))
+        values = {"operation": operation, "error": error}
+        raise Rejected([Finding("invalid-source", values=values)])
+    return checked
+
+
+class Activated(NamedTuple):
+    """The checked activation of a successful reply, or of a task's `done`: its
+    preceding log, the revision, the source check, and the thread whose place a reply
+    settles itself, by moving or resolving it, if it does."""
 
     events: list
     revision: int
     checked: SourceCheck
-    settled_thread: str | None
+    settled_thread: str | None = None
 
 
-def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
+def revision_advice(page_dir: Path, activated: Activated) -> list[Finding]:
     """What `page check` would advise on the revisions activated since the agent's
-    last successful reply, which the first successful reply on a revision reports
-    beside its result. Failure reports can name the active revision without checking
-    source, so they neither emit nor consume advice. Progress carries no revision: it
-    cannot include markup or move a thread.
+    last successful reply or finished task, which the first of either on a revision
+    reports beside its result (`commands/tasks.py`). Failure reports can name the active
+    revision without checking source, so they neither emit nor consume advice. Progress
+    carries no revision: it cannot include markup or move a thread.
 
     A successful reply activates the source it checked, so a revision that answers a
     message needs no check before its reply. It names, other than the thread whose
@@ -817,16 +828,20 @@ def _revision_advice(page_dir: Path, activated: _Activated) -> list[Finding]:
     data makes no revision, those whose data dropped their words
     (`source.dropped_quotes`)."""
     events, checked = activated.events, activated.checked
-    last = max(
+    reported = max(
         (
-            event.get("revision", 0)
-            for event in events
-            if event["kind"] == "reply"
-            and event["author"] == "agent"
-            and "failure" not in event
+            count
+            for count, event in enumerate(events, 1)
+            if (
+                (event["kind"] == "reply" and event["author"] == "agent")
+                and "revision" in event
+                and "failure" not in event
+            )
+            or (event["kind"] == "task_status" and event["state"] == "done")
         ),
         default=0,
     )
+    last = max((event.get("revision", 0) for event in events[:reported]), default=0)
     fresh = activated.revision > last
     placements = [
         finding
@@ -1017,13 +1032,13 @@ def _compose_and_append(
     resolve: bool = False,
     running: str | None = None,
     drawn: Drawn | None = None,
-) -> tuple[dict, "_Activated | None"]:
+) -> tuple[dict, "Activated | None"]:
     """Check the reply's content (`drawn_markup`) against the page, compose its event
     and append it at `address`. `said` is what the reply says: its `text`, its
     `emoji`, or `{"no_reply": True}` for a quiet settlement. Successful replies activate
     the saved source when `validate_source` requests it. Progress and failure reports
     use the active revision; detaching still checks the saved source. Return the
-    appended record and any checked activation for `_revision_advice` to read.
+    appended record and any checked activation for `revision_advice` to read.
 
     `task_spec` holds the fields of the task the reply opens, its `title` and any
     `waiting_on`, which the event carries as they are. When `running` is set, a `start`
@@ -1106,19 +1121,9 @@ def _compose_and_append(
             ]
         from leaf.records.revision_activation import planned_activation
 
-        checked = check_source(page_dir, source_events)
-        if checked.errors:
-            raise Rejected(
-                [
-                    Finding(
-                        "invalid-source",
-                        values={
-                            "operation": "reply" if validate_source else "detach",
-                            "error": "; ".join(map(str, checked.errors)),
-                        },
-                    )
-                ]
-            )
+        checked = valid_source(
+            page_dir, source_events, "reply" if validate_source else "detach"
+        )
         if choices_owed and not relocating and "text" in said:
             # The stand-in above keeps a relocating reply's own revision from moving
             # its thread, so only a reply that gives no place can owe one.
@@ -1254,7 +1259,7 @@ def _compose_and_append(
 
         record = activate_checked_event(page, checked, event, follow=follow)
         if failure is None:
-            activated = _Activated(
+            activated = Activated(
                 events,
                 record["revision"],
                 checked,

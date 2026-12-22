@@ -299,7 +299,9 @@ _DECLARED = "each widget's declaration means one thing to every part of Leaf"
 _CAPTURED = "each revision draws every file it names, the same wherever it is shown"
 _CONFINED = "no file from outside the page enters a revision or its export"
 _NAMES = "each write acts on the item its id names"
-_ACTIVATES = "a reply reaches the user with the page edits saved before it"
+_ACTIVATES = (
+    "a reply or a finished task reaches the user with the page edits saved before it"
+)
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
 _TASK_ANSWERS = (
     "a decision on the page is settled with `leaf task status <page> <action> done`"

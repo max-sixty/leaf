@@ -140,6 +140,12 @@ const CONTAINER_ENV = {
 const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its session's last request.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
+// How long a visitor's copy is kept after their last visit: as long as Workers Logs keeps
+// what they did (`worker/README.md`), so one number covers everything the site holds.
+const COPY_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+// Moving the alarm that deletes the copy writes to storage, so a visit moves it only once
+// it is this far behind, and a copy can go up to this much early.
+const VISIT_PRECISION_MS = 60 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
 // A started container answers on its port within about 7 s. One that has not answered
@@ -185,13 +191,13 @@ declare global {
  * container busy, so the visitor would never reach the deployed release.
  */
 export class LeafSession extends DurableObject<Env> {
-  private pages: PageStore;
+  // Built at its first use, which makes its tables, so an emptied object holds nothing.
+  private store: PageStore | null = null;
   // The start in progress, which every request arriving meanwhile waits on.
   private starting: Promise<void> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.pages = new PageStore(ctx.storage);
     // A container outlives the object's restart, but not the idle timeout the previous
     // instance set, and its outbound routes still name the previous code's handler.
     const container = ctx.container;
@@ -201,6 +207,30 @@ export class LeafSession extends DurableObject<Env> {
         await container.setInactivityTimeout(CONTAINER_IDLE_MS);
         this.watch();
       });
+  }
+
+  private get pages(): PageStore {
+    return (this.store ??= new PageStore(this.ctx.storage));
+  }
+
+  // Any request to the object is a visit. An object that no request reaches keeps what it
+  // holds: nothing sweeps the copies left from before visits set this alarm.
+  private async visited(): Promise<void> {
+    const due = await this.ctx.storage.getAlarm();
+    const next = Date.now() + COPY_KEPT_MS;
+    if (due === null || next - due > VISIT_PRECISION_MS)
+      await this.ctx.storage.setAlarm(next);
+  }
+
+  /** Delete the visitor's copy, `COPY_KEPT_MS` after their last visit. A container can
+   * still be running, since one retrying a save the store refuses keeps its object
+   * active, and it would save its own files again. */
+  async alarm(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await Effect.runPromise(this.destroyIfRunning());
+      await this.ctx.storage.deleteAll();
+      this.store = null;
+    });
   }
 
   // Hear the container stop, however it stops, so that `running` reads false at once
@@ -490,6 +520,7 @@ export class LeafSession extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    await this.visited();
     const manifest = await siteManifest(request, this.env);
     const url = new URL(request.url);
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.

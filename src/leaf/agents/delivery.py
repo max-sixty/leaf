@@ -1002,9 +1002,9 @@ def delivery_reading(
     }
 
 
-def earlier_pickup(payload: dict, session_id: str):
+def earlier_pickup(payload: dict, session_id: str, pages: list[Path]):
     """The note saying that an earlier turn of `session_id` already picked up the
-    delivery `payload`, or None where none did.
+    delivery `payload` on any of `pages`, or None where none did.
 
     `codex queue` takes no message id, so a failure after it returns and before
     Leaf records that it took the input queues the input again, and Codex runs a
@@ -1022,6 +1022,8 @@ def earlier_pickup(payload: dict, session_id: str):
     turns, answers = set(), []
     for batch in payload["batches"]:
         page_dir = Path(batch["page"])
+        if page_dir not in pages:
+            continue
         inputs = {
             event["id"] for event in batch["events"] if requires_agent_attention(event)
         }
@@ -1604,8 +1606,12 @@ class DeliveryRefused(Refused):
 
 
 class PartlyReceived(DeliveryRefused):
-    """Some of a delivery's pages refused it, and the others recorded that the agent has
-    their input, so whoever was to show it still does."""
+    """Some of a delivery's pages refused it, and the others (`pages`) recorded that the
+    agent has their input, so whoever was to show it still does."""
+
+    def __init__(self, refusal: str, pages: list[Path]):
+        super().__init__(refusal)
+        self.pages = pages
 
 
 @contextmanager
@@ -1695,7 +1701,7 @@ def receive(payload: dict, session_id: str | None) -> list[Path]:
         except (FileNotFoundError, DeliveryRefused) as error:
             refusal = refusal or error
     if refusal is not None:
-        raise PartlyReceived(str(refusal)) if pages else refusal
+        raise PartlyReceived(str(refusal), pages) if pages else refusal
     return pages
 
 

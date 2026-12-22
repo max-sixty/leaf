@@ -42,13 +42,18 @@ def receive_delivery(payload: dict) -> list[Path]:
 def confirm_delivery(payload: dict) -> list[Path]:
     """Acknowledge `payload`, converting missing pages to `Refused`, and
     noting if an earlier turn of this session already picked it up."""
+    refusal = None
     try:
         received = receive_delivery(payload)
     except FileNotFoundError as error:
         raise Refused(str(error)) from error
+    except PartlyReceived as error:
+        received, refusal = error.pages, error
     harness = session_harness()
-    if harness and (repeat := earlier_pickup(payload, harness.session)):
+    if harness and (repeat := earlier_pickup(payload, harness.session, received)):
         note(repeat)
+    if refusal:
+        raise refusal
     return received
 
 

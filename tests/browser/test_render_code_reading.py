@@ -11,7 +11,10 @@ from render_harness import (
     open_page,
     over_plain_http,
     panel_menu,
+    press_visible,
 )
+
+from leaf.source.render_probes import rendered
 
 
 @pytest.mark.parametrize("gesture", ["click", "Enter"])
@@ -89,6 +92,44 @@ def test_tab_from_a_message_s_pressed_copy_goes_back_to_its_code(browser, serve)
         expect(copy).to_be_focused()
         page.keyboard.press(key)
         expect(block).to_be_focused()
+
+
+def test_a_finger_copies_a_listing_in_one_tap(webkit_browser, serve):
+    """A listing's Copy stands in view before any tap, clear of the listing's words, and
+    a tap on the end of its last line copies nothing."""
+    code = "x" * 200
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844},
+        has_touch=True,
+        is_mobile=True,
+        permissions=["clipboard-read"],
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Listing",
+                f"""<h1 id="t">Listing</h1>
+<lf-code id="code"><pre>{code}</pre></lf-code>
+<p>After it.</p>""",
+            )
+        ),
+        context=context,
+    )
+    bar = page.locator("#code .lf-code-bar")
+    copy = bar.get_by_role("button", name="Copy code")
+    expect(bar).to_have_css("opacity", "1")
+    line = page.locator("#code .lf-code-line").last.bounding_box()
+    mark = bar.bounding_box()
+    assert line["y"] + line["height"] <= mark["y"]
+    copies = page.evaluate_handle(
+        "() => { const heard = []; addEventListener('lf-copy', (e) => heard.push(e.detail.value), true); return heard; }"
+    )
+    page.touchscreen.tap(mark["x"] + mark["width"] / 2, line["y"] + line["height"] - 2)
+    rendered(page)
+    assert copies.json_value() == []
+    assert copied_text(copy, lambda: press_visible(page, copy, touch=True)) == code
+    assert copies.json_value() == [code]
 
 
 @pytest.mark.parametrize("surface", ["panel", "margin"])

@@ -2084,27 +2084,17 @@ def ceiling(limit):
     expect(line).to_have_css("overflow-wrap", "anywhere")
 
 
-def test_a_tap_that_shows_a_blocks_toolbar_presses_none_of_its_marks(browser, serve):
-    """A tap on a block shows its toolbar under the finger, so the tap's click can land
-    on a mark the press never touched; only a press that began on the toolbar presses a
-    mark. That holds for a mark whose own view hears its press, as Notes does, as for
-    Copy, a code listing's and a text document's alike."""
+def test_a_tap_that_shows_a_documents_toolbar_presses_none_of_its_marks(browser, serve):
+    """A tap on a text document shows its toolbar under the finger, so the tap's click can
+    land on a mark the press never touched; only a press that began on the toolbar
+    presses a mark."""
     url = serve(
         leaf_page(
-            "notes",
+            "capture",
             """
-<h1 id="t">Brackets</h1>
-<lf-code id="walk"><pre><code class="language-python">
-def bracket(temp):
-    if temp &lt; 0:
-        return "steel"
-    return "cedar"
-</code></pre>
-<lf-note id="freeze" at="2">Freezing is the only threshold that matters.</lf-note>
-</lf-code>
+<h1 id="t">Capture</h1>
 <lf-text-document id="doc" label="capture.log"><pre>first line
 second line</pre></lf-text-document>
-<p id="away">Words away from both blocks.</p>
 """,
         ),
     )
@@ -2116,41 +2106,20 @@ second line</pre></lf-text-document>
         )
     )
     page = open_page(browser, url, context=context)
-    bar = page.locator("#walk .lf-code-bar")
-    toggle = bar.locator(".lf-code-notes-toggle")
-    note = page.locator("#freeze")
-    expect(note).to_be_visible()
-    expect(bar).to_have_css("opacity", "0")
-    box = toggle.bounding_box()
+    toolbar = page.locator("#doc .lf-text-document-bar")
+    expect(toolbar).to_have_css("opacity", "0")
+    page.evaluate("navigator.clipboard.writeText('cleared')")
+    copy = toolbar.get_by_role("button", name="Copy code")
+    box = copy.bounding_box()
     assert box
     at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.touchscreen.tap(*at)
-    expect(bar).not_to_have_css("opacity", "0")
+    expect(toolbar).not_to_have_css("opacity", "0")
     rendered(page)
-    expect(note).to_be_visible()
-    expect(toggle).to_have_attribute("aria-label", "Hide notes")
+    assert page.evaluate("navigator.clipboard.readText()") == "cleared"
     page.touchscreen.tap(*at)
-    expect(note).to_be_hidden()
-
-    for block, toolbar in (
-        ("#walk .lf-code-source", bar),
-        ("#doc pre", page.locator("#doc .lf-text-document-bar")),
-    ):
-        # A tap away from the block, where no heading's link can take it, puts it away.
-        page.locator("#away").tap()
-        expect(toolbar).to_have_css("opacity", "0")
-        page.evaluate("navigator.clipboard.writeText('cleared')")
-        copy = toolbar.get_by_role("button", name="Copy code")
-        box = copy.bounding_box()
-        assert box
-        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.touchscreen.tap(*at)
-        expect(toolbar).not_to_have_css("opacity", "0")
-        rendered(page)
-        assert page.evaluate("navigator.clipboard.readText()") == "cleared", block
-        page.touchscreen.tap(*at)
-        expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
-        assert page.evaluate("navigator.clipboard.readText()") != "cleared", block
+    expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
+    assert page.evaluate("navigator.clipboard.readText()") != "cleared"
 
 
 def test_enter_on_a_code_block_in_a_note_copies_that_code(browser, serve):

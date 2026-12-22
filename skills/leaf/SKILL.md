@@ -58,10 +58,8 @@ passage and the user's answers, and asks two things for them:
 - Take an answer you need through a widget that records it, such as `lf-options`. What the
   user does with a button or field of your own stays in their browser.
 
-The user may be waiting at its URL. With the material in hand, write the page in one go.
-Where you have to find things out first, save it as soon as you know what it is about, with
-what you know so far, and add each part as you learn it rather than holding them all for the
-end. `leaf page check <page>` says what, if anything, keeps it from showing there. Then
+Save the page as soon as it reads well from top to bottom, since the user may be waiting at
+its URL. `leaf page check <page>` says what, if anything, keeps it from showing there. Then
 look at it at the sizes your user has, and try what it asks of them, by opening the URL with
 Playwright, which `"$(leaf --root)/.venv/bin/python"` has (`channel="chrome"`). Wait for an
 element, since a served page never reaches `networkidle`. An answer pressed on the page is

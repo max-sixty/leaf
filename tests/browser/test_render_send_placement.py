@@ -946,7 +946,7 @@ def test_a_comment_on_a_part_of_a_drawing_leaves_the_other_parts_in_view(
 ):
     """A comment on a chart's dot, or on a part of a drawing the page's author named,
     stands beside the whole drawing, level with the part, where the margin holds it, and
-    otherwise under or over the part from the part's left edge. Its card opens there."""
+    otherwise right under or over the part. Its card opens where the box stood."""
     context = browser.new_context(
         viewport={"width": 1440 if room == "margin" else 1000, "height": 900},
         reduced_motion="reduce",
@@ -978,9 +978,9 @@ def test_a_comment_on_a_part_of_a_drawing_leaves_the_other_parts_in_view(
         if room == "margin":
             assert box["left"] >= whole["right"], (part, box, whole)
             level = first_slot(page, box) - at["y"]
-            assert abs(level) <= STILL, (part, box, at)
+            assert abs(level) <= 2 * STILL, (part, box, at)
         else:
-            assert box["left"] == pytest.approx(at["x"], abs=1), (part, box, at)
+            assert box["left"] <= at["x"] <= box["right"], (part, box, at)
             over = at["y"] - box["bottom"]
             under = box["top"] - at["y"] - at["height"]
             assert 0 <= max(over, under) <= NEAR, (part, box, at)

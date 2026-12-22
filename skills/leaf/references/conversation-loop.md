@@ -196,8 +196,8 @@ Progress and FYI messages ask no question.
 Question ids are `message:<id>` and `widget:<id>`, and a task's id is the id of the event
 that opened it. Any user reply in a thread clears prior conversational requests (listed in
 `settled`); if a clarification leaves a request standing, reply with `--question <id>`
-(`threads.md`), using bare `--question` for new questions. An answer sets off the work its
-question named or the user had already asked for, and nothing further.
+(`threads.md`), using bare `--question` for new questions. An answer sets off only the work
+its question said would follow or the user had already asked for.
 
 Inspect canonical lists before handing over, before waiting, and after taking in an
 answer:

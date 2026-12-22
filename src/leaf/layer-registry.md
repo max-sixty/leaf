@@ -94,10 +94,10 @@ number would misread an event logged by another Leaf at that number (for example
 existing logged value takes a new meaning). Records that Leaf keeps outside a page's log
 version their own schemas separately (below). Changes to what the serving Leaf supplies —
 even changes to how logged messages draw or how comment quotes resolve — don't bump the
-protocol. Once Leaf is released, only a protocol bump may break an existing page. While
-Leaf is in alpha, public package APIs may change without a bump (`page check --render`
-and `package check --render` report broken modules). A page stores its protocol in its
-layer record's `format` field (`leaf-layer/<protocol>`), written by `page init`.
+protocol. Only a protocol bump may make a page's log unreadable. While Leaf is in alpha,
+public package APIs may change without a bump (`page check --render` and
+`package check --render` report broken modules). A page stores its protocol in its layer
+record's `format` field (`leaf-layer/<protocol>`), written by `page init`.
 
 Every reader of `layer.json` checks that protocol number before reading any field
 (`registry.storage.layer_record`). When the protocol number differs from this Leaf's:

@@ -67,9 +67,9 @@ def pytest_configure(config):
     - The failing harness programs go first on PATH.
     - The run is a host, and names its browser the way one does, through
       LEAF_BROWSER_EXECUTABLE, so every leaf it runs draws with the pinned headless
-      shell the `_chromium` fixture drives. A test whose subject is how a host that
-      named no browser gets one clears every variable (`test_render_commands`,
-      `unnamed_browser`).
+      shell the `_chromium` fixture drives. Only a test that opens it needs it
+      installed. A test whose subject is how a host that named no browser gets one
+      clears every variable (`test_render_commands`, `unnamed_browser`).
     - On Linux, text is laid out in the fixed fontconfig's faces
       (`leaf_dev.browser.linux_font_environment`).
     - A test that outlives most of `faulthandler_timeout` has its stacks printed to
@@ -84,7 +84,7 @@ def pytest_configure(config):
     run = pytest.MonkeyPatch()
     config.add_cleanup(run.undo)
     run.setenv("PATH", f"{FAILING_HARNESS_PROGRAMS}{os.pathsep}{os.environ['PATH']}")
-    run.setenv(browser_model.VARIABLE, shell_executable())
+    run.setenv(browser_model.VARIABLE, shell_executable(installed=False))
     for name, value in linux_font_environment().items():
         run.setenv(name, value)
     signal.signal(signal.SIGINT, signal.default_int_handler)

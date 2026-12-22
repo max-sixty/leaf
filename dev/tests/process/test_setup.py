@@ -11,7 +11,7 @@ from interact_support import STATED_TIMEOUT, wait_for
 
 INSTALLERS = {"browsers", "pnpm"}
 if sys.platform == "linux":
-    INSTALLERS.add("fonts")
+    INSTALLERS |= {"libraries", "fonts"}
 
 
 @pytest.fixture
@@ -37,7 +37,9 @@ from pathlib import Path
 
 tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
-if tool == "uv":
+if "install-deps" in args:
+    key = "libraries"
+elif tool == "uv":
     key = "browsers"
 elif "fonts-dejavu" in args:
     key = "fonts"
@@ -48,7 +50,7 @@ events = Path(os.environ["SETUP_EVENTS"])
 if os.environ["SETUP_HOLD"] == key:
     os.read(0, 1)
 (events / (key + ".finished")).touch()
-sys.exit(17 if os.environ["SETUP_FAIL"] == key else 0)
+sys.exit(17 if os.environ["SETUP_FAIL"] in (key, args[-1]) else 0)
 """
     )
     for tool in ("uv", "pnpm", "sudo", "apt-get", "git"):
@@ -165,14 +167,25 @@ def test_a_setup_waits_out_another_checkouts_browser_install(tmp_path, setup_pro
     entered(first, "browsers")
     waiting, second = setup_process("waiting", checkout=tmp_path / "other")
     waits_for_turn(waiting, second)
-    assert not list(second.glob("*.started"))
+    started = {path.stem for path in second.glob("*.started")}
+    assert not started - {"pnpm"}
 
     completed(installing)
     completed(waiting)
     assert {path.stem for path in second.glob("*.finished")} == INSTALLERS
 
 
-@pytest.mark.parametrize("installer", sorted(INSTALLERS))
+def test_setup_finishes_without_a_browser_it_cannot_install_then_names_it(
+    setup_process,
+):
+    process, events = setup_process("refused", fail="chromium")
+    output = completed(process, success=False)
+    assert "could not install chromium." in output
+    assert "--no-remove firefox" in output
+    assert {path.stem for path in events.glob("*.finished")} == INSTALLERS
+
+
+@pytest.mark.parametrize("installer", sorted(INSTALLERS - {"browsers"}))
 def test_setup_reports_installer_failure_and_releases_lock_for_retry(
     setup_process, installer
 ):

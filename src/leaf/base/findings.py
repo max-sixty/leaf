@@ -2459,6 +2459,11 @@ _TEXT = {
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
     ),
+    # The same reading, where some of the delivery's pages refused it:
+    "delivery-partly-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged except on a page that refused it:"
+        f" {v['refusal']}"
+    ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
     "delivery-repeated": lambda at, v: (

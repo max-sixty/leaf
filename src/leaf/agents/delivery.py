@@ -72,6 +72,7 @@ from typing import TYPE_CHECKING, Literal
 from xml.etree import ElementTree
 
 from leaf.base.findings import Finding
+from leaf.base.harness import claim_harness
 from leaf.base.json_block import json_block, read_json_block
 from leaf.base.refusals import Refused, reading_page
 from leaf.base.service import may_receive
@@ -1390,7 +1391,12 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
     turn (`handed_into_turn`), whose ack waits for the harness's record of the
     model's context (`confirm_entered`). Empty once the turn reads ended, closed by
     a Stop hook or interrupted as its harness's record says
-    (`activity.claimant_turn`): what that record still lacks reached no model."""
+    (`activity.claimant_turn`): what that record still lacks reached no model.
+
+    Nothing records the end of a turn that a crash cut off. Under a harness whose adapter
+    reads the transcript between turns (`Harness.adapter`), it is also empty once the
+    turn has been silent too long to count as running: the adapter confirms what a turn
+    in a long step has read before it offers the rest."""
     claim = page.active_claim
     if claim is None or turn_closed(claim):
         return set()
@@ -1406,6 +1412,9 @@ def awaiting_ack(page: PageTransaction) -> set[str]:
     from leaf.agents.presence import claimant_reading
 
     _, turn = claimant_reading(page.page_dir, page.events)
+    harness = claim_harness(claim)
+    if harness is not None and harness.adapter:
+        return handed if turn.running else set()
     return handed if turn.ended is None else set()
 
 
@@ -1510,6 +1519,11 @@ class DeliveryRefused(Refused):
     page whose log this Leaf may not write."""
 
 
+class PartlyReceived(DeliveryRefused):
+    """Some of a delivery's pages refused it, and the others recorded that the agent has
+    their input, so whoever was to show it still does."""
+
+
 @contextmanager
 def receive_batch(
     page: PageTransaction,
@@ -1586,7 +1600,8 @@ def receive(payload: dict, session_id: str | None) -> list[Path]:
     Each ack observes the current session turn under page→session locks;
     concurrent acks never nest transactions across pages. A page that refuses its
     batch, as one another session has taken, keeps none of the others from being
-    recorded, and its refusal is raised once they are.
+    recorded, and its refusal is raised once they are, as `PartlyReceived` where some
+    were.
     """
     pages = []
     refusal: Exception | None = None
@@ -1596,7 +1611,7 @@ def receive(payload: dict, session_id: str | None) -> list[Path]:
         except (FileNotFoundError, DeliveryRefused) as error:
             refusal = refusal or error
     if refusal is not None:
-        raise refusal
+        raise PartlyReceived(str(refusal)) if pages else refusal
     return pages
 
 

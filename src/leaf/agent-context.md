@@ -73,8 +73,8 @@ and adds nothing to the conversation.
 ## Size
 
 A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, which Pi leaves
-unset, or when its time is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a delivery shows `thread_context.SHOWN`
-messages, and up to as many more that hold a widget. A delivery past
+unset, or when its time is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a
+delivery shows `thread_context.SHOWN` messages, and up to as many more that hold a widget. A delivery past
 `delivery.READ_BYTES` is read in parts. The turn-end check gets
 `turn_end_check.PAGE_TEXT_CHARS` characters of each page.
 

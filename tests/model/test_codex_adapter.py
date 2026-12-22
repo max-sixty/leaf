@@ -52,6 +52,7 @@ from leaf.agents import codex as codex_model
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import codex_desktop as codex_desktop_model
 from leaf.agents import delivery as delivery_model
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.base import codex_transcript as codex_transcript_model
 from leaf.base import harness as harness_model
@@ -494,7 +495,7 @@ def test_a_repeated_embedded_start_offers_the_same_input_afresh(page_dir):
 
 
 def test_a_start_after_a_failed_one_asks_only_for_the_visitors_retry(page_dir):
-    """A start App Server never took leaves its delivery unaccepted, and the website
+    """A start App Server never took leaves its input unread, and the website
     tells the visitor to send again. The next start asks for an answer to the
     comment they sent then, not to the one that failure answered, and the failed
     start's envelope still reads."""
@@ -891,6 +892,31 @@ def test_a_codex_hook_hands_input_into_the_running_turn_once(
     assert not task.adapter.run()
     assert task.adapter.queued == []
     assert pickups(page_dir) == [("opened", "user-turn", [asked["id"]])]
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_a_turn_a_crash_left_open_leaves_the_adapter_only_what_it_never_read(
+    page_dir, task, capsys, monkeypatch, read
+):
+    """Codex can die just after a hook hands a comment over, and nothing then says the
+    turn ended. Once the turn has been silent too long to count as running, a comment the
+    transcript doesn't show gets a turn of its own, and one it shows doesn't, since the
+    turn may only be in a long step."""
+    begin(task)
+    asked = comment(page_dir)
+    hook("PostToolUse")
+    output = capsys.readouterr().out
+    if read:
+        task.rollout.hooked(output)
+    assert not task.adapter.run()
+
+    later = datetime.now().astimezone() + timedelta(minutes=20)
+    monkeypatch.setattr(presence_model, "now_iso", later.isoformat)
+
+    assert task.adapter.run() == (not read)
+    assert acknowledged_through(page_dir) == (asked["seq"] if read else 0)
+    assert len(task.adapter.queued) == (0 if read else 1)
+    assert not task.adapter.run()
 
 
 @pytest.mark.parametrize("read", [True, False])
@@ -1726,6 +1752,35 @@ def test_a_desktop_chat_the_app_cannot_start_falls_back_to_the_queue(
     [logged] = capsys.readouterr().err.splitlines()
     assert "queueing instead" in logged and reason in logged
     assert pickups(page_dir) == [("queued", None, [desktop_chat.asked["id"]])]
+
+
+def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
+    page_dir, task, tmp_path, capsys
+):
+    """A page can go to another session before the agent reads a pointer to it and to a
+    second page. Leaf acknowledges the second page's comment, so the agent is shown it,
+    with a note of what was refused."""
+    other = tmp_path / "other"
+    vendoring_model.cmd_init(other)
+    record_claim(other, id="codex-thread", harness="codex", agent="Codex")
+    begin(task)
+    batches = []
+    for page in (page_dir, other):
+        asked = comment(page)
+        with transaction_model.PageTransaction(page) as transaction:
+            batches.append(delivery_model.batch_data(page, transaction, [asked]))
+    payload = delivery_model.freeze_delivery(batches)
+    record_claim(page_dir, id="another-session", harness="codex", agent="Codex")
+    capsys.readouterr()
+
+    reading = delivery_ack_model.cmd_delivery_read(payload["id"])
+
+    assert reading["batches"] == payload["batches"]
+    [noted] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert noted["code"] == "delivery-partly-acknowledged"
+    assert str(page_dir) in noted["text"]
+    assert acknowledged_through(page_dir) == 0
+    assert acknowledged_through(other) == asked["seq"]
 
 
 def queue_prompt(delivery_id: str) -> str:

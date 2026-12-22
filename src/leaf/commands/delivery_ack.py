@@ -9,13 +9,15 @@ the turn from the harness's own record where that names one no hook has yet
 (`Harness.reconcile_turn`), as Codex's transcript does, and opens the session's turn
 (`sessions.open_session_turn`) before it records anything. Explicit confirmation is
 strict: a transferred page or an ended turn refuses, whatever the delivery's other pages
-recorded (`delivery.receive`). Hooks (`delivery.receive_held`) and Codex's provider acks
+recorded (`delivery.receive`). A reading some pages recorded is still printed, with a
+note of the refusal. Hooks (`delivery.receive_held`) and Codex's provider acks
 (`codex.record_taken`) observe an already-open turn instead.
 """
 
 from pathlib import Path
 
 from leaf.agents.delivery import (
+    PartlyReceived,
     acting_on_delivery,
     delivery_reading,
     earlier_pickup,
@@ -59,6 +61,14 @@ def cmd_delivery_read(delivery_id: str, *, part: int = 1, no_ack: bool = False) 
     if reading["ack"] == "confirmed":
         try:
             confirm_delivery(payload)
+        except PartlyReceived as error:
+            note(
+                Finding(
+                    "delivery-partly-acknowledged",
+                    values={"delivery": payload["id"], "refusal": str(error)},
+                )
+            )
+            return reading
         except Refused as error:
             raise Refused(
                 f"{error}; pass `--no-ack` to read without confirming"

@@ -64,11 +64,10 @@ more times. A tool boundary carries only new input, so the hook notes each page 
 points at since the turn last opened (`sessions.SESSION_RUNTIME`), and a later boundary
 hands nothing from that page until the pointer's input is confirmed; the page's later
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
-again hand unconfirmed input over again, as they do input Escape dropped. A Codex turn
-that Stop kept going over a pointer, and that still leaves it unread, ends. The hooks of
-its next turn hand the input over. A running adapter opens that turn, unless it has
-already queued the input. The turn the adapter's queue opens has a pointer for its
-prompt, so its hooks treat that input as pointed at too.
+again hand unconfirmed input over again, as they do input Escape dropped. On Codex, a
+repeated Stop doesn't: the turn ends, and the hooks of the next turn hand the input over.
+Where a turn's prompt is itself a pointer, as from the adapter's queue, its input counts
+as pointed at.
 
 Claude Code and Codex wait for their tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and

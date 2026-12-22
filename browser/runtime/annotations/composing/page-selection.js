@@ -125,9 +125,12 @@ export const barePassage = (get          ) => {
 // or a mouse's compatibility mouseup. The press belongs to the content it began on, and a
 // newer input supersedes it, since a bounded reading region can take native focus after
 // pointerdown and the previous focus is not its owner. The words are the press's until it
-// completes, so no box or offer stands for them meanwhile.
+// completes, so no box or offer stands for them meanwhile. Not under a finger, whose
+// offer follows the selection: Safari on iOS 27 holds back the release of a finger that
+// dragged a selection's handle until the next one lands.
 const selecting = createStateAtom                   (null);
-export const pressSelecting = (get          ) => Boolean(get(selecting.atom)?.());
+export const pressSelecting = (get          ) =>
+  !coarsePointer.matches && Boolean(get(selecting.atom)?.());
 
 // The panel's field offers the selected words while no box stands for them.
 const offerWords = () => {

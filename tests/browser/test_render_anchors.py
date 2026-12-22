@@ -7304,7 +7304,8 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
 
 def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
     """Chrome 132 to 136 has no composed ranges and reports no direction. A drag over
-    the page's words and one over a shadow stage's, either way, quote those words."""
+    the page's words and one over a shadow stage's, either way, quote those words, and
+    one made backwards stays backwards."""
     url = serve(
         leaf_page(
             "Before composed ranges",
@@ -7334,6 +7335,15 @@ def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
             page.evaluate("getSelection().removeAllRanges()")
             select(page, *drag)
             assert anchors.selected_passage(page)["quote"] == f"{first} {last}"
+    # Dragged back from inside a word, so that Leaf writes the ends itself, the selection
+    # still grows from its start.
+    start, end = (
+        page.evaluate(WORD_AT, ["first", word]) for word in ("line", "stands")
+    )
+    page.evaluate("getSelection().removeAllRanges()")
+    select(page, (end["right"] - 10, end["y"]), (start["x"] + 10, start["y"]))
+    assert anchors.selected_passage(page)["quote"] == "line stands"
+    assert page.evaluate("getSelection().focusOffset < getSelection().anchorOffset")
 
 
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])

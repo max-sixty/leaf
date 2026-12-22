@@ -360,7 +360,8 @@ export function selectionBackward(
   selection           ,
   range        = pageRange(selection),
 ) {
-  if (selection.direction !== "none") return selection.direction === "backward";
+  const direction = selection.direction ?? "none";
+  if (direction !== "none") return direction === "backward";
   const anchor = selection.anchorNode;
   if (!anchor) return false;
   if (anchor.getRootNode() !== range.commonAncestorContainer.getRootNode())

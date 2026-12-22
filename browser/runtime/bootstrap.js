@@ -7,6 +7,9 @@
 // The server places this script before any loadable page resource.
 // It must run even when the entry module or one of its dependencies cannot load.
 (() => {
+  // The oldest browsers a page needs, as the notice to an older one names them. The site
+  // (docs/how-it-works.html) and browser/browser-support.md name them too.
+  const NEEDS = "iOS 26.2, Safari 26.2, Chrome 132 or a current Firefox";
   // The one rename this script makes of the entry the user is on: to `url`, keeping the
   // entry's own state, the record of where the user was on it, which a reload returns
   // them to (records/history.js) and `replaceState` alone drops. A sandboxed sample's document
@@ -135,7 +138,7 @@
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
     status.textContent = root.hasAttribute("data-lf-outdated")
-      ? "This browser is too old for Leaf, which needs iOS 18.6, Safari 18.6, Chrome 132 or a current Firefox. You can read this page, but not comment or answer on it."
+      ? `This browser is too old for Leaf, which needs ${NEEDS}. You can read this page, but not comment or answer on it.`
       : page
         ? "Leaf couldn't start: this page has a problem its author needs to fix."
         : "Leaf couldn't start. This page reloads when it can.";

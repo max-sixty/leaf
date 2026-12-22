@@ -1,13 +1,13 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132, and Safari needs 18.6 (iOS 18.6). Safari 18.2 takes
-answers, but its floating panel stands at the page's foot; the versions between are
-untried. Before 18, Safari shows the page to read, under a notice naming the versions,
-and takes no comments or answers. The first section lists the differences someone
-reading a page may notice. The rest is for whoever changes Leaf: each gap that Leaf
-works around or accepts, and how to tell when a browser has closed it. The file covers
-the gaps found so far, so a feature that isn't here may still differ.
+Chrome and Edge need version 132, and Safari needs 26.2 (iOS 26.2). An iPhone on iOS
+18.6 starts too, with the differences below; no Safari before 26.2 was tried on a Mac.
+Before 18, Safari shows the page to read, under a notice naming the versions, and takes
+no comments or answers. The first section lists the differences someone reading a page
+may notice. The rest is for whoever changes Leaf: each gap that Leaf works around or
+accepts, and how to tell when a browser has closed it. The file covers the gaps found so
+far, so a feature that isn't here may still differ.
 
 ## Differences you may notice
 
@@ -33,15 +33,16 @@ the gaps found so far, so a feature that isn't here may still differ.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
   comment box.
-- **Safari before 26.2, on a Mac or an iPhone.** Back, Forward and a reload don't return
-  you to where you were reading, and Back doesn't close an open dialog. Tapping words
-  someone commented on doesn't open their thread, which opens from its marker beside the
-  words. A draft opens for editing with the caret at its end, not at the word you tapped.
-  A button that a page wires to a widget by `command` does nothing, as in Chrome before 135.
-- **Safari 18, on a Mac or an iPhone.** The same as before 26.2. The floating panel
-  starts a few pixels off the window's left edge, a question's comment button stands on
-  the heading below it, and a comment box opened from that button doesn't follow its
-  question as the page scrolls.
+- **Safari before 26.2.** Back, Forward and a reload don't return you to where you were
+  reading, and Back doesn't close an open dialog. Tapping words someone commented on
+  doesn't open their thread, which opens from its marker beside the words. A draft opens
+  for editing with the caret at its end, not at the word you tapped. A button that a
+  page wires to a widget by `command` does nothing, as in Chrome before 135.
+- **Safari on iOS 18.6.** The same as before 26.2. The floating panel starts a few
+  pixels off the window's left edge, a question's comment button stands on the heading
+  below it, and a comment box opened from that button doesn't follow its question as the
+  page scrolls. On iOS 18.2 the panel stands at the foot of the page, so selected words
+  can't be commented on, and a question's comment box opens at the top of it.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -530,7 +531,7 @@ stands across shadow roots. Safari takes the roots as options from 26; before th
 takes them as plain arguments and throws at the options. Chrome has no such call before
 137, so there each root's own selection answers (`ShadowRoot.getSelection`). It stops at
 the edge of the tree the selection began in, though Chrome paints both sides. Delete
-each form once the browsers that need it are below the versions at the top of this file.
+each form once Leaf gives up the browsers that need it.
 
 ### What Safari lacks before 18, 18.6, 26, 26.2 and 27.3
 
@@ -538,7 +539,8 @@ each form once the browsers that need it are below the versions at the top of th
   browser away.
 - **In 18.2, though not in 18.6**, a container (`container-type`) holds the fixed boxes
   inside it. `body` is one, so the floating panel stands at the page's foot rather than
-  the window's. Playwright's build that calls itself 18.2 doesn't show it.
+  the window's. Playwright's WebKit 18.2 doesn't show it; in a desktop window that build
+  opens comment boxes and threads in the window's top-left corner.
 - **Before 26**, anchor positioning, so a box Leaf anchors stands where the page's flow
   leaves it. Leaf makes up for none of that. A computed style there has no `anchorName` or
   `positionAnchor`.

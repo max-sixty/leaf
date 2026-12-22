@@ -319,7 +319,7 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   const hideClosed = holdHidden && !matchMedia("print").matches;
   // Whether a closed box hides `node`, as `closedOver` climbs, with each element's own
   // climb read once however many words it holds.
-  /** @param {Node} node */
+  /** @type {(node: Node) => boolean} */
   const hidesIn = (node) => {
     const holder = renderedParent(node);
     return Boolean(holder && (closings(holder, node).length || closedAbove(holder)));

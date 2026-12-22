@@ -1214,8 +1214,8 @@ index 6285503..c7bf323 100644
           payment in a second transaction. It sends the key on too, so a retry that
           finds a key with no response can ask the processor again. The cost is that the
           processor, not our database, now stops a double tap. In one run of twenty
-          copies at once, 15 reached it, and it charged once. In a run where it refused a
-          key still in use, as Stripe does, 19 of the twenty got a 500.
+          copies at once, 15 reached it, and it charged once. In a run where it refused
+          a key still in use, as Stripe does, 19 of the twenty got a 500.
         </p>
         <details id="retry-fix-save-details">
           <summary>Fix 2 as a patch on the pull request, +27 −22</summary>
@@ -1478,8 +1478,8 @@ index 8c50c26..962de2d 100644
             </dl></lf-option
           >
           <lf-option id="retry-decision-send" label="Send the key on"
-            ><strong>Send the key on</strong> Fix 1. It is the smaller change, so
-            it could go first, with fix 2 to follow. Each payment still holds a database
+            ><strong>Send the key on</strong> Fix 1. It is the smaller change, so it
+            could go first, with fix 2 to follow. Each payment still holds a database
             connection until the processor answers.
             <dl class="lf-facts">
               <div>

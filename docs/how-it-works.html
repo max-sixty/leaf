@@ -447,7 +447,7 @@
       </section>
 
       <section id="machine">
-        <h2>What runs on your machine</h2>
+        <h2>What Leaf runs, stores and sends</h2>
         <ul id="machine-parts">
           <li id="machine-server">
             <strong>A web server for each open page</strong>, written in Python. It
@@ -456,16 +456,23 @@
           </li>
           <li id="machine-hooks">
             <strong>Hooks</strong>, small commands your agent runs at each prompt, after
-            tool calls and as a turn ends. They hand over what you did on the page. In a
-            session with no page they exit at once. In Claude Code they run from a
-            module loaded into Claude Code itself. Codex also keeps one Leaf process
-            running for the whole session, which runs Leaf’s commands for the agent.
+            tool calls and as a turn ends. They hand over what you did on the page. Like
+            any plugin’s hooks, they have your account’s permissions and run outside the
+            agent’s sandbox. In a session with no page they exit at once. In Claude Code
+            they run from a module loaded into Claude Code itself. Codex also keeps one
+            Leaf process running for the whole session, which runs Leaf’s commands for
+            the agent.
+          </li>
+          <li id="machine-reads">
+            <strong>Your agent’s session files</strong>, which Leaf reads, for example
+            to tell whether a comment has reached the agent.
           </li>
           <li id="machine-folder">
             <strong>A folder for each page</strong>, usually under
-            <code>~/.local/state/leaf/pages/</code>. It holds <code>index.html</code>,
-            the event log and every revision as plain files, which you can read, copy or
-            delete. The folder stays if you uninstall Leaf.
+            <code>~/.local/state/leaf/pages/</code>, or under
+            <code>$XDG_STATE_HOME/leaf/pages/</code> if you set that. It holds
+            <code>index.html</code>, the event log and every revision as plain files,
+            which you can read, copy or delete.
           </li>
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,
@@ -481,7 +488,21 @@
           <a href="https://docs.astral.sh/uv/"><code>uv</code></a
           >, which fetches Leaf’s Python packages on the first run. What you write on a
           page goes to your agent, so it reaches your model provider as a chat message
-          would.
+          would. Dictating a comment uses your browser’s speech service, which in Chrome
+          is Google’s.
+        </p>
+        <p id="machine-update">
+          To update Leaf in Claude Code, run
+          <code>claude plugin update leaf@leaf</code>, then
+          <code>/reload-plugins</code> in an open session. After an update, Codex asks
+          you to trust Leaf’s hooks again.
+        </p>
+        <p id="machine-removal">
+          To remove it, run <code>/plugin uninstall leaf@leaf</code> in Claude Code,
+          <code>codex plugin remove leaf@leaf</code>,
+          <code>agy plugin uninstall leaf</code> or
+          <code>pi remove git:github.com/max-sixty/leaf</code>. Your pages stay on disk
+          until you delete the folder that holds them.
         </p>
       </section>
 
@@ -522,9 +543,10 @@
             asked, so tell it when you would rather have the answer in chat.
           </li>
           <li id="tokens-instructions">
-            <strong>Leaf’s instructions.</strong> In a session that uses Leaf, the agent
-            reads about 5,000 words before its first page and about 5,500 more before it
-            answers your first comment.
+            <strong>Leaf’s instructions.</strong> A session without a page carries about
+            110 tokens of them. In a session that uses Leaf, the agent reads about 5,000
+            words before its first page and about 5,500 more before it answers your
+            first comment.
           </li>
           <li id="tokens-extra">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
@@ -608,8 +630,9 @@
             branch, and an update can break an old page.
           </li>
           <li id="limit-platform">
-            It runs on macOS and Linux. Pages need Chrome 132 or later, or a current
-            Firefox or Safari.
+            It runs on macOS and Linux. Native Windows can’t run it, and WSL 2 is
+            untested. Pages need Chrome or Edge 132 or later, Safari 26.2 or later, or a
+            current Firefox.
           </li>
           <li id="limit-one-user">
             A page has one user. Two people at the same address appear as the same

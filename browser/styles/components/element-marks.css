@@ -453,7 +453,8 @@
    whose box wears the mark keeps a margin of its own, as a deck's card keeps its
    bar in view above it. */
 :where([data-lf-question]) {
-  scroll-margin-block: var(--lf-focus-ring-landing);
+  scroll-margin-block-start: var(--lf-focus-ring-landing);
+  scroll-margin-block-end: var(--lf-focus-ring-landing);
 }
 /* A frame's claim holds for its own children: the reset stands in the reading face's
  * layer (code-face.css, prose-face.css), the lowest of the tier, so every frame's declaration outranks

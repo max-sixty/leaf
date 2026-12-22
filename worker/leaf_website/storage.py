@@ -400,8 +400,6 @@ async def _responses(
         snapshot, source_error=source_error, frozen_drafts=read_drafts(page.page_dir)
     )
     paths = {"", "api/state", "api/drafts", "registry.json"}
-    # Without saved news, an open tab whose container dies asks for it from the next
-    # container, which takes up what the page is still owed (`server.take_up`).
     if not snapshot.context.work.answers:
         paths.add("api/news")
     paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)

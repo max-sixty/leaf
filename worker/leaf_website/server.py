@@ -1037,16 +1037,12 @@ class WebsiteCodexHarness:
             excluding = (*excluding, continuation)
 
     def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
-        """Start what the container before this one left unanswered on a page this one
-        restored, as it first opens the page.
-
-        The record carries the log and no session, so a move whose turn went with that
-        container is one no turn has (`input_holders`), whatever the log says of it.
-        Each gets one start here. A `queued` pickup, which nothing else on this site
-        writes, says so in the log, and the page store holds it before the start
-        (`publish`). A move that already carries one ended the container that took it
-        up, so it gets the `turn_failed` answer instead: a move that ends every
-        container it reaches would otherwise start them for as long as a tab is open.
+        """Start each move a restored page still owes an answer, as this container
+        first opens the page. A move gets one start this way: a `queued` pickup, which
+        nothing else on this site writes, marks it in the page store before the start,
+        and a move already marked gets the `turn_failed` answer. An open tab asks for
+        another container while the page owes an answer (`storage._responses`), so
+        without the mark a move that ends its container would start them for ever.
         """
         with PageTransaction(page_dir) as page:
             holders = input_holders(page_dir, page)
@@ -1059,14 +1055,16 @@ class WebsiteCodexHarness:
             )
         if not waiting:
             return
-        first = marked["events"] if marked is not None else []
+        retried = marked["events"] if marked is not None else []
 
         def start() -> None:
             for move in waiting:
-                log_agent("restored_update_found", eventId=move, retried=move in first)
-                if move not in first:
+                log_agent(
+                    "restored_update_found", eventId=move, retried=move in retried
+                )
+                if move not in retried:
                     self.failure_answer(page_dir, move, CONTAINER_FAILURE)
-            # The page's follower publishes again what the store refuses.
+            # A failed publication is the follower's to try again.
             with suppress(OSError):
                 publish()
             self._continue_page(page_dir, ())

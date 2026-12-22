@@ -243,9 +243,11 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
   widget doesn't affect the event.
-- **`state`** is the verb's declaration as the event's revision captured it. When a
-  later layer declares the verb otherwise, or no longer accepts the event's value, the
-  event stays in the log but sets nothing (`layer-registry.md`).
+- **`state`** is what the verb set and the values it accepted, as the event's revision
+  declared them (`contract.state_definition`). When a later layer has the verb set
+  something else, or no longer accepts the event's value, the event stays in the log but
+  sets nothing (`layer-registry.md`). A new description or `attention` leaves the event
+  in force.
 - **`answer`** is present on the action that answers its widget's question. It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed.

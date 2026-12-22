@@ -169,7 +169,9 @@ put a remark about bookkeeping in the answer's place.
 isn't given again until the item moves: a new delivery of it, a change of its status, or
 a start on it where none stood (`delivery.reminded`). Whatever gives a reminder records
 it as a pickup, and Stop, the watch and a nudge all read that one record, so they can't
-wake the session one after another for the same thing.
+wake the session one after another for the same thing. An unanswered update is the one
+item that Stop raises again: where no watch follows, the first Stop of every turn names
+it until the agent starts on it or answers.
 
 **Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
 An `ack` says the agent's side has it, and only then does the page's acknowledgement

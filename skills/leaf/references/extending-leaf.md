@@ -1,7 +1,7 @@
 # Extending Leaf
 
 Read this reference when writing a custom widget, a theme, a reusable package, or a
-page script beyond [page-behavior.md](page-behavior.md).
+page script beyond what the `script` entry of `leaf page reference` covers.
 
 Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 
@@ -46,7 +46,7 @@ leaf package list
 
 Every file is optional: `registry.json`, `theme.css`, `defaults.css`,
 `widget-shadow.css`, `overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top
-heading; `author.md`'s first paragraph is `leaf package list`'s summary), `widgets/`,
+heading; an author picks the package by `author.md`'s first sentence), `widgets/`,
 `vendor/`, and `scripts/`. `--package` takes a bare name or a relative/`~` path (copied
 into `<page>/package-copies/`). Registries merge in order (kernel, `default`, selected; later
 entries replace whole; `$` maps merge one level; `null` deletes).

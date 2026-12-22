@@ -1,13 +1,14 @@
 # Serving pages
 
-Serve and hand over a page as `handoff.md` says, keeping the exact keyed URL
-`leaf server start` prints. This reference covers offline export, host binding, Leaf
+Serve a page with `leaf server start`, which returns once it is up, rather than
+`leaf server run`, which would hold your turn open. `leaf page claim <page>` holds a page
+this session didn't serve. This reference covers offline export, host binding, Leaf
 updates, lifetimes, and resuming a page.
 
 ## Exported files
 
-When `$ARGUMENTS` asks for `--export`, build the page as a finished record ("Check
-and review" in `SKILL.md`), then run `leaf page export <page> -o <file>` (see `--help`
+When `$ARGUMENTS` asks for `--export`, build the page as a finished record,
+reviewed as `page-checkpoints.md` says, then run `leaf page export <page> -o <file>` (see `--help`
 for `--version` and `--draft`). Hand back the `file://` URL without starting a server
 or waiting; write the file where the project keeps user files. Exporting a live page
 does not end its loop, and a page with a live sample cannot be exported.

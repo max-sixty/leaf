@@ -230,8 +230,7 @@ reader is deciding").
 
 ## Authored reading structure
 
-`skills/leaf/references/page-layout.md` owns Layouts, and `readings/passages.ts` the
-page's own boxes.
+`browser/layouts.css` owns Layouts, and `readings/passages.ts` the page's own boxes.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|

@@ -213,14 +213,7 @@ class BrowserCheck:
             "desktop": self.desktop.json(),
         }
         if self.screens is not None:
-            reading["screens"] = {
-                **_screens_json(self.screens),
-                "next": (
-                    'before handover, follow page-checkpoints.md, "Pre-handover review"'
-                    if "render check" in self.gates
-                    else "look at it as the page's reader would before you serve the page"
-                ),
-            }
+            reading["screens"] = _screens_json(self.screens)
         return reading
 
 

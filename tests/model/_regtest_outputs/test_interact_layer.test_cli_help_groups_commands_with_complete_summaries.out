@@ -94,7 +94,8 @@ Commands:
   media         Add images, video, or audio and print their page paths.
   observations  Read observations: browser interactions and request diagnostics.
   picture       Picture a drawing comment as the user saw it.
-  reference     Print the page's registry and package instructions as JSON.
+  reference     Print what the page's packages and elements are and how to write
+                them.
   release       Drop this session's claim on a page.
   report        Report a state change onto a page widget, as a worker.
   stamp         Stamp the saved source as the next version.

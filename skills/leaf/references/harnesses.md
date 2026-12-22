@@ -1,8 +1,5 @@
 # Harness delivery and sandboxes
 
-Serving, claiming, and handing over a page, including the final chat reply and the
-`claude agents` last line, live in `handoff.md`.
-
 ## Delivery contract
 
 Handle each delivery's `ack` state per `conversation-loop.md`, "Delivered event

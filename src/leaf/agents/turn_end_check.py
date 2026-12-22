@@ -102,7 +102,7 @@ WRITING = (
     ("threads.md", "A message is Markdown, and HTML in it draws"),
     ("threads.md", "When a message asks the user to choose among answers"),
     ("threads.md", "A thread shows in a narrow card"),
-    ("page-authoring.md", "Link each pull request"),
+    ("threads.md", "Link each pull request"),
 )
 # The model that writes the asks' threads, whatever model the session runs. Its
 # request sets no effort, so it answers at the model's default.

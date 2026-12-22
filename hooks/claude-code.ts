@@ -68,9 +68,6 @@
  * `/reload-plugins --force` too (measured at 2.1.332).
  * It neither watches nor wakes the session: `hooks.json`'s background Stop and prompt
  * registrations keep the watch between turns.
- * Claude Code shows nothing of such a hook's failure (measured at 2.1.335), and a
- * broken launcher fails the command hooks at the same events, which say so
- * (`scripts/claude-hook`).
  * A watch here would wake with a prompt, which
  * Claude Code drops from an Escape until the user next types, so every wake after
  * an Escape would become a cross-session nudge (measured at 2.1.307 with the

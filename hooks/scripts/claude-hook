@@ -31,11 +31,14 @@ case " $* " in
         [ -z "$digest" ] || [ -d "$claims/$(printf %.32s "$digest")" ] || exit 0 ;;
 esac
 
-# A copy that no hook has run yet has no Python; the hook beside this watch builds it,
-# and the next event's watch runs.
-[ "$event" != watch ] || exec .venv/bin/python hooks/scripts/background-watch.py "$@"
-
 failing=${TMPDIR:-/tmp}/leaf-failing-$CLAUDE_CODE_SESSION_ID
+if [ "$event" = watch ]; then
+    # A copy that no hook has run yet has no Python. The hook beside this watch builds
+    # it, and the next event's watch runs.
+    [ -x .venv/bin/python ] || exit 0
+    LEAF_FAILING=$failing exec .venv/bin/python hooks/scripts/background-watch.py "$@"
+fi
+
 # The hook's stdout, its output to the turn, goes straight to Claude Code.
 exec 3>&1
 if error=$(bin/leaf "$@" 2>&1 >&3 3>&-); then

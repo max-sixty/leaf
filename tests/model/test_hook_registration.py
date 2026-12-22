@@ -239,10 +239,20 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     # The interpreter of the environment its first run built.
     (broken / ".venv" / "bin").mkdir(parents=True)
     (broken / ".venv" / "bin" / "python").symlink_to(sys.executable)
-    failed = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
+    unbuilt = env | {"CLAUDE_PLUGIN_ROOT": str(broken), "TMPDIR": str(tmp_path)}
+    failed = run(unbuilt)
     assert (failed.returncode, failed.stdout) == (1, "")
-    assert failed.stderr.startswith("Leaf watch failed"), failed.stderr
+    assert failed.stderr.startswith("Leaf can't wake this session"), failed.stderr
     assert "pyproject.toml" in failed.stderr
+    # Claude Code shows it at the next prompt, so a watch that keeps failing says so
+    # once, and a copy whose first hook has yet to build its Python says nothing.
+    again = run(unbuilt)
+    assert (again.returncode, again.stdout, again.stderr) == (0, "", "")
+    (broken / ".venv" / "bin" / "python").unlink()
+    (tmp_path / "leaf-failing-s1" / "watch").unlink()
+    (tmp_path / "leaf-failing-s1").rmdir()
+    fresh = run(unbuilt)
+    assert (fresh.returncode, fresh.stdout, fresh.stderr) == (0, "", "")
 
     # An install Claude Code deleted under a running session wakes nothing.
     gone = run(env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path / "deleted")})
@@ -275,6 +285,7 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     ready = tmp_path / "ready"
     watching = spawn(
         [sys.executable, str(supervisor), str(ready)],
+        env=os.environ | {"LEAF_FAILING": str(tmp_path / "failing")},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

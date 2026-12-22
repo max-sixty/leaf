@@ -61,6 +61,15 @@ if [ ! -f "$root/pyproject.toml" ]; then
     echo "leaf: $root has lost its files; run /reload-plugins to load the installed copy" >&2
     exit 1
 fi
+# Codex, Antigravity and Pi replace a copy in place while its sessions run this
+# launcher. A `uv run` that had already checked the old copy's `.venv` then installs
+# into the new copy's, which gets packages without the `pyvenv.cfg` that makes them an
+# environment. uv refuses to run in that directory or rebuild it, so every later
+# command would fail. `uv venv --allow-existing` adds the missing files and deletes
+# nothing, so launchers that repair the same copy at once leave each other's work.
+if [ -d "$root/.venv/lib" ] && [ ! -e "$root/.venv/pyvenv.cfg" ]; then
+    uv venv -q --allow-existing --project "$root" "$root/.venv"
+fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi

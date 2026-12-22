@@ -391,7 +391,7 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
     paragraph it stands over leaves (comment-placement.js)."""
     passage = (
         "A passage near the end of its page has more reachable room above it. "
-        + "Its full block must keep the same room while the viewport clips it. " * 5
+        + "Its full block must keep the same room while the viewport clips it. " * 12
     )
     page = open_page(
         browser,
@@ -403,9 +403,10 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
             )
         ),
     )
-    resized(page, 390, 900)
+    # Wide enough for cards: a narrower window stands the box by the words alone.
+    resized(page, 700, 900)
     page.evaluate(
-        "() => scrollTo({top: document.getElementById('passage').offsetTop - 620})"
+        "() => scrollTo({top: document.getElementById('passage').offsetTop - 300})"
     )
     rendered(page)
     paragraph = page.locator("#passage")

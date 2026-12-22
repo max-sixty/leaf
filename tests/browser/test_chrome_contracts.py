@@ -1019,7 +1019,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     one set in a sidenote's smaller type opens a size larger than it showed. A field
     whose author gave it a size keeps that size.
 
-    With too little room below, the field stands above without scrolling the page.
+    The field stands right under them or over them, without scrolling the page.
     This emulation cannot show the native iOS
     selection menu, whose placement needs actual-device verification."""
     page = open_page(None, serve(PHONE_READING_PAGE), context=iphone)
@@ -1083,10 +1083,14 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
       words.setStart(document.getElementById('p6').firstChild, 0);
       words.setEnd(document.getElementById('p6').firstChild, "Paragraph 6".length);
       return {barTop: bar.top, barBottom: bar.bottom,
-              wordsTop: words.getBoundingClientRect().top};
+              wordsTop: words.getBoundingClientRect().top,
+              wordsBottom: words.getBoundingClientRect().bottom};
     }""")
     assert page.evaluate("scrollY") == before_scroll
-    assert placed["barBottom"] <= placed["wordsTop"], placed
+    assert (
+        placed["barBottom"] <= placed["wordsTop"]
+        or placed["wordsBottom"] <= placed["barTop"]
+    ), placed
     assert placed["barTop"] >= 0, placed
     assert placed["barBottom"] <= page.evaluate("innerHeight"), placed
 

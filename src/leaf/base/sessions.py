@@ -206,13 +206,12 @@ def session_runtime(session_id: str) -> dict | None:
     return SESSION_RUNTIME.read(session_file(session_id, RUNTIME_SUFFIX))
 
 
-def hooks_run_here(session_id: str) -> bool:
-    """Whether the session's hooks last ran this Leaf (`record_hook_seen`); no hook
-    having run, or one of a Leaf that keeps this record at another shape, reads as
-    no."""
-    record = session_runtime(session_id)
-    root = record.get("root") if record else None
-    return root is not None and Path(root) == state.PLUGIN_ROOT
+def hooks_elsewhere(session_id: str) -> str | None:
+    """The root of the other Leaf the session's hooks last ran (`record_hook_seen`),
+    or None where they ran this one, or where this Leaf's record names none: no hook
+    has run, or only one of a Leaf that keeps this record at another shape."""
+    root = (session_runtime(session_id) or {}).get("root")
+    return None if root is None or Path(root) == state.PLUGIN_ROOT else root
 
 
 def _update_runtime(

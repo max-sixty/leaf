@@ -257,7 +257,11 @@ read from that session's own record, by the same rule for every harness.
 
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it, or as its server moves to the new
-copy (`layer-registry.md`, "Page protocol"). Until then its input waits.
+copy (`layer-registry.md`, "Page protocol"). Until then its input waits. Only the copy
+the session's hooks run renews it, since hooks at an earlier protocol than the page's
+would hand over nothing more the user writes there. So a checkout's `bin/leaf`, or a
+newer installed copy run by its path, refuses and names the copy to run instead
+(`vendoring.refuse_past_hooks`).
 
 **When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
 at the shapes it writes (`layer-registry.md`, "Page protocol"). It treats a page as held

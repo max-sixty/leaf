@@ -3096,6 +3096,51 @@ def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
     assert event_contracts_model.write_refusal(claimed) is None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("server", "start"),
+        ("page", "init"),
+        ("page", "claim"),
+        ("task", "create", "--title", "Look into it"),
+    ],
+    ids=lambda command: " ".join(command[:2]),
+)
+def test_a_command_from_another_leaf_leaves_a_page_the_sessions_hooks_read(
+    claimed, command
+):
+    """An agent can run a later Leaf than its session's hooks do on the page it holds,
+    such as its checkout's. Were that Leaf to take the page to its own protocol, the
+    hooks could no longer read it and would stop handing over the user's comments,
+    so each command that would is refused, naming the Leaf to run instead. Once the
+    session's hooks run this Leaf, as after a reload, it renews the page."""
+    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    vendored_at_another_protocol(claimed)
+    recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
+
+    refused = CliRunner().invoke(
+        cli_model.cli, [*command[:2], str(claimed), *command[2:]]
+    )
+    assert refused.exit_code == 1
+    assert "`/another/leaf/bin/leaf`" in json.loads(refused.stdout)["error"]
+    assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
+
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    assert event_contracts_model.write_refusal(claimed) is None
+
+
+def test_a_developer_preview_moves_to_its_checkouts_protocol(claimed):
+    """A preview runs the checkout's Leaf whatever the session's hooks run, so its
+    watcher's `page init` still takes it to the checkout's protocol after a merge."""
+    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    vendored_at_another_protocol(claimed)
+    mark_preview(claimed)
+
+    assert vendoring_model.cmd_init(claimed)["packages"]
+    assert event_contracts_model.write_refusal(claimed) is None
+
+
 def test_a_prompt_captures_again_an_update_whose_delivery_an_older_leaf_wrote(
     claimed, capsys
 ):
@@ -3153,14 +3198,10 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
 
-def test_renew_held_skips_developer_previews(claimed):
-    """A hook reading a session's pages never re-initializes a developer preview
-    (`service.is_preview`) at an older protocol, so `leaf-dev preview --base --user`
-    keeps its chosen runtime and protocol."""
-    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
-    vendored_at_another_protocol(claimed)
+def mark_preview(page_dir: Path) -> None:
+    """Make the page a developer preview, as `leaf-dev preview` records one."""
     service_model.PREVIEW.write(
-        claimed / schema_model.PREVIEW_FILE,
+        page_dir / schema_model.PREVIEW_FILE,
         {
             "example": "triage-board",
             "checkout": "base",
@@ -3169,6 +3210,15 @@ def test_renew_held_skips_developer_previews(claimed):
             "input": {"source": "a" * 64, "authored": "b" * 64},
         },
     )
+
+
+def test_renew_held_skips_developer_previews(claimed):
+    """A hook reading a session's pages never re-initializes a developer preview
+    (`service.is_preview`) at an older protocol, so `leaf-dev preview --base --user`
+    keeps its chosen runtime and protocol."""
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    vendored_at_another_protocol(claimed)
+    mark_preview(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
 
     assert vendoring_model.renew_held(claimed, "s1") is None

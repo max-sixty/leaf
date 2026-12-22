@@ -59,7 +59,7 @@ from leaf.base.service import (
     page_claim,
     refuse_held,
 )
-from leaf.base.sessions import hooks_run_here
+from leaf.base.sessions import hooks_elsewhere
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_servable,
@@ -142,6 +142,7 @@ def cmd_init(
                     raise
     if plan is None:
         refuse_held(page_dir, harness)
+        refuse_past_hooks(page_dir, harness)
         if dry_run:
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
@@ -167,6 +168,35 @@ def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
         refusal is not None
         and refusal.code == "foreign-layer"
         and held_elsewhere(page_dir, harness) is None
+    )
+
+
+def refuse_past_hooks(page_dir: Path, harness: Harness | None) -> None:
+    """Refuse to take a page at an older page protocol to this Leaf's for the session
+    `harness` names while that session's hooks run another Leaf
+    (`sessions.hooks_elsewhere`), as when an agent runs a checkout's `bin/leaf`, or a
+    newer installed copy's by its path, on a page it holds or takes. Hooks at an
+    earlier protocol than the page's hand over nothing the user writes on it, and
+    only the user can load a newer copy into the session, so the page keeps the
+    protocol its hooks read. A developer preview (`service.is_preview`) runs its own
+    checkout's Leaf whatever the session's hooks run."""
+    from leaf.records.event_contracts import write_refusal
+
+    if (
+        harness is None
+        or (refusal := write_refusal(page_dir)) is None
+        or refusal.code != "foreign-layer"
+        or is_preview(page_dir)
+        or (root := hooks_elsewhere(harness.session)) is None
+    ):
+        return
+    raise Refused(
+        f"{page_dir} is at an older page protocol, and only the Leaf this session's "
+        f"hooks run, {root}, takes it to a later one: hooks that can't read the page "
+        "stop handing over what the user writes on it. Run "
+        f"`{root}/bin/leaf` on the page instead, or ask the user to move the session "
+        "to the newer Leaf first; in Claude Code, /reload-plugins loads the installed "
+        "copy"
     )
 
 
@@ -196,7 +226,8 @@ def renew_layer(
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
     first hook under this Leaf renews it. Nor does it renew a page a newer Leaf
-    initialized, which `_plan_page` refuses. `server_id`, where given, limits the
+    initialized, which `_plan_page` refuses, and it raises `refuse_past_hooks`'s refusal
+    where the session's hooks run another Leaf. `server_id`, where given, limits the
     renewal to a page that server still serves (`hosting.serving_incarnation`), read
     under the serving lock the renewal's restart holds. A hook passes its
     `deadline`, past which it won't wait for another change to the page's server
@@ -220,6 +251,7 @@ def renew_layer(
 
     if not renewable():
         return None
+    refuse_past_hooks(page_dir, harness)
     try:
         errors, _ = _reinit(page_dir, None, harness, renewable, deadline)
     except PageUnreadable:
@@ -263,19 +295,13 @@ def renew_held(
     input once the renewal lands.
 
     A page another session holds is left alone, and so is a developer preview
-    (`service.is_preview`), whose preview watcher owns its runtime and protocol,
-    and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
-    as a server another harness's copy started, replaced in place, can serve a page
-    a session of another harness took since: renewed, the page would be one its
-    session's hooks can no longer read. `server_id` and a hook's `deadline` are
+    (`service.is_preview`), whose preview watcher owns its runtime and protocol. A
+    server another harness's copy started, replaced in place, can serve a page a
+    session of another harness took since, whose hooks run another Leaf, so its
+    renewal is refused (`refuse_past_hooks`). `server_id` and a hook's `deadline` are
     `renew_layer`'s."""
     held = page_claim(page_dir)
-    if (
-        held is None
-        or held["id"] != session_id
-        or is_preview(page_dir)
-        or not hooks_run_here(session_id)
-    ):
+    if held is None or held["id"] != session_id or is_preview(page_dir):
         return None
     return renew_layer(page_dir, claim_harness(held), server_id, deadline=deadline)
 

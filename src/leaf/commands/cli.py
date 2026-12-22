@@ -1018,10 +1018,13 @@ def claim(page_dir: Path, alongside: bool) -> dict:
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.pages.hosting import cmd_claim, handoff_page
-    from leaf.pages.vendoring import renew_layer
+    from leaf.pages.vendoring import refuse_past_hooks, renew_layer
 
+    harness = session_harness()
+    # Before the claim, which the renewal's own refusal would come after.
+    refuse_past_hooks(page_dir, harness)
     result = cmd_claim(page_dir, alongside=alongside)
-    if unready := renew_layer(page_dir, session_harness()):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     return {**result, **handoff_page(page_dir)}
 

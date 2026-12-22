@@ -8,11 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import NamedTuple, Never
 
-from leaf.agents.delivery import (
-    DeliveryRefused,
-    answer_address,
-    record_pickup,
-)
+from leaf.agents.delivery import DeliveryRefused, record_pickup
 from leaf.agents.presence import read_work
 from leaf.agents.thread_titles import (
     fallback_title,
@@ -25,6 +21,7 @@ from leaf.base.files import (
 from leaf.base.findings import Finding, Rejected, element_at, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
+from leaf.base.refusals import Refused
 from leaf.base.sessions import acting_turn
 from leaf.log.event_log import new_event_id, read_events
 from leaf.log.events import (
@@ -33,8 +30,10 @@ from leaf.log.events import (
     is_answer,
     settle,
     thread_structure,
+    turn_message,
     withdrawn_ids,
 )
+from leaf.log.observation_log import acting_on
 from leaf.log.projection import page_reading
 from leaf.log.questions import questions_in_words
 from leaf.log.thread_context import active_threads, thread_message, thread_names
@@ -53,7 +52,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.tasks import start_event, task_fields
+from leaf.records.tasks import ANSWER_REF, ref_names_owner, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -62,7 +61,7 @@ from leaf.source.passages import collapse, drawn_markup
 from leaf.source.question_sources import entry_asks
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import matches_when
-from leaf.source.registry.kernel import kinds_declaring
+from leaf.source.registry.kernel import kinds_declaring, verb_writers
 from leaf.source.revision_artifact import (
     RevisionArtifact,
     read_revision,
@@ -604,13 +603,13 @@ def post_reply(
     the appended record, or the earlier reply a repeated `attempt` names, or none
     when `settlement` leaves nothing to write.
 
-    ``address`` takes the fields of an answer address (`delivery.answer_address`):
+    ``address`` takes the fields of an answer address (`answer_address`):
     ``responds`` fences an answer to that exact current task, and ``parent``
     names the message it threads under (`tasks.answer_address`). ``parent``
     alone posts a new agent message, and the event then carries no ``responds``: it
     answers nothing, so an answer its thread owes stays owed, which the command
-    notes beside it (`owed-response`). ``input`` and ``claim``, which a delivery
-    captured, fence it to that page log and delivery owner.
+    notes beside it (`owed-response`). ``ref`` fences it to the page owner that was
+    given the reference.
 
     A ``responds`` that no longer names its thread's newest standing input refuses
     the write, which would mark input the agent never read answered
@@ -695,17 +694,11 @@ def post_reply(
                     f"page is no longer claimed by session {claimed_session!r}"
                 )
             posting_identity = {"agent": claim["agent"], "session": claim["id"]}
-        captured = address.get("input")
-        if captured is not None:
-            if address["claim"] != page.delivery_owner:
-                raise DeliveryRefused(
-                    "response page claim no longer matches its delivery"
-                )
-            if not any(
-                event["id"] == captured["id"] and event["seq"] == captured["seq"]
-                for event in page.events
-            ):
-                raise DeliveryRefused("response no longer matches its page log")
+        reference = address.get("ref")
+        if reference is not None and not ref_names_owner(
+            reference, page.delivery_owner
+        ):
+            raise DeliveryRefused("response page claim no longer matches its delivery")
         if attempt is not None and (
             repeated := _repeated_reply(
                 page.events,
@@ -1298,6 +1291,31 @@ def _goes_in_unannounced(thread: dict, *, asks: bool) -> bool:
     return thread["closed_by_user"] and not asks
 
 
+def answer_address(reference: str) -> dict:
+    """What an `answer.ref` (`tasks.answer_ref`) addresses: its page, its input
+    (`responds`) and the message a reply to that input threads under, or None for a
+    `parent` where the input is a press on a page widget, which no reply answers."""
+    parsed = ANSWER_REF.fullmatch(reference)
+    if parsed is None or not (page_dir := Path(parsed[1])).is_dir():
+        raise Refused(f"unknown answer reference {reference!r}")
+    acting_on(page_dir)
+    events = read_events(page_dir)
+    event = next((event for event in events if event["id"] == parsed[2]), None)
+    if event is None:
+        raise DeliveryRefused("response no longer matches its page log")
+    parent = (
+        read_work(page_dir, events).durable.thread.thread_by_widget.get(event["widget"])
+        if event["kind"] in verb_writers()
+        else turn_message(event)
+    )
+    return {
+        "page": page_dir,
+        "parent": parent,
+        "responds": event["id"],
+        "ref": reference,
+    }
+
+
 def post_answer(
     reference: str,
     text,
@@ -1306,7 +1324,7 @@ def post_answer(
     check: MessageCheck | None = None,
     **options,
 ) -> dict | None:
-    """Author a complete reply at the delivery's exact captured answer address.
+    """Author a complete reply at the answer address a delivery gave.
 
     The reference chooses page, input and thread destination. All rich reply
     options belong to the durable writer. A direct answer refuses a superseded
@@ -1320,12 +1338,12 @@ def post_answer(
     takes no key, so each line posts.
     """
     address = answer_address(reference)
-    if address["kind"] != "reply":
-        # A later pick or settlement may have changed what is owed since capture, so
-        # the refusal names the answer owed now, or none.
-        page_dir = Path(address["page"])
+    page_dir = address["page"]
+    if address["parent"] is None:
+        # A later pick or settlement may have changed what is owed since the delivery,
+        # so the refusal names the answer owed now, or none.
         owed = read_work(page_dir, read_events(page_dir)).answer_by_input.get(
-            address["action"]
+            address["responds"]
         )
         raise Rejected(
             [
@@ -1346,7 +1364,7 @@ def post_answer(
         write = json.dumps([reference, text, options], sort_keys=True)
         attempt = f"leaf-{namespace}-{sha256(write.encode()).hexdigest()}"
     return post_reply(
-        Path(address["page"]),
+        page_dir,
         address,
         text,
         attempt=attempt,

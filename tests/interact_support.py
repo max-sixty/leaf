@@ -187,13 +187,13 @@ def append_command(page_dir, command):
 
 def response_reference(page_dir, event):
     """Read the exact address emitted by the real delivery producer for an input."""
-    from leaf.agents.delivery import batch_data, freeze_delivery
+    from leaf.agents.delivery import batch_data, record_delivery
 
     event_id = event["id"] if isinstance(event, dict) else event
     with transaction_model.PageTransaction(page_dir) as page:
         captured = next(item for item in page.events if item["id"] == event_id)
         batch = batch_data(page_dir, page, [captured])
-    return freeze_delivery([batch])["batches"][0]["events"][0]["answer"]["ref"]
+    return record_delivery([batch])["batches"][0]["events"][0]["answer"]["ref"]
 
 
 def append_carried_log_record(page_dir, event):
@@ -2893,7 +2893,7 @@ def consume_pending_input(session_id):
     ]
     if not batches:
         return None
-    payload = delivery.freeze_delivery(batches)
+    payload = delivery.record_delivery(batches)
     turn_record_2 = sessions_model.session_record(session_id)
     assert turn_record_2 is not None
     delivery.receive_held(payload, session_id, turn_record_2)
@@ -2988,10 +2988,7 @@ def woken(output: str, session: str | None = None) -> tuple[dict, dict, list[dic
         if not line.startswith("{"):
             continue
         candidate, _ = decoder.raw_decode("\n".join(lines[i:]))
-        if (
-            isinstance(candidate, dict)
-            and candidate.get("format") == delivery_model.DELIVERY.format
-        ):
+        if isinstance(candidate, dict) and "batches" in candidate:
             payload = candidate
             break
     if not session:
@@ -3005,7 +3002,6 @@ def woken(output: str, session: str | None = None) -> tuple[dict, dict, list[dic
         assert "has new input" in output, output
         payload = consume_pending_input(session)
         assert payload["acknowledge"] is None
-    assert payload["format"] == delivery_model.DELIVERY.format
     [batch] = payload["batches"]
     return payload, batch, batch["events"]
 
@@ -3029,7 +3025,6 @@ def printed(output: str) -> tuple[dict, dict, list[dict]]:
     """Read the one delivery a wait printed, for a harness whose wait is its watcher
     (a bare shell, a Codex watcher): its reader confirms it with `delivery ack`."""
     payload = json.loads(output)
-    assert payload["format"] == delivery_model.DELIVERY.format
     assert payload["acknowledge"] is not None
     [batch] = payload["batches"]
     return payload, batch, batch["events"]
@@ -3051,7 +3046,7 @@ def codex_loop(monkeypatch):
 
 
 def freeze_events(page_dir: Path, events: list[dict]) -> dict:
-    """Freeze selected page events through the harness-neutral delivery boundary."""
+    """Hand over selected page events as `leaf wait` prints them."""
     with transaction_model.PageTransaction(page_dir) as transaction:
         stored = {event["id"]: event for event in transaction.events}
         batch = delivery_model.batch_data(
@@ -3059,9 +3054,20 @@ def freeze_events(page_dir: Path, events: list[dict]) -> dict:
             transaction,
             [stored[event["id"]] for event in events],
         )
-    return delivery_model.freeze_delivery(
-        [batch], acknowledge=session_model.wait_acknowledgement(None, page_dir)
+    payload = delivery_model.record_delivery([batch])
+    return delivery_model.presented(
+        payload, session_model.wait_acknowledgement(None, page_dir, payload["id"])
     )
+
+
+def answer_refs(delivery: dict) -> list[str]:
+    """The `answer.ref` of each update a delivery owes an answer, in order."""
+    return [
+        event["answer"]["ref"]
+        for batch in delivery["batches"]
+        for event in batch["events"]
+        if "answer" in event
+    ]
 
 
 def delivery_through(page_dir: Path, seq: int) -> str:
@@ -3085,11 +3091,12 @@ def receive_through(page_dir: Path, seq: int) -> None:
 
 
 def delivered_ref(page_dir: Path, input_id: str) -> str:
-    """The `answer.ref` the page's log recorded for a received input, checked to
-    resolve to that input in its delivery's envelope."""
+    """The `answer.ref` of a received input, checked to resolve to that input."""
+    from leaf.agents.thread import answer_address
+
     events = events_model.read_events(page_dir)
     ref = read_work(page_dir, events).answer_by_input[input_id]["ref"]
-    assert delivery_model.answer_address(ref)["input"]["id"] == input_id
+    assert answer_address(ref)["responds"] == input_id
     return ref
 
 

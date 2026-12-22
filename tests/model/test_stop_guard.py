@@ -591,7 +591,6 @@ def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(claimed, capsys
                 delivered,
                 phase=phase,
                 session="s1",
-                refs=delivery_model.batch_refs(batch),
             )
 
     def idle() -> str | None:
@@ -1077,10 +1076,6 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
             delivery_model.receive(original, "prior")
             codex_loop(page_dir)
         cursor = acknowledged_through(page_dir)
-        deliveries = set(
-            delivery_model.state_home().joinpath("deliveries").glob("*.json")
-        )
-
         sessions_model.prompt_turn("codex-thread", "active")
         hooks_model.cmd_hook(
             "codex",
@@ -1100,14 +1095,10 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
             )
             assert read.exit_code == 0, read.output
             envelope = json.loads(read.output)
-            assert (
-                set(delivery_model.delivery_path(envelope["id"]).parent.glob("*.json"))
-                == deliveries
-            )
         else:
             # The new owner is offered the update as Codex offers new input.
             envelope = inlined(reason)
-            assert envelope == delivery_model.confirmed_envelope(
+            assert envelope == delivery_model.presented(
                 delivery_model.read_delivery(envelope["id"])
             )
             assert envelope["id"] != original["id"]

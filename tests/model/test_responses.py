@@ -399,7 +399,7 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
         )
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     refs = [batch["events"][0]["answer"]["ref"] for batch in payload["batches"]]
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
@@ -531,7 +531,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     # A widget input is answered on the message holding it, not on its own event id.
     selected_ref = response_reference(page_dir, selected)
-    destination = delivery_model.answer_address(selected_ref)
+    destination = thread_model.answer_address(selected_ref)
     assert destination["parent"] == asked["id"]
     questioned = leaf(
         "thread",

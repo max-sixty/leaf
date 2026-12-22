@@ -285,8 +285,7 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
     from leaf.agents.delivery import (
         batch_data,
         deliverable,
-        delivery_reading,
-        freeze_delivery,
+        record_delivery,
     )
     from leaf.base import page_memory
     from leaf.commands.agent_state import cmd_page_state
@@ -302,9 +301,7 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
     def delivery():
         with PageTransaction(page) as transaction:
             if batch := deliverable(transaction):
-                delivery_reading(
-                    freeze_delivery([batch_data(page, transaction, batch)])
-                )
+                record_delivery([batch_data(page, transaction, batch)])
 
     def cold():
         kept = page_memory._memories

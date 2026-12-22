@@ -442,9 +442,9 @@ class _WatchPass[DeliveryResult]:
 
 
 def wait_acknowledgement(
-    harness: Harness | None, page_dir: Path
-) -> Callable[[str], str]:
-    """What a `leaf wait` delivery of `page_dir` tells its reader about
+    harness: Harness | None, page_dir: Path, delivery_id: str
+) -> str:
+    """What the `leaf wait` delivery `delivery_id` of `page_dir` tells its reader about
     acknowledging it and starting the next wait.
 
     Printing is not an ack, so the reader acknowledges it with `leaf delivery
@@ -458,21 +458,17 @@ def wait_acknowledgement(
     rearm = "leaf wait" if harness else shlex.join(["leaf", "wait", str(page_dir)])
     run_ack = (harness or Harness).run_ack
 
-    def acknowledge(delivery_id: str) -> str:
-        return (
-            "If the output was cut off, reread it with "
-            f"`leaf delivery read {delivery_id}` and follow any `next` commands. "
-            f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
-            f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
-        )
-
-    return acknowledge
+    return (
+        "If the output was cut off, read it again with "
+        f"`leaf delivery read {delivery_id} > <file>` and read the file. "
+        f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
+        f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
+    )
 
 
 def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
-    """Freeze a watcher reading and present its bounded first part, as `delivery
-    read` prints it."""
-    from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
+    """Record a delivery of a watcher reading, and present it."""
+    from leaf.agents.delivery import batch_data, presented, record_delivery
 
     with reading_page(reading.page_dir):
         batch = batch_data(
@@ -481,11 +477,10 @@ def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
             reading.batch,
             work=reading.work,
         )
-    payload = freeze_delivery(
-        [batch],
-        acknowledge=wait_acknowledgement(harness, reading.page_dir),
+    payload = record_delivery([batch])
+    return presented(
+        payload, wait_acknowledgement(harness, reading.page_dir, payload["id"])
     )
-    return delivery_reading(payload)
 
 
 def read_watch_pass[DeliveryResult](

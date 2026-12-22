@@ -331,6 +331,7 @@ def _fold(
         rev: SourceReading(document, registry) for rev, document in parsed.items()
     }
     return PageRead(
+        page_dir=Path("page"),
         active=active,
         events=log,
         revisions=frozenset(parsed),

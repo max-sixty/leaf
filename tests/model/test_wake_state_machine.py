@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -215,7 +216,6 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
         "seq": 4,
         "events": ["t"],
         "session": "s1",
-        "refs": {"t": {"claim": "s1", "ref": "d:0:t"}},
     }
     assert not reminded()
     assert reminded(reminder(1))
@@ -327,7 +327,7 @@ def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
     with PageTransaction(page_dir) as page:
         work = presence_model.read_work(page_dir, page.events)
         batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
-        frozen = delivery_model.freeze_delivery([batch])["batches"][0]
+        frozen = delivery_model.record_delivery([batch])["batches"][0]
     delivery_model.receive_one(frozen, prior_sid)
 
     # Transfer page to Codex session `sid`.
@@ -1079,8 +1079,7 @@ def _fold_case():
             **fields,
         }
 
-    def pickup(seq: int, item: str, *, ref: bool = True) -> dict:
-        refs = {"refs": {item: {"claim": "s", "ref": f"d:{item}"}}} if ref else {}
+    def pickup(seq: int, item: str, **fields) -> dict:
         return event(
             "pickup",
             seq,
@@ -1089,14 +1088,16 @@ def _fold_case():
             session="s",
             turn="1",
             phase="opened",
-            **refs,
+            **fields,
         )
 
     def start(seq: int, item: str, text: str) -> dict:
         return event("start", seq, session="s", turn="1", item=item, text=text)
 
     def fold(events: list[dict], now: int = 30, **overrides):
-        return work_state(events, None, None, {**present, **overrides}, at(now))
+        return work_state(
+            Path("page"), events, None, None, {**present, **overrides}, at(now)
+        )
 
     return event, pickup, start, fold, at
 
@@ -1111,7 +1112,7 @@ def test_a_reminder_leaves_the_start_it_names_standing():
     state = fold(events, turn_closed=at(4)).activity_state()
     [item] = activity_model.marked_running(state)
     assert item["id"] == "e1"
-    reminded = [*events, pickup(5, "e1", ref=False)]
+    reminded = [*events, pickup(5, "e1", reminder=True)]
     work = fold(reminded, turn_closed=at(4))
     [workflow] = work.workflows
     assert (workflow["state"], workflow["reason"]) == ("running", None)

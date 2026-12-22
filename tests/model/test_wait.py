@@ -203,9 +203,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         "events": [{**event, "answer": {**event["answer"], "ref": retry_ref}}],
     }
     assert retry_payload["id"] != first_payload["id"]
-    stored = delivery_model.read_delivery(first_payload["id"])
-    assert "ack" not in stored
-    assert delivery_model.reader_envelope(stored) == first_payload
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
 
@@ -221,7 +218,6 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
     assert grown_header["page"] == header["page"]
     assert grown_header["threads"][0] == header["threads"][0]
     assert [thread["id"] for thread in grown_header["threads"]] == ["c1", "c2"]
-    assert grown_header["through_seq"] == 2
     assert [event["seq"] for event in grown_events] == [1, 2]
 
     progress = CliRunner().invoke(

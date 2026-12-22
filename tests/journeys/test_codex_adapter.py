@@ -249,10 +249,8 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             for prompt in prompts
         ]
         for payload in payloads:
-            assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
-                set(batch)
-                == {"page", "claim", "through_seq", "threads", "handling", "events"}
+                set(batch) == {"page", "threads", "handling", "events"}
                 for batch in payload["batches"]
             )
         carried = [

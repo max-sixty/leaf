@@ -1236,7 +1236,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     ]
     with transaction_model.PageTransaction(page_dir) as page:
         stored = next(event for event in page.events if event["id"] == edit["id"])
-        delivered = delivery_model.freeze_delivery(
+        delivered = delivery_model.record_delivery(
             [delivery_model.batch_data(page_dir, page, [stored])]
         )
     [batch] = delivered["batches"]
@@ -1300,7 +1300,7 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     assert [item[0] for item in owed_answers()] == [gone["id"]]
     with transaction_model.PageTransaction(page_dir) as page:
         stored = next(event for event in page.events if event["id"] == gone["id"])
-        delivered = delivery_model.freeze_delivery(
+        delivered = delivery_model.record_delivery(
             [delivery_model.batch_data(page_dir, page, [stored])]
         )
     [batch] = delivered["batches"]
@@ -1484,7 +1484,7 @@ def test_a_rewrite_is_delivered_with_the_words_it_replaced_then(page_dir):
     append_command(page_dir, {"kind": "undo", "author": "user", "undoes": second["id"]})
     with transaction_model.PageTransaction(page_dir) as page:
         stored = next(event for event in page.events if event["id"] == third["id"])
-        delivered = delivery_model.freeze_delivery(
+        delivered = delivery_model.record_delivery(
             [delivery_model.batch_data(page_dir, page, [stored])]
         )
     [batch] = delivered["batches"]

@@ -8,10 +8,10 @@ from email.message import Message
 from pathlib import Path
 
 import pytest
-from interact_support import route_answer_error
+from interact_support import answer_refs, route_answer_error
 
 from leaf.agents.codex import record_taken
-from leaf.agents.delivery import answer_addresses, read_delivery
+from leaf.agents.delivery import read_delivery
 from leaf.agents.thread import post_answer
 from leaf.base.sessions import session_record, start_session_turn, turn_open
 from leaf_website import server as website_server
@@ -151,8 +151,8 @@ def answer_as_the_agent(delivery_id: str, text: str) -> None:
     """Answer each update a delivery owes as the hosted agent does during its turn:
     with Leaf's reply writer at the update's `answer.ref`, which is what
     `leaf thread reply <answer.ref> --done` calls."""
-    for address in answer_addresses(read_delivery(delivery_id)):
-        post_answer(address["ref"], text)
+    for ref in answer_refs(read_delivery(delivery_id)):
+        post_answer(ref, text)
 
 
 class FakeCodexHarness:

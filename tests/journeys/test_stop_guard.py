@@ -114,8 +114,8 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         assert "running `leaf wait`, alone or after `leaf delivery ack`" in reason
         assert "background" not in reason
         acknowledge = session_model.wait_acknowledgement(
-            codex_model.CodexHarness("codex-thread", "Codex"), page
-        )("0a1b2c3d")
+            codex_model.CodexHarness("codex-thread", "Codex"), page, "0a1b2c3d"
+        )
         assert "run `leaf delivery ack 0a1b2c3d`" in acknowledge
         assert "run `leaf wait` in unified exec" in acknowledge
         assert "background" not in acknowledge

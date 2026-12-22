@@ -770,7 +770,7 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
         )
         for page in (moved, claimed)
     }
-    freeze = hook_transport_model.freeze_delivery
+    freeze = hook_transport_model.record_delivery
 
     def freeze_then_transfer(batches, **kwargs):
         delivery = freeze(batches, **kwargs)
@@ -779,7 +779,7 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
         return delivery
 
-    monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze_then_transfer)
+    monkeypatch.setattr(hook_transport_model, "record_delivery", freeze_then_transfer)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
@@ -808,7 +808,7 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
     assert capsys.readouterr().out == ""
     assert acknowledged_through(claimed) >= comments[claimed]["seq"]
 
-    monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze)
+    monkeypatch.setattr(hook_transport_model, "record_delivery", freeze)
     claim_page(moved)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
@@ -2762,7 +2762,7 @@ def test_hook_snapshot_serializes_ack_and_reply(claimed, monkeypatch):
     [batch] = [
         plan.batch for plan in hook_transport_model.read_plans("s1")[0] if plan.batch
     ]
-    [frozen] = delivery_model.freeze_delivery([batch])["batches"]
+    [frozen] = delivery_model.record_delivery([batch])["batches"]
     projected = presence_model.read_work
     lock_proved = threading.Event()
     errors = []
@@ -2822,7 +2822,7 @@ def test_prompt_pickup_does_not_restamp_a_response_settled_after_planning(claime
     [batch] = [
         plan.batch for plan in hook_transport_model.read_plans("s1")[0] if plan.batch
     ]
-    [frozen] = delivery_model.freeze_delivery([batch])["batches"]
+    [frozen] = delivery_model.record_delivery([batch])["batches"]
     delivery_model.receive_one(frozen, "s1")
     plans = hook_transport_model.read_plans("s1")[0]
     assert plans[0].owed
@@ -3786,7 +3786,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Please answer"}
         )
-    freeze = hook_transport_model.freeze_delivery
+    freeze = hook_transport_model.record_delivery
     held = transaction_model.PageTransaction(sibling)
 
     def freeze_then_lock_sibling(batches, **kwargs):
@@ -3795,7 +3795,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         return delivery
 
     monkeypatch.setattr(
-        hook_transport_model, "freeze_delivery", freeze_then_lock_sibling
+        hook_transport_model, "record_delivery", freeze_then_lock_sibling
     )
     try:
         hooks_model.cmd_hook(

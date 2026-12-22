@@ -700,10 +700,8 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         record["id"]: "1946b466",
         record["ts"]: "2026-09-21T20:12:30-07:00",
         envelope["id"]: "e8417b8a",
-        batch["claim"]: "page-session",
         str(page_dir): "/path/to/page",
     }
-    envelope["created_at"] = 1790046750.29
 
     def pin(shown: str) -> str:
         for actual, steady in pinned.items():
@@ -850,7 +848,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     in front of the agent on each route: `leaf wait`, Claude Code's hooks, the
     Codex queue's pointer and the delivery it names, and the Codex App Server
     turn. The explicit and Codex captures leave input unconfirmed on the page
-    (rendering the Codex queue envelope via `delivery_reading(..., confirm=True)`
+    (rendering the Codex queue envelope via `presented`
     so later routes still see the comment unconfirmed); the final hook capture
     confirms it. Each is taken from the code that route runs, after one
     real POST, so a change to
@@ -882,16 +880,14 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     # The adapter's queue route: the delivery its pointer names.
     with transaction_model.PageTransaction(page_dir) as transaction:
-        queued = delivery_model.freeze_delivery(
+        queued = delivery_model.record_delivery(
             [
                 delivery_model.batch_data(
                     page_dir, transaction, delivery_model.deliverable(transaction)
                 )
             ]
         )
-    read = json.dumps(
-        delivery_model.delivery_reading(queued, confirm=True), ensure_ascii=False
-    )
+    read = json.dumps(delivery_model.presented(queued), ensure_ascii=False)
 
     thread = "codex-thread"
     prepared = codex_model.prepare_codex_delivery(
@@ -900,7 +896,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
     reader = delivery_ack_model.cmd_delivery_read(prepared.payload["id"], no_ack=True)
     assert delivery_model.inline_delivery(started["toolOutput"]["output"]) == (
-        delivery_model.confirmed_envelope(prepared.payload),
+        delivery_model.presented(prepared.payload),
         "",
     )
     assert reader["batches"] == prepared.payload["batches"]
@@ -946,7 +942,6 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
 
     def readable(printed: str) -> dict:
         delivery = json.loads(pin(printed))
-        delivery["created_at"] = 1790046750.29
         if delivery["acknowledge"] is not None:
             delivery["acknowledge"] = Prose(delivery["acknowledge"])
         for batch in delivery["batches"]:

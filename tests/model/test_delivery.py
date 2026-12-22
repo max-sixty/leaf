@@ -2126,7 +2126,7 @@ def changed_page(page_dir):
 
     def frozen(batch):
         with transaction_model.PageTransaction(page_dir) as page:
-            return delivery_model.freeze_delivery(
+            return delivery_model.record_delivery(
                 [delivery_model.batch_data(page_dir, page, batch)]
             )
 

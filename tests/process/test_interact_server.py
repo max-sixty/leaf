@@ -2469,6 +2469,7 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
         for revision, document in documents.items()
     }
     work = work_model.work_state(
+        page_dir,
         events,
         readings[2],
         2,

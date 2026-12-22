@@ -454,6 +454,7 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
     revision = latest_revision(page_dir)
     source = read_revision(page_dir, revision) if revision is not None else None
     return work_state(
+        page_dir,
         events,
         source,
         revision,

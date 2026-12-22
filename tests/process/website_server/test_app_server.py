@@ -159,15 +159,10 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "toolOutput": {
                     "name": "leaf_delivery",
                     "output": delivery_model.inline_context(
-                        delivery_model.confirmed_envelope(
-                            {
-                                "id": "delivery-1",
-                                "acknowledge": None,
-                                "batches": [
-                                    {"events": [], "handling": {}, "threads": []}
-                                ],
-                            }
-                        )
+                        {
+                            "id": "delivery-1",
+                            "batches": [{"events": [], "handling": {}, "threads": []}],
+                        }
                     ),
                 },
                 "turnTrigger": "leaf",

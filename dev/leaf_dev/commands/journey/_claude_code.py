@@ -144,8 +144,8 @@ import click
 import psutil
 
 from leaf.agents.delivery import (
-    DELIVERY,
     DELIVERY_ID,
+    INLINE_OPENING,
     delivery_pointer_xml,
     inline_delivery,
 )
@@ -412,7 +412,7 @@ class ClaudeCode(Terminal):
             f"{name}: a Stop hook continued a turn with input",
         )
         require(
-            DELIVERY.format not in self.shown(),
+            INLINE_OPENING not in self.shown(),
             f"{name}: a delivery was printed in the terminal",
         )
         self.rows = leaf_rows(records[self.read :])

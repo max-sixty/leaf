@@ -81,9 +81,12 @@ Experimental: tasks and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from hashlib import sha256
+from pathlib import Path
 
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, event_reference, is_open, on
@@ -247,6 +250,24 @@ def answer_address(record: dict) -> dict:
         else record["thread"],
         "responds": source["id"],
     }
+
+
+# An `answer.ref`: a page directory, the id of an input there and `_owner_key`.
+ANSWER_REF = re.compile(r"(.+):([^:]+):([0-9a-f]{8})")
+
+
+def _owner_key(session: str | None) -> str:
+    return sha256((session or "").encode()).hexdigest()[:8]
+
+
+def answer_ref(page_dir: Path, input_id: str, owner: str | None) -> str:
+    """The reference at which the page's `owner`, a session or None, answers an input."""
+    return f"{page_dir}:{input_id}:{_owner_key(owner)}"
+
+
+def ref_names_owner(reference: str, owner: str | None) -> bool:
+    """Whether `reference` was given to the page's present `owner`."""
+    return reference.endswith(f":{_owner_key(owner)}")
 
 
 def _end(event: dict, detail: str | None) -> dict:

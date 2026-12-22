@@ -438,12 +438,12 @@ def test_a_hosted_turn_is_not_offered_a_comment_its_agent_already_answered(
     }
     hooks_model.cmd_hook("codex", tool_hook)
     offered = inlined(hook_context(capsys.readouterr().out))
-    [address] = [
-        address
-        for address in delivery_model.answer_addresses(offered)
-        if address["input"]["id"] == answered["id"]
+    [ref] = [
+        event["answer"]["ref"]
+        for event in offered["batches"][0]["events"]
+        if event["id"] == answered["id"]
     ]
-    thread_model.post_answer(address["ref"], "Done.")
+    thread_model.post_answer(ref, "Done.")
     sessions_model.close_session_turn("hosted-thread")
     newest = comment(page_dir, "and the header")
 
@@ -518,14 +518,7 @@ def test_embedded_codex_delivery_is_durable(page_dir, monkeypatch):
         ) == [page_dir]
 
     [batch] = prompt.payload["batches"]
-    assert set(batch) == {
-        "page",
-        "claim",
-        "through_seq",
-        "threads",
-        "handling",
-        "events",
-    }
+    assert set(batch) == {"page", "threads", "handling", "events"}
     assert batch["events"][0]["id"] == asked["id"]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -690,7 +683,6 @@ def test_embedded_codex_delivery_keeps_the_pages_complete_batch_in_log_order(pag
         fresh["id"],
         resolved["id"],
     ]
-    assert batch["through_seq"] == resolved["seq"]
     assert "answer" not in delivered_events[settled["id"]]
     assert delivered_events[fresh["id"]]["answer"]["responds"] == fresh["id"]
 
@@ -710,14 +702,6 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
         return path.with_name(f"{path.stem}@999{path.suffix}")
 
     def envelope(delivery_id, page, file=delivery_model.DELIVERY.file):
-        batch = {
-            "page": str(page),
-            "claim": None,
-            "through_seq": 1,
-            "threads": [],
-            "handling": {},
-            "events": [],
-        }
         return record(
             file(delivery_model.delivery_path(delivery_id)),
             {
@@ -725,9 +709,7 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
                 if file == delivery_model.DELIVERY.file
                 else "leaf-delivery/999",
                 "id": delivery_id,
-                "created_at": 0,
-                "acknowledge": None,
-                "batches": [batch],
+                "batches": [{"page": str(page), "events": []}],
             },
         )
 
@@ -768,19 +750,7 @@ def test_a_delivery_goes_once_its_pages_do(claimed, capsys, tmp_path):
 def freeze_for(page_dir, *events) -> dict:
     with transaction_model.PageTransaction(page_dir) as transaction:
         batch = delivery_model.batch_data(page_dir, transaction, list(events))
-    return delivery_model.freeze_delivery([batch])
-
-
-def test_a_delivery_another_version_froze_is_refused_by_name(page_dir):
-    payload = freeze_for(page_dir, comment(page_dir))
-    envelope = delivery_model.delivery_path(payload["id"])
-    delivery_model.DELIVERY.remove(envelope)
-    cleanup_model.write_json(
-        envelope.with_name(f"{envelope.stem}@999{envelope.suffix}"),
-        {**payload, "format": "leaf-delivery/999"},
-    )
-    with pytest.raises(Refused, match="another Leaf version as leaf-delivery/999"):
-        delivery_model.read_delivery(payload["id"])
+    return delivery_model.record_delivery([batch])
 
 
 @pytest.mark.parametrize(
@@ -828,7 +798,7 @@ def test_a_replaced_page_does_not_keep_other_pages_from_being_recorded(
         asked = comment(page)
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     shutil.rmtree(replaced)
     vendoring_model.cmd_init(replaced)
     comment(replaced, "new page")
@@ -1109,7 +1079,7 @@ def test_codex_hook_keeps_oversized_input_whole_for_its_reader(
 @pytest.mark.parametrize(
     "text", ["Keep the layout", LONG_INPUT], ids=["inline", "pointer"]
 )
-@pytest.mark.parametrize("beside", ["read_plans", "freeze_delivery"])
+@pytest.mark.parametrize("beside", ["read_plans", "record_delivery"])
 def test_two_codex_hooks_at_once_hand_a_comment_over_once(
     page_dir, task, capsys, monkeypatch, text, beside
 ):
@@ -1152,16 +1122,16 @@ def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
         page_dir, "reading the traces", session="codex-thread", turn="user-turn"
     )
     comment(page_dir)
-    freeze = hook_transport_model.freeze_delivery
+    freeze = hook_transport_model.record_delivery
     overtaking = []
 
     def overtaken(batches):
-        monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze)
+        monkeypatch.setattr(hook_transport_model, "record_delivery", freeze)
         hook("PostToolUse")
         overtaking.append(capsys.readouterr().out)
         return freeze(batches)
 
-    monkeypatch.setattr(hook_transport_model, "freeze_delivery", overtaken)
+    monkeypatch.setattr(hook_transport_model, "record_delivery", overtaken)
     hook("Stop")
     assert not capsys.readouterr().out
     [handed] = overtaking
@@ -1875,7 +1845,7 @@ def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
         asked = comment(page)
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     record_claim(page_dir, id="another-session", harness="codex", agent="Codex")
     capsys.readouterr()
 
@@ -2611,23 +2581,18 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
             delivery_owner=tx.delivery_owner,
         )
         batch = delivery_model.batch_data(page_dir, snapshot, [probe])
-    delivery = delivery_model.envelope(
-        "0" * 16,
-        1_700_000_000.123456,
-        [batch],
-    )
+    delivery = {"id": "0" * 16, "batches": [batch]}
     return "x" * (limit - inline_bytes(delivery) - headroom)
 
 
 def inline_bytes(delivery: dict) -> int:
-    envelope = delivery_model.confirmed_envelope(delivery)
-    return len(delivery_model.inline_context(envelope).encode())
+    return len(delivery_model.inline_context(delivery).encode())
 
 
 def fits_alone(delivery: dict) -> bool:
     """Whether Codex would show the delivery whole with nothing beside it."""
     return codex_harness_model.CodexHarness.fits_hook_context(
-        delivery_model.inline_context(delivery_model.confirmed_envelope(delivery))
+        delivery_model.inline_context(delivery)
     )
 
 
@@ -2649,13 +2614,17 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
     fits = codex_harness_model.CodexHarness.fits_hook_context
     assert fits(reason)
     assert "Leaf needs attention:" in reason
-    assert older_delivery["id"] in reason
+    [older] = older_delivery["batches"][0]["events"]
+    reminded = delivery_model.read_delivery(
+        re.findall(r'<leaf-delivery id="(\w+)"', reason)[-1]
+    )
+    assert [event["id"] for event in reminded["batches"][0]["events"]] == [older["id"]]
     if mode == "inline":
         inline = delivery_model.inline_delivery(reason)
         assert inline is not None
         envelope, after = inline
         assert envelope["batches"][0]["events"][0]["text"] == new_text
-        assert older_delivery["id"] in after
+        assert reminded["id"] in after
     else:
         # The inline envelope fits on its own; only combining it with
         # the owed reminder pushes it past Codex's spill limit.

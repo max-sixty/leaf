@@ -1281,8 +1281,8 @@ FRAMES = """() => {
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_patch_shows_its_lines_before_their_colours(request, serve, engine):
     """A patch's lines stand in plain ink while its highlighting is still to come, and
-    the colours move none of them. A file the user has words selected in is coloured once
-    the selection leaves it, since colouring replaces the words' nodes. A revision's lines
+    the colours move none of them. A file the user has words selected in, or is pressing on,
+    is coloured once they let go, since colouring replaces the words' nodes. A revision's lines
     come coloured, so what the user reads never goes back to plain ink."""
 
     def patch(value):
@@ -1326,7 +1326,8 @@ def test_a_patch_shows_its_lines_before_their_colours(request, serve, engine):
     assert page.evaluate("getSelection().toString()") == "violet"
     boxes = {json.dumps(json.loads(one)[0]) for one in page.evaluate("frames")}
     assert len(boxes) == 1, boxes
-    # A press that begins another drag in the file collapses the first selection.
+    # A press collapses the selection and may begin another drag, so the colours wait
+    # for its release and then come, though the click leaves a caret in the file.
     shade = word_point(
         page.locator("lf-diff [data-line]").filter(has_text="shade()"), "shade"
     )
@@ -1335,8 +1336,12 @@ def test_a_patch_shows_its_lines_before_their_colours(request, serve, engine):
     rendered(page)
     assert files.nth(1).locator("[data-lf-syn]").count() == 0
     page.mouse.up()
-    page.locator("#t").click()
     expect(files.nth(1).locator("[data-lf-syn]").first).to_be_visible()
+    assert page.evaluate(
+        """() => getSelection().isCollapsed &&
+        document.querySelectorAll('lf-diff .lf-diff-rows')[1]
+          .contains(getSelection().anchorNode)"""
+    )
     rendered(page)
 
     page.evaluate("frames.length = 0")

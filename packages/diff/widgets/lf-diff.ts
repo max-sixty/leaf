@@ -1336,8 +1336,9 @@ const Step = Schema.Struct({
 // the user or a datum reveal opened, and `threadExpanded` those an unresolved thread
 // opened in this tab (retained across remote resolution so a line and its seat stay put
 // while the user reads or replies); `active` the file `view="file"` shows; `rendered`
-// and `refused` what Pierre made of each file's parse, and `highlighted` the drawing in
-// plain ink whose colours are ready (`drawingKey`); `step` a step awaiting its
+// and `refused` what Pierre made of each file's parse; `highlighted` the parses, by
+// `fileKey`, whose colours came ready after their plain rows, in the order they did;
+// `step` a step awaiting its
 // destination, `pressed` a separator press awaiting the rows it showed, and `walk` the
 // stop the last step reached, numbered from one count (`steps`); `trip` the last trip
 // to a file or line of the diff (`WidgetReveal`); `arrived` whether the files have
@@ -1350,7 +1351,7 @@ const DiffModel = Schema.Struct({
   expanded: ExpandedRecord,
   threadExpanded: ExpandedRecord,
   rendered: Schema.Record(Schema.String, RenderingSchema),
-  highlighted: Schema.Record(Schema.String, Schema.String),
+  highlighted: Schema.Array(Schema.String),
   refused: Schema.Record(
     Schema.String,
     Schema.Struct({ fileKey: Schema.String, message: Schema.String }),
@@ -1392,7 +1393,7 @@ export const DiffMessage = UiSchema.TaggedEnum({
   },
   Asked: { id: Schema.Number, key: Schema.String },
   RenderedFile: { path: Schema.String, rendering: RenderingSchema },
-  Highlighted: { path: Schema.String, key: Schema.String },
+  Highlighted: { fileKey: Schema.String },
   FailedRenderFile: {
     path: Schema.String,
     fileKey: Schema.String,
@@ -1434,7 +1435,8 @@ type Entry = {
   readonly rendering: Rendering | null;
   /** Whether `rendering` is of the file's current parse. */
   readonly current: boolean;
-  /** Whether the file's rows are drawn in its colours, or can be at once. */
+  /** Whether the next rows drawn for the file come in its colours: those are ready, or
+   *  the rows they replace have theirs. */
   readonly inked: boolean;
   readonly wanted: boolean;
 };
@@ -1449,9 +1451,9 @@ type Derived = {
   readonly tools: boolean;
   /** Whether every file the user wants drawn is drawn from its current parse. */
   readonly settled: boolean;
-  /** Whether the colours that are ready land now. Each landing lays the page out again,
-   *  so they land after 1, 3, 6, 10 and so on files, and after the last. */
-  readonly landing: boolean;
+  /** The parses, by `fileKey`, whose ready colours are drawn now. Each landing lays the
+   *  page out again, so they land once 1, 2, 4, 8 and so on are ready, and once all are. */
+  readonly landing: ReadonlySet<string>;
 };
 
 const needleOf = (query: string) => query.trim().toLocaleLowerCase();
@@ -1519,6 +1521,7 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     (props.unresolvedDatums ?? []).map(readDiffCoordinate),
     parsedEntries,
   );
+  const highlighted = new Set(model.highlighted);
   const entries = files.map((source): Entry => {
     const { path } = source;
     const parsed = "file" in source ? source : null;
@@ -1574,14 +1577,12 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       // An earlier parse's rows stand only in an open file the reader can see.
       rendering: current || (open && !filtered) ? drawn : null,
       current,
-      inked:
-        drawn !== null &&
-        (drawn.coloured || model.highlighted[path] === drawingKey(drawn)),
+      inked: drawn?.coloured || (parsed !== null && highlighted.has(parsed.fileKey)),
       wanted,
     };
   });
   const wanted = entries.filter((entry) => entry.wanted);
-  const inked = wanted.filter((entry) => entry.inked).length;
+  const batch = 2 ** Math.floor(Math.log2(highlighted.size));
   const derived = {
     records,
     origins: originsOf(props),
@@ -1590,7 +1591,9 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     active,
     tools: !props.singleFile && entries.length > 1,
     settled: wanted.every((entry) => entry.current),
-    landing: inked === wanted.length || Number.isInteger(Math.sqrt(8 * inked + 1)),
+    landing: wanted.every((entry) => entry.inked)
+      ? highlighted
+      : new Set(model.highlighted.slice(0, batch)),
   };
   derivations.set(model, { props, derived });
   return derived;
@@ -3225,20 +3228,16 @@ const userLeaves = (path: string) =>
         Stream.fromEventListener(document, type),
       ),
       { concurrency: "unbounded" },
-    ).pipe(Stream.tap(() => Effect.sleep(0))),
+    ).pipe(Stream.tap(() => Effect.yieldNow)),
   ).pipe(
     Stream.takeUntil(() => !heldByUser(path)),
     Stream.runDrain,
   );
 
-// Names a drawing of a file by its text and its expansion.
-const drawingKey = (drawing: Pick<Rendering, "fileKey" | "expandedKey">) =>
-  `${drawing.fileKey}:${drawing.expandedKey}`;
-
 const attempt = <A>(work: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
 
-const highlighted = ({ file }: ParsedSource) =>
+const highlightFile = ({ file }: ParsedSource) =>
   attempt((signal) => afterPresentation(() => highlight(file, signal))).pipe(
     Effect.ignore,
   );
@@ -3249,17 +3248,13 @@ const highlighted = ({ file }: ParsedSource) =>
 // it lands. Another draws rows that stand in plain ink again in colour. Rows that
 // replace coloured ones come coloured.
 const renderOne = (
-  { expanded, expandedKey, current, inked, rendering }: Entry,
+  { expanded, expandedKey, current, inked }: Entry,
   source: ParsedSource,
+  first: Effect.Effect<void>,
 ) => {
   const { fileKey, path } = source;
-  const first = current
-    ? userLeaves(path)
-    : inked && rendering?.fileKey !== fileKey
-      ? highlighted(source)
-      : Effect.void;
   return Subscription.make(
-    `${current ? "colour" : "render"}:${drawingKey({ fileKey, expandedKey })}`,
+    `${current ? "colour" : "render"}:${fileKey}:${expandedKey}`,
     Stream.suspend(() =>
       Stream.fromEffect(
         first.pipe(
@@ -3279,20 +3274,18 @@ const renderOne = (
   );
 };
 
-// Gets ready the colours of rows that stand in plain ink.
-const highlightOne = (rendering: Rendering, source: ParsedSource) => {
-  const key = drawingKey(rendering);
-  return Subscription.make(
-    `highlight:${key}`,
+// Gets ready the colours of a file whose rows stand in plain ink.
+const highlightOne = (source: ParsedSource) =>
+  Subscription.make(
+    `highlight:${source.fileKey}`,
     Stream.suspend(() =>
       Stream.fromEffect(
-        highlighted(source).pipe(
-          Effect.as(DiffMessage.Highlighted({ path: source.path, key })),
+        highlightFile(source).pipe(
+          Effect.as(DiffMessage.Highlighted({ fileKey: source.fileKey })),
         ),
       ),
     ),
   );
-};
 
 /** `model.rendered` once `paths` come into view: a file that was closed or filtered
  *  out across a revision drops the rows its earlier parse drew, so it shows its
@@ -3499,7 +3492,7 @@ export const Diff = Html.component({
     expanded: keptExpanded(props.kept?.expanded),
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
-    highlighted: {},
+    highlighted: [],
     refused: {},
     step: null,
     steps: 0,
@@ -3522,11 +3515,24 @@ export const Diff = Html.component({
     const derived = derive($.props, $.model);
     return [
       ...derived.entries.flatMap((entry) => {
-        const { source, wanted, current, rendering, inked } = entry;
-        if (!("file" in source) || !wanted || (current && rendering?.coloured))
-          return [];
-        if (current && rendering && !inked) return [highlightOne(rendering, source)];
-        return !current || derived.landing ? [renderOne(entry, source)] : [];
+        const { source, wanted, current, inked } = entry;
+        if (!("file" in source) || !wanted) return [];
+        const { fileKey, path } = source;
+        const drawn = $.model.rendered[path];
+        const revised = drawn?.fileKey !== fileKey;
+        const highlights = revised || inked ? [] : [highlightOne(source)];
+        if (!current)
+          return [
+            renderOne(
+              entry,
+              source,
+              revised && inked ? highlightFile(source) : Effect.void,
+            ),
+            ...highlights,
+          ];
+        return !drawn?.coloured && derived.landing.has(fileKey)
+          ? [renderOne(entry, source, userLeaves(path))]
+          : highlights;
       }),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),
       ...stepSubscriptions("press", pressReady($.model.pressed, derived)),
@@ -3613,8 +3619,8 @@ export const Diff = Html.component({
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
-    Highlighted: ($, { path, key }) =>
-      $.evolve({ highlighted: (highlighted) => ({ ...highlighted, [path]: key }) }),
+    Highlighted: ($, { fileKey }) =>
+      $.evolve({ highlighted: (highlighted) => [...highlighted, fileKey] }),
     FailedRenderFile: ($, { path, fileKey, message }) =>
       $.evolve({
         refused: (refused) => ({ ...refused, [path]: { fileKey, message } }),

@@ -35,8 +35,8 @@ def join_runtime(
     root: Path, layered: tuple[Package, ...]
 ) -> tuple[Package, frozenset[str]] | None:
     """The runtime under `root` joined, and the modules that its files replace; or None
-    where esbuild can't join them, as while one is being edited, and a page then loads
-    them as they are. `layered` is what Leaf's own packages bring, whose modules import
+    where esbuild can't join them, as while one is being edited or on a machine it has no
+    build for, and a page then loads them as they are. `layered` is what Leaf's own packages bring, whose modules import
     the runtime's."""
     imported = {
         posixpath.normpath(posixpath.join("/", posixpath.dirname(path), specifier))
@@ -50,24 +50,27 @@ def join_runtime(
     }
     with TemporaryDirectory(prefix="leaf-runtime-") as directory:
         joined = Path(directory)
-        built = run(
-            [
-                ESBUILD,
-                *(f".{entry}" for entry in sorted(entries)),
-                "--bundle",
-                "--splitting",
-                "--format=esm",
-                "--target=esnext",
-                "--external:/vendor/*",
-                "--outbase=.",
-                f"--outdir={joined}",
-                "--chunk-names=runtime/joined-[hash]",
-                f"--metafile={joined}/meta.json",
-            ],
-            cwd=root,
-            stdin=DEVNULL,
-            capture_output=True,
-        )
+        try:
+            built = run(
+                [
+                    ESBUILD,
+                    *(f".{entry}" for entry in sorted(entries)),
+                    "--bundle",
+                    "--splitting",
+                    "--format=esm",
+                    "--target=esnext",
+                    "--external:/vendor/*",
+                    "--outbase=.",
+                    f"--outdir={joined}",
+                    "--chunk-names=runtime/joined-[hash]",
+                    f"--metafile={joined}/meta.json",
+                ],
+                cwd=root,
+                stdin=DEVNULL,
+                capture_output=True,
+            )
+        except OSError:
+            return None
         if built.returncode:
             return None
         replaced = json.loads((joined / "meta.json").read_text())["inputs"]

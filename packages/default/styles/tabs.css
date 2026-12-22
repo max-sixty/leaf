@@ -10,7 +10,6 @@
 lf-tab {
   display: block;
 }
-/* A text document keeps this room for the strip its preview will draw. */
 lf-tabs,
 lf-text-document {
   --lf-tabstrip-h: calc(9px + max(38px, var(--lf-aim-floor)));
@@ -51,7 +50,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
 
 @media screen {
   @scope (html[data-lf-interactive]) {
-    /* ---------- The set and its panels ---------- */
     :where(lf-tabs[data-lf-views]) {
       margin: var(--lf-sp-4) 0 var(--lf-sp-5);
       border: 1px solid var(--lf-border);
@@ -70,7 +68,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     lf-tabs[data-lf-views] {
       position: relative;
       anchor-scope: --lf-tab-panel, --lf-tabbar;
-      /* The open panel's focus ring (surfaces.css), over content that would cover it. */
       &::after {
         position-anchor: --lf-tab-panel;
         inset: anchor(top) calc(anchor(right) - var(--lf-tab-ring-out))
@@ -102,8 +99,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     lf-tabs[data-lf-views] > lf-tab[data-lf-view]::before {
       content: none;
     }
-
-    /* ---------- A row of tabs ---------- */
     .lf-tabstrip {
       display: flex;
       box-sizing: border-box;
@@ -167,7 +162,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         box-shadow: var(--lf-offer-hover-shadow);
       }
     }
-    /* A press at each edge names run past, which takes no room in the row. */
     .lf-tabstrip-scroll {
       display: none;
       position: sticky;
@@ -202,8 +196,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     :is(.lf-tabstrip-scroll, .lf-tabbar-step, .lf-tabbar-toggle):dir(rtl) > svg {
       scale: -1 1;
     }
-
-    /* ---------- What a tab says beside its name ---------- */
     .lf-tabdiff,
     .lf-tab-matches {
       margin-inline-start: 6px;
@@ -245,8 +237,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         color: var(--lf-muted);
       }
     }
-
-    /* ---------- A side list ---------- */
     lf-tabs[list="side"][data-lf-views] {
       container-type: inline-size;
       display: grid;
@@ -351,8 +341,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         }
       }
     }
-
-    /* ---------- A narrow side list's bar and drawer ---------- */
     @container (width < 41.5rem) {
       lf-tabs[list="side"][data-lf-views]::before {
         grid-area: 1 / 1 / 2 / -1;
@@ -457,8 +445,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         background: var(--lf-shade);
       }
     }
-
-    /* ---------- A side list with a definite height to fill ---------- */
     @container style(--lf-full-height: 1) {
       lf-tabs[list="side"][data-lf-views] {
         min-block-size: 0;
@@ -476,8 +462,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         }
       }
     }
-
-    /* ---------- A set that is the page's own ---------- */
     :where(lf-tabs[flow="page"]),
     :where(body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views]) {
       margin: 0;

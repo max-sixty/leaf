@@ -78,10 +78,8 @@ const TabsPanel = Schema.Struct({
   label: Schema.String,
   summary: Schema.optional(Schema.String),
   group: Schema.optional(Schema.String),
-  // The markup of the <template> the panel opens with, which its tab shows.
   face: Schema.optional(Schema.String),
   changes: Schema.optional(Schema.Number),
-  // A side list's questions in this panel, with the answer's words to a single one.
   asked: Schema.optional(
     Schema.Struct({
       onUser: Schema.Number,
@@ -106,7 +104,6 @@ const Facts = Schema.Struct({
 const Opening = Schema.Literals(["arrival", "press", "step", "reveal"]);
 
 const TabsModel = Schema.Struct({
-  // Panels by id, empty where there is none.
   open: Schema.String,
   focused: Schema.String,
   rtl: Schema.Boolean,
@@ -131,8 +128,6 @@ const tabId = (id        ) => `lf-tab-${id}`;
 const isPanel = (node            )                        =>
   typeof node !== "string" && Boolean(node.view);
 const panelsIn = (children                        = []) => children.filter(isPanel);
-
-// ---------- What each tab says of its panel ----------
 
 export const TabFacts = UiAtom.family(
   Atom.family(
@@ -185,7 +180,6 @@ export const TabFacts = UiAtom.family(
   { name: "Tabs.facts" },
 );
 
-/** What a tab shows and says of its panel beyond its name. */
 export function rowFacts(
   { asked, onMe, face, summary, group, changes }           ,
   { side, agent, matches = 0 }                                                    ,
@@ -239,8 +233,6 @@ export const TabSearch = createSearchCountsFamily({
   },
 });
 
-// ---------- What an act does to the drawn set ----------
-
 const StripRef = Html.ref("Tabs.strip", "div");
 const BarRef = Html.ref("Tabs.bar", "div");
 const TabRef = Html.ref("Tabs.tab", "span");
@@ -251,7 +243,6 @@ const drawn =       (ref                    ) =>
     return Option.getOrNull(yield* refs.lookup(ref));
   });
 
-// Brings a tab into view, with its group's heading where both fit.
 function landTab(tab             , within                ) {
   if (!tab.checkVisibility()) return;
   const heading = tab.parentElement?.querySelector(":scope > .lf-tab-group");
@@ -263,8 +254,6 @@ function landTab(tab             , within                ) {
 
 const flashes = new WeakMap                    ();
 
-/** Shows the panel `id`, by how it opened: the set's arrival, a press, a step by key or
- *  a reveal, which Leaf's store has already shown. */
 export const OpenPanel = Command.make(
   "OpenPanel",
   {
@@ -311,7 +300,6 @@ export const OpenPanel = Command.make(
     }),
 );
 
-/** Brings the open tab into the list, and `focus` puts a user already in the set on it. */
 export const ShowTab = Command.make(
   "ShowTab",
   { args: { id: Schema.String, focus: Schema.Boolean } },
@@ -338,7 +326,6 @@ export const HideDrawer = Command.make("HideDrawer", {}, () =>
   }),
 );
 
-/** Scrolls the row by this many of its own widths. */
 export const PageStrip = Command.make(
   "PageStrip",
   { args: { by: Schema.Number } },
@@ -355,8 +342,6 @@ export const PageStrip = Command.make(
     }),
 );
 
-/** Follows Leaf's reveals and the set's width: a row's own, or, while a side list's
- *  drawer stands open, whether its bar still shows. */
 export const FollowStrip = Mount.makeStream(
   "FollowTabStrip",
   { args: { side: Schema.Boolean } },
@@ -383,8 +368,6 @@ export const FollowStrip = Mount.makeStream(
     );
   },
 );
-
-// ---------- The set ----------
 
 const TabViewsProps = Schema.Struct({
   facts: Facts,
@@ -516,8 +499,6 @@ const Tab = (
     );
 };
 
-// A narrow side list's one line: the open tab's name, which opens the list, and a step
-// either way.
 const Bar = (
   h             ,
   { facts: { panels, flow, agent } }               ,
@@ -742,8 +723,6 @@ export const TabViews = Html.component({
   },
 });
 
-/** The attributes every panel wears, which a widget drawing its own for `inlineTabs`
- *  puts on them. */
 export const tabPanelAttrs = (id        , label        ) => ({
   id,
   label,
@@ -755,8 +734,6 @@ export const tabPanelAttrs = (id        , label        ) => ({
   tabindex: "0",
 });
 
-/** A row of tabs another widget draws over panels of its own, such as a text document's
- *  Preview and Source. */
 export function inlineTabs                                               (
   h             ,
   {

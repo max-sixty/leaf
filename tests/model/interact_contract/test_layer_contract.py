@@ -880,22 +880,17 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
-    # The adapter's queue route: collect the batch, then offer its pointer.
+    # The adapter's queue route: the delivery its pointer names.
     with transaction_model.PageTransaction(page_dir) as transaction:
-        append_batch_result = codex_model.append_batch(
-            "codex-queue-task",
-            page_dir,
-            transaction,
-            transaction_model.unacknowledged(transaction.events, transaction.cursor),
+        queued = delivery_model.freeze_delivery(
+            [
+                delivery_model.batch_data(
+                    page_dir, transaction, delivery_model.deliverable(transaction)
+                )
+            ]
         )
-        assert append_batch_result is not None
-        path, _, _ = append_batch_result
-    record_2 = codex_model.read_record(path)
-    assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
-    queued = codex_model.offer_delivery(path, record_2)
     read = json.dumps(
-        delivery_model.delivery_reading(queued.payload, confirm=True),
-        ensure_ascii=False,
+        delivery_model.delivery_reading(queued, confirm=True), ensure_ascii=False
     )
 
     thread = "codex-thread"
@@ -937,7 +932,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         logged["id"]: "1946b466",
         logged["ts"]: "2026-09-21T20:12:30-07:00",
         json.loads(waited)["id"]: "11111111",
-        queued.payload["id"]: "22222222",
+        queued["id"]: "22222222",
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
@@ -985,7 +980,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
                 },
                 "Codex queue": {
                     "codex queue --message": Prose(
-                        pin(delivery_model.delivery_pointer_xml(queued.payload["id"]))
+                        pin(delivery_model.delivery_pointer_xml(queued["id"]))
                     ),
                     "leaf delivery read 22222222": readable(read),
                 },

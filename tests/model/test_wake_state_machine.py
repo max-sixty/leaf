@@ -270,14 +270,11 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
         assert wake_model.left_owed(page) is None
 
 
-def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
-    page_dir, monkeypatch, capsys
+def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
+    page_dir, monkeypatch
 ):
-    """Codex `queued` updates, transferred `redelivered` (`unreferenced`) updates,
-    and a Codex `Stop` that exits early when `offer_hook_delivery` returns None
+    """Codex `queued` updates and transferred `redelivered` (`unreferenced`) updates
     must never record a false `opened` reminder."""
-    from leaf.agents import codex as codex_model
-
     # 1. Queued update is excluded from `plan.owed` and `pick_up_acknowledged`.
     sid = "codex-queued-1"
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
@@ -337,43 +334,6 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
             if p["session"] == sid
         ]
         assert opened_by_codex == []
-
-    # 3. Codex `Stop` where `offer_hook_delivery` returns None and `repeated=True`
-    # aborts cleanly (returns `ended=True`) without stamping a reminder for
-    # tasks it already owed.
-    monkeypatch.setattr(
-        codex_model, "offer_hook_delivery", lambda s, exp, received=True: (None, exp)
-    )
-    # Give `sid` its own update's task (with ref) AND a new pending comment so
-    # `batches` is the sole reason `stop_continues(..., repeated=True)` enters.
-    with PageTransaction(page_dir) as page:
-        work = presence_model.read_work(page_dir, page.events)
-        batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
-        frozen2 = delivery_model.freeze_delivery([batch])["batches"][0]
-    delivery_model.receive_one(frozen2, sid)
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Pending on Stop."}
-    )
-    expected = sessions_model.session_record(sid)
-    harness = service_model.page_claim(page_dir)
-    assert harness is not None
-    from leaf.base.harness import claim_harness
-
-    codex_harness = claim_harness(harness)
-    assert codex_harness is not None
-    ended, _ = hook_transport.carry_turn(
-        codex_harness,
-        "Stop",
-        sid,
-        {"turn_id": "t-codex-2", "stop_hook_active": True},
-        expected,
-        started=0.0,
-        unserved=[],
-    )
-    assert ended is True
-    assert capsys.readouterr().out == ""
-    with PageTransaction(page_dir) as page:
-        assert delivery_model.reminded(page.events, {transferred["id"]}, sid) is False
 
 
 def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(

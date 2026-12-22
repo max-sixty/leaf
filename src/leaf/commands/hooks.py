@@ -45,10 +45,9 @@ turn a later claim rests on, so they run in every session, except that no hook r
 before a Leaf first has for this user (`bin/leaf`). Claude Code's PreToolUse runs
 once before each `leaf` command, and in an unclaimed session opens the turn the
 skipped prompt hook would have, so a claim that command makes joins it. Hooks that
-do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
-reach `hook_transport`; Codex's tool and Stop hooks reach its delivery records in
-`codex`. Claude Code's background Stop and prompt hooks and Pi's extension watch
-between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
+do run with no retained claim avoid page reading. The prompt, tool-boundary and Stop
+hooks of a session holding a page reach `hook_transport`. Claude Code's background Stop
+and prompt hooks and Pi's extension watch between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
 Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
@@ -61,9 +60,9 @@ and it carries that with the same envelope and ack as the prompt hook. A boundar
 no response-debt reminders. Stop closes the turn and carries nothing, since no event
 Claude Code raises for every user's plugins continues a turn; the watch opens the next
 for what waits, and a plain `claude --print` run ends with it unsaid.
-Claude Code may still drop what a hook hands over, so each of its hooks first
+Claude Code and Codex may still drop what a hook hands over, so each of their hooks first
 records the ack of what its transcript shows entered the model's context
-(`delivery.confirm_entered`). Its hooks name the turn by `prompt_id`
+(`delivery.confirm_entered`). Claude Code's hooks name the turn by `prompt_id`
 (`ClaudeCodeHarness.hook_payload`).
 
 Before it opens its turn, the prompt hook serves again each page the session still
@@ -106,6 +105,7 @@ from leaf.base.sessions import (
     record_hook_seen,
     session_lock_path,
     session_record,
+    step_turn,
     turn_closed,
 )
 from leaf.base.state import (
@@ -195,6 +195,9 @@ def cmd_hook(
                 if record["provider"] or event != "PostToolUse":
                     return
                 expected = advance_turn(sid, turn_id, running=True)
+            elif event == "PostToolUse":
+                # Codex says nothing of a running turn, so each step dates it.
+                expected = step_turn(record)
             else:
                 expected = record
     if event == "Interrupt":
@@ -209,8 +212,9 @@ def cmd_hook(
         )
         return
     if (
-        event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
+        event in {"UserPromptSubmit", "PostToolBatch", "PostToolUse", "Stop"}
         and hooked.delivery_ack == "transcript"
+        and held_claims(sid)
     ):
         from leaf.agents.delivery import confirm_entered
 
@@ -227,7 +231,7 @@ def cmd_hook(
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 
-    ended, expected = carry_turn(
+    ended = carry_turn(
         hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
     if ended:

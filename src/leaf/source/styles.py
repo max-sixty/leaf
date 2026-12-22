@@ -5,9 +5,9 @@ author wrote it, whichever address delivers it, and `package_css` for one of a
 package's. The reading holds what the sheet loads (`css_dependencies`), what no address
 can deliver in it, what a browser drops from it, and where its URLs stand
 (`CssReading.marked`), so capture, layer composition, delivery and export
-(`rewrite_css`) take it rather than parse the text again. Three sheets are parsed more
-than once: one that a check walks the rules of (`css_stylesheet`), one with a syntax
-error to place, and a package's chrome.css, which `layer.chrome_restyle` rewrites.
+(`rewrite_css`) take it rather than parse the text again. What needs a sheet's rules
+still parses it: a check that walks them (`css_stylesheet`), a syntax error to place, a
+URL to omit, and `layer.chrome_restyle`.
 
 Each stylesheet is parsed on its own, matching browser EOF recovery. Composition
 serializes that reading before adding wrappers, so a missing delimiter cannot put

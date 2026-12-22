@@ -401,7 +401,7 @@ def composed_sheets(inputs: Sequence[Package]) -> dict[str, CssReading]:
     chrome = []
 
     def sheet(package, name):
-        return package.sheet(name).marked if name in package.files else ""
+        return package.marked_sheet(name) if name in package.files else ""
 
     def place(sheets, tier, package, name):
         if name in package.files:

@@ -13,15 +13,19 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
     """`artifact` as it runs under a runtime and a layer of these files
     (`runtime_selection.executing`), with the vocabulary the delivering Leaf
     composes from the revision's layer selection and its own declarations."""
-    from leaf.source.revision_artifact import Resource
+    from leaf.source.revision_artifact import Resource, resource_type
 
     served = ServingRuntime(
-        MappingProxyType({path: data.encode() for path, data in runtime.items()}),
+        MappingProxyType(
+            {
+                path: Resource(data.encode(), resource_type(path))
+                for path, data in runtime.items()
+            }
+        ),
         None,
         frozenset(),
         MappingProxyType({}),
         (),
-        MappingProxyType({}),
     )
     layer = {
         path: Resource(data.encode(), "application/javascript")

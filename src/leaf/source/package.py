@@ -83,9 +83,9 @@ class Package:
         sheets and asks for no import, which an adopted sheet couldn't make anyway. A
         dependency's sheet, which an install has no `node_modules` to read, is bundled
         into a file beside its importer (`build/styles.mjs`)."""
-        return composed_css(self._marked(path))
+        return composed_css(self.marked_sheet(path))
 
-    def _marked(self, path: str, importers: tuple[str, ...] = ()) -> str:
+    def marked_sheet(self, path: str, importers: tuple[str, ...] = ()) -> str:
         """`sheet`'s `CssReading.marked`. `importers` is the chain of sheets importing it."""
         opened = (*importers, path)
         source = self.root / path
@@ -109,7 +109,7 @@ class Package:
                     "stylesheets import each other: "
                     + " -> ".join(str(self.root / each) for each in cycle)
                 )
-            sheet = self._marked(target, opened)
+            sheet = self.marked_sheet(target, opened)
             parts.append(f"@layer {layer} {{\n{sheet}}}\n" if layer else sheet)
         serialized = "".join(parts).translate(_CSS_SURROGATES)
         return serialized if serialized.endswith("\n") else serialized + "\n"

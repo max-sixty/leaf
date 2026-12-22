@@ -227,7 +227,7 @@
             <h3>Codex</h3>
             <pre
               id="codex-install"
-            ><code class="language-bash">git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
+            ><code class="language-bash">mkdir -p ~/.codex/leaf &amp;&amp; curl -L https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz --strip-components 1 -C ~/.codex/leaf
 codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf</code></pre>
             <p id="codex-trust">

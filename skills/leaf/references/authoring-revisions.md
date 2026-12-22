@@ -18,9 +18,10 @@ user's answer and presents it once the question is settled.
 
 ## Stamp several authored files together
 
-When the HTML and its modules must change together, save `source.digest` from `leaf page
-state <page>` before you copy or edit the files. Prepare the new `index.html` and the
-whole `page/` tree in a separate directory, then replace and stamp them in one step:
+When the HTML and its modules must change together, take `source.digest` from `leaf page
+state <page>`, write the new `index.html` and the whole `page/` tree to a separate
+directory, and replace and stamp them, all in one command, since the user sees none of it
+until then:
 
 ```sh
 leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'

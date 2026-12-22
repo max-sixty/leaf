@@ -98,9 +98,8 @@ questions and tasks in its own layout reads them with `readWork(get, regionId)` 
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally
 samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
 check --render`, which exercises every widget control (`extending-leaf.md`, "Checking
-before handoff"). Try your own controls, gestures and timers once, when the user has the page or
-after a revision that changes how one works, to confirm that what they move doesn't shift
-the rest.
+before handoff"). Try your own controls, gestures and timers once, when the user has the page, to
+confirm that what they move doesn't shift the rest.
 
 Override or extend declarations per page in `page/registry.json` and widget modules in
 `page/widgets/<tag>.js`; promote behaviour, styling, or vocabulary to a package only when

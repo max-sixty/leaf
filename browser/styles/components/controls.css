@@ -1801,7 +1801,7 @@ input[data-lf-voice="leaf"]::placeholder {
    thing (`data-lf-corner`, below), as the floating panel's fold, an attachment's
    removal and a drawing's Undo last stroke do, or stands in a toolbar inside its
    block's corner (`.lf-mark-bar`, integration.css), as a code block's Copy and a
-   draft's Edit, Save and Discard do. Every mark wears this one face at one size: the
+   draft's Edit and Save do. Every mark wears this one face at one size: the
    face the user chose from the panel's fold, its icon in the dim ink and full ink
    under the pointer, at the fold's 20px (`--lf-mark-size`, tokens.css). The user gave
    it to the toolbars' marks as well, over 26px with a quiet wash under the pointer, a

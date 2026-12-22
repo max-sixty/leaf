@@ -61,6 +61,7 @@ from leaf.serving.http_routes import (
 from leaf.serving.http_security import (
     CACHE_CONTROL,
     MAX_POSTED_BYTES,
+    SAMPLE_POLICY,
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
@@ -221,6 +222,7 @@ class PageEndpoint:
                 headers.update(self._delivery_headers())
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
+                    headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
                 await self._record_response(message["status"], started)
             elif self.method == "HEAD":
                 message = {**message, "body": b""}

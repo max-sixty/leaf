@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import subprocess
+import time
 
 import pytest
 from interact_support import (
@@ -373,7 +374,7 @@ def test_the_sessions_copy_restarts_a_server_another_leaf_started(
 
     @contextlib.contextmanager
     def starting(arguments, *, harness, deadline, **_options):
-        assert deadline is not None, "the move could hold the prompt past its hook"
+        assert deadline <= time.monotonic(), "the hook waited for the move"
         moves.append((arguments, harness))
         yield {}
 

@@ -299,7 +299,8 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
     """Retain a ready adapter for `harness`'s task until the caller commits page
     ownership (`hosting.preparing_delivery`), unless a model wait this task
     already selected remains its watcher. An adapter another copy of Leaf runs, as an
-    update leaves it, gives way to one of this copy (`codex_run.run_adapter`).
+    update leaves it, gives way to one of this copy (`codex_run.run_adapter`), which a
+    hook doesn't wait for, since the old one carries the task's input until then.
 
     The same task start lock serializes adapter startup and no-page retirement.
     Holding it across the caller's publication lets delivery prepare before any
@@ -336,7 +337,6 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         if not held_pages(session_id):
             ensure_session(session_id, harness.owner())
         if running and deadline is not None:
-            # The running one carries the task's input until its successor stands.
             deadline = time.monotonic()
         start_adapter(harness, executable, lock, deadline)
         yield

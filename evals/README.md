@@ -8,7 +8,10 @@ config, and runs `promptfoo eval`; Promptfoo does the rest. `--help` gives its o
 and the header of `dev/leaf_dev/commands/eval/run.py` says how a run is built.
 
 A folder here with a `promptfooconfig` of its own is an experiment, which its README
-says how to run (`dev/AGENTS.md`, "Experiments"). The commands below run the cases.
+says how to run (`dev/AGENTS.md`, "Experiments"). Promptfoo applies its filters before
+`beforeAll` and takes no providers from it, so an experiment whose setup produces its
+tests runs that setup in its script, before Promptfoo. The commands below run the
+cases.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -100,6 +103,10 @@ To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
 - `before="RUN/SAMPLE" after="RUN/SAMPLE"` (optional `before-label`, `after-label`, `aligned`) — side-by-side outputs (`aligned` enables the wipe in `lf-shot` for identical-state pairs).
 - `file="/absolute/path"` (optional `label`) — embeds an image or `.diff` in place, or links other files.
 - `links` — renders inline links instead of captures/embeds.
+
+A new report selects `ui`, `diff`, and `diagram`. On an existing page, the report keeps
+the packages already selected and adds `diff` and `diagram`; run
+`leaf page init PAGE --package NAME` before regenerating to change them.
 
 ## Case format
 

@@ -3415,10 +3415,7 @@ describe("a deploy's first two minutes", () => {
 
   it("holds both releases' files at their addresses", async () => {
     const env = uploadEnvironment();
-    for (const [seconds, serves] of [
-      [0, REPLACED],
-      [120, RELEASE],
-    ] as const) {
+    for (const seconds of [0, 120]) {
       afterUpload(seconds);
       for (const release of [REPLACED, RELEASE]) {
         const file = await worker.fetch(
@@ -3431,7 +3428,7 @@ describe("a deploy's first two minutes", () => {
         expect(await file.text()).toBe(`${release[0]} /examples/triage-board/leaf.js`);
         // A tab that couldn't start probes its own release's registry, and reloads once
         // the answer names another.
-        expect(file.headers.get("Leaf-Release")).toBe(serves);
+        expect(file.headers.get("Leaf-Release")).toBe(seconds === 0 ? release : RELEASE);
       }
     }
     expect(await (await ask(env, "/media/replaced.png")).text()).toBe(

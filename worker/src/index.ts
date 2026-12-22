@@ -875,8 +875,8 @@ async function releaseAsset(
 }
 
 /** The file at a release's own address (`/_leaf-release/<release>/<page>/…`), or null
- * where this version doesn't hold that release. Its headers name the release this
- * version serves now, so a tab that couldn't start on an older one reloads onto it
+ * where this version doesn't hold that release. Once the version is open its headers name
+ * its own release, so a tab that couldn't start on the one it replaces reloads onto it
  * (`bootstrap.ts`). */
 async function releasedFile(request: Request, env: Env): Promise<Response | null> {
   const { pathname } = new URL(request.url);
@@ -888,7 +888,7 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
     stampDelivery(
       response.headers,
       released.page,
-      answeringRelease(request, env, releases),
+      settling(env) ? manifest : releases[0],
     );
     response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
     response.headers.set("Access-Control-Allow-Origin", "*");

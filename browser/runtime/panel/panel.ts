@@ -52,10 +52,10 @@
  *   names its scope beside its own ✕ (`modeName`). A mode that still takes the user's
  *   presses is named on screen whatever else stands. A panel folded to the Leaf icon
  *   shows the row while a page mode stands, and folds again as it ends; Go-to leaves
- *   the fold, since its hints show it (`panelRow`). The
- *   menu opens over a mode and gives it back on Escape; while it stands its search
- *   holds the field, and the mode's name and ✕ stay beside the search, which has no ✕
- *   of its own. Outside the menu the field takes no words
+ *   the fold, since its hints show it (`panelRow`). The menu opens over a mode and
+ *   gives it back on Escape; while it stands its search holds the field, and the
+ *   mode's name and ✕ stay beside the search, which has no ✕ of its own. Outside the
+ *   menu the field takes no words
  *   (field-readings.js, `still`), offering neither Reply nor the microphone, so the row
  *   reads whose turn it is or the status, Close and esc at the field's end while Escape
  *   would end the mode (`modeClose`), the name and the ✕. The user chose this: the
@@ -509,7 +509,7 @@ function panelCore({
     const words = hasFieldDraft(get);
     const reading = get(field.reading);
     const selection = !search && reading.says === "selection" && words;
-    const { anchored, folded } = panelRow(get);
+    const { anchored, held, folded } = panelRow(get);
     const statusModel = panelStatus(get);
     const exit = fieldExit(get);
     // A view's Close ends the line its presses stand on: a list's tabs at its foot, or
@@ -540,7 +540,9 @@ function panelCore({
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
-      corner: !anchored && get(boxPointerAtom) === "corner",
+      // The fold's corner mark, offered where the fold runs: not while a page mode holds
+      // the row up (keys.js, the fold's row).
+      corner: !anchored && !held && get(boxPointerAtom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread

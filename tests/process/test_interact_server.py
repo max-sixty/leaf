@@ -4307,7 +4307,9 @@ def test_a_snapshot_holds_declared_data_media_with_the_current_value(
     with hosting_model.TemporaryPageServer(
         page_dir, token=TOKEN, page_options={"page_snapshot": snapshot}
     ) as preview:
-        assert fetch(preview.origin + urls[1])[1] == second.read_bytes()
+        with urllib.request.urlopen(f"{preview.origin}{urls[1]}?t={TOKEN}") as answer:
+            assert answer.read() == second.read_bytes()
+            assert answer.headers["Content-Security-Policy"] == "sandbox"
         state = json.loads(fetch(preview.origin + "/api/state")[1])
         assert (
             state["data"]["sources"]["images"]["value"]["images"][0]["url"] == urls[1]
@@ -4382,6 +4384,25 @@ def test_a_preview_uses_the_validated_module_graph_after_a_later_edit(page_dir):
             "/revisions/r999-deadbeefdeadbeef.html",
         ):
             assert fetch(preview.origin + path)[0] == 404
+
+
+def test_a_media_drawing_opens_as_a_picture_and_a_recording_plays(
+    server, page_dir, tmp_path
+):
+    """The image viewer opens a picture in a tab of its own, where an SVG is a document. A
+    recording's tab holds the browser's player, which fetches the file itself, so it
+    answers under no policy."""
+    drawing, recording = tmp_path / "logo.svg", tmp_path / "clip.webm"
+    drawing.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"><rect width="9"/></svg>'
+    )
+    recording.write_bytes(b"\x1a\x45\xdf\xa3")
+    policies = []
+    for added in media_model.cmd_media(page_dir, [drawing, recording]):
+        with urllib.request.urlopen(f"{server}{added['path']}?t={TOKEN}") as answer:
+            assert answer.read() == Path(added["source"]).read_bytes()
+            policies.append(answer.headers["Content-Security-Policy"])
+    assert policies == ["sandbox", None]
 
 
 def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):

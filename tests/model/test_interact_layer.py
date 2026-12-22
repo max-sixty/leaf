@@ -2263,7 +2263,7 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     monkeypatch.setattr(
         layer_model,
         "_composition",
-        lambda *args: composed.append(args) or composition(*args),
+        lambda *args, **kwargs: composed.append(args) or composition(*args, **kwargs),
     )
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "go"}
     hooks_model.cmd_hook("claude-code", prompt)

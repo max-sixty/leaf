@@ -55,16 +55,23 @@ from leaf.source.render_probes import (
 @dataclass(frozen=True, slots=True)
 class RenderReading:
     """What the browser gate read of a revision: its findings, of which an `error`
-    refuses it and `advice` does not. `complete` is False when the gate stopped before
-    it had read the page through, as it does at a page that cannot start or under a
-    browser that fails. One of the findings then says what stopped it. `visuals` is what
-    each visual in the page draws at the desktop window, by the visual's id
-    (`drawnVisuals` in `render-probes/widgets.js`), and empty where the gate stopped
-    before it read them."""
+    refuses it and `advice` does not.
+    `arrangement` is each swept width at which the page's own arrangement is at its
+    tightest before it changes, with what changes. `complete` is False when the gate
+    stopped before it had read the page through, as it does at a page that cannot
+    start or under a browser that fails. One of the findings then says what stopped
+    it. `visuals` is what each visual in the page draws at the desktop window, by the
+    visual's id (`drawnVisuals` in `render-probes/widgets.js`), and empty where the
+    gate stopped before it read them. `has_on_user` is whether the rendered revision's
+    served view listed any item waiting on the user
+    (`browser.views[here].on_lists.on_user`), or True when that view was absent or
+    unread."""
 
     findings: list[Finding]
+    arrangement: list[tuple[int, str, str]]
     complete: bool = True
     visuals: dict[str, dict] = field(default_factory=dict)
+    has_on_user: bool = True
 
     @property
     def failures(self) -> list[Finding]:
@@ -91,18 +98,16 @@ def _render_page(
     page_declarations=None,
     page_code=None,
     scheme="light",
-    screens=None,
+    on_user=None,
 ):
     """Read and report the browser gate on one page at `viewport` in `scheme`:
     the findings that refuse the revision, the ResizeObserver loop notices its retry
     policy judges (`version.render_revision`), and whether every reading completed.
 
-    `then`, when given, is handed the settled page, its registry and `screens` after
-    every reading here, for additional revision-level readings before the page closes.
-    `page_code`, when given, is a list this page's page-code reading
-    (`page_code.PageCode`) fills once the page is ready; where it fails the page,
-    nothing more is read. `screens`, when given, takes the screens the author reads
-    (`screens.PageScreens`) of a page that got ready."""
+    `then`, when given, is handed the settled page and its registry after every reading
+    here, for additional revision-level readings before the page closes. `page_code`,
+    when given, is a list this page's page-code reading (`page_code.PageCode`) fills
+    once the page is ready; where it fails the page, nothing more is read."""
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -226,8 +231,9 @@ def _render_page(
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.
         here = rendered_revision(url, state)
-        view = state["browser"]["views"].get(str(here))
-        asks = view is None or bool(view["on_lists"]["on_user"])
+        if on_user is not None:
+            view = state["browser"]["views"].get(str(here))
+            on_user.append(view is None or bool(view["on_lists"]["on_user"]))
     except PlaywrightTimeout as e:
         # The first line only: the rest is playwright's call log, which says
         # nothing about the page that a reader of this failure needs.
@@ -305,19 +311,12 @@ def _render_page(
     )
     found = _page_findings(context)
     heard = len(errors)
-    if unready is not None:
-        screens = None
     if then is not None:
-        then(page, registry, screens)
-    # Last, because opening a thread changes what the page shows `then`, the walk through
-    # the page's questions opens the views that hold them, and `after` mutates preview
-    # controls last while still collecting any errors those switches throw.
+        then(page, registry)
+    # Last, because opening a thread changes what the page shows `then`, and `after`
+    # mutates preview controls last while still collecting any errors those switches throw.
     found += thread_findings(context, found)
     found += output_findings(output_values(page), registry, page_declarations)
-    if screens is not None and asks:
-        finish_at_top(page)
-        screens.questions(page)
-        finish_at_top(page)
     if after is not None:
         after(page, registry)
     found += errors[heard:]
@@ -333,7 +332,6 @@ def _render_revision_attempt(
     page_declarations=None,
     page_code=None,
     scheme: str = "light",
-    screens=None,
 ) -> tuple[RenderReading, list]:
     """Everything wrong with a served revision that only a browser can see, read on one
     page loaded at the `desktop` viewport in `scheme`: a
@@ -383,10 +381,12 @@ def _render_revision_attempt(
     opened_pages = []
     samples = []
     advice = []
+    arrangement = []
     visuals = []
+    on_user = []
     steps = sorted({*SWEEP_WIDTHS, desktop["width"]}, reverse=True)
 
-    def desktop_sweep(page, registry, screens):
+    def desktop_sweep(page, registry):
         open_tags = open_widgets(registry)
         # Read the desktop viewport before the sweep changes it. The page is already
         # loaded and settled at `desktop`; only finish any motion or scroll a prior
@@ -398,13 +398,10 @@ def _render_revision_attempt(
         samples.append(
             (desktop["width"], evaluate_probe(page, "geometryReading", open_tags))
         )
-        if screens is not None:
-            screens.arrival(page)
         widths = sweep(page, steps, open_tags)
         samples.extend(widths)
         advice.extend(shrunk_label_advice(widths))
-        if screens is not None:
-            screens.expansions(page, arrangement_changes(widths))
+        arrangement.extend(arrangement_changes(widths))
         # Back to the desktop viewport for the readings `_render_page` takes after `then`.
         settle_at(page, desktop["width"], desktop["height"])
 
@@ -426,7 +423,7 @@ def _render_revision_attempt(
             page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,
-            screens=screens,
+            on_user=on_user,
         )
     except PlaywrightError:
         for page in opened_pages:
@@ -434,11 +431,13 @@ def _render_revision_attempt(
                 close_render_page(page)
         raise
     if page_code:
-        return RenderReading([]), []
+        return RenderReading([], []), []
     reading = RenderReading(
         [*dict.fromkeys(found), *swept_faults(samples), *advice],
+        arrangement,
         complete,
         visuals[0] if visuals else {},
+        not on_user or any(on_user),
     )
     return reading, list(dict.fromkeys(notices))
 
@@ -452,7 +451,6 @@ def render_revision(
     scheme: str = "light",
     page_declarations=None,
     page_code: list | None = None,
-    screens=None,
 ) -> RenderReading:
     """Read a revision at the `desktop` window in `scheme`, confirming a complete
     attempt that reports a ResizeObserver loop notice. Advice is the first attempt's:
@@ -460,8 +458,7 @@ def render_revision(
 
     `page_code`, where given, is a list the first attempt's page fills with its
     page-code reading (`page_code.PageCode`); where that fails the page, the reading
-    stops there and holds nothing. `screens`, where given, takes the first attempt's
-    page's screens (`screens.PageScreens`).
+    stops there and holds nothing.
 
     Chrome can emit the notice once under load, while a layout feedback loop emits it
     on every rendering. The unit here is the whole gate, including its replay probes: a
@@ -482,7 +479,7 @@ def render_revision(
     def retain(found):
         failures.extend(failure for failure in found if failure not in failures)
 
-    def attempt(page_code=None, screens=None):
+    def attempt(page_code=None):
         try:
             return _render_revision_attempt(
                 browser,
@@ -492,13 +489,12 @@ def render_revision(
                 page_declarations=page_declarations,
                 page_code=page_code,
                 scheme=scheme,
-                screens=screens,
             )
         except PlaywrightError as error:
             failure = Finding("gate-failed", values={"error": str(error).strip()})
-            return RenderReading([failure], complete=False), []
+            return RenderReading([failure], [], complete=False), []
 
-    first, notices = attempt(page_code, screens)
+    first, notices = attempt(page_code)
     if page_code:
         return first
     retain(first.failures)

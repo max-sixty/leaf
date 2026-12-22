@@ -51,8 +51,12 @@ def stand_in_other_pages(page) -> None:
         return
     if page.context.browser.browser_type.name == "chromium":
         cdp = page.context.new_cdp_session(page)
+        main = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
 
         def stand_in(paused) -> None:
+            if paused["frameId"] == main:
+                cdp.send("Fetch.continueRequest", {"requestId": paused["requestId"]})
+                return
             cdp.send(
                 "Fetch.fulfillRequest",
                 {

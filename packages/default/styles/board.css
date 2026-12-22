@@ -241,43 +241,54 @@ lf-card > details > summary {
   font: var(--lf-font-compact);
   color: var(--lf-muted);
 }
-/* A dragged card stands as the slot the drop would fill. */
-lf-card.lf-ghost {
-  opacity: 0.4;
-  border-style: dashed;
-  border-color: var(--lf-accent);
-}
 /* A held card says so with its contour. The lift's shadow alone does not show on the
    dark paper, which left a card grabbed by keyboard looking exactly like one whose grip
    is merely focused. */
 lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
-  border-color: var(--lf-accent);
+  border: 1px dashed var(--lf-accent);
 }
-/* The label under the pointer carries a compact card label without duplicating its live
- * controls, in the face of the title it repeats (`lf-card > strong`) rather than the
- * page's prose around the board. The board gives it the card's width and the title
- * takes up to two lines. */
-lf-board .lf-motion-preview {
+/* Where a held card would land: its column, and a line in the gap beside the card it
+   lands next to. The column says it alone where that line is out of view, as at the end
+   of a short column beside a long one. */
+lf-column.lf-lands-in {
+  background: var(--lf-field);
+  border-radius: var(--lf-r);
+}
+lf-card:is(.lf-lands-before, .lf-lands-after)::after {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  inset-block-start: calc(-1px - var(--lf-sp-2) / 2 - 1.5px);
+  block-size: 3px;
+  border-radius: var(--lf-r);
+  background: var(--lf-accent);
+}
+lf-card.lf-lands-after::after {
+  inset-block: auto calc(-1px - var(--lf-sp-2) / 2 - 1.5px);
+}
+/* The card's name under the pointer that drags it. `Sortable` writes how far the pointer
+   has gone from the press, plus what the page has scrolled, which the anchor makes up
+   for. */
+lf-card.lf-inhand {
+  anchor-name: --lf-inhand;
+  cursor: grabbing;
+}
+lf-card.lf-inhand::after {
+  content: attr(label);
   position: fixed;
-  z-index: 1;
+  position-anchor: --lf-inhand;
+  inset: anchor(top) auto auto anchor(left);
+  translate: var(--sortable-drag-x, 0px) var(--sortable-drag-y, 0px);
+  inline-size: anchor-size(width);
   box-sizing: border-box;
-  /* Follow the grip until an edge would cut off the title. */
-  --lf-label-height: calc(2lh + 2 * var(--lf-sp-2) + 2px);
-  width: min(var(--lf-drag-width), 100%);
-  left: clamp(0px, var(--lf-drag-x), 100% - var(--lf-drag-width));
-  top: clamp(0px, var(--lf-drag-y), 100% - var(--lf-label-height));
   padding: var(--lf-sp-2) var(--lf-card-inset);
+  z-index: 1;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-title);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
 }

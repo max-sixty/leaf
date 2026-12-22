@@ -15,10 +15,13 @@
  * the browser skips off screen (`content-visibility: auto`) is drawn for the
  * landing (`drawForLanding`), so its estimated size cannot throw off the jump.
  *
- * Travel gets the current threads and the synchronous thread refresh from the
- * application root, so geometry code never imports the presenter. A navigation step keeps the
- * user's original intent while data loads, the target opens and the page paints;
- * newer input or another navigation step cancels its landing, but not the loading. Each navigation step
+ * Travel is the one navigation owner. It runs every route to a thread above the thread
+ * opening (thread-routes.js; records/thread/destination.js), and the moves that keep
+ * the user in a thread as the readers drawing it change, and the surfaces over the
+ * page supply what they do as an arrival lands (`supplyClearance`, `supplyFocus`). One
+ * navigation stands at a time (`navigate`): it keeps the user's original intent while
+ * data loads, the target opens and the page paints, and newer input or a newer
+ * navigation cancels its landing, but not the loading. Each navigation step
  * records where the user is before it moves anything. Every arrival that succeeds and
  * moves the page or lands the user on a stop they weren't on adds that departure to
  * history (records/history.js, `prepareNavigationStep`), so Back returns the user to the item they were on,
@@ -105,12 +108,14 @@ import {
   threadDestination,
   threadLanding,
 } from "../records/thread/placement.js";
+import { focusDestination } from "../dom/focus.js";
 
 
 
 
 
-
+import { createThreadRoutes,                 } from "./thread-routes.js";
+import { createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -271,20 +276,79 @@ export function scrollToPassage(segments                    ) {
   return start.length ? scrollToRange(rangeOf(start)) : undefined;
 }
 
+/** What a surface floating over the page does as an arrival lands under it: puts
+ *  itself away where it would stand over `destination` (panel/keys.js, `clearFor`). */
+
+/** One navigation at a time (`navigate`): the thread it goes to, if any, its intent,
+ *  whether it is still on its way (`landing`), and what its being superseded aborts. */
+
+
 
 
 
 
 
 export function createAnchorTravel({
-  focusForNavigation,
-  threadFocusTarget,
-  clearFor,
-}               ) {
-  let travelIntent = 0;
-  const retainTravel = (retained = retainUserIntent()) => {
-    const intent = ++travelIntent;
-    return restrictUserIntent(retained, () => intent === travelIntent);
+  opening,
+}
+
+
+ ) {
+  // What the surfaces over the page supply for as long as each stands: the floating
+  // panel's putting itself away under a landing (`supplyClearance`), and the margin's
+  // focus on one of its controls, which shows the control's row first where the
+  // annotations are hidden (`supplyFocus`, margin-roving.js).
+  const clearance = createStateAtom                 (null);
+  const marginFocus = createStateAtom                                (null);
+  const supplied =
+       (atom                                              ) =>
+    (value   ) => {
+      atom.set(value);
+      return () => {
+        if (atom.peek() === value) atom.set(null);
+      };
+    };
+  const clearFor           = (destination, landed) =>
+    clearance.peek()?.(destination, landed);
+  // A placement through the margin where it stands, with `focusDestination`'s arguments.
+  const focusForNavigation                          = (node, cause, options) =>
+    (marginFocus.peek() ?? focusDestination)(node, cause, options);
+
+  // The navigation the user's latest gesture started. A newer one supersedes it: its
+  // intent ends, so it commits no handover, focus or history step, and an open it has
+  // under way in the primary reader ends (thread-routes.js). Its end, once it has
+  // landed or given up, leaves the intent standing for what it hands on.
+  const navigation = createStateAtom              (null);
+  function navigate(
+    retained             = retainUserIntent(),
+    thread                = null,
+  )             {
+    navigation.peek()?.superseded.abort();
+    const superseded = new AbortController();
+    const intent = restrictUserIntent(
+      retained,
+      () => navigation.peek()?.superseded === superseded,
+    );
+    navigation.set({ thread, intent, landing: true, superseded });
+    return {
+      intent,
+      signal: superseded.signal,
+      end: () => {
+        const now = navigation.peek();
+        if (now?.superseded === superseded && now.landing)
+          navigation.set({ ...now, landing: false });
+      },
+    };
+  }
+  const retainTravel = (retained = retainUserIntent()) => navigate(retained).intent;
+  // Whether a navigation to the thread `id` names may still land the user there itself.
+  const travellingTo = (id        ) => {
+    const now = navigation.peek();
+    return Boolean(
+      now?.landing &&
+      now.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id) &&
+      now.intent(),
+    );
   };
 
   // Place once after exposure and presentation. Resolve again after focus,
@@ -664,28 +728,6 @@ export function createAnchorTravel({
     return arrived;
   }
 
-  // The threads a travel is taking the user to, each with the intents that may still
-  // land it. Drawing a thread's part can take it off the margin entry or card the user
-  // stands on, and the reading of where threads are drawn then carries them to where it
-  // stands (records/thread/destination.js, `goOn`); a travel that may still land takes
-  // them there instead, as its departure says.
-  const travelling = new Map                         ();
-  const travellingTo = (id        ) =>
-    [
-      ...(travelling.get(threadNamed(id, readAtom(threadStateAtom))?.id ?? id) ?? []),
-    ].some((intent) => intent());
-  async function travelTo   (id        , intent            , work                  ) {
-    const key = threadNamed(id, readAtom(threadStateAtom))?.id ?? id;
-    const intents = travelling.get(key) ?? new Set();
-    travelling.set(key, intents.add(intent));
-    try {
-      return await work();
-    } finally {
-      intents.delete(intent);
-      if (!intents.size && travelling.get(key) === intents) travelling.delete(key);
-    }
-  }
-
   // Has the widget holding a thread's target draw the part its anchor names, and
   // resolves whether the travel may still land once placement has placed the thread
   // again where the widget drew it (records/thread/anchor-placement.js, `placeAgain`). A visual settles on its part, including cancelling a pending
@@ -704,32 +746,9 @@ export function createAnchorTravel({
     return mayArrive();
   }
 
-  // The same, for a route that has yet to choose where the thread shows, since drawing
-  // its part can give it a seat on the page (records/thread/destination.js).
-  const revealThread = (id        , intent                        ) => {
-    const mayArrive = retainTravel(intent);
-    return travelTo(id, mayArrive, () => drawThread(id, mayArrive));
-  };
-
-  // `departure` is the route's, read where the user stood before the route changed
-  // anything (records/thread/destination.js), or null for an arrival that adds no entry.
-  const scrollToThread = (
-    id        ,
-    options
-
-
-
-
-
-
-
-
-     ,
-  ) => {
-    const mayArrive = retainTravel(options.intent);
-    return travelTo(id, mayArrive, () => travelToThread(id, mayArrive, options));
-  };
-
+  // A route's travel to a thread's place, inside the route's navigation
+  // (thread-routes.js): `departure` is the route's, read where the user stood before the
+  // route changed anything, or null for an arrival that adds no entry.
   async function travelToThread(
     id        ,
     mayArrive            ,
@@ -789,7 +808,7 @@ export function createAnchorTravel({
         const target = !focus
           ? null
           : part
-            ? threadFocusTarget(id, { part, page: true })
+            ? opening.threadFocusTarget(id, { part, page: true })
             : (anchor?.part && source && addressedFocus(source, anchor.part)) ||
               (targetElement(placement) ?? targetPlace(placement));
         return threadLanding(id, target, block);
@@ -814,6 +833,14 @@ export function createAnchorTravel({
     );
   }
 
+  const threads = createThreadRoutes(opening, {
+    navigate,
+    travellingTo,
+    arrive,
+    revealThread: drawThread,
+    scrollToThread: (id, { intent, ...options }) => travelToThread(id, intent, options),
+  });
+
   return {
     arrive,
     arriveEditor,
@@ -821,8 +848,12 @@ export function createAnchorTravel({
     followFragment,
     returnToFragment,
     navigateToDatum,
-    revealThread,
-    scrollToThread,
-    travellingTo,
+    openPageThread: threads.openPageThread,
+    showElement: threads.showElement,
+    focusForNavigation,
+    supplyClearance: supplied(clearance),
+    supplyFocus: supplied(marginFocus),
+    // Travel's passive moves and keys, for as long as the document's root stands.
+    layer: threads.layer,
   };
 }

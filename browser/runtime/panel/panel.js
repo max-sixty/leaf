@@ -259,7 +259,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
-import { registered } from "../lib/effect-helpers.js";
+
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -316,7 +316,6 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  readThreadsFrom,
   restSeated,
   selectOnListTab,
 
@@ -376,6 +375,9 @@ import { wordsText } from "../base/voice.js";
 
 
 
+
+
+
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import { focusDestination, getLastLocation, onCurrentLocation } from "../dom/focus.js";
@@ -390,7 +392,6 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
-
 
 
 
@@ -460,6 +461,8 @@ function panelCore({
   onMe,
   withdraw,
   threadOpening,
+  showElement,
+  supplyClearance,
   resumeDraft,
   messageCommands,
   commentOnTarget,
@@ -470,6 +473,7 @@ function panelCore({
     threadActions,
     registerChromeThreadPresentation,
     threadOpening,
+    showElement,
     firstUnread,
   });
   const onLists = createOnLists({
@@ -816,6 +820,7 @@ function panelCore({
       followPagePlace(host),
       putAwayFrom(host),
       keys.giveWayAt(),
+      supplyClearance(keys.clearFor),
       followGestures(host),
       unstand,
     ];
@@ -901,13 +906,10 @@ function panelCore({
       thread: thread.card,
     },
     yieldToMode,
-    clearFor: keys.clearFor,
     pageComment: field.pageComment,
     showForSample: thread.showForSample,
     openThread: thread.openThread,
     showTask: onLists.showTask,
-    captureCurrentLocation: thread.captureCurrentLocation,
-    restoreCurrentLocation: thread.restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -1128,7 +1130,6 @@ export function createPanel(options              ) {
       FloatingPanel.toLayer(Panel),
       Layer.effectDiscard(
         Effect.gen(function* () {
-          yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
         }),
       ),

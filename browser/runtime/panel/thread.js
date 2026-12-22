@@ -7,7 +7,8 @@
    - A thread arrives as any view does (`arrive`), and its card's first draw lands the
      reader where its visit asks (`visit`).
    - Its head line's news and Resolve hold the view's height through what they change.
-   - Its place is carried across a revision (`captureCurrentLocation`). */
+   A revision leaves the view standing, since the root keeps it, and the opening with
+   it (records/thread/destination.js). */
 import {
   fieldEditor,
   panelNodes,
@@ -41,21 +42,20 @@ import {
   threadArrived,
 } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
-
 import { coarsePointer } from "../base/pointer.js";
 import { currentLocationIn, focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { scrollToEnd } from "../dom/scrolling.js";
-import { retainUserIntent,                 } from "../dom/user-intent.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
 
 
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
+
 
 
 
@@ -64,11 +64,7 @@ import { openingPart } from "../records/thread/focus.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { PANEL, showHeld } from "../records/thread/held-news.js";
-import {
-  readingIn,
-  showReading,
-  showReturnTurn,
-} from "../records/thread/reply-landing.js";
+import { showReturnTurn } from "../records/thread/reply-landing.js";
 import {
   declareThreadParts,
   drawnThreadId,
@@ -87,10 +83,8 @@ import { threadByKey, threadOf } from "./panel-routes.js";
 
 /** Where a thread's view lands the reader once its card has drawn: at the turn the user
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
- *  end; after a press on its held news, at the first message the news showed, among those
- *  not `before` it; and reopened where the user had read it to (`reading`,
- *  `restoreCurrentLocation`). */
-
+ *  end; and after a press on its held news, at the first message the news showed, among
+ *  those not `before` it. */
 
 
 
@@ -144,8 +138,11 @@ export function createPanelThread({
   threadActions,
   registerChromeThreadPresentation,
   threadOpening,
+  showElement,
   firstUnread,
 }
+
+
 
 
 
@@ -240,7 +237,6 @@ export function createPanelThread({
     const { landing } = visiting();
     visitWith({ landing: null });
     if (landing?.at === "end") scrollToEnd(view);
-    else if (landing?.at === "reading") showReading(view, landing.reading);
     else if (landing?.at === "news") {
       const shown = messagesIn(outlet).find(
         ({ dataset }) => !landing.before.has(dataset.lfMessage ?? ""),
@@ -436,74 +432,6 @@ export function createPanelThread({
     });
   }
 
-  // A live revision carries the thread open here, and where its view was read to,
-  // across it (features/version.js, `patchLocations`): the reader is still at
-  // it, so the view comes back as they left it, with the user in it where they were,
-  // and with the reply's own editing continuity handing back the field. A revision
-  // installed in place keeps the view, which still shows the thread, so its restore
-  // changes nothing. A view opened by the user's next visit does not come back
-  // (state/restore-state.js); this is not that.
-  function captureCurrentLocation() {
-    const at = focused(readAtom);
-    const top = panelTop();
-    const view = threadView();
-    if (!top?.thread || !view) return null;
-    const inView = [view, panelNodes()?.head].some(
-      (part) => at && at !== document.body && renderedUnder(at, part),
-    );
-    // Where the user is in the thread, on its view, a message or its head line, whose
-    // Resolve and Show on page stand for the view, as history names it (records/carry.js,
-    // `focusKey`); the field's reply is its editing continuity's.
-    const focus = inView ? focusKey(at) : null;
-    return {
-      thread: threadByKey(top.thread, readAtom(threadStateAtom))?.key ?? top.thread,
-      reading: readingIn(view),
-      focus: focus?.on === "reply" ? null : focus,
-    };
-  }
-
-  // The view opens again through the thread's route, which keeps one thread open
-  // (records/thread/destination.js), so a card a walk opened since closes. The route has this
-  // panel open the view in the task that asks (`reveal`), so the landing set after it
-  // is the one the view's drawing lands at, and the user goes back to what they were on
-  // in it once it is drawn.
-  async function restoreCurrentLocation(
-    currentLocation                                           ,
-    intent             = retainUserIntent(),
-  ) {
-    const thread =
-      currentLocation && threadByKey(currentLocation.thread, readAtom(threadStateAtom));
-    if (!thread || !intent()) return false;
-    const { reading, focus } = currentLocation;
-    const returnFocus = () => {
-      const view = threadView();
-      if (focus && view)
-        intent.handoff(() =>
-          focusByKey(
-            focus,
-            () => view,
-            (target) => intent() && !currentLocationIn(readAtom, target),
-          ),
-        );
-    };
-    if (panelTop()?.thread === thread.key && threadView()) {
-      returnFocus();
-      return true;
-    }
-    const opened = threadActions.open(thread.key, {
-      reader: "primary",
-      part: "thread",
-      focus: false,
-      travel: false,
-      scroll: false,
-      intent,
-    });
-    if (reading) visitWith({ landing: { at: "reading", reading } });
-    const shown = Boolean(await opened);
-    if (shown) returnFocus();
-    return shown;
-  }
-
   // A thread arriving in the view, which the reading of where the open thread is drawn
   // puts here as a route the panel's reader takes does (its `reveal`) or the panel's
   // own act does (`showThread`), opens as any view does (`transition`), once per
@@ -684,7 +612,7 @@ export function createPanelThread({
     const thread = panelThread();
     if (!thread) return;
     const target = placedThread(readAtom, thread.id)?.messageTarget;
-    if (target) void threadOpening.showElement(target, retainUserIntent());
+    if (target) void showElement(target, retainUserIntent());
     else showOnPage(thread.key);
   }
   return {
@@ -700,8 +628,6 @@ export function createPanelThread({
     showThread,
     showForSample,
     openThread,
-    captureCurrentLocation,
-    restoreCurrentLocation,
     bind,
   };
 }

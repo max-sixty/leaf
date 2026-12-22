@@ -78,7 +78,7 @@ import type { OptionsOpen } from "./anchored-comment-box.js";
 import type { EventMap } from "../../../types/contract.js";
 import type {
   SendFrame,
-  createThreadDestinations,
+  OpenThread,
 } from "../../records/thread/destination.js";
 import type { BoxFocusHandoff } from "./surface.js";
 import type {
@@ -131,7 +131,7 @@ export type AnchoredCommentBoxOptions = {
   // The user coming into the comment's field, and leaving it (surface.js).
   fieldFocused: () => unknown;
   fieldBlurred: () => unknown;
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openPageThread: OpenThread;
   anchorTravelAt: (anchor: Anchor | null) => Element | Range | null;
   boxAnchorAt: (get: AtomRead) => Anchor | null;
   boxPointAt: () => Element | null;

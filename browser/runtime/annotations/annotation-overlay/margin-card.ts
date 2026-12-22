@@ -279,6 +279,7 @@ import type {
   ThreadPart,
   ThreadReader,
   createThreadDestinations,
+  OpenThread,
 } from "../../records/thread/destination.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { Side } from "./comment-placement.js";
@@ -457,7 +458,7 @@ export function createMarginCard({
     options: { accompanies: boolean },
   ) => Element | null;
   placedAt?: ThreadPlacements["placedAt"];
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openPageThread: OpenThread;
   openInPanel: (id: string) => unknown;
   onClose: (closed: CardIntent | null) => void;
   // The card's own close, from its Close and its Escape, which the margin lands.

@@ -96,12 +96,15 @@ import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 import type { Box } from "../base/box.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
+import type {
+  createThreadDestinations,
+  OpenThread,
+} from "../records/thread/destination.js";
 
 type ThreadDestinations = Pick<
   ReturnType<typeof createThreadDestinations>,
-  "openPageThread" | "threadAtCurrentLocation"
->;
+  "threadAtCurrentLocation"
+> & { openPageThread: OpenThread };
 type ShowDraft = ReturnType<typeof createWritingResume>["showDraft"];
 type Stops = {
   keys: string[];

@@ -62,7 +62,7 @@ import { questionPlace, workAtom, questionSource, readWork } from "../work/place
 import { inChrome, MESSAGE_BODY } from "../../base/ui-marks.js";
 import type { Question, Task } from "../../state/semantic-application.js";
 import type { Arrive } from "../../dom/arrival-plan.js";
-import type { createThreadDestinations } from "../thread/destination.js";
+import type { OpenThread } from "../thread/destination.js";
 import type { focusDestination } from "../../dom/focus.js";
 
 // What the view is handed: a question, which it places, or a task, which it passes by.
@@ -145,7 +145,7 @@ export function createQuestionView({
   sourceControls,
 }: {
   arrive: Arrive;
-  openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openPageThread: OpenThread;
   focusForNavigation: typeof focusDestination;
   // The controls that act for a widget where a surface shows them, as the margin shows
   // a suggestion's; a widget that draws no box is answered at these (`arrivalFocus`).

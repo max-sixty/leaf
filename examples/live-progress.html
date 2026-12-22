@@ -633,16 +633,20 @@
           </p>
           <lf-options id="lp-rollback">
             <lf-option id="lp-rollback-now" label="Roll back to checkout-v1">
-              <small class="lf-tag warn">immediate</small>
               <strong>Roll back to <code>checkout-v1</code></strong>
-              New checkouts go back to v1 within a minute. We fix the export and start
-              the release again tomorrow.
+              <small class="lf-tag warn">immediate</small>
+              <p>
+                New checkouts go back to v1 within a minute. We fix the export and start
+                the release again tomorrow.
+              </p>
             </lf-option>
             <lf-option id="lp-rollback-hold" label="Hold at 25% until 14:32">
-              <small class="lf-tag">about 7 minutes</small>
               <strong>Hold at 25% until 14:32</strong>
-              The ledger agent keeps tracing the order. If it hasn’t found the row by
-              then, I’ll roll back.
+              <small class="lf-tag">about 7 minutes</small>
+              <p>
+                The ledger agent keeps tracing the order. If it hasn’t found the row by
+                then, I’ll roll back.
+              </p>
             </lf-option>
           </lf-options>
         </lf-group>

@@ -284,7 +284,7 @@ export const DraftName = UiAtom.family(
 const TOOLS = [
   ["edit", "mark"],
   ["save", "mark"],
-  ["cancel", "word"],
+  ["cancel", "inline"],
 ]         ;
 // The nodes the draft's Commands look up: its own element, the saved words' body, and
 // the open editor.
@@ -1078,7 +1078,7 @@ export const Draft = Html.component({
                     actionPress(
                       h,
                       role,
-                      "",
+                      role === "inline" ? "lf-draft-discard" : "",
                       undefined,
                       {
                         key,
@@ -1091,7 +1091,8 @@ export const Draft = Html.component({
                         keys
                           .control(press, `draft.${key}`)
                           .attr("data-lf-draft-action", key)
-                          .children(role === "word" ? "Discard" : null)
+                          .attr("data-lf-hint", role === "inline" ? "" : undefined)
+                          .children(role === "inline" ? "Discard" : null)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>
                             DraftMessage.PressedTool({

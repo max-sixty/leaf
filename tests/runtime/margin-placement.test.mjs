@@ -418,7 +418,13 @@ test("a block's below seat is omitted when its bottom lies past floor", () => {
   const tall = [box(24, 100, 300, 900)];
   const home = box(256, 100, 300, 144);
   const room = { cover: [], controls: [], beside: () => false };
-  const space = { size: 44, gap: 4, inset: 0, bounds: box(0, 0, 400, 1000), lane: box(8, 0, 11, 0) };
+  const space = {
+    size: 44,
+    gap: 4,
+    inset: 0,
+    bounds: box(0, 0, 400, 1000),
+    lane: box(8, 0, 11, 0),
+  };
   assert.equal(
     seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
     null,
@@ -698,14 +704,14 @@ test("a seat before its target stands clear of the bars' lane", () => {
   // A 32px price, its pin 31px wide, with the lane 14px off its start edge.
   const price = [box(340, 145, 372, 172)];
   const home = box(338, 145, 369, 171);
-  const seats = (lane) =>
+  const seats = (lane, { right = 800, passage = false, standing } = {}) =>
     seatsBy(
       price,
       home,
       false,
-      false,
-      { cover: [], beside: () => false },
-      { size: 31, gap: 5, inset: 0, bounds: box(4, 0, 800, 400), lane },
+      passage,
+      { cover: [], beside: (rect) => Boolean(standing && overlaps(standing, rect)) },
+      { size: 31, gap: 5, inset: 0, bounds: box(4, 0, right, 400), lane },
     );
   const left = seats({ left: 323, right: 326 });
   assert.deepEqual(left.outsideLeft, box(287, 145, 318, 171));
@@ -717,6 +723,20 @@ test("a seat before its target stands clear of the bars' lane", () => {
   // A passage deep in its line stands far from its block's lane, so its seat keeps by it.
   const far = seats({ left: 10, right: 13 });
   assert.deepEqual(far.outsideLeft, box(304, 145, 335, 171));
+  // A narrow first cell between a cell and its table's lane keeps its own side: a pin
+  // past it would read as that cell's.
+  const cellLeft = box(316, 145, 336, 172);
+  assert.equal(
+    seats({ left: 304, right: 307 }, { standing: cellLeft }).outsideLeft,
+    null,
+  );
+  const cellRight = box(376, 145, 396, 172);
+  assert.deepEqual(seats({ left: 405, right: 408 }, { standing: cellRight }).before, [
+    null,
+  ]);
+  // A passage's seat the window's edge would hold on the lane isn't offered.
+  const edge = seats({ left: 386, right: 389 }, { right: 410, passage: true });
+  assert.deepEqual(edge.before, [null]);
 });
 
 test("a pin sliding left past a corner control vertically aligns with that control", () => {

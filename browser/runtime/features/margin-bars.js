@@ -148,8 +148,8 @@ const standInId = (key        ) => `lf-change-gap-${encodeURIComponent(key)}`;
 // as the marks it draws round itself do, so the paint beside an item stands clear of
 // its marker; or `rect`, its placement's reading, where no part of it shows.
 const inked = (target         , rect     )      => inkedBox(target) ?? rect;
-// The lane a target's bars stand in, which a pin beside the target keeps clear of whether
-// or not a bar stands there (pin-seating.js): `CLEAR` outside the marks round what the
+// The lane a target's bars stand in, which a pin's seat keeps clear of
+// (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell, so the bar stands in the

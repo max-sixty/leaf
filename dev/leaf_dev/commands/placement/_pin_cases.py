@@ -300,9 +300,9 @@ CASES = (
         ({"element": "chart-rows-1"}, {"element": "chart-rows-3"}),
         allow={"drawings": ("desktop", "phone")},
         why="The room between the window's edge and the lane where a row's bars stand is"
-        " narrower than a pin, and every other place by the row is on Ask, words or a drawing, so the"
-        " pin stands on a drawing, the end of a meter or a sparkline, rather than over a"
-        " figure.",
+        " narrower than a pin, and every other place by the row is on Ask, words or a"
+        " drawing, so the pin stands on a drawing, the end of a meter or a sparkline,"
+        " rather than over a figure.",
     ),
     Case(
         "bar-or-figure",

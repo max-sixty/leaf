@@ -198,7 +198,8 @@ export const inSeatingOrder =                (rows              ) =>
 // above seat hangs off quoted words. `cover` is what a pin keeps off, and `beside` says
 // whether another block stands across a rect (pin-seating.js, `coverIn`). `lane` is where
 // the target's bars stand (features/margin-bars.js, `barLane`): a seat beside the subject
-// that would meet it stands `gap` beyond it instead, whether or not a bar stands there.
+// that would meet it stands `gap` beyond it instead, whether or not a bar stands there,
+// and is offered only where no other block stands in the room it passes.
 //
 // A seat outside the subject, beside its corner or its last word, is offered only where
 // no other block stands level with the part it stands by: a pin in a neighbour's box
@@ -251,10 +252,14 @@ export function seatsBy(
     const seat = passage ? boundedHome(edge, bounds) : edge;
     const level = {
       ...seat,
+      left: Math.min(near, seat.left),
       top: Math.max(seat.top, part.top),
       bottom: Math.min(seat.bottom, part.bottom),
     };
-    return seat.right < part.left || level.bottom <= level.top || beside(level)
+    return seat.right < part.left ||
+      meetsLane(seat.left) ||
+      level.bottom <= level.top ||
+      beside(level)
       ? null
       : seat;
   };
@@ -310,16 +315,16 @@ export function seatsBy(
         Math.max(box.left, bounds.left),
       )) ||
     aboveCorner;
-  // A seat outside the target's left edge, `gap` from it or, where the bars' lane stands
-  // there, beyond the lane; offered when no neighbour block stands level with it: lets a
-  // crowded row use a left gutter beside itself without sliding across the viewport away
-  // from the target.
+  // A seat outside the target's left edge, or beyond the lane there, offered when no
+  // neighbour block stands level with it: lets a crowded row use a left gutter beside
+  // itself without sliding across the viewport away from the target.
   const outsideLeft = (() => {
     const near = box.left - gap - size;
     const left = meetsLane(near) ? lane.left - gap - size : near;
     const seat = { left, right: left + size, top: home.top, bottom: home.top + height };
     const level = {
       ...seat,
+      right: near + size,
       top: Math.max(seat.top, box.top),
       bottom: Math.min(seat.bottom, box.bottom),
     };
@@ -342,9 +347,10 @@ export function seatsBy(
 // `floor`, that clears what is there: the empty end of a line below a full one.
 //
 // A pin is meant to read as its target's, so every seat touches the target, or the lane
-// its bars stand in. Its corner seat slid left along the target's top, past the controls, pins and words there, to the
-// first room that covers nothing, is one more clear seat, tried after the others: beside
-// an option's mark, in the room its title leaves, rather than over the heading above.
+// its bars stand in. Its corner seat slid left along the target's top, past the controls,
+// pins and words there, to the first room that covers nothing, is one more clear seat,
+// tried after the others: beside an option's mark, in the room its title leaves, rather
+// than over the heading above.
 // Where no seat is clear, the pin still stands by its target rather than wandering off
 // to room elsewhere on the page, and the reader hides annotations to see what it covers.
 // It takes, of the places by its target that cover no control (where a press would

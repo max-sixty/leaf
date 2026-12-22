@@ -167,13 +167,15 @@ missing, report that the plugin payload is incomplete. Pages usually live at
 `~/.local/state/leaf/pages/<slug>/`, but every command takes the directory explicitly;
 export or copy anything that must outlive the page directory.
 
-In its manual mode, Claude Code stops for the user at each step nothing has approved, and
-a user new to Leaf can't judge a script before they have seen a page. Loading this skill
-approves `leaf` and `jq` commands for the turn, but Claude Code knows them by their literal
-words: a shell variable, a loop, a redirect or another program on the line makes it ask. So
-run them on their own with each path written out, as in
-`leaf page check ~/.local/state/leaf/pages/plan`. Read this skill's files, write and fix
-the page, and open its pictures with your file tools rather than with commands.
+In its manual mode, Claude Code asks the user before each step nothing has approved, and a
+user new to Leaf can't judge those steps before they have seen a page, so take only the
+ones the page needs. Loading this skill approves `leaf` and `jq` commands for the turn,
+matched by their literal words: a shell variable, a loop, a redirect to a file or another
+program in the same call makes it ask. So give them calls of their own with each path
+written out, as in `leaf page check ~/.local/state/leaf/pages/plan`. Every script asks, and
+so does every read or write outside the project, this skill's files and the page included.
+So read the references you need in one command, write the page whole with your file-writing
+tool, and try everything you want to try on the user's project in one script.
 
 ## Follow the user's preferences
 

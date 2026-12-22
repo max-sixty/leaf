@@ -127,7 +127,7 @@ the widget API.
   `arrival_findings`, belongs in the suite, which calls a probe through
   `render_probes.evaluate_probe` for a state no authored page reaches.
 - Where the product already answers a question, use its answer (`root_overflow`,
-  `stored_draft`, `event_log.read_events`); read the page through its public entries
+  `stored_draft`, `event_reader.read_events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Code that runs in
   the page and calls the runtime, or reads data it serves or posts, goes in a

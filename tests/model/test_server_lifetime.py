@@ -57,6 +57,7 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
+from leaf.commands import reconnect as reconnect_model
 from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
@@ -96,6 +97,7 @@ def reaper_retires(page: Path, monkeypatch) -> bool:
         assert code == 0
         raise SystemExit(code)
 
+    served = server_model.read_service(page) or {"server_id": "removed"}
     with monkeypatch.context() as controlled:
         controlled.setattr(
             lifetime_model,
@@ -104,7 +106,7 @@ def reaper_retires(page: Path, monkeypatch) -> bool:
         )
         exiting_through(controlled, retire)
         try:
-            lifetime_model.stop_when_service_ends(page)
+            lifetime_model.stop_when_service_ends(page, served["server_id"])
         except ChecksComplete:
             return False
         except SystemExit:
@@ -119,8 +121,8 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
     """`leaf server stop` while `page init` holds a service down to re-vendor it
     waits for the restart, which holds the page's serving lock until its start is
     done, and then stops the server the restart started: the stop is the later word,
-    and the service ends stopped. Without one, the restart enables the service and
-    starts it as a revival."""
+    and the service ends stopped. Without one, the restart starts the service as a
+    revival."""
     write_record(
         page_dir / "service.json",
         {
@@ -157,7 +159,6 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
         leases_model.serving_locked(page_dir),
         hosting_model.restarting_server(page_dir, harness_model.session_harness()),
     ):
-        assert not read_record(page_dir / "service.json")["enabled"]
         if stopped:
             stopping.start()
             assert waiting.wait(STATED_TIMEOUT), "the stop never reached the lock"
@@ -171,11 +172,61 @@ def test_a_stop_during_a_restart_waits_and_stops_what_it_started(
                 "persistent": True,
                 "revive": True,
                 "harness": harness_model.session_harness(),
+                "deadline": None,
             },
             [],
         )
     ]
     assert read_record(page_dir / "service.json")["enabled"] is not stopped
+
+
+def test_a_replacement_cut_short_leaves_the_page_to_be_served(claimed, monkeypatch):
+    """While one server gives way to another, the page's record says to serve it at
+    every moment, so a process killed anywhere in between leaves a page its session's
+    next prompt serves again, rather than one that reads as stopped. The record ends
+    the old server by naming another."""
+    harness = harness_model.session_harness()
+    assert harness is not None
+    serving(claimed, available_loopback_port(), "session")
+    seen = []
+
+    def old_server_exits(_seconds):
+        service = server_model.read_service(claimed)
+        assert service is not None
+        seen.append(
+            (
+                service["enabled"],
+                lifetime_model.service_ended(service, "fixture-server"),
+            )
+        )
+        leases_model.release_lease(HELD_LEASES.pop())
+
+    monkeypatch.setattr(hosting_model.time, "sleep", old_server_exits)
+    with (
+        pytest.raises(KeyboardInterrupt),
+        leases_model.serving_locked(claimed),
+        hosting_model.restarting_server(claimed, harness),
+    ):
+        assert reconnect_model.to_serve(harness) == [claimed]
+        raise KeyboardInterrupt
+    assert seen == [(True, "replaced")]
+    assert reconnect_model.to_serve(harness) == [claimed]
+
+
+def test_a_hook_past_its_deadline_leaves_the_server_serving(claimed):
+    """A hook with no time left to replace a server doesn't end it: the page's layer
+    isn't renewed yet, so nothing could start another until a later hook renews it."""
+    harness = harness_model.session_harness()
+    assert harness is not None
+    serving(claimed, available_loopback_port(), "session")
+    with (
+        pytest.raises(leases_model.ServerChanging, match="no time left"),
+        leases_model.serving_locked(claimed),
+        hosting_model.restarting_server(claimed, harness, deadline=0),
+    ):
+        pytest.fail("the block ran beside the old server")
+    running = server_model.running_server(claimed)
+    assert running is not None and running["server_id"] == "fixture-server"
 
 
 def test_a_claim_during_a_restart_waits_for_it(page_dir, monkeypatch):
@@ -539,7 +590,7 @@ def test_a_server_has_the_copy_put_in_its_place_restart_it(
     )
     monkeypatch.setattr(lifetime_model, "exit_serving", stopped)
     with pytest.raises(Stopped):
-        lifetime_model.stop_when_service_ends(claimed)
+        lifetime_model.stop_when_service_ends(claimed, "fixture-server")
     if not follows:
         assert attempts == []
         return
@@ -619,7 +670,7 @@ def test_a_replaced_server_hands_over_again_when_ownership_moves_to_another_shap
     )
     monkeypatch.setattr(lifetime_model, "exit_serving", stopped)
     with pytest.raises(Stopped):
-        lifetime_model.stop_when_service_ends(claimed)
+        lifetime_model.stop_when_service_ends(claimed, "fixture-server")
     arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
     assert attempts == [(arguments, None, (root / "bin" / "leaf").resolve())] * 2
 
@@ -1108,7 +1159,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
     monkeypatch.setattr(lifetime_model, "time", SimpleNamespace(sleep=stop_after_check))
     monkeypatch.setattr(lifetime_model, "exit_serving", exited)
     with pytest.raises(Finished):
-        lifetime_model.stop_when_service_ends(page_dir)
+        lifetime_model.stop_when_service_ends(page_dir, "fixture-server")
 
 
 def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(
@@ -1416,7 +1467,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
         )
         ctx.setattr(lifetime_model, "exit_serving", capture_exit)
         with pytest.raises(Stopped):
-            lifetime_model.stop_when_service_ends(page_dir)
+            lifetime_model.stop_when_service_ends(page_dir, "fixture-server")
     assert exited_reasons == [(0, "disabled")]
     check_failures = read_observations(page_dir, types=("lifetime_check_failed",))
     assert len(check_failures) == 1

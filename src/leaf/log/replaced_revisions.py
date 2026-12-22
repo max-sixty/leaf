@@ -1,9 +1,8 @@
 """What the log records of a page's earlier revisions, so that no reading of current
 state parses one (root `AGENTS.md`, "The document starts state; the log changes it").
 
-Every revision but a page's first replaces another, and the event that names its
-bundle (`revision_activation`), an `activation` or the reply or `version` event that
-activates it, carries `replaced`: what the revision it replaces held that the new one
+Every revision but a page's first replaces another, and the event that puts it live
+(`revision_activation`) carries `replaced`: what the revision it replaces held that the new one
 doesn't.
 
 - `asked` lists the widgets that asked the user there and don't ask in the new one

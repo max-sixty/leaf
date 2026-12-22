@@ -135,7 +135,7 @@ def flocked(path: Path, *, deadline: float | None = None):
     What the block wrote through the file is flushed before the lock is let go
     (`flocked_descriptor`).
 
-    A `deadline`, a `time.monotonic()` reading, bounds the wait: a lock not taken
+    A `deadline`, a `time.monotonic()` reading, bounds the wait: a lock still held
     by then raises TimeoutError, for a taker that must finish by a harness's
     deadline more than it must take the lock."""
     events = path.name == EVENTS_FILE
@@ -180,17 +180,19 @@ def flocked_descriptor(path: Path, flags: int, *, deadline: float | None = None)
 
 def acquire(f, path: Path, deadline: float | None) -> None:
     """Take `f`'s exclusive lock, `f` a file or a descriptor, before `deadline`
-    where one is given (`flocked`); a deadline already past takes no lock at all."""
+    where one is given (`flocked`); a deadline already past still takes a free lock."""
     if deadline is None:
         fcntl.flock(f, fcntl.LOCK_EX)
         return
     while True:
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"{path} could not be acquired before the deadline")
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return
         except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"{path} could not be acquired before the deadline"
+                ) from None
             time.sleep(0.01)
 
 

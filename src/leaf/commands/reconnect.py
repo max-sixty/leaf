@@ -5,16 +5,12 @@ restart each of the session's page servers that another Leaf started.
 A resumed session holds the claims its earlier process made, which name an owner
 that has ended, and the servers of those pages retired with it; a server can also die
 under a session that lives on. Either way the user's tab has no server. So the prompt
-hook takes back and serves each such page for its session as `leaf server start`
-would: it renews the page's layer (`vendoring.renew_layer`), prepares the harness's
-delivery and starts the server under a new claim (`hosting.claim_and_start`). It does
-this before the prompt opens the turn and before it reads the session's pages, so the
-turn joins the generation the claim starts (`sessions.ensure_session`) and the input
-waiting on a page reaches that same turn. The agent hears only of a page that did
-not start, and why, and each prompt tries again while the page's service stays
-enabled. A renewal for a session no longer live stops the service
-(`hosting.restarting_server`), and only the start re-enables it, so a page whose
-start then fails waits for the agent's own `leaf server start`.
+hook takes back and serves each such page for its session: it claims the page, renews
+its layer (`vendoring.renew_layer`) and starts its server (`hosting.start_server`). It
+does this before the prompt opens the turn and before it reads the session's pages, so
+the turn joins the generation the claim starts (`sessions.ensure_session`) and the input
+waiting on a page reaches that same turn. The agent hears only of a page whose start was
+refused, and why, and each prompt tries again while the page's service stays enabled.
 
 A page qualifies, whatever its service's lifetime, while its last claim names this
 session under this harness, it is initialized and carries no `preview.json`, its
@@ -63,14 +59,17 @@ import time
 from pathlib import Path
 
 from leaf.base import state
+from leaf.base.detached import StillStarting
 from leaf.base.findings import Finding
 from leaf.base.harnesses.base import Harness
-from leaf.base.refusals import Refused
+from leaf.base.leases import ServerChanging
+from leaf.base.refusals import Refused, reading_page
 from leaf.base.service import (
     claim_is_active,
     claim_records,
     claimant_matches,
     is_preview,
+    page_claim,
     prepare_claim,
 )
 from leaf.log.event_log import initialized
@@ -85,39 +84,63 @@ def serve_again(
     restart each server another Leaf started (`follow_session_copy`).
 
     The starts share the hook's one deadline, `CONFIRM_WITHIN` after `started`, its
-    `time.monotonic()` as it began. A start takes about a second, or several on a
-    loaded machine, and one not ready and confirmed by the deadline is refused, so
-    the hook exits inside its timeout; a start that took the time the hook had to
-    hand over input inline leaves that input to a pointer instead
-    (`hook_transport`). An address another listener holds refuses at once
+    `time.monotonic()` as it began, so the hook exits inside its timeout. A start takes
+    about a second, or many on a loaded machine, and one not up by the deadline goes on
+    without the hook (`hosting.start_server`), as does each after it; a start that
+    took the time the hook had to hand over input inline leaves that input to a pointer
+    instead (`hook_transport`). An address another listener holds refuses at once
     (`hosting.listening_socket`)."""
     found = []
     if pages := to_serve(harness):
-        from leaf.pages.hosting import claim_and_start, preparing_delivery
+        from leaf.pages.hosting import (
+            preparing_delivery,
+            publish_page_claim,
+            start_server,
+        )
         from leaf.pages.vendoring import renew_layer
 
         deadline = _deadline(started)
+
+        def refused(page_dir: Path, error: Refused) -> None:
+            values = {"page": str(page_dir), "error": str(error)}
+            found.append(Finding("revive-refused", values=values))
+
+        # The claims come first, unlike a `leaf server start`'s, since the pages are
+        # this session's already. Once they stand, its watcher brings a page back too,
+        # and a start that outlives the hook still has a session to serve for.
+        claimed = []
         for page_dir in pages:
+            try:
+                claim = prepare_claim(harness, page_dir, directory)
+                with reading_page(page_dir):
+                    publish_page_claim(page_dir, claim, deadline=deadline)
+                claimed.append(page_dir)
+            except ServerChanging as error:
+                # The session's watch can be bringing up a page the session holds.
+                if not claim_is_active(page_claim(page_dir)):
+                    refused(page_dir, error)
+            except Refused as error:
+                refused(page_dir, error)
+        # Without what carries input between turns the pages are served all the same,
+        # and Stop keeps the turn going for the input nothing would carry
+        # (`session-lifetime.md`, "The hook").
+        if claimed:
+            with (
+                contextlib.suppress(Refused),
+                preparing_delivery(harness, deadline),
+            ):
+                pass
+        for page_dir in claimed:
             try:
                 if unready := renew_layer(page_dir, harness, deadline=deadline):
                     found.append(unready)
-                if time.monotonic() >= deadline:
-                    raise Refused("the prompt had no time left to start it")
-                prepared = prepare_claim(harness, page_dir, directory)
-                with (
-                    preparing_delivery(harness, deadline),
-                    claim_and_start(
-                        page_dir, prepared_claim=prepared, deadline=deadline
-                    ),
-                ):
-                    pass
+                start_server(page_dir, revive=True, harness=harness, deadline=deadline)
+            except (StillStarting, ServerChanging):
+                # It comes up by itself, or whatever holds the page's serving lock,
+                # such as the session's watch, is bringing it up.
+                pass
             except Refused as error:
-                found.append(
-                    Finding(
-                        "revive-refused",
-                        values={"page": str(page_dir), "error": str(error)},
-                    )
-                )
+                refused(page_dir, error)
     follow_session_copy(harness, started)
     return found
 

@@ -13,16 +13,15 @@ at the page root, where every document, message, and card addresses it.
 from dataclasses import replace
 from pathlib import Path
 
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     list_revisions,
-    revision_path,
-    stamped_versions,
+    revision_name,
     version_name,
     version_revisions,
 )
 from leaf.base.schema import MEDIA_DIR, SERVED_PATH
-from leaf.log.event_log import read_events
 from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import (
     DeliveryAddress,
@@ -68,7 +67,7 @@ def write_live_shell(
     documents = {}
     for revision in list_revisions(page_dir):
         artifact = executing(read_artifact(page_dir, revision))
-        relative_root = Path("revisions") / revision_path(page_dir, revision).stem
+        relative_root = Path("revisions") / revision_name(page_dir, revision)
         root = asset_root if asset_root is not None else page_root
         revision_root = root.rstrip("/") + "/" + relative_root.as_posix()
         version = reverse_versions.get(revision)
@@ -98,11 +97,11 @@ def write_live_shell(
             write(relative_root / logical.lstrip("/"), resource.data)
 
     write(Path("index.html"), documents[active])
-    for version in stamped_versions(page_dir, events):
-        write(Path("versions") / version_name(version), documents[versions[version]])
+    for version, revision in versions.items():
+        write(Path("versions") / version_name(version), documents[revision])
     for revision in list_revisions(page_dir):
         write(
-            Path("revisions") / revision_path(page_dir, revision).name,
+            Path("revisions") / f"{revision_name(page_dir, revision)}.html",
             documents[revision],
         )
 

@@ -55,7 +55,7 @@ Focus on outcomes that tests and narrow evals cannot see:
   or Leaf-upgrade handoffs. Large `transcript_bytes` is a quick signal for long or
   compacted sessions.
 - **User reactions**: explicit corrections in comments or chat, `about: "design"`
-  comments, immediate `undo`s, edit bursts, detached reanchors (`anchor: null`),
+  comments, immediate `undo`s, edit bursts, threads a revision detached (a null in `moved`),
   abandoned On Me items, and browser errors.
 - **Agent–Leaf friction and real latency**: recurring CLI refusals, extra `page state`
   or `index.html` reads right after deliveries, ignored hooks or reminders, foreground

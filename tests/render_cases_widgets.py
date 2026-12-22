@@ -529,6 +529,10 @@ BAD_CHARTS = {
     "bad-inset": (
         '{ariaLabel: "merged", marks: [Plot.barY([{n: 1}], {y: "n", inset: (d) => d.n})]}'
     ),
+    "bad-column": (
+        '{ariaLabel: "merged", marks: [Plot.barY([{week: 1, hours: 3}, {week: 2, hours: 5}], '
+        'Plot.groupX({y: "sum"}, {x: "week", y: "hour"}))]}'
+    ),
 }
 # A chart an agent sent in a reply, which upgrades inside a panel nobody has opened yet.
 MESSAGE_CHART = """{

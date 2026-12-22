@@ -248,6 +248,7 @@ class ReleasedAssetEndpoint(website_server.WebsitePageEndpoint):
             response.headers.update(
                 {
                     "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Headers": "*",
                     "Access-Control-Expose-Headers": "*",
                     "Leaf-Layer": layer,
                     "Leaf-Release": self.release,

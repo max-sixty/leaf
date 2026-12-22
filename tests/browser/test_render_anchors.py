@@ -7301,6 +7301,50 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         assert anchor["detached"], anchor
 
 
+def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
+    """Chrome 132 to 136 has no composed ranges and reports no direction. A drag over
+    the page's words and one over a shadow stage's, either way, quote those words, and
+    one made backwards stays backwards."""
+    url = serve(
+        leaf_page(
+            "Before composed ranges",
+            '<p id="first">The first line stands on the page.</p>'
+            '<lf-late-stage id="late"><p>The second stands inside the widget.</p>'
+            "</lf-late-stage>",
+        ),
+        layer_registry={"lf-late-stage": LATE_STAGE},
+        layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
+    )
+    page = chromium_browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script("""
+      delete Selection.prototype.getComposedRanges;
+      delete Selection.prototype.direction;
+    """)
+    page.goto(url, wait_until="load")
+    wait_until_ready(page)
+    page.wait_for_function("() => document.getElementById('late').shadowRoot")
+    for where, first, last in [
+        ("first", "line", "stands"),
+        ("late", "second", "stands"),
+    ]:
+        start = page.evaluate(WORD_AT, [where, first])
+        end = page.evaluate(WORD_AT, [where, last])
+        ends = (start["x"] + 1, start["y"]), (end["right"] - 1, end["y"])
+        for drag in (ends, ends[::-1]):
+            page.evaluate("getSelection().removeAllRanges()")
+            select(page, *drag)
+            assert anchors.selected_passage(page)["quote"] == f"{first} {last}"
+    # Dragged back from inside a word, so that Leaf writes the ends itself, the selection
+    # still grows from its start.
+    start, end = (
+        page.evaluate(WORD_AT, ["first", word]) for word in ("line", "stands")
+    )
+    page.evaluate("getSelection().removeAllRanges()")
+    select(page, (end["right"] - 10, end["y"]), (start["x"] + 10, start["y"]))
+    assert anchors.selected_passage(page)["quote"] == "line stands"
+    assert page.evaluate("getSelection().focusOffset < getSelection().anchorOffset")
+
+
 @pytest.mark.parametrize("staged", [False, True], ids=["page", "shadow"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_search_match_across_blocks_marks_and_selects_each_piece(

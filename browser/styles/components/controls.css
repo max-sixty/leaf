@@ -1478,7 +1478,8 @@ input[data-lf-voice="leaf"]::placeholder {
    An action's heavier ring and lower shadow say this press acts now; a disclosure's
    firmer single ring says it opens context; read-only status keeps only the page's
    ghost hairline. All three keep one silhouette and one place in the cluster,
-   while the static status alone has no raised or responsive material. */
+   while the static status alone has no raised or responsive material. The maintainer
+   kept that outline on a status, so the margin's items match, over a bare symbol. */
 .lf-margin-face[data-lf-behavior="action"] {
   border-width: 2px;
   color: var(--lf-entry-ink, var(--lf-ink));

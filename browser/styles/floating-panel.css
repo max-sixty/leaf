@@ -596,18 +596,14 @@
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
     .lf-fp-row:has(
-      > .lf-fp-response
-        > .lf-anchored-comment-box
-        > .lf-anchored-comment-box-draft
+      > .lf-fp-response > .lf-anchored-comment-box > .lf-anchored-comment-box-draft
     )
     > .lf-fp-field {
     display: none;
   }
   .lf-floating-panel:not([data-lf-open], [data-lf-offers], [data-lf-search])
     .lf-fp-row:has(
-      > .lf-fp-response
-        > .lf-anchored-comment-box
-        > .lf-anchored-comment-box-draft
+      > .lf-fp-response > .lf-anchored-comment-box > .lf-anchored-comment-box-draft
     )
     > .lf-fp-response {
     display: block;

@@ -705,9 +705,7 @@ def test_where_c_goes_shows_before_the_press(browser, serve):
     expect(rest).to_be_visible()
     expect(rest.locator("kbd")).to_have_text("c")
     expect(rest).to_have_accessible_name("Comment…")
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     resting = rest.bounding_box()
     entry = page.locator('.lf-margin-entry[data-lf-kinds~="on-me"]').bounding_box()
     met = resting["y"], entry["y"] + entry["height"]
@@ -1643,9 +1641,7 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
         page.locator(".lf-anchored-comment-box-rest")
     ).to_have_accessible_description("Comment on group · Direction")
     go_page_comment()
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     # Inside the native editor, `g` types a letter rather than arming Go-to.
     page.keyboard.type("go")
     expect(comment).to_have_js_property("value", "go")
@@ -1701,22 +1697,16 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
     page.mouse.down()
     page.mouse.move(prose["x"] + prose["width"] * 0.4, prose["y"] + 12, steps=6)
     page.mouse.up()
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.type("ink note")
     # Move off the text input while both the anchored comment box holding the drawing and Draw mode stay open.
     page.keyboard.press("Shift+Tab")
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     go_page_comment()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     drafts = stored_drafts(page)
     assert any(
         (draft.get("payload") or {}).get("drawing") and draft.get("text") == "ink note"
@@ -1788,22 +1778,16 @@ def test_page_modes_and_reading_surfaces_transition_cleanly(browser, serve):
     page.mouse.down()
     page.mouse.move(prose["x"] + prose["width"] * 0.4, prose["y"] + 12, steps=6)
     page.mouse.up()
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     expect(page.locator(".lf-response-control")).to_be_focused()
     page.keyboard.type("kept ink note")
     page.keyboard.press("Shift+Tab")
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        1
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(1)
     page.keyboard.press("g")
     page.keyboard.press("Shift+t")
     expect(page.locator(panel_view("threads"))).to_be_visible()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
-    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(
-        0
-    )
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("threads"))).to_have_count(0)
     drafts = stored_drafts(page)

@@ -295,13 +295,13 @@ installing a new version of Leaf never frees a page by accident:
 
 - After a change to the lifecycle's shape, the session's next prompt starts a generation
   and serves its pages again.
-- After a change to the claim's shape, the live session's next hook or watch claims its
-  pages again (`reconnect.renew_claims`), and an ended session's next prompt does. The
-  session's own links to its pages say which it holds
+- After a change to the claim's shape, the session's next prompt, such as the one its
+  older copy's watch wakes it with, takes its pages back and serves them again
+  (`reconnect.to_serve`). The session's own links to its pages say which it holds
   (`claims.pages_at_another_shape`). It takes back no page that another session claimed
   since, and where the links leave the holder in doubt, the page's input waits for a
-  `leaf page claim`. A Codex session between turns runs no hook, so its input waits for
-  its next prompt.
+  `leaf page claim`. Where the page protocol moved too, the prompt tells the agent to run
+  that.
 - A session that ended under the older Leaf left that Leaf's records standing, so its
   pages stay held until an agent's session takes each over.
 

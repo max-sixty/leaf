@@ -117,8 +117,8 @@ In the state home:
 - `<state-home>/claims/<page-key>.json` — the page's claim, which names the one session
   that holds the page (`claims.CLAIM`). Each session also has a directory of links to
   the pages it holds, each named as the page's claim is. A link counts only while that
-  claim names the session, so a stale one can't take a page back (`claims.held_claims`;
-  `claims.pages_at_another_shape` for a claim of another shape).
+  claim names the session, so a stale one can't take a page back (`claims.held_claims`,
+  and `claims.pages_at_another_shape` for a claim of another shape).
 
 - `<state-home>/http-connections/<page-key>.json` — the authenticated HTTPS reads that
   `leaf connection bind` has let the page make, with the credential for each

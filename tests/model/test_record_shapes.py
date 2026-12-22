@@ -3,7 +3,6 @@ a record a Leaf of another shape wrote; one that arbitrates between Leaves holds
 any shape of it stands, and the agent learns what an update left in a page
 (`layer-registry.md`, "Page protocol")."""
 
-import contextlib
 import json
 import os
 import re
@@ -33,7 +32,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
-from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.commands.cli import cli
@@ -152,112 +150,54 @@ def test_a_page_a_session_holds_at_another_shape_stays_held(claimed, monkeypatch
         vendoring_model.cmd_init(claimed, ())
 
 
-@pytest.mark.parametrize("event", ["UserPromptSubmit", "Stop"])
+@pytest.mark.parametrize("protocol", ["same", "older"])
 def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
-    claimed, monkeypatch, capsys, event
+    claimed, monkeypatch, capsys, protocol
 ):
-    """The next hook of a session whose claim an update left at another shape claims
-    the page again, so what the user wrote since reaches the agent at its next prompt
-    without the agent running a command."""
+    """The next prompt of a session whose claim an update left at another shape takes
+    the page back and hands over what the user wrote since. Where the update moved the
+    page protocol too, the prompt names the one command that does both."""
+    serving(claimed, 1)
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
     claim_at_another_shape(claimed)
-    assert transaction_model.held_pages("s1") == []
+    if protocol == "older":
+        vendored_at_another_protocol(claimed)
 
-    run_hook(monkeypatch, event)
-    assert transaction_model.held_pages("s1") == [claimed]
-    assert claims_model.CLAIM.others(claims_model.claim_path(claimed)) == []
-    if event == "Stop":
-        run_hook(monkeypatch, "UserPromptSubmit")
+    run_hook(monkeypatch, "UserPromptSubmit")
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    if protocol == "older":
+        assert f"`leaf page claim {claimed}`" in context["additionalContext"]
+        return
     [batch] = inlined(context["additionalContext"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]
+    assert transaction_model.held_pages("s1") == [claimed]
+    assert claims_model.CLAIM.others(claims_model.claim_path(claimed)) == []
 
 
-def test_a_page_moved_after_a_renewal_renews_for_its_new_holder(claimed, monkeypatch):
-    """A session that renewed its claim and then lost the page to a session of the
-    other Leaf leaves no doubt who holds it, so that session's update renews it too."""
+def test_a_stop_closes_the_turn_of_a_session_whose_claim_changed_shape(
+    claimed, monkeypatch
+):
+    """The older copy's watch wakes the session for what the user wrote during a turn
+    only once the turn has closed, which the new copy's Stop hook says."""
     claim_at_another_shape(claimed)
+    sessions_model.prompt_turn("s1", HOOKED["prompt_id"])
+
     run_hook(monkeypatch, "Stop")
-    record_claim(claimed, id="other")
-    claim_at_another_shape(claimed)
-
-    assert claims_model.pages_at_another_shape("other") == [claimed]
-    assert claims_model.pages_at_another_shape("s1") == []
-
-
-@pytest.mark.parametrize("meanwhile", ["ended", "unreadable", "locked"])
-def test_a_renewal_that_cant_finish_leaves_the_claim_to_a_later_hook(
-    claimed, monkeypatch, meanwhile
-):
-    """A hook neither fails nor runs past its deadline over a page whose log it can't
-    read or lock, and a session that ends while the hook waits for the page stays
-    ended."""
-    claim_at_another_shape(claimed)
-    serving_locked = leases_model.serving_locked
-
-    def ends_first(*args, **kwargs):
-        sessions_model.end_session("s1")
-        return serving_locked(*args, **kwargs)
-
-    log = claimed / state_model.EVENTS_FILE
-    held = contextlib.nullcontext()
-    if meanwhile == "ended":
-        monkeypatch.setattr(leases_model, "serving_locked", ends_first)
-    elif meanwhile == "unreadable":
-        with log.open("a") as events:
-            events.write("[]\n")
-    else:
-        monkeypatch.setattr(hook_transport_model, "CONFIRM_WITHIN", 0.2)
-        held = state_model.flocked(log)
-
-    with held:
-        run_hook(monkeypatch, "Stop")
-    assert transaction_model.held_pages("s1") == []
-    assert claims_model.pages_at_another_shape("s1") == [claimed]
-    if meanwhile == "ended":
-        assert not sessions_model.session_live(sessions_model.session_record("s1"))
-
-
-def test_a_watch_keeps_its_page_through_a_change_of_the_claims_shape(
-    claimed, interactive
-):
-    """The watch a Stop starts beside the module's Stop hook claims the page again too,
-    since it may look before that hook has, and wakes for the input."""
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
-    )
-    sessions_model.close_session_turn("s1")
-    claim_at_another_shape(claimed)
-
-    woke = hooks_model.cmd_watch("claude-code", {"hook_event_name": "Stop", **HOOKED})
-    assert woke is not None and "which ships first?" in woke
+    assert sessions_model.turn_closed(sessions_model.session_record("s1"))
 
 
 @pytest.mark.parametrize(
-    "moved",
-    [
-        "taken-here",
-        "taken-there",
-        "released",
-        "preview",
-        "elsewhere",
-        "ended",
-        "resumed",
-    ],
+    "moved", ["taken-here", "taken-there", "released", "crashed", "preview"]
 )
-def test_a_session_takes_back_no_page_it_may_not_hold(
-    claimed, dead_pid, monkeypatch, moved
-):
-    """A hook claims again only a page the session's claim of another shape still
-    holds: none that another session took under either Leaf, or took and released, or
-    that a developer preview's own command serves. Nor does it claim for a session
-    still living in another process. One that ended, or whose process exited, waits
-    for its prompt, since a claim opens a turn."""
-    if moved == "resumed":
-        record_claim(claimed, pid=dead_pid)
+def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, moved):
+    """A prompt takes back only a page the session's claim of another shape still
+    holds: none that another session took under either Leaf, took and released, or was
+    taking when it crashed, or that a developer preview's own command serves."""
+    serving(claimed, 1)
     claim_at_another_shape(claimed)
+    payload = claims_model.claim_path(claimed)
     if moved == "taken-here":
         record_claim(claimed, id="other")
     elif moved == "taken-there":
@@ -267,24 +207,20 @@ def test_a_session_takes_back_no_page_it_may_not_hold(
         claim_at_another_shape(claimed)
     elif moved == "released":
         record_claim(claimed, id="other")
-        claims_model.remove_claim(claims_model.claim_path(claimed))
-    elif moved == "ended":
-        sessions_model.end_session("s1")
-    elif moved == "elsewhere":
-        monkeypatch.setenv("CLAUDE_PID", str(os.getppid()))
-    elif moved == "preview":
+        claims_model.remove_claim(payload)
+    elif moved == "crashed":
+        # A third shape's claim, published with s1's not yet removed.
+        payload.with_name(f"{payload.stem}@998.json").write_text("{}")
+    else:
         service_model.PREVIEW.file(claimed / schema_model.PREVIEW_FILE).write_text("{}")
-    claims = {
-        path: path.read_bytes() for path in claims_model.claims_home().glob("*.json")
-    }
 
-    run_hook(monkeypatch, "Stop")
-    assert claims == {
-        path: path.read_bytes() for path in claims_model.claims_home().glob("*.json")
-    }
+    def claims():
+        return {p: p.read_bytes() for p in claims_model.claims_home().glob("*.json")}
+
+    before = claims()
     run_hook(monkeypatch, "UserPromptSubmit")
-    taken = [claimed] if moved in {"ended", "resumed"} else []
-    assert transaction_model.held_pages("s1") == taken
+    assert claims() == before
+    assert transaction_model.held_pages("s1") == []
 
 
 def test_taking_over_a_page_held_at_another_shape_leaves_one_owner(

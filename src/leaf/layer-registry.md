@@ -31,8 +31,13 @@ export or inspect the page, or to capture a revision that names one of the layer
 files. A page that selects only packages Leaf ships skips the check of the modules,
 which Leaf's own suite makes. So where a package breaks after `page init`, `page check`
 and `server start` refuse the page and name the repair, and hooks and read-only commands
-go on working. A package that is gone, or whose registry can no longer be read or merged,
-stops those too.
+go on working where nothing they read is broken.
+
+Where a package is gone, or its registry no longer merges or fails what reads it,
+read-only commands stop too. Hooks skip that page and go on with the session's others,
+and the prompt hook tells the agent what broke and how to repair it
+(`transaction.reading_page`). The page's log keeps the user's input, and the first hook
+after the repair hands it over.
 
 ## Page protocol
 

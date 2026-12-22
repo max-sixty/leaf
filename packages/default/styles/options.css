@@ -120,7 +120,7 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option:is([selected], :hover) {
     z-index: 1;
   }
-  & > :focus-within {
+  & > :is(lf-option, [part~="another"]):focus-within {
     z-index: 2;
   }
 }

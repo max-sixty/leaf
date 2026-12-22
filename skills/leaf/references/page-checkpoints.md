@@ -1,59 +1,35 @@
 # Page checkpoints and ending
 
-## Pre-handover review
+## A longer review
 
-This longer review is for a page that will be used beyond the conversation, such as a
-record or one shared with others; `SKILL.md`, "Make a page", has the look every page
-gets. Start with the browser check, which includes the markup check.
+For a page that will be used beyond the conversation, such as a record or one shared with
+others. Every other page gets the one look in `SKILL.md`, "Make a page".
 
-```bash
-leaf page check <page> --render
-```
+`leaf page check <page> --render` saves pictures of the page at other widths, on a phone
+and in the other colour scheme (`browser.screens`), with the findings Leaf would otherwise
+tell you after you hand the page over. Look at the sizes the request names or its reader
+needs, and leave captures and `advice` for others alone (`widths` says where a finding
+applies). Desktop and phone captures reach eight screens down, so check the end of a longer
+page yourself.
 
-Fix every `error` finding (markup errors refuse the revision; browser errors fail
-the check). `advice` findings never fail the check; weigh unscoped `advice` on its
-merits, and scope width-scoped `advice` (`widths` / `at …px wide`) and
-`browser.screens` captures to the task:
+Try the reader’s task from the first screen. What takes hunting, scrolling back, or
+remembering? Can they tell what an action did and still see what they need for their next
+move? Check the result against the original request and evidence, including after changing a
+default. Follow navigation by pointer and keyboard. Review the first eight `m` stops against
+`authoring-on-me.md`, "On the page".
 
-- **Widths:** Cover every size the request names or its reader needs (such as a
-  phone for mobile use or reading on the go), or all captured widths when sizes
-  are left open. When the task restricts sizes (such as a desktop-only request),
-  weigh only width-scoped `advice` overlapping those sizes and inspect only
-  matching captures, skipping out-of-range `advice` and captures (such as `phone`,
-  `widest`, and `*-arrangement`).
-- **Colour scheme:** Inspect the alternate-scheme capture when present, unless the
-  task excludes it.
+Keep test actions out of the user’s log. An exported copy (`SKILL.md`, "Make a page") does
+for anything but sending. To test a recorded action, `leaf page init` a fresh directory with
+the same packages, copy the authored files there and [serve that copy without an agent
+claim](serving-pages.md#page-lifetime). A visible served page holds a request open for its
+updates, so `networkidle` waits time out; wait for the rendered element you are checking.
 
-Try the reader’s task from the first screen. What takes hunting, scrolling
-back, or remembering? Can they tell what an action did and still see what
-they need for their next move? Check the result against the original request
-and evidence, including after changing a default.
+A fresh reader given just the request, captures and working page can spot what your own
+knowledge fills in. Use one for durable records, shared pages and arguments where a missing
+link could change a decision, and ask them to try the task before reading source.
 
-Desktop and phone captures cover up to eight screens down, so check the end of
-a longer page yourself. The widest window and alternate colour scheme take one
-top screen, and arrangement breakpoints capture up to three widths. Follow
-navigation by pointer and keyboard across the sizes the task covers. For On Me
-items, review the first eight `m` stops against `authoring-on-me.md`,
-"On the page". When iterating after review, edit only the affected lines or
-file rather than rewriting a whole file unless redesigning it, and reopen only
-the captures that edit could change.
-
-Keep test actions out of the user’s log. For recorded actions, use `leaf
-page init` with the same packages in a fresh directory, copy the authored
-files there and [serve that copy without an agent claim](serving-pages.md#page-lifetime).
-Leaf’s Python environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`).
-A visible served page holds a request open for its updates, so `networkidle`
-waits time out; pass `wait_until="domcontentloaded"` or use the default load state,
-then wait for the rendered element you are checking.
-
-A fresh reader given just the request, captures and working page can spot
-what your own knowledge fills in. Use one for durable records, shared pages
-and arguments where a missing link could change a decision. Ask them to try
-the task before reading source. Weigh the delay for a quick page someone is
-waiting on mid-task.
-
-If you cannot see the render or `browser.ran` omits a gate in `browser.asked`,
-review the HTML and `leaf page state <page>` and report the gap.
+If you cannot see the render or `browser.ran` omits a gate in `browser.asked`, review the
+HTML and `leaf page state <page>` and report the gap.
 
 ## Page diagnostics
 

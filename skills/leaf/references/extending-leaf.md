@@ -480,7 +480,7 @@ authored blocks trims the adjacent top margin itself
 (`lf-tag > .part + * { margin-block-start: 0 }`). Disable hover and active styles under
 `[data-lf-exhibit]`. When a theme supports both colour schemes, check both in
 `page check --render` screenshots
-([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
+([page-checkpoints.md](page-checkpoints.md#a-longer-review)).
 
 ### Leaf's chrome
 

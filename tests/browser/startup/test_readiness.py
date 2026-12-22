@@ -9,7 +9,12 @@ import pytest
 from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
+from render_cases_interaction import (
+    QUESTION_PAGE,
+    SHORT_SUGGESTION,
+    SUGGESTION_PAGE,
+    live_url,
+)
 from render_cases_layout import CODE_DIFF
 from render_cases_navigation import FIRST_PRESENTATION, _publish
 from render_cases_widgets import (
@@ -2611,6 +2616,88 @@ def test_a_root_module_failure_leaves_authored_document_readable(browser, serve)
         page.evaluate("() => getComputedStyle(document.body, '::after').content")
         == "none"
     )
+
+
+def test_a_browser_with_no_navigation_api_answers_comments_and_hears_back(
+    browser, serve
+):
+    """Safari has neither `window.navigation` nor `document.caretPositionFromPoint`
+    before 26.2 (browser/browser-support.md). There a link that carries its key still
+    opens the page, an answer and a comment are recorded, the agent's reply shows, a
+    dialog opens and closes, and a reload keeps the answer."""
+    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    page.add_init_script(
+        "delete window.navigation; delete Document.prototype.caretPositionFromPoint;"
+    )
+    page.goto(serve(QUESTION_PAGE), wait_until="load")
+    wait_until_ready(page)
+    assert page.evaluate(
+        "() => [typeof window.navigation, typeof document.caretPositionFromPoint]"
+    ) == ["undefined", "undefined"]
+
+    heater = page.locator("#job-heater")
+    with sending(page, "the answer"):
+        heater.locator(".lf-pick").click()
+    expect(heater).to_have_attribute("selected", "")
+    with sending(page, "the comment"):
+        write(page_comment(page), "Does the heater need a socket?")
+        page.keyboard.press("Enter")
+    [comment] = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": comment["id"],
+            "text": "It runs off the panel.",
+        },
+    )
+    told(page)
+    expect(page.get_by_text("It runs off the panel.").first).to_be_visible()
+
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    expect(heater).to_have_attribute("selected", "")
+    page.keyboard.press("?")
+    expect(page.locator(".lf-command-reference")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+
+
+def test_a_browser_older_than_leaf_needs_is_told_what_would_start_it(browser, serve):
+    """A browser with no anchor positioning gets the page to read and a notice naming
+    the versions Leaf starts in, by a link that carries its key as by an ordinary
+    address. Leaf doesn't boot there, so nothing asks for a reload, which couldn't
+    help."""
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.add_init_script("""
+      const supports = CSS.supports.bind(CSS);
+      CSS.supports = (...asked) => asked[0] !== "anchor-name" && supports(...asked);
+    """)
+    states = []
+    page.on(
+        "request",
+        lambda request: "/api/state" in request.url and states.append(request.url),
+    )
+    keyed = serve(QUESTION_PAGE)
+    for address in (keyed, keyed.split("?")[0]):
+        page.goto(address, wait_until="load")
+        notice = page.get_by_role("status")
+        expect(notice).to_contain_text("This browser is too old for Leaf")
+        expect(notice.get_by_role("button")).to_have_count(0)
+        expect(page.locator("#mounts-p")).to_be_visible()
+        # The boot asks for the page's state as the entry module runs.
+        page.evaluate(
+            "() => import(document.querySelector('script[type=module][data-lf-runtime]').src)"
+            ".then(() => null)"
+        )
+        assert not states
+        expect(page.locator(PANEL)).to_have_count(0)
 
 
 def test_the_first_startup_fault_names_the_page(browser, serve):

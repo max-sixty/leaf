@@ -197,7 +197,9 @@ export const keepPlace = <O extends { readonly key: number }>(
         };
         navigation?.addEventListener("currententrychange", left);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => navigation?.removeEventListener("currententrychange", left)),
+          Effect.sync(() =>
+            navigation?.removeEventListener("currententrychange", left),
+          ),
         );
         left();
         return Component.noop;

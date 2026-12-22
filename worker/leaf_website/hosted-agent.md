@@ -57,15 +57,13 @@ On the page and in the reply:
   your own.
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
   fold what they don't want into a `<details>`, outside any table, or move what they want
-  to the top.
-- Where they ask for a change to what a script draws, such as a chart, change the colors,
-  sizes or words it already has, in the script or stylesheet under `page/` that sets
-  them. Find and patch those lines as you would the page's. Search first for what else
-  uses a class, variable or function you change, and add a new one where the rest of the
-  page needs it as it was.
-- You can't see the page or try it, so add no line or mark to a chart, and no checkbox,
-  button or other control anywhere. Where they ask for one, say in the reply that the
-  agent in their own terminal, which can look at the page, could add it.
+  to the top. Add no checkbox, button or other control, since you can't try one.
+- Where they ask for a change to what a script draws, such as a chart, make it in the
+  script or stylesheet under `page/` that draws it. Find and patch those lines as you
+  would the page's. Search first for what else uses a class, variable or function you
+  change, and add a new one where the rest of the page needs it as it was. You can't see
+  the page drawn, so say in the reply what you set it to show, and that you can't see it,
+  so they should tell you if it looks wrong.
 - Where they ask for more than you have, such as a measurement, a count or a file, the
   change says what the page does show, such as what is known so far or what the decision
   turns on. Only the reply says what is missing, and that the agent in their own

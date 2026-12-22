@@ -27,6 +27,7 @@ from render_harness import (
     leaf_page,
     names,
     open_page,
+    panel_menu,
     panel_says,
     plant_quiet_word,
     resized,
@@ -1481,6 +1482,7 @@ LINE_VERTEX = """() => {
 }"""
 
 
+@pytest.mark.parametrize("by", ["mouse", "finger"])
 @pytest.mark.parametrize(
     ("chart", "keys", "ringed", "words"),
     [
@@ -1493,33 +1495,52 @@ LINE_VERTEX = """() => {
         ),
     ],
 )
-def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
-    browser, serve, chart, keys, ringed, words
+def test_a_comment_takes_the_point_under_the_pointer_wherever_the_ring_is(
+    browser, serve, chart, keys, ringed, words, by
 ):
-    """With the pointer resting on a dot or a line's vertex and the keys' ring on
-    another point, on a line another vertex of the same line, Alt aims at the point
-    under the pointer, and Alt and a click comment on it."""
-    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    """A comment aimed at a dot or a line's vertex takes that point, whatever point the
+    chart's ring is on. The keys leave it on another point, on a line another vertex of
+    the same line, and Alt then aims at the point under the resting pointer, and Alt and
+    a click comment on it. A finger puts the ring on no point, and a tap in Select mode
+    comments on the point it lands on."""
+    url = serve(POINTS_PAGE)
+    if by == "mouse":
+        page = open_page(clocked(browser), url)
+    else:
+        context = browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        )
+        page = open_page(browser, url, context=context)
     expect(page.locator(f"#{chart} svg[role=img]")).to_be_visible()
-    x, y = (
-        _shape_middle(page, chart, 2)
-        if chart == "p-dots"
-        else page.evaluate(LINE_VERTEX)
-    )
-    page.mouse.move(x - 2, y - 2)
-    page.mouse.move(x, y)
-    page.mouse.click(x, y)
-    expect(page.locator(f"#{chart}")).to_be_focused()
-    for key in keys:
-        page.keyboard.press(key)
-    assert ringed in said(page)
-    page.keyboard.down("Alt")
-    aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
-    expect(aim).to_have_count(1)
-    at = aim.bounding_box()
-    assert at["x"] + at["width"] / 2 == pytest.approx(x, abs=1.5)
-    page.mouse.click(x, y)
-    page.keyboard.up("Alt")
+
+    def at():
+        return (
+            _shape_middle(page, chart, 2)
+            if chart == "p-dots"
+            else page.evaluate(LINE_VERTEX)
+        )
+
+    if by == "mouse":
+        x, y = at()
+        page.mouse.move(x - 2, y - 2)
+        page.mouse.move(x, y)
+        page.mouse.click(x, y)
+        expect(page.locator(f"#{chart}")).to_be_focused()
+        for key in keys:
+            page.keyboard.press(key)
+        assert ringed in said(page)
+        page.keyboard.down("Alt")
+        aim = page.locator(f"#{chart} .lf-chart-aim[data-lf-aimed]")
+        expect(aim).to_have_count(1)
+        box = aim.bounding_box()
+        assert box["x"] + box["width"] / 2 == pytest.approx(x, abs=1.5)
+        page.mouse.click(x, y)
+        page.keyboard.up("Alt")
+    else:
+        annotations = panel_menu(page, "annotate", touch=True)
+        annotations.locator('[data-lf-row="command:select.mode.open"]').tap()
+        expect(page.locator(".lf-fp-mode")).to_have_text("Select")
+        page.touchscreen.tap(*at())
     expect(page.locator("#lf-anchored-comment-box-quote")).to_have_text(
         f"\u00a7 chart \u00b7 {words}"
     )

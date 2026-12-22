@@ -25,7 +25,12 @@ from leaf.base.files import (
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
 from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
-from leaf.log.observation_log import admit_batch, append_observations, client_records
+from leaf.log.observation_log import (
+    admit_batch,
+    append_observations,
+    client_records,
+    kept,
+)
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
 from leaf.serving.http_assets import (
@@ -522,7 +527,7 @@ def record_interactions(endpoint: RouteEndpoint) -> Response:
         else "/"
     )
     append_observations(
-        owner.page_dir, client_records(batch["tab"], page, batch["entries"])
+        owner.page_dir, client_records(batch["tab"], page, kept(batch["entries"]))
     )
     return endpoint.content(204, "text/plain", b"")
 

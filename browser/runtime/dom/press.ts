@@ -222,8 +222,11 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
     addEventListener(
       type,
       (event) => {
-        if (press?.released && event.isTrusted && !pressIsKeyboardActivation(event))
-          overSoon(press);
+        if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
+        // Safari on iOS 27 can hold a finger's release back past its click. Ended here,
+        // the press can't put away, when that release comes, what its click opened.
+        endPress(event, true);
+        overSoon(press);
       },
       { capture: true, passive: true },
     );

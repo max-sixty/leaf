@@ -4,7 +4,14 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_cases_navigation import pending_text
-from render_harness import leaf_page, open_page, rendered, selection_field, write
+from render_harness import (
+    leaf_page,
+    open_page,
+    panel_field,
+    rendered,
+    selection_field,
+    write,
+)
 
 from browser.test_render_reactions import select_paragraph
 from leaf.records import page_data as page_data_model
@@ -116,16 +123,24 @@ def test_response_picker_keeps_the_comment_in_place(
 
 
 # What Safari on iOS 27 tells a page of a tap made after it held back an earlier finger's
-# release: a pointer that isn't primary, no release of its own, and a selection already let
-# go when the click comes.
+# release: a pointer that isn't primary, no release of its own until the next finger lands,
+# and a selection already let go when the click comes.
 HELD_RELEASE = """(() => {
   const touch = (event) => event.pointerType === "touch";
-  const drop = (event) => touch(event) && event.stopImmediatePropagation();
-  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, drop, true);
+  let late = null;
+  const hold = (event) => {
+    if (!touch(event) || !event.isTrusted) return;
+    event.stopImmediatePropagation();
+    const [target] = event.composedPath();
+    late = () => target.dispatchEvent(new PointerEvent(event.type, event));
+  };
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, hold, true);
   addEventListener("touchend", (event) => event.stopImmediatePropagation(), true);
   addEventListener("pointerdown", (event) => {
-    if (window.__held && touch(event))
-      Object.defineProperty(event, "isPrimary", { value: false });
+    if (!touch(event) || !(window.__held || late)) return;
+    Object.defineProperty(event, "isPrimary", { value: false });
+    late?.();
+    late = null;
   }, true);
   // A finger dragging a selection's handle sends the page no mouse event either.
   for (const type of ["mousedown", "mouseup", "click"])
@@ -176,3 +191,26 @@ def test_a_tap_comments_on_the_offered_words_without_the_fingers_release(iphone,
         page.locator(".lf-anchored-comment-box .lf-response-control")
     ).to_be_focused()
     assert pending_text(page) == "ferry leaves"
+
+
+def test_a_tap_whose_release_comes_late_keeps_the_box_it_opened(iphone, serve):
+    """The release a browser held back past the tap's click, delivered as the next finger
+    lands, leaves the comment box that click opened, and the words typed in it."""
+    page = open_page(
+        None,
+        serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
+        context=iphone,
+        init_script=HELD_RELEASE,
+    )
+    page.evaluate("""() => {
+      const words = document.querySelector("#passage").firstChild;
+      getSelection().setBaseAndExtent(words, 4, words, 16);
+    }""")
+    selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_focused()
+    page.keyboard.type("Which pier?")
+    field.tap()
+    rendered(page)
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "Which pier?")

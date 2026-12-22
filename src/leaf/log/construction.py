@@ -50,7 +50,7 @@ def input_readings(
         reading = stored["sources"].get(source, {})
         bound = files.get(source)
         # The widget draws a value only under its input's own contract, as the
-        # browser's reader takes one (`host/data.js`, `dataReader`).
+        # browser's reader takes one (`host/data.js`, `readingAtom`).
         drawn = "value" in reading and reading["contract"] == spec["contract"]
         inputs[name] = {
             "origin": {

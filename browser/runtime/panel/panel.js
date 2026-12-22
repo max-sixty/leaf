@@ -211,7 +211,7 @@
  * draw comes between the act and the landing and nothing here focuses after one. An
  * act of the view's own controls or keys lands in the update handling it, or, where
  * the state it changes here draws what it lands on, as Threads' search opening does,
- * as the view draws that state (panel-view.js, `onPropsChange`); a list the
+ * as the view draws that state (panel-view.js, `shownAnew`); a list the
  * user enters, by a key, a door or the way back, lands as its view draws it, from how
  * the act entered it, which the store publishes with the change that shows the list
  * (panel-state.js, `PanelEntry`); and an act from outside the view, as `g C` asking for
@@ -230,7 +230,7 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, as the
  * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
- * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
+ * unfold via `unfoldBlock` (`records/thread/answers.ts`) on `--lf-motion-fold`. */
 import { followPagePlace, keepPlaceFrom } from "./page-place.js";
 import {
   fieldEditor,

@@ -22,7 +22,7 @@ template.innerHTML =
   '<lf-event id="b-write" at="4200" label="Writes too"></lf-event></lf-lane>';
 const props = {
   id: "race",
-  attrs: { "aria-label": "The race" },
+  attrs: { label: "The race" },
   children: walkSource(template.content, {
     declarations: { "lf-lane": undefined, "lf-event": undefined },
   }),

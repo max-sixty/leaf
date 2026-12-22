@@ -34,7 +34,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
                 "Motion comparison",
                 """<h1>Motion comparison</h1>
 <div id="holder" style="min-height: 400px">
-  <lf-motion id="study" duration="1000" aria-label="Two travel sketches">
+  <lf-motion id="study" duration="1000" label="Two travel sketches">
     <lf-travel-sketch id="travel-sketch">
       <svg viewBox="0 0 300 80" role="img" aria-label="Forward travel">
         <circle id="forward" cx="20" cy="40" r="10" />
@@ -148,13 +148,13 @@ def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, 
             leaf_page(
                 "Motion failures",
                 """<h1>Motion failures</h1>
-<lf-motion id="sketch" duration="1000" aria-label="A sketch that breaks past its start">
+<lf-motion id="sketch" duration="1000" label="A sketch that breaks past its start">
   <lf-breaking-sketch id="breaking">
     <figure id="sketch-study"><svg viewBox="0 0 300 80" role="img" aria-label="Travel">
       <circle id="dot" cx="20" cy="40" r="10" /></svg></figure>
   </lf-breaking-sketch>
 </lf-motion>
-<lf-motion id="recording" duration="1000" aria-label="A recording that cannot play">
+<lf-motion id="recording" duration="1000" label="A recording that cannot play">
   <figure><video muted playsinline width="160" height="90" aria-label="Clip"></video>
   </figure>
 </lf-motion>""",
@@ -240,11 +240,11 @@ def test_play_arrives_available_only_where_there_is_something_to_play(browser, s
             leaf_page(
                 "Play availability",
                 """<h1>Play availability</h1>
-<lf-motion id="recording" duration="1000" aria-label="A recording">
+<lf-motion id="recording" duration="1000" label="A recording">
   <figure><video muted playsinline width="160" height="90" aria-label="Clip"></video>
   </figure>
 </lf-motion>
-<lf-motion id="sketch" duration="1000" aria-label="A sketch nothing draws">
+<lf-motion id="sketch" duration="1000" label="A sketch nothing draws">
   <figure><svg viewBox="0 0 300 80" role="img" aria-label="Travel"></svg></figure>
 </lf-motion>""",
             ),
@@ -271,7 +271,7 @@ def revised_study(added=""):
     return leaf_page(
         "Motion revision",
         f"""<h1>Motion revision</h1>
-<lf-motion id="study" duration="1000" aria-label="A travel sketch">
+<lf-motion id="study" duration="1000" label="A travel sketch">
   <p>The sketch, introduced.</p>{added}
   <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
     <circle cx="20" cy="40" r="10" /></svg>
@@ -329,7 +329,7 @@ def test_recordings_a_revision_adds_join_the_studys_clock(browser, serve):
         return leaf_page(
             "Recording revision",
             f"""<h1>Recording revision</h1>
-<lf-motion id="study" duration="8000" aria-label="Two recordings">
+<lf-motion id="study" duration="8000" label="Two recordings">
   <p>The recordings follow.</p>{added}
 </lf-motion>""",
         )
@@ -371,9 +371,9 @@ def test_a_nested_study_keeps_its_recordings_to_its_own_clock(browser, serve):
                 leaf_page(
                     "Nested studies",
                     f"""<h1>Nested studies</h1>
-<lf-motion id="outer" duration="8000" aria-label="The outer study">
+<lf-motion id="outer" duration="8000" label="The outer study">
   {recording.format(label="Outer")}
-  <lf-motion id="inner" duration="8000" aria-label="The nested study">
+  <lf-motion id="inner" duration="8000" label="The nested study">
     {recording.format(label="Inner")}
   </lf-motion>
 </lf-motion>""",
@@ -412,7 +412,7 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
             leaf_page(
                 "Motion scroll",
                 """<h1>Motion scroll</h1>
-<lf-motion id="study" duration="1000" aria-label="Scrollable travel sketch">
+<lf-motion id="study" duration="1000" label="Scrollable travel sketch">
   <lf-dot-sketch id="dot-sketch">
     <div id="preview-box" style="height: 900px; padding: 12px">
       <button type="button" id="preview-action">Inspect frame</button>
@@ -483,15 +483,15 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
         leaf_page(
             "Inferred motion",
             """<h1>Inferred motion</h1>
-<lf-motion id="inferred" aria-label="Inferred clip">
+<lf-motion id="inferred" label="Inferred clip">
   <figure><video muted playsinline width="320" height="180" aria-label="Clip"
     src="/media/2930ad3df7819c50.mp4"></video></figure>
 </lf-motion>
-<lf-motion id="explicit" duration="500" aria-label="Explicit clip">
+<lf-motion id="explicit" duration="500" label="Explicit clip">
   <figure><video muted playsinline width="320" height="180" aria-label="Clip"
     src="/media/2930ad3df7819c50.mp4"></video></figure>
 </lf-motion>
-<lf-motion id="sketch" duration="1000" aria-label="Declared sketch">
+<lf-motion id="sketch" duration="1000" label="Declared sketch">
   <lf-dot-sketch id="dot-sketch">
     <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
       <circle id="dot" cx="0" cy="40" r="10" />

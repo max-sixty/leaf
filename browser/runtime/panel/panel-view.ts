@@ -1784,7 +1784,7 @@ export const FloatingPanelView = (
       // `/` lands in the search field that stands, Menu's or Threads' open one. Threads'
       // search, `/` or its press opens, stands once the panel's answer to the press draws
       // it, and the view lands in its field as that draw commits (`shownAnew`);
-      // closing it hands the user to the list (panel.js, `closeThreadSearch`).
+      // closing it hands the user to the list (panel-nav.js, `closeThreadSearch`).
       Found: ($) =>
         $.run(
           $.reads.panel.searchMode

@@ -175,8 +175,8 @@ assembles from the reading `/api/state` serves. It doesn't repeat the document: 
 agent reads the HTML at `active.file` beside its `state`, which lists each user action
 in force. `event_seq` is the last event the reading folded, which
 `leaf page events --after` takes, and is not the acknowledgement cursor. Page ids and
-event ids share one address space, so `page check` refuses an authored id shaped like
-an event id.
+event ids share one address space, so `page check` refuses an authored id that an
+event in the log already has.
 
 Deliveries live outside page directories, at `<state-home>/deliveries/<id>.json`,
 because one envelope can hold batches from several pages and must resolve the same in

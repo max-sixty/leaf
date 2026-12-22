@@ -37,8 +37,7 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   where you were reading, and Back doesn't close an open dialog. Tapping words someone
   commented on doesn't open their thread, which opens from its marker beside the words.
   A draft opens for editing with the caret at its end, not at the word you tapped. A
-  button that a page wires to a widget by `command` does nothing, as in Chrome before
-  135.
+  button that a page wires to a widget by `command` does nothing, as in Chrome before 135.
 - **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
   the heading below it, and a comment box opened from that button doesn't follow its

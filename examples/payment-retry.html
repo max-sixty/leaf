@@ -13,8 +13,8 @@
       /* Payment slips on carbonless paper: the top copy is white, the duplicate pink. */
       :root {
         --lf-wide: 76rem;
-        --lf-paper: light-dark(#eef1f6, #13152a);
-        --lf-ink: light-dark(#1b2045, #dfe3f7);
+        --lf-paper: light-dark(#f1f3f8, #13152a);
+        --lf-ink: light-dark(#14183a, #dfe3f7);
         --lf-accent: light-dark(#2e45b5, #a5b4ff);
         --lf-card: light-dark(#fff, #1d2040);
         --lf-pre-bg: light-dark(#fff, #1d2040);
@@ -42,8 +42,8 @@
         erases the key, and the retry charges the card again.
       </p>
       <p class="retry-example" id="retry-example">
-        The service and pull request are an example. Every result is a recorded run of
-        their code.
+        The service and pull request are an example, written for this page. Every result
+        is a recorded run of their code.
       </p>
       <p id="retry-facts">
         <span class="lf-tag">3 files, +68 −4</span>
@@ -56,10 +56,10 @@
       <section id="retry-map">
         <h2>A failure at every step</h2>
         <p id="retry-map-how">
-          Choose where the first request fails: at a line of code, where the server is
-          killed just before the line runs, or at a failure written in italics. The app
+          Choose where the first request fails. At a line of code, the server is killed
+          just before the line runs. The failures in italics happen between lines. The app
           then retries with the same key. The slips beside each step are the charges on
-          the card. A pink slip is a second charge.
+          the card, and a pink slip is a second charge.
         </p>
       </section>
       </div>
@@ -72,22 +72,22 @@
             <label id="retry-version-before"
               ><input type="radio" name="version" value="before" />
               <strong>Before</strong>
-              <span>Charges twice at 6 of 10 steps</span></label
+              <span>6 steps charge twice</span></label
             >
             <label id="retry-version-pr"
               ><input type="radio" name="version" value="pr" checked />
               <strong>This pull request</strong>
-              <span>Charges twice at 5 of 15 steps</span></label
+              <span>5 steps charge twice</span></label
             >
             <label id="retry-version-send"
               ><input type="radio" name="version" value="send" />
               <strong>Fix 1: send the key on</strong>
-              <span>Charges twice at 0 of 15 steps</span></label
+              <span>No step charges twice</span></label
             >
             <label id="retry-version-save"
               ><input type="radio" name="version" value="save" />
               <strong>Fix 2: save the key first</strong>
-              <span>Charges twice at 0 of 19 steps</span></label
+              <span>No step charges twice</span></label
             >
           </fieldset>
           <div class="retry-stage">
@@ -216,9 +216,8 @@
           The comment on the new block is right: the key and the payment are saved
           together or not at all. But Postgres can’t take back the charge. The timeout
           raises an exception, the block rolls back, and only the processor still knows
-          that the card was charged. For the late reply, the log above shows the
-          <code>ROLLBACK</code> at 5.009 s and the second charge at
-          6.020 s.
+          that the card was charged. For the late reply, the <code>ROLLBACK</code> is at
+          5.009 s in the log above.
         </p>
         <p id="retry-key-processor">
           The processor could have caught the repeat. <code>processor.charge()</code>
@@ -233,8 +232,8 @@
         <p id="retry-together-body">
           A double tap sends the payment twice, 0.3 s apart. The table’s primary
           key makes the second request wait for the first, which normally works. Here the
-          first one times out. Its rollback lets the second one save the key instead and
-          charge the card again. Nobody retried.
+          first one times out and its rollback frees the key. The second one saves it and
+          charges the card again, though nobody retried.
         </p>
         <lf-timeline
           id="retry-race"
@@ -335,7 +334,13 @@ tests/test_timeout.py::test_retry_after_a_timeout_charges_once FAILED           
 E   AssertionError: assert 2 == 1
 E    +  where 2 = len([{'id': 'ch_1', 'amount': 8400}, {'id': 'ch_2', 'amount': 8400}])
 FAILED tests/test_timeout.py::test_retry_after_a_timeout_charges_once - AssertionError: assert 2 == 1
-============================= 1 failed, 5 passed in 0.12s ==============================</pre>
+============================= 1 failed, 5 passed in 0.12s ==============================
+
+With fix 1:
+================================== 6 passed in 0.10s ===================================
+
+With fix 2:
+================================== 6 passed in 0.10s ===================================</pre>
         </details>
         <details id="retry-test-breaks">
           <summary>Each deliberate break, and the tests that noticed</summary>
@@ -362,7 +367,7 @@ FAILED tests/test_timeout.py::test_retry_after_a_timeout_charges_once - Assertio
       <section id="retry-connections">
         <h2>Connections held during a charge</h2>
         <p id="retry-connections-body">
-The new block also holds a database connection while it waits for the processor, and the pool has ten. I had ten customers pay, one for each connection, while the processor took 3 seconds to answer, and loaded an order page ten times a second. The page usually takes 3 ms. With the pull request it took up to 3.0 s, waiting for a payment to give a connection back. Fix 1 does the same. With fix 2 the page stays as fast as before.
+The new block also holds a database connection while it waits for the processor, and the pool has ten. I had ten customers pay, one for each connection, while the processor took 3 seconds to answer, and loaded an order page ten times a second. The page usually takes 3 ms. With the pull request, and with fix 1, it took up to 3.0 s, waiting for a payment to give a connection back.
         </p>
         <lf-chart id="retry-connections-chart" data-height="260">
           <pre>
@@ -404,11 +409,11 @@ index 6285503..c7bf323 100644
              (order_id, charge["id"], amount),
 </pre></lf-diff>
         <p id="retry-fix-send-note">
-The retry still reaches the processor, which returns <code>ch_1</code> instead of charging again. The customer’s id belongs in the key: our keys are unique per customer, but the processor sees all our customers as one account. With <code>key</code> alone, a second customer who sent the same key got a 500, because the processor refuses a key reused with other details.
+The retry still reaches the processor, which returns <code>ch_1</code> instead of charging again. The customer’s id belongs in the key, because the processor sees all our customers as one account. With <code>key</code> alone, a second customer who sent the same key got a 500.
         </p>
         <h3 id="retry-fix-save">Fix 2: save the key first</h3>
         <p id="retry-fix-save-note">
-This one commits the key, gives the connection back, charges, and saves the payment in a second transaction. It sends the key on too, so a retry that finds a key with no response can ask the processor again. The cost is that our database no longer stops a double tap by itself. Twenty copies at once made 15 calls to the processor instead of 1, and still one charge. When the processor refused a key that was still in use, as Stripe does, 19 of the twenty got a 500.
+This one commits the key, gives the connection back, charges, and saves the payment in a second transaction. It sends the key on too, so a retry that finds a key with no response can ask the processor again. The cost is that the processor, not our database, now stops a double tap. Of twenty copies at once, 15 reached it, and it charged once. When it refused a key that was still in use, as Stripe does, 19 of the twenty got a 500.
         </p>
         <details id="retry-fix-save-details">
           <summary>Fix 2 as a patch on the pull request, +27 −22</summary>
@@ -521,25 +526,26 @@ index 8c50c26..962de2d 100644
             </tr>
           </thead>
           <tbody>
-<tr id="retry-tried-lines"><th scope="row">Fail once at each step, then retry</th><td class="twice">twice at 6 of 10</td><td class="twice">twice at 5 of 15</td><td>twice at 0 of 15</td><td>twice at 0 of 19</td></tr>
+<tr id="retry-tried-lines"><th scope="row">Fail once at each step, then retry</th><td class="twice">6 steps charge twice</td><td class="twice">5 steps charge twice</td><td>no step charges twice</td><td>no step charges twice</td></tr>
 <tr id="retry-tried-late"><th scope="row">The processor answers too late, then a retry</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>1 charge</td><td>1 charge</td></tr>
 <tr id="retry-tried-tap"><th scope="row">Two copies, and the processor answers too late</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>1 charge</td><td>1 charge</td></tr>
 <tr id="retry-tried-crowd"><th scope="row">Twenty copies at the same instant</th><td class="twice">20 charges</td><td>1 charge</td><td>1 charge</td><td>1 charge</td></tr>
+<tr id="retry-tried-strict"><th scope="row">The same, if the processor refuses a key in use</th><td class="twice">20 charges</td><td>1 charge</td><td>1 charge</td><td>1 charge, 19 errors</td></tr>
 <tr id="retry-tried-amount"><th scope="row">The same key again with a different amount</th><td class="twice">2 charges</td><td>refused, 422</td><td>refused, 422</td><td>refused, 422</td></tr>
-<tr id="retry-tried-amount-late"><th scope="row">The same, after a timeout</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>refused, 500</td><td>refused, 422</td></tr>
+<tr id="retry-tried-amount-late"><th scope="row">A different amount after a timeout</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td>refused, 500</td><td>refused, 422</td></tr>
 <tr id="retry-tried-customer"><th scope="row">The same key from another customer</th><td>own charge</td><td>own charge</td><td>own charge</td><td>own charge</td></tr>
 <tr id="retry-tried-nokey"><th scope="row">An app that sends no key yet</th><td>charged</td><td>refused, 500</td><td>refused, 500</td><td>refused, 500</td></tr>
 <tr id="retry-tried-slow"><th scope="row">The slowest order page while the processor is slow</th><td>5 ms</td><td><strong>3.0 s</strong></td><td><strong>3.0 s</strong></td><td>4 ms</td></tr>
 <tr id="retry-tried-gone"><th scope="row">The processor answers too late, and nobody retries</th><td>charged, nothing saved</td><td>charged, nothing saved</td><td>charged, nothing saved</td><td>charged, unfinished key left</td></tr>
-<tr id="retry-tried-forgot"><th scope="row">The same, then a retry once the processor has forgotten the key</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td class="twice">2 charges</td><td class="twice">2 charges</td></tr>
+<tr id="retry-tried-forgot"><th scope="row">A late reply, then a retry once the processor has forgotten the key</th><td class="twice">2 charges</td><td class="twice">2 charges</td><td class="twice">2 charges</td><td class="twice">2 charges</td></tr>
           </tbody>
         </table>
         <h3 id="retry-open-heading">Still open with either fix</h3>
         <ul id="retry-open">
-<li>An app that doesn’t send a key yet gets a 500. The app has to ship first, or the key has to be optional for a while.</li>
+<li>An app that sends no key yet gets a 500. The app has to ship first, or the key has to be optional for a while.</li>
 <li>A processor that refuses a key still in use answers a quick retry with an error, and the app gets a 500.</li>
 <li>An app that makes a new key for each attempt still pays twice. Nothing checks whether the order is already paid.</li>
-<li>A customer who gives up after a timeout may have been charged for a payment we never saved. Fix 2 leaves an unfinished key, which someone can check with the processor. Fix 1 leaves nothing.</li>
+<li>A customer who gives up after a timeout may have been charged, and their order still looks unpaid. Fix 2 leaves an unfinished key that shows which attempts to look into. Fix 1 leaves nothing.</li>
 <li>Processors forget keys. Stripe can <a href="https://docs.stripe.com/api/idempotent_requests">remove one after 24 hours</a>, and if the first attempt timed out, a retry after that is a new charge.</li>
 <li>Nothing deletes old keys from our table.</li>
         </ul>
@@ -548,20 +554,26 @@ index 8c50c26..962de2d 100644
       <lf-group id="retry-decision">
         <h2>What should the author change?</h2>
         <p id="retry-decision-why">
-I recommend fix 2. Both fixes stopped the second charge in every failure I tried, unless the processor had forgotten the key. Only fix 2 gives the database connection back while the processor works, and only fix 2 leaves a record of an attempt that nobody retried. It isn’t ready to merge: it still has to handle a key in use and a declined card.
+I recommend fix 2. Both fixes stopped the second charge in every failure I tried, unless the processor had forgotten the key. Only fix 2 gives the database connection back while the processor works, and only fix 2 leaves a record of an attempt that nobody retried. It isn’t ready to merge: it still has to handle a key in use and a declined card. Either fix should ship with the timeout test.
         </p>
         <lf-options id="retry-decision-options" across data-width="wide">
-<lf-option id="retry-decision-merge" label="Merge it as it is"><strong>Merge it as it is</strong> A lost reply stops costing a second charge. A timeout, or a crash before the commit, still does.<dl class="lf-facts"><div><dt>Charges twice at</dt><dd>5 of 15 steps</dd></div><div><dt>Slowest order page</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>none</dd></div></dl></lf-option>
-<lf-option id="retry-decision-send" label="Send the key on"><strong>Send the key on</strong> Fix 1. Each payment still holds a database connection until the processor answers.<dl class="lf-facts"><div><dt>Charges twice at</dt><dd>0 of 15 steps</dd></div><div><dt>Slowest order page</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>+1 −1</dd></div></dl></lf-option>
-<lf-option id="retry-decision-save" label="Save the key first, and send it on" recommended><strong>Save the key first, and send it on</strong> Fix 2. The processor, not our database, is then what stops a double tap, and it may answer the extra taps with errors.<dl class="lf-facts"><div><dt>Charges twice at</dt><dd>0 of 19 steps</dd></div><div><dt>Slowest order page</dt><dd>4 ms</dd></div><div><dt>Patch</dt><dd>+27 −22</dd></div></dl></lf-option>
+<lf-option id="retry-decision-merge" label="Merge it as it is"><strong>Merge it as it is</strong> A lost reply stops costing a second charge. A late reply, or a crash between the charge and the commit, still does.<dl class="lf-facts"><div><dt>Steps that charge twice</dt><dd>5</dd></div><div><dt>Order page, slow processor</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>none</dd></div></dl></lf-option>
+<lf-option id="retry-decision-send" label="Send the key on"><strong>Send the key on</strong> Fix 1. It is small enough to ship first, with fix 2 to follow. Each payment still holds a database connection until the processor answers.<dl class="lf-facts"><div><dt>Steps that charge twice</dt><dd>0</dd></div><div><dt>Order page, slow processor</dt><dd>3.0 s</dd></div><div><dt>Patch</dt><dd>+1 −1</dd></div></dl></lf-option>
+<lf-option id="retry-decision-save" label="Save the key first, and send it on" recommended><strong>Save the key first, and send it on</strong> Fix 2, once it handles a key in use and a declined card. The processor, not our database, then stops a double tap.<dl class="lf-facts"><div><dt>Steps that charge twice</dt><dd>0</dd></div><div><dt>Order page, slow processor</dt><dd>4 ms</dd></div><div><dt>Patch</dt><dd>+27 −22</dd></div></dl></lf-option>
         </lf-options>
       </lf-group>
 
       <section id="retry-source">
         <h2>Source and method</h2>
-        <p id="retry-method">
-The code ran on Python 3.13.18 and PostgreSQL 16.16, with a stand-in card processor. It charges when a request arrives, runs each key once, and refuses a key reused with other details. In some runs it also replied late, refused a key still in use, or forgot a key. The pull request’s own tests use the simpler stand-in shown above. I didn’t test declined cards, refunds, or a processor that is down.
+        <p id="retry-limits">
+          I didn’t test declined cards, refunds, or a processor that is down.
         </p>
+        <details id="retry-method">
+          <summary>How the runs were made</summary>
+          <p>
+The code ran on Python 3.13.18 and PostgreSQL 16.16, with a stand-in card processor that charges when a request arrives, runs each key once, and refuses a key reused with other details. In some runs it also replied late, refused a key still in use, or forgot a key. The pull request’s own tests use the simpler stand-in shown above.
+          </p>
+        </details>
         <details id="retry-patch-details">
           <summary>The whole pull request, 3 files, +68 −4</summary>
           <lf-diff id="retry-patch"><pre>
@@ -796,6 +808,103 @@ def charges(monkeypatch):
 @pytest.fixture
 def app():
     return create_app()
+</code></pre></lf-code>
+        </details>
+        <details id="retry-processor">
+          <summary>The stand-in card processor</summary>
+          <lf-code id="retry-processor-code"><pre><code class="language-python">
+"""A card processor for the runs: it charges as soon as a request arrives, can hold the
+reply back, and runs each idempotency key once. Like Stripe, it refuses a key reused with
+other details, and, when `strict`, a key whose first request is still running."""
+import json
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+lock = threading.Lock()
+state = {}
+
+
+def reset(late=0, reply_after=0.0, strict=False):
+    state.update(strict=strict, running=set(), charges=[], calls=0, keys={}, log=[], late=late, reply_after=reply_after)
+
+
+def log(what, **more):
+    state["log"].append({"t": time.time(), "who": "processor", "what": what, **more})
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def answer(self, value, status=200):
+        body = json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        with lock:
+            self.answer({k: state[k] for k in ("charges", "calls", "log")})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/reset":
+            with lock:
+                reset(**body)
+            return self.answer({})
+        if self.path == "/forget":
+            with lock:
+                state["keys"].clear()
+            return self.answer({})
+        key = self.headers.get("Idempotency-Key")
+        with lock:
+            state["calls"] += 1
+            wait = state["reply_after"]
+            if state["late"]:
+                state["late"] -= 1
+                wait = 6.5
+            before = state["keys"].get(key)
+            if before and [before["customer"], before["amount"]] != [body["customer"], body["amount"]]:
+                log("refused", key=key)
+                return self.answer({"error": "this key was used with other details"}, 400)
+            if key in state["running"]:
+                log("busy", key=key)
+                return self.answer({"error": "this key is in use"}, 409)
+            if key in state["keys"]:
+                charge = state["keys"][key]
+                wait = 0
+                log("repeat", charge=charge["id"], amount=charge["amount"], key=key)
+            else:
+                charge = {
+                    "id": f"ch_{len(state['charges']) + 1}",
+                    "customer": body["customer"],
+                    "amount": body["amount"],
+                }
+                state["charges"].append(charge)
+                if key:
+                    state["keys"][key] = charge
+                    if state["strict"]:
+                        state["running"].add(key)
+                log("charge", charge=charge["id"], amount=charge["amount"], key=key)
+        time.sleep(wait)
+        with lock:
+            state["running"].discard(key)
+        try:
+            self.answer(charge)
+        except OSError:
+            log("reply-lost", charge=charge["id"])
+
+    def log_message(self, *_):
+        pass
+
+
+if __name__ == "__main__":
+    reset()
+    ThreadingHTTPServer.daemon_threads = True
+    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
 </code></pre></lf-code>
         </details>
         <details id="retry-kill">

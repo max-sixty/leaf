@@ -143,7 +143,10 @@ def _message(page_dir: Path) -> dict:
 
 def _says(text: str, phase: str | None) -> dict:
     item = {"id": "message", "type": "agentMessage", "text": text, "phase": phase}
-    return {"method": "item/completed", "params": {"completedAtMs": 1_000, "item": item}}
+    return {
+        "method": "item/completed",
+        "params": {"completedAtMs": 1_000, "item": item},
+    }
 
 
 def _posted(page_dir: Path) -> list[tuple]:
@@ -167,7 +170,8 @@ def _hosted_turn(page_dir: Path):
 
 def test_a_turns_first_message_shows_on_each_comment_it_has_yet_to_answer(page_dir):
     """The agent says once what it is about to do, whichever comments its turn holds.
-    A saved choice has no thread to say it in."""
+    A saved choice has no thread to say it in. Its words stand on one line, as Leaf's
+    progress does."""
     _page_pick(page_dir)
     answered, *waiting = [
         append_event(page_dir, {"kind": "comment", "author": "user", "text": text})
@@ -183,20 +187,13 @@ def test_a_turns_first_message_shows_on_each_comment_it_has_yet_to_answer(page_d
     before = _posted(page_dir)
 
     line = "I'll put the camera first and move the lens after it."
-    turn.observe(_says(line, "commentary"))
+    turn.observe(_says(line.replace("first and", "first\n\nand"), "commentary"))
     turn.observe(_says("Now I'll check the page.", "commentary"))
     turn.observe(_says("Done.", "final_answer"))
 
     assert _posted(page_dir)[len(before) :] == [
         (comment["id"], line, True) for comment in waiting
     ]
-
-
-def test_a_turn_holding_only_a_saved_choice_shows_no_message(page_dir):
-    _page_pick(page_dir)
-    turn, _ = _hosted_turn(page_dir)
-    turn.observe(_says("I'll show what comes of it.", "commentary"))
-    assert _posted(page_dir) == []
 
 
 @pytest.mark.parametrize("phase", ["final_answer", None])

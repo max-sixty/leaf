@@ -39,7 +39,8 @@ they can't delete it themselves. No other visitor can open it, but whoever runs 
 can read all of this.
 
 For any other comment, a question too, do the three steps below in order. With your first
-command, send a message that tells the visitor, in one short line, what you will change.
+command, write one short line to the visitor saying what you will change, as an ordinary
+message rather than with `leaf`.
 
 1. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search the page for whatever

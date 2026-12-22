@@ -118,6 +118,7 @@ from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageSource, PageStateService
 from leaf.source.file_bindings import bound_files
 from leaf.source.layer import selected_layer
+from leaf.source.passages import collapse
 from leaf.source.registry.storage import layer_record, require_layer
 from leaf.source.revision_artifact import read_revision
 from leaf_website import SITE_MANIFEST
@@ -673,11 +674,11 @@ class HostedTurn:
         """Record what one notification said: the turn's token use, the timing of
         each item it starts and completes, and how each of the plugin's hooks ran.
 
-        The visitor reads two things from here, each as a progress line (`say`). The
-        second refusal in a row for the model's rate limit says so, since no
-        notification says how long Codex will wait. The agent's first message as it
-        works says what it is about to do. Codex marks that message `commentary` and a
-        turn's closing one `final_answer`, and one it can't tell apart isn't shown."""
+        The visitor reads two of them as progress messages (`say`): the second refusal
+        in a row for the model's rate limit, since no notification says how long Codex
+        will wait, and the agent's first message that Codex marks `commentary`, which
+        says what it is about to do. Any other message may be the one that closes the
+        turn, so it isn't shown."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
@@ -744,7 +745,7 @@ class HostedTurn:
                 and not self.announced
             ):
                 self.announced = True
-                self.say(item["text"])
+                self.say(collapse(item["text"]))
 
     def say(self, line: str) -> None:
         """Post `line` on each comment this turn holds and hasn't answered, as the agent

@@ -150,6 +150,7 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
     record_claim(page_dir)
     fixture_service(page_dir, available_loopback_port(), "session")
     capsys.readouterr()
+    others = psutil.Process().children()
     with leases_model.page_locked(page_dir):
         # The start waits for this lock, and the hook finds its deadline past.
         with monkeypatch.context() as late:
@@ -161,7 +162,7 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
                 )
             prompt()
         assert capsys.readouterr().out == ""
-        starting = psutil.Process().children()
+        starting = [p for p in psutil.Process().children() if p not in others]
         assert starting
         if then == "stopped":
             service = server_model.read_service(page_dir)

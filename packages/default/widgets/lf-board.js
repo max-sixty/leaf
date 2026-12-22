@@ -173,7 +173,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 });
 
 
-// The board's own `<lf-board>`, where `ChooseShown` resolves the target widget in the board's tree scope.
+// The board's own `<lf-board>`, where `ChooseShown` resolves the target widget in the
+// board's tree scope.
 const BoardRoot = Renderer.ref             ("Board.root");
 
 /** Asks the widget a shown card points at (`for`) to pick `value` through the
@@ -326,7 +327,10 @@ const drawn = ({ card, to, placement, pointer }      )            =>
     : Object.fromEntries(
         Object.keys(placement).map((column) => {
           const list = others(placement, column, card);
-          return [column, column === to.column ? list.toSpliced(to.index, 0, card) : list];
+          return [
+            column,
+            column === to.column ? list.toSpliced(to.index, 0, card) : list,
+          ];
         }),
       );
 
@@ -633,7 +637,8 @@ export const Board = Html.component({
   children: ({ model, props }) => {
     const { columns, cards } = parseBoard(props.children, model.choices);
     const placement =
-      (model.drag && drawn(model.drag)) ?? placementOf(props, columns, cards, model.landed);
+      (model.drag && drawn(model.drag)) ??
+      placementOf(props, columns, cards, model.landed);
     const faces = buildFaces(props, model, columns, cards, placement);
     const byId = new Map(cards.map((card) => [card.id, card]));
     const mark = model.drag && markOf(model.drag);
@@ -728,9 +733,10 @@ export const Board = Html.component({
       const { columns, cards } = parseBoard($.props.children, $.model.choices);
       if (event._tag === "Started") {
         // A pointer that drags the grabbed card carries on from where the keys put it.
-        const held = drag
-          ? { ...drag, placement: drawn(drag) }
-          : taken($.props, columns, cards, event.id);
+        const held =
+          drag?.card === event.id
+            ? { ...drag, placement: drawn(drag) }
+            : taken($.props, columns, cards, event.id);
         return held ? $.evolve({ drag: { ...held, pointer: true } }) : $.model;
       }
       const card = drag?.pointer && cardOf(cards, drag.card);
@@ -778,7 +784,8 @@ export const Board = Html.component({
     const props = h.props;
     const { columns, cards } = parseBoard(props.children, model.choices);
     const placement =
-      (model.drag && drawn(model.drag)) ?? placementOf(props, columns, cards, model.landed);
+      (model.drag && drawn(model.drag)) ??
+      placementOf(props, columns, cards, model.landed);
     const cardIds = new Set(cards.map((card) => card.id));
     const mark = model.drag && markOf(model.drag);
 
@@ -821,9 +828,7 @@ export const Board = Html.component({
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)
         .onMount(TrackCards({}))
-        .children(
-          columnViews,
-        ),
+        .children(columnViews),
     );
   },
 });
@@ -837,11 +842,14 @@ const REST = 120;
 /** The board's cards dragged by a pointer (`Sortable.trackDrag`), and the board's
  *  writing direction.
  *
- *  Works around Effect: `Sortable` drags from more presses than a board can give it.
- *  Leaf needs a mouse on a card's words to select them, and a finger's swipe from a grip
- *  to move nothing. `Sortable` starts a mouse's drag anywhere on a row, and a finger's
- *  as soon as it moves. Changed args let its press go, so the board changes them for a
- *  press it refuses. An option for each in `Sortable` would remove this. */
+ *  Works around Effect: `Sortable` drags from more presses than a board can give it, and
+ *  misses a scroll. Leaf needs a mouse on a card's words to select them, a finger's swipe
+ *  from a grip to move nothing, and the mark to stay under a still pointer as the wheel
+ *  scrolls the page. `Sortable` starts a mouse's drag anywhere on a row, a finger's as
+ *  soon as it moves, and reads the slot only as the pointer moves. Changed args let its
+ *  press go, so the board changes them for a press it refuses, and a scroll repeats the
+ *  last move. An option in `Sortable` for each press, and its own reading of a scroll,
+ *  would remove this. */
 const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =>
   Stream.callback         ((queue) =>
     Effect.gen(function* () {
@@ -851,22 +859,34 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
       const refuse = () =>
         void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
       let rested = 0;
-      const drags = Sortable.trackDrag(host, { disabled: false }, Stream.fromQueue(args));
+      let dragging = false;
+      let last                      = null;
+      const heard = listenEvents       ((_send, signal) => {
+        host.addEventListener(
+          "pointerdown",
+          ({ target, pointerType, timeStamp }) => {
+            rested = pointerType === "touch" ? timeStamp + REST : 0;
+            if (!(target           ).closest(`[${Sortable.handle}]`)) refuse();
+          },
+          { signal },
+        );
+        host.addEventListener("pointermove", (event) => void (last = event), {
+          signal,
+        });
+        const again = () => {
+          if (dragging && last)
+            document.dispatchEvent(new PointerEvent("pointermove", last));
+        };
+        window.addEventListener("scroll", again, { signal, capture: true });
+      });
+      // `Sortable` listens first, so a press it is to let go of is one it has taken.
       yield* Stream.merge(
-        drags,
-        listenEvents       ((_send, signal) =>
-          host.addEventListener(
-            "pointerdown",
-            ({ target, pointerType, timeStamp }) => {
-              rested = pointerType === "touch" ? timeStamp + REST : 0;
-              if (!(target           ).closest(`[${Sortable.handle}]`)) refuse();
-            },
-            { signal },
-          ),
-        ),
+        Sortable.trackDrag(host, { disabled: false }, Stream.fromQueue(args)),
+        heard,
       ).pipe(
         Stream.runForEach((event) =>
           Effect.sync(() => {
+            dragging = event._tag !== "Dropped" && event._tag !== "Cancelled";
             if (event._tag === "Started" && performance.now() < rested) refuse();
             else Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
           }),

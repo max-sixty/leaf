@@ -605,9 +605,9 @@ def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
     assert not posts
 
 
-def test_a_card_lands_under_the_pointer_after_a_scroll(browser, serve):
-    """A user can scroll the page with a card in hand. Let go without another move, the
-    card lands where the pointer is now, not where it was before the scroll."""
+def test_a_scroll_under_a_still_pointer_moves_the_mark(browser, serve):
+    """While a pointer drags a card, the slot under it follows the page as it scrolls,
+    though the pointer itself stays put, and the card lands at the mark the user sees."""
     page = open_page(browser, serve(TALL_BOARD_PAGE))
     resized(page, 390, 500)
     x, y = centre(page.locator("#sq-card-0 .lf-grip"))
@@ -615,19 +615,26 @@ def test_a_card_lands_under_the_pointer_after_a_scroll(browser, serve):
     page.mouse.down()
     # Into the middle of the window, clear of the edges that scroll by themselves.
     page.mouse.move(x, 250, steps=8)
-    expect(page.locator(".lf-inhand")).to_have_count(1)
+    mark = page.locator(".lf-lands-before")
+    expect(mark).to_have_count(1)
+    before = mark.get_attribute("id")
+
     page.mouse.wheel(0, 400)
     scroll_settled(page)
-    above = page.locator("#sq-col-0 > lf-card").evaluate_all(
-        """cards => cards.slice(1).filter(card => {
-          const box = card.getBoundingClientRect();
-          return box.top + box.height / 2 < 250;
-        }).length"""
+    page.wait_for_function(
+        """before => {
+          const mark = document.querySelector(".lf-lands-before, .lf-lands-after");
+          return mark.id > before;
+        }""",
+        arg=before,
     )
-    assert above > 2
+    rendered(page)
+    beside = page.locator(".lf-lands-before, .lf-lands-after").get_attribute("id")
+    after = page.locator(".lf-lands-after").count()
     with sending(page, "the drop"):
         page.mouse.up()
-    expect(page.locator("#sq-col-0 > lf-card").nth(above)).to_have_id("sq-card-0")
+    order = page.locator("#sq-col-0 > lf-card").evaluate_all("c => c.map(c => c.id)")
+    assert order.index("sq-card-0") == order.index(beside) + (1 if after else -1)
 
 
 def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):
@@ -637,9 +644,7 @@ def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):
     words = page.locator("#card-heater strong").bounding_box()
     page.mouse.move(words["x"] + 1, words["y"] + words["height"] / 2)
     page.mouse.down()
-    page.mouse.move(
-        words["x"] + 60, words["y"] + words["height"] / 2, steps=6
-    )
+    page.mouse.move(words["x"] + 60, words["y"] + words["height"] / 2, steps=6)
     assert page.evaluate("getSelection().toString().length") > 3
     expect(page.locator(".lf-lift")).to_have_count(0)
     page.mouse.up()

@@ -319,7 +319,9 @@ export const Card = Html.component({
                     .attr("aria-disabled", face.movable ? "false" : "true")
                     .attr("tabindex", face.movable ? "0" : "-1")
                     .attr(Sortable.handle, face.movable ? "" : undefined)
-                    .on("mousedown", CardMessage.PressedGrip(), { preventDefault: true })
+                    .on("mousedown", CardMessage.PressedGrip(), {
+                      preventDefault: true,
+                    })
                     .on("click", CardMessage.ClickedGrip()),
               ),
             )

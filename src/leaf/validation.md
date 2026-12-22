@@ -42,7 +42,7 @@ the decisions behind them:
   a command's ID names a widget or a message in one address space.
 - Historical references never veto a revision: wording, placement, subjects and
   vocabulary may all change. The check reports the threads that move (events.md,
-  "Anchors"), and activation records them in the same page transaction as the
+  "Revisions"), and activation records them in the same page transaction as the
   revision.
 - The check captures the revision (`revision_artifact.capture_artifact`) whenever
   the page's vocabulary reads, whatever the markup holds, so one run reports both.

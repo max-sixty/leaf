@@ -22,8 +22,10 @@ round it:
 </lf-playground>
 ```
 
-The element draws nothing. Pressing the button sends you the named fields, and pressing it
-again takes them back. `required`, Enter and reset work as on any page.
+Pressing the button sends you the named fields. Leaf draws a note under it: “✓ Sent to
+Claude” with an Undo, then “Changes not sent to Claude yet” once something has changed, until
+the next press. So the page needs no such line of its own. `required`, Enter and reset work
+as on any page.
 
 - **`label` is the question on the user's list, On Me**, read away from the page, so it names
   its subject: “ESC-4107, Northwind can't log in: what should happen?”
@@ -34,10 +36,9 @@ again takes them back. `required`, Enter and reset work as on any page.
   the pressed one has `aria-pressed="true"`. A note beside them is a field of the same form.
 - Leaf finds the questions in `index.html`, so write each form there, even where a script
   draws the rest of the page.
-- Take out what your script did to send or save the answer. A submit button with no `name`
-  takes Leaf's words once it's pressed, so neither set its words nor quote them elsewhere. A
-  handler that refuses an incomplete answer also calls `event.stopPropagation()`, or Leaf
-  records it.
+- Take out what your script did to send or save the answer. Hold an incomplete one back with
+  `required`, `pattern` or `setCustomValidity`: `preventDefault()` in a `submit` handler
+  doesn't stop Leaf sending it.
 - A control that only explores the page, such as a tab or a filter, stays as it is.
 
 ## Keep the page's own record of it
@@ -53,14 +54,7 @@ new MutationObserver(draw).observe(document.body, { subtree: true, attributeFilt
 ```
 
 `draw` is the page's own function, reading `sent(…)` where it read its saved copy. The time
-of an answer isn't in it, so keep that in the page's own storage. While the user has changed
-something since sending, the element also has `data-lf-playground-edited`, and the page says
-that the change isn't sent. Where the page kept a field as the user typed it, such as a note
-written after the pick, send it as it changes, and it joins the answer that stands:
-
-```js
-form.addEventListener("change", (event) => event.isTrusted && form.requestSubmit());
-```
+of an answer isn't in it, so keep that in the page's own storage.
 
 ## Let Leaf open what the page hides
 

@@ -87,8 +87,9 @@ A page script can't reach into the frame. It works a sample from outside:
 
 - **`--show-thread` and `--reset`** are the commands a button sends, as above. A
   `--show-thread` value is a thread's id, `panel:<id>` for the thread in the panel, or
-  `panel` for the list. A mistyped command or id does nothing and gives no finding. Once
-  a button has shown a thread, a Reset opens that thread again. To reset to a page with
+  `panel` for the list. A command misspelled after its `--`, or a `value` naming no
+  thread, does nothing and gives no finding. Once a button has shown a thread, a Reset
+  opens that thread again. To reset to a page with
   none open, first press a hidden button that sends `--show-thread` with an empty
   `value`, from a script.
 - **`thread-target`** on `<lf-sample>` takes the same values and opens that thread each

@@ -465,8 +465,6 @@ def server_reading(page_dir: Path) -> dict:
 
 
 def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
-    """A started server's URL and reading (`server_reading`) as one object, with the
-    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:

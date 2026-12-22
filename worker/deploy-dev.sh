@@ -61,6 +61,18 @@ release=$(
 )
 LEAF_SITE_RELEASE="$release" uv run --project "$repo_root" leaf-dev site build
 
+# Carry the live release's files, as publish-site does, where this checkout deployed it.
+saved="$repo_root/.tmp/site-releases"
+live=$(curl --fail --silent --show-error --head "$origin/" |
+  tr -d '\r' | sed -n 's/^leaf-release: //p') || live=
+mkdir -p "$saved"
+tar -cf "$saved/$release.tar" -C "$repo_root/.tmp/site-assets" .
+if [[ "$live" != "$release" && -f "$saved/$live.tar" ]]; then
+  carried=$(mktemp -d "$repo_root/.tmp/live-release.XXXXXX")
+  tar -xf "$saved/$live.tar" -C "$carried"
+  uv run --project "$repo_root" leaf-dev site carry "$carried"
+fi
+
 "$worker_root/wrangler-deploy.sh" "${deploy_arguments[@]}"
 
 uv run --project "$repo_root" leaf-dev site verify "$origin" \

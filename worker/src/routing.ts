@@ -53,6 +53,9 @@ export interface SiteManifest {
   routes: PageRoutes;
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
   pages: Record<string, SitePage>;
+  /** The directory of the assets that holds the release this one replaces, laid out as
+   * this one is (`leaf-dev site carry`). */
+  carried?: string;
 }
 
 export type PageRoute = SitePage & {
@@ -95,6 +98,14 @@ export function releaseAssetRoute(
     };
   }
   return null;
+}
+
+/** The public root of the page a release-addressed file belongs to, whether or not this
+ * version holds the release, or null for any other address. */
+export function releasedPageRoot(pathname: string): string | null {
+  const key = /^\/_leaf-release\/[^/]+\/([^/]+)\//.exec(pathname)?.[1];
+  if (key === undefined) return null;
+  return key === "root" ? "/" : `/${key.replaceAll("--", "/")}`;
 }
 
 export function pageRoute(

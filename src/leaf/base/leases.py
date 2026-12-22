@@ -24,8 +24,8 @@ from typing import BinaryIO
 from leaf.base.refusals import Refused
 from leaf.base.schema import SERVING_LOCK, WAITER_LOCK
 from leaf.base.state import (
-    flocked,
     flocked_descriptor,
+    flocked_for_start,
     kernel_protocol,
     session_file,
     still_named,
@@ -218,8 +218,7 @@ def serving_locked(page_dir: Path, *, deadline: float | None = None):
     page holds from the reading that decides it until the change is complete: a
     stop until the old server has released its lease, a start until the new server
     is ready or refused, a restart across its stop, its block and its start, and a
-    revival (`hosting`), except that a start a hook left goes on without it
-    (`hosting.start_server`). A second change waits, then decides from what the first
+    revival (`hosting`). A second change waits, then decides from what the first
     left. Every change to which session holds the page, a claim's publication or
     withdrawal, holds it too (`transaction.PageTransaction.publishing_claim`), so a
     change to the page's server sees one holder throughout; a wake's update to the
@@ -232,16 +231,23 @@ def serving_locked(page_dir: Path, *, deadline: float | None = None):
     entry point takes it. It comes before the page lock (`page_locked`), which a
     change takes and lets go of on each step.
 
+    It yields the lock's descriptor, for a process the change starts to hold as well
+    (`detached.starting_detached`): the lock is free only once that process is serving
+    or has exited, even where its starter was killed or left at a deadline. So at most
+    one start is under way for a page.
+
     A `deadline`, a `time.monotonic()` reading, bounds the wait for a hook that must
     finish by its harness's, which is refused past it."""
     with contextlib.ExitStack() as held:
         try:
-            held.enter_context(flocked(page_dir / SERVING_LOCK, deadline=deadline))
+            lock = held.enter_context(
+                flocked_for_start(page_dir / SERVING_LOCK, deadline=deadline)
+            )
         except TimeoutError:
             raise ServerChanging(
                 f"another change to {page_dir}'s server is still under way"
             ) from None
-        yield
+        yield lock
 
 
 def contract_writer(function):

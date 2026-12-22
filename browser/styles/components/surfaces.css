@@ -972,8 +972,13 @@ summary {
    wrap as a message's do, so the whole step shows however narrow the surface. Its
    arrival, its departure and a new step that replaces its words are held when they
    would move what the reader sees (held-news.js). */
+.lf-thread-working {
+  display: grid;
+  grid-template: auto minmax(var(--lf-step-room, auto), auto) / minmax(0, 1fr);
+  row-gap: var(--lf-msg-body-gap);
+}
 .lf-thread-working-words {
-  margin-top: var(--lf-msg-body-gap);
+  align-self: start;
   inline-size: fit-content;
   max-inline-size: calc(100% - var(--lf-msg-text-end, 0px));
   font: var(--lf-font-message);

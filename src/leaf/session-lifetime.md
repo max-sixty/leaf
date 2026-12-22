@@ -68,7 +68,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 The page reads `running`, `stalled`, `waiting` or `idle`. Beside that, `presence` says
 whether anyone would take input (`here`, `away` between turns, or `gone` when no session
 holds the page), and `intervention` names what only the user can do: answer a dialog in
-the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
+the agent's terminal (`terminal`), have a session read what Leaf can't bring it
+(`relay`), prompt an idle session (`nudge`), or ask a session to
 claim the page (`reclaim`). The module's header defines each. Another page learns this
 page's activity only from the listing that this page's own server publishes
 (`page_listing_publisher.py`).
@@ -154,7 +155,16 @@ environment of another harness, as when one was started from inside the other.
 `commands/hooks.py` owns what a hook does before it reads a page, and
 `commands/hook_transport.py` what it adds to a turn.
 
-**When Stop keeps a turn going.** On any harness, it does so for a page whose layer
+**Claude Code's module hands the input over** (`hooks/claude-code.ts`), through events
+Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
+of those events continues one: the watch opens the next turn for what waits. Where the
+module paused after a failure, or Claude Code never loaded it, nothing hands input over.
+Then no watch runs, and taking a page tells the agent to run `leaf wait`
+(`Harness.hooks_silent`). Where Claude Code never loaded the module, the page tells the
+user that comments don't reach the agent (`activity.py`, `relay`); a pause shows only in
+the terminal, in the band above the prompt.
+
+**When Stop keeps a turn going.** Elsewhere it does so for a page whose layer
 record could not be renewed, or whose source fails the checks once it was
 (`layer-registry.md`). It also does so for a page whose next input nothing would carry
 (`Harness.watcher_live`), such as a Codex session's with no adapter, unless that page is
@@ -333,7 +343,9 @@ Then locks are taken in this order, and nothing is taken under the last:
 1. the page's serving lock (`leases.serving_locked`). Whatever changes the page's server
    or the session holding the page takes it before reading the state it decides from,
    and keeps it until the change is complete, so a second change starts from what the
-   first left. Only a start that a hook left goes on without it;
+   first left. The process it starts holds the lock too, until it is serving or has
+   exited, so a start whose starter was killed or left at its deadline is still the
+   only change under way;
 2. the page lock (`leases.page_locked`), for service changes, for `page init`, and for a
    command that checks the page and then appends to its log, which holds the lock across
    both. A start holds it from before its socket is bound until it is accepted or
@@ -343,8 +355,7 @@ Then locks are taken in this order, and nothing is taken under the last:
    no other work with a harness or a network there;
 5. the claims lock (`claims.claims_lock`).
 
-A page's own server never takes the serving lock, since a restart holding it waits for
-that server to exit. A hook that needs the serving lock waits no longer than its own
-deadline allows. A start that a hook left holds no serving lock. It decides under the
-page lock whether the page is still to be served, for that session, and by no other
-server yet.
+A page's own server never waits for the serving lock to commit or to exit, since a
+restart holding it waits for that server to exit. Only the thread that hands the server
+to a new copy takes it (`server_lifetime.start_follow`). A hook that needs the serving lock waits no longer than its own
+deadline allows.

@@ -160,21 +160,39 @@ def flocked_descriptor(path: Path, flags: int, *, deadline: float | None = None)
     thread starts meanwhile holds a copy of the descriptor until its exec, and
     closing alone would keep the next taker waiting on that child
     (`release_lease`)."""
+    held = _locked(path, flags, deadline)
+    try:
+        yield held
+    finally:
+        fcntl.flock(held, fcntl.LOCK_UN)
+        os.close(held)
+
+
+@contextlib.contextmanager
+def flocked_for_start(path: Path, *, deadline: float | None = None):
+    """`flocked`, yielding a descriptor the block may hand to a process it starts
+    (`detached.starting_detached`). The lock then stands until both this block and
+    that process have closed it, so it is closed here without unlocking, which would
+    end that process's hold too."""
+    held = _locked(path, os.O_RDWR | os.O_CREAT, deadline)
+    try:
+        yield held
+    finally:
+        os.close(held)
+
+
+def _locked(path: Path, flags: int, deadline: float | None) -> int:
+    """`path` opened under `flags` and exclusively locked (`flocked_descriptor`)."""
     while True:
         held = os.open(path, flags, 0o666)
         try:
             acquire(held, path, deadline)
             if still_named(held, path):
-                break
+                return held
             fcntl.flock(held, fcntl.LOCK_UN)
         except BaseException:
             os.close(held)
             raise
-        os.close(held)
-    try:
-        yield held
-    finally:
-        fcntl.flock(held, fcntl.LOCK_UN)
         os.close(held)
 
 

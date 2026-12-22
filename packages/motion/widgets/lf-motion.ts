@@ -208,8 +208,7 @@ const durationOf = (
   model: { readonly inferredDuration: number },
 ): number => explicitDurationOf(props) ?? model.inferredDuration;
 
-const labelOf = (props: MotionProps): string =>
-  props.label ?? props.attrs?.["aria-label"] ?? "";
+const labelOf = (props: MotionProps): string => props.label ?? props.attrs?.label ?? "";
 
 const motionIdOf = (props: MotionProps): string => props.id ?? props.attrs?.id ?? "";
 

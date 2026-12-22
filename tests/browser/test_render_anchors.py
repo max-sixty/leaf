@@ -5845,8 +5845,8 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     old = page.evaluate(words, stood)
     page.mouse.move(old["left"] - 30, old["top"] - 30)
     page.mouse.move(old["left"] + 4, old["top"] + old["height"] / 2, steps=2)
-    # The aim the move asked for (annotations/comment-marks.js, `aims`) has painted the
-    # hand where it found a mark.
+    # The aim the move asked for (annotations/comment-marks.js, `markHit`) has painted
+    # the hand where it found a mark.
     rendered(page)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(0)
     now = page.evaluate(words, stands)
@@ -6158,8 +6158,8 @@ def _changed_page(browser, serve):
 
 def _rest_on(page, box):
     """Rest the pointer on a box, from away, and read the hand once the hover frame
-    each move asks for (annotations/comment-marks.js, `aims`) has run: once, since a later
-    presentation would find the marks again and hide a fault."""
+    each move asks for (annotations/comment-marks.js, `markHit`) has run: once, since a
+    later presentation would find the marks again and hide a fault."""
     page.mouse.move(2, 2)
     rendered(page)
     page.mouse.move(box["left"] - 20, box["top"] - 20)

@@ -80,7 +80,7 @@
     let dirty = false;
     const inView = new Set         ();
     const observed = new WeakSet         ();
-    // A message names its event by `data-lf-event` (records/thread/messages.js).
+    // A message names its event by `data-lf-event` (records/thread/transcript.js).
     const message = ".lf-msg[data-lf-author=agent][data-lf-event]";
     const selector = `${message}, .lf-thread-news`;
     const note = (

@@ -50,6 +50,7 @@ function hearInputs(read: (event: Event) => void, signal: AbortSignal) {
   const hear = (event: Event) => {
     if (
       event instanceof Event &&
+      event.isTrusted &&
       (event.type !== "blur" || (event.target === window && !document.hasFocus()))
     )
       read(event);
@@ -76,7 +77,6 @@ export const userInputsLayer = Layer.effectDiscard(
       count(event.type === "blur");
       if (
         framed &&
-        event.isTrusted &&
         (event.type === "pointerdown" || event.type === "keydown") &&
         !document.hasFocus()
       )

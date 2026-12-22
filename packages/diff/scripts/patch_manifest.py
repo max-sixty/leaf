@@ -176,8 +176,9 @@ def main() -> int:
     arguments = sys.argv[1:]
     if arguments:
         ran = subprocess.run([*GIT_DIFF, *arguments], stdout=subprocess.PIPE)
-        # 1 is `--no-index` or `--exit-code` finding differences, not a failure.
-        if ran.returncode not in (0, 1):
+        # `--no-index` and `--exit-code` exit 1 on differences, and print them. An exit of 1
+        # with nothing printed is a failure, such as a path Git can't read.
+        if ran.returncode and not (ran.returncode == 1 and ran.stdout):
             return ran.returncode
         source = ran.stdout
     else:

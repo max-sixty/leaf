@@ -5199,8 +5199,11 @@ def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
     assert "+new" in outside[0]["patch"]
     assert json.loads(run("HEAD", "HEAD").stdout) == {"files": []}
 
-    refused = run("no-such-branch")
-    assert refused.returncode and "no-such-branch" in refused.stderr
+    # Git exits 1 for a path it can't read, as it does for two files that differ.
+    for unreadable in (("absent",), ("--no-index", "new.py", "absent")):
+        refused = run(*unreadable)
+        assert refused.returncode and not refused.stdout, unreadable
+        assert "absent" in refused.stderr, unreadable
     # A piped patch that lost its form, or never arrived, is refused rather than taken
     # for a comparison with no changes.
     for piped in (

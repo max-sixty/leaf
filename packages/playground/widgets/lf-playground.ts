@@ -1290,20 +1290,36 @@ const hearing = (
       (event) => {
         const { target, timeStamp } = event;
         if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
+        if (!ours(event)) return;
+        const soon = timeStamp - last.at < DOUBLE_MS;
         const sends = !!target.closest(`[${STANDING}]`);
-        if (!ours(event) || !(sends || target.closest(`[${PLACED}] button`))) return;
+        if (!sends && !target.closest(`[${PLACED}] button`)) {
+          // Beside what took the place, it would select words and take the focus.
+          if (soon && type === "mousedown" && event.detail > 1) event.preventDefault();
+          return;
+        }
         const keyed = !event.detail;
-        if (
-          sends !== last.sends &&
-          keyed === last.keyed &&
-          timeStamp - last.at < DOUBLE_MS
-        ) {
+        if (soon && sends !== last.sends && keyed === last.keyed) {
           event.preventDefault();
           event.stopPropagation();
         } else if (type === "click") last = { at: timeStamp, sends, keyed };
       },
       { capture: true, signal },
     );
+  // A key held down presses once.
+  host.addEventListener(
+    "keydown",
+    (event) => {
+      const { target } = event;
+      if (
+        event.repeat &&
+        target instanceof Element &&
+        target.closest(`[${STANDING}], [${PLACED}] button`)
+      )
+        event.preventDefault();
+    },
+    { signal },
+  );
   host.addEventListener(
     "submit",
     (event) => {
@@ -1564,7 +1580,13 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         const on = document.activeElement;
         const rest = note?.querySelector<HTMLElement>(".lf-playground-rest");
         if (placed && rest && on === sender) focusDestination(rest, "return");
-        else if (wasPlaced && !placed && sender && on?.matches(".lf-playground-rest"))
+        else if (
+          wasPlaced &&
+          !placed &&
+          sender &&
+          (on?.matches(".lf-playground-rest") ||
+            (on === document.body && at?.matches(".lf-playground-undo")))
+        )
           focusDestination(sender, "return");
         wasPlaced = placed;
       };

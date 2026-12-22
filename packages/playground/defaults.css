@@ -439,14 +439,17 @@ lf-playground[controls] {
         z-index: 2;
       }
       :where(form:has(> footer):scope)::after {
-        --lf-playground-strip: calc(max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2));
+        --lf-playground-strip: calc(
+          max(var(--lf-chooser), var(--lf-aim-floor)) + 2 * var(--lf-sp-2)
+        );
         content: "";
         position: sticky;
         inset-block-end: calc(-1 * var(--lf-sp-3));
         z-index: 1;
         flex: 1 0 100%;
         block-size: var(--lf-playground-strip);
-        margin-block: calc(-1 * var(--lf-playground-strip) - var(--lf-sp-4)) calc(-1 * var(--lf-sp-2));
+        margin-block: calc(-1 * var(--lf-playground-strip) - var(--lf-sp-4))
+          calc(-1 * var(--lf-sp-2));
         background: var(--lf-ground);
       }
       :where(lf-playground-output[data-lf-playground-lead]) {

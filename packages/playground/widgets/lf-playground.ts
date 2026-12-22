@@ -13,10 +13,10 @@
  *
  * `<lf-playground>` draws no box (`display: contents`), and the author's nodes are drawn
  * where they wrote them, so the page keeps its layout. `controls` opts into Leaf's
- * (`../defaults.css`). Leaf says where the choice stands on what the author wrote, and
- * draws nothing of its own for it:
+ * (`../defaults.css`). Leaf says where the choice stands on what the author wrote:
  * - A submit button with a `name` is an answer: it keeps its words, reads pressed while
- *   its value is the choice in force, and a second press takes that back. One with no name
+ *   its value is the choice in force, and a second press takes that back. Once a setting
+ *   has moved on, a note over that field's edge says to press it again. One with no name
  *   is an action, which reads Withdraw choice once pressed, and Send changes once a setting has
  *   moved on from what it sent.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
@@ -644,7 +644,7 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
         : [],
     ),
     startsEmpty:
-      fields.every((field) => !field.sent || !words(field.initial || null)) &&
+      fields.every((field) => !field.sent || !words(field.initial === false ? null : field.initial)) &&
       !owned.some(
         ({ node, form }) =>
           form === sent && holdsValue(node) && Object.hasOwn(node.attrs, "required"),
@@ -663,11 +663,7 @@ function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
 function recordedChoice(state: WidgetState | undefined) {
   const choice = verbOf(state, "choose");
   if (!choice?.action || !isRecord(choice.detail.values)) return null;
-  const { values, instruction } = choice.detail;
-  return {
-    values: values as Configuration,
-    instruction: typeof instruction === "string" ? instruction : "",
-  };
+  return { values: choice.detail.values as Configuration };
 }
 
 function tuneValues(state: WidgetState | undefined) {
@@ -922,17 +918,15 @@ function standingChoice(props: Props, model: Model, forms: ParsedForms) {
   const { fields, submits } = forms;
   const recorded = recordedChoice(props.state);
   if (!recorded) return null;
-  const { values, instruction } = recorded;
+  const { values } = recorded;
   return {
     values,
-    chosen:
-      instruction === model.instruction &&
-      fields.every(
-        ({ name, sent }) =>
-          !sent ||
-          !Object.hasOwn(values, name) ||
-          same(values[name], model.values[name]),
-      ),
+    chosen: fields.every(
+      ({ name, sent }) =>
+        !sent ||
+        !Object.hasOwn(values, name) ||
+        same(values[name], model.values[name]),
+    ),
     button:
       submits.find(
         ({ attrs }) => attrs.name && values[attrs.name] === (attrs.value ?? ""),
@@ -986,19 +980,11 @@ const listedIn = (host: HTMLElement, form: HTMLFormElement) =>
     (node): node is Listed => isListed(node) && belongsTo(host, node),
   );
 
-const sendsForm = (node: Listed): node is HTMLButtonElement | HTMLInputElement =>
-  !!node.form &&
-  (node instanceof HTMLButtonElement || node instanceof HTMLInputElement) &&
-  node.type === "submit" &&
-  (node.getAttribute("type") !== null ||
-    !(node.hasAttribute("commandfor") || node.hasAttribute("command"))) &&
-  (node.hasAttribute("formmethod") ? node.formMethod : node.form.method) !== "dialog";
-
-/** The buttons that send a form, in the order Source has them. */
+/** The buttons that send the form, in the order Source has them, as the view marks them. */
 const submitsOf = (host: HTMLElement) =>
-  formsOf(host)
-    .flatMap((form) => listedIn(host, form))
-    .filter(sendsForm);
+  [
+    ...host.querySelectorAll<HTMLButtonElement | HTMLInputElement>(`[${STANDING}]`),
+  ].filter((button) => belongsTo(host, button));
 
 /** The names of the fields a form's reset clears. */
 const namesIn = (host: HTMLElement, form: HTMLFormElement | null) =>
@@ -1013,15 +999,14 @@ function fieldControls(host: HTMLElement) {
   const sent = submitOf(host)?.form;
   const found = new Map<string, FieldControl[]>();
   const forms = formsOf(host).sort((a, b) => Number(b === sent) - Number(a === sent));
-  for (const form of forms) {
-    const names = new Set(form === sent ? [] : found.keys());
+  // Forms that aren't sent share a name's field, as Source reads them.
+  for (const form of forms)
     for (const control of listedIn(host, form)) {
       if (control instanceof HTMLButtonElement || UNHELD.has(control.type)) continue;
-      if (!control.name || names.has(control.name)) continue;
-      found.set(control.name, [...(found.get(control.name) ?? []), control]);
+      const held = found.get(control.name) ?? [];
+      if (!control.name || (form !== sent && held[0]?.form === sent && sent)) continue;
+      found.set(control.name, [...held, control]);
     }
-  }
-  // Forms that aren't sent share a name's field, as Source reads them.
   return found;
 }
 
@@ -1145,9 +1130,9 @@ const hearing = (
               },
               { signal },
             );
-          // The button that reads Withdraw choice takes the choice back rather than sending
-          // the form. The browser itself also presses it for Enter in a field, with no
-          // click count and focus still in the field, which asks for neither.
+          // A button whose choice stands takes it back rather than sending the form. The
+          // browser also presses the first one for Enter in a field, with no click count
+          // and focus still in the field, which sends the answer that stands again.
           host.addEventListener(
             "click",
             (event) => {
@@ -1159,9 +1144,8 @@ const hearing = (
                 send(Message.WentBack({ names: namesIn(host, back.form) }));
                 return;
               }
-              const button = target.closest(`[${STANDING}="chosen"]`);
-              if (!button || !belongsTo(host, button)) return;
-              event.preventDefault();
+              const button = submitsOf(host).find((each) => each.contains(target));
+              if (!button) return;
               const at = document.activeElement;
               const entered =
                 event.isTrusted &&
@@ -1169,7 +1153,13 @@ const hearing = (
                 at !== button &&
                 at instanceof HTMLInputElement &&
                 inControls(host, at);
-              if (!entered) send(Message.Withdrew());
+              const stands = entered
+                ? submitsOf(host).some((each) => each.getAttribute(STANDING))
+                : button.getAttribute(STANDING) === "chosen";
+              if (!stands) return;
+              event.preventDefault();
+              if (entered) button.form?.requestSubmit();
+              else send(Message.Withdrew());
             },
             { signal },
           );
@@ -1205,7 +1195,10 @@ const hearing = (
             (event) => {
               const form = ownForm(event);
               if (!form || event.defaultPrevented) return;
-              send(Message.WasReset({ names: namesIn(host, form) }));
+              const names = namesIn(host, form);
+              // The browser clears the form's controls once this event is over, those a
+              // page script draws from a field among them.
+              setTimeout(() => send(Message.WasReset({ names })));
             },
             { signal },
           );
@@ -1952,7 +1945,6 @@ export const Playground = Html.component({
                           "aria-pressed": node.attrs.name
                             ? String(node === answer)
                             : undefined,
-                          "data-lf-playground-default": node === first ? "" : undefined,
                           "aria-disabled": ready ? undefined : "true",
                           ...face(node, "commit"),
                         },

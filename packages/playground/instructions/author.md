@@ -16,8 +16,9 @@ Then put one element round the form and whatever should follow its values:
 </lf-playground>
 ```
 
-Remove your script's own sending on submit, such as a `fetch`, and keep everything else. The page
-looks as it did. `label` is the question On Me lists; leave it out inside an `lf-group`
+Remove your script's own sending on submit, such as a `fetch`, and keep everything else.
+To hold a form back with a check of your own, use `setCustomValidity`. The page looks as
+it did. `label` is the question On Me lists; leave it out inside an `lf-group`
 whose heading asks it. Then write what the agent should do with the answer as one sentence
 beside the submit button, with each setting in it:
 
@@ -27,9 +28,8 @@ beside the submit button, with each setting in it:
 <button type="reset">Start again</button>
 ```
 
-The reader watches the sentence change as they turn a setting. Leaf writes one line above
-it, which says whether you have it, and strikes what they have changed since they sent it.
-Without the sentence, their names and values are sent alone.
+The reader watches the sentence change as they turn a setting. Without it, the names and
+values are sent alone.
 With no layout of your own, add `controls="rail"` or
 `controls="top"` (`lf-playground` in the page reference).
 
@@ -46,6 +46,7 @@ The **preview** shows the result. **Choices** change the design.
 conditions you see it under, such as the theme or which row has focus.
 Show every design in the same scene, at the same scale and with the same
 content. Use the real component with its own assets and behaviour where possible.
+When a preview shows sample words, make them a field, so the reader can try their own.
 
 When changing an existing design, put it beside the alternatives. Label
 the current version **Existing** or use its branch name, such as `main`.
@@ -83,11 +84,10 @@ it open.
 
 ## What reaches the agent
 
-Only a submit button sends. Where the answers are a few buttons, such as Approve and
-Hold, give each a `name` and `value`, and it stays pressed while it stands. Where the
-question is the settings themselves, one button with no `name` sends them. Put settings that change only the conditions
-the preview is seen in, such as a sample journey while the reader sets fares, in a second
-form with no submit button.
+Where the answers are a few buttons, such as Approve and Hold, give each a `name` and
+`value`. Where the question is the settings themselves, one button with no `name` sends
+them. Put settings that change only the conditions the preview is seen in, such as a
+sample journey while the reader sets fares, in a second form with no submit button.
 
 A field's `name` is what sends it, in letters, digits, hyphens and underscores. Range and number inputs send
 numbers, a checkbox sends a boolean, several checkboxes with one name and multiple selects

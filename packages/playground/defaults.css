@@ -97,7 +97,7 @@ lf-playground {
 }
 
 /* The digit that submits stands on the corner of the form's one submit button. */
-lf-playground [data-lf-playground-default] {
+lf-playground [data-lf-playground-submit] {
   anchor-name: --lf-playground-submit;
 }
 lf-playground > .lf-key-badge {
@@ -122,9 +122,8 @@ lf-playground-output {
 }
 
 /* What the preset under the pointer or the keys would change. */
-[data-lf-playground-aimed]:is([type="radio"], [type="checkbox"]),
-label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])),
-[data-lf-playground-aimed]:not([type="radio"], [type="checkbox"]) {
+[data-lf-playground-aimed],
+label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   box-shadow: 0 0 0 2px var(--lf-accent);
 }
 
@@ -132,7 +131,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])),
  *
  * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
  * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
- * the preview is seen in, and stands just above it. Below 44rem a rail stands above. */
+ * the preview is seen in, and stands just above it. Below 44rem both stand below it. */
 /* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
 :where(lf-playground[controls]) {
   margin: var(--lf-sp-4) 0;

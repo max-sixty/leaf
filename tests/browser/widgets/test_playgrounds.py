@@ -1849,6 +1849,33 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert not actions(serve.page_dir)
 
 
+def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):
+    """Enter in a field sends the answer the user gave, with the newer note, rather than
+    the form's first button's. An answer the agent has stays sent as it rewords the
+    sentence around it."""
+    source = TICKET_PAGE.replace("textarea", "input").replace(
+        "<button>Send it</button>",
+        '<button name="act" value="approve">Approve</button>'
+        '<button name="act" value="hold">Hold</button>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    playground, note = page.locator("#ticket"), page.get_by_label("Note")
+    with sending(page, "the answer"):
+        page.get_by_role("button", name="Hold").click()
+    note.fill("Ask first")
+    with sending(page, "the newer note"):
+        note.press("Enter")
+    values = actions(serve.page_dir)[-1]["detail"]["values"]
+    assert (values["act"], values["note"]) == ("hold", "Ask first")
+
+    page.get_by_role("button", name="Hold").focus()
+    stamp_page(serve.page_dir, source.replace("Do it", "Now do it"), "reworded")
+    wait_for_revision(page, 2)
+    expect(playground.locator("lf-playground-output")).to_contain_text("Now do it")
+    expect(playground).to_have_attribute("data-lf-playground-chosen", re.compile("hold"))
+    expect(playground).not_to_have_attribute("data-lf-playground-edited")
+
+
 def test_an_explorers_settings_outlast_a_change_to_the_pages_script(browser, serve):
     """The settings of a form that sends nothing stand after the page's script changes and
     after the reload that follows, whether or not a field has an id."""

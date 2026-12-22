@@ -2326,11 +2326,6 @@ _TEXT = {
     "not-an-element": _refuses(
         _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
     ),
-    "plan-depth": lambda at, v: (
-        f"plan step {v['step']!r} is at depth {v['depth']}, more than one below the"
-        " step before it, so the plan shows it one level below that step; the first"
-        " step is at depth 0 and each is at most one deeper than the one above"
-    ),
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (

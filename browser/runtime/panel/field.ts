@@ -41,12 +41,12 @@ import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
+import { latestOffered, versionsAtom } from "../features/version-picker.js";
 import {
-  latestOffered,
-  versionPicker,
-  versionsAtom,
-} from "../features/version-picker.js";
-import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
+  comparisonBaseAtom,
+  comparisonChangesAtom,
+  showLatest,
+} from "../features/version.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import { actionName } from "../lib/icon-paths.js";
 import { counted, excerptWords } from "../lib/words.js";
@@ -389,7 +389,7 @@ export function createField({
     command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
     // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
-    run: () => versionPicker.latest(),
+    run: showLatest,
   };
 
   // The forward action for the same walk as the pips.

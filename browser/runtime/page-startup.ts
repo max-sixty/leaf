@@ -57,7 +57,7 @@ import {
   urlThreadId,
   type OpenThread,
 } from "./records/thread/address.js";
-import type { InitialDocument } from "./features/version.js";
+import { Versions, type InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
 import {
@@ -148,9 +148,9 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
+      const versions = yield* Versions;
       const read: AtomRead = (atom) => registry.get(atom);
       const {
-        version,
         designMode,
         anchorTravel,
         floatingPanel,
@@ -222,7 +222,7 @@ export const pageStartup = ({
                   ...(key.caret && { caret: key.caret }),
                   ...(key.control && { control: key.control }),
                 }),
-          controls: version.captureControls,
+          controls: versions.captureControls,
         });
         // The document's one arrival (records/document-arrival.js; records/history.js,
         // `beginArrival`), whose intent every route it starts runs under, and which the
@@ -244,7 +244,7 @@ export const pageStartup = ({
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
-          version.installArrival({
+          versions.installArrival({
             offline: offlineInteractive,
             navigation: navigationKind,
             restoration,

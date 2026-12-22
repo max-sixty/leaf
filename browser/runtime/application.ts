@@ -100,11 +100,9 @@ import {
 } from "./features/annotation-inventory.js";
 import { contributionEntries } from "./features/contributions.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
-import {
-  createVersionController,
-  type takeInitialDocument,
-} from "./features/version.js";
-import { createEngagement } from "./annotations/composing/engagement.js";
+import { RevisionHost, Versions, type InitialDocument } from "./features/version.js";
+import { holdFailedSave } from "./features/version-picker.js";
+import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
   CommentBox,
@@ -188,7 +186,7 @@ import type * as AnnotationOverlay from "./annotations/annotation-overlay/index.
 type AnnotationRenderer = typeof AnnotationOverlay;
 
 type ApplicationBootOptions = {
-  initialDocument: ReturnType<typeof takeInitialDocument>;
+  initialDocument: InitialDocument;
   annotationRenderer: AnnotationRenderer | null;
 };
 
@@ -217,15 +215,12 @@ function createApplication({
       yield* Effect.addFinalizer(() => Effect.sync(stop));
     }),
   );
-  // The gestures this tab has sent that the log hasn't answered, and whether any
-  // stands, read through `get`, or once with `readAtom`.
+  // The gestures this tab has sent that the log hasn't answered, read through `get`.
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
-  const hasPending = (get: AtomRead) => pendingEntries(get).length > 0;
 
   let threadPresenter: ReturnType<typeof createThreadPresentation>;
   let threadDestinations: ReturnType<typeof createThreadDestinations>;
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
-  let engagement: ReturnType<typeof createEngagement>;
   let items: ReturnType<typeof createQuestionView>;
   let onListWalk: ReturnType<typeof createOnListWalk>;
   let floatingPanel: ReturnType<typeof createPanel>;
@@ -327,7 +322,7 @@ function createApplication({
         : null;
     };
 
-  const version = createVersionController({
+  const versionsLayer = Versions.layer({
     initialDocument,
     openThread: (id, options) =>
       openPageThread(id, {
@@ -335,10 +330,6 @@ function createApplication({
         ...options,
         travel: false,
       }),
-    midComposition: (...args) => engagement.midComposition(...args),
-    hasPending,
-    readAndApply: (...args) => getService(StateFeed).readAndApply(...args),
-    syncLayout: () => pageGeometry.refreshLayout(),
     patchLocations: [
       keepLocation(
         () => floatingPanel.captureCurrentLocation(),
@@ -352,12 +343,14 @@ function createApplication({
     captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
     restoreQuestionCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
-  });
-
-  engagement = createEngagement({
-    boxAnchorAt: (get) => responseSurface.boxAnchorAt(get),
-    selectModeOpen: (get) => targets.selectModeOpen(get),
-  });
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(RevisionHost, {
+        midComposition,
+        refreshLayout: pageGeometry.refreshLayout,
+      }),
+    ),
+  );
 
   function afterEnqueue(entry: DeliveryHandle) {
     // Enqueue has already published, and each owner that draws what it published reports
@@ -543,7 +536,6 @@ function createApplication({
     if (attempts.length) nextRender(() => applicationState.markDrawn(attempts));
   };
   const stateApplicationLayer = StateApplication.layer({
-    prepareActivation: (state) => version.prepareActivation(state),
     accountPending: (events) => drawnAnswers(ledger.present(events)),
   });
 
@@ -832,8 +824,10 @@ function createApplication({
     commands: inlineView,
   });
   // The chrome's controllers that the Layers below reach, each as the application made
-  // it.
+  // it, and version travel, which state application, the state feed and the page's
+  // startup reach.
   const controllers = Layer.mergeAll(
+    versionsLayer,
     Layer.succeed(ResponseSurface, responseSurface),
     Layer.succeed(SelectMode, targets),
     Layer.succeed(OnListWalk, onListWalk),
@@ -951,7 +945,7 @@ function createApplication({
     ...(offlineInteractive
       ? []
       : [
-          version.layer,
+          holdFailedSave,
           responseSurface.selecting,
           targets.layer,
           aim.layer,
@@ -968,7 +962,6 @@ function createApplication({
     layer,
     overlay,
     threadDestinations,
-    version,
     designMode,
     anchorTravel,
     floatingPanel,

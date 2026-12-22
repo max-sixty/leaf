@@ -57,6 +57,7 @@ import {
 } from "../transport/server-client.js";
 import type { CompletedState, StateResponse } from "../transport/server-client.js";
 import { StateApplication } from "./state-application.js";
+import { Versions } from "../features/version.js";
 import { followsPages, hearPages, onFollowChange } from "./live-pages.js";
 import type {
   ServedNewsEvent,
@@ -83,7 +84,6 @@ export type StateFeedOptions = Readonly<{
 }>;
 
 export type StateFeedService = Readonly<{
-  readAndApply: (read?: Promise<BufferedRead>) => Promise<void>;
   startFeed: (initialRead?: Promise<BufferedRead>) => void;
   onClockTick: (listener: () => void) => () => void;
 }>;
@@ -314,6 +314,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         const serverClient = yield* ServerClient;
         const drafts = yield* Drafts;
         const stateApplication = yield* StateApplication;
+        const versions = yield* Versions;
         const runReadHandle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
           Effect.map(unhandledRunner),
         );
@@ -402,8 +403,9 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         }
 
         // A read and its application together, for the callers that want to be told when the
-        // page has taken the answer in: the buffered first read, and a revision
-        // activation, which asks for the state it is about to show.
+        // page has taken the answer in: the buffered first read, and a revision a hold
+        // kept out, which asks for the state it is about to show as its hold ends
+        // (features/version.js, `rereads`).
         async function readAndApply(
           read: Promise<BufferedRead> = buffer(abandonment.signal),
         ) {
@@ -739,8 +741,12 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           });
         }
 
+        yield* versions.rereads.pipe(
+          Stream.runForEach(() => Effect.sync(() => void readAndApply().catch(failed))),
+          Effect.forkScoped,
+        );
+
         return {
-          readAndApply,
           startFeed,
           onClockTick: (listener) =>
             registry.subscribe(ticksAtom, () => {

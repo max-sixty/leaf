@@ -1,6 +1,6 @@
-/* Compiled from version-picker.ts by build/typescript.mjs; edit that file. */ /* The version picker's commands and immutable presentation model, for the floating
- * panel's Versions list (panel/versions-list.js), menu, field and keys (panel/keys.js),
- * and page controls (`versions`, `latest`).
+/* Compiled from version-picker.ts by build/typescript.mjs; edit that file. */ /* The version picker's immutable presentation model, for the floating panel's Versions
+ * list (panel/versions-list.js), menu, field and keys (panel/keys.js), and page controls
+ * (`versions`; `latest` is features/version.js's).
  *
  * The picker paints its immutable reading from what it reads of the application's
  * publication and comparison signals. The picker owns the complete version list,
@@ -12,9 +12,10 @@
  * picker's presentation needs no application capability, so it lives at module scope,
  * one per document, and other surfaces import its readers directly.
  *
- * Version travel supplies stable commands, which `versionPicker` holds for the panel.
- * This owner never fetches a document, chooses a revision, or decides what a
- * comparison means. `versionsOffered` controls the destination and the Versions row.
+ * Each press runs version travel's act (features/version.js, `showVersion`,
+ * `showLatest`, `pressComparison`). This owner never fetches a document, chooses a
+ * revision, or decides what a comparison means. `versionsOffered` controls the
+ * destination and the Versions row.
  */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -37,42 +38,6 @@ const LATEST_FAILED = "Latest edit couldn't be shown";
 
 
 
-
-// What showing a revision reads of its row.
-
-
-
-
-
-
-
-class VersionPicker {
-  #activate                                     = null;
-  #compare                                    = null;
-  #latest                                   = null;
-
-  // Holds the commands until what this returns lets them go.
-  configure({ activate, compare, latest }                 ) {
-    this.#activate = activate;
-    this.#compare = compare;
-    this.#latest = latest;
-    return () => {
-      this.#activate = this.#compare = this.#latest = null;
-    };
-  }
-
-  activate(entry       ) {
-    this.#activate?.(entry);
-  }
-  compare(version               ) {
-    this.#compare?.(version);
-  }
-  latest() {
-    this.#latest?.();
-  }
-}
-
-export const versionPicker = new VersionPicker();
 
 // The latest control's words, or null while it isn't offered: the save hasn't failed
 // and the page isn't behind.
@@ -397,8 +362,8 @@ export const versionsAtom                             = Atom.make((get) => {
 export const latestOffered = ({ latest }                 ) =>
   latest.shown !== null && !latest.disabled;
 
-// Versions, a list of the floating panel's own, and a newer page to open, as rows of the
-// page's controls.
+// Versions, a list of the floating panel's own, as a row of the page's controls; the
+// newer page to open beside it is version travel's (features/version.js, `showLatest`).
 registerPageControl({
   key: "versions",
   rank: PAGE_CONTROL_RANK.versions,
@@ -406,16 +371,5 @@ registerPageControl({
   value: (get) => get(versionsAtom).picker.token,
   command: "version.open",
   disabled: (get) => !get(versionsAtom).picker.offered,
-  group: "page",
-});
-registerPageControl({
-  key: "latest",
-  rank: PAGE_CONTROL_RANK.latest,
-  // Read only while offered, when the latest reading has words.
-  label: (get) => get(versionsAtom).latest.label ?? "",
-  offered: (get) => get(versionsAtom).latest.news,
-  disabled: (get) => get(versionsAtom).latest.disabled,
-  urgent: "new",
-  press: () => versionPicker.latest(),
   group: "page",
 });

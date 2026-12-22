@@ -55,7 +55,10 @@
    One thread stands open at a time, since one opening names it: a card shows only the
    thread the reading puts in it, and the panel's view only the thread the reading puts
    in the primary, so a `t` walk doesn't leave the panel's thread open under a card. The
-   user chose this. The primary's view of a thread the reading moves to the page stands
+   user chose this. A navigation of the user's can hide the passage of the thread they
+   are leaving, as `t` to a thread in another tab does. Until it ends, Leaf places no
+   thread in the primary, and the one they are leaving stays where it was drawn
+   (`reportTravel`). The primary's view of a thread the reading moves to the page stands
    until the user has landed on the page's drawing of it (`handedOn`), so they
    are never left on nothing between the two, and the panel keeps the thread where the
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
@@ -80,7 +83,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Layer, Schema } from "/vendor/effect-ui.js";
+import { Atom, Layer, Option, Schema } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -252,6 +255,8 @@ const opening = createStateAtom<Asked | null>(null, { equals: sameFields });
 // reading of where the open thread is drawn (`drawnAtom`).
 const primary = createStateAtom<AttachedPrimary | null>(null);
 const marginCard = createStateAtom<MarginCard | null>(null);
+// The intent of the navigation under way (features/anchor-travel.js, `navigations`).
+const travel = createStateAtom<UserIntent | null>(null);
 /** The primary reader holding the place now. */
 export const primaryNow = () => primary.peek();
 /** The margin's card, where the margin stands. */
@@ -280,6 +285,9 @@ export const supplyCard = (supplied: MarginCard) => {
  *  expanded, read through `get` (`MarginCard`, `openMark`). */
 export const openMarkOutlet = (get: AtomRead) =>
   get(marginCard.atom)?.openMark(get) ?? null;
+/** Travel reports the intent of a navigation as its route starts, and null as the latest
+ *  one's ends. */
+export const reportTravel = (intent: UserIntent | null) => travel.set(intent);
 /** The owner of the reader that is primary now, read through `get`. */
 export const primaryOwner = (get: AtomRead) => get(primary.atom)?.owner ?? null;
 /** Whether the primary takes the thread `key` names by its own choice, as the floating
@@ -309,6 +317,8 @@ const drawnAtom = Atom.make((get): ThreadDrawn | null => {
   if (get(seatedThreadsAtom).has(id)) return { key, id, at: "seat", placed: false };
   if (get(marginCard.atom)?.stands(get, key))
     return { key, id, at: "card", placed: false };
+  const before = Option.getOrNull(get.self<ThreadDrawn | null>());
+  if (before?.key === key && get(travel.atom)?.()) return { ...before, id };
   return hasPrimary ? { key, id, at: "primary", placed: true } : null;
 }).pipe(Atom.withEquality(sameFields));
 /** Where the open thread is drawn, read through `get`. */

@@ -16,6 +16,7 @@ const { provideDocumentLayer } = await import("/runtime/base/document-context.js
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 const { threadRouter } = await import("./thread-router.mjs");
+const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -760,6 +761,31 @@ test("a card that can't stand its thread leaves it to the primary, owed back", a
     stands.set(true);
     assert.equal(drawn().at, "card");
   } finally {
+    end();
+  }
+});
+
+// The user's own navigation can hide the passage a card stands at, as one to a thread in
+// another tab does. The card keeps the thread they are leaving meanwhile, and where the
+// navigation ends with that thread still open, the primary takes it.
+test("a card keeps the thread the user is leaving until their navigation ends", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, stands, drawn, end } = await placingRouter();
+  const placed = { key: thread.key, id: thread.id };
+  try {
+    stands.set(true);
+    router.record(thread.id, null);
+    router.reportTravel(retainUserIntent());
+    stands.set(false);
+    assert.deepEqual(drawn(), { ...placed, at: "card", placed: false });
+    router.reportTravel(null);
+    assert.deepEqual(drawn(), { ...placed, at: "primary", placed: true });
+    // Once the primary has it, a later navigation leaves it there.
+    router.reportTravel(retainUserIntent());
+    assert.deepEqual(drawn(), { ...placed, at: "primary", placed: true });
+  } finally {
+    router.reportTravel(null);
     end();
   }
 });

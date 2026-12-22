@@ -202,6 +202,7 @@ export const pageStartup = ({
           followFragment: (url) =>
             threadAddress.follow(url) ?? anchorTravel.followFragment(url),
           returnToFragment: anchorTravel.returnToFragment,
+          returnUnder: anchorTravel.returnUnder,
           view: entryView,
           thread: {
             claim: threadAddress.claim,

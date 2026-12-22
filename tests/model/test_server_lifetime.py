@@ -534,6 +534,21 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     assert entry["url"] == c_url
 
 
+def test_page_list_names_a_claimed_page_it_cannot_read_beside_the_others(tmp_path):
+    for name in ("healthy", "unreadable"):
+        neighbour_page(tmp_path / name, title=f"The {name} page", dead=True)
+        claim_page(tmp_path / name)
+    for manifest in (tmp_path / "unreadable" / "revisions").glob("*.json"):
+        manifest.unlink()
+    listed = subprocess.run(
+        [*LEAF_COMMAND, "page", "list"], capture_output=True, text=True, check=True
+    )
+    assert [entry["title"] for entry in json.loads(listed.stdout)["pages"]] == [
+        "The healthy page",
+        "unreadable",
+    ]
+
+
 CODEX_COPY = ("plugins", "cache", "leaf", "leaf", "local")
 ANTIGRAVITY_COPY = (".gemini", "config", "plugins", "leaf")
 CLAUDE_CODE_COPY = ("plugins", "cache", "leaf", "leaf", "0a0a0a0a0a0a")

@@ -2262,9 +2262,10 @@ def interactive(monkeypatch):
 
 @pytest.fixture
 def printing(monkeypatch):
-    """Claude Code under plain `--print`, where no watch follows the run, so its Stop
-    hook hands over the input pending as the turn ends."""
+    """A session no watch follows and whose Stop hook goes on with the turn, as under
+    Codex and Antigravity, so it hands over the input pending as the turn ends."""
     _launched_as(monkeypatch, ["claude", "-p", "review the page"])
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "stop_continues", True)
 
 
 @pytest.fixture(scope="session")

@@ -1,6 +1,6 @@
 # The authoring task's shared model-facing wrapper; Python supplies setup paths.
 delivery:
-  leaf: I'll open it in Leaf.
+  leaf: Make it a Leaf page.
   html: Build it with HTML, CSS and JavaScript. I'll open it through a static web server.
 prompt: |-
   {prompt}

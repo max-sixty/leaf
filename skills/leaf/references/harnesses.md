@@ -20,9 +20,10 @@ hold.
 Every thread message comes to you. When its work can run beside yours, such as research
 that writes only its own scratch files, give it to a fork of yourself in the background
 (the Agent tool's `fork` type), so that the user hears back soon while your own work
-goes on. Keep one yourself when it takes a step or two, or when it touches what you are
-working on: your files and branch, the page's source, your pull requests, a question you
-are weighing, or a command or change you have under way.
+goes on. Keep one yourself when it takes a step or two, when you have nothing else under
+way, or when it touches what you are working on: your files and branch, the page's
+source, your pull requests, a question you are weighing, or a command or change you have
+under way.
 
 The fork posts the answer itself, so give it the message's `answer.ref`. Before you move
 on, mark the message as started. Leaf posts a progress line in the thread on its own,

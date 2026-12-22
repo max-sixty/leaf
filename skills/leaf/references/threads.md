@@ -73,8 +73,8 @@ there in words rather than linking back to it; keep threads anchored where their
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
 the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
 
-A display formula goes in a `math` fence, and an image is a Markdown image of the path
-`leaf page media <page> <file>` prints.
+A formula goes in a `math` fence, or in `<code class="language-math">` within a sentence.
+An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 ### Ask for a pick
 

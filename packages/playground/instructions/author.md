@@ -99,8 +99,8 @@ Stage CSS can transition smoothly between field values using `var(--lf-motion-ma
 and `var(--lf-motion-ease)`, disabled under `prefers-reduced-motion: reduce`.
 
 A preview that computes results from the fields needs only a page script that
-reads `data-lf-playground-field-NAME` on `<lf-playground>` and observes it with
-`{ attributes: true }` (`references/page-behavior.md`, "Follow widget state").
+reads `data-lf-playground-field-NAME` on `<lf-playground>`
+(`references/page-behavior.md`, "Follow widget state").
 
 Where the user edits something a field can't hold, such as filter rows or a graph, write a
 declared page widget (`page/registry.json` + `page/widgets/<tag>.js`,

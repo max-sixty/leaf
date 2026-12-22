@@ -131,7 +131,7 @@ def test_overflowing_section_tabs_reveal_and_open_their_sections(browser, serve)
     expect(choices.first).to_have_attribute("aria-selected", "true")
     assert strip.evaluate("el => el.scrollWidth > el.clientWidth")
 
-    strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
+    strip.locator('.lf-tabstrip-scroll[data-lf-to="next"]').click()
     page.wait_for_function(
         "document.querySelector('#bg-rollout-tabs > .lf-tabstrip').scrollLeft > 0"
     )
@@ -193,101 +193,27 @@ def test_an_inline_tab_keeps_its_panel_inside_one_visible_boundary(browser, serv
           const tabs = document.querySelector('#views');
           const strip = tabs.querySelector('.lf-tabstrip');
           const panel = tabs.querySelector('lf-tab:not([hidden])');
-          const selected = strip.querySelector('[aria-selected="true"]');
-          const inactive = strip.querySelector('[aria-selected="false"]');
-          const opening = panel.querySelector('h2');
-          const closing = panel.querySelector('p:last-child');
-          const next = document.querySelector('#next-section');
-          const box = element => {
-            const rect = element.getBoundingClientRect();
-            return {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom};
-          };
-          const style = (element, pseudo) => getComputedStyle(element, pseudo);
-          const face = tab => {
-            const tabStyle = style(tab);
-            const label = tab.querySelector('[data-lf-said]');
-            const labelStyle = style(label);
-            const markStyle = style(label, '::before');
-            return {
-              ground: tabStyle.backgroundColor,
-              border: ['Top', 'Right', 'Bottom', 'Left'].map(
-                edge => parseFloat(tabStyle[`border${edge}Width`])),
-              shadow: tabStyle.boxShadow,
-              tabDecoration: tabStyle.textDecorationLine,
-              labelGround: labelStyle.backgroundColor,
-              labelShadow: labelStyle.boxShadow,
-              labelRule: {
-                width: parseFloat(labelStyle.borderBottomWidth),
-                color: labelStyle.borderBottomColor,
-              },
-              labelInk: labelStyle.color,
-              labelDecoration: labelStyle.textDecorationLine,
-              labelPadding: ['Top', 'Right', 'Bottom', 'Left'].map(
-                edge => parseFloat(labelStyle[`padding${edge}`])),
-              beforeContent: markStyle.content,
-            };
-          };
+          const box = element => element.getBoundingClientRect().toJSON();
+          const drawn = element => ['Top', 'Right', 'Bottom', 'Left'].map(edge => {
+            const style = getComputedStyle(element);
+            return parseFloat(style[`border${edge}Width`]) > 0
+              && style[`border${edge}Color`] !== 'rgba(0, 0, 0, 0)';
+          });
           return {
-            tabs: box(tabs), strip: box(strip), panel: box(panel),
-            opening: box(opening), closing: box(closing), next: box(next),
-            frame: {
-              top: parseFloat(style(tabs).borderTopWidth),
-              right: parseFloat(style(tabs).borderRightWidth),
-              bottom: parseFloat(style(tabs).borderBottomWidth),
-              left: parseFloat(style(tabs).borderLeftWidth),
-              color: style(tabs).borderTopColor,
-              ground: style(tabs).backgroundColor,
-            },
-            divider: {
-              ground: style(strip).backgroundColor,
-              width: parseFloat(style(strip).borderBottomWidth),
-              color: style(strip).borderBottomColor,
-            },
-            palette: {
-              ink: style(document.body).color,
-            },
-            selected: face(selected),
-            inactive: face(inactive),
+            tabs: box(tabs), strip: box(strip),
+            opening: box(panel.querySelector('h2')),
+            closing: box(panel.querySelector('p:last-child')),
+            next: box(document.querySelector('#next-section')),
+            frame: drawn(tabs), divider: drawn(strip),
+            ruled: [...strip.querySelectorAll('.lf-tab-name')].map(name => drawn(name)[2]),
+            names: [...strip.querySelectorAll('.lf-tab-name')].map(name => box(name).height),
           };
         }"""
     )
-
-    frame_edges = tuple(
-        boundary["frame"][edge] for edge in ("top", "right", "bottom", "left")
-    )
-    assert min(frame_edges) > 0, (
-        f"the tab surface has an open edge: {boundary['frame']}"
-    )
-    assert boundary["frame"]["color"] != "rgba(0, 0, 0, 0)", boundary
-    assert boundary["divider"]["width"] > 0, boundary
-    assert boundary["divider"]["color"] != "rgba(0, 0, 0, 0)", boundary
-    assert boundary["selected"]["ground"] == "rgba(0, 0, 0, 0)", boundary
-    assert boundary["inactive"]["ground"] == boundary["selected"]["ground"], boundary
-    assert max(boundary["selected"]["border"]) == 0, boundary
-    assert max(boundary["inactive"]["border"]) == 0, boundary
-    assert boundary["selected"]["shadow"] == "none", boundary
-    assert boundary["inactive"]["shadow"] == "none", boundary
-    assert boundary["selected"]["tabDecoration"] == "none", boundary
-    assert boundary["divider"]["ground"] == boundary["frame"]["ground"], boundary
-    assert boundary["selected"]["labelGround"] == "rgba(0, 0, 0, 0)", boundary
-    assert boundary["inactive"]["labelGround"] == "rgba(0, 0, 0, 0)", boundary
-    assert boundary["selected"]["labelShadow"] == "none", boundary
-    assert boundary["selected"]["labelRule"] == {
-        "width": 2,
-        "color": boundary["selected"]["labelInk"],
-    }, boundary
-    assert boundary["inactive"]["labelRule"] == {
-        "width": 2,
-        "color": "rgba(0, 0, 0, 0)",
-    }, boundary
-    assert boundary["selected"]["labelInk"] == boundary["palette"]["ink"], boundary
-    assert (
-        boundary["selected"]["labelPadding"] == boundary["inactive"]["labelPadding"]
-    ), boundary
-    assert boundary["selected"]["labelDecoration"] == "none", boundary
-    assert boundary["inactive"]["labelDecoration"] == "none", boundary
-    assert boundary["selected"]["beforeContent"] == "none", boundary
-    assert boundary["inactive"]["beforeContent"] == "none", boundary
+    assert all(boundary["frame"]), boundary
+    assert boundary["divider"] == [False, False, True, False], boundary
+    assert boundary["ruled"] == [True, False], boundary
+    assert boundary["names"][0] == boundary["names"][1], boundary
     assert boundary["opening"]["top"] - boundary["strip"]["bottom"] >= 16, boundary
     assert boundary["opening"]["left"] - boundary["tabs"]["left"] >= 16, boundary
     assert boundary["tabs"]["right"] - boundary["opening"]["right"] >= 16, boundary

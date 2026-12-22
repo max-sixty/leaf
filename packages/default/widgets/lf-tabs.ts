@@ -575,7 +575,7 @@ export const TabViews = Html.component({
 }).make({
   init: ($) =>
     $.set({
-      open: null,
+      open: openIn($.props, null),
       focused: null,
       rtl: false,
       drawerOpen: false,
@@ -593,7 +593,7 @@ export const TabViews = Html.component({
       const { panels, flow } = $.props.facts;
       if (!panels.some((panel) => panel.id === id)) return $.model;
       const step = ($.model.walked?.step ?? 0) + 1;
-      const from = how === "arrival" ? null : openIn($.props, $.model.open);
+      const from = how === "arrival" ? null : $.model.open;
       return $.evolve({ open: id, walked: how === "step" ? { id, step } : null }).run(
         OpenPanel.make({ id, from, how, flow }),
       );

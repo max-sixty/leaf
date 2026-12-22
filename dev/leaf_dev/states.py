@@ -3689,7 +3689,7 @@ def overflowing_tabs(page: Page) -> None:
     ).click()
     strip = page.locator("#bg-rollout-tabs [role=tablist]").first
     strip.scroll_into_view_if_needed()
-    strip.locator('.lf-tabstrip-scroll[data-lf-to="end"] > span').click()
+    strip.locator('.lf-tabstrip-scroll[data-lf-to="next"]').click()
     scroll_settled(page)
 
 

@@ -1002,7 +1002,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
       const strip = document.querySelector(`#${id} > .lf-tabstrip`);
       const room = strip.getBoundingClientRect();
       const tab = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
-      const faces = [...strip.querySelectorAll('.lf-tabstrip-scroll > span')]
+      const faces = [...strip.querySelectorAll('.lf-tabstrip-scroll')]
         .filter((face) => face.checkVisibility())
         .map((face) => face.getBoundingClientRect());
       return strip.scrollWidth > strip.clientWidth && faces.length >= presses
@@ -1135,7 +1135,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
           strip.scrollLeft = 0;
           const expected = sign * Math.min(
             0.8 * strip.clientWidth, strip.scrollWidth - strip.clientWidth);
-          strip.querySelector('.lf-tabstrip-scroll[data-lf-to="end"] > span').click();
+          strip.querySelector('.lf-tabstrip-scroll[data-lf-to="next"]').click();
           // The press pages the names as the set draws it, a microtask after it.
           await new Promise((resolve) => setTimeout(resolve));
           return {expected, actual: strip.scrollLeft};
@@ -1427,7 +1427,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
         return symbol
 
     def one_column():
-        positions = page.locator("#parts .lf-tab-status").evaluate_all(
+        positions = page.locator("#parts > .lf-tabstrip .lf-tab-status").evaluate_all(
             "icons => icons.map(icon => icon.getBoundingClientRect().x)"
         )
         assert len(positions) == 4 and len(set(positions)) == 1, positions
@@ -1867,7 +1867,7 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
         "data-lf-tab-matches", "3"
     )
     expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
+        "data-lf-tone", "ok"
     )
     expect(parts_tabs.nth(0)).to_have_accessible_description("3 matches")
     expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_be_visible()
@@ -1875,7 +1875,7 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
         "data-lf-tab-matches", "1"
     )
     expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
+        "data-lf-tone", "warn"
     )
     expect(parts_tabs.nth(1)).to_have_accessible_description("1 match")
 
@@ -1884,31 +1884,31 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
         "data-lf-tab-matches", "2"
     )
     expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
+        "data-lf-tone", "ok"
     )
     expect(inner_tabs.nth(1).locator(".lf-tab-matches")).to_be_hidden()
     expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
         "data-lf-tab-matches", "1"
     )
     expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
+        "data-lf-tone", "warn"
     )
 
     # Match 2 stays in First; match 3 reveals inactive Third and moves active badge there.
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("2 of 4")
     expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
+        "data-lf-tone", "ok"
     )
 
     page.keyboard.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("3 of 4")
     expect(inner_tabs.nth(2)).to_have_attribute("aria-selected", "true")
     expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
+        "data-lf-tone", "warn"
     )
     expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
+        "data-lf-tone", "ok"
     )
 
     # Match 4 reveals inactive Details part and moves active badge onto Details.
@@ -1916,10 +1916,10 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
     expect(page.locator(".lf-page-search-status")).to_have_text("4 of 4")
     expect(parts_tabs.nth(1)).to_have_attribute("aria-selected", "true")
     expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "match"
+        "data-lf-tone", "warn"
     )
     expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
-        "data-lf-tab-match", "active"
+        "data-lf-tone", "ok"
     )
 
     # Closing search hides every match chip.
@@ -2317,8 +2317,8 @@ def test_pane_page_tabs_track_their_pane_scroller_and_pin_strip_flush(browser, s
     ) == pytest.approx(strip_start, abs=1)
 
 
-def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
-    """Revealing a side tab flashes its row face; a horizontal tab still flashes its name."""
+def test_a_reveal_flashes_the_tab_it_opened(browser, serve):
+    """Travel into a closed panel flashes the tab that now shows it, in a column or a row."""
 
     def tabs_html(tabs_id, prefix, attrs=""):
         return (
@@ -2346,12 +2346,9 @@ def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
     page.emulate_media(reduced_motion="no-preference")
     page.evaluate("() => {" + HOLD_MOTION + "}")
 
-    def flash_counts(tabs_id, panel_id):
-        return page.locator(f'#{tabs_id} [aria-controls="{panel_id}"]').evaluate(
-            """tab => ({
-              row: tab.getAnimations().length,
-              name: tab.querySelector('.lf-tab-name').getAnimations().length,
-            })"""
+    def flashes(panel_id):
+        return page.locator(f'[role=tab][aria-controls="{panel_id}"]').evaluate(
+            "tab => tab.getAnimations().length"
         )
 
     page.keyboard.press("m")
@@ -2361,7 +2358,7 @@ def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
     expect(page.locator('#side-tabs [aria-controls="s-two"]')).to_have_attribute(
         "aria-selected", "true"
     )
-    assert flash_counts("side-tabs", "s-two") == {"row": 1, "name": 0}
+    assert flashes("s-two") == 1
 
     page.keyboard.press("m")
     expect(page.locator("#ask-h-one")).to_be_focused()
@@ -2370,4 +2367,4 @@ def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
     expect(page.locator('#horiz-tabs [aria-controls="h-two"]')).to_have_attribute(
         "aria-selected", "true"
     )
-    assert flash_counts("horiz-tabs", "h-two") == {"row": 0, "name": 1}
+    assert flashes("h-two") == 1

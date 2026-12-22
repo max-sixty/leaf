@@ -136,10 +136,11 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
 picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view. A
-revision answering a user's message goes straight to the reply, which checks the saved
-source and refuses errors, since a separate check delays the answer the user is waiting
-for.
+they would notice there, such as an empty chart or a decision pushed out of view. After a
+fix to wording or spacing, serve the page rather than check it again: `leaf server start`
+checks the saved source and prints an error in it as `source_error`. A revision answering
+a user's message goes straight to the reply, which checks the saved source and refuses
+errors, since a separate check delays the answer the user is waiting for.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone

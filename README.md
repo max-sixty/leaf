@@ -90,7 +90,8 @@ Then ask: “Use Leaf to write up the options for this change.”
 - [Using a page](https://leaf.page/using/): comments, threads, what needs you, and
   keyboard shortcuts.
 - [How it works](https://leaf.page/how-it-works/): the exchange between agent and page,
-  and [what each harness supports](https://leaf.page/how-it-works/#harnesses).
+  [what Leaf runs, stores and sends](https://leaf.page/how-it-works/#machine), and
+  [what each harness supports](https://leaf.page/how-it-works/#harnesses).
 - [Extending](https://leaf.page/extending/): themes, packages and widgets of your own.
 - [Principles](skills/leaf/SOUL.md) and the [skill](skills/leaf/SKILL.md) the agent
   follows.

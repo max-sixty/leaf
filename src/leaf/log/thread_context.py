@@ -67,8 +67,7 @@ def sample_events(
         if event["kind"] == "action" and selected.intersection(memberships[event["id"]])
     }
     # The child has one revision, this document, so every copied event is made on
-    # it, and a thread stands where its messages say, wherever a revision of the page
-    # moved it. A revision's retractions are applied here rather than copied: what a later
+    # it. A revision's retractions are applied here rather than copied: what a later
     # revision took out of force stays behind, with the activations that took it and
     # anything undoing it, and the rest stands in the child as it stands in the log: a
     # pick a revision took an option out of is copied without it (`InForce`). An
@@ -84,21 +83,29 @@ def sample_events(
     copied = {}
     for event in events:
         kind = event["kind"]
-        if kind == "version" or (kind == "action" and event["id"] not in kept):
+        if kind == "action" and event["id"] not in kept:
             continue
-        if (
+        if kind != "version" and (
             event["undoes"] in copied
             if kind == "undo"
             else selected.intersection(memberships[event["id"]])
             or (kind == "action" and event_coordinate(event) in coordinates)
         ):
             copied[event["id"]] = standing.get(event["id"], event)
+        elif selected.intersection(event.get("moved", {})):
+            # A stamp, or a reply in a thread left behind, brings only the moves.
+            copied[event["id"]] = {
+                **{key: event[key] for key in ("id", "ts", "revision", "moved")},
+                "kind": "activation",
+                "author": "page",
+                "attention": False,
+            }
     return [
         {
             **{
                 key: value
                 for key, value in event.items()
-                if key not in {"seq", "activation", "replaced", "restated", "moved"}
+                if key not in {"seq", "activation", "replaced", "restated"}
             },
             **({"revision": 1} if "revision" in event else {}),
         }

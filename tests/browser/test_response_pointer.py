@@ -131,6 +131,25 @@ HELD_RELEASE = """(() => {
 })()"""
 
 
+def test_words_a_finger_selects_are_offered_before_it_lifts(iphone, serve):
+    """The panel's field offers the words selected while a finger is down, as it drags a
+    selection's handle, and goes on offering them if the browser never says it lifted."""
+    page = open_page(
+        None,
+        serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
+        context=iphone,
+        init_script=HELD_RELEASE,
+    )
+    page.locator("#passage").tap()
+    page.evaluate("""() => {
+      const words = document.querySelector("#passage").firstChild;
+      getSelection().setBaseAndExtent(words, 4, words, 16);
+    }""")
+    expect(selection_field(page)).to_have_attribute(
+        "placeholder", "Comment on “ferry leaves”"
+    )
+
+
 def test_a_tap_comments_on_the_offered_words_without_the_fingers_release(iphone, serve):
     """The words the panel's field quotes as a finger lands on it are the ones the tap
     comments on, whether or not the browser says the finger lifted."""

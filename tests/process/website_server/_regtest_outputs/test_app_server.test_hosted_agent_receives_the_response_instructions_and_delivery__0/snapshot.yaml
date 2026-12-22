@@ -64,9 +64,11 @@ thread/start:
        `[the introduction](#intro)`.
 
     An event whose `answer.kind` is `status` is something they saved or picked with a control
-    instead of writing. There is no project here to change, and a reply is refused, so tell
-    them what would come of it in a thread on that control. Run this, since nothing you write
-    outside a command reaches them:
+    instead of writing. If they accepted or rejected a suggested rewording, write it into the
+    page as `handling` says, end the task with `leaf task status . <the event's id> done`, and
+    open no thread. For anything else there is no project here to change, and a reply is
+    refused, so tell them what would come of it in a thread on that control. Run this, since
+    nothing you write outside a command reaches them:
 
     ```sh
     leaf thread create . --element <the event's widget> --title "<a few words>" <<'EOF' && leaf task status . <the event's id> done

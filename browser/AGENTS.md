@@ -51,7 +51,8 @@ they are in and the secondary controls named below.
 - **What the reader reads stays put through re-renders and revisions.** The browser's
   scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
   anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
-  code scrolls to put the reader back.
+  code scrolls to put the reader back, except to place a fold before it closes
+  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.

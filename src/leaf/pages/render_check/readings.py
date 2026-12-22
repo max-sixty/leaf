@@ -35,107 +35,6 @@ from leaf.source.render_probes import (
 )
 from leaf.source.structure import GLOBAL_ATTRIBUTES, SourceDocument
 
-# A probe's arguments cross as JSON, so a node only CDP can name is handed to the
-# `issueNode` probe as the receiver of a call made on the node itself. A cross-origin
-# frame withholds where its node stands, so the page's issue there has no place.
-_ISSUE_NODE = (
-    "function () { const view = (this.ownerDocument ?? this).defaultView;"
-    " let driver; try { driver = view.top.__leafRenderDriver; } catch (error) {"
-    " if (error.name === 'SecurityError') return {at: '', owned: true}; throw error; }"
-    " return driver.call({name: 'issueNode', args: [this]}); }"
-)
-
-
-def _issue_fields(value, key=""):
-    """Every scalar in an issue's details as (key, value), however deeply nested."""
-    if isinstance(value, dict):
-        for inner, item in value.items():
-            yield from _issue_fields(item, inner)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _issue_fields(item, key)
-    else:
-        yield key, value
-
-
-class DevtoolsIssues:
-    """The issues Chrome raises in DevTools' Issues panel for one page.
-
-    Chrome says some things only there and never in the console: a lazy image that
-    holds no room, a blocked or mixed-content request, a deprecated API, a form field
-    autofill cannot identify. The headless shell the suite runs raises Blink's issues
-    but not the autofill layer's.
-    Listening starts before navigation; the reading is taken once the page settles,
-    when the probe that locates a node has loaded. Each is advice: an issue's code
-    names Chrome's lint, and a request that actually fails also reaches the console
-    as an error, which refuses the page. An issue about a node that has left the page
-    is about nothing the reader sees, so it is passed over: Leaf's root draws the body
-    again in place of the one the browser parsed (`runtime/records/leaf-root.js`), and
-    Chrome raises the issue again on the node it draws. Firefox keeps no such panel,
-    so a page the check draws in Firefox (`browser.launch_browser`) reads none."""
-
-    def __init__(self, page):
-        self._raised = []
-        if page.context.browser.browser_type.name != "chromium":
-            return
-        self._cdp = page.context.new_cdp_session(page)
-        self._cdp.on(
-            "Audits.issueAdded", lambda event: self._raised.append(event["issue"])
-        )
-        self._cdp.send("Audits.enable")
-
-    def _node(self, backend_id: int) -> dict | None:
-        """Where the node is and whether the page owns it, or None where it has left
-        the page, as a node of a frame that no longer stands has."""
-        from playwright.sync_api import Error as PlaywrightError
-
-        try:
-            node = self._cdp.send("DOM.resolveNode", {"backendNodeId": backend_id})
-        except PlaywrightError:
-            return None
-        # Preserve the actual node for the ownership reading. Lifting a shadow
-        # input to its iframe first would turn a control's issue into the page's.
-        return self._call(node["object"], _ISSUE_NODE, by_value=True)["value"]
-
-    def _call(self, receiver: dict, function: str, *, by_value: bool) -> dict:
-        answer = self._cdp.send(
-            "Runtime.callFunctionOn",
-            {
-                "objectId": receiver["objectId"],
-                "functionDeclaration": function,
-                "returnByValue": by_value,
-            },
-        )
-        if "exceptionDetails" in answer:
-            raise RuntimeError(
-                "locating a DevTools issue's node failed: "
-                + answer["exceptionDetails"]["exception"]["description"]
-            )
-        return answer["result"]
-
-    def findings(self) -> list[Finding]:
-        """Each issue about something the page owns, where it is and what it names.
-
-        Details differ by issue type, so every scalar is kept except the protocol's
-        handles, which name nothing a reader can find in the source; the first node
-        handle is located instead."""
-        found = []
-        for issue in self._raised:
-            fields = list(_issue_fields(issue["details"]))
-            nodes = [v for k, v in fields if k == "nodeId" or k.endswith("NodeId")]
-            details = [[k, v] for k, v in fields if not k.endswith("Id") and v != ""]
-            node = self._node(nodes[0]) if nodes else None
-            if nodes and (node is None or not node["owned"]):
-                continue
-            found.append(
-                Finding(
-                    "devtools-issue",
-                    node["at"] if node else "",
-                    {"issue": issue["code"], "details": details},
-                )
-            )
-        return list(dict.fromkeys(found))
-
 
 @dataclass(frozen=True, slots=True)
 class _PageContext:
@@ -150,7 +49,6 @@ class _PageContext:
     here: int
     replayed: bool
     unsettled: list
-    devtools: DevtoolsIssues
 
 
 def _retired_holders(context: _PageContext) -> list[dict]:
@@ -200,7 +98,7 @@ def _page_findings(context: _PageContext) -> list[Finding]:
         retired = evaluate_probe(page, "retiredSlots", holders)
     found = [*context.errors, *_widget_findings(context)]
     found += map(Finding.read, unmarkable)
-    found += context.devtools.findings()
+    found += map(Finding.read, evaluate_probe(page, "deadLabels"))
     found += map(Finding.read, retired)
     found += context.unsettled
     found += _unreduced_motion(page)
@@ -314,11 +212,11 @@ def _keyed(records: list) -> dict[tuple[str, str], Finding]:
 
 
 def _overflow(
-    overflow: int, misplaced: list, widest: list[dict] | None = None
+    overflow: int, misplaced: list, widest: list[dict] | None
 ) -> dict[tuple[str, str], Finding]:
     """The sideways readings at one width, each keyed by its element's place and kind."""
     found = {}
-    if overflow > 0:
+    if widest is not None:
         values = {"past": overflow, **({"widest": widest} if widest else {})}
         found["<root scrollport>", "page-scrolls"] = Finding(
             "page-scrolls", values=values

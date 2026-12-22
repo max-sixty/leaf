@@ -59,6 +59,16 @@ from leaf_dev.example_data import patch_manifest
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
+def fold_settled(summary):
+    """Wait until the file `summary` heads has finished closing (disclosure.css)."""
+    summary.evaluate(
+        "node => Promise.all(node.getRootNode().getAnimations()"
+        ".filter(animation => animation.effect.target === node.parentElement"
+        " && animation.effect.pseudoElement === '::details-content')"
+        ".map(animation => animation.finished.catch(() => {})))"
+    )
+
+
 LONG_DIFF_PATH = "src/deeply/nested/module/file.rs"
 
 
@@ -1458,12 +1468,7 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
     rendered(page)
     summary.click()
     # The next form shares this page; finish this file's pointer fold first.
-    summary.evaluate(
-        "node => Promise.all(node.getRootNode().getAnimations()"
-        ".filter(animation => animation.effect.target === node.parentElement"
-        " && animation.effect.pseudoElement === '::details-content')"
-        ".map(animation => animation.finished.catch(() => {})))"
-    )
+    fold_settled(summary)
     expect(
         page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",2]\']')
     ).to_contain_text("new beginning")
@@ -2051,6 +2056,68 @@ def test_a_diff_conversation_s_reply_rests_as_the_margin_card_s_field(browser, s
     page.keyboard.press("Escape")
     expect(reply).not_to_be_focused()
     expect(reply).to_have_js_property("value", "Keep this draft open")
+
+
+@pytest.mark.parametrize("source", ["page", "pane"])
+def test_a_file_closed_from_its_middle_leaves_its_row_where_it_was_pressed(
+    browser, serve, source
+):
+    """A long file's row is pinned over its lines, so a user who has read enough closes
+    it from anywhere in it. The row stays where they pressed it and the next file starts
+    right below, by pointer, by key or by a click a script makes, in the window and in a
+    pane, where the user was otherwise left as many lines further down the patch."""
+    names = ["long.py", "next.py", "last.py"]
+    patch = "".join(
+        f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n@@ -1,90 +1,90 @@\n"
+        + "".join(f"-old {n}\n" for n in range(1, 91))
+        + "".join(f"+new {n}\n" for n in range(1, 91))
+        for name in names
+    )
+    page_source = {"page": LONG_LINE_DIFF_PAGE, "pane": PANE_DIFF_PAGE}[source]
+    url = serve(page_source)
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    page = open_page(browser, url)
+    page.set_viewport_size({"width": 1024, "height": 560})
+    rendered(page)
+    rows = page.locator("lf-diff summary.lf-diff-head")
+    expect(rows).to_have_count(len(names))
+
+    def tops():
+        return rows.evaluate_all(
+            "all => all.map(row => row.getBoundingClientRect().top)"
+        )
+
+    def read_to_the_middle():
+        page.locator("lf-diff [data-line]", has_text="new 45").first.evaluate(
+            "line => line.scrollIntoView({ block: 'center' })"
+        )
+        scroll_settled(page, "lf-diff" if source == "pane" else None)
+        rendered(page)
+
+    for by in ("pointer", "key", "script"):
+        read_to_the_middle()
+        pinned = tops()
+        assert pinned[1] - pinned[0] > 1000, (by, pinned)
+        if by == "pointer":
+            rows.first.click(position={"x": 60, "y": 10})
+        elif by == "key":
+            rows.first.focus()
+            page.keyboard.press("Enter")
+        else:
+            # The browser closes the file before a microtask can run.
+            rows.first.evaluate("row => row.click()")
+        expect(page.locator("lf-diff details").first).not_to_have_attribute("open", "")
+        rendered(page)
+        fold_settled(rows.first)
+        closed = tops()
+        assert closed[0] == pytest.approx(pinned[0], abs=1), (by, pinned, closed)
+        assert 0 < closed[1] - closed[0] < 60, (by, closed)
+        expect(rows.first).to_be_focused()
+        # Opened again, it opens downward from the row.
+        page.keyboard.press("Enter")
+        expect(page.locator("lf-diff details").first).to_have_attribute("open", "")
+        rendered(page)
+        assert tops()[0] == pytest.approx(closed[0], abs=1), by
 
 
 def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(

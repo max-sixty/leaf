@@ -90,7 +90,7 @@ import {
 import { aborted } from "../base/abort.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { getService } from "../base/document-context.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -442,8 +442,10 @@ export function createThreadRoutes(
         return seated();
       };
       // A seat placement gives the thread draws it in a task after the reading that
-      // gives it, as after the send that started it (`seatDraws`).
-      if (!seated()) {
+      // gives it, as after the send that started it (`seatDraws`). The route waits only
+      // then, so a route to a card opens it in the gesture's own task, as every route
+      // to a reader that can draw the thread at once does.
+      if (seatUndrawn(readAtom, thread?.id ?? id, "thread")) {
         await seatDrawn(thread?.id ?? id, "thread");
         if (!mayPresent()) return null;
       }
@@ -651,16 +653,13 @@ export function createThreadRoutes(
   // of the move that started it, not the route, which lands the user on its own intent.
   const passive = new AbortController().signal;
   // A seat taking a thread draws it in a later task than the reading that gives it:
-  // this waits while a seat takes the thread `id` and hasn't drawn it.
+  // whether a seat takes the thread `id` and hasn't drawn it (`seatUndrawn`), and the
+  // wait while that holds (`seatDraws`).
+  const seatUndrawn = (get          , id        , part                  ) =>
+    get(seatedThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
   const seatDraws = (id        , part                  ) =>
     Stream.runForEachWhile(
-      Atom.toStream(
-        Atom.make(
-          (get) =>
-            get(seatedThreadsAtom).has(id) &&
-            surfaceFocusTarget(get, id, { part }) === null,
-        ),
-      ),
+      Atom.toStream(Atom.make((get) => seatUndrawn(get, id, part))),
       (undrawn) => Effect.succeed(undrawn),
     );
   // The same wait, for a route, which runs it in the routes' layer once it stands

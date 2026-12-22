@@ -368,10 +368,12 @@ The landings, in order:
   departure from it. What it needs of the chrome above it is the root's `RevisionHost`;
   the open thread and the reply in it are 3c's opening. Versions' presses call travel's
   acts. The comparison is off, loading or showing, with one writer (`compare`), and the
-  picker reads its selection. Gone: `createVersionController` and its forward closures,
-  `getService(StateFeed)` and the Layer that followed the hold, the `versionPicker`
-  registry, the picker's bound comparison atom, `createEngagement`, the module-level
-  revision cache, and the comparison's `committed` and `stoodAt`.
+  picker reads its selection; its load is mounted in Versions' scope with the services
+  the Layer acquired, and continuity's watchers and listeners end with that scope. Gone:
+  `createVersionController` and its forward closures, `getService(StateFeed)` and the
+  Layer that followed the hold, the `versionPicker` registry, the picker's bound
+  comparison atom, the module-level revision cache, the comparison's import-time mount,
+  late service lookups, `committed` and `stoodAt`, and continuity's late `UserInputs`.
 
 Not rebuilt: the algorithms for authored readings (`readings/`), CodeMirror's editing,
 floating placement, the selection gesture and search slicing. Their view lifetimes,

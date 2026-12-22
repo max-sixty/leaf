@@ -117,8 +117,7 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     port 0 keeps fresh ephemeral picks off any existing listener).
 
     A host stated beyond this machine binds both IP families. Only `::` falls back
-    to IPv4 when
-    IPv6 is unavailable; a literal IPv6 address never widens to every
+    to IPv4 when IPv6 is unavailable; a literal IPv6 address never widens to every
     interface.
     """
 

@@ -52,8 +52,9 @@ the user is not at this machine, ask for a reachable hostname or export the page
 
 Otherwise only the user can report an unreachable URL. Restart in place on a hostname
 their browser can reach (binds every interface; overlay-network hostnames work without
-local resolution), or export if no route works. `--host localhost` or a loopback address
-keeps the page on this machine, open to no network:
+local resolution; in a container with a published port, the name of the machine running
+the container), or export if no route works. `--host localhost` or a loopback address
+keeps the page on this machine, or in this container, open to no network:
 
 ```bash
 leaf server start <page> --host <reachable-name>

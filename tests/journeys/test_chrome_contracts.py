@@ -367,10 +367,8 @@ def test_sending_a_comment_restyles_only_the_rows_it_changes(browser, serve):
     more."""
 
     def restyled(sections):
-        page = comment_ready(browser, serve, sections)
-        counts = restyle_counts(page, lambda: send_comment(page))
-        page.close()
-        return sum(counts)
+        with comment_ready(browser, serve, sections) as page:
+            return sum(restyle_counts(page, lambda: send_comment(page)))
 
     short, long = restyled(4), restyled(24)
     assert long - short < 10, {"4 sections": short, "24 sections": long}
@@ -389,21 +387,20 @@ def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
     elements, a page of six times the sections restyles no more."""
 
     def restyled(sections):
-        page = comment_ready(browser, serve, sections)
-        send_comment(page)
+        with comment_ready(browser, serve, sections) as page:
+            send_comment(page)
 
-        def resolve_and_return():
-            with sending(page, "the resolve"):
-                page.locator(".lf-margin-preview .lf-resolve").click()
-            rendered(page)
-            page.keyboard.press("Tab")
-            rendered(page)
+            def resolve_and_return():
+                with sending(page, "the resolve"):
+                    page.locator(".lf-margin-preview .lf-resolve").click()
+                rendered(page)
+                page.keyboard.press("Tab")
+                rendered(page)
 
-        counts = restyle_counts(page, resolve_and_return)
-        expect(page.locator("#o1-1 .lf-pick")).to_be_focused()
-        expect(page.locator("main:focus-within")).to_have_count(1)
-        page.close()
-        return counts
+            counts = restyle_counts(page, resolve_and_return)
+            expect(page.locator("#o1-1 .lf-pick")).to_be_focused()
+            expect(page.locator("main:focus-within")).to_have_count(1)
+            return counts
 
     # Each recalc's count, so a failure tells a recalc the larger page adds from
     # one that restyles more of it.

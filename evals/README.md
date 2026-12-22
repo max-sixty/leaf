@@ -185,6 +185,10 @@ own using only the host's login, so runs spend the signed-in accounts'
 usage and never an API key. `MODELS` and `JUDGE_MODELS` in `dev/leaf_dev/arms.py` pin
 the author and judge models.
 
+On Linux, only Claude Code's single turns get a `/tmp` of their own, through Bubblewrap,
+which `leaf-dev setup` installs. Every other session there shares the machine's, so run
+those with `-j 1`.
+
 Run complete-task grading serially (`-j 1`) to bound browser load.
 Successful execution does not prove the judge understood every image. Read its
 actions, screenshots and reasons before accepting a judgment.

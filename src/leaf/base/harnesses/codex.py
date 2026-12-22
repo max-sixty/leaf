@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 from glob import escape
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from leaf.base.leases import adapter_is_live
 from leaf.base.machine import ancestry, process_argv
 from leaf.base.page_memory import Slot
 from leaf.base.refusals import Refused
-from leaf.base.sessions import session_record
+from leaf.base.sessions import session_record, session_runtime, turn_open
 
 # One phrase, because the two remedies below name the same recovery: a `leaf
 # wait` already running in the task's shell tool, which the model reads by
@@ -62,6 +63,22 @@ class CodexHarness(EnvironmentHarness):
     def session_name(self) -> str | None:
         """The thread's name in Codex's session index (`codex_thread_names`)."""
         return codex_thread_names().get(self.session)
+
+    def live_turn(self) -> dict | None:
+        """A dialog Codex's terminal holds open on the turn, an approval or a question,
+        as the task's adapter last heard from Codex (`codex_dialog.py`), which hears a
+        change within about a second; None while there is none, and where Codex or the
+        adapter says nothing. A tool that finishes beside an open dialog renews the
+        turn, so the later of the two dates it."""
+        runtime, record = session_runtime(self.session), session_record(self.session)
+        if (
+            not (dialog := (runtime or {}).get("dialog"))
+            or not turn_open(record)
+            or not adapter_is_live(self.session)
+        ):
+            return None
+        since = max(dialog, record["turn_opened"], key=datetime.fromisoformat)
+        return {"state": "terminal", "since": since}
 
     def owner(self) -> dict:
         """CLI sessions live with their nearest Codex ancestor, not the shell

@@ -4,20 +4,17 @@
    search names and the row the user stands on, so no key reads the panel again as it
    goes down. */
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { Atom, Component, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { PageSearchAsks } from "/runtime/annotations/composing/select-mode.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { versionPicker } from "/runtime/features/version-picker.js";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { settled } from "./keyboard-host.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
-
-// The keyboard the document's root hosts, which the panel's own root reports to.
-await hostKeyboard({ after });
 
 /** @param {object} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -82,7 +79,8 @@ async function panel(props) {
     ),
     Layer.mergeAll(viewChannel(PanelActs), viewChannel(PageSearchAsks)),
   );
-  const root = mountChrome(view, host, Atom.make({}));
+  // The panel's view beside the keyboard, as the document's root draws both.
+  const root = mountChrome(withKeyboard(view), host, Atom.make({}));
   await settled();
   // The keys an element of the view says it takes, `<leaf-floating-panel>` where
   // `selector` is null.
@@ -191,9 +189,9 @@ const versions = () =>
 test("Versions' digits, `l` and `v` do what a click on its rows does, `v` for the row the user is on", async () => {
   const shown = /** @type {any[]} */ ([]);
   const release = versionPicker.configure({
-    activate: ({ version, current, active }) =>
-      shown.push(["activate", { version, current, active }]),
-    compare: (version) => shown.push(["compare", version]),
+    activate: ({ revision, current, active }) =>
+      shown.push(["activate", { revision, current, active }]),
+    compare: (revision) => shown.push(["compare", revision]),
     latest: () => shown.push(["latest"]),
   });
   const view = await panel(versions());
@@ -207,7 +205,7 @@ test("Versions' digits, `l` and `v` do what a click on its rows does, `v` for th
     await press("v");
     assert.deepEqual(shown, [
       ["compare", 1],
-      ["activate", { version: 2, current: false, active: false }],
+      ["activate", { revision: 2, current: false, active: false }],
       ["latest"],
     ]);
     // The version shown offers no comparison, so `v` there runs nothing.

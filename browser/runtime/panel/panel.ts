@@ -256,6 +256,7 @@ import {
   Atom,
   AtomRegistry,
   Component,
+  Context,
   Effect,
   Html,
   Layer,
@@ -269,6 +270,7 @@ import {
 import { entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
+import type { AnchorTravel, supplyClearance } from "../features/anchor-travel.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -324,7 +326,6 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  readThreadsFrom,
   restSeated,
   selectOnListTab,
   type SearchMode,
@@ -381,7 +382,10 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { threadCounts } from "../state/thread/model.js";
 import { wordsText } from "../base/voice.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
+import type {
+  createThreadDestinations,
+  ShowElement,
+} from "../records/thread/destination.js";
 import type { createReadTracking } from "../records/thread/read.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
@@ -408,16 +412,13 @@ export type PanelOptions = {
   onMe: OnListWalk["onMe"];
   // Where the open thread is drawn, and the opening the panel's own acts change
   // (records/thread/destination.js, `drawnAtom`).
-  threadOpening: Pick<
-    ReturnType<typeof createThreadDestinations>,
-    | "drawn"
-    | "handedOn"
-    | "primaryOwner"
-    | "record"
-    | "leave"
-    | "showElement"
-    | "showsOnPage"
-  >;
+  threadOpening: Pick<ReturnType<typeof createThreadDestinations>, "showsOnPage">;
+  // Show in message and Show on page, which anchor travel runs
+  // (features/thread-routes.js), and where the panel says it puts itself away under an
+  // arrival, while its box stands (features/anchor-travel.js, `supplyClearance`).
+  showElement: ShowElement;
+  moveThread: Context.Service.Shape<typeof AnchorTravel>["moveThread"];
+  supplyClearance: typeof supplyClearance;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What a thread's messages the panel draws act by, its resolution among them
   // (records/thread/thread-card.js).
@@ -470,6 +471,9 @@ function panelCore({
   onMe,
   withdraw,
   threadOpening,
+  showElement,
+  moveThread,
+  supplyClearance,
   resumeDraft,
   messageCommands,
 }: PanelOptions) {
@@ -479,6 +483,8 @@ function panelCore({
     threadActions,
     registerChromeThreadPresentation,
     threadOpening,
+    showElement,
+    moveThread,
     firstUnread,
   });
   const onLists = createOnLists({
@@ -683,11 +689,11 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
-  // them.
+  // Folded, the Leaf icon's peek carries passing notices, and between them the newer page
+  // that waits for the user, since there is no field to show either.
   function peekProps(folded: boolean, get: AtomRead = readAtom) {
     if (!folded) return null;
-    const notice = passing(get);
+    const notice = passing(get) ?? field.pageWaits(get);
     if (!notice) return null;
     const words = noticeWords(notice);
     return { kind: "notice" as const, words: Array.isArray(words) ? words : [words] };
@@ -822,6 +828,7 @@ function panelCore({
       followPagePlace(host),
       putAwayFrom(host),
       keys.giveWayAt(),
+      supplyClearance(keys.clearFor),
       followGestures(host),
       unstand,
     ];
@@ -907,14 +914,10 @@ function panelCore({
       thread: thread.card,
     },
     yieldToMode,
-    clearFor: keys.clearFor,
     // The page's own comment field, as `c` and `g C` open it.
     writeOnPage: field.writeOnPage,
     showForSample: thread.showForSample,
-    openThread: thread.openThread,
     showTask: onLists.showTask,
-    captureCurrentLocation: thread.captureCurrentLocation,
-    restoreCurrentLocation: thread.restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -1114,7 +1117,6 @@ export function createPanel(options: PanelOptions) {
       FloatingPanel.toLayer(Panel),
       Layer.effectDiscard(
         Effect.gen(function* () {
-          yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
           // The comment box opening in its home in the row (panel-view.js) clears the
           // row for it, where it then takes the caret.

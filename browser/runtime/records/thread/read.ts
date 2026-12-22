@@ -72,7 +72,7 @@ import {
 import type { ContentVersion } from "../../../types/domain.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { Box } from "../../base/box.js";
-import type { createThreadDestinations } from "./destination.js";
+import type { OpenThread } from "./destination.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
@@ -168,7 +168,7 @@ export function createReadTracking({
   openThread,
 }: {
   markRead: (items: ContentVersion[]) => Promise<"accepted" | "refused" | "unreached">;
-  openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openThread: OpenThread;
 }) {
   let coverage = new WeakMap<Element, Exposure>();
   const renderedBodies = new Map<Element, BodyReading & { body: Element }>();

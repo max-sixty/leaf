@@ -122,7 +122,7 @@ import {
 } from "../records/thread/placement.js";
 import type { Segment } from "../readings/passages.js";
 import type { Change } from "./version.js";
-import type { createThreadDestinations } from "../records/thread/destination.js";
+import type { OpenThread } from "../records/thread/destination.js";
 import type { Question } from "../state/work/source.js";
 import type { Said, Words } from "../base/voice.js";
 import type { ListedDraft } from "../records/drafts.js";
@@ -1110,7 +1110,7 @@ export function createItemActs({
   goToQuestion,
   resumeDraft,
 }: {
-  openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openThread: OpenThread;
   goToQuestion: (record: Question) => Promise<boolean>;
   resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;
 }) {

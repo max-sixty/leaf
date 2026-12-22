@@ -15,11 +15,12 @@ main :is(h1, h2, h3) {
 }
 
 /* The simulator: what a fair coin does, the controls that ask it, and the p-value they
-   make. In a narrow window the picture stands over the controls that change it. */
+   make. In a narrow window the toss buttons stand over the
+   picture, with the p-value straight under it, so a press can be seen to change both. */
 #lab {
   box-sizing: border-box;
   display: grid;
-  grid-template: "plot" "controls" "readout" / minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--lf-sp-4) var(--lf-sp-5);
   margin-block: var(--lf-sp-4);
   padding: var(--lf-sp-4);
@@ -28,21 +29,21 @@ main :is(h1, h2, h3) {
   background: var(--lf-card);
   font: 0.9rem / 1.45 var(--lf-sans);
 }
+#lab .controls {
+  display: contents;
+}
+#lab .controls > :not(.tosses) {
+  order: 1;
+}
 @media (width >= 50rem) {
   #lab {
-    grid-template:
-      "controls plot"
-      "readout readout" / 17rem minmax(0, 1fr);
+    grid-template-columns: 17rem minmax(0, 1fr);
   }
-}
-#lab .plot {
-  grid-area: plot;
-}
-#lab .controls {
-  grid-area: controls;
-  display: grid;
-  align-content: start;
-  gap: var(--lf-sp-4);
+  #lab .controls {
+    display: grid;
+    align-content: start;
+    gap: var(--lf-sp-4);
+  }
 }
 #lab .tosses {
   display: flex;
@@ -86,8 +87,8 @@ main :is(h1, h2, h3) {
   padding: 0;
   font-weight: 600;
 }
-/* A column for each number of heads, in the shaded part where it is at least as extreme
-   as the reader's coin, whose mark stands over its own column. */
+/* One column per number of heads, shaded where it is at least as extreme as the reader's
+   coin. The reader's mark stands over its own column. */
 #chart {
   position: relative;
   padding-block-start: 1.5rem;
@@ -128,6 +129,9 @@ main :is(h1, h2, h3) {
   white-space: nowrap;
 }
 @media (width < 40rem) {
+  #chart ol {
+    height: 8rem;
+  }
   #chart li:nth-child(even) span {
     visibility: hidden;
   }
@@ -179,10 +183,10 @@ main :is(h1, h2, h3) {
 }
 #coins .head {
   background: var(--ordinary);
-  color: var(--lf-card);
+  color: #111;
 }
 #readout {
-  grid-area: readout;
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-1) var(--lf-sp-5);
@@ -202,6 +206,17 @@ main :is(h1, h2, h3) {
   min-height: 4.4em;
   margin: 0;
 }
+/* Room for the longest answer, so the slider under it stays put as it is dragged. */
+@media (width < 50rem) {
+  #say {
+    min-height: 5.8em;
+  }
+}
+@media (width < 40rem) {
+  #say {
+    min-height: 8.7em;
+  }
+}
 
 .claim {
   padding-block: var(--lf-sp-4);
@@ -211,11 +226,9 @@ main :is(h1, h2, h3) {
   margin-block: 0 var(--lf-sp-2);
 }
 .claim legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  margin-block-end: var(--lf-sp-2);
+  color: inherit;
+  font: inherit;
 }
 .claim .why {
   margin-block: var(--lf-sp-2) 0;

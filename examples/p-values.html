@@ -11,13 +11,12 @@
   </head>
   <body>
     <main class="layout-column">
-      <hgroup id="top">
+      <hgroup id="lesson-top">
         <p>P-values for your exam on 8 January</p>
         <h1>You got 15 heads in 20 tosses. Is the coin fair?</h1>
       </hgroup>
       <p id="opening">
-        Toss 1,000 coins that you know are fair, and see how many come out this
-        lopsided.
+        Toss 1,000 fair coins, 20 times each, and see how many come out this lopsided.
       </p>
 
       <div id="lab" data-width="wide">
@@ -47,7 +46,7 @@
           <div
             id="chart"
             role="img"
-            aria-label="How many fair coins landed on each number of heads. 1 coin so far, with 9 heads."
+            aria-label="How many fair coins landed on each number of heads, from 0 to 20, out of 1 tossed: 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0."
           >
             <ol>
               <li class="extreme"><i></i><span>0</span></li>
@@ -74,9 +73,11 @@
             </ol>
             <strong id="yours" style="--heads: 15"><span>your coin: 15</span></strong>
           </div>
-          <p class="axis">heads in 20 tosses of a fair coin</p>
+          <p class="axis">
+            heads in 20 tosses of a fair coin (shaded: at least as extreme as yours)
+          </p>
           <p id="coins">
-            <span>Last coin:</span><i class="head">H</i><i>T</i><i>T</i
+            <span>Last fair coin:</span><i class="head">H</i><i>T</i><i>T</i
             ><i class="head">H</i><i>T</i><i class="head">H</i><i class="head">H</i
             ><i>T</i><i>T</i><i>T</i><i class="head">H</i><i>T</i><i class="head">H</i
             ><i>T</i><i>T</i><i class="head">H</i><i class="head">H</i><i>T</i
@@ -86,8 +87,9 @@
         <div id="readout" aria-live="polite">
           <strong id="pval">p = ?</strong>
           <p id="say">
-            How many fair coins land in the shaded part, at least as extreme as yours?
-            That share is the <strong>p-value</strong>.
+            What share of fair coins lands in the shaded part, at least as extreme as
+            yours? Toss enough of them and that share settles at the
+            <strong>p-value</strong>.
           </p>
         </div>
       </div>
@@ -97,32 +99,33 @@
         <p>
           A <strong>p-value</strong> is the probability of getting a result
           <span class="key">at least as extreme as yours</span>,
-          <strong>if the null hypothesis is true</strong>. Here the null hypothesis is
-          “the coin is fair”.
+          <strong>if the null hypothesis is true</strong>. Here the null hypothesis,
+          written H₀, is “the coin is fair”.
         </p>
         <ul>
           <li>
-            <strong>Small p:</strong> a fair coin rarely does this, so “it’s fair” looks
-            doubtful.
+            <strong>Small p:</strong> a fair coin rarely gives a result this extreme, so
+            “it’s fair” looks doubtful.
           </li>
           <li>
-            <strong>Large p:</strong> a fair coin does this often, so you have no good
-            reason to doubt it.
+            <strong>Large p:</strong> a fair coin often gives a result this extreme, so
+            yours is no reason to call the coin unfair.
           </li>
         </ul>
         <p>
-          Try 12 heads, then 17. As your result moves away from 10, the shaded area
-          shrinks and p falls. Then switch to one-tailed at 15 heads: p halves, because
-          you’ve stopped counting the other side.
+          Once you’ve tossed 1,000 coins, try 12 heads, then 17. As your result moves
+          away from 10, fewer results are shaded and p falls. Then go back to 15 heads
+          and switch to one-tailed: p halves, because you’ve stopped counting the other
+          side. In a real test, choose one tail or two before you see the data.
         </p>
       </section>
 
       <section id="test">
         <h2>The five steps of a hypothesis test</h2>
         <p>
-          You settle in advance how small p must be before you stop believing the null.
-          That cut-off is the <strong>significance level, α</strong>, usually 0.05.
-          Every test you meet follows these five steps.
+          You settle in advance how small p must be before you reject the null
+          hypothesis. That cut-off is the <strong>significance level, α</strong>,
+          usually 0.05. Every test you meet follows these five steps.
         </p>
         <table class="steps" id="steps">
           <thead>
@@ -178,9 +181,8 @@
         <lf-playground id="quiz" submit-label="Send my answers">
           <div id="claims">
             <div class="claim" id="claim-chance" data-truth="false">
-              <p>p = 0.03 means there’s a 3% chance that H₀ is true.</p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>p = 0.03 means there’s a 3% chance that H₀ is true.</legend>
                 <label><input type="radio" name="chance" value="true" /> True</label>
                 <label><input type="radio" name="chance" value="false" /> False</label>
               </fieldset>
@@ -191,12 +193,11 @@
               </p>
             </div>
             <div class="claim" id="claim-definition" data-truth="true">
-              <p>
-                p = 0.03 means that if H₀ were true, results at least this extreme would
-                turn up 3% of the time.
-              </p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>
+                  p = 0.03 means that if H₀ were true, results at least this extreme
+                  would turn up 3% of the time.
+                </legend>
                 <label
                   ><input type="radio" name="definition" value="true" /> True</label
                 >
@@ -210,9 +211,8 @@
               </p>
             </div>
             <div class="claim" id="claim-proof" data-truth="false">
-              <p>p = 0.30 proves H₀ is true.</p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>p = 0.30 proves H₀ is true.</legend>
                 <label><input type="radio" name="proof" value="true" /> True</label>
                 <label><input type="radio" name="proof" value="false" /> False</label>
               </fieldset>
@@ -223,9 +223,8 @@
               </p>
             </div>
             <div class="claim" id="claim-size" data-truth="false">
-              <p>p = 0.001 means the effect is large.</p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>p = 0.001 means the effect is large.</legend>
                 <label><input type="radio" name="size" value="true" /> True</label>
                 <label><input type="radio" name="size" value="false" /> False</label>
               </fieldset>
@@ -236,11 +235,10 @@
               </p>
             </div>
             <div class="claim" id="claim-levels" data-truth="true">
-              <p>
-                With p = 0.03, you reject H₀ at the 5% level but not at the 1% level.
-              </p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>
+                  With p = 0.03, you reject H₀ at the 5% level but not at the 1% level.
+                </legend>
                 <label><input type="radio" name="levels" value="true" /> True</label>
                 <label><input type="radio" name="levels" value="false" /> False</label>
               </fieldset>
@@ -275,7 +273,7 @@
           <li><strong>Hypotheses:</strong> H₀: μ = 150. H₁: μ ≠ 150.</li>
           <li><strong>Level:</strong> α = 0.05, two-tailed.</li>
           <li>
-            <strong>Test statistic:</strong> sample means typically wander by the
+            <strong>Test statistic:</strong> a sample mean is typically off by about the
             standard error, 5.4 ÷ √36 = 0.9 g. Yours is 2 g low, so z = (148 − 150) ÷
             0.9 = −2.22.
           </li>
@@ -290,7 +288,8 @@
         </ol>
         <p>
           The z-score says how many standard errors your result is from what H₀
-          predicts. It plays the same part as “how far from 10 heads”.
+          predicts. For the coin, counting how far you were from 10 heads did the same
+          job.
         </p>
         <details id="z-or-t">
           <summary>When is it t instead of z?</summary>
@@ -335,21 +334,23 @@
           </tbody>
         </table>
         <p>
-          In the coin test at α = 0.05, you reject with 5 or fewer, or 15 or more,
-          heads.
+          In the coin test at α = 0.05, you reject H₀ when 20 tosses give 5 or fewer
+          heads, or 15 or more.
         </p>
         <ul>
           <li>
-            A <strong>fair</strong> coin lands there 4.1% of the time. That’s the Type I
-            error rate. It isn’t exactly 5% because heads come in whole numbers.
+            A <strong>fair</strong> coin gives a result like that in 4.1% of tests.
+            That’s the Type I error rate. It isn’t exactly 5% because heads come in
+            whole numbers.
           </li>
           <li>
-            A coin that lands heads <strong>70%</strong> of the time gets there only 42%
-            of the time. You’d miss the bias 58% of the time: Type II.
+            A <strong>biased</strong> coin, with a 70% chance of heads on each toss,
+            does that in only 42% of tests. In the other 58% you’d miss the bias, a Type
+            II error.
           </li>
           <li>
-            With 100 tosses instead of 20, you’d catch that same coin about 98% of the
-            time. More data means more power.
+            With 100 tosses instead of 20, you’d catch that same coin in about 98% of
+            tests. More data means more power.
           </li>
         </ul>
       </section>

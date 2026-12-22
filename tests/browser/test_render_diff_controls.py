@@ -1071,6 +1071,33 @@ def test_file_tree_search_enter_opens_matched_file(browser, serve):
     expect(tests_alpha).to_be_visible()
 
 
+def test_tab_from_a_file_trees_search_goes_to_the_file_it_found(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Find a file",
+                '<h1>Find a file</h1><lf-file-tree id="files" source="project">'
+                "</lf-file-tree>",
+            ),
+            packages=("file-tree",),
+        ),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {"files": [{"path": f"src/{name}.py"} for name in ("alpha", "beta", "gamma")]},
+    )
+    rows = page.locator("#files").get_by_role("treeitem")
+    expect(rows).to_have_count(4)
+    page.locator("#files").get_by_role("textbox").fill("gamma")
+    expect(rows).to_have_count(2)
+    page.keyboard.press("Tab")
+    expect(rows).to_have_count(4)
+    expect(rows.filter(has_text="gamma.py")).to_be_focused()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "gamma"})
+
+
 def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
     webkit_browser, serve
 ):

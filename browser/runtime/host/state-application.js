@@ -168,7 +168,7 @@ function buildStateApplication({
         );
       }
     }
-    const admit = await versions.prepareActivation(state);
+    const admit = await runPromise(versions.prepareActivation(state));
 
     return runSerialized(async () => {
       // A reading that arrives while a gesture of the user's is unresolved, before the

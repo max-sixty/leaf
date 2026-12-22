@@ -51,6 +51,7 @@ import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   AXIS,
+  axisName,
   ChartDrawing,
   compile,
   LEGEND,
@@ -402,7 +403,7 @@ const ChartSurface = Mount.makeStream(
               id.startsWith(POINT)
                 ? datumWords(id.slice(POINT.length))
                 : id.startsWith(AXIS)
-                  ? `${id.slice(AXIS.length)} axis`
+                  ? axisName(id.slice(AXIS.length))
                   : id.startsWith(LEGEND)
                     ? `legend, ${unwritten(id.slice(LEGEND.length))}`
                     : id.startsWith(TEXT)

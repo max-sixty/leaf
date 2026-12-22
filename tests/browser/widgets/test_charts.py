@@ -1175,6 +1175,41 @@ def test_a_tap_on_a_chart_reads_the_point_under_it(browser, serve):
     expect(page.locator(PREVIEW)).to_have_count(0)
 
 
+def test_a_faceted_chart_says_no_name_of_plot_s(browser, serve):
+    """A chart split into rows whose title its author hides says a bar's row by its own
+    words, and names the rows' labels as such where a reader comments on them."""
+    split = chart_markup(
+        "split",
+        """{
+  ariaLabel: "Minutes by day, 8 sorting and 5 printing",
+  x: {label: "minutes"},
+  fy: {label: null},
+  marks: [
+    Plot.barX(
+      [{queue: "sorting", day: "Mon", minutes: 8}, {queue: "printing", day: "Mon", minutes: 5}],
+      {x: "minutes", y: "day", fy: "queue"},
+    ),
+  ],
+}""",
+    )
+    page = open_page(
+        browser, serve(leaf_page("split", f'<h1 id="t">Minutes</h1>{split}'))
+    )
+    bar = page.locator("#split [data-lf-plot=bar] rect").nth(1)
+    expect(bar).to_be_visible()
+    bar.hover()
+    expect(page.locator(PREVIEW)).to_be_visible()
+    assert said(page) == ["minutes 8", "day Mon", "sorting"]
+    expect(page.locator(".lf-visual-action")).to_have_text(
+        [
+            "Respond to chart",
+            "Respond to row labels",
+            "Respond to y axis, day",
+            "Respond to x axis, minutes",
+        ]
+    )
+
+
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_finger_comments_on_the_point_it_taps(engine, request, serve):
     """In Select mode, a tap on a line's vertex comments on that point."""

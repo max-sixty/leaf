@@ -15,7 +15,7 @@ stable identity.
 Where an existing name disagrees with its row, rename it rather than adding an alias.
 Change the row, then every layer, then prose, CLI help and visible copy. Search with
 `rg --hidden`, and cover hand-written JavaScript in examples, page widgets, tests and
-dev tools, and in Python `evaluate` strings (`.name`, `name:` and `["name"]`).
+dev tools, and in Python `evaluate` strings.
 
 ## Reader-facing words
 
@@ -162,7 +162,8 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
-| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number, since the user's own unsent words can stand beside it | *Draft is ready*, *new version available*, *update available* |
+| **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” | |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number | *Draft is ready*, *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 
 ## Versions and identities

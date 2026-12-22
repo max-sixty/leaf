@@ -37,8 +37,8 @@
  * native editor, or a selected passage or open comment whose complete authored anchor
  * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
  * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types anywhere
- * (`dom/focus.js`, `typing`). Runtime chrome stands through a revision and follows its
+ * `planRevision`). A fresh document also waits while the user types or presses anywhere
+ * (`dom/focus.js`, `typingOrPressing`). Runtime chrome stands through a revision and follows its
  * own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, this controller's
  * Layer follows (`heldBy`), so the revision installs as the hold ends. A revision whose
@@ -69,11 +69,10 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { typing } from "../dom/focus.js";
+import { typingOrPressing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -98,7 +97,6 @@ import {
 
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -145,7 +143,7 @@ import {
   bindComparisonSelection,
   holdFailedSave,
   revisionBase,
-  stamped,
+  listed,
   versionPicker,
   versionToken,
 } from "./version-picker.js";
@@ -671,18 +669,6 @@ export const endComparison = ({ spoken = true }                       = {}) => {
     });
 };
 
-// A press names one stamped version, so pressing the current one again is the way off
-// it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
-// opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-const pressComparison = (version               ) => {
-  if (version === null) return;
-  const entry = stamped(version);
-  if (!entry) return;
-  return readAtom(selectedBaseAtom)?.revision === entry.revision
-    ? endComparison()
-    : showComparison(revisionBase(entry));
-};
-
 bindComparisonSelection(comparisonSelectionAtom);
 
 const underSource = (
@@ -725,21 +711,15 @@ export function comparisonChanges(
   });
 }
 
-
-
 export function createVersionController({
   initialDocument,
-  openThread,
   midComposition,
   hasPending,
   readAndApply,
   syncLayout,
-  patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
 }
-
-
 
 
 
@@ -761,7 +741,6 @@ export function createVersionController({
   const heldBy = createStateAtom                           (null);
 
   const continuity = createVersionContinuity({
-    openThread,
     captureQuestionCurrentLocation,
     restoreQuestionCurrentLocation,
   });
@@ -769,9 +748,8 @@ export function createVersionController({
   // A stamped version is historical and always pins. The active working document owns
   // the live root, whether or not that revision has already received a stamp.
   let forceActivation = false;
-  const goVersion = (version        ) => {
-    if (version === runtime.currentStamp) return;
-    const target = stamped(version);
+  const goVersion = (revision        ) => {
+    const target = listed(revision);
     if (!target) return;
     const url = new URL(pageUrl(target.url.slice(1)));
     url.searchParams.set("pin", "");
@@ -799,9 +777,6 @@ export function createVersionController({
     forceActivation = false;
     const currentIntent = retainUserIntent();
     const view = continuity.captureView();
-    const restoreLocations = patchLocations
-      .map((keep) => keep())
-      .filter((restore) => restore !== null);
     const editingContinuity = continuity.captureEditingContinuity();
     const live = pageDocument();
     const outgoing = authoredSource;
@@ -909,8 +884,6 @@ export function createVersionController({
           if (currentIntent()) {
             continuity.restoreView(view, currentIntent);
             restoreCarryScroll();
-            for (const restore of restoreLocations)
-              void continuity.landContinuity(() => restore(currentIntent));
             await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
           }
           const widgets = readApplication().effective.widgets;
@@ -975,7 +948,7 @@ export function createVersionController({
     if (!servedExecutable || target.executable !== servedExecutable)
       return () =>
         admitted(
-          (get) => midComposition(get) || typing(get),
+          (get) => midComposition(get) || typingOrPressing(get),
           () => reloadInto(target),
         );
     let arrived                ;
@@ -1053,14 +1026,23 @@ export function createVersionController({
         versionPicker.configure({
           activate: (entry) => {
             if (entry.current) {
-              if (readAtom(selectedBaseAtom) !== null) endComparison();
+              endComparison();
               if (entry.active && !LIVE_ROOT) goActive();
               return;
             }
             if (entry.active) goActive();
-            else if (entry.version !== null) goVersion(entry.version);
+            else goVersion(entry.revision);
           },
-          compare: pressComparison,
+          // A press names one listed revision, so pressing the current one again is the
+          // way off it: Compare is a toggle where it is lit and a switch of base where it
+          // isn't. Versions opens on its version, so `g V v` is the keyboard's way off,
+          // from whichever base.
+          compare: (revision) => {
+            const entry = listed(revision);
+            if (!entry) return;
+            if (readAtom(selectedBaseAtom)?.revision === revision) endComparison();
+            else showComparison(revisionBase(entry));
+          },
           latest: goActive,
         }),
       ),

@@ -35,7 +35,9 @@ one. Each line says when, what the text is, and which function or file holds the
   desktop app or the website's host (`codex.app_server_turn_start_params`), or a pointer
   through `codex queue` (`delivery.delivery_pointer_xml`).
 - **A new conversation on leaf.page**: where the agent is, what its work covers and how
-  to answer a visitor (`worker/leaf_website/hosted-agent.md`).
+  to answer a visitor (`worker/leaf_website/hosted-agent.md`). The site's pages also
+  select a package that restates the clauses beside each input to match
+  (`worker/leaf_website/hosted-agent/`).
 
 ### Background forks
 

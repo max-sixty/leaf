@@ -63,6 +63,7 @@ from leaf.source.layer import (
     selected_layer,
 )
 from leaf.source.package import Package, read_package, shared_package
+from leaf.source.registry.contract import browser_registry
 from leaf.source.render_probes import PROBE_SOURCES
 from leaf.source.revision_artifact import (
     PAGE_DECLARATIONS,
@@ -94,10 +95,11 @@ class _ExecutingArtifact(RevisionArtifact):
     identity: str
     layer: LayerComposition
     package_copies: Mapping[str, Mapping[str, bytes]]
+    vocabulary: bytes
 
     @cached_property
     def registry(self) -> dict:
-        return json.loads(self.resources["/registry.json"].data)
+        return json.loads(self.vocabulary)
 
 
 @dataclass(frozen=True)
@@ -296,7 +298,9 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
         # The identity the document speaks to its server (`layer.layer_identity`).
         "$layer": layer_metadata(record, composition.vocabulary),
     }
-    layer["/registry.json"] = Resource(json_bytes(registry), "application/json")
+    layer["/registry.json"] = Resource(
+        json_bytes(browser_registry(registry)), "application/json"
+    )
     # Only the browser's bytes belong to its immutable resource address, so the
     # packages' agent instructions are left out: the layer's files, digested once for
     # every revision that selects the layer, and this revision's vocabulary. The
@@ -333,6 +337,7 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
         identity,
         composition,
         MappingProxyType(copies),
+        json_bytes(registry),
     )
     runtime._executed[artifact] = executed
     return executed

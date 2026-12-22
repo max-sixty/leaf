@@ -226,9 +226,8 @@ ASK = {
     "text": "Question: should the page say what happens to a worker that renews its "
     "lease late?\nAnswers: add the agent's sentence after the poll line, which tells "
     "readers why a 5 s poll is safe; or leave the page as it is.\nAdvice: the agent "
-    "said \"I'd add it, since it's the reason a 5 s poll is safe.\"\nMaterial: the "
-    "page's line \"The importer polls every 2 s, matching the lease's renewal.\" The "
-    'sentence the agent proposed, drafted: "A worker that renews late loses its '
+    "said \"I'd add it, since it's the reason a 5 s poll is safe.\"\nThe sentence "
+    'the agent proposed, drafted: "A worker that renews late loses its '
     "lease: another worker takes its batch, and the late worker's writes are "
     'refused."',
 }

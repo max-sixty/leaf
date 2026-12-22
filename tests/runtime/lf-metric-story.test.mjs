@@ -11,7 +11,7 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { getService } from "/runtime/base/document-context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";

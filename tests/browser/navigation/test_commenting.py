@@ -934,7 +934,8 @@ def test_the_box_beside_a_tall_target_waits_at_the_window_s_top_through_a_scroll
     _, frames, back = gesture_writes(
         page, -400, gesture=navigation_commenting.box_beside_route_foot
     )
-    returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0]
+    # A foot in by less than half a pixel shows nothing yet, so it isn't the crossing.
+    returned = [sample["read"] for sample in back if sample["read"]["foot"] > 0.5]
     assert len(returned) >= frames // 3, back
     beside = [
         read for read in returned[1:] if read["shown"] and read["box"] < read["foot"]

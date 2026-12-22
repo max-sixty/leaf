@@ -1,9 +1,9 @@
 /* What this browser keeps for the page and for the user, in three stores, each a
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
  * the writing place's (`localStorage`), scoped to the page, and the user's preferences
- * (`localStorage`), which are theirs on every page. An entry of each is an atom
+ * (a cookie each), which are theirs on every page of the host. An entry of each is an atom
  * (`tabEntry` or `tabValue`, `writingEntry`, `preference`) whose backing is chosen as its
- * store is acquired: memory where the browser refuses web storage, so a refusal costs the
+ * store is acquired: memory where the browser refuses the store, so a refusal costs the
  * user the keeping and never the page, and in a live sample, whose state stays in its
  * disposable realm and apart from the reader's even in a tab of its own. */
 import {
@@ -23,8 +23,9 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // ---------- what the page keeps, and what a store may refuse ----------
 // Reading or writing web storage throws outright where the browser has it switched off —
 // a locked-down profile, a private window on some engines, a live sample's opaque frame —
-// and nothing kept here is worth breaking the page for: a user who cannot save which tab
-// they were on still gets the page. Said once, as each store's backing (`backing`).
+// and a browser that refuses a cookie drops it silently (`hostCookies`). Nothing
+// kept here is worth breaking the page for: a user who cannot save which tab they were on
+// still gets the page. Said once, as each store's backing (`backing`).
 //
 // Which store is the part worth reading at a call site, and naming them is what puts it
 // there. The tab's is what only this window keeps, and it dies with the tab — the reading
@@ -47,34 +48,112 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // of state goes where. None of the stores is on the helper surface: a widget keeps its
 // choices for the tab under its own element, which tab-store.js owns, a module reaches
 // its drafts through `draft`, and the chrome the user arranges is the runtime's own.
-const backing = (open: () => Storage) =>
+const backing = (layer: Layer.Layer<KeyValueStore.KeyValueStore>) =>
   document.documentElement.hasAttribute("data-lf-sample")
     ? KeyValueStore.layerMemory
-    : KeyValueStore.layerStorage(open).pipe(
-        Layer.catchCause(() => KeyValueStore.layerMemory),
-      );
+    : layer.pipe(Layer.catchCause(() => KeyValueStore.layerMemory));
 
-// A store, whose keys stand under `scope` in the browser's storage. The tab's and the
-// writing place's are the page's (`PAGE_SCOPE`), so what one page on the origin keeps
-// never reaches another's: the reading position a user left on one example was once
-// handed back on the next, at an offset that meant nothing there.
+// A store, and how its entries hear that another document wrote under a key: `written`
+// subscribes an entry's read of the key to it, so the entry reads the store again.
 type Store = Readonly<{
   runtime: Atom.AtomRuntime<KeyValueStore.KeyValueStore>;
-  scope: string;
+  written: (get: Atom.AtomContext, key: string) => void;
 }>;
-const store = (open: () => Storage, scope: string): Store => ({
+
+// A store in web storage, whose keys stand under `scope`. The tab's and the writing
+// place's are the page's (`PAGE_SCOPE`), so what one page on the origin keeps never
+// reaches another's: the reading position a user left on one example was once handed
+// back on the next, at an offset that meant nothing there. The browser tells this
+// document of another's write by a `storage` event that names the key, or names none as
+// a clear does.
+const webStorage = (open: () => Storage, scope: string): Store => ({
   runtime: Atom.runtime(
     Layer.effect(
       KeyValueStore.KeyValueStore,
       KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
-    ).pipe(Layer.provide(backing(open))),
+    ).pipe(Layer.provide(backing(KeyValueStore.layerStorage(open)))),
   ),
-  scope,
+  written: (get, key) => {
+    const written = (event: StorageEvent) => {
+      if (event.key === null || event.key === scope + key) get.refreshSelf();
+    };
+    window.addEventListener("storage", written);
+    get.addFinalizer(() => window.removeEventListener("storage", written));
+  },
 });
 
-const tabStore = store(() => sessionStorage, PAGE_SCOPE);
-const writingStore = store(() => localStorage, PAGE_SCOPE);
-const userStore = store(() => localStorage, "");
+const tabStore = webStorage(() => sessionStorage, PAGE_SCOPE);
+const writingStore = webStorage(() => localStorage, PAGE_SCOPE);
+
+// The user's store keeps each choice in a cookie, which belongs to the host on every port,
+// where web storage belongs to one origin and `leaf server start` serves each page on a
+// port of its own.
+//
+// A page in another site's frame, such as Antigravity's pane, keeps only a
+// `Secure; SameSite=None` cookie. Safari refuses that one from a loopback address, though
+// it counts the address as a secure context, so acquiring the store tries each form with
+// a test cookie. The test cookie's name is this document's alone, so tabs loading at once
+// don't remove each other's. Where neither form is kept, as in a file, the choices stay in
+// `localStorage`.
+//
+// Only a secure context hears of another document's cookie (`cookieStore`), so an entry
+// reads its cookie again as its tab comes back into view (`Atom.windowFocusSignal`).
+const cookies = () =>
+  document.cookie
+    .split("; ")
+    .filter(Boolean)
+    .map((cookie) => {
+      const at = cookie.indexOf("=");
+      return [cookie.slice(0, at), cookie.slice(at + 1)] as const;
+    });
+// Keeps `value` under `key` with the attributes `sameSite`, or removes the key where
+// `value` is undefined.
+const bake = (key: string, value: string | undefined, sameSite: string) => {
+  const age = value === undefined ? 0 : 400 * 24 * 60 * 60;
+  document.cookie = `${key}=${encodeURIComponent(value ?? "")}; Path=/; Max-Age=${age}; ${sameSite}`;
+};
+const hostCookies = Layer.sync(KeyValueStore.KeyValueStore, () => {
+  const test = `lf-cookie-kept-${Math.random().toString(36).slice(2)}`;
+  const sameSite = ["SameSite=Lax", "Secure; SameSite=None"].find((attributes) => {
+    bake(test, "1", attributes);
+    const kept = cookies().some(([key]) => key === test);
+    bake(test, undefined, attributes);
+    return kept;
+  });
+  if (sameSite === undefined)
+    throw new Error("This browser keeps no cookie for the page.");
+  // Leaf's own: another server on this host may keep cookies too.
+  const names = () =>
+    cookies()
+      .map(([key]) => key)
+      .filter((key) => key.startsWith("lf-"));
+  return KeyValueStore.makeStringOnly({
+    get: (key) =>
+      Effect.sync(() => {
+        const kept = cookies().find(([name]) => name === key);
+        if (!kept) return undefined;
+        const value = decodeURIComponent(kept[1]);
+        // A browser ends a cookie a set time after its last write, so a read renews it.
+        bake(key, value, sameSite);
+        return value;
+      }),
+    set: (key, value) => Effect.sync(() => bake(key, value, sameSite)),
+    remove: (key) => Effect.sync(() => bake(key, undefined, sameSite)),
+    clear: Effect.sync(() => names().forEach((key) => bake(key, undefined, sameSite))),
+    size: Effect.sync(() => names().length),
+    keys: Effect.sync(names),
+  });
+});
+const userStore: Store = {
+  runtime: Atom.runtime(
+    backing(
+      hostCookies.pipe(
+        Layer.catchCause(() => KeyValueStore.layerStorage(() => localStorage)),
+      ),
+    ),
+  ),
+  written: (get) => void get(Atom.windowFocusSignal),
+};
 
 type EntryOptions<S extends Schema.ConstraintCodec<unknown, unknown>> = {
   key: string;
@@ -92,24 +171,18 @@ type EntryOptions<S extends Schema.ConstraintCodec<unknown, unknown>> = {
  *  key again on refresh, leaving a missing key missing (not filed).
  *
  *  The value `store` keeps under `key`: the stored value while `schema` decodes it, else
- *  `defaultValue()`. The store is read again at each `storage` event that names the key,
- *  or names none as a clear does, by which the browser tells this document that another
- *  document wrote, as Effect's `windowFocusSignal` hears `visibilitychange`. A write of
- *  the value the entry already reads stores nothing, so a control that leaves a choice
- *  as it stands doesn't turn a default into a choice, and a write of `undefined` removes
- *  the key. Any other write shows at once, to a reader in the same `Atom.batch` too, though
- *  the store takes it as the batch ends; a store that refuses the write leaves the value
- *  standing for the page's life. */
+ *  `defaultValue()`. The store is read again each time it says another document wrote
+ *  (`Store`, `written`). A write of the value the entry already reads stores nothing, so
+ *  a control that leaves a choice as it stands doesn't turn a default into a choice, and
+ *  a write of `undefined` removes the key. Any other write shows at once, to a reader in
+ *  the same `Atom.batch` too, though the store takes it as the batch ends; a store that
+ *  refuses the write leaves the value standing for the page's life. */
 const entry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
-  { runtime, scope }: Store,
+  { runtime, written }: Store,
   { key, schema, defaultValue }: EntryOptions<S>,
 ): Atom.Writable<S["Type"]> => {
   const kept = runtime.atom((get) => {
-    const written = (event: StorageEvent) => {
-      if (event.key === null || event.key === scope + key) get.refreshSelf();
-    };
-    window.addEventListener("storage", written);
-    get.addFinalizer(() => window.removeEventListener("storage", written));
+    written(get, key);
     return KeyValueStore.KeyValueStore.use((store) =>
       KeyValueStore.toSchemaStore(store, schema).get(key),
     ).pipe(Effect.orElseSucceed(() => Option.none()));

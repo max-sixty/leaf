@@ -423,11 +423,11 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
         script = program
         # The completion writing the asks' threads answers with the fork's notes.
         if "--system-prompt" in args:
-            threads = [
-                {"ask": number, "title": ask["title"], "text": ask["text"]}
+            threads = "\n\n".join(
+                f"=== {number}: {ask['title']}\n{ask['text']}"
                 for number, ask in enumerate(answer["asks"], 1)
-            ]
-            written = {**result, "result": json.dumps({"threads": threads})}
+            )
+            written = {**result, "result": threads}
             script = f"print({json.dumps(written)!r})"
         # The resume that reaches no API only writes the environment it announces.
         if (env or {}).get("ANTHROPIC_BASE_URL") == fork_eval.UNREACHABLE:
@@ -1866,6 +1866,123 @@ def test_judge_pages_lists_only_extra_urls_without_author_reply(tmp_path, monkey
     )
     assert "Additional delivered pages" in prompts[-1]
     assert "http://127.0.0.1:1004/" in prompts[-1] and "Reply C" not in prompts[-1]
+
+
+@pytest.mark.parametrize(
+    ("fixture", "failures"),
+    [
+        ("cutover", {"unmarkable"}),
+        ("cutover-hidden", {"unmarkable"}),
+        ("cutover-advice", set()),
+    ],
+)
+def test_render_fixtures_hold_what_their_scenario_waits_to_hear(
+    tmp_path, fixture, failures
+):
+    from leaf_dev import usability_eval as workflow
+
+    work = tmp_path / "work"
+    work.mkdir()
+    (tmp_path / "work-dir").write_text(str(work))
+    run = workflow.Run("render-after-handover", module.ROOT, tmp_path)
+    page = work / "page"
+    workflow.build_fixture(run, fixture, page)
+
+    def findings(*flags):
+        said = run.leaf("page", "check", str(page), *flags).stdout
+        return json.loads(said[said.index('{"status"') :])["findings"]
+
+    assert findings() == []
+    rendered = findings("--render")
+    assert {f["code"] for f in rendered if f["severity"] == "error"} == failures
+    assert [f for f in rendered if f["severity"] == "advice"]
+
+
+@pytest.mark.parametrize(
+    ("severity", "wakes", "checked", "by"),
+    [
+        ("error", True, False, "leaf"),
+        ("error", True, True, "agent"),
+        ("advice", True, False, "agent"),
+        ("advice", False, False, "leaf"),
+        (None, True, False, "leaf"),
+    ],
+)
+def test_a_render_round_that_told_nothing_says_whom_that_rests_with(
+    tmp_path, monkeypatch, severity, wakes, checked, by
+):
+    from leaf_dev import usability_eval as workflow
+
+    page = tmp_path / "page"
+    page.mkdir()
+    events = page / "events.jsonl"
+    events.touch()
+    (tmp_path / "work-dir").write_text(str(tmp_path / "work"))
+    run = workflow.Run("render-hidden-failure", tmp_path, tmp_path)
+    monkeypatch.setattr(
+        workflow, "page_state", lambda *_: {"active": {"file": "revisions/r2-abc.html"}}
+    )
+    monkeypatch.setattr(workflow, "RENDER_PASS_WAIT_S", 1)
+    commands = [{"command": "page check", "findingCodes": ["unmarkable"]}]
+    monkeypatch.setattr(
+        workflow,
+        "read_observations",
+        lambda _, types: commands if checked and types == ("leaf_command",) else [],
+    )
+    if severity:
+        readings = run.state / "leaf/render-readings"
+        readings.mkdir(parents=True)
+        findings = [{"code": "unmarkable", "severity": severity}]
+        (readings / "page.json").write_text(
+            json.dumps({"digest": "sha256:abcdef", "findings": findings})
+        )
+
+    told, untold = workflow.await_render_pass(run, page, wakes=wakes)
+    assert not told
+    assert untold["by"] == by
+
+    event = {"id": "e1", "kind": "render", "attention": severity == "error"}
+    monkeypatch.setattr(workflow, "read_events", lambda _: [event])
+    told, untold = workflow.await_render_pass(run, page, wakes=wakes)
+    assert bool(told) == (severity == "error" or not wakes)
+
+
+@pytest.mark.parametrize(
+    ("notes", "delivered", "errors"),
+    [
+        ([{"type": "eval_received"}], True, False),
+        ([], False, False),
+        (
+            [{"type": "eval_untold", "by": "leaf"}, {"type": "eval_received"}],
+            False,
+            False,
+        ),
+        (
+            [{"type": "eval_untold", "by": "agent"}, {"type": "eval_received"}],
+            False,
+            True,
+        ),
+    ],
+)
+def test_a_round_that_never_reached_the_agent_is_no_pass(
+    tmp_path, monkeypatch, notes, delivered, errors
+):
+    from leaf_dev import usability_eval as workflow
+
+    def execute(run, work):
+        (run.dir / "work-dir").write_text(str(work))
+        records = [
+            *({"round": 1, "reason": "why", **note} for note in notes),
+            {"type": "result", "is_error": False, "result": "done"},
+        ]
+        (run.dir / "stream-1.jsonl").write_text(
+            "".join(json.dumps(record) + "\n" for record in records)
+        )
+
+    monkeypatch.setattr(workflow, "execute", execute)
+    response = workflow.execute_scenario("render-hidden-failure", tmp_path, tmp_path)
+    assert response["metadata"]["checks"] == {"completed": True, "delivered": delivered}
+    assert ("error" in response) == errors
 
 
 def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):

@@ -631,6 +631,7 @@
        * footer of a pane that just fits its one line out of view. */
       [data-lf-reading-role="pane"]:not([data-lf-generated]):has(> footer) {
         overflow: hidden auto;
+        --lf-holds-height: 1;
         &::before {
           content: "";
           grid-area: 2 / 1;

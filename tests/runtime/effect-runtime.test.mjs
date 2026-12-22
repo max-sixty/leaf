@@ -42,7 +42,8 @@ import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import {
   PageSearch,
@@ -252,13 +253,30 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
   assert.equal(registry.getNodes().size, before);
 });
 
+// The cookie a preference keeps under `key` (state/storage.ts), decoded, or undefined.
+const keptCookie = (key) => {
+  const kept = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(`${key}=`));
+  return kept && decodeURIComponent(kept.slice(key.length + 1));
+};
+// Write `value` under `key` as another page of the host does, or remove the key.
+const keepCookie = (key, value) => {
+  document.cookie =
+    value === undefined
+      ? `${key}=; Path=/; Max-Age=0`
+      : `${key}=${encodeURIComponent(value)}; Path=/`;
+};
+// What the browser fires as the reader comes back to the tab.
+const comeBack = () => window.dispatchEvent(new window.Event("visibilitychange"));
+
 const withLayoutRest = (t, layout) => {
   const prior = document.documentElement.getAttribute("data-lf-layout");
   const set = (next) => {
-    localStorage.removeItem("lf-chrome-rest");
+    keepCookie("lf-chrome-rest", undefined);
     if (next === null) document.documentElement.removeAttribute("data-lf-layout");
     else document.documentElement.setAttribute("data-lf-layout", next);
-    window.dispatchEvent(new window.StorageEvent("storage", { key: "lf-chrome-rest" }));
+    comeBack();
     return readAtom(chromeRest);
   };
   t.after(() => void set(prior));
@@ -286,16 +304,11 @@ const floatingPanel = (register = () => () => {}) =>
       step: () => false,
       advance: () => false,
     },
-    // No thread stands open.
-    threadOpening: {
-      showElement: () => Promise.resolve(false),
-      showsOnPage: () => false,
-      drawn: () => null,
-      handedOn: () => null,
-      primaryOwner: () => null,
-      record: () => {},
-      leave: () => {},
-    },
+    // No thread stands open, and no travel lands under the panel.
+    threadOpening: { showsOnPage: () => false },
+    showElement: () => Promise.resolve(false),
+    moveThread: () => {},
+    supplyClearance: () => () => {},
     resumeDraft: () => Promise.resolve(),
     commentOnTarget: () => {},
     // No thread's message is drawn or settled here.
@@ -439,7 +452,7 @@ test("readPageControls gates group evaluation and exitOnly filtering", () => {
 
 // A preference the user arranges, under its own key so no other test's write reaches it.
 const testPreference = (t, key) => {
-  t.after(() => localStorage.removeItem(key));
+  t.after(() => keepCookie(key, undefined));
   return preference({
     key,
     schema: Schema.Literals(["list", "summary"]),
@@ -447,7 +460,7 @@ const testPreference = (t, key) => {
   });
 };
 
-test("a preference follows its own writes and another document's", (t) => {
+test("a preference follows its own writes and, as the tab comes back, another page's", (t) => {
   const key = "lf-test-preference";
   const choice = testPreference(t, key);
   const seen = [];
@@ -460,26 +473,31 @@ test("a preference follows its own writes and another document's", (t) => {
 
   documentRuntime.registry.set(choice, "summary");
   assert.deepEqual(seen, ["list", "summary"]);
-  assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
+  assert.equal(keptCookie(key), JSON.stringify("summary"));
 
-  // The browser tells this document of another document's write with `storage`, here
-  // one back to the value this document read before its own write.
-  localStorage.setItem(key, JSON.stringify("list"));
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  // Coming back to a tab whose cookie no other page changed leaves the choice standing,
+  // with no step through the default.
+  comeBack();
+  assert.deepEqual(seen, ["list", "summary"]);
+
+  // No event tells this document of another page's write; it reads the cookie again as
+  // the reader comes back to the tab, here one back to the value it read before its own.
+  keepCookie(key, JSON.stringify("list"));
+  comeBack();
   assert.deepEqual(seen, ["list", "summary", "list"]);
 
   // A value the preference can't read stands for no choice, after a choice too.
-  localStorage.setItem(key, JSON.stringify("summary"));
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
-  localStorage.setItem(key, "summary");
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  keepCookie(key, JSON.stringify("summary"));
+  comeBack();
+  keepCookie(key, "summary");
+  comeBack();
   assert.equal(readAtom(choice), "list");
 
-  // A clear names no key.
-  localStorage.setItem(key, JSON.stringify("summary"));
-  window.dispatchEvent(new window.StorageEvent("storage", { key }));
-  localStorage.removeItem(key);
-  window.dispatchEvent(new window.StorageEvent("storage", { key: null }));
+  // So does a cookie another page removed.
+  keepCookie(key, JSON.stringify("summary"));
+  comeBack();
+  keepCookie(key, undefined);
+  comeBack();
   assert.equal(readAtom(choice), "list");
 });
 
@@ -489,7 +507,7 @@ test("a write of the value a preference reads stores nothing", (t) => {
   const key = "lf-test-preference-unchanged";
   const choice = testPreference(t, key);
   documentRuntime.registry.set(choice, "list");
-  assert.equal(localStorage.getItem(key), null);
+  assert.equal(keptCookie(key), undefined);
   assert.equal(readAtom(choice), "list");
 });
 
@@ -502,7 +520,7 @@ test("a write shows at once to a reader in the same batch", (t) => {
     documentRuntime.registry.set(choice, "summary");
     assert.equal(readAtom(choice), "summary");
   });
-  assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
+  assert.equal(keptCookie(key), JSON.stringify("summary"));
 });
 
 test("chromeRest defaults to row only for column-only layouts and mark otherwise", (t) => {

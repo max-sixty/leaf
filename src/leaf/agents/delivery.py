@@ -1532,6 +1532,8 @@ def confirm_entered(harness, payload: dict) -> None:
             if batch["page"] == str(page_dir):
                 entered.update(event["id"] for event in batch["events"])
                 refs.update(batch_refs(batch))
+        if not entered:
+            continue
         try:
             with (
                 reading_page(),

@@ -514,9 +514,9 @@ packages/signoff/
               </dd>
             </dl>
             <p>
-              <a href="#keys">Registry keys</a> has the rest. The fields inside
-              <code>verbs</code> and <code>awaits</code>, and the attributes that mean
-              the same on every widget, come from
+              <a href="#keys">Registry keys</a> has the rest. To print the fields that
+              <code>verbs</code> and <code>awaits</code> take, and the attributes that
+              mean the same on every widget, name
               <a href="#check">a page that selects the package</a>:
             </p>
             <pre
@@ -914,12 +914,11 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
 const read = h.props.value?.value; // null while there is no value
 const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="data-body">
-              The <code>JSON.parse</code> is for a value the author writes in the page.
-              With <code>"content": "data"</code> and a property named
-              <code>value</code>, as here, an element without a
-              <code>source</code> passes on the text of its <code>&lt;pre&gt;</code>.
-              That is always a string, even where the contract says object, and Leaf
-              doesn’t check it against the contract.
+              The <code>JSON.parse</code> is for an element with no <code>source</code>,
+              whose value the author writes in a <code>&lt;pre&gt;</code>. A tag takes one
+              where it declares <code>"content": "data"</code> and its input’s property is
+              <code>value</code>, as here. The module gets the text as a string, which
+              Leaf neither parses nor checks against the contract.
             </p>
           </section>
           <section id="data-between">
@@ -958,8 +957,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           <section id="styles-contract">
             <h2 id="styles-stylesheet-roles">Stylesheets</h2>
             <p id="styles-contract-lede">
-              A package can hold any of these files, each at its top level. Leaf adds no
-              scope to a rule, so each one starts from the tag it styles.
+              A package can hold any of these files, each at its top level. A rule reaches the whole page, so start its selector with the tag it
+              styles.
             </p>
             <table id="styles-reach-table">
               <thead>
@@ -1256,8 +1255,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <figcaption>
                 <strong>The page's document, highest first.</strong> Leaf's tiers are
                 tinted. Leaf's panel and thread cards are unlayered too, after the
-                page's rules, and keep their look against a selector as light as one
-                class. <code>!important</code> reverses the order.
+                page's rules.
               </figcaption>
             </figure>
             <details id="styles-tailwind">
@@ -1265,11 +1263,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 Using Tailwind 4 with Leaf’s theme (<code>@layer reset</code>)
               </summary>
               <p id="styles-base-slot">
-                Leaf places <code>base</code> between its theme and its own elements so
-                author rules beat the theme without stripping widget frames. Because
-                Tailwind 4’s preflight sits inside <code>base</code> and resets lists
-                and code frames, import preflight into <code>reset</code> instead to
-                keep Leaf’s theme look:
+                Tailwind 4’s preflight goes in <code>base</code>, where it resets the
+                theme’s lists and code frames. To keep them, import it into
+                <code>reset</code> instead:
               </p>
               <pre
                 id="styles-tailwind-reset"
@@ -1624,8 +1620,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </lf-sample>
               <figcaption>
                 Options with a title render as separate cards; options that are only
-                labels render as rows joined into one control. Whether an option has a
-                title decides its presentation, not what it holds. A row can link to a
+                labels render as rows joined into one control. A row can link to a
                 section that explains the choice. Clicking an option immediately shows
                 the selection and records it for the agent. A later revision preserves
                 that choice. The options also include an empty one for an answer the
@@ -1691,9 +1686,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </table>
             <p id="styles-controls-leaf">
               A rule on a bare <code>button</code> or <code>input</code> also reaches
-              the ones widgets build, so name the widget to aim at its controls. Leaf’s
-              panel and thread cards take their colors and font from <code>:root</code>,
-              and otherwise keep their look against a rule as light as one class.
+              the ones widgets build, so name the widget to aim at its controls. Leaf’s panel and thread cards take their colors and font from
+              <code>:root</code>. The rest of their look changes only under a selector
+              that weighs more than one class.
               <a href="#styles-try-title">Which rule wins</a> covers the rest.
             </p>
           </section></lf-tab
@@ -1791,12 +1786,6 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   <th scope="row"><code>wide</code></th>
                   <td>
                     Up to 960px from the prose start edge
-                    <lf-gloss class="note-cue"
-                      >Why 960px<span popover
-                        >A third wider than the column, so a wide block still reads as
-                        part of it; all wide blocks share one right edge.</span
-                      ></lf-gloss
-                    >
                   </td>
                   <td><code>lf-diff</code>, <code>lf-text-document</code></td>
                 </tr>
@@ -1855,9 +1844,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <p id="column-widths-declared">
                 Each element’s <a href="#keys">registry</a> declaration sets its default
                 width; adding <code>data-width="wide"</code> or
-                <code>data-width="available"</code> overrides it on any block (a table
-                uses its columns’ natural width up to that cap rather than stretching).
-                Workspaces ignore column limits so every block fills its pane.
+                <code>data-width="available"</code> overrides it on any block. A table
+                takes its columns’ natural width, up to that limit. In a workspace,
+                every block fills its pane.
               </p>
               <p id="column-bound">
                 <code>data-bound</code> caps a log, feed, or long listing to a scrolling
@@ -2328,13 +2317,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               page's width, Layout, threads, and version history.
             </p>
             <p id="page-parts">
-              When different views of the work need different layouts, place
-              <code>lf-tabs</code> directly inside a Layout-less <code>main</code> (with
-              top tabs by default, or <code>list="side"</code> for a full-bleed side
-              rail) and put each view's Layout class on a child inside its
-              <code>lf-tab</code>. For example, one tab can hold an interactive
-              workspace and another a proposal read in a column. Views share the page’s
-              history, threads, and On Me list. The
+              Tabs can also differ in Layout, such as a workspace in one and a
+              proposal read in a column in another. Leave <code>main</code> without a
+              Layout, put <code>lf-tabs</code> directly inside it, and give a child of
+              each <code>lf-tab</code> its Layout class. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
                 >page-layout reference</a

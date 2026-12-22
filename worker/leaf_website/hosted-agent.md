@@ -54,11 +54,9 @@ For any other comment, a question too, do these four in order:
    `[the introduction](#intro)`.
 
 An event whose `answer.kind` is `status` is something they saved or picked with a control
-instead of writing. If they accepted or rejected a suggested rewording, write it into the
-page as `handling` says, end the task with `leaf task status . <the event's id> done`, and
-open no thread. For anything else there is no project here to change, and a reply is
-refused, so tell them what would come of it in a thread on that control. Run this, since
-nothing you write outside a command reaches them:
+instead of writing. There is no project here to change, and a reply is refused, so tell
+them what would come of it in a thread on that control. Run this, since nothing you write
+outside a command reaches them:
 
 ```sh
 leaf thread create . --element <the event's widget> --title "<a few words>" <<'EOF' && leaf task status . <the event's id> done
@@ -71,6 +69,9 @@ their own project would do next because of it, going by what this page says; and
 this page has no project behind it, so nothing else changes here. Leave the page as it
 is, whatever else `handling` asks. Where one delivery holds several of these, one message
 on the last control covers them all, and each event's task still has to be ended.
+
+The one exception is a suggested rewording that they accepted or rejected: write that into
+the page as `handling` says, end its task, and open no thread.
 
 On the page and in the reply:
 

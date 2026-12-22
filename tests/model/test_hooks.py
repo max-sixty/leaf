@@ -27,6 +27,8 @@ from interact_support import (
     answer_refs,
     append_carried_log_record,
     append_command,
+    append_event,
+    available_loopback_port,
     claim_page,
     continued,
     declare_work,
@@ -34,6 +36,7 @@ from interact_support import (
     delivered_ref,
     drop_claim,
     entered_contexts,
+    fixture_service,
     freeze_events,
     fresh_process,
     handed_over,
@@ -59,7 +62,6 @@ from interact_support import (
 from interact_support import declare as declare_status
 from model_folds import leaf_page
 
-from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import codex as codex_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
@@ -78,7 +80,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.json_block import read_json_block
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
@@ -92,6 +94,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
 from leaf.records import work_state as work_state_model
+from leaf.records.revisioning import activate_source
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
@@ -2997,6 +3000,7 @@ def test_a_prompt_re_vendors_a_page_an_older_leaf_vendored_and_hands_over_its_in
     older Leaf's layer. The first prompt under the new Leaf re-vendors it, keeping its
     log, and hands over the input waiting there, so the user's comment reaches the
     turn with nothing asked of the agent first."""
+    activate_source(claimed)
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
@@ -3019,10 +3023,11 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
     an older page: at the older protocol, its log holding a reply whose task is a
     bare title, where this Leaf logs an object. Renewal keeps the log, and every
     fold of it then fails on that reply."""
+    activate_source(page_dir)
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "reply",
@@ -3051,7 +3056,7 @@ def holding_a_readable_sibling(tmp_path: Path) -> tuple[Path, dict]:
 def handover_logged_without_its_ts(page_dir: Path) -> None:
     """Leave `page_dir`'s log holding a `handover` event with no `ts`, which the
     page's presence reads before any fold of its work does."""
-    events_model.append_event(
+    append_event(
         page_dir,
         {"kind": "handover", "author": "agent", "attention": False},
     )
@@ -3064,9 +3069,7 @@ def handover_logged_without_its_ts(page_dir: Path) -> None:
 def ack_logged_without_its_through(page_dir: Path) -> None:
     """Leave `page_dir`'s log holding an `ack` with no `through`, which the
     page's cursor reads, as every hook's first look at the page does."""
-    events_model.append_event(
-        page_dir, {"kind": "ack", "author": "page", "attention": False}
-    )
+    append_event(page_dir, {"kind": "ack", "author": "page", "attention": False})
 
 
 def replaced_logged_without_its_ranks(page_dir: Path) -> None:
@@ -3075,7 +3078,7 @@ def replaced_logged_without_its_ranks(page_dir: Path) -> None:
     `ranks`. Every fold of the log reads them, the one renewal takes to check the
     page's source under the new layer included."""
     stamp_version(page_dir)
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "activation",
@@ -3093,7 +3096,7 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
     the older protocol: its log holding a `todo_status`, the type 76 renamed
     `task_status`. Every reading skips a type it doesn't know, so the task that
     status finished would read as open again."""
-    events_model.append_event(
+    append_event(
         page_dir,
         {
             "kind": "todo_status",
@@ -3101,6 +3104,23 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
             "task": "462fa574",
             "state": "done",
             "attention": False,
+        },
+    )
+    vendored_at_another_protocol(page_dir)
+
+
+def said_on_a_version_the_log_lacks(page_dir: Path) -> None:
+    """Leave `page_dir` as protocol 91's bump left a page whose one version an earlier
+    Leaf put live with no event: the user's comment names version 1, a number the
+    source as it stands now would otherwise take, whatever has been saved since."""
+    append_event(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why?",
+            "attention": True,
         },
     )
     vendored_at_another_protocol(page_dir)
@@ -3116,6 +3136,10 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
         (
             logged_under_a_renamed_type,
             "its log holds events of types this Leaf doesn't know: todo_status",
+        ),
+        (
+            said_on_a_version_the_log_lacks,
+            "this Leaf finds no files for r1, a revision its log names",
         ),
     ],
 )
@@ -3139,7 +3163,7 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     ]
     assert f"{claimed}: Leaf can't read the page: {reason}" in context
     assert f"leaf page events {claimed}" in context
-    assert f"leaf page release {claimed}" in context
+    assert f"Move {claimed} to an unused name" in context
     assert handed(sibling, waiting["id"])
     hook_transport_model.new_input("s1")
     for event in ("PostToolBatch", "Stop"):
@@ -3155,6 +3179,25 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
     assert str(claimed) not in capsys.readouterr().out
+
+
+def test_a_page_an_update_left_unreadable_is_named_once_with_its_server_down(
+    claimed, capsys
+):
+    """The prompt that would start the page's server again finds it can't read the
+    page, and so does the reading of the session's pages after it. The agent hears of
+    the page once."""
+    said_on_a_version_the_log_lacks(claimed)
+    fixture_service(claimed, available_loopback_port(), "session")
+
+    hooks_model.cmd_hook(
+        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
+    )
+    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+        "additionalContext"
+    ]
+    assert context.count("Leaf can't read the page") == 1
+    assert server_model.running_server(claimed) is None
 
 
 VERDICT = COMMAND_HUB_PACKAGE.parent / "verdict"
@@ -3265,6 +3308,23 @@ def test_a_fault_in_leaf_reads_as_one_on_a_page_whose_packages_hold(
     assert "leaf page init --package" not in context
 
 
+def test_a_page_without_its_versions_reads_as_one_an_earlier_leaf_wrote(
+    page_dir,
+):
+    """A page an earlier Leaf wrote can fail a reading before Leaf looks for its
+    versions' files. The packages those versions select can't be read then, which is no
+    sign that one broke."""
+    stamp_version(page_dir)
+    for stored in (page_dir / schema_model.REVISIONS_DIR).iterdir():
+        stored.unlink()
+
+    with fresh_process(), pytest.raises(PageUnreadable) as refused:
+        with transaction_model.reading_page(page_dir):
+            raise KeyError("ranks")
+    assert "Leaf can't read the page: KeyError: 'ranks'" in str(refused.value)
+    assert f"Move {page_dir} to an unused name" in str(refused.value)
+
+
 def renewed_over_an_older_log(page_dir: Path) -> None:
     logged_under_an_older_protocol(page_dir)
     vendoring_model.renew_layer(page_dir, harness_model.session_harness())
@@ -3346,49 +3406,6 @@ def test_a_wait_says_what_repairs_the_page_it_was_to_watch(claimed, tmp_path, br
     assert [event["id"] for event in batch["events"]] == [comment["id"]]
     drop_claim(claimed)
     assert "leaf page init --package" in refusal()
-
-
-@pytest.mark.parametrize(
-    ("ending", "wakes"),
-    [(sessions_model.close_session_turn, True), (sessions_model.end_session, False)],
-    ids=["turn-closes", "session-ends"],
-)
-def test_a_waking_line_wakes_a_session_whose_every_page_is_unreadable(
-    claimed, interactive, monkeypatch, ending, wakes
-):
-    """A server following the session's new copy of Leaf that can't read the page
-    it renews queues the session a line saying why, which wakes the session while
-    it is idle (`vendoring.follow_copy`). Where that page is the only one the
-    session holds, the watch between turns has no page left to read, and it still
-    waits for the Stop hook beside it to close the turn and wakes for the line,
-    rather than leaving it for the user's next prompt. A session that ends instead,
-    as `/clear` ends one in a process that goes on, is not woken."""
-    sessions_model.record_hook_seen("s1")
-    logged_under_an_older_protocol(claimed)
-    vendoring_model.renew_layer(claimed, harness_model.session_harness())
-    told = f"{claimed}: Leaf can't read the page"
-    wake_model.queue_waking("s1", [told])
-    await_news = session_model.Watch.await_news
-    waits = []
-
-    def the_turn_ends_during_the_first_wait(watch, mark, *args, **kwargs):
-        assert not waits, "the watch passed over the line once the turn had ended"
-        waits.append(mark)
-        ending("s1")
-        return await_news(watch, mark, *args, **kwargs)
-
-    monkeypatch.setattr(
-        session_model.Watch, "await_news", the_turn_ends_during_the_first_wait
-    )
-
-    woke = hooks_model.cmd_watch(
-        "claude-code", {"hook_event_name": "Stop", "session_id": "s1"}
-    )
-
-    # One wait: the first pass, with the turn still open, did not wake.
-    assert (woke, len(waits)) == (told if wakes else None, 1)
-    # The wake said the line, so no later turn's end wakes for it again.
-    assert agent_queue_model.waking("s1") == ([] if wakes else [told])
 
 
 def test_a_session_wide_nudge_skips_a_page_it_cant_read(claimed, tmp_path, monkeypatch):
@@ -3618,6 +3635,34 @@ def test_renew_held_skips_developer_previews(claimed):
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
 
+def copied_without_its_versions(page_dir: Path) -> None:
+    """Leave `page_dir` at the older protocol without the files its versions hold."""
+    assert activate_source(page_dir).created
+    shutil.rmtree(page_dir / schema_model.REVISIONS_DIR)
+    vendored_at_another_protocol(page_dir)
+
+
+@pytest.mark.parametrize(
+    "broken", [logged_under_a_renamed_type, copied_without_its_versions]
+)
+def test_a_page_this_leaf_cant_read_stays_with_the_leaf_serving_it(
+    claimed, monkeypatch, broken
+):
+    """A renewal that will be refused takes nothing down, so the user's tab keeps its
+    server, and what they send there lands in the log the agent is told to read."""
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    broken(claimed)
+    recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
+
+    def taken_down(*_args):
+        raise AssertionError("the page's server was stopped")
+
+    monkeypatch.setattr(vendoring_model, "restarting_server", taken_down)
+    with fresh_process(), pytest.raises(PageUnreadable):
+        vendoring_model.renew_held(claimed, "s1")
+    assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
+
+
 def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     """Two readers acting for the session can set out to renew one page at once, as
     a hook reading the session's pages and the restart of a page's server whose copy
@@ -3645,7 +3690,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
         return acquire(held, path, deadline)
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def restarting(page_dir, harness, **options):
         restarts.append(threading.current_thread() is second)
         if threading.current_thread() is second:
             turned.set()
@@ -3653,7 +3698,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
             # The second sets out while the first is stopping the server.
             second.start()
             assert turned.wait(STATED_TIMEOUT)
-        with restart(page_dir, harness):
+        with restart(page_dir, harness, **options):
             yield
 
     monkeypatch.setattr(cleanup_model, "acquire", taking_turns)
@@ -3742,7 +3787,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         elapsed += seconds
 
     clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=advance)
-    for module in (hooks_model, hook_transport_model, cleanup_model):
+    for module in (hooks_model, hook_transport_model, cleanup_model, transaction_model):
         monkeypatch.setattr(module, "time", clock)
     sibling = tmp_path / "sibling"  # after `claimed` in the walk's path order
     vendoring_model.cmd_init(sibling)
@@ -3780,7 +3825,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
     assert any(e["kind"] == "pickup" for e in events_model.read_events(claimed))
     assert acknowledged_through(sibling) == 0
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(sibling))
-    # Past the deadline even a free lock is not taken, so nothing is confirmed late.
+    # Past the deadline even a page nobody has locked is refused, so nothing is confirmed late.
     with (
         pytest.raises(TimeoutError),
         transaction_model.PageTransaction(sibling, deadline=clock.monotonic()),

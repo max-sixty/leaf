@@ -23,8 +23,8 @@ from websockets.exceptions import ConnectionClosedError
 from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.codex import delivery_owed_updates
 from leaf.agents.delivery import read_delivery
+from leaf.base.event_reader import read_events
 from leaf.base.sessions import session_record
-from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.event_contracts import hand_over
 from leaf.source.registry.storage import layer_record

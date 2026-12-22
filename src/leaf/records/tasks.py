@@ -35,7 +35,7 @@ page's status.
 a task of its own.
 
 Any open own task can start, change state or end. A new one waits for the agent
-(`waiting`) unless deferred (`later`, as for a new plan step) or parked on an
+(`waiting`) unless deferred (`later`, as for a step ahead) or parked on an
 external dependency (`on_hold`). Only waiting work without a live start wakes
 the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
 
@@ -74,8 +74,8 @@ with `state="done"` on a press on a page widget. `TaskReading` reads each own ta
 the admitted log. `work_state` serves each standing as `activity` reads it. `commands.tasks`
 writes the records for `leaf task`.
 
-A plan (`plans`) arranges tasks and questions into an outline without owning them, so no
-rule here reads it.
+A task or question can open under an own task, its goal (`goals`), which changes no rule
+here: each keeps its own state and end.
 
 Experimental: tasks and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.

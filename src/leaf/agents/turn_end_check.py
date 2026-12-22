@@ -620,6 +620,7 @@ def apply_answer(
     no asks where another turn stopped it (`dropped`). Each page's diagnostics note what
     the fork named there and what came of it, with `run`."""
     from leaf.base.leases import page_locked
+    from leaf.records.revisioning import check_ahead
     from leaf.records.transaction import PageTransaction, held_pages
 
     wrote: list[dict] = []
@@ -637,10 +638,12 @@ def apply_answer(
             _note(page_dir, session_id, asked, {**mine, **(run or {})})
             continue
         here = {"wrote": [], "changed": [], "told": 0}
-        # The page as a command's write takes it (`leases.contract_writer`), then the
-        # session, in the lifecycle's lock order (`PageTransaction.publishing_claim`),
-        # so no turn opens between reading the turn and queueing what it wrote.
         try:
+            if any(item.get("edit") for item in mine["findings"]):
+                check_ahead(page_dir)
+            # The page as a command's write takes it (`leases.contract_writer`), then the
+            # session, in the lifecycle's lock order (`PageTransaction.publishing_claim`),
+            # so no turn opens between reading the turn and queueing what it wrote.
             with (
                 page_locked(page_dir),
                 PageTransaction(page_dir) as page,
@@ -807,11 +810,11 @@ def repaired(session_id: str, payload: dict) -> dict:
     account. Where an earlier run of this step failed (`step_failed`), the agent hears
     that the page may hold edits Leaf hasn't activated, and which revision to compare it
     with. Returns what Leaf changed and told, and a line for the module's debug log."""
-    from leaf.base.files import require_revision, revision_path
+    from leaf.base.files import require_revision
     from leaf.base.leases import page_locked
     from leaf.base.refusals import Refused
-    from leaf.records.revisioning import activate_source
-    from leaf.records.transaction import PageTransaction
+    from leaf.records.revisioning import activated_page
+    from leaf.source.revision_artifact import revision_path
 
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
@@ -845,11 +848,11 @@ def repaired(session_id: str, payload: dict) -> dict:
     try:
         with (
             page_locked(page_dir),
-            PageTransaction(page_dir) as page,
+            activated_page(page_dir) as (page, activation),
             flocked(session_lock_path(session_id)),
         ):
             current = basis(session_id) == asked
-            error = activate_source(page_dir, transaction=page).error
+            error = activation.error
             if error is not None:
                 why = (
                     f"{path}/index.html doesn't pass its check now, so Leaf activated "

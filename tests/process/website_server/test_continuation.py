@@ -13,7 +13,7 @@ from interact_support import append_carried_log_record as append_event
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.log.observation_log import read_observations
 from leaf_website import server as website_server
 from process.website_server import accept_in_turn

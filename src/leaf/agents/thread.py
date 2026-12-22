@@ -15,6 +15,7 @@ from leaf.agents.thread_titles import (
     fallback_title,
     title_event,
 )
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     require_revision,
@@ -24,7 +25,7 @@ from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
 from leaf.base.refusals import Refused
 from leaf.base.sessions import acting_turn
-from leaf.log.event_log import new_event_id, read_events
+from leaf.log.event_log import new_event_id
 from leaf.log.events import (
     active_summaries,
     build_threads,
@@ -47,7 +48,6 @@ from leaf.records.authored_checks.admission import (
 )
 from leaf.records.authored_checks.source import (
     SourceCheck,
-    check_source,
     dropped_quotes,
     moved_threads,
     source_advice,
@@ -316,6 +316,7 @@ def cmd_comment(
     *,
     title: str | None = None,
     question: bool = False,
+    parent_task: str | None = None,
     drawn: Drawn | None = None,
     check: MessageCheck | None = None,
 ) -> dict:
@@ -328,7 +329,8 @@ def cmd_comment(
     so a quote is met here the way it would land there, and a `--part` is checked
     against what the page drew (`anchor_capture.drawn_part`). A quote is stored as
     given, and the record carries the note on where the page shows it where the file's
-    reading doesn't find its words once (`unplaced-quote`).
+    reading doesn't find its words once (`unplaced-quote`). `parent_task` names the own
+    task the question it asks is a step of (`goals`).
 
     A part in a visual no render reading of the revision read needs the drawn page,
     which the command draws and passes back as `drawn` (`render_check.drawn_anchor`),
@@ -339,6 +341,9 @@ def cmd_comment(
     body = checked_text(page_dir, text, html=True)
     if check is not None and (markup := drawn_markup(body)):
         check(page_dir, "comment", markup)
+    from leaf.records.revisioning import check_ahead
+
+    check_ahead(page_dir)
     with PageTransaction(page_dir) as page:
         record, found = open_thread(
             page_dir,
@@ -349,6 +354,7 @@ def cmd_comment(
             part,
             title=title,
             question=question,
+            parent_task=parent_task,
             drawn=drawn,
         )
     note(*found)
@@ -365,6 +371,7 @@ def open_thread(
     *,
     title: str | None = None,
     question: bool = False,
+    parent_task: str | None = None,
     identity: dict | None = None,
     drawn: Drawn | None = None,
 ) -> tuple[dict, list[Finding]]:
@@ -400,6 +407,8 @@ def open_thread(
     }
     if question and asking is None:
         event["question"] = True
+    if parent_task is not None:
+        event["parent_task"] = parent_task
     if anchor:
         event["anchor"] = anchor
     if title is not None:
@@ -591,6 +600,7 @@ def post_reply(
     running: str | None = None,
     resolve: bool = False,
     question: bool | list[str] = False,
+    parent_task: str | None = None,
     ephemeral: bool = False,
     quote: str = "",
     element: str = "",
@@ -655,7 +665,8 @@ def post_reply(
     ``waiting_on`` names what that work waits on (`tasks`).
     ``gates`` names widget question ids (`widget:<id>`) gated off On Me
     until the task ends. ``running`` starts the newly opened task atomically
-    in the same transaction with that status line.
+    in the same transaction with that status line. ``parent_task`` names the own task
+    that this one, or the question the reply asks, is a step of (`goals`).
 
     ``resolve`` appends a `resolve` event in the same transaction (refused with
     `--question`, `--task`, `--ephemeral`, or an asking widget).
@@ -687,6 +698,10 @@ def post_reply(
         if check is not None and (markup := drawn_markup(text)):
             check(page_dir, "reply", markup)
     posting_identity = message_identity() if identity is None else identity
+    if validate_source and not ephemeral and failure is None:
+        from leaf.records.revisioning import check_ahead
+
+        check_ahead(page_dir)
     with PageTransaction(page_dir) as page:
         if claimed_session is not None:
             claim = page.claim_of(claimed_session)
@@ -736,6 +751,7 @@ def post_reply(
             validate_source=validate_source,
             task_spec=task_spec,
             explicit_question=question,
+            parent_task=parent_task,
             ephemeral=ephemeral,
             quote=quote,
             element=element,
@@ -1038,6 +1054,7 @@ def _compose_and_append(
     part: str,
     detach: bool,
     choices_owed: bool,
+    parent_task: str | None = None,
     resolve: bool = False,
     running: str | None = None,
     drawn: Drawn | None = None,
@@ -1111,26 +1128,12 @@ def _compose_and_append(
             detach = relocating = False
     reply_revision = None
     prospective_anchor = None
-    source_events = events
     checked = None
     if (validate_source and not ephemeral and failure is None) or detach:
-        if relocating:
-            # The stand-in carries the thread's move and none of the reply's text,
-            # whose ids the reply's own check below compares with the page's.
-            source_events = [
-                *events,
-                {
-                    **event,
-                    "id": "prospective-anchor-transition",
-                    "seq": events[-1]["seq"] + 1,
-                    "ts": "pending",
-                    "text": "",
-                    "anchor": None,
-                },
-            ]
         from leaf.records.revision_activation import planned_activation
+        from leaf.records.revisioning import checked_source
 
-        checked = check_source(page_dir, source_events)
+        _source, checked = checked_source(page_dir)
         if checked.errors:
             raise Rejected(
                 [
@@ -1144,8 +1147,8 @@ def _compose_and_append(
                 ]
             )
         if choices_owed and not relocating and "text" in said:
-            # The stand-in above keeps a relocating reply's own revision from moving
-            # its thread, so only a reply that gives no place can owe one.
+            # A reply that places its thread wins over the move its revision makes, so
+            # only one that gives no place can owe one.
             owed += [
                 Finding("rewritten-anchor", values=moved.values)
                 for moved in moved_threads(page_dir, events, 0, checked)
@@ -1242,6 +1245,8 @@ def _compose_and_append(
         event["question"] = effective_question
     if task_spec:
         event["task"] = task_spec
+    if parent_task is not None:
+        event["parent_task"] = parent_task
     if attempt is not None:
         event["attempt"] = attempt
     if failure is not None:

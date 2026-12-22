@@ -145,10 +145,11 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "id": "re1",
                 "seq": 7,
                 "ts": "2026-12-01T10:02:20+00:00",
-                "kind": "reanchor",
+                "kind": "activation",
                 "author": "page",
-                "thread": "m1",
-                "anchor": None,
+                "revision": 2,
+                "activation": "r2-0123456789abcdef",
+                "moved": {"m1": None},
             },
             {
                 "id": "err1",
@@ -307,7 +308,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["pages"]["totals"]["undos"] == 1
     assert report["pages"]["totals"]["design_comments"] == 1
     assert report["pages"]["totals"]["drawings"] == 1
-    assert report["pages"]["totals"]["detached_reanchors"] == 1
+    assert report["pages"]["totals"]["detached_threads"] == 1
     assert report["pages"]["totals"]["page_errors"] == 1
     # A trace without `full_trace` counts a notice and holds none of its words.
     assert report["pages"]["browser_errors"] == [{"message": None, "count": 1}]

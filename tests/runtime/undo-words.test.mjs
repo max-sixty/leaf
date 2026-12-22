@@ -1,5 +1,5 @@
 /* What Undo says it took back for a widget's action: what the server reads the action
-   as having done in its own document (`ActionWords.action`), worded with the widget's
+   as having done in its own document (`action_words.action`), worded with the widget's
    name on this page (records/undo.js, `actionWords`). */
 import assert from "node:assert/strict";
 import test from "node:test";

@@ -1,19 +1,17 @@
 """A page's directory holds Leaf's own files beside the author's, and whatever it holds,
 Leaf reads its revisions from it and writes the page's state in it, and nowhere else."""
 
-import hashlib
 import json
 import os
 import shutil
 
 import pytest
-from interact_support import PAGE, leaf
+from interact_support import PAGE, fresh_process, leaf
 
 from leaf.base import files as files_model
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source import capture_refusals as capture_refusals_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.file_bindings import BINDINGS, bind_file
 
@@ -90,64 +88,77 @@ def test_a_page_reached_through_a_link_works(tmp_path, linked):
     assert artifact_model.read_artifact(page, 1).html == PAGE.encode()
 
 
-@pytest.mark.parametrize("linked", [False, True], ids=["named", "linked"])
-def test_artifact_read_refuses_a_file_outside_its_bundle(page_dir, tmp_path, linked):
-    """A bundle edited by hand can't bring a file from outside it onto the page,
-    whether its manifest names one or a link stands in for a file it captured."""
+@pytest.mark.parametrize("by", ["manifest", "link"])
+def test_a_revision_brings_no_file_from_outside_its_page(page_dir, tmp_path, by):
+    """Files edited by hand can't bring one from elsewhere onto the page, whether a
+    manifest names it or a link stands in for a file a revision captured."""
     outside = tmp_path / "outside.txt"
     outside.write_text("Not the page's\n", encoding="utf-8")
     authored = page_dir / "page"
     authored.mkdir(exist_ok=True)
     (authored / "notes.txt").write_text("The page's own\n", encoding="utf-8")
     assert revisioning_model.activate_source(page_dir).revision == 1
-    marker = files_model.revision_path(page_dir, 1)
-    bundle = marker.with_suffix("")
-    if linked:
-        captured = bundle / "resources/page/notes.txt"
+    held = page_dir / "revisions"
+    stored = artifact_model.manifest_path(
+        page_dir, files_model.revision_name(page_dir, 1)
+    )
+    manifest = json.loads(stored.read_bytes())
+    if by == "link":
+        digest = manifest["resources"]["/page/notes.txt"].removeprefix("sha256:")
+        captured = held / f"{digest}.txt"
         captured.unlink()
         captured.symlink_to(outside)
     else:
-        manifest = json.loads((bundle / "manifest.json").read_bytes())
-        resources = bundle / "resources"
-        named = "/" + os.path.relpath(outside, resources)
-        manifest["resources"][named] = manifest["resources"]["/page/notes.txt"]
-        data = json.dumps(manifest).encode()
-        name = "r2-" + hashlib.sha256(data).hexdigest()[:16]
-        shutil.copytree(bundle, bundle.with_name(name))
-        (bundle.with_name(name) / "manifest.json").write_bytes(data)
-        shutil.copy(marker, marker.with_name(f"{name}.html"))
+        manifest["resources"]["/page/notes.txt"] = os.path.relpath(
+            outside.with_suffix(""), held
+        )
+        stored.write_text(json.dumps(manifest), encoding="utf-8")
 
-    with pytest.raises(capture_refusals_model.ArtifactError) as refused:
-        artifact_model.read_artifact(page_dir, 1 if linked else 2)
-    assert [finding.code for finding in refused.value.findings] == [
-        "dependency-escapes"
-    ]
+    with pytest.raises(PageUnreadable, match="leads out of its `revisions/`"):
+        artifact_model.read_artifact(page_dir, 1)
 
 
-def test_an_activation_in_the_log_finishes_only_a_revision_of_the_page(
-    page_dir, tmp_path
-):
-    """A command that opens the page finishes an activation cut short, which writes the
-    revision's marker, and passes by one that names anything else."""
+def test_a_revision_edited_by_hand_names_no_path_outside_a_copy_of_the_page(page_dir):
+    """A sample and a published site write each file at the path its manifest gives."""
+    authored = page_dir / "page"
+    authored.mkdir(exist_ok=True)
+    (authored / "notes.txt").write_text("The page's own\n", encoding="utf-8")
     assert revisioning_model.activate_source(page_dir).revision == 1
-    bundle = files_model.revision_path(page_dir, 1).with_suffix("")
-    site = tmp_path / "site"
-    shutil.copytree(bundle, site)
-    (tmp_path / "site.html").write_text("Another project's page", encoding="utf-8")
+    stored = artifact_model.manifest_path(
+        page_dir, files_model.revision_name(page_dir, 1)
+    )
+    manifest = json.loads(stored.read_bytes())
+    digest = manifest["resources"]["/page/notes.txt"]
+    for named in ("/../../notes.txt", "/page/../../../notes.txt", "/notes.txt"):
+        stored.write_text(json.dumps({**manifest, "resources": {named: digest}}))
+        with (
+            fresh_process(),
+            pytest.raises(PageUnreadable, match="outside the page"),
+        ):
+            artifact_model.read_artifact(page_dir, 1)
+
+
+@pytest.mark.parametrize("name", ["r2-../../site", "../../site-{digest}"])
+def test_an_activation_in_the_log_names_only_a_revision_of_the_page(page_dir, name):
+    """A command passes by an event edited to name anything but a revision, since the
+    name becomes a path: the page stays on the revision before."""
+    assert revisioning_model.activate_source(page_dir).revision == 1
+    live = files_model.revision_name(page_dir, 1)
     write_line(
         page_dir,
         {
             "kind": "activation",
-            "author": "agent",
+            "author": "page",
             "id": "outside",
             "ts": "2026-12-01T00:00:00Z",
             "revision": 2,
-            "activation": os.path.relpath(site, page_dir / "revisions"),
+            "activation": name.format(digest=live.partition("-")[2]),
         },
     )
 
-    assert leaf("page", "state", page_dir).exit_code == 0
-    assert (tmp_path / "site.html").read_text() == "Another project's page"
+    state = leaf("page", "state", page_dir)
+    assert state.exit_code == 0, state.output
+    assert files_model.revision_names(page_dir) == {1: f"{live}.html"}
 
 
 def test_a_message_whose_id_is_a_path_has_no_picture(page_dir, tmp_path):

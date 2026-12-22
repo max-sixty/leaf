@@ -210,16 +210,6 @@ def retire_gone_deliveries() -> None:
         retire_if_gone(DELIVERY, path)
 
 
-def _registry(page_dir: Path):
-    from leaf.source.registry.contract import RegistryError
-    from leaf.source.vocabulary import active_registry
-
-    try:
-        return active_registry(page_dir)
-    except RegistryError:
-        return None
-
-
 def _users_reply_in_a_thread(event: dict) -> bool:
     """The user's reply, words or a reaction, which may answer a widget sent up its
     thread."""
@@ -252,7 +242,7 @@ def batch_data(
         waiting_in_thread,
     )
     from leaf.log.thread_context import batch_threads
-    from leaf.records.event_facts import EventFacts
+    from leaf.records.event_facts import event_facts
     from leaf.records.tasks import answer_ref
     from leaf.source.vocabulary import active_registry
 
@@ -260,7 +250,7 @@ def batch_data(
     if work is None:
         work = read_work(page_dir, events)
     durable = work.durable
-    facts = EventFacts(page_dir, durable)(batch)
+    facts = event_facts(durable, batch)
     answers = work.answer_by_input
     questions = durable.questions["all"]
     settled = settled_by_message(questions)
@@ -296,9 +286,9 @@ def batch_data(
         # The browser's retry key: the log keeps it to recognise a resent post, and
         # the agent has no use for it.
         entry.pop("attempt", None)
-        # The element a whole-element anchor names reaches the agent as the thread's
-        # `about` (`action_words.anchor_context`).
-        entry.pop("element", None)
+        # What admission recorded for Leaf's readers reaches the agent as the fields
+        # `event_facts` reads from it and the thread's `about`.
+        entry.pop("facts", None)
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
         # `record`, `creates`, `decides`, `detail`) for log projection; delivery
         # handling clauses and agents never read it.
@@ -757,7 +747,7 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     agent wrote the revision.
 
     What the user hasn't sent stays out: an action whose verb declares `unsent`, which a
-    message about the widget carries (`unsent_at_messages`), and one on a widget that
+    message about the widget carries as its `facts.unsent`, and one on a widget that
     last said its question was open, such as a tick before its group's Done, which goes
     once the question is answered. So does an action in a sample, a demonstration
     (`structure.shown_in`)."""
@@ -819,7 +809,7 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
     ]
 
 
-def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
+def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     """The user's own words and picks among `inputs`, quoted for the line that wakes
     their session, or "" where they hold none. Each quote is the delivery's own fact
     (`event_facts`): the text of the user's message or rewrite, or what the elements
@@ -829,35 +819,25 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.log.action_words import ActionWords
-
     by_id = {event["id"]: event for event in events}
 
-    def answers(event: dict) -> bool:
-        if event["kind"] == "undo":
-            event = by_id.get(event["undoes"], {})
-        return "answer" in (event.get("meaning") or {})
+    def answer(event: dict) -> dict | None:
+        """The action answering a question that `event` is, or takes back."""
+        acted = by_id[event["undoes"]] if event["kind"] == "undo" else event
+        return acted if "answer" in acted.get("meaning", {}) else None
 
     user = [
         event
         for event in inputs
-        if event.get("author") == "user" and (event.get("text") or answers(event))
+        if event.get("author") == "user" and (event.get("text") or answer(event))
     ]
-    if not user:
-        return ""
-    registry = _registry(page_dir)
-    actions = (
-        ActionWords.on_disk(page_dir, events, registry)
-        if registry is not None
-        else None
-    )
     # In log order, so a pick, its undo and a second pick read in the order the
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
         if text := event.get("text"):
             verb, words = "wrote", [text]
-        elif actions is not None and (says := actions.says(event)):
+        elif (acted := answer(event)) and (says := acted["facts"]["says"]):
             verb = "took back" if event["kind"] == "undo" else "chose"
             words = list(says.values())
         else:

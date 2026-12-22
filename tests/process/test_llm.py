@@ -57,6 +57,7 @@ def infer(server, body=REQUEST, **kwargs):
 def test_llm_uses_claimants_login_and_host_model_without_persisting(
     server, claimed, module
 ):
+    assert fetch(server + "/api/state")[0] == 200
     before = event_log.read_events(claimed), read_page_data(claimed)
     status, answer = infer(server, REQUEST | {"instructions": "Be concise"})
     assert status == 200, answer

@@ -76,7 +76,12 @@ from pathlib import Path
 
 from leaf.base.claims import known_pages
 from leaf.base.files import stray_link
-from leaf.base.machine import SETTINGS_FILE, settings, settings_path
+from leaf.base.machine import (
+    SETTINGS_FILE,
+    parent_process,
+    settings,
+    settings_path,
+)
 from leaf.base.refusals import Refused
 from leaf.base.schema import OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE
 from leaf.base.state import aware_instant, kernel_protocol, now_iso
@@ -214,9 +219,12 @@ def launched() -> float:
 
     process = psutil.Process()
     args = process.cmdline()[1:]
-    parent = process.parent()
-    words = parent.cmdline() if parent is not None else []
-    if args[:3] == ["-P", "-m", "leaf"] and words[-len(args) :] == args:
+    parent = parent_process(process)
+    if (
+        parent is not None
+        and args[:3] == ["-P", "-m", "leaf"]
+        and parent.cmdline()[-len(args) :] == args
+    ):
         return parent.create_time()
     return process.create_time()
 
@@ -262,11 +270,9 @@ def record_watch(pages: list[Path], session: str, began: float, ended: str) -> N
     """Record in each page a harness's watch between turns read when it started,
     the protocol its Leaf speaks, and how it `ended`: `woke` the session,
     `superseded` by a later watch, `server-down`, `no-pages` left to watch,
-    `harness-exited`, `copy-replaced` by the copy now at its Leaf's path, whose
-    watch goes on in its place (`loaded_copy.CopyReplaced`), or `stopped` by a signal or
-    an error. A watch that held a page it couldn't read shows its older protocol,
-    and one killed outright leaves no record. Dropped where the page can't be
-    written, as `record_command` is."""
+    `harness-exited`, or `stopped` by a signal or an error. A watch that held a page it
+    couldn't read shows its older protocol, and one killed outright leaves no record.
+    Dropped where the page can't be written, as `record_command` is."""
     record = {
         "type": "watch",
         "session": session,
@@ -473,7 +479,7 @@ def read_observations(
     Server/developer records belong to no browser tab; `tab` selects one tab's
     records by the id its batches carry.
     """
-    from leaf.log.event_log import read_stored_events
+    from leaf.base.event_reader import read_stored_events
 
     want = set(types)
     lines: list[dict] = (

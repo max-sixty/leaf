@@ -299,9 +299,10 @@ Outside a component, pass `readAtom` from `widget-api.js` instead, which reads o
   `answered` holds the questions that ended, the dropped ones too. `on_agent` holds open
   tasks and `finished` those that ended, each as `{ record, question, status, detail }`:
   the task, the question it answers or `null`, where it stands in Leaf's words
-  (`status.text`), and its current step or result. `plan`, or `null`, nests `steps` that
-  put questions and tasks in order under goals: `step.item?.id` is the `id` of one, and
-  not every one is in the plan. `Navigate.make({ to: { work: id } })` goes to one,
+  (`status.text`), and its current step or result. `plan` holds the agent's goals, the
+  tasks that other questions and tasks were opened under. Each has its `record`, its
+  `steps` in order, nested alike, and how many of them are `done` of `total`. Not every
+  question and task is under a goal. `Navigate.make({ to: { work: id } })` goes to one,
   though a task about the whole page has no place to go to.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.

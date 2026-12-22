@@ -2,9 +2,9 @@
 what is on the agent, and what each has finished (`done`).
 
 A row names a question (`questions.py`) or a task (`tasks.py`), and its `kind` says
-which, as a plan step's `item` does. A user row is a question a message or a widget
-asks, or a task a harness handed back for resending (`workflows.handed_over`); an agent
-row is a task an update opened or the agent opened itself. Each source owns
+which. A user row is a question a message or a widget asks, or a task a harness handed
+back for resending (`workflows.handed_over`); an agent row is a task an update opened or
+the agent opened itself. Each source owns
 completion: a message's question takes a reply, a widget's its declared answer, an
 update's task the answer to it, and only the agent ends its own task.
 A browser view serves these lists and `page state` prints them, so their counts and
@@ -54,6 +54,7 @@ that ending, so the task leaves the inventory and lands in no Done.
 from leaf.base.standing import is_open, is_task
 from leaf.base.state import aware_instant
 from leaf.log.questions import answered_in_words, thread_topics
+from leaf.records.goals import waits_on_step
 
 
 def _subject(record: dict) -> dict:
@@ -91,12 +92,17 @@ def row_list(record: dict) -> str | None:
     """The list a record's row stands on: `done` once it ended, `on_user` while the move
     is the user's, and `on_agent` while it is the agent's on a task. A question whose
     turn is the agent's stands on none, since the task it waits on stands there for
-    it."""
+    it, and nor does a goal that only waits on one of its steps
+    (`goals.waits_on_step`), since the step does."""
     if not is_open(record):
         return "done"
     if record["next_actor"] == "user":
         return "on_user"
-    if record["next_actor"] == "agent" and is_task(record):
+    if (
+        record["next_actor"] == "agent"
+        and is_task(record)
+        and not waits_on_step(record)
+    ):
         return "on_agent"
     return None
 

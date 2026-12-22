@@ -40,10 +40,12 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
 from leaf.base.server import is_loopback, preview_metadata
 from leaf.log.observation_log import append_observations
+from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
 from leaf.serving.http_assets import (
     assets_root,
@@ -746,7 +748,8 @@ def page_endpoint(
     about the page this server was started over. So is whether this Leaf can serve
     that page at all: every one-page server, durable or temporary, passes here before
     it binds, and refuses, naming the repair, when the page has no layer record, or
-    one this Leaf cannot serve (`registry.storage.layer_record`) or compose. The
+    one this Leaf cannot serve (`registry.storage.layer_record`) or compose, or a log
+    it can't read. The
     layer's identity is read with each answer instead (`http_routes.revision_layer`),
     so a package installed under the server reaches its tabs. Reading the page needs
     only its vocabulary (`layer.LayerVocabulary`), so this is where `server start`
@@ -758,6 +761,8 @@ def page_endpoint(
     without one."""
     if page_snapshot is None:
         selected_layer(require_layer(page_dir), page_dir)
+        with reading_page(page_dir):
+            read_events(page_dir)
     return partial(
         endpoint,
         page_dir=page_dir,

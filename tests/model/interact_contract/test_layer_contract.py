@@ -360,9 +360,9 @@ How this text reaches the agent, by example
 @CLAUSES@
 
 4. The wait prints the delivery as JSON. The delivery's event is the log line
-   from step 2 less `attempt`, the browser's retry key, and `element`, what the
-   section the anchor names is, which reaches the agent only as a whole-section
-   thread's `about`. These fields are added: @ADDED@.
+   from step 2 less `attempt`, the browser's retry key, and `facts`, what the page
+   said of the section the anchor names, which reaches the agent only as a
+   whole-section thread's `about`. These fields are added: @ADDED@.
    The batch's `handling` maps clause ids to their text, each distinct text
    appearing once. The event's `handling` names its applicable clauses in order.
    The envelope's `acknowledge` tells the agent to acknowledge it before work;
@@ -733,7 +733,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     added = [f"`{key}`" for key in delivered if key not in record]
     assert sorted(key for key in record if key not in delivered) == [
         "attempt",
-        "element",
+        "facts",
     ]
     header = (
         HANDLING_WALKTHROUGH.replace("@POSTED@", indented(json.dumps(posted)))

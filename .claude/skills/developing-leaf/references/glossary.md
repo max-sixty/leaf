@@ -52,7 +52,7 @@ only the size, so the face tells the user who is speaking (`base/voice.ts`):
 
 The page's work is a question on the user (`src/leaf/log/questions.py`) or a task on the
 agent (`src/leaf/records/tasks.py`). No word names both: to speak of them together, say
-the On lists. `src/leaf/records/plans.py` owns the plan.
+the On lists. `src/leaf/records/goals.py` owns goals.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -68,8 +68,9 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 | **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
 | **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back; it waits for the user to send the update again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
-| **Plan** | The agent's outline of the page's work, arranging tasks and questions it doesn't own | `plan`, `task plan` | |
-| **Step** | One entry of a plan: a heading, or the task or question it names; at depth 0 it is a goal | `steps`, `depth` | |
+| **Goal** | An own task that other records opened under | `parent_task`, `--parent` | *heading* |
+| **Step** | A task or question under a goal | `steps` | |
+| **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” | |
 | **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 on Claude” | *progress indicator*, *counter* |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` | |
 

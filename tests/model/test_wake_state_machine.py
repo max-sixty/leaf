@@ -585,7 +585,7 @@ def test_page_revival_state_machine_and_multipass_watch(
     assert state.check_at == 10.0 + session_model.REVIVAL_CHECK_S
 
     # Revival fails -> `lost`.
-    state = session_model.revival_outcome(state, started=False)
+    state = session_model.revival_outcome(state, None)
     assert state.phase == "lost" and state.is_lost
 
     # Later tick past `check_at` with server still down must NOT respawn.

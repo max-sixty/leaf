@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.sessions import turn_open
 from leaf.base.standing import STRANDED, strength
+from leaf.records.goals import goal_leads, waits_on_step
 from leaf.records.tasks import answer_address, answer_ref, last_start
 
 if TYPE_CHECKING:
@@ -200,11 +201,12 @@ def answers_left(state: dict) -> list[dict]:
 def due_own_tasks(state: dict) -> list[dict]:
     """Open own tasks that are ready or stalled (`waiting` or `stalled`: never started,
     or whose start no longer holds, `stopped`, or another session's went `quiet`),
-    excluding `running` (including `terminal`), `later`, and `on_hold`."""
+    excluding `running` (including `terminal`), `later`, `on_hold`, and a goal that
+    only waits on one of its steps (`goals.waits_on_step`)."""
     return [
         task
         for task in state["activity"]["own_tasks"]
-        if task["state"] in {"waiting", "stalled"}
+        if task["state"] in {"waiting", "stalled"} and not waits_on_step(task)
     ]
 
 
@@ -658,6 +660,9 @@ def canonical_activity(
                 item["state"] == "waiting" and item["reason"] is None
             ):
                 item["state"], item["reason"] = "waiting", TERMINAL
+    leads = goal_leads(work.steps, [*own_tasks, *work.questions["all"]])
+    for task in own_tasks:
+        task["leading"] = leads.get(task["id"])
 
     # Every moment at which some belief above lapses, each as a moment and the
     # grace that runs from it. Consumers decide nothing locally and ask this fold
@@ -749,7 +754,9 @@ def canonical_activity(
             filter(None, (_moment(ts), turn.ended or turn.renewed)), default=None
         )
         ts = seen and seen.isoformat()
-    elif answers or any(task["state"] != "later" for task in own_tasks):
+    elif answers or any(
+        task["state"] != "later" and not waits_on_step(task) for task in own_tasks
+    ):
         state = "waiting"
     else:
         state = "idle"

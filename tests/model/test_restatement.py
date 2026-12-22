@@ -283,6 +283,15 @@ def test_a_pick_from_a_tab_on_the_older_version_asks_again():
     assert asks(state)
 
 
+def test_a_late_pick_holding_a_rewritten_option_keeps_the_rest():
+    """A version rewrote b. A tab still showing the version before then picks a and b:
+    the pick is taken, and a alone stands."""
+    documents = {1: group(multiple=True), 2: group(multiple=True, restated=("b",))}
+    state = model.reading(documents, [rewrote("b"), picked("a", "b", answered=False)])
+    assert standing(state, CHOOSE) == ["a"]
+    assert asks(state)
+
+
 def test_undoing_every_pick_since_a_question_was_asked_again_leaves_it_asked():
     """The user picked a, a version rewrote b, and the user picked b on it. Undoing that
     pick brings a back, whose word was worked out on the question the version rewrote,

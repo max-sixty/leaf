@@ -76,13 +76,10 @@ class PageView:
 class CandidatePageView(PageView):
     """Admission against checked immutable inputs before their revision is exposed."""
 
-    def __init__(
-        self, page_dir: Path, revision: int, reading: SourceReading, activation: str
-    ):
+    def __init__(self, page_dir: Path, revision: int, reading: SourceReading):
         super().__init__(page_dir)
         self._revision = revision
         self._reading = reading
-        self.activation = activation
 
     @property
     def revisions(self) -> list[int]:

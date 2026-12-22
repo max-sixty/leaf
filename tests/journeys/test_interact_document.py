@@ -1,7 +1,6 @@
 """Static document, version, and page-state tests."""
 
 import json
-import re
 from collections import Counter
 from pathlib import Path
 
@@ -684,8 +683,8 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     native_open = Path.open
 
     def counted_open(self, *args, **kwargs):
-        if found := re.search(r"/revisions/r([1-9][0-9]*)-", str(self)):
-            opens[int(found.group(1)), self.name] += 1
+        if self.parent.name == "revisions":
+            opens[self.name] += 1
         return native_open(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", counted_open)
@@ -696,14 +695,9 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     assert state["source"]["error"] is None, state["source"]
     assert state["active"]["revision"] == revisions[-1]
 
-    active = revisions[-1]
-    assert {order for order, _ in opens} == {active}, opens
-    active_metadata = {
-        name: count for (order, name), count in opens.items() if order == active
-    }
-    marker = files_model.revision_path(page_dir, active).name
-    assert set(active_metadata) == {marker, "manifest.json"}
-    assert active_metadata[marker] == 1
+    document = artifact_model.revision_path(page_dir, revisions[-1]).name
+    digest = files_model.revision_name(page_dir, revisions[-1]).partition("-")[2]
+    assert opens == {document: 1, f"{digest}.json": 1}
 
 
 import gc

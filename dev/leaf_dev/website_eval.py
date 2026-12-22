@@ -152,7 +152,7 @@ def run_hosted() -> None:
     """The isolated child, importing the arm's production hosted implementation."""
     from leaf import __file__ as leaf_source
     from leaf.agents.thread import successful_replies
-    from leaf.log.event_log import read_events
+    from leaf.base.event_reader import read_events
     from leaf.log.observation_log import read_observations
     from leaf_dev.review_scenario import post
     from leaf_website import server as website_server

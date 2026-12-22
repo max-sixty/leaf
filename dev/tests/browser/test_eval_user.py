@@ -6,7 +6,7 @@ import pytest
 from render_cases_interaction import live_url
 from render_harness import leaf_page
 
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf_dev import eval_user
 from leaf_dev.browser import WINDOWS
 

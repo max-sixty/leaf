@@ -24,7 +24,7 @@ from render_harness import (
 
 from leaf.agents.presence import read_work
 from leaf.agents.thread import cmd_resolve, post_answer
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.source.render_probes import rendered
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD

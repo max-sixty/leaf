@@ -41,12 +41,12 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
 from leaf.base import sessions as sessions_model
+from leaf.base.event_reader import read_events
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import page_data as page_data_model

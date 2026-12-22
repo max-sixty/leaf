@@ -4,6 +4,7 @@ wait for it, and the readable page a startup fault leaves."""
 import itertools
 import re
 from contextlib import suppress
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
@@ -30,6 +31,7 @@ from render_harness import (
     LONG_PAGE,
     PANEL,
     SHOW_AS,
+    TOKEN,
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
@@ -51,11 +53,13 @@ from render_harness import (
     refuse,
     reported_browser_errors,
     resized,
+    restarting,
     said,
     scroll_settled,
     selection_field,
     sending,
     stamp_page,
+    stored_draft_text,
     stored_drafts,
     take_browser_errors,
     told,
@@ -64,7 +68,9 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check.page_code import run_page_code
+from leaf.serving import http_assets, http_security
 from leaf.source.render_probes import asked_again, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.example_data import named_source
@@ -2502,6 +2508,42 @@ def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve
     page.evaluate("() => { window.lfSameDocument = true; }")
     restart_under_another_runtime(page, serve)
     assert page.evaluate("() => window.lfSameDocument") is None
+
+
+def test_a_tab_reloads_into_a_page_made_again_in_its_place(
+    browser, serve, initialized_page, monkeypatch
+):
+    """A page this Leaf can't read is made again at its own address, from its first
+    revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
+    that stood there reloads onto the new one by itself once the user leaves the box they
+    are typing in, with the words they hadn't sent still in it."""
+    url = serve(LONG_PAGE)
+    page_dir, port = serve.page_dir, serve.servers[-1].port
+    _publish(page_dir, 2, LONG_PAGE, "second")
+    page = open_page(browser, live_url(url))
+    typed = "Words not sent yet."
+    write(page_comment(page), typed)
+    assert stored_draft_text(page, "general") == typed
+
+    with restarting(page):
+        serve.servers.pop().close()
+        page_dir.rename(page_dir.with_name("aside"))
+        initialized_page(page_dir, ())
+        (page_dir / "index.html").write_text(
+            LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
+        )
+        for module in (http_assets, http_security):
+            monkeypatch.setattr(
+                module,
+                "serving_runtime",
+                lambda: SimpleNamespace(identity="0123456789abcdef"),
+            )
+        serve.servers.append(
+            hosting_model.TemporaryPageServer(page_dir, token=TOKEN, port=port).start()
+        )
+        page.evaluate("document.activeElement.blur()")
+        expect(page.get_by_text("Made again.")).to_be_attached()
+    expect(page_comment(page)).to_have_js_property("value", typed)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

@@ -51,7 +51,7 @@ EXPORT_PHASE = """
 from pathlib import Path
 import sys
 from leaf.records.authored_checks.source import check_source
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.pages.exporting import cmd_export
 from leaf.base.files import stamped_version
 from leaf.records.stamping import cmd_stamp

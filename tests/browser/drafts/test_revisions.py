@@ -3,7 +3,7 @@ focus and session, and the revision a draft aims at."""
 
 import pytest
 from in_page import drafts_revisions, tab_drafts, widget_preparation
-from interact_support import append_carried_log_record, append_command
+from interact_support import append_carried_log_record, append_command, append_event
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, open_seat_box, panel_comment
 from render_cases_navigation import JOURNEY_V1, NOTED_PAGE, _publish
@@ -527,7 +527,7 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     words = "Keep this actual editing session through the executable replacement."
     write(editor, words)
     editor.evaluate("el=>el.setSelectionRange(5,12,'backward')")
-    events_model.append_event(
+    append_event(
         serve.page_dir,
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )

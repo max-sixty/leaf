@@ -524,7 +524,7 @@ def test_a_new_owner_can_answer_from_a_delivery_made_for_the_last(claimed, monke
 def test_a_reference_on_a_page_path_with_spaces_is_one_shell_word(tmp_path):
     page_dir = tmp_path / "leaf page: v2"
     page_dir.mkdir()
-    asked = events_model.append_event(
+    asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Answer"}
     )
     ref = tasks_model.answer_ref(page_dir, asked["id"], None)

@@ -1122,8 +1122,10 @@ def test_the_release_ask_over_http_is_the_shared_check(tmp_path, monkeypatch):
     check as in a browser waits on its turn, title and answer, requiring an activated
     revision naming the release; it reads nothing a browser would. A step's comment
     is posted on its section."""
+    from interact_support import append_event
+
     from leaf.agents.thread import post_reply, title_event
-    from leaf.log.event_log import append_event, read_events
+    from leaf.base.event_reader import read_events
     from leaf_dev.arms import run_leaf
     from leaf_dev.review_scenario import post, prepare
     from leaf_dev.serving import serving

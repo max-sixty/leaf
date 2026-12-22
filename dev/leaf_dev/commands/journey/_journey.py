@@ -99,19 +99,19 @@ from leaf.agents import thread_titles
 from leaf.agents.delivery import select_pickups
 from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import successful_replies
-from leaf.base.files import revision_path
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.leases import wait_is_live
 from leaf.base.server import running_server
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import session_live, session_record, turn_open
 from leaf.commands.agent_state import cmd_page_state
-from leaf.log.event_log import read_events
 from leaf.log.events import build_threads, logged_fragment
 from leaf.log.observation_log import read_observations
 from leaf.records.page_timings import Records, page_timings
 from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.render_probes import open_render_context, open_render_page
+from leaf.source.revision_artifact import revision_path
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, state_home
 from leaf_dev.arms import PAYLOAD, arm_commit, extract_payload, run_directory, run_leaf

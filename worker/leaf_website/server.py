@@ -83,7 +83,8 @@ from leaf.agents.inference.codex import app_server_generate, rate_limited
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer, post_answer
 from leaf.agents.thread_titles import name_thread, title_generator
-from leaf.base.files import latest_revision, revision_path
+from leaf.base.event_reader import read_events
+from leaf.base.files import latest_revision, revision_name
 from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
@@ -101,13 +102,12 @@ from leaf.base.sessions import (
     turn_open,
 )
 from leaf.base.state import flocked
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.records.event_contracts import hand_over
 from leaf.records.page_data import bound_data
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
 from leaf.serving.http import PageEndpoint
@@ -466,8 +466,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
     Membership says a move still needs an answer. Its value names an existing
     provider delivery, or None where the harness may start one.
     """
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         if activation.error:
             raise ValueError(activation.error)
         return input_holders(page_dir, page)
@@ -1080,8 +1079,7 @@ class WebsiteCodexHarness:
         How the turn ended is already on the record: `turn_stream_completed` carries
         its status and fault before this runs.
         """
-        with PageTransaction(page_dir) as page:
-            activation = activate_source(page_dir, transaction=page)
+        with activated_page(page_dir) as (page, activation):
             with flocked(session_lock_path(thread_id)):
                 current = session_record(thread_id)
                 claim = page.active_claim
@@ -1755,7 +1753,7 @@ def initial_state(
         page_dir,
         latest.document,
         revision,
-        url=f"/revisions/{revision_path(page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page_dir, revision)}.html",
         process=False,
         data=bound_data(page_dir, latest.registry, read_events(page_dir)),
     )

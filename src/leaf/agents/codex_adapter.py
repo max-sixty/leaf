@@ -53,11 +53,12 @@ from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
 from leaf.base.harness import harness_argument
 from leaf.base.harnesses.base import Harness
-from leaf.base.leases import adapter_is_live, wait_is_live
+from leaf.base.leases import adapter_is_live, adapter_leaf, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran, session_record, turn_open
-from leaf.base.state import flocked, session_file
+from leaf.base.state import flocked_for_start, session_file
 from leaf.records.transaction import held_pages
+from leaf.source.layer import is_running_leaf
 
 QUEUE_TIMEOUT = 20
 # How long an idle chat may take to show a start the app never confirmed: longer than
@@ -297,14 +298,17 @@ class Offers:
 def preparing_adapter(harness: Harness, deadline: float | None = None):
     """Retain a ready adapter for `harness`'s task until the caller commits page
     ownership (`hosting.preparing_delivery`), unless a model wait this task
-    already selected remains its watcher.
+    already selected remains its watcher. An adapter another copy of Leaf runs, as an
+    update leaves it, gives way to one of this copy (`codex_run.run_adapter`), which a
+    hook doesn't wait for, since the old one carries the task's input until then.
 
     The same task start lock serializes adapter startup and no-page retirement.
     Holding it across the caller's publication lets delivery prepare before any
     claim exists, without an adapter retiring in that gap, and a failed
     preparation precedes any page ownership transition. Its holder may be waiting
     for a page's serving lock, which comes after it (`leases.serving_locked`), so a
-    hook passes its `deadline`, past which it is refused.
+    hook passes its `deadline`, past which it is refused, or leaves an adapter it
+    started to finish starting (`detached.StillStarting`).
     """
     if wait_is_live(None, harness.session) and not adapter_is_live(harness.session):
         yield
@@ -316,12 +320,14 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
     session_id = harness.session
     with ExitStack() as held:
         try:
-            held.enter_context(
-                flocked(adapter_start_lock_path(session_id), deadline=deadline)
+            lock = held.enter_context(
+                flocked_for_start(
+                    adapter_start_lock_path(session_id), deadline=deadline
+                )
             )
         except TimeoutError:
             raise Refused("the task's Codex delivery is still being prepared") from None
-        if adapter_is_live(session_id):
+        if (running := adapter_leaf(session_id)) and is_running_leaf(running):
             yield
             return
         # Existing active ownership already proves the canonical owner and
@@ -330,20 +336,26 @@ def preparing_adapter(harness: Harness, deadline: float | None = None):
         # lend an ended session their former authority.
         if not held_pages(session_id):
             ensure_session(session_id, harness.owner())
-        start_adapter(harness, executable, None)
+        if running and deadline is not None:
+            deadline = time.monotonic()
+        start_adapter(harness, executable, lock, deadline)
         yield
 
 
-def start_adapter(harness: Harness, codex_path: str, launcher: Path | None) -> None:
-    """Start an adapter for `harness`'s task through `launcher`, or else under this
-    process's interpreter, and return once it holds its leases and its queue
-    command answers. The caller holds the task's start lock."""
+def start_adapter(
+    harness: Harness, codex_path: str, lock: int, deadline: float | None
+) -> None:
+    """Start an adapter for `harness`'s task and return once it holds the task's watch
+    and its queue command answers, or leave it to finish by itself at `deadline`. The
+    caller holds the task's start lock, `lock`, which the adapter holds too until
+    then."""
     with starting_detached(
         ["codex", "run", "--codex-path", codex_path]
         + ["--harness", harness_argument(harness)],
         harness=harness,
         what="Codex delivery",
         log=adapter_log_path(harness.session),
-        launcher=launcher,
+        lock=lock,
+        deadline=deadline,
     ):
         pass

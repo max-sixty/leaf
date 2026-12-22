@@ -36,6 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from leaf.base import state
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
@@ -54,12 +55,13 @@ from leaf.base.schema import (
 from leaf.base.server import read_service
 from leaf.base.service import (
     claim_is_active,
+    claimant_matches,
     held_elsewhere,
     is_preview,
     page_claim,
     refuse_held,
 )
-from leaf.base.sessions import hooks_elsewhere
+from leaf.base.sessions import hooks_run_elsewhere
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_servable,
@@ -172,31 +174,32 @@ def _can_renew(page_dir: Path, harness: Harness | None) -> bool:
 
 
 def refuse_past_hooks(page_dir: Path, harness: Harness | None) -> None:
-    """Refuse to take a page at an older page protocol to this Leaf's for the session
-    `harness` names while that session's hooks run another Leaf
-    (`sessions.hooks_elsewhere`), as when an agent runs a checkout's `bin/leaf`, or a
-    newer installed copy's by its path, on a page it holds or takes. Hooks at an
-    earlier protocol than the page's hand over nothing the user writes on it, and
-    only the user can load a newer copy into the session, so the page keeps the
-    protocol its hooks read. A developer preview (`service.is_preview`) runs its own
-    checkout's Leaf whatever the session's hooks run."""
+    """Refuse to take a page `harness`'s session holds from an older page protocol to
+    this Leaf's while that session's hooks run another Leaf
+    (`sessions.hooks_run_elsewhere`), as when an agent runs a checkout's `bin/leaf`, or
+    a newer installed copy's by its path. Hooks at an earlier protocol than the page's
+    hand over nothing the user writes on it, and only the user can load a newer copy
+    into the session, so the page keeps the protocol its hooks read. A developer
+    preview (`service.is_preview`) runs its own checkout's Leaf whatever the hooks
+    run."""
     from leaf.records.event_contracts import write_refusal
 
     if (
         harness is None
+        or not claimant_matches(page_claim(page_dir), harness)
         or (refusal := write_refusal(page_dir)) is None
         or refusal.code != "foreign-layer"
         or is_preview(page_dir)
-        or (root := hooks_elsewhere(harness.session)) is None
+        or not hooks_run_elsewhere(harness.session)
     ):
         return
     raise Refused(
-        f"{page_dir} is at an older page protocol, and only the Leaf this session's "
-        f"hooks run, {root}, takes it to a later one: hooks that can't read the page "
-        "stop handing over what the user writes on it. Run "
-        f"`{root}/bin/leaf` on the page instead, or ask the user to move the session "
-        "to the newer Leaf first; in Claude Code, /reload-plugins loads the installed "
-        "copy"
+        f"{page_dir} is at an older page protocol than this Leaf ({state.PLUGIN_ROOT}), "
+        "and this session's hooks run another Leaf. An older Leaf's hooks can't read "
+        "the page once this one updates it, and what the user writes there would stop "
+        "reaching you. Run the session's own copy on the page, which is the bare "
+        "`leaf` command. To use a newer Leaf there, ask the user to load it into the "
+        "session first; in Claude Code, /reload-plugins loads the installed copy"
     )
 
 

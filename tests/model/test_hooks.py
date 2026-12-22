@@ -3112,7 +3112,7 @@ def test_a_command_from_another_leaf_leaves_a_page_the_sessions_hooks_read(
     """An agent can run a later Leaf than its session's hooks do on the page it holds,
     such as its checkout's. Were that Leaf to take the page to its own protocol, the
     hooks could no longer read it and would stop handing over the user's comments,
-    so each command that would is refused, naming the Leaf to run instead. Once the
+    so each command that would is refused, naming the command to run instead. Once the
     session's hooks run this Leaf, as after a reload, it renews the page."""
     sessions_model.record_hook_seen("s1", Path("/another/leaf"))
     vendored_at_another_protocol(claimed)
@@ -3122,12 +3122,40 @@ def test_a_command_from_another_leaf_leaves_a_page_the_sessions_hooks_read(
         cli_model.cli, [*command[:2], str(claimed), *command[2:]]
     )
     assert refused.exit_code == 1
-    assert "`/another/leaf/bin/leaf`" in json.loads(refused.stdout)["error"]
+    assert "the bare `leaf` command" in json.loads(refused.stdout)["error"]
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
     sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendoring_model.renew_layer(claimed, harness_model.session_harness())
     assert event_contracts_model.write_refusal(claimed) is None
+
+
+def test_another_leaf_renews_a_page_the_session_doesnt_hold(claimed):
+    """Hooks read only the pages their session holds, so any Leaf renews a scratch page
+    nobody holds, as one a checkout made before it merged main."""
+    assert (
+        CliRunner().invoke(cli_model.cli, ["page", "release", str(claimed)]).exit_code
+        == 0
+    )
+    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    vendored_at_another_protocol(claimed)
+
+    assert vendoring_model.renew_layer(claimed, harness_model.session_harness()) is None
+    assert event_contracts_model.write_refusal(claimed) is None
+
+
+def test_hooks_whose_record_this_leaf_cant_read_hold_the_page_too(claimed):
+    """The Leaf the session's hooks run can keep its record of them at another shape,
+    which this Leaf can't read. The file alone says another Leaf's hooks ran."""
+    path = cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX)
+    cleanup_model.write_json(
+        path.with_name(f"{path.stem}@0{path.suffix}"),
+        {"format": "leaf-session-runtime/0"},
+    )
+    vendored_at_another_protocol(claimed)
+
+    with pytest.raises(Refused, match="this session's hooks run another Leaf"):
+        vendoring_model.renew_layer(claimed, harness_model.session_harness())
 
 
 def test_a_developer_preview_moves_to_its_checkouts_protocol(claimed):

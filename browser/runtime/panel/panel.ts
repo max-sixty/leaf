@@ -248,6 +248,7 @@ import {
   Atom,
   AtomRegistry,
   Component,
+  Context,
   Effect,
   Html,
   Layer,
@@ -261,7 +262,7 @@ import {
 import { entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-import type { createAnchorTravel } from "../features/anchor-travel.js";
+import type { AnchorTravel, supplyClearance } from "../features/anchor-travel.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -408,8 +409,8 @@ export type PanelOptions = {
   // (features/thread-routes.js), and where the panel says it puts itself away under an
   // arrival, while its box stands (features/anchor-travel.js, `supplyClearance`).
   showElement: ShowElement;
-  moveThread: ReturnType<typeof createAnchorTravel>["moveThread"];
-  supplyClearance: ReturnType<typeof createAnchorTravel>["supplyClearance"];
+  moveThread: Context.Service.Shape<typeof AnchorTravel>["moveThread"];
+  supplyClearance: typeof supplyClearance;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What a thread's messages the panel draws act by, its resolution among them
   // (records/thread/thread-card.js).

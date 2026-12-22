@@ -1864,7 +1864,8 @@ def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
 ):
     """A page can go to another session before the agent reads a pointer to it and to a
     second page. Leaf acknowledges the second page's comment, so the agent is shown it,
-    with a note of what was refused."""
+    with a note of what was refused. A later turn that opens on the same pointer is told
+    that too, and that an earlier turn took the second page's comment."""
     other = tmp_path / "other"
     vendoring_model.cmd_init(other)
     record_claim(other, id="codex-thread", harness="codex", agent="Codex")
@@ -1886,6 +1887,13 @@ def test_reading_a_pointer_one_page_refuses_still_shows_the_other_pages_input(
     assert str(page_dir) in noted["text"]
     assert acknowledged_through(page_dir) == 0
     assert acknowledged_through(other) == asked["seq"]
+
+    [repeat, refused] = _read_in("second-turn", payload["id"], capsys)
+    assert refused["code"] == "delivery-partly-acknowledged"
+    assert repeat["code"] == "delivery-repeated"
+    assert repeat["values"]["answers"] == [
+        f"`leaf thread reply {delivered_ref(other, asked['id'])}`"
+    ]
 
 
 def queue_prompt(delivery_id: str) -> str:

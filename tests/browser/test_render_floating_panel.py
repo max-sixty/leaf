@@ -47,6 +47,7 @@ from render_harness import (
     clocked,
     close_panel_menu,
     consume_browser_errors,
+    expect_design_mode,
     expect_panel_says,
     expect_preview_words,
     field_press,
@@ -5652,6 +5653,9 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     panel_settled(page, open=False)
     expect(leaf).to_be_focused()
 
+    # The fold waits while a page mode holds the row up to name it.
+    page.keyboard.press("Escape")
+    expect_design_mode(page, on=False)
     panel_menu(page).locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(leaf).to_be_focused()

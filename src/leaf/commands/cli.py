@@ -499,8 +499,8 @@ def page() -> None:
     """Create, check, stamp, and read pages.
 
     The author writes PAGE/index.html and PAGE/page/. A valid save goes live without a
-    command where the page is served, and otherwise with the next command that activates
-    it. An invalid save leaves the last valid one live; an error only a browser finds
+    command where the page is served, and otherwise when a command such as `leaf page
+    state` or `leaf thread reply` next activates it. An invalid save leaves the last valid one live; an error only a browser finds
     doesn't make a save invalid."""
 
 
@@ -658,10 +658,11 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
         "Check PAGE/index.html without making it live.\n\nPrints `findings`, each an "
         "`error`, which exits 1, or `advice`. Reads the markup, then draws the page in "
         "a browser, which runs its code and saves a picture of it as the user's window "
-        "opens it, named in `browser.screens`. The browser is the executable "
+        "opens it, named in `browser.screens`. The browser is Firefox where the user last viewed "
+        "the page in it and this host has it, else the executable "
         f"{' or '.join(BROWSER_VARIABLES)} names, else the installed Chrome, else "
-        "the first browser on PATH. `browser` says what ran there, or why nothing "
-        "could."
+        "the first browser on PATH. `browser` says what ran there, and is null where an "
+        "error left nothing to draw."
     ),
 )
 @page_argument(renew=False)
@@ -805,7 +806,8 @@ def state(
     say what waits on the user and on you, and `activity.answers` the answers you owe,
     each with the `answer.ref` that `leaf thread reply` takes once its update has been
     delivered. `threads` lists the open threads,
-    each with the ids of your messages the user hasn't read (`unread`). `viewed` is when a
+    each with the ids of your messages the user hasn't read (`unread`). `data_bindings`
+    gives each data source's contract and the elements that read it. `viewed` is when a
     browser last showed the user the page, in epoch seconds. `omitted` counts the ended
     questions and tasks and the resolved threads that only --all prints.
 
@@ -984,7 +986,8 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
     "types",
     multiple=True,
     metavar="TYPE",
-    help="only records of this `type`; repeat for more; an unknown one matches nothing",
+    help="only records of this `type`, and any `interaction_gap`, which marks lost ones; "
+    "repeat for more; an unknown type is not refused",
 )
 def observations(
     page_dir: Path,
@@ -994,10 +997,9 @@ def observations(
     types: tuple[str, ...],
 ) -> None:
     """Print diagnostics, oldest first, one JSON record a line: gestures in the user's
-    browser, request timings and `leaf` commands.
+    browser, request timings, `leaf` commands and, as type `event`, the page's event log.
 
-    What the user sent is in `leaf page events`. This acknowledges no update. A gesture's
-    record names the kind of control and the command it ran, and holds typed, pasted or
+    This acknowledges no update. A gesture's record names the kind of control and the command it ran, and holds typed, pasted or
     selected text only if `full_trace = true` stood in ~/.config/leaf/config.toml when it
     was written.
     """
@@ -1049,8 +1051,8 @@ def claim(page_dir: Path, alongside: bool) -> dict:
 def release(page_dir: Path) -> dict:
     """Drop this session's claim on PAGE, whatever it leaves undone.
 
-    Notes the unread updates, owed answers and open tasks left behind, over which `leaf
-    page close` refuses. A session server stops once no session holds its page; a
+    Notes the unread updates, owed answers and open tasks left behind; `leaf page close`
+    refuses while any remain. A session server stops once no session holds its page; a
     persistent one keeps running. Works on a page this Leaf can't read. Refuses while
     another session holds PAGE.
     """
@@ -1371,10 +1373,11 @@ def serve_flags(*lifetimes: str):
         command = click.option(
             "--host",
             metavar="NAME",
-            help="put NAME in the URL and listen on every network, for a user elsewhere; "
-            "localhost or a loopback address listens on this machine alone; kept for "
-            "later starts. A page's first start takes `host` from "
-            "~/.config/leaf/config.toml",
+            help="put NAME in the URL and listen on every network, for a user the default "
+            "address can't reach; localhost or a loopback address listens on this machine "
+            "alone; kept for later starts. The default is `host` in "
+            "~/.config/leaf/config.toml, else the address an SSH session arrived at, else "
+            "loopback",
         )(command)
         return click.option(
             "--lifetime",
@@ -1650,11 +1653,12 @@ def thread_create(
     """Open a thread on the words --quote gives or on --element, or, with neither, on the
     page as a whole. The printed record's `id` is the thread's.
 
-    The text is Markdown. HTML in it draws, and is checked before the thread opens. A --question is answered by a
-    widget in the text that asks (such as an `lf-options` choice), or else by the user's
-    next message in the thread. The saved source goes live first, so --quote its words. A
-    quote the page doesn't hold exactly once is noted, and the thread then stands on its
-    element or, with none, in Threads.
+    The text is Markdown. HTML in it draws, and is checked before the thread opens. A
+    --question is answered by a widget in the text that asks (such as an `lf-options`
+    choice), or else by the user's next message in the thread. The saved source goes live
+    first, so --quote its words. A quote Leaf doesn't find exactly once in the page's files
+    is noted; unless the page as drawn shows it once, the thread stands on its element or,
+    with none, in Threads.
     """
     from leaf.agents.thread import cmd_comment
     from leaf.pages.render_check.messages import message_check
@@ -1678,7 +1682,9 @@ def thread_create(
 @thread.command("reply", short_help="Answer an update, or add a message to a thread.")
 @click.argument("destination", metavar="REFERENCE_OR_PAGE")
 @click.argument("message", metavar="[MESSAGE]", required=False)
-@click.option("--done", is_flag=True, help="answer: the reply delivers all that was asked")
+@click.option(
+    "--done", is_flag=True, help="answer: the reply delivers all that was asked"
+)
 @click.option(
     "--no-reply",
     is_flag=True,
@@ -1765,8 +1771,8 @@ def thread_reply(
 
     \b
     leaf thread reply REF ...            answers the update whose `answer.ref` is REF, in
-                                         its delivery, or in `activity.answers` in page
-                                         state once that has reached you
+                                         its delivery and, once you have received that, in
+                                         `activity.answers` in `leaf page state`
     leaf thread reply PAGE MESSAGE ...   adds to MESSAGE's thread, and answers nothing
 
     An answer needs exactly one of --done, --no-reply, --task and --question, which say
@@ -1776,7 +1782,7 @@ def thread_reply(
     The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply
     but --ephemeral activates the saved source, and is refused while that is invalid.
 
-    A reply reopens a thread you resolved, unless --resolve closes it again. One the user
+    A message reopens a thread you resolved, unless --resolve closes it again. One the user
     resolved stays resolved unless the reply asks something or you run `leaf thread reopen`.
     Only the reply's own record is printed.
     """
@@ -1922,7 +1928,7 @@ def thread_resolve(page_dir: Path, message: str) -> dict:
     """Resolve the thread MESSAGE is in.
 
     This takes the questions asked in it off On Me, as where the user answered one
-    elsewhere, and drops any answer you owe there; reopening the thread brings them back.
+    elsewhere, and drops any answer you owe there, until the thread is reopened.
     The user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
     thread current", says when you may. To add a last word in the same step, use `leaf
     thread reply --resolve` instead.
@@ -1937,7 +1943,8 @@ def thread_resolve(page_dir: Path, message: str) -> dict:
 @click.argument("message", metavar="MESSAGE")
 def thread_reopen(page_dir: Path, message: str) -> dict:
     """Reopen the thread MESSAGE is in, which puts one the user resolved back in their
-    list. A question their resolving ended stays ended. The Leaf skill's
+    list. It brings back the questions your resolving ended, but not those the user's
+    resolving ended. The Leaf skill's
     references/threads.md, "Keeping a thread current", says when to.
     """
     from leaf.agents.thread import cmd_reopen
@@ -2011,7 +2018,7 @@ def task_create(
 @click.argument("item", metavar="ID")
 def task_show(page_dir: Path, item: str) -> dict:
     """Print one task by ID, ended or not, with its `state` and `outcome`. This only reads,
-    on a page another session holds too."""
+    so it works on a page another session holds."""
     from leaf.commands.tasks import cmd_show
 
     return cmd_show(page_dir, item)

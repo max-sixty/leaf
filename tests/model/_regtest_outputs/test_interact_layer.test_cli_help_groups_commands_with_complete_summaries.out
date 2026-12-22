@@ -88,9 +88,10 @@ Usage: leaf page [OPTIONS] COMMAND [ARGS]...
   Create, check, stamp, and read pages.
 
   The author writes PAGE/index.html and PAGE/page/. A valid save goes live
-  without a command where the page is served, and otherwise with the next
-  command that activates it. An invalid save leaves the last valid one live; an
-  error only a browser finds doesn't make a save invalid.
+  without a command where the page is served, and otherwise when a command such
+  as `leaf page state` or `leaf thread reply` next activates it. An invalid save
+  leaves the last valid one live; an error only a browser finds doesn't make a
+  save invalid.
 
 Options:
   --help  Show this message and exit.

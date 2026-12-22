@@ -1400,14 +1400,14 @@ def proxy_note_own_annotations(page: Page) -> None:
 
 def proxy_drawing(page: Page) -> None:
     """A diagram's own response proxy focused, which rings the diagram."""
-    page.get_by_role("tab", name="Behavior diff").click()
+    page.get_by_role("tab", name="Selecting a row").click()
     focus_proxy(page, PROXY_OF, "PreparedDiff", "whole")
 
 
 def proxy_part(page: Page) -> None:
     """The response proxy of one of a diagram's declared parts focused, which rings the
     part in its own contour."""
-    page.get_by_role("tab", name="Behavior diff").click()
+    page.get_by_role("tab", name="Selecting a row").click()
     focus_proxy(page, PROXY_OF, "PreparedDiff")
 
 

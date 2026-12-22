@@ -1,12 +1,13 @@
 # Browser support gaps
 
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
-Chrome and Edge need version 132, and Safari needs 18.2 (iOS 18.2). Before 18, Safari
-shows the page to read, under a notice naming the versions, and takes no comments or
-answers. The first section lists the differences someone reading a page may notice. The
-rest is for whoever changes Leaf: each gap that Leaf works around or accepts, and how to
-tell when a browser has closed it. The file covers the gaps found so far, so a feature
-that isn't here may still differ.
+Chrome and Edge need version 132, and Safari needs 18.6 (iOS 18.6). Safari 18.2 takes
+answers, but its floating panel stands at the page's foot; the versions between are
+untried. Before 18, Safari shows the page to read, under a notice naming the versions,
+and takes no comments or answers. The first section lists the differences someone
+reading a page may notice. The rest is for whoever changes Leaf: each gap that Leaf
+works around or accepts, and how to tell when a browser has closed it. The file covers
+the gaps found so far, so a feature that isn't here may still differ.
 
 ## Differences you may notice
 
@@ -523,12 +524,13 @@ takes them as plain arguments and throws at the options. Chrome has no such call
 the edge of the tree the selection began in, though Chrome paints both sides. Delete
 each form once the browsers that need it are below the versions at the top of this file.
 
-### What Safari lacks before 18, 18.2, 26, 26.2 and 27.3
+### What Safari lacks before 18, 18.6, 26, 26.2 and 27.3
 
 - **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
   browser away.
-- **Before 18.2**, a container (`container-type`) holds the fixed boxes inside it. `body`
-  is one, so the floating panel stands at the page's foot rather than the window's.
+- **In 18.2, though not in 18.6**, a container (`container-type`) holds the fixed boxes
+  inside it. `body` is one, so the floating panel stands at the page's foot rather than
+  the window's. Playwright's build that calls itself 18.2 doesn't show it.
 - **Before 26**, anchor positioning, so a box Leaf anchors stands where the page's flow
   leaves it. Leaf makes up for none of that. A computed style there has no `anchorName` or
   `positionAnchor`.

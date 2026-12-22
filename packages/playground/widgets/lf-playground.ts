@@ -27,7 +27,8 @@
  *   never touched. So field and slice edits live in `Kept` (`kept: ["unsent"]`), shared
  *   across mounted copies and surviving remounts and reloads, until the log's `tune`
  *   holds them. What is never recorded, an `explore` playground's edits and every Scene
- *   control's, stays there. A control put back to the author's value counts as untouched.
+ *   control's, stays there. A control put back to the author's value counts as untouched,
+ *   unless they last sent another value for it.
  * - Writes each submitted and dialog field on `<lf-playground>` (`data-lf-playground-field-*`
  *   and `--lf-playground-field-*`) and forwards both through `SampleHostShare`. */
 import {
@@ -77,6 +78,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { holdsSecret } from "/runtime/lib/secret-field.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
 import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
@@ -99,7 +101,9 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-const UNHELD = new Set(["button", "submit", "reset", "image", "file", "password"]);
+const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
+const unheld = (type: string, autocomplete?: string | null) =>
+  UNHELD.has(type) || holdsSecret(type, autocomplete ?? "");
 const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 const UNDO_WORDS = "Undo choice";
 const UPDATE_WORDS = "Update choice";
@@ -515,7 +519,7 @@ function parseFormFromSource(props: Props): ParsedForm {
           child.attrs.name
         ) {
           const type = (child.attrs.type ?? "text").toLowerCase();
-          if (child.tag !== "input" || !UNHELD.has(type)) {
+          if (child.tag === "select" || !unheld(type, child.attrs.autocomplete)) {
             const name = child.attrs.name;
             if (options.owned || !controls.has(name))
               options.target.set(name, [...(options.target.get(name) ?? []), child]);
@@ -627,6 +631,11 @@ function recordedChoice(state: WidgetState | undefined) {
     instruction:
       typeof choice.detail.instruction === "string" ? choice.detail.instruction : null,
   };
+}
+
+function changedSinceSent(state: WidgetState | undefined, name: string, value: Json) {
+  const sent = recordedChoice(state)?.values;
+  return sent !== undefined && Object.hasOwn(sent, name) && !same(sent[name], value);
 }
 
 function tuneValues(state: WidgetState | undefined) {
@@ -958,8 +967,11 @@ function restore(model: Model, { fields, dialogFields }: ParsedForm, props: Prop
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;
     // One put back to the author's value follows them, even while the log still holds
-    // what the person had set.
-    const follows = needsSend && same(value, model.defaults[name]);
+    // what the person had set, unless they last sent another.
+    const follows =
+      needsSend &&
+      same(value, model.defaults[name]) &&
+      !changedSinceSent(props.state, name, value);
     candidate[name] = follows ? defaults[name] : value;
     retained[name] = needsSend;
   }
@@ -982,13 +994,16 @@ function commit(props: Props, model: Model) {
   const values = { ...model.pending, ...model.values };
   const tuned = tuneValues(props.state) ?? {};
   const recorded = { ...model.defaults, ...tuned };
-  // What the person set: a value the author hasn't, or one the log holds that this
-  // gesture leaves alone. The rest follow the author.
+  // What the person set: a value the author hasn't, one they changed after sending
+  // another, or one the log holds that this gesture leaves alone. The rest follow the
+  // author.
   const set = Object.fromEntries(
     Object.entries(values).filter(
       ([name, value]) =>
         !same(value, model.defaults[name]) ||
-        (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
+        (Object.hasOwn(model.retained, name)
+          ? changedSinceSent(props.state, name, value)
+          : Object.hasOwn(tuned, name)),
     ),
   );
   if (!records || same(set, tuned)) {
@@ -1163,7 +1178,11 @@ function fieldControls(host: HTMLElement, member = memberOf(host), name?: string
   for (const control of host.querySelectorAll<FieldControl>(selector)) {
     if (isGenerated(host, control)) continue;
     if (!member(control)) continue;
-    if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
+    if (
+      !(control instanceof HTMLSelectElement) &&
+      unheld(control.type, control.getAttribute("autocomplete"))
+    )
+      continue;
     found.set(control.name, [...(found.get(control.name) ?? []), control]);
   }
   return found;

@@ -15,6 +15,8 @@ from render_harness import (
 )
 
 
+# `sample_records` names each sample by its template, which only a full trace keeps.
+@pytest.mark.usefixtures("full_trace")
 def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, serve):
     page = open_page(
         browser,

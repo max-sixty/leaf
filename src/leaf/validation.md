@@ -34,6 +34,9 @@ These are the decisions behind them:
   identity, and declarations about the whole document (`<base>`, an http-equiv `<meta>`,
   an import map). A message can't hold a `<base>`, such a `<meta>` or an import map
   either, because it is drawn in every revision.
+- **A message can't hold markup that turbohtml's sanitizer removes under every policy**
+  (`message-markup`). A message often quotes markup, and Markdown would draw it rather
+  than show it as words.
 - **`lf-` and `data-lf-` names are Leaf's**, for the names it uses now and any it adds
   later. The exception is the `lf-` classes that Leaf offers for pages to write in their
   own markup (`structure.AUTHORED_CLASSES`).
@@ -71,10 +74,11 @@ none, every browser check is skipped with a note and changes no exit status, sin
 page reports the same errors whenever a browser draws it.
 
 **Page code.** Plain `page check` also runs the page once in a browser if it carries
-code of its own, or places a widget that draws a data body or page media, which only the
-widget's module can judge (`source/browser_judged.py`). It fails on whatever the runtime
-would post as an `error` event. A message whose markup places such a widget is run the
-same way before it posts, and before the command takes the page's lock.
+code of its own, or places a widget that draws a data body or page media or holds native
+controls, which only the widget's module can judge (`source/browser_judged.py`). It
+fails on whatever the runtime would post as an `error` event. A message whose markup
+places such a widget is run the same way before it posts, and before the command takes
+the page's lock.
 
 **`page check --render`** draws the page at a sweep of window sizes and looks for faults
 at each. It starts from the window and color scheme of the browser that last showed the
@@ -103,7 +107,8 @@ implementation, which the suite calls over the shipped examples.
 
 A page has no content security policy. Its code is its author's, and may load, fetch and
 compile what it likes. Nor does it say who may frame it, so a local or hosted shell can
-embed it.
+embed it. An SVG in page media answers under a `sandbox` policy, so it opens as a
+picture.
 
 Access rests on the key in a cookie (`serving/http_security.py`):
 

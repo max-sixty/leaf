@@ -4120,10 +4120,17 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
 
 
 @pytest.mark.parametrize(
-    "example, control", [("p-values", "#heads"), ("shadow-scale", ".ws-add")]
+    "source, control",
+    [
+        ("p-values", "#heads"),
+        ("shadow-scale", ".ws-add"),
+        ("website", "nav.sitenav .brand"),
+    ],
 )
-def test_an_example_s_small_controls_take_a_finger(browser, serve, example, control):
-    page = open_page(browser, serve(named_source(example)))
+def test_a_published_page_s_small_controls_take_a_finger(
+    browser, serve, source, control
+):
+    page = open_page(browser, serve(named_source(source)))
     resized(page, 390, 844)
     box = page.locator(control).bounding_box()
     assert min(box["width"], box["height"]) >= 24

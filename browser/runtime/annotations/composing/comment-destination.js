@@ -60,6 +60,7 @@ import { ThreadActions } from "../../records/thread/actions.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
+import { ThreadsHere } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
@@ -98,16 +99,6 @@ export class PageField extends Context.Service
 
  ()("leaf/PageField") {}
 
-
-
-
-/** Where the user is among the page's threads, which the thread's destinations read
- *  (records/thread/destination.js) and the application provides: the thread drawn with
- *  the place they stand at (`threadHere`), and the thread there whether or not it is
- *  drawn (`threadAtCurrentLocation`). */
-export class ThreadsHere extends Context.Service                   ()(
-  "leaf/ThreadsHere",
-) {}
 // What a destination's press acts by: the page's field, and the thread acts that open a
 // thread's reply.
 
@@ -153,7 +144,7 @@ function commentDestination(get          , threads      , now = false)          
   const field = get(stood.atom)?.input ?? null;
   // Words selected on the page outrank where the user stands, and a comment on them opens
   // beside them. The box standing for those words carries c: the panel's field while it
-  // quotes them, or the box beside them. Words a press is still selecting have no box,
+  // quotes them, or the box beside them. Words a mouse is still selecting have no box,
   // though the old words' box stands until the press completes. Only the box needs to know
   // which words are selected, so the title and the press read none of them.
   if (anchoringIsReady(get) && holdsSelectedWords(get))

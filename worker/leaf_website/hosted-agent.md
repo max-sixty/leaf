@@ -18,6 +18,8 @@ The answer.
 EOF
 ```
 
+Every reply is `--done`, and comes after any change it names.
+
 Some comments get only that, in a sentence or two, and the page stays as it is:
 
 - thanks, a joke, or a remark that asks for nothing;
@@ -33,10 +35,10 @@ leaf.page still stores it, with no end date, only because nothing deletes copies
 they can't delete it themselves. No other visitor can open it, but whoever runs leaf.page
 can read all of this.
 
-For any other comment, do these four in order:
+For any other comment, a question too, do these four in order:
 
-1. Post the one line of progress that the `handling` asks for, saying what you will
-   change.
+1. Before any other command, even a read, say in one line what you will change:
+   `leaf thread reply <the event's answer.ref> --ephemeral --text "<that line>"`.
 2. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search the page for whatever
    else your answer rests on. Don't print the whole file, since long output comes back
@@ -50,6 +52,26 @@ For any other comment, do these four in order:
 4. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`.
+
+An event whose `answer.kind` is `status` is something they saved or picked with a control
+instead of writing. There is no project here to change, and a reply is refused, so tell
+them what would come of it in a thread on that control. Run this, since nothing you write
+outside a command reaches them:
+
+```sh
+leaf thread create . --element <the event's widget> --title "<a few words>" <<'EOF' && leaf task status . <the event's id> done
+The message.
+EOF
+```
+
+In two or three short sentences, say what they chose, in a few words; what the agent in
+their own project would do next because of it, going by what this page says; and that
+this page has no project behind it, so nothing else changes here. Leave the page as it
+is, whatever else `handling` asks. Where one delivery holds several of these, one message
+on the last control covers them all, and each event's task still has to be ended.
+
+The one exception is a suggested rewording that they accepted or rejected: write that into
+the page as `handling` says, end its task, and open no thread.
 
 On the page and in the reply:
 

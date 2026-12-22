@@ -99,8 +99,8 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
-const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
+const UNHELD = new Set(["button", "submit", "reset", "image", "file", "password"]);
+const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 const UNDO_WORDS = "Undo choice";
 const UPDATE_WORDS = "Update choice";
 
@@ -754,8 +754,8 @@ const Model = Schema.Struct({
   defaults: Configuration,
   pending: Configuration,
   editors: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
-  // Locally edited fields/slices retained until the server admits them: `true` means
-  // unsent (waiting to commit), `false` means sent (in flight or kept after a refusal).
+  // The names whose values are the person's and not on the log: `false` once sent (in
+  // flight or kept after a refusal), otherwise `true`, in an explorer for good.
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
   authoredInstruction: Schema.String,
@@ -937,7 +937,7 @@ const withFieldDefaults = (model       , fields                  )              
 
 function restore(model       , { fields, dialogFields }            , props       ) {
   const defaults = withFieldDefaults(model, fields);
-  const recorded = tuneValues(props.state) ?? defaults;
+  const recorded = { ...defaults, ...tuneValues(props.state) };
   const kept = keptUnsent(props.kept);
   const keptKey = configurationJSON(kept);
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
@@ -957,7 +957,10 @@ function restore(model       , { fields, dialogFields }            , props      
     // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;
-    candidate[name] = value;
+    // One put back to the author's value follows them, even while the log still holds
+    // what the person had set.
+    const follows = needsSend && same(value, model.defaults[name]);
+    candidate[name] = follows ? defaults[name] : value;
     retained[name] = needsSend;
   }
   const { values, pending } = sanitizeValues(defaults, fields, candidate);
@@ -975,15 +978,20 @@ function restore(model       , { fields, dialogFields }            , props      
 
 function commit(props       , model       ) {
   const stop = Command.interrupt(Pause);
-  const explore = isExplore(props);
-  if (!explore && !props.state?.tune?.available)
-    return {
-      retained: model.retained,
-      commands: [stop, ...keepUnsent(props, model)],
-    };
+  const records = !isExplore(props) && props.state?.tune?.available;
   const values = { ...model.pending, ...model.values };
-  const recorded = tuneValues(props.state) ?? model.defaults;
-  if (explore || same(values, recorded)) {
+  const tuned = tuneValues(props.state) ?? {};
+  const recorded = { ...model.defaults, ...tuned };
+  // What the person set: a value the author hasn't, or one the log holds that this
+  // gesture leaves alone. The rest follow the author.
+  const set = Object.fromEntries(
+    Object.entries(values).filter(
+      ([name, value]) =>
+        !same(value, model.defaults[name]) ||
+        (Object.hasOwn(tuned, name) && !Object.hasOwn(model.retained, name)),
+    ),
+  );
+  if (!records || same(set, tuned)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
     const retained = Object.fromEntries(
@@ -1014,7 +1022,7 @@ function commit(props       , model       ) {
       ...keepUnsent(props, next),
       RecordAction.make({
         verb: "tune",
-        detail: { values },
+        detail: { values: set },
         says: "Changed the playground's settings",
       }).pipe(
         Command.map((delivery) =>
@@ -1504,8 +1512,8 @@ const showing = (host             , args          , changes                     
           const held = own.get(field.name) ?? scene.get(field.name) ?? [];
           for (const control of held) {
             if (next.form && own.has(field.name)) keeps(control, "form", next.form);
-            // The playground keeps this field's words, so a redraw or a reload needn't
-            // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
+            // Lets a redraw or a reload return focus to a field with no `id`
+            // (/runtime/records/carry.js).
             if (!control.id && held.length === 1)
               keeps(control, "data-lf-carry", field.name);
             if (!next.interactive) control.toggleAttribute("disabled", true);
@@ -1886,11 +1894,18 @@ export const Playground = Html.component({
     },
     AimedPreset: ($, { index }) => $.evolve({ aimed: index }),
     Reset: ($) => {
+      const { defaults } = $.model;
       const next        = {
         ...$.model,
-        values: $.model.defaults,
+        values: defaults,
         pending: {},
-        retained: retainedForTarget($.model, $.model.defaults),
+        // What the record holds goes too, so a field the author now writes the same
+        // follows them again.
+        retained: Object.fromEntries(
+          Object.keys({ ...tuneValues($.props.state), ...$.model.retained }).map(
+            (name) => [name, true],
+          ),
+        ),
       };
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands);

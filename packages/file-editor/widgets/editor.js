@@ -57,10 +57,9 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
   ".cm-content": { caretColor: "var(--lf-accent)" },
   ".cm-line": { padding: "0 .85rem" },
-  // A line another writer changed (`written`), tinted and barred in the accent.
+  // A line another writer changed (`written`), tinted in the accent.
   ".cm-line.lf-written": {
-    background:
-      "linear-gradient(to right, var(--lf-accent) 3px, oklch(from var(--lf-accent) l c h / 0.1) 3px)",
+    backgroundColor: "oklch(from var(--lf-accent) l c h / 0.1)",
   },
   // Where another writer took whole lines away, a rule in the accent across the gap.
   ".cm-line.lf-written-gap": { boxShadow: "inset 0 2px var(--lf-accent)" },
@@ -95,7 +94,6 @@ const theme = EditorView.theme({
   ".cm-deletedChunk": {
     backgroundColor: "color-mix(in srgb, var(--lf-danger) 9%, var(--lf-card))",
     padding: ".35rem .85rem",
-    borderLeft: "3px solid var(--lf-danger)",
   },
   ".cm-deletedChunk .cm-deletedText": {
     backgroundColor: "color-mix(in srgb, var(--lf-danger) 19%, transparent)",

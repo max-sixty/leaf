@@ -200,7 +200,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
             for event in event_log.read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ],
-        lambda tunes: tunes and tunes[-1]["tone"] == "bold",
+        lambda tunes: tunes and tunes[-1].get("tone") == "bold",
         failure="the press on Bold was never recorded",
     )
     check_upgraded(lambda: page.reload(wait_until="load"), title)

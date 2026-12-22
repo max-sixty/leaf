@@ -1,5 +1,6 @@
-"""What a finished hosted turn leaves on the page: the agent's own answers, and a
-failure answer for each move it left unanswered."""
+"""What the hosted agent is told with each thing a visitor sends, and what a finished
+turn leaves on the page: the agent's own answers, and a failure answer for each move it
+left unanswered."""
 
 import json
 import os
@@ -12,12 +13,14 @@ import pytest
 from interact_support import (
     PAGE,
     PAGE_GROUP,
+    PLUGIN_ROOT,
     STATED_TIMEOUT,
     CodexRollout,
     activity_reading,
     append_command,
     inlined,
     owed_answers,
+    package_path,
     page_state,
     running_http_server,
     stamp_version,
@@ -25,13 +28,14 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.codex import delivery_owed_updates, record_taken
-from leaf.agents.delivery import read_delivery
 from leaf.agents.presence import read_work
+from leaf.base.schema import kernel_registry
 from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
 from leaf.log.event_log import read_events
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records.transaction import PageTransaction
+from leaf_website import HOSTED_PACKAGE
 from leaf_website import server as website_server
 from process.website_server import (
     accept_in_turn,
@@ -160,7 +164,7 @@ class Provider:
     def send(self, socket, method, params, pending=None):
         if method != "turn/start":
             return {}
-        self.started.append(read_delivery(params["clientUserMessageId"]))
+        self.started.append(inlined(params["toolOutput"]["output"]))
         socket.turn = f"turn-{len(self.started) + 1}"
         return {"turn": {"id": socket.turn}}
 
@@ -228,6 +232,175 @@ class Provider:
 @pytest.fixture
 def provider(monkeypatch, tmp_path):
     return Provider(website_server.WebsiteCodexHarness("codex"), monkeypatch, tmp_path)
+
+
+def saved_with(turn: str) -> str:
+    """One of each control a visitor saves something with, for one of the two turns."""
+    return f"""
+<lf-group id="{turn}-ask" label="Which first?">
+  <h2 id="{turn}-ask-h">Which first?</h2>
+  <lf-options id="{turn}-options">
+    <lf-option id="{turn}-flag" label="Flag first"><p>Ship the flag.</p></lf-option>
+    <lf-option id="{turn}-fill" label="Backfill first"><p>Fill first.</p></lf-option>
+  </lf-options>
+</lf-group>
+<lf-group id="{turn}-again" label="Which store?">
+  <h2 id="{turn}-again-h">Which store?</h2>
+  <lf-options id="{turn}-undone">
+    <lf-option id="{turn}-disk" label="Disk"><p>On disk.</p></lf-option>
+    <lf-option id="{turn}-memory" label="Memory"><p>In memory.</p></lf-option>
+  </lf-options>
+</lf-group>
+<lf-group id="{turn}-tone" label="Which size?">
+  <h2 id="{turn}-tone-h">Which size?</h2>
+  <lf-playground id="{turn}-playground">
+    <aside><label>Size <input name="size" type="range" value="4"></label></aside>
+    <p id="{turn}-preview">Preview</p>
+  </lf-playground>
+</lf-group>
+<lf-group id="{turn}-words" label="How should it read?">
+  <h2 id="{turn}-words-h">How should it read?</h2>
+  <lf-draft id="{turn}-draft" required><pre>Cut the flag.</pre></lf-draft>
+</lf-group>
+<lf-suggestion id="{turn}-suggestion">
+  <lf-old><p>Refill each morning.</p></lf-old>
+  <lf-new><p>Refill when half-empty.</p></lf-new>
+</lf-suggestion>
+"""
+
+
+@pytest.fixture
+def site_page(tmp_path, monkeypatch, initialized_page):
+    """A page with the site's package, as `leaf-dev site build` publishes one."""
+    monkeypatch.chdir(tmp_path)
+    page = initialized_page(
+        tmp_path / "page",
+        ("playground", package_path(PLUGIN_ROOT / HOSTED_PACKAGE)),
+    )
+    (page / "index.html").write_text(
+        '<!doctype html><html lang="en"><head><title>Feeders</title></head>'
+        f'<body><main><h1 id="top">Feeders</h1>{saved_with("during")}'
+        f"{saved_with('start')}</main></body></html>"
+    )
+    stamp_version(page)
+    return page
+
+
+def send(page: Path, **event) -> dict:
+    return append_command(page, {"author": "user", "revision": 1, **event})
+
+
+def act(page: Path, widget: str, verb: str, **detail) -> dict:
+    return send(
+        page,
+        kind="action",
+        widget=widget,
+        verb=verb,
+        detail=detail,
+        answered=True,
+    )
+
+
+def told(delivery: dict, sent: dict[str, dict]) -> dict[str, list[str]]:
+    """The clauses beside each input of `sent` in the delivery, by its name there."""
+    [batch] = delivery["batches"]
+    beside = {event["id"]: event.get("handling", []) for event in batch["events"]}
+    return {
+        name: [batch["handling"][clause] for clause in beside[event["id"]]]
+        for name, event in sent.items()
+    }
+
+
+def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
+    site_page, provider, capsys
+):
+    """The hosted model follows a clause beside an input over its instructions, so an
+    input that reaches a running turn through the plugin's hook carries the site's
+    clauses, as one that starts a turn does. A decided suggestion is also told to be
+    written into the page, which `hosted-agent.md` leaves to that clause."""
+    page = site_page
+    threads = {
+        name: send(page, kind="comment", text=f"About the {name}.")
+        for name in ("during-reply", "during-emoji", "start-reply", "start-emoji")
+    }
+    turn = provider.first_turn(page)
+    picked = {
+        turn: act(page, f"{turn}-undone", "choose", value=[f"{turn}-disk"])
+        for turn in ("during", "start")
+    }
+    provider.rollout.hooked(provider.tool_step(capsys))
+
+    def inputs(turn: str) -> dict[str, dict]:
+        return {
+            "comment": send(page, kind="comment", text="Say when each is refilled."),
+            "reply": send(
+                page,
+                kind="reply",
+                parent=threads[f"{turn}-reply"]["id"],
+                text="And who does it?",
+            ),
+            "emoji": send(
+                page,
+                kind="reply",
+                parent=threads[f"{turn}-emoji"]["id"],
+                emoji="🤔",
+            ),
+            "option": act(page, f"{turn}-options", "choose", value=[f"{turn}-flag"]),
+            "playground": act(
+                page,
+                f"{turn}-playground",
+                "choose",
+                values={"size": "7"},
+                changed=["size"],
+                instruction="Set the size to 7.",
+            ),
+            "draft": act(page, f"{turn}-draft", "edit", value="Keep the flag."),
+            "suggestion": act(page, f"{turn}-suggestion", "decide", outcome="accept"),
+            "undo": append_command(
+                page,
+                {
+                    "kind": "undo",
+                    "author": "user",
+                    "undoes": picked[turn]["id"],
+                    "answered": False,
+                },
+            ),
+        }
+
+    during = inputs("during")
+    output = provider.tool_step(capsys)
+    context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+    in_turn = told(inlined(context), during)
+    provider.rollout.hooked(output)
+
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+    start = inputs("start")
+    provider.harness.attach(page, start["comment"]["id"])
+    provider.settle()
+    at_start = told(provider.started[-1], start)
+
+    assert in_turn == at_start
+    answered = [clauses for name, clauses in in_turn.items() if name != "undo"]
+    assert all("“On leaf.page”" in clauses[-1] for clauses in answered)
+    [decide] = [
+        clause["text"]
+        for clause in kernel_registry()["$events"]["handling"]["action"]
+        if clause.get("when", {}).get("properties", {}).get("verb")
+    ]
+    assert decide in in_turn["suggestion"]
+
+
+def test_the_site_changes_only_how_a_visitor_is_answered():
+    """A package restates an answer's clauses as one list, so the site's lists repeat
+    each of Leaf's for a particular case and replace only what every answer is told."""
+    leaf = kernel_registry()["$events"]["answering"]
+    package = json.loads((PLUGIN_ROOT / HOSTED_PACKAGE / "registry.json").read_text())
+    assert package.keys() == {"$events"}
+    assert package["$events"].keys() == {"answering"}
+    for shape, [own, *kept] in package["$events"]["answering"].items():
+        assert "“On leaf.page”" in own["text"]
+        assert kept == [clause for clause in leaf[shape] if "when" in clause]
 
 
 def failures(page_dir) -> list[str]:

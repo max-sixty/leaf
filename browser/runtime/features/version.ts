@@ -73,7 +73,6 @@ import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { UserIntent } from "../dom/user-intent.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -98,7 +97,6 @@ import {
   type RevisionPlan,
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-import type { replyDestination } from "../records/thread/focus.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -145,7 +143,7 @@ import {
   bindComparisonSelection,
   holdFailedSave,
   revisionBase,
-  stamped,
+  listed,
   versionPicker,
   versionToken,
 } from "./version-picker.js";
@@ -671,18 +669,6 @@ export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
     });
 };
 
-// A press names one stamped version, so pressing the current one again is the way off
-// it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
-// opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-const pressComparison = (version: number | null) => {
-  if (version === null) return;
-  const entry = stamped(version);
-  if (!entry) return;
-  return readAtom(selectedBaseAtom)?.revision === entry.revision
-    ? endComparison()
-    : showComparison(revisionBase(entry));
-};
-
 bindComparisonSelection(comparisonSelectionAtom);
 
 const underSource = (
@@ -725,21 +711,16 @@ export function comparisonChanges(
   });
 }
 
-type LocationKeeper = () => ((intent: UserIntent) => unknown) | null;
-
 export function createVersionController({
   initialDocument,
-  openThread,
   midComposition,
   hasPending,
   readAndApply,
   syncLayout,
-  patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
 }: {
   initialDocument: NonNullable<ReturnType<typeof takeInitialDocument>>;
-  openThread: Parameters<typeof replyDestination>[1];
   midComposition: (
     get: AtomRead,
     intact?: (node: Element | null | undefined) => boolean,
@@ -747,7 +728,6 @@ export function createVersionController({
   hasPending: (get: AtomRead) => boolean;
   readAndApply: () => unknown;
   syncLayout: () => unknown;
-  patchLocations: readonly LocationKeeper[];
   captureQuestionCurrentLocation: () => string | null;
   restoreQuestionCurrentLocation: (currentLocation: string | null) => void;
 }) {
@@ -761,7 +741,6 @@ export function createVersionController({
   const heldBy = createStateAtom<Atom.Atom<boolean> | null>(null);
 
   const continuity = createVersionContinuity({
-    openThread,
     captureQuestionCurrentLocation,
     restoreQuestionCurrentLocation,
   });
@@ -769,9 +748,8 @@ export function createVersionController({
   // A stamped version is historical and always pins. The active working document owns
   // the live root, whether or not that revision has already received a stamp.
   let forceActivation = false;
-  const goVersion = (version: number) => {
-    if (version === runtime.currentStamp) return;
-    const target = stamped(version);
+  const goVersion = (revision: number) => {
+    const target = listed(revision);
     if (!target) return;
     const url = new URL(pageUrl(target.url.slice(1)));
     url.searchParams.set("pin", "");
@@ -780,6 +758,8 @@ export function createVersionController({
   const goActive = () => {
     if (!runtime.active) return;
     if (LIVE_ROOT) {
+      // A reload onto a new Leaf that waits for the user brings the latest page with it.
+      if (getService(ServerClient).takeReload()) return;
       if (runtime.showsActive) return;
       forceActivation = true;
       readAndApply();
@@ -797,9 +777,6 @@ export function createVersionController({
     forceActivation = false;
     const currentIntent = retainUserIntent();
     const view = continuity.captureView();
-    const restoreLocations = patchLocations
-      .map((keep) => keep())
-      .filter((restore) => restore !== null);
     const editingContinuity = continuity.captureEditingContinuity();
     const live = pageDocument();
     const outgoing = authoredSource;
@@ -907,8 +884,6 @@ export function createVersionController({
           if (currentIntent()) {
             continuity.restoreView(view, currentIntent);
             restoreCarryScroll();
-            for (const restore of restoreLocations)
-              void continuity.landContinuity(() => restore(currentIntent));
             await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
           }
           const widgets = readApplication().effective.widgets;
@@ -1051,14 +1026,23 @@ export function createVersionController({
         versionPicker.configure({
           activate: (entry) => {
             if (entry.current) {
-              if (readAtom(selectedBaseAtom) !== null) endComparison();
+              endComparison();
               if (entry.active && !LIVE_ROOT) goActive();
               return;
             }
             if (entry.active) goActive();
-            else if (entry.version !== null) goVersion(entry.version);
+            else goVersion(entry.revision);
           },
-          compare: pressComparison,
+          // A press names one listed revision, so pressing the current one again is the
+          // way off it: Compare is a toggle where it is lit and a switch of base where it
+          // isn't. Versions opens on its version, so `g V v` is the keyboard's way off,
+          // from whichever base.
+          compare: (revision) => {
+            const entry = listed(revision);
+            if (!entry) return;
+            if (readAtom(selectedBaseAtom)?.revision === revision) endComparison();
+            else showComparison(revisionBase(entry));
+          },
           latest: goActive,
         }),
       ),

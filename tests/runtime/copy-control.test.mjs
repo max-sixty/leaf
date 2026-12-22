@@ -5,7 +5,7 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
 
 test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", async (t) => {

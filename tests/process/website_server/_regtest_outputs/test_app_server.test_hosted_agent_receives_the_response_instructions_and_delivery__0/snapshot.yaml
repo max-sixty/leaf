@@ -28,6 +28,8 @@ thread/start:
     EOF
     ```
 
+    Every reply is `--done`, and comes after any change it names.
+
     Some comments get only that, in a sentence or two, and the page stays as it is:
 
     - thanks, a joke, or a remark that asks for nothing;
@@ -43,10 +45,10 @@ thread/start:
     they can't delete it themselves. No other visitor can open it, but whoever runs leaf.page
     can read all of this.
 
-    For any other comment, do these four in order:
+    For any other comment, a question too, do these four in order:
 
-    1. Post the one line of progress that the `handling` asks for, saying what you will
-       change.
+    1. Before any other command, even a read, say in one line what you will change:
+       `leaf thread reply <the event's answer.ref> --ephemeral --text "<that line>"`.
     2. Read the page around their passage. Find its element's id in `index.html` with
        `grep -n`, print the lines about it with `sed -n`, and search the page for whatever
        else your answer rests on. Don't print the whole file, since long output comes back
@@ -60,6 +62,26 @@ thread/start:
     4. Answer in two or three sentences: first every question they asked, then what you
        changed. If that is away from their passage, link it by its element's id, as in
        `[the introduction](#intro)`.
+
+    An event whose `answer.kind` is `status` is something they saved or picked with a control
+    instead of writing. There is no project here to change, and a reply is refused, so tell
+    them what would come of it in a thread on that control. Run this, since nothing you write
+    outside a command reaches them:
+
+    ```sh
+    leaf thread create . --element <the event's widget> --title "<a few words>" <<'EOF' && leaf task status . <the event's id> done
+    The message.
+    EOF
+    ```
+
+    In two or three short sentences, say what they chose, in a few words; what the agent in
+    their own project would do next because of it, going by what this page says; and that
+    this page has no project behind it, so nothing else changes here. Leave the page as it
+    is, whatever else `handling` asks. Where one delivery holds several of these, one message
+    on the last control covers them all, and each event's task still has to be ended.
+
+    The one exception is a suggested rewording that they accepted or rejected: write that into
+    the page as `handling` says, end its task, and open no thread.
 
     On the page and in the reply:
 
@@ -148,8 +170,7 @@ turn/start:
           }
          ],
          "handling": {
-          "h1": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome.",
-          "h2": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`)."
+          "h1": "Post one line of progress first, then change the page and answer, each as your instructions say under “On leaf.page”."
          },
          "events": [
           {
@@ -175,8 +196,7 @@ turn/start:
             "ref": "00000001:0:user-event"
            },
            "handling": [
-            "h1",
-            "h2"
+            "h1"
            ]
           }
          ]

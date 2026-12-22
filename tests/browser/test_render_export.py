@@ -53,6 +53,8 @@ from journeys.test_render_export import (  # noqa: F401 (fixtures)
     requested_documents,
 )
 
+COPY = "this is a copy, so answer by replying to the message it came with"
+
 
 @pytest.mark.parametrize("draft", [False, True], ids=["stamped", "draft"])
 def test_interactive_export_with_a_question_reaches_application_presentation(
@@ -277,9 +279,7 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     assert page.url.endswith("#destination")
 
     expect(page.locator("#offline-widget #choose")).to_be_disabled()
-    expect(page.locator("#offline-widget #unavailable")).to_have_text(
-        "no agent or server is available"
-    )
+    expect(page.locator("#offline-widget #unavailable")).to_have_text(COPY)
     page.locator("#offline-widget #force-attempt").click()
     expect(page.locator("#offline-widget #attempt-results")).to_have_text(
         "unrecorded,unrecorded"
@@ -396,6 +396,142 @@ plot.fillRect(0, 0, 30, 20);
     ) != page.locator("#sample-code code").evaluate(
         "code => getComputedStyle(code).color"
     )
+
+
+def test_a_copy_s_forms_keep_their_words_and_say_how_to_answer(
+    browser, serve, tmp_path
+):
+    """No press or Enter in a copy reloads it or clears a field, whichever kind of copy
+    it is and whether a widget or the author wrote the form, and each form says once how
+    to answer. A form that another server answers still sends."""
+    serve(
+        leaf_page(
+            "Forms in a copy",
+            """
+<h1>Forms in a copy</h1>
+<lf-group id="ask"><h2>Which venue?</h2>
+<lf-playground id="venue" submit-label="Send my answer">
+<aside><label id="note">Note <input type="text" name="note"></label></aside>
+<lf-playground-output>Book it.</lf-playground-output>
+</lf-playground></lf-group>
+<form id="food"><label>Diet <input name="method"></label>
+<label><input type="checkbox" name="lunch"> Lunch</label> <button>Send</button></form>
+<form id="find"><label>Find <input name="find"></label></form>
+<form id="elsewhere" action="https://example.com/search"><label>Search <input name="q"></label> <button>Search</button></form>
+""",
+        )
+    )
+    for kind, runtime in (("static", False), ("interactive", True)):
+        out = tmp_path / f"{kind}.html"
+        exporting_model.cmd_export(serve.page_dir, out, None, runtime=runtime)
+        page = browser.new_context(java_script_enabled=runtime).new_page()
+        page.route(
+            "https://example.com/**",
+            lambda route: route.fulfill(
+                body="<!doctype html>Found", content_type="text/html"
+            ),
+        )
+        page.goto(out.as_uri(), wait_until="load")
+        if runtime:
+            expect(page.locator("body")).to_have_attribute(
+                "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
+            )
+        loads = []
+        page.on("framenavigated", lambda frame, loads=loads: loads.append(frame.url))
+        note = page.locator("#venue input")
+        diet = page.locator("#food input[name=method]")
+        lunch = page.locator("#food input[name=lunch]")
+        find = page.locator("#find input")
+        for field in (note, diet, find):
+            field.fill("Nut allergy")
+        lunch.check()
+        for field in (note, find, diet):
+            field.press("Enter")
+        page.locator("#venue .lf-playground-submit").click(force=True)
+        page.locator("#food button").click(force=True)
+        expect(page.locator("#food button")).to_be_disabled()
+        expect(page.locator("#food")).to_contain_text(f"{COPY[0].upper()}{COPY[1:]}.")
+        expect(page.locator("#venue").get_by_text(COPY)).to_have_count(1)
+
+        # A navigation any press began would land before this one does.
+        page.locator("#elsewhere input").fill("barn")
+        for field in (note, diet, find):
+            expect(field).to_have_value("Nut allergy")
+        expect(lunch).to_be_checked()
+        page.locator("#elsewhere button").click()
+        page.wait_for_url("https://example.com/**")
+        assert loads == ["https://example.com/search?q=barn"], kind
+        page.context.close()
+
+
+def test_a_copy_on_a_phone_fits_its_drawings_and_shows_typed_words_alone(
+    browser, serve, tmp_path
+):
+    """The file is drawn once, on a desktop, so on a phone a chart keeps no blank room
+    round it, a comparison shows both of its captures whole, and words typed over a
+    placeholder replace it."""
+    before, after = (
+        solid_png(1600, 800, rgb) for rgb in ((40, 90, 160), (160, 90, 40))
+    )
+    media = {
+        f"/media/{hashlib.sha256(image).hexdigest()[:16]}.png": image
+        for image in (before, after)
+    }
+    shots = list(media)
+    serve(
+        leaf_page(
+            "On a phone",
+            '<h1>On a phone</h1><lf-chart id="load"><pre>{ariaLabel: "Load by plan", '
+            "marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart>"
+            f'<lf-shot id="runs" alt="the runs" before="{shots[0]}" '
+            f'after="{shots[1]}"></lf-shot>'
+            f'<lf-shot id="pair" view="pair" alt="the pair" before="{shots[0]}" '
+            f'after="{shots[1]}"></lf-shot>'
+            '<lf-group id="ask"><h2>Which?</h2><lf-options id="pick">'
+            '<lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option>'
+            "</lf-options></lf-group>",
+        ),
+        media=media,
+    )
+    out = tmp_path / "phone.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    # Playwright reads into a shadow root only where it is open.
+    out.write_text(
+        out.read_text(encoding="utf-8-sig").replace(
+            'shadowrootmode="closed"', 'shadowrootmode="open"'
+        ),
+        encoding="utf-8",
+    )
+    page = browser.new_context(
+        java_script_enabled=False, viewport={"width": 390, "height": 844}
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    drawing = page.locator("#load .lf-chart-drawing").bounding_box()
+    chart = page.locator("#load svg[role=img]")
+    assert drawing["height"] == pytest.approx(chart.bounding_box()["height"], abs=1)
+    width, height = chart.evaluate("svg => [svg.clientWidth, svg.clientHeight]")
+    view = chart.evaluate(
+        "svg => [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height]"
+    )
+    assert width / height == pytest.approx(view[0] / view[1], rel=0.02)
+
+    for shot in ("#runs", "#pair"):
+        stage = page.locator(f"{shot} .lf-shotstage").bounding_box()
+        pictures = page.locator(f"{shot} .lf-shotviewport")
+        expect(pictures).to_have_count(2)
+        for picture in pictures.all():
+            box = picture.bounding_box()
+            assert stage["x"] <= box["x"]
+            assert box["x"] + box["width"] <= stage["x"] + stage["width"]
+            assert box["width"] / box["height"] == pytest.approx(2, rel=0.02)
+
+    placeholder = page.locator("#pick .lf-field-placeholder")
+    expect(placeholder).to_be_visible()
+    field = page.locator("#pick .lf-field-rest")
+    expect(field).to_have_attribute("placeholder", "Add another option…")
+    field.fill("Later")
+    expect(placeholder).to_be_hidden()
 
 
 def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):
@@ -862,6 +998,20 @@ def test_an_export_keeps_a_trace_s_images_offline(browser, serve, tmp_path):
     assert [url for url in requests() if not url.startswith(("blob:", "data:"))] == [
         out.as_uri()
     ]
+
+
+def test_an_interactive_export_opens_where_the_browser_decodes_no_base64_bytes(
+    browser, serve, tmp_path
+):
+    """Chrome before 140 has no `Uint8Array.fromBase64`; the exported page still opens."""
+    serve(leaf_page("Handoff", "<h1>Handoff</h1>"))
+    out = tmp_path / "handoff.html"
+    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    page = browser.new_page()
+    page.add_init_script("delete Uint8Array.fromBase64;")
+    page.goto(out.as_uri(), wait_until="load")
+    wait_until_ready(page)
+    expect(page.get_by_role("heading", name="Handoff")).to_be_visible()
 
 
 def test_an_export_keeps_utf8(browser, serve, tmp_path):

@@ -27,8 +27,7 @@ the gaps found so far, so a feature that isn't here may still differ.
   titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
   slides differ as they do in Firefox.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
-  Mac. Before iOS 27.3 the on-screen keyboard can cover the floating panel and an open
-  comment box.
+  Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
 - **Antigravity's built-in browser.** A menu of choices is as wide as the picked one, so
   picking can shift the controls beside it.
 
@@ -245,6 +244,19 @@ avoids it.
 Recheck once the notes of a Safari release list the fix: with those rules removed, load
 a page with a titled `lf-options` group 200px wide, widen it to 402px, and compare its
 card heights with a fresh load at 402px.
+
+### A width query inside a style query before Chrome 149
+
+In Chrome 135 to 148, `@container (width >= …)` nested in `@container style(…)` never
+matches where the two find different containers. The contents map stayed an inline list
+on a wide window there. The map puts the width query outside
+(`packages/default/styles/toc.css`), which every version reads. The nested queries left,
+for full-height tab lists and playground rails (`packages/default/styles/tabs.css` and
+`packages/playground/defaults.css`), draw nothing differently in `examples/`.
+
+Recheck: `body { container-type: inline-size } main { --a: 1 } @container style(--a: 1)
+{ @container (width >= 100px) { p { color: red } } }` with a `<p>` in `<main>`; the words
+are red in 134.0.6998.35 and 149.0.7827.55 and not in 148.0.7778.96.
 
 ### Baseline content-alignment
 
@@ -471,10 +483,11 @@ load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and ru
 `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
 closes once loading 256 sections costs no more CPU that way.
 
-### Four style rules Safari 26 loses
+### Style rules Safari 26 loses
 
-Seen in Safari 26.5 on a Mac and an iPhone, and gone by 27.2. Together they drew every
-anchored comment box unstyled and as tall as the window, and took the padding from buttons.
+Seen in Safari 26.5 on a Mac, the first four on an iPhone too, and gone by 27.2. Those
+four drew every anchored comment box unstyled and as tall as the window, and took the
+padding from buttons.
 
 - **`@scope` skips an element with a shadow root**, its light children and what they
   hold, and a scope whose own root has one. The chrome's private rules are nested in
@@ -488,17 +501,24 @@ anchored comment box unstyled and as tall as the window, and took the padding fr
   for it write the longhands.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
-- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. A message's gaps
-  are spelled out by count instead (`rendered.css`), and a block's anchor name is written
-  into its style (`records/block-controls.ts`).
+- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
+  message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
+  block's anchor name is written into its style (`records/block-controls.ts`).
+- **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
+  one over an attribute is. So the boxes an option's digit stands in are always
+  positioned (`options-drawn.css`).
+- **`@container style()` is lost for the children of an element** that restyles inside a
+  `display: contents` parent. The contents map's rows are boxes of no height (`toc.css`).
 
 A page's own sheet meets the first too: its `@scope` rules miss a Leaf widget that has a
 shadow root and what stands inside one.
 
 Recheck each on a plain page: a rule in `@scope` for a custom element with a shadow root
 beside one without; `all: revert-layer` over a layered `padding-block: var(--x)`;
-`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`; and
-`CSS.supports("margin-top", "calc(attr(data-x type(<integer>), 0) * 1px)")`.
+`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`;
+`CSS.supports("margin-top", "calc(attr(data-x type(<integer>), 0) * 1px)")`; text set in
+an empty `b` under `p:has(> b:not(:empty))`; and a property set on a `p` in a
+`display: contents` box, whose child takes a color from `@container style(--on: 1)`.
 
 ## Focus, keys and selection
 
@@ -511,8 +531,10 @@ reload". Both arrive in [Safari
 `interactive-widget=resizes-content`, which keeps the floating panel and an open comment
 box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Left unguarded, since current stable browsers have all three. Playwright's Linux
-WebKit logs the unread viewport key as a console error, which
+2026). An iPhone gets a new Safari only with a new iOS, so for the ones before 27.3 Leaf
+measures the keyboard from the visible viewport (`windowHeight` in
+`browser/runtime/lib/scroll-range.ts`, `browser/runtime/dom/on-screen-keyboard.ts`), which
+can go once most iPhones run 27.3. Nothing else is guarded. Playwright's Linux WebKit logs the unread viewport key as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the

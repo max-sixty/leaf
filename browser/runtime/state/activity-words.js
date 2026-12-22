@@ -94,7 +94,7 @@ function activityFacts(
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: counts.undelivered ? `Updates are queued for ${agent}` : "",
+    waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
   });
 }
 
@@ -144,9 +144,10 @@ const appendParts = (parts        , more                 ) => {
 };
 
 // Both levels of wording follow server-owned activity. Short summaries retain the
-// actionable distinction: at work, there, away, or nobody holding the page. Whether
-// updates are queued or saved is the disclosure's; the row counts what waits on each
-// side instead (`onListWords`). The third wording is what the sentence says that the
+// actionable distinction: at work, there, away, or no agent, where the summary also says
+// that answers are saved, since no one is there to take them. Otherwise whether updates
+// are queued or saved is the disclosure's; the row counts what waits on each side
+// instead (`onListWords`). The third wording is what the sentence says that the
 // summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
 // whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
 // that asks sets. Only the agent's `detail` is in its voice; the rest is Leaf's.
@@ -160,6 +161,7 @@ function statusWords({
   nudge,
   relay,
   saved,
+  sending,
   working,
   waits,
   work,
@@ -176,14 +178,15 @@ function statusWords({
 
 
 
+
  )                                  {
   if (presence === "gone") {
-    const meanwhile = `${saved} Ask an agent session to claim this page.`;
-    return [
-      "Not on this page right now",
-      `Not on this page right now. ${meanwhile}`,
-      meanwhile,
-    ];
+    const advice =
+      "Go back to the agent's session, or start a new one, and ask it to take over this page.";
+    const explanation = `No agent is on this page. ${saved} ${advice}`;
+    return sending
+      ? ["No agent", explanation, `${saved} ${advice}`]
+      : ["No agent; answers saved", explanation, advice];
   }
   // While it works, its own sentence is the reason to look at the row, so the row keeps
   // it and the ellipsis fits it to the room the controls leave. The row carries no date:
@@ -236,8 +239,8 @@ function statusWords({
   // turn end.
   return nudge
     ? [
-        "Not answering — nudge the terminal",
-        `${dated}. ${saved} Nothing is answering them, so nudge the terminal.`,
+        "Not answering — comment again or ask in the terminal",
+        `${dated}. ${saved} Nothing is answering them. Send another comment, or ask the agent in its own window to read your comments.`,
         `${dated}. ${saved} Nothing is answering them.`,
         true,
       ]
@@ -343,7 +346,7 @@ export function pageStatus(
   const detail = onCall ? "" : activity.detail;
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
-  const saved = sending ? "Updates are still being sent." : "Updates are saved.";
+  const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
     : "Haven't checked in yet";
@@ -363,6 +366,7 @@ export function pageStatus(
     nudge: activity.intervention === "nudge",
     relay: activity.intervention === "relay" ? agent : "",
     saved,
+    sending,
     working: facts.working,
     waits: facts.waits,
     work: facts.work,
@@ -411,7 +415,7 @@ const TO_ANSWER = Object.freeze(["to answer", "to answer"]         );
 const TASK = Object.freeze(["task", "tasks"]         );
 const ON_LIST_WORDS = Object.freeze({
   question: TO_ANSWER,
-  resend: ["update to send again", "updates to send again"],
+  resend: ["to send again", "to send again"],
   answer: ["answer", "answers"],
   reply: ["reply", "replies"],
   task: TASK,

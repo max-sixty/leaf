@@ -6,7 +6,14 @@ import re
 
 import pytest
 from in_page import aims, on_lists, reading_regions, widgets_playgrounds
-from interact_support import WIDGET_FIXTURES, element_declaration, wait_for
+from interact_support import (
+    WIDGET_FIXTURES,
+    append_command,
+    element_declaration,
+    freeze_events,
+    leaf,
+    wait_for,
+)
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
@@ -33,6 +40,7 @@ from render_harness import (
     sending,
     stamp_page,
     tab_onto,
+    told,
     undo,
     wait_for_revision,
     write,
@@ -728,6 +736,76 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     expect(title).to_have_value("Ridge note; alert")
 
 
+def test_a_password_typed_in_a_playground_stays_in_its_field(browser, serve):
+    """What a user types in a password field, among the submitted controls or in the
+    Scene bar, reaches no file the page keeps, nothing the agent is handed, no exported
+    copy, no storage of the tab's and no attribute the preview reads, before they send or
+    after. The other fields go as they do without it, a form of a password alone still
+    sends its answer, and a reload empties the password."""
+
+    def ask(name, scene, fields):
+        return f"""<lf-group id="{name}-q" label="Which {name}?"><lf-playground id="{name}">
+{scene}<aside>{fields}</aside><lf-playground-output>Use it.</lf-playground-output>
+</lf-playground></lf-group>"""
+
+    def secret(name):
+        return f'<label>{name} <input type="password" name="{name}"></label>'
+
+    account = ask(
+        "account",
+        f'<form method="dialog">{secret("scene-key")}</form>',
+        f'<label>Name <input name="who"></label>{secret("key")}',
+    )
+    source = leaf_page(
+        "Sign in", f"<h1>Sign in</h1>{account}{ask('token', '', secret('pin'))}"
+    )
+    page = open_page(browser, live_url(serve(source)))
+    typed = {name: f"hunter-{name}" for name in ("scene-key", "key", "pin")}
+
+    def shown():
+        fields = page.locator("lf-playground input")
+        return dict(fields.evaluate_all("all => all.map((f) => [f.name, f.value])"))
+
+    def only_in_their_fields(*said):
+        held = page.evaluate(
+            "() => JSON.stringify([{...sessionStorage}, {...localStorage}, history.state])"
+            " + document.documentElement.outerHTML"
+        )
+        for path in serve.page_dir.rglob("*"):
+            if path.is_file():
+                held += path.read_bytes().decode(errors="replace")
+        assert [each for each in said if "Ada" not in each] == []
+        held += "".join(said)
+        assert [words for words in typed.values() if words in held] == []
+
+    with sending(page, "the settings"):
+        for name, words in typed.items():
+            page.locator(f"[name={name}]").fill(words)
+        page.locator("[name=who]").fill("Ada")
+        page.get_by_role("heading", name="Sign in").click()
+    comment = {"kind": "comment", "author": "user", "revision": 1, "text": "This one?"}
+    asked = append_command(
+        serve.page_dir, {**comment, "anchor": {"element": "account"}}
+    )
+    only_in_their_fields(json.dumps(freeze_events(serve.page_dir, [asked])))
+    for name, values in (("account", {"who": "Ada"}), ("token", {})):
+        with sending(page, f"the {name}"):
+            page.locator(f"#{name} .lf-playground-submit").click()
+        assert actions(serve.page_dir)[-1]["detail"]["values"] == values
+    assert shown() == {**typed, "who": "Ada"}
+    copy = serve.page_dir.with_name("copy.html")
+    exported = leaf(
+        "page", "export", serve.page_dir, "--draft", "--runtime", "-o", copy
+    )
+    assert exported.exit_code == 0, exported.output
+    only_in_their_fields(copy.read_text())
+    page.reload()
+    wait_until_ready(page)
+    assert shown() == {**dict.fromkeys(typed, ""), "who": "Ada"}
+    expect(panel_field(page)).to_have_js_property("value", "")
+    only_in_their_fields()
+
+
 def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     """Redrawing a field keeps typed words. Replacing a picked option restores the
     field's default even when the revision changed no defaults."""
@@ -755,6 +833,157 @@ def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     assert choice["values"]["title"] == "Ridge note"
     assert choice["values"]["tone"] == "quiet"
     assert "a quiet tone" in choice["instruction"]
+
+
+DINNER_ASKS = (
+    "sent",
+    "edited",
+    "withdrawn",
+    "unsent",
+    "renamed",
+    "enlarged",
+    "restated",
+    "restated-sent",
+    "joining",
+    "leaving",
+)
+
+
+def _dinner_form(ask, widget, fields, again=""):
+    return f"""<lf-group id="{ask}-ask"><h2>The {ask} ask</h2>
+<lf-playground id="{widget}" {again}><aside>{fields}</aside>
+<lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>"""
+
+
+def _dinner_asks(turn):
+    first = turn == "first"
+
+    def ask(name):
+        kept = name in ("renamed", "enlarged", "restated", "restated-sent")
+        field = f"{name}-{turn}" if name == "renamed" else name
+        grows = name == "enlarged" and not first
+        control = "<textarea {}></textarea>" if grows else "<input {}>"
+        by_id = control.format(f'id="{name}-field" name="{field}-id"')
+        by_name = control.format(f'name="{field}-name"')
+        by_id = f"<label>{name} by id {by_id}</label>"
+        if name == ("joining" if first else "leaving"):
+            return f"<p>{by_id}</p>"
+        fields = by_id + f"<label>{name} by name {by_name}</label>"
+        again = "restated" if name.startswith("restated") and not first else ""
+        if name in ("joining", "leaving"):
+            fields = by_id
+        return _dinner_form(name, name if kept else f"{name}-{turn}", fields, again)
+
+    cards = "".join(
+        f'''<lf-card id="{who}" label="{who}"><label>{who} by id
+<input id="{who}-note" name="note"></label></lf-card>'''
+        for who in (("ann", "bob") if first else ("bob",))
+    )
+    board = f"""<lf-board id="cooks"><lf-column id="cooking" label="Cooking">{cards}
+</lf-column></lf-board>"""
+    asks = "".join(map(ask, DINNER_ASKS)) + board if turn else ""
+    return leaf_page("Dinners", f"<h1>Dinners</h1>{asks}")
+
+
+@pytest.mark.parametrize("arrives", ["live", "live after a reload", "while away"])
+def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
+    """Words the agent has go with their question. Words the user edited since sending,
+    took back or never sent stay in their field while the next version has it, and else
+    move to Leaf's own box, each once. No field that asks something else takes them: one
+    of another widget or of none, of another name, or of a question asked again."""
+    page = open_page(browser, live_url(serve(_dinner_asks("first"))))
+    labels = page.locator("main label")
+    box = panel_field(page)
+
+    def shown():
+        return dict(
+            labels.evaluate_all(
+                "all => all.map((label) =>"
+                " [label.innerText.trim().replace(/\\s+/g, ' '), label.control.value])"
+            )
+        )
+
+    def fill(ask, words):
+        for field in labels.filter(has_text=re.compile(rf"^\s*{ask} by")).all():
+            field.locator("input").fill(words)
+
+    def of(*asks):
+        return {k: v for k, v in typed.items() if k.split(" by ")[0] in asks}
+
+    def in_box(words):
+        said = box.evaluate("box => box.value").split("\n\n")
+        assert sorted(said) == sorted(
+            f"{label}: {each}" for label, each in words.items()
+        )
+
+    for ask in (*DINNER_ASKS, "ann", "bob"):
+        fill(ask, f"Curry for {ask}")
+        if ask in ("sent", "edited", "withdrawn", "restated-sent"):
+            with sending(page, "the choice"):
+                page.locator(f"#{ask}-ask .lf-playground-submit").click()
+        if ask == "edited":
+            fill(ask, "Pasta instead")
+    page.get_by_role("heading", name="Dinners").click()
+    round_trip(page)
+    typed = shown()
+    if arrives == "live after a reload":
+        page.reload()
+        wait_until_ready(page)
+        assert shown() == typed
+        expect(box).to_have_js_property("value", "")
+    with sending(page, "the withdrawal"):
+        page.locator("#withdrawn-ask .lf-playground-submit").click()
+    if arrives == "while away":
+        page.goto("about:blank")
+        stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
+        page.go_back()
+        wait_until_ready(page)
+    else:
+        stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
+        wait_for_revision(page, 2)
+    round_trip(page)
+    stay = of("enlarged", "bob")
+    assert shown() == {k: stay.get(k, "") for k in typed if k not in of("ann")}
+    sent = of("sent", "restated-sent")
+    unsent = {k: v for k, v in typed.items() if k not in sent}
+    in_box({k: v for k, v in unsent.items() if k not in stay})
+
+    # The question asked again gets the same answer, which the user doesn't send.
+    fill("restated-sent", "Curry for restated-sent")
+    page.get_by_role("heading", name="Dinners").click()
+    round_trip(page)
+    stamp_page(serve.page_dir, _dinner_asks(None), "no questions")
+    wait_for_revision(page, 3)
+    round_trip(page)
+    in_box(unsent | of("restated-sent"))
+    # The words watch reports each field that left with words it saw typed, sent or not.
+    consume_browser_errors(page, {"code": "words-left-screen"})
+
+
+def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):
+    """A version without the form waits while the user types in it, and lands once they
+    press Submit. Its save that gives another field an id leaves that field's words
+    alone."""
+
+    def source(why, form=""):
+        why = f"<p><label>Why <input {why}></label></p>"
+        return leaf_page("Dinners", f"<h1>Dinners</h1>{form}{why}")
+
+    form = _dinner_form("dinner", "dinners", '<label>Dish <input name="dish"></label>')
+    page = open_page(browser, live_url(serve(source("", form))))
+    why = page.get_by_label("Why")
+    why.fill("Because")
+    page.locator("[name=dish]").fill("Curry on Friday")
+    stamp_page(serve.page_dir, source('id="why"'), "no form")
+    told(page)
+    expect(page.locator("[name=dish]")).to_have_value("Curry on Friday")
+    page.locator(".lf-playground-submit").click()
+    wait_for_revision(page, 2)
+    round_trip(page)
+    assert actions(serve.page_dir)[-1]["verb"] == "choose"
+    expect(why).to_have_value("Because")
+    expect(panel_field(page)).to_have_js_property("value", "")
+    consume_browser_errors(page, {"code": "words-left-screen"})
 
 
 def test_a_revision_changing_an_untouched_field_default_updates_open_tab(
@@ -853,6 +1082,52 @@ def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     expect(page.locator("#tart input[checked]")).to_be_attached()
     page.get_by_role("radio", name="Keep").click()
     assert sent()["changed"] == ["cheese"]
+
+
+def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
+    """A user changes one of three proposals, and the author then revises another. The
+    form shows the revised proposal, a reload keeps both, putting the user's own back
+    records that, and sending names only what they changed."""
+
+    def dinners(squid):
+        return leaf_page(
+            "Dinners",
+            f"""<h1>Dinners</h1><lf-group id="week-q" label="Which dinners?">
+<lf-playground id="week"><aside>
+  <label>Monday <input name="monday" value="Tomato soup"></label>
+  <label>Tuesday <input name="tuesday" value="{squid}"></label>
+  <label>Wednesday <input name="wednesday" value="Mushroom pie"></label>
+</aside><lf-playground-output>Cook these.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    page = open_page(browser, live_url(serve(dinners("Grilled squid"))))
+    week, monday = page.locator("#week"), page.get_by_label("Monday")
+    heading = page.get_by_role("heading", name="Dinners")
+    for soup in ("Lentil soup", "Tomato soup", "Lentil soup"):
+        monday.fill(soup)
+        heading.click()
+        round_trip(page)
+    stamp_page(serve.page_dir, dinners("Squid with peas"), "a better squid")
+    wait_for_revision(page, 2)
+    proposals = {
+        "monday": "Lentil soup",
+        "tuesday": "Squid with peas",
+        "wednesday": "Mushroom pie",
+    }
+    assert _field_values(week) == proposals
+    page.reload()
+    wait_until_ready(page)
+    assert _field_values(week) == proposals
+    with sending(page, "the dinners"):
+        week.get_by_role("button", name="Use these settings").click()
+    tunes = [
+        event["detail"]["values"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("verb") == "tune"
+    ]
+    assert tunes == [{"monday": "Lentil soup"}, {}, {"monday": "Lentil soup"}]
+    choice = actions(serve.page_dir)[-1]["detail"]
+    assert (choice["values"], choice["changed"]) == (proposals, ["monday"])
 
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
@@ -1585,8 +1860,8 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
 
 def test_a_number_box_records_what_it_shows(browser, serve):
     """The digits on the way to a number stay in its box while they are below its
-    minimum, and a box the user empties records that it is empty, whether or not the
-    author gave it a number."""
+    minimum, and a box the user empties stays empty, whether or not the author gave it a
+    number. The record holds each only while it differs from the author's."""
     source = leaf_page(
         "Grant",
         '<lf-group id="ask-q" label="How much?"><lf-playground id="ask">'
@@ -1609,14 +1884,14 @@ def test_a_number_box_records_what_it_shows(browser, serve):
         expect(pounds).to_have_value(typed)
     with sending(page, "the number"):
         page.keyboard.press("Tab")
-    assert recorded() == {"pounds": 3590, "beds": 4}
+    assert recorded() == {"pounds": 3590}
     for box in (pounds, beds):
         box.focus()
         page.keyboard.press("ControlOrMeta+a")
         with sending(page, "the emptied box"):
             page.keyboard.press("Delete")
             page.keyboard.press("Tab")
-    assert recorded() == {"pounds": None, "beds": None}
+    assert recorded() == {"beds": None}
     page.reload()
     wait_until_ready(page)
     expect(pounds).to_have_value("")

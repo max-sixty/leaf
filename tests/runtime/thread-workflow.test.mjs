@@ -183,13 +183,14 @@ test("a send that launches the agent says so until the server has it", () => {
   ]);
 });
 
-// On an unheld local page, unpicked updates say no session holds the page instead of
-// promising pickup by an agent, and one the server can't be reached to take says when it
-// goes, held or not; updates already taken in, started, or stalled by a prior turn keep their own words.
+// On an unheld local page, unpicked updates say the page has no agent instead of
+// promising pickup by one, and that they are saved once the log has them. One the server
+// can't be reached to take says when it goes, held or not. Updates already taken in,
+// started, or stalled by a prior turn keep their own words.
 test("an unpicked update on an unheld local page says what it waits for", () => {
   const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
   assert.deepEqual(said({ ...local("pending:unheld"), unheld: true }), [
-    "No session holding page",
+    "No agent",
     "leaf",
   ]);
   for (const unheld of [true, false])
@@ -198,13 +199,10 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
       "leaf",
     ]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
-    "No session holding page",
+    "No agent; saved",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...late, unheld: true }), [
-    "No session holding page",
-    "leaf",
-  ]);
+  assert.deepEqual(said({ ...late, unheld: true }), ["No agent; saved", "leaf"]);
   assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unheld: true }), [
     "Delivered",
     "leaf",
@@ -499,6 +497,8 @@ test("a send this tab has not delivered ranks below the served workflows", () =>
   assert.equal(strongestWorkflow([newer, older, pending]), newer);
   assert.equal(strongestWorkflow([older, newer, pending]), older);
   assert.equal(strongestWorkflow([pending]), pending);
+  const unsent = { ...pending, unsent: true };
+  assert.equal(strongestWorkflow([recovery, older, unsent]), unsent);
   assert.equal(strongestWorkflow([]), null);
 });
 

@@ -235,8 +235,9 @@
   }
 
   async function staticDocument() {
-    // The page's runtime module, by the name the export's import map gives it.
+    // The page's runtime modules, by the names the export's import map gives them.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
+    const { shutForm } = await import("leaf:/runtime/lib/copied-forms.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");
@@ -263,6 +264,7 @@
         "script, noscript, link[rel~=modulepreload]",
       ))
         node.remove();
+      for (const form of tree.querySelectorAll("form")) shutForm(form);
       for (const media of tree.querySelectorAll("video, audio"))
         media.setAttribute("controls", "");
       for (const canvas of tree.querySelectorAll("canvas")) pictureCanvas(canvas);
@@ -275,8 +277,11 @@
         if (input.type === "checkbox" || input.type === "radio")
           input.toggleAttribute("checked", input.checked);
         else if (input.type !== "file") input.setAttribute("value", input.value);
-      for (const area of tree.querySelectorAll("textarea"))
+      for (const area of tree.querySelectorAll("textarea")) {
         area.textContent = area.value;
+        // The field's stylesheet reads whether a hint is showing, which its script did.
+        if (area.ariaPlaceholder) area.placeholder = area.ariaPlaceholder;
+      }
       for (const option of tree.querySelectorAll("option"))
         option.toggleAttribute("selected", option.selected);
       const end = tree === document ? document.body : tree;

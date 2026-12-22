@@ -27,6 +27,7 @@ from render_harness import (
     expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
+    hold_routes,
     hold_selection,
     holding,
     http_error_console,
@@ -2256,6 +2257,73 @@ def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, s
     for chord in ("ControlOrMeta+z", "ControlOrMeta+Shift+z"):
         page.keyboard.press(chord)
         expect(editor).to_have_js_property("value", "Words the agent wrote.")
+
+
+def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
+    browser, serve
+):
+    """The agent rewrites the user's draft and marks it `restated`, the user edits and
+    saves the rewrite, and the agent then changes another part of the page with the mark
+    still on the draft: the user's words stay on the page."""
+    body = '<h1>{}</h1><lf-draft id="note"{}><pre>{}</pre></lf-draft>'
+    revise = lambda *parts: stamp_page(
+        serve.page_dir, leaf_page("Notice", body.format(*parts)), "Revise the notice"
+    )
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Notice", body.format("Notice", "", "Rent rises.")))),
+    )
+    shown = page.locator("#note .lf-draft-body")
+
+    def save(words):
+        draft_control(page, "edit", "note").click()
+        write(page.locator("#note leaf-text"), words)
+        press_draft_control(page, "save", "note")
+        round_trip(page)
+        expect(shown).to_have_text(words)
+
+    save("Rent rises by five.")
+    revise("Notice", " restated", "Rent rises by ten.")
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Rent rises by ten.")
+    save("Rent stays as it is.")
+    revise("Notice to tenants", " restated", "Rent rises by ten.")
+    wait_for_revision(page, 3)
+    expect(page.locator("h1")).to_have_text("Notice to tenants")
+    expect(shown).to_have_text("Rent stays as it is.")
+
+
+def test_a_save_the_agents_rewrite_overtakes_keeps_the_users_words(browser, serve):
+    """The user saves a draft as a rewrite of it, marked `restated`, goes live: their
+    words come back in the open editor, and Retry saves them over the rewrite."""
+    source = lambda mark, words: leaf_page(
+        "Notice",
+        f'<h1>Notice</h1><lf-draft id="note"{mark}><pre>{words}</pre></lf-draft>',
+    )
+    page = open_page(browser, live_url(serve(source("", "Rent rises."))))
+    draft_control(page, "edit", "note").click()
+    editor = page.locator("#note leaf-text")
+    write(editor, "Rent stays as it is.")
+    with (
+        page.expect_response(
+            lambda response: "/api/event" in response.url and response.status == 400
+        ) as refused,
+        hold_routes(page, "**/api/event") as held,
+    ):
+        press_draft_control(page, "save", "note")
+        holding(page, held, 1, "the save")
+        stamp_page(serve.page_dir, source(" restated", "Rent rises by ten."), "Rewrite")
+    assert refused.value.json()["error"] == (
+        "The agent has rewritten this; try again on the latest version"
+    )
+    wait_for_revision(page, 2)
+    expect(editor).to_have_js_property("value", "Rent stays as it is.")
+    consume_browser_errors(page, http_error_console(400))
+
+    draft_control(page, "retry", "note").click()
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    expect(page.locator("#note .lf-draft-body")).to_have_text("Rent stays as it is.")
 
 
 def test_a_letter_composed_over_a_selection_is_one_undo_step_in_firefox(

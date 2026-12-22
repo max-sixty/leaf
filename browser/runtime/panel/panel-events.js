@@ -43,12 +43,12 @@ export const PANEL_EVENTS = {
   // A version to show; the live latest revision, from an older one, as Open latest does;
   // and one to compare with.
   PressedVersion: {
-    version: Schema.NullOr(Schema.Number),
+    revision: Schema.Number,
     current: Schema.Boolean,
     active: Schema.Boolean,
   },
   PressedLatest: {},
-  PressedCompare: { version: Schema.NullOr(Schema.Number) },
+  PressedCompare: { revision: Schema.Number },
   // An error's press, and one error dismissed, or all of them (`id` null).
   PressedError: { id: Schema.Number },
   DismissedError: { id: Schema.NullOr(Schema.Number) },
@@ -60,12 +60,13 @@ export const PANEL_EVENTS = {
   PressedUndo: { key: Schema.String },
   PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
-  // field's end; and the open thread's reply box: a send, which the panel lands, and ↑
-  // to the user's message `id`.
+  // field's end, and Open latest on the line over the row; and the open thread's reply
+  // box: a send, which the panel lands, and ↑ to the user's message `id`.
   PageEdited: { value: Schema.String },
   PageSent: { raw: Schema.String },
   PressedSave: {},
   PressedFieldEnd: {},
+  PressedReady: {},
   PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
   ReplyEditLast: { id: Schema.String },

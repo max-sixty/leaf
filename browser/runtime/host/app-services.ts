@@ -1,7 +1,7 @@
 /* The Leaf application's Effect service tags (`Context.Service`), provided by
    `application.ts` (and `tests/runtime/boot.mjs`) at the composition root. */
 import { Context } from "/vendor/effect-ui.js";
-import type { createAnchorTravel } from "../features/anchor-travel.js";
+import type { AnchorTravel } from "../features/anchor-travel.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
@@ -21,8 +21,8 @@ export class CommandDispatch extends Context.Service<
 export class PageNavigation extends Context.Service<
   PageNavigation,
   Readonly<{
-    navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
-    restoreSelection: ReturnType<typeof createAnchorTravel>["restoreSelection"];
+    navigateToDatum: Context.Service.Shape<typeof AnchorTravel>["navigateToDatum"];
+    restoreSelection: Context.Service.Shape<typeof AnchorTravel>["restoreSelection"];
     openWork: (
       id: string,
       caller: WidgetIdentity,

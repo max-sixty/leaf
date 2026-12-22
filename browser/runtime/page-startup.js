@@ -1,18 +1,22 @@
 /* Compiled from page-startup.ts by build/typescript.mjs; edit that file. */ /* The page's startup, which the document's root starts once it has drawn the page and
    let go of what the body held as parsed (document-root.js, `mountDocument`): the
-   document's arrival, the page's upgrade, the state feed's start, the page's first
+   document's arrival, the state feed's start, the page's upgrade, the page's first
    presentation and the arrival's landing. It runs once, in the root's scope, in that
    order.
 
    - The arrival is read before widgets add display fragments or startup moves focus
      (records/document-arrival.js), and installed with the history and the thread the URL
      names (records/history.js, records/thread/address.js, features/version-continuity.js).
+   - The state feed starts before the page's scripts run, with the first read boot began
+     (host/state-feed.js), and adopts the first answer as soon as it lands. A widget
+     whose module arrives after the answer then draws the user's recorded answer first,
+     rather than the author's starting values and then the user's. Applying an answer
+     needs nothing the upgrade draws: the authored states it folds onto were captured
+     before the root drew (records/widget-loader.js, `prepareDocument`).
    - The upgrade: the page's scripts run over the page Leaf drew (records/leaf-root.js,
      `runHeadScripts`), the values a reload carried go onto the controls they drew, and
      the page counts as upgraded once what that drew stands (`data-lf-upgraded`). A saved
      comment box opens after it, since its placement certifies drawn content.
-   - The state feed starts after the upgrade, with the first read boot began
-     (host/state-feed.js), so the first answer applies to an upgraded page.
    - The first presentation waits for the page's first answer: the application's phase
      has left `waiting`, with a reading adopted or an answer that brought none (offline,
      refused, faulted), and no application still runs (`stateApplying`, which
@@ -45,6 +49,8 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
+import { watchOnScreenKeyboard } from "./dom/on-screen-keyboard.js";
+import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
@@ -60,6 +66,7 @@ import {
   urlThreadId,
 
 } from "./records/thread/address.js";
+import { AnchorTravel } from "./features/anchor-travel.js";
 
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
@@ -151,10 +158,10 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
+      const anchorTravel = yield* AnchorTravel;
       const read           = (atom) => registry.get(atom);
       const {
         version,
-        anchorTravel,
         floatingPanel,
         items,
         writingResume,
@@ -185,7 +192,7 @@ export const pageStartup = ({
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
         const openThreadAtom                               = Atom.make((get) => {
-          const open = threadDestinations.drawn(get);
+          const open = whereDrawn(get);
           return open?.at === "primary" || open?.at === "card"
             ? { id: open.id, reader: open.at }
             : null;
@@ -196,8 +203,7 @@ export const pageStartup = ({
             overlay?.inlineThreadView.dismiss();
             return floatingPanel.putThreadAway(list, from);
           },
-          openPageThread: (id, options) =>
-            threadDestinations.openPageThread(id, options),
+          openPageThread: anchorTravel.openPageThread,
         });
         mountHistory({
           followFragment: (url) =>
@@ -255,6 +261,7 @@ export const pageStartup = ({
             landAutofocus,
             releaseInitialFocus: () => recovery.handoff(releaseFocus),
             wasDraftOpened: () => draftOpened,
+            get: read,
           });
         const savedAnchoredCommentBox = offlineInteractive ? null : newestDraft();
         threadAddress.followOpenThread();
@@ -268,6 +275,7 @@ export const pageStartup = ({
         // views fill the exact remaining viewport height from first paint.
         readDocumentHeaders();
         serverClient.revealLayer();
+        feed.startFeed(initialStateRead);
         // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
         // values a reload carried go onto the controls they drew.
         yield* Effect.promise(() => runHeadScripts(scripts));
@@ -275,6 +283,7 @@ export const pageStartup = ({
         watchNativeContent();
         watchMediaImages();
         watchRootHeaders();
+        watchOnScreenKeyboard();
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
@@ -288,13 +297,12 @@ export const pageStartup = ({
         refuseBareText();
         markPageUpgraded();
         // The box takes the user in once it stands, which the page never waits for: a
-        // window with no room for it would keep the feed from starting.
+        // window with no room for it would keep the page from presenting.
         draftOpened = Boolean(
           arrival.opensSavedAnchoredCommentBox && recovery() && savedAnchoredCommentBox,
         );
         if (draftOpened && savedAnchoredCommentBox) openDraft(savedAnchoredCommentBox);
         raiseSelection();
-        feed.startFeed(initialStateRead);
         return { arrival, landFragment, landArrival, restoration, arriving };
       });
 

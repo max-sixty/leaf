@@ -197,7 +197,9 @@
  * mode after its placeholder is gone. Search never borrows an editor or its send,
  * attachments or dictation. Every mode keeps its field on the bottom row, with
  * mode-specific controls beside it. Content opens in a view; response choices
- * use a picker. Features contribute to those surfaces rather than adding strips.
+ * use a picker. Features contribute to those surfaces rather than adding strips;
+ * a newer page alone takes a line over the row, while the user's words or another box
+ * cover the field that would say it (field.ts, `covered`).
  *
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
@@ -255,6 +257,7 @@ import {
   Atom,
   AtomRegistry,
   Component,
+  Context,
   Effect,
   Html,
   Layer,
@@ -268,6 +271,7 @@ import {
 import { entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
+
 import { isHTML } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
@@ -323,7 +327,6 @@ import {
   panelShows,
   panelTop,
   panelTrail,
-  readThreadsFrom,
   restSeated,
   selectOnListTab,
 
@@ -383,6 +386,9 @@ import { wordsText } from "../base/voice.js";
 
 
 
+
+
+
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import { focusDestination, getLastLocation, onCurrentLocation } from "../dom/focus.js";
@@ -395,9 +401,6 @@ import { agentAtom } from "../state/semantic-state.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
-
-
 
 
 
@@ -469,6 +472,9 @@ function panelCore({
   onMe,
   withdraw,
   threadOpening,
+  showElement,
+  moveThread,
+  supplyClearance,
   resumeDraft,
   messageCommands,
 }              ) {
@@ -478,6 +484,8 @@ function panelCore({
     threadActions,
     registerChromeThreadPresentation,
     threadOpening,
+    showElement,
+    moveThread,
     firstUnread,
   });
   const onLists = createOnLists({
@@ -682,11 +690,11 @@ function panelCore({
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
-  // Folded, the Leaf icon's peek carries passing notices, since there is no field to show
-  // them.
+  // Folded, the Leaf icon's peek carries passing notices, and between them the newer page
+  // that waits for the user, since there is no field to show either.
   function peekProps(folded         , get           = readAtom) {
     if (!folded) return null;
-    const notice = passing(get);
+    const notice = passing(get) ?? field.pageWaits(get);
     if (!notice) return null;
     const words = noticeWords(notice);
     return { kind: "notice"         , words: Array.isArray(words) ? words : [words] };
@@ -821,6 +829,7 @@ function panelCore({
       followPagePlace(host),
       putAwayFrom(host),
       keys.giveWayAt(),
+      supplyClearance(keys.clearFor),
       followGestures(host),
       unstand,
     ];
@@ -906,14 +915,10 @@ function panelCore({
       thread: thread.card,
     },
     yieldToMode,
-    clearFor: keys.clearFor,
     // The page's own comment field, as `c` and `g C` open it.
     writeOnPage: field.writeOnPage,
     showForSample: thread.showForSample,
-    openThread: thread.openThread,
     showTask: onLists.showTask,
-    captureCurrentLocation: thread.captureCurrentLocation,
-    restoreCurrentLocation: thread.restoreCurrentLocation,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -1113,7 +1118,6 @@ export function createPanel(options              ) {
       FloatingPanel.toLayer(Panel),
       Layer.effectDiscard(
         Effect.gen(function* () {
-          yield* registered(() => readThreadsFrom(options.threadOpening));
           yield* (yield* EditorSessions).keep(PAGE_DRAFT);
           // The comment box opening in its home in the row (panel-view.js) clears the
           // row for it, where it then takes the caret.

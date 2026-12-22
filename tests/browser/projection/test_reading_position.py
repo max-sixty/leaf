@@ -4,6 +4,7 @@ lines, landmarks, active regions, panes and bounded scrollports."""
 import hashlib
 import json
 import re
+import time
 
 import pytest
 from in_page import landing, projection_reading_position
@@ -21,6 +22,7 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
+    held_frames,
     hold_routes,
     holding,
     leaf_page,
@@ -38,7 +40,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -862,18 +864,26 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
           paragraph.getBoundingClientRect().top >= body.getBoundingClientRect().top).id"""
     )
     if newer_reading:
-        # Interleave at the announced handover, before its deferred restoration. The
-        # platform input supersedes that restoration just as a trackpad gesture does.
-        projection_reading_position.scroll_at_handover(page, "reading", 1900)
-
-    resized(page, 520, 900)
+        # The user wheels on as the handover is announced, while what it restores is
+        # still settling.
+        projection_reading_position.await_handover(page, "reading")
+        with held_frames(page) as step:
+            page.set_viewport_size({"width": 520, "height": 900})
+            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
+            while not projection_reading_position.handed_over(page):
+                assert time.monotonic() < deadline, "the pane was never handed over"
+                step()
+            page.mouse.move(260, 450)
+            later = page.evaluate("scrollY") + 700
+            page.mouse.wheel(0, 700)
+            page.wait_for_function("later => scrollY === later", arg=later)
+    else:
+        resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#reading"), "flow")
     scroll_settled(page)
 
     expect(control).to_be_focused()
     if newer_reading:
-        later = projection_reading_position.later_reading(page)
-        assert later > 1000
         assert page.evaluate("() => scrollY") == later, (
             "a queued scroll behavior restore must yield to the user's later reading"
         )

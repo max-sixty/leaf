@@ -638,9 +638,9 @@ selector for the focused editor asks for `:focus`. A plain page shows that in no
 `moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
 moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the
 page where it is. Effect UI moves keyed nodes this way, so a card holds no focus while a
-pointer drags it to another column (`lf-board.ts`, `StandOnGrip`). Recheck: on a page of 60 paragraphs
-scrolled to 3,750px, move the paragraph whose button has focus to the top of the page;
-the gap closes once the page stays.
+pointer drags it to another column (`lf-board.ts`, `LeaveGrip`). Recheck: on a page of
+60 paragraphs scrolled to 3,750px, move the paragraph whose button has focus to the top
+of the page; the gap closes once the page stays.
 
 ### Clearing a shadow host unloads its frames in WebKit
 

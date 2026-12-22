@@ -147,9 +147,9 @@ picture it saves (`browser.screens`): the page as it opens in the user's window.
 they would notice there, such as an empty chart or a decision pushed out of view. After a
 fix to wording or spacing, serve the page rather than check it again: `leaf server start`
 checks the saved source and prints an error in it as `source_error`. A revision answering
-a user's message gets no check of its own, which would delay what they are waiting for: a
-reply checks the saved source and refuses errors, and after a message in chat
-`leaf page state` gives any error as `source.error`.
+a user's message gets no check, which would delay the answer they are waiting for: go
+straight to the reply, which checks the saved source, or for a message in chat read
+`source.error` in `leaf page state <page>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone

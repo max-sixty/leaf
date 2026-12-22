@@ -85,7 +85,9 @@ it open.
 
 ## What reaches the agent
 
-Only the submit button records a choice. Put settings that change only the conditions
+Only a submit button sends. Where the answers are a few buttons, such as Approve and
+Hold, give each a `name` and `value`, and it stays pressed while it stands. Where the
+question is the settings themselves, one button with no `name` sends them. Put settings that change only the conditions
 the preview is seen in, such as a sample journey while the reader sets fares, in a second
 form with no submit button.
 

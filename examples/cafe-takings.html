@@ -77,14 +77,16 @@
         text-align: start;
       }
       #shifts tr > :first-child {
-        width: 2.6rem;
+        width: 2.4rem;
         text-align: start;
+        vertical-align: middle;
       }
       #shifts label {
         position: relative;
         display: block;
         overflow: hidden;
-        height: 3rem;
+        height: 3.3rem;
+        padding: 0;
         border: 1px solid var(--lf-rule);
         border-radius: 6px;
         background: var(--lf-card);
@@ -127,7 +129,9 @@
         fill: url(#year-tone);
       }
       #shifts .takings {
-        height: 100%;
+        position: absolute;
+        inset-block-end: 0;
+        height: calc(100% - 1.3rem);
       }
       #shifts label:has(:checked) .takings {
         opacity: 0.35;
@@ -147,7 +151,7 @@
       }
       #year .plot {
         position: relative;
-        margin-block: 1.4rem 1.3rem;
+        margin-block: 1.2rem 2rem;
         margin-inline-start: 2.9rem;
         border-block-end: 1px solid var(--lf-ink-2);
       }
@@ -249,7 +253,7 @@
       </p>
 
       <lf-group id="shift-q">
-        <h2>Which shift will you do without?</h2>
+        <h2>Which shift should go?</h2>
         <p>
           Press any shift to see what you’d lose. Send me the one you settle on, and
           I’ll write the new rota and a notice for the door.

@@ -89,11 +89,14 @@ export type ComparisonBase = ReturnType<typeof revisionBase>;
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
  * block that kept that id. */
+// A block a change took out, with where it stood among the base version's blocks
+// (`stood`), so its card reads it in its place (`buildChangeRedline`).
 type Removed = Readonly<{
   id: string;
   tag: string;
   word: string;
   words: string;
+  stood: number;
 }>;
 
 /** A change: one hunk of the block diff as the page shows it. `blocks` are its changed
@@ -110,10 +113,6 @@ export type Change = Readonly<{
 export type ComparisonWords = { was: string | null; is: string | null };
 export type VersionSource = readonly SourceNode[];
 type RedlineBlock = { kind: "heading" | "code" | "text"; runs: TextRun[] };
-
-// Where each block a change took out stood among the base version's blocks, so its card
-// reads it in its place (`buildChangeRedline`).
-const stoodAt = new WeakMap<Removed, number>();
 
 const diffBlockSel = () =>
   [
@@ -844,16 +843,15 @@ export function diffWith(
   }
   // What each base block a hunk took out said, read while its source is in hand.
   const takenOut = (blocks: Element[]) =>
-    blocks.map((block) => {
-      const record = Object.freeze({
+    blocks.map((block) =>
+      Object.freeze({
         id: block.id,
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : comparisonWords(block, opaque),
-      });
-      stoodAt.set(record, order.get(block) as number);
-      return record;
-    });
+        stood: order.get(block) as number,
+      }),
+    );
   const read = (gaps: Map<Element, { at: Element; gone: Element[] }>) =>
     new Map(
       [...gaps].map(([block, { at, gone }]) => [block, { at, gone: takenOut(gone) }]),
@@ -993,7 +991,7 @@ export function buildChangeRedline(
   if (!hasChangeWords(change, diffWordsOf)) return null;
   const placeOf = (record: Removed) =>
     change.blocks.findLastIndex(
-      (block) => (diffPaired.get(block) ?? Infinity) < (stoodAt.get(record) as number),
+      (block) => (diffPaired.get(block) ?? Infinity) < record.stood,
     ) + 1;
   const struck = (place: number): RedlineBlock[] =>
     change.removed

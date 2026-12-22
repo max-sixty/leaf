@@ -89,6 +89,9 @@ export const revisionBase = ({
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
  * block that kept that id. */
+// A block a change took out, with where it stood among the base version's blocks
+// (`stood`), so its card reads it in its place (`buildChangeRedline`).
+
 
 
 
@@ -110,10 +113,6 @@ export const revisionBase = ({
 
 
 
-
-// Where each block a change took out stood among the base version's blocks, so its card
-// reads it in its place (`buildChangeRedline`).
-const stoodAt = new WeakMap                 ();
 
 const diffBlockSel = () =>
   [
@@ -844,16 +843,15 @@ export function diffWith(
   }
   // What each base block a hunk took out said, read while its source is in hand.
   const takenOut = (blocks           ) =>
-    blocks.map((block) => {
-      const record = Object.freeze({
+    blocks.map((block) =>
+      Object.freeze({
         id: block.id,
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : comparisonWords(block, opaque),
-      });
-      stoodAt.set(record, order.get(block)          );
-      return record;
-    });
+        stood: order.get(block)          ,
+      }),
+    );
   const read = (gaps                                                ) =>
     new Map(
       [...gaps].map(([block, { at, gone }]) => [block, { at, gone: takenOut(gone) }]),
@@ -993,7 +991,7 @@ export function buildChangeRedline(
   if (!hasChangeWords(change, diffWordsOf)) return null;
   const placeOf = (record         ) =>
     change.blocks.findLastIndex(
-      (block) => (diffPaired.get(block) ?? Infinity) < (stoodAt.get(record)          ),
+      (block) => (diffPaired.get(block) ?? Infinity) < record.stood,
     ) + 1;
   const struck = (place        )                 =>
     change.removed

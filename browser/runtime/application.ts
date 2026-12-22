@@ -216,7 +216,6 @@ function createApplication({
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
 
   let overlay: ReturnType<AnnotationRenderer["createMarginProjection"]> | undefined;
-  let items: ReturnType<typeof createQuestionView>;
   let onListWalk: ReturnType<typeof createOnListWalk>;
   let floatingPanel: ReturnType<typeof createPanel>;
   let responseSurface: ReturnType<typeof createResponseSurface>;
@@ -643,7 +642,7 @@ function createApplication({
   // The chrome's controllers, made before the document's root draws. Each acts on what
   // its view draws once the view stands: the floating panel binds to its box as the box
   // mounts (panel/panel.js, `PanelHost`).
-  items = createQuestionView({
+  const items = createQuestionView({
     focusForNavigation,
     arrive: anchorTravel.arrive,
     openPageThread,

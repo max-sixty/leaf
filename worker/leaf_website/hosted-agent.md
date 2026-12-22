@@ -56,6 +56,9 @@ message rather than with `leaf`.
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`. The line about the demo ends your first reply.
 
+The reply can come back with lines that the page has newly come to say. Read them once for
+a mistake, and answer again only if you find one.
+
 An event whose `answer.kind` is `status` is something they saved or picked with a control
 instead of writing. There is no project here to change, and a reply is refused, so show
 them on the page what would come of it. With `apply_patch`, put a paragraph like this in

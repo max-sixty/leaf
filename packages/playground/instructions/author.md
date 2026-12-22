@@ -22,10 +22,10 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 `true` or `false`, in CSS and presets too, and a multiple choice or the boxes of one
 name, each with its own `value`, are a list. A field for a password, a card number, its
 security code or a one-time code (`autocomplete="cc-number"`, `cc-csc` or
-`one-time-code`) sends nothing. `changed`
-lists the fields that differ from what your markup and scripts started them on. It
-doesn't say what the reader decided: go ahead with the others and name them in your
-reply. Where you need a decision on each row, write radio buttons with none picked.
+`one-time-code`) sends nothing. `changed` lists the fields that differ from what your
+markup and scripts started them on. It doesn't say what the reader decided: go ahead
+with the others and name them in your reply. Where you need a decision on each row,
+write radio buttons with none picked.
 
 A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same

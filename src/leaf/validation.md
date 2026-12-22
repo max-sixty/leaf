@@ -14,7 +14,8 @@ directly:
 - a layer at `registry.validation.incoming_registry`, wherever a Leaf composes its
   files: `page init`, `page check`, serving and export, but not reading the page
   ([layer-registry.md](layer-registry.md));
-- what only a browser can see at `page check --render` ("Browser validation").
+- the page's code, and its picture, at `page check` ("Page code"), and what else only a
+  browser can see at `page check --render` ("Browser validation").
 
 ## Static validation
 
@@ -82,15 +83,25 @@ successful reply activates the source it checked (`thread._compose_and_append`, 
 `revision_activation.py`'s header for how an activation and its anchor moves land
 together).
 
-### Page code
+### Page code and the page's picture
 
-Plain `page check` runs one browser reading as well. A page that runs code of its own,
-or places a data widget or a widget naming page media, is run once, and fails on each
-`error` event its runtime posts, the same events `leaf wait` delivers
-(`pages/render_check/page_code.py`). A thread command runs message markup placing one of those
-widgets the same way before it posts, apart from the page lease, and refuses it on the
-same reports (`pages/render_check/messages.message_check`); markup without one waits on no
-browser.
+Plain `page check` runs one browser reading as well. Every page is run once at its
+reader's window, and fails on each `error` event its runtime posts, the same events
+`leaf wait` delivers (`pages/render_check/page_code.py`). The same run saves one screen,
+the window as the page opens (`screens.save_opening`). Most faults a reader meets
+first, such as a chart with no line or a decision pushed off the window, break no rule a
+check states, and the author sees them in the picture before serving the page. A thread
+command runs message markup placing a widget only a browser can judge
+(`source/browser_judged.py`) the same way before it posts, with no screen, apart from the
+page lease, and refuses it on the same reports
+(`pages/render_check/messages.message_check`); markup without one waits on no browser.
+
+A gate that fails leaves the later ones to run wherever the page can still be drawn, so
+one check names every fault it can see. Markup the check refuses is drawn from its
+capture. It stops at the markup only with no capture, such as a source naming a file the
+page lacks, or where the page never gets ready, such as one whose own `<base>` sends
+Leaf's files elsewhere. Page code that fails is followed by the render check, unless it
+kept the page from getting ready.
 
 Leaf runs without a browser. Where the host has none, every browser gate (this run,
 `--render` and `package check --render`) is skipped with a note and leaves the status
@@ -113,7 +124,9 @@ another site can open a live page in a window or its own tab, and the page then 
 what any visit does: it marks the messages and revision it shows as read and seen, and
 records that window's size as the reader's. The other site can't read the page or post
 to it itself, since fetches, frames and form posts from another site carry no `Lax`
-cookie. Every response carries `X-Content-Type-Options: nosniff`, and the data and media
+cookie. A JSON route takes only a body declared `application/json`, which a browser
+sends to another origin only once that origin allows it, as only a live sample's routes do.
+Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image types, so neither can become a script module.
 An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
 An agent's message is refused where it holds markup turbohtml's sanitizer removes under

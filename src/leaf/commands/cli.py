@@ -631,9 +631,9 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
 @page.command(
     short_help="Check the saved page source.",
     help=(
-        "Check PAGE/index.html.\n\nRuns the markup checks and, where the page has "
-        "scripts or widgets only a browser can judge, runs them in the host's "
-        "browser. --render also checks the drawn page. The browser is the executable "
+        "Check PAGE/index.html.\n\nRuns the markup checks, then the page's code in the "
+        "host's browser, and saves a picture of the page as its reader's window opens "
+        "it. --render also checks the drawn page. The browser is the executable "
         f"{' or '.join(BROWSER_VARIABLES)} names, else the installed Chrome, else "
         "the first browser on PATH; a host with none is told why in place of each "
         "browser check."
@@ -869,7 +869,8 @@ def export(
 
     The file is the page as it stands, drawn by the host's browser: its markup, each
     widget in its current state, and its images and fonts, with no script, so it reads
-    the same with scripts off. --runtime instead carries Leaf's runtime, which runs
+    the same with scripts off. It shows every tab and card, one after another, since
+    nothing in it could open another. --runtime instead carries Leaf's runtime, which runs
     against the captured state with no Leaf server or host behind it, so its reader
     can operate the widgets; it needs no browser, and makes the file megabytes larger.
     Either way it holds the page and the decisions recorded on its widgets, and
@@ -1342,8 +1343,9 @@ def serve_flags(*lifetimes: str):
             "--host",
             metavar="NAME",
             help="bind every interface and put NAME in the URL, for a user the "
-            "derived address can't reach; recorded in service.json. A page with "
-            "no service.json takes NAME from `host` in ~/.config/leaf/config.toml "
+            "derived address can't reach; localhost or a loopback address binds "
+            "only this machine; recorded in service.json. A page with no "
+            "service.json takes NAME from `host` in ~/.config/leaf/config.toml "
             "where that is set",
         )(command)
         return click.option(

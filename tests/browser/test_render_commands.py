@@ -129,7 +129,7 @@ def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_pa
         assert result.returncode == 0, result.stdout + result.stderr
         report = json.loads(result.stdout)
         assert report["status"] == 0
-        assert report["browser"]["asked"] == ["render check"]
+        assert report["browser"]["asked"] == ["page code", "render check"]
         assert report["browser"]["ran"] == []
         [said] = [f["text"] for f in report["findings"] if f["code"] == "no-browser"]
         assert said.startswith("Playwright's driver did not start: ")
@@ -178,10 +178,9 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
 ):
     """A package widget's module that imports a name the imported module doesn't
     export fails to link, so its widget fails in its seat while the rest of the page
-    starts. `page check --render` fails on the render check's finding, which quotes the
-    browser's message naming the module and the name. The page has no code of its own,
-    so the render check is the only gate that reads it. The finding is the same whichever
-    of the gate's waits reads the page's declaration, since either may."""
+    starts. `page check --render` fails on one finding, which quotes the browser's
+    message naming the module and the name, and is the same whichever of the gate's
+    waits reads the page's declaration, since either may."""
     widgets = (
         {"lf-unlinked.js": UNLINKED_MODULE}
         if declared == "at-import"
@@ -205,7 +204,6 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
     # Screens open a context of their own, which this browser doesn't lend.
     report, _ = check_page(serve.page_dir, render=True, screens=False)
     assert report["status"] == 1, report
-    assert report["browser"]["asked"] == ["render check"]
     [failure] = [f for f in report["findings"] if f["severity"] == "error"]
     assert "<lf-unlinked" in failure["text"], failure
     assert "/runtime/widget-api.js" in failure["text"], failure

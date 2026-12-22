@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>leaf · generative UI for agents</title>
+    <title>leaf · a living page between you and your agent</title>
     <meta
       name="description"
-      content="Generative UI for Claude Code, Codex, and Antigravity. Review plans, make decisions, and follow live work in a page your agent can revise."
+      content="Generative UI for Claude Code, Codex and Antigravity. Your agent gives every plan, review and design an interface of its own, for you to explore, question and decide on."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -104,12 +104,11 @@
       <nav class="sitenav" aria-label="Site"></nav>
 
       <header class="hero" id="top">
-        <h1>Generative UI for Agents</h1>
+        <h1>A living page between you and your agent</h1>
         <p class="lf-lede" id="lede">
-          Get an interface shaped around what you’re trying to do. Mark up a plan, drill
-          into a dashboard, review sketches, anything from dozens of widgets, and
-          infinitely extensible—all running locally alongside your agent when you
-          install Leaf.
+          Your agent gives every plan, review and design an interface of its own.
+          Explore it, question any part, decide on the page, and watch the work change
+          in response.
         </p>
         <p class="hero-actions">
           <a href="#install">Install Leaf for Claude Code, Codex or Antigravity</a>
@@ -127,9 +126,8 @@
             small demo agent will revise your own copy here in about half a minute.
           </p>
           <p id="try-data">
-            leaf.page’s server keeps your copy, tied to this browser by a cookie, and
-            logs pointer movement, clicks and errors here for up to seven days. The demo
-            agent runs on OpenAI’s models.
+            leaf.page keeps your copy, tied to this browser by a cookie, and a log of
+            what you do here for up to seven days. The demo agent uses OpenAI’s models.
           </p>
         </div>
       </section>
@@ -202,20 +200,18 @@
           wakes. You copy nothing back to the terminal.
         </p>
         <p id="loop-after">
-          When you quit the agent, its pages’ links stop loading. The pages stay on your
-          machine with your comments and choices, for a later session to open again. To
-          send one to someone, ask the agent to export it as one HTML file, without the
-          comment threads.
+          Pages stay on your machine with your comments and choices, for a later session
+          to open again.
         </p>
       </section>
 
       <section id="install">
         <h2>Bring Leaf to your agent.</h2>
         <p id="requirements">
-          Leaf runs on macOS and Linux, and needs
+          Leaf needs macOS or Linux, a
+          <a href="https://github.com/max-sixty/leaf#install">recent Claude Code</a> if
+          you use it, and
           <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.
-          Claude Code has to be a
-          <a href="https://github.com/max-sixty/leaf#install">recent version</a>.
         </p>
         <div class="harnesses">
           <div>
@@ -246,17 +242,6 @@ codex plugin add leaf@leaf</code></pre>
           <a href="/how-it-works/#harnesses"
             >how Claude Code, Codex and Antigravity differ</a
           >.
-        </p>
-      </section>
-
-      <section id="cost">
-        <h2>Cost, data and maturity</h2>
-        <p id="cost-data">
-          Leaf is free, MIT licensed and needs no account. The plugin sends nothing to
-          its author, and its pages use your agent’s plan. The README lists
-          <a href="https://github.com/max-sixty/leaf#what-leaf-runs-reads-and-sends"
-            >what Leaf runs, reads and sends</a
-          >. Leaf is experimental software, with no numbered releases yet.
         </p>
       </section>
 

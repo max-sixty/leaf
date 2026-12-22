@@ -2565,11 +2565,11 @@ _TEXT = {
         f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"
         " beside the page URL so the user can open it inside the app"
     ),
-    # A native file watch the system refused (`file_changes`), which polls instead.
+    # A native file watch the system refused (`file_changes`).
     "watch-limit": lambda at, v: (
         f"the system has no native file watch left ({v['limit']} is reached), so"
-        f" this process polls {', '.join(v['roots'])} instead and notices changes"
-        " later"
+        f" this process looks for changes in {', '.join(v['roots'])} once a second"
+        " instead"
     ),
     # A `leaf wait` (`session.Watch`, `session.read_watch_pass`): a server it brought
     # back or could not, and why it ended. A prompt hook that could not serve a

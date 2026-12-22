@@ -157,7 +157,7 @@ function runAgentTask(
 // starts the App Server and composes the page's layer. A visitor who focuses a text box
 // is about to write, so the edge asks the container to compose that page's layer then,
 // which starts it too, and all of it overlaps their typing. Reads alone still start
-// nothing (`worker/README.md`, "Saved state and capacity").
+// nothing.
 export async function prewarmContainer(
   env: Env,
   containerId: string,

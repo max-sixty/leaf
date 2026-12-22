@@ -53,6 +53,16 @@ namespace_id = "34302"
   limit = 20
   period = 60
 
+# Model calls from one container. A visitor who writes again as each answer lands
+# makes 20 to 30 a minute.
+[[ratelimits]]
+name = "MODEL_RATE_LIMITER"
+namespace_id = "34303"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["LeafExampleSession"]
@@ -123,6 +133,14 @@ routes = []
 
     [env.dev.ratelimits.simple]
     limit = 20
+    period = 60
+
+  [[env.dev.ratelimits]]
+  name = "MODEL_RATE_LIMITER"
+  namespace_id = "34303"
+
+    [env.dev.ratelimits.simple]
+    limit = 60
     period = 60
 
   [[env.dev.migrations]]

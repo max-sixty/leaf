@@ -28,15 +28,11 @@ through, belong in a playground, whose fields also record the pick when the prev
 compares a question's options (`authoring-on-me.md`, "What a question holds"). The script
 draws what those controls drive.
 
-A page script is ordinary JavaScript, and can add to and change the page as on any web
-page.
-
 Give what a script draws an element of its own that your markup leaves empty, such as a
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
-can show a mix of the two after a revision. Give each row or item the script draws an `id`,
-so a comment on it stays with it through redraws. Leaf colours the code blocks and typesets
-the formulas it draws; for a `<pre><code class="language-…">` or a formula your script
-writes, call `dressCode(element)` from `/runtime/widget-api.js` once it stands in the page.
+can show a mix of the two after a revision. Leaf colours the code blocks and typesets the
+formulas it draws; for a `<pre><code class="language-…">` or a formula your script writes,
+call `dressCode(element)` from `/runtime/widget-api.js` once it stands in the page.
 
 Two other forms suit a larger part:
 
@@ -53,8 +49,13 @@ Leaf delivers each declared shadow root (`<template shadowrootmode>`) open, what
 the template names, so that Leaf can draw the root and keep the words typed in it. A
 script finds the root at `host.shadowRoot`.
 
-Leaf asks four things of page code:
+Leaf asks five things of page code:
 
+- **Give each part you draw an `id`**: the user can point at anything you draw and ask
+  about it, and unless they select words, you are told only the nearest element's `id`. So
+  draw a row, dot, block or region as an element whose `id` says which it is, kept through
+  redraws: an SVG shape, a button, or an empty box laid over it. Where there are too many,
+  or for a place in a canvas or a photo, see `extending-leaf.md`, "Parts of a picture".
 - **Persist user answers through widgets**: send anything the agent must receive through
   a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
   page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,
@@ -86,8 +87,7 @@ through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `in
 `outputs`, or documented Effect UI shares instead.
 
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
-document. The others are Leaf's own and change without notice. See "Follow widget state"
-below to track changes to a widget's reflected attributes.
+document. The others are Leaf's own and change without notice.
 
 When dynamic labels or preview states shift controls or trigger `preview-shift`, see
 `page-margins-and-layers.md`, "Space for changing text". A page widget showing

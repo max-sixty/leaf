@@ -415,9 +415,9 @@ From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a 
 threads beside it rather than in the margin, once per row, where `datum` is the key you
 gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ datum })` opens the comment box. From `effect-widget.js`,
-`.onMount(Contribute({ margin }))` puts an entry in the margin. A drawing whose parts
-take comments declares them in `visual`. `ThreadCards` folds resolved threads under one
-line, which you style by `.lf-resolved-threads` and `.lf-resolved-summary`.
+`.onMount(Contribute({ margin }))` puts an entry in the margin. `ThreadCards` folds
+resolved threads under one line, which you style by `.lf-resolved-threads` and
+`.lf-resolved-summary`.
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
@@ -427,6 +427,69 @@ where the page's CSS styles it. It emits `Threads` with the threads to lay out, 
 `Open` with one to show. Once you have drawn what one asks for, pass its `token` in
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
 show news it held back. The widget needs an `id`.
+
+### Parts of a picture
+
+In SVG, an `id` on each shape is enough. Round a canvas or a photo, put an `lf-` element
+under a name no package has, and have the page's script name the part under the pointer.
+Here, a cell of a 120 × 80 board:
+
+```html
+<!-- page/registry.json:
+{ "lf-cells": { "description": "A board.", "visual": { "prefixes": ["cell:"] } } } -->
+<lf-cells id="board" style="display: grid; width: fit-content; position: relative">
+  <canvas width="960" height="640"></canvas>
+  <div id="marks"></div>
+</lf-cells>
+<script>
+  let pointer;
+  for (const type of ["pointermove", "pointerdown"])
+    addEventListener(type, (event) => (pointer = event), true);
+
+  function cell(x, y) {
+    const id = `cell:${x}-${y}`;
+    if (!document.getElementById(id))
+      document.getElementById("marks").insertAdjacentHTML(
+        "beforeend",
+        `<i id="${id}" style="position: absolute; pointer-events: none;
+          left: calc(${x} * 100% / 120); width: calc(100% / 120);
+          top: calc(${y} * 100% / 80); height: calc(100% / 80)"></i>`,
+      );
+    return { id, element: document.getElementById(id), label: `Cell ${x}, ${y}` };
+  }
+
+  document.addEventListener("lf-page-interface", () => {
+    const board = document.getElementById("board");
+    board.lfParts = {
+      at(node) {
+        if (node === board || !pointer) return null;
+        const box = board.getBoundingClientRect();
+        const x = ((pointer.clientX - box.x) / box.width) * 120;
+        const y = ((pointer.clientY - box.y) / box.height) * 80;
+        return cell(Math.floor(x), Math.floor(y));
+      },
+      find(id) {
+        const at = id.match(/^cell:(\d+)-(\d+)$/);
+        return at && cell(at[1], at[2]);
+      },
+    };
+    board.dispatchEvent(new Event("lf-layout", { bubbles: true }));
+  });
+</script>
+```
+
+Leaf calls `at` as the user aims a comment and `find` to show an earlier one; either may
+return null:
+
+- **`id`** is all you are told, so have it say which part, without spaces: `cell:12-40`,
+  or a place such as `at:-0.7436,0.1318` where the user can zoom. Leaf ignores one whose
+  prefix `visual` doesn't list.
+- **`element`** is the empty box the brackets close on, made once for each part, since
+  earlier comments stay on theirs. Where the picture pans or zooms, move the boxes with it
+  and send `lf-layout` again.
+- **`label`** names the part to the user.
+
+A widget's view states `lfParts` with `declare(node, { lfParts })` from `effect-widget.js`.
 
 ## Themes, styling, and Leaf's chrome
 

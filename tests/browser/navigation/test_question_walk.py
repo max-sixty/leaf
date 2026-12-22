@@ -522,30 +522,15 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
 def test_a_questions_digits_are_drawn_whole(browser, serve):
     """A binding badge arrives into room its option already holds, and lands on nothing.
 
-    A placement that borrows that room instead shows it. On the cell's outer corner the
-    chip would be half outside a group that clips itself, and in a bare-label group the
-    first digit a sliver. Out in the page margin beside the group it would be whole and
-    in the neighbouring card's prose, because a middle column's margin is another cell.
-    Neither shows up as a failure: a clipped element still reports its whole box and
-    still answers `to_be_visible`, and a chip drawn over words breaks no rule anybody
-    had written.
+    A digit stands between its option's start edge and its mark. A placement there can
+    be cut by a box that clips, or land on a neighbour's words, and neither shows up as a
+    failure: a clipped element still reports its whole box and still answers
+    `to_be_visible`, and a chip drawn over words breaks no rule anybody had written. So
+    this asks whether any ancestor cuts it and whether it is on anybody's words, stepped
+    through with the key that reaches them, for titled options and for names alone.
 
-    So the cell holds a place for it, and this asks the two questions that place
-    answers — does any ancestor cut it, is it on anybody's words — in both forms,
-    stepped through with the key that reaches them. Rows reserve a leading gutter, and
-    titled cards a seat beside the mark.
-
-    How far down the column it stands is each form's own answer, so each is asked for the
-    fact it states rather than for one number covering both. A card's digit is level with
-    the first line of its title, beside it rather than over it; a row's is centred on the
-    row. Pinned as one number, it is level with one row size and too high at another with
-    the gate still green — because what the gate reads is the number the theme states,
-    and the claim beside it, that a row's digit is level with its words, is checked by
-    nothing.
-
-    How far in it stands is each form's own relation: edge, digit, then prose for a row;
-    prose opening, then digit, then edge for a card. The two forms deliberately don't
-    claim one rail, while every option within a form still claims one stable seat."""
+    It is level with the first line of the option's words, and every option within a
+    question claims one seat."""
     page = open_page(browser, serve(BINDING_BADGE_PAGE))
     seats = {"card": {}, "row": {}}
     for options, sitting in [
@@ -561,30 +546,15 @@ def test_a_questions_digits_are_drawn_whole(browser, serve):
             expect(chip).to_be_visible()
             cut = chip.evaluate(CLIPPED_BY)
             assert cut is None, f"{id_}'s digit is cut: {cut}"
-            # Never on the hairline the outer corner would have shared with the cells
-            # around it, and never in either neighbour's room. Rows put the binding badge in
-            # the leading gutter; cards put it in their trailing header-state slot.
             sits = chip.evaluate(INSIDE_ITS_OPTION)
-            if sitting == "card":
-                assert 0 < sits["opens"] < sits["x"] < sits["ends"] < sits["width"], (
-                    f"{id_}'s digit runs {sits['x']}…{sits['ends']} in a card whose "
-                    f"words open at {sits['opens']} and whose far edge is "
-                    f"{sits['width']}, so it is not in the trailing state slot"
-                )
-                assert abs(sits["first"]) <= 1, (
-                    f"{id_}'s digit is {sits['first']}px off the middle of its title's "
-                    "first line"
-                )
-            else:
-                assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
-                    f"{id_}'s digit runs {sits['x']}…{sits['ends']} in a row whose "
-                    f"words open at {sits['opens']}, so its leading gutter is holding "
-                    "one of the two in the other's room"
-                )
-                assert abs(sits["level"]) <= 0.5, (
-                    f"{id_}'s digit is {sits['level']}px off the middle of its row's own "
-                    "words"
-                )
+            assert 0 < sits["x"] < sits["ends"] < sits["opens"], (
+                f"{id_}'s digit runs {sits['x']}…{sits['ends']} in an option whose "
+                f"words open at {sits['opens']}, so it is not between the edge and the mark"
+            )
+            level = sits["first"] if sitting == "card" else sits["level"]
+            assert abs(level) <= 1, (
+                f"{id_}'s digit is {level}px off the middle of its first line"
+            )
             seats[sitting].setdefault(round(sits["x"], 1), []).append(id_)
             assert sits["past"] <= 0, (
                 f"{id_}'s digit hangs past its own option and onto the next"

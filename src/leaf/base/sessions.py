@@ -58,6 +58,7 @@ from leaf.base.state import (
     session_key,
     sessions_home,
     still_named,
+    stored_record,
 )
 
 if TYPE_CHECKING:
@@ -162,8 +163,10 @@ SESSION_RUNTIME = Record(
     described(
         "One harness session's hook and runtime observations, in the state home's "
         "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
-        "instance, the Leaf root its hooks last ran, when its tool boundaries last "
-        "checked status lines, and the pages a hook pointed its open turn at.",
+        "instance, the root and page protocol of the Leaf its hooks last ran, when its "
+        "tool boundaries last checked status lines, and the pages a hook pointed its "
+        "open turn at. `root` and `protocol` keep their names and meanings at every "
+        "shape, since a Leaf at another shape reads them (`hooks_behind`).",
         object_schema(
             {},
             {
@@ -174,6 +177,10 @@ SESSION_RUNTIME = Record(
                 "root": described(
                     "The resolved root of the Leaf the session's hooks last ran.",
                     STRING,
+                ),
+                "protocol": described(
+                    "The page protocol of the Leaf the session's hooks last ran.",
+                    {"type": "integer"},
                 ),
                 "status_checked_at": described(
                     "POSIX seconds when a tool boundary last checked status lines.",
@@ -196,7 +203,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=71,
+    since=72,
 )
 
 
@@ -206,16 +213,27 @@ def session_runtime(session_id: str) -> dict | None:
     return SESSION_RUNTIME.read(session_file(session_id, RUNTIME_SUFFIX))
 
 
-def hooks_run_elsewhere(session_id: str) -> bool:
-    """Whether the session's hooks last ran another Leaf (`record_hook_seen`): one at
-    another root, or one that keeps this record at another shape, which this Leaf can
-    tell only from the file it left. A session no hook has run in reads as no."""
+def hooks_behind(session_id: str) -> Path | None:
+    """The root of the Leaf the session's hooks last ran (`record_hook_seen`), where it
+    is another copy whose page protocol is earlier than this Leaf's, so those hooks
+    can't read a page at this Leaf's; else None, as for a session no hook has run in.
+
+    That copy can keep its record at another shape, which says the same of its `root`
+    and `protocol` (`SESSION_RUNTIME`). A record with no protocol counts as earlier.
+    Hooks at this Leaf's own root run it from the next one on, so an update in place is
+    never behind itself, whatever protocol the copy it replaced recorded."""
     path = session_file(session_id, RUNTIME_SUFFIX)
     record = SESSION_RUNTIME.read(path)
-    if record is None:
-        return bool(SESSION_RUNTIME.others(path))
-    root = record.get("root")
-    return root is not None and Path(root) != state.PLUGIN_ROOT
+    if record is None and (others := SESSION_RUNTIME.others(path)):
+        record = stored_record(others[-1])
+    if not record or "root" not in record:
+        return None
+    root = Path(record["root"])
+    if root == state.PLUGIN_ROOT or (
+        record.get("protocol", 0) >= state.kernel_protocol()
+    ):
+        return None
+    return root
 
 
 def _update_runtime(
@@ -242,37 +260,39 @@ def _update_runtime(
 
 
 def _retire_runtime_locked(session_id: str) -> None:
-    """Drop per-instance runtime observations while keeping `root`: a session whose
-    generation outlives its instance, as a desktop Codex chat's or a background
-    job's does, still has its pages renewed by the copy that replaces its own in
-    place (`vendoring.renew_held`). Removes the runtime record altogether when
-    `root` is absent. The caller holds `session_lock_path`."""
+    """Drop per-instance runtime observations while keeping which Leaf the hooks ran
+    (`root` and `protocol`): a session whose generation outlives its instance, as a
+    desktop Codex chat's or a background job's does, still holds its pages, which a
+    later Leaf must leave readable to it (`hooks_behind`). Removes the runtime record
+    altogether when no hook ran. The caller holds `session_lock_path`."""
     record = session_runtime(session_id)
     if record is None:
         return
-    root = record.get("root")
-    if not root:
-        SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
-    elif record != {"root": root}:
-        SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), {"root": root})
+    path = session_file(session_id, RUNTIME_SUFFIX)
+    ran = {key: record[key] for key in ("root", "protocol") if key in record}
+    if not ran:
+        SESSION_RUNTIME.remove(path)
+    elif record != ran:
+        SESSION_RUNTIME.write(path, ran)
 
 
 def record_hook_seen(session_id: str, root: Path | None = None) -> bool:
     """Record in one check (and at most one write) that a Leaf hook ran for this
-    session from `root`, and return whether the session's hooks last ran another
-    root, or none this Leaf's record names, as at the first hook of a process that
-    loaded another copy.
+    session from `root`, at this Leaf's page protocol, and return whether the
+    session's hooks last ran another root, or none this Leaf's record names, as at the
+    first hook of a process that loaded another copy.
 
     An unchanged observation costs a single read and takes no lock. Updating
     replaces the runtime record atomically under the session lock."""
-    resolved = str((state.PLUGIN_ROOT if root is None else root).resolve())
+    seen = {
+        "hooks": True,
+        "root": str((state.PLUGIN_ROOT if root is None else root).resolve()),
+        "protocol": state.kernel_protocol(),
+    }
     existing = session_runtime(session_id) or {}
-    moved = existing.get("root") != resolved
-    if moved or existing.get("hooks") is not True:
-        _update_runtime(
-            session_id, lambda cur: {**cur, "hooks": True, "root": resolved}
-        )
-    return moved
+    if existing != existing | seen:
+        _update_runtime(session_id, lambda cur: cur | seen)
+    return existing.get("root") != seen["root"]
 
 
 def hooks_ran(session_id: str) -> bool:

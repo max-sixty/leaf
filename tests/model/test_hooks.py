@@ -34,6 +34,7 @@ from interact_support import (
     freeze_events,
     handed_over,
     heard_next,
+    hooks_ran_older_leaf,
     inlined,
     last_deliverable_seq,
     owed_answers,
@@ -3096,6 +3097,14 @@ def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
     assert event_contracts_model.write_refusal(claimed) is None
 
 
+def run_on_page(page_dir: Path, *command: str):
+    """Run a `leaf` command of two words, then `page_dir`, then the rest."""
+    return CliRunner().invoke(
+        cli_model.cli, [*command[:2], str(page_dir), *command[2:]]
+    )
+
+
+@pytest.mark.parametrize("shape", [None, 0], ids=["same shape", "another shape"])
 @pytest.mark.parametrize(
     "command",
     [
@@ -3106,68 +3115,108 @@ def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
     ],
     ids=lambda command: " ".join(command[:2]),
 )
-def test_a_command_from_another_leaf_leaves_a_page_the_sessions_hooks_read(
-    claimed, command
+def test_a_later_leaf_leaves_a_held_page_the_sessions_hooks_read(
+    claimed, command, shape
 ):
     """An agent can run a later Leaf than its session's hooks do on the page it holds,
     such as its checkout's. Were that Leaf to take the page to its own protocol, the
     hooks could no longer read it and would stop handing over the user's comments,
-    so each command that would is refused, naming the command to run instead. Once the
-    session's hooks run this Leaf, as after a reload, it renews the page."""
-    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    so each command that would is refused, naming the launcher to run instead, also
+    where the hooks' Leaf keeps its record of them at another shape. Once the session's
+    hooks run this Leaf, as after a reload, it renews the page."""
+    hooks_ran_older_leaf("s1", Path("/another/leaf"), shape=shape)
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
 
-    refused = CliRunner().invoke(
-        cli_model.cli, [*command[:2], str(claimed), *command[2:]]
-    )
+    refused = run_on_page(claimed, *command)
     assert refused.exit_code == 1
-    assert "the bare `leaf` command" in json.loads(refused.stdout)["error"]
+    assert "`/another/leaf/bin/leaf`" in json.loads(refused.stdout)["error"]
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
-    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    sessions_model.record_hook_seen("s1")
     vendoring_model.renew_layer(claimed, harness_model.session_harness())
     assert event_contracts_model.write_refusal(claimed) is None
 
 
-def test_another_leaf_renews_a_page_the_session_doesnt_hold(claimed):
+@pytest.mark.parametrize("command", ["server start", "server run", "page claim"])
+@pytest.mark.parametrize(
+    "page",
+    ["made by this Leaf", "released", "of an ended session", "of a live session"],
+)
+def test_a_later_leaf_takes_no_page_for_a_session_whose_hooks_cant_read_it(
+    claimed, monkeypatch, page, command
+):
+    """A page the session doesn't hold is lost to its hooks as surely when a later Leaf
+    takes it for the session, whoever made or last held it. The refusal comes before
+    the page is renewed, claimed or served."""
+    if page in {"made by this Leaf", "released"}:
+        assert run_on_page(claimed, "page", "release").exit_code == 0
+    else:
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
+        if page == "of an ended session":
+            sessions_model.end_session("s1")
+    if page != "made by this Leaf":
+        vendored_at_another_protocol(claimed)
+    harness = harness_model.session_harness()
+    assert harness is not None
+    hooks_ran_older_leaf(harness.session, Path("/another/leaf"))
+    recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
+    claim = service_model.page_claim(claimed)
+
+    refused = run_on_page(claimed, *command.split())
+    assert refused.exit_code == 1
+    assert "`/another/leaf/bin/leaf`" in json.loads(refused.stdout)["error"]
+    assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
+    assert server_model.read_service(claimed) is None
+    assert service_model.page_claim(claimed) == claim
+
+
+def test_another_copy_at_the_hooks_protocol_shares_the_sessions_pages(claimed):
+    """Hooks read any page at their own protocol, whichever copy wrote it, so an agent
+    working on Leaf runs its checkout's on the pages its session holds."""
+    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    vendored_at_another_protocol(claimed)
+
+    claimed_again = run_on_page(claimed, "page", "claim")
+    assert claimed_again.exit_code == 0, claimed_again.output
+    assert event_contracts_model.write_refusal(claimed) is None
+
+
+@pytest.mark.parametrize("shape", [None, 0], ids=["same shape", "another shape"])
+def test_an_update_in_place_renews_a_held_page_before_the_next_hook(claimed, shape):
+    """Codex, Pi and Antigravity put an update at the path their hooks run, so the
+    agent's command can be the first thing to run it. The next hook runs it too, so it
+    takes the page forward, whatever the copy it replaced recorded."""
+    hooks_ran_older_leaf("s1", cleanup_model.PLUGIN_ROOT, shape=shape)
+    vendored_at_another_protocol(claimed)
+
+    claimed_again = run_on_page(claimed, "page", "claim")
+    assert claimed_again.exit_code == 0, claimed_again.output
+    assert event_contracts_model.write_refusal(claimed) is None
+
+
+def test_a_later_leaf_renews_a_page_the_session_doesnt_hold(claimed):
     """Hooks read only the pages their session holds, so any Leaf renews a scratch page
     nobody holds, as one a checkout made before it merged main."""
-    assert (
-        CliRunner().invoke(cli_model.cli, ["page", "release", str(claimed)]).exit_code
-        == 0
-    )
-    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    assert run_on_page(claimed, "page", "release").exit_code == 0
+    hooks_ran_older_leaf("s1", Path("/another/leaf"))
     vendored_at_another_protocol(claimed)
 
     assert vendoring_model.renew_layer(claimed, harness_model.session_harness()) is None
     assert event_contracts_model.write_refusal(claimed) is None
 
 
-def test_hooks_whose_record_this_leaf_cant_read_hold_the_page_too(claimed):
-    """The Leaf the session's hooks run can keep its record of them at another shape,
-    which this Leaf can't read. The file alone says another Leaf's hooks ran."""
-    path = cleanup_model.session_file("s1", sessions_model.RUNTIME_SUFFIX)
-    sessions_model.SESSION_RUNTIME.remove(path)
-    cleanup_model.write_json(
-        path.with_name(f"{path.stem}@0{path.suffix}"),
-        {"format": "leaf-session-runtime/0"},
-    )
-    vendored_at_another_protocol(claimed)
-
-    with pytest.raises(Refused, match="this session's hooks run another Leaf"):
-        vendoring_model.renew_layer(claimed, harness_model.session_harness())
-
-
 def test_a_developer_preview_moves_to_its_checkouts_protocol(claimed):
     """A preview runs the checkout's Leaf whatever the session's hooks run, so its
-    watcher's `page init` still takes it to the checkout's protocol after a merge."""
-    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    watcher's `page init` still takes it to the checkout's protocol after a merge, and
+    its server still claims it."""
+    hooks_ran_older_leaf("s1", Path("/another/leaf"))
     vendored_at_another_protocol(claimed)
     mark_preview(claimed)
 
     assert vendoring_model.cmd_init(claimed)["packages"]
     assert event_contracts_model.write_refusal(claimed) is None
+    claim_page(claimed)
 
 
 def test_a_prompt_captures_again_an_update_whose_delivery_an_older_leaf_wrote(

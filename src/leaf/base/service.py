@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import shlex
 from pathlib import Path
 
 from leaf.base.claims import (
@@ -35,6 +36,7 @@ from leaf.base.sessions import (
     SESSION,
     SESSION_SUFFIX,
     ensure_session,
+    hooks_behind,
     retire_if_unchanged,
     session_live,
     session_record,
@@ -44,6 +46,7 @@ from leaf.base.state import (
     described,
     flocked,
     fsync_parents,
+    launcher,
     now_iso,
     session_file,
     sessions_home,
@@ -231,6 +234,28 @@ def refuse_held(page_dir: Path, harness: Harness | None) -> None:
     )
 
 
+def refuse_past_hooks(page_dir: Path, harness: Harness) -> None:
+    """Refuse to leave `harness`'s session holding `page_dir` at this Leaf's page
+    protocol while its hooks run an older Leaf (`sessions.hooks_behind`), as when an
+    agent runs a checkout's `bin/leaf`, or a newer installed copy's by its path. Those
+    hooks can't read the page, so they would hand over nothing the user writes on it,
+    and only the user can load a newer copy into the session. A developer preview
+    (`is_preview`) runs its checkout's Leaf whatever the hooks run."""
+    if is_preview(page_dir) or (root := hooks_behind(harness.session)) is None:
+        return
+    own = shlex.quote(str(root / "bin" / "leaf"))
+    this = shlex.quote(str(launcher()))
+    raise Refused(
+        f"this session's hooks run an older Leaf, which can't read pages at this "
+        f"Leaf's page protocol, so what the user writes on {page_dir} would never "
+        f"reach you. Run the hooks' Leaf, `{own}`, on every page this session holds or "
+        "takes; it can't open a page this Leaf made, so make that one again in a new "
+        "directory with its `page init`. To try this Leaf, serve a page this session "
+        f"doesn't hold with `{this} server start <page> --lifetime persistent`, which "
+        "doesn't take the page"
+    )
+
+
 def same_claim(left: dict | None, right: dict | None) -> bool:
     """Whether two readings name the same acquisition, including no claimant.
 
@@ -250,13 +275,16 @@ def claim_records(session_id: str | None = None) -> list:
 def prepare_claim(
     harness: Harness, page_dir: Path, directory: str | None = None
 ) -> dict:
-    """Capture an unpublished acquisition in the claimant's process.
+    """Capture an unpublished acquisition in the claimant's process, for a page the
+    session's hooks can read (`refuse_past_hooks`). Every claim is prepared here, before
+    its caller changes the page.
 
     Lifetime and cwd come from the launching harness, not a detached child: the
     session's `directory` as a hook's payload names it, or else the directory the
     claiming command runs in. Preparing the canonical session is independent of any
     page ownership publication.
     """
+    refuse_past_hooks(page_dir, harness)
     session = ensure_session(harness.session, harness.owner())
     return {
         "page": str(page_dir),
@@ -286,8 +314,8 @@ PREVIEW = Record(
 
 def is_preview(page_dir: Path) -> bool:
     """Whether `page_dir` is a developer preview (`PREVIEW`), which exempts it from
-    the Stop hook's watcher guard, prompt reconnect and hook-driven protocol
-    renewal."""
+    the Stop hook's watcher guard, prompt reconnect, hook-driven protocol renewal and
+    `refuse_past_hooks`."""
     return PREVIEW.file(page_dir / PREVIEW_FILE).exists()
 
 

@@ -854,7 +854,8 @@ def cmd_serve(
     privately with its server incarnation and starts only after commitment,
     outside the page lock. The live lease names this exact HTTP incarnation;
     private preparation cannot advertise a retained service or page listing.
-    A revival takes no acquisition.
+    A revival takes no acquisition; every other serve that takes the page for
+    `harness` passes the claim its starter prepared (`prepared_claim`).
 
     A detached serve acts under the serving lock and delivery its starter holds
     (`_starting_server`). `server run`, with no `handshake`, is its own starter, and
@@ -869,11 +870,9 @@ def cmd_serve(
     httpd = None
     held = contextlib.ExitStack()
     try:
-        if acquire and not persistent and harness is not None:
-            prepared_claim = prepared_claim or prepare_claim(harness, page_dir)
-            if handshake is None:
-                held.enter_context(preparing_delivery(harness))
         if handshake is None:
+            if harness is not None and prepared_claim is not None:
+                held.enter_context(preparing_delivery(harness))
             held.enter_context(serving_locked(page_dir))
             existing = running_server(page_dir) if acquire else None
             if existing is not None and _reuse_differs(
@@ -1126,8 +1125,10 @@ def start_page(
     *,
     port: int | None = None,
     alongside: bool = False,
+    claim: dict | None,
 ) -> PageStart:
-    """`leaf server start`: take and serve the page with this Leaf, restarting
+    """`leaf server start`: take the page by the prepared `claim`, or for a persistent
+    server or no session take none, and serve it with this Leaf, restarting
     in place when another Leaf started the running server
     (`layer.other_serving_leaf`) or when `--host`, `--port`, or
     `--lifetime persistent` asks to change how it serves (`_reuse_differs`).
@@ -1141,12 +1142,10 @@ def start_page(
     server is ready. The recorded address and lifetime carry over unless the
     flags change them (`page_access`, `_service_record`)."""
     harness = session_harness()
-    claim = None
     delivery = contextlib.nullcontext()
-    if harness is not None and not persistent:
+    if harness is not None and claim is not None:
         if not alongside:
             _refuse_other_owned(page_dir, harness, offer_persistent=True)
-        claim = prepare_claim(harness, page_dir)
         delivery = preparing_delivery(harness)
     with delivery, serving_locked(page_dir):
         existing = running_server(page_dir)

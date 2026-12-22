@@ -542,6 +542,25 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     return foreign
 
 
+def hooks_ran_older_leaf(session: str, root: Path, *, shape: int | None = None) -> None:
+    """Leave the record a hook of `session` writes from a Leaf at `root` that speaks
+    the page protocol before this one's, at this Leaf's shape of the record or at
+    `shape`."""
+    record = sessions_model.SESSION_RUNTIME
+    path = cleanup_model.session_file(session, sessions_model.RUNTIME_SUFFIX)
+    record.remove(path)
+    since = record.since if shape is None else shape
+    cleanup_model.write_json(
+        path.with_name(f"{path.stem}@{since}{path.suffix}"),
+        {
+            "format": f"leaf-session-runtime/{since}",
+            "hooks": True,
+            "root": str(root),
+            "protocol": cleanup_model.kernel_protocol() - 1,
+        },
+    )
+
+
 def declare_on_page(page_dir: Path, mutate) -> None:
     """Apply `mutate` to the page's vocabulary as the page's own declarations.
 

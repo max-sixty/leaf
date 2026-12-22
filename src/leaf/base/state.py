@@ -344,7 +344,8 @@ class Record[RecordValue: Mapping[str, object]]:
     `leaf-<kind>/<since>`, for whoever finds the file. No Leaf reads another shape's
     record, not even the keys two shapes share: carrying a record across shapes
     would bind every later shape to an earlier one's keys and their meanings, which
-    the build could check only for the keys.
+    the build could check only for the keys. The one exception is which Leaf a
+    session's hooks run (`sessions.hooks_behind`), which matters only to another Leaf.
 
     A record that arbitrates between the Leaves on the machine, a page's claim with
     its session's lifecycle, a page's service or a grant, holds while a file of any shape of it stands (`others`), whatever that file

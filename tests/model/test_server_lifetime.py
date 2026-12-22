@@ -28,6 +28,7 @@ from interact_support import (
     claim_page,
     fetch,
     fixture_service,
+    hooks_ran_older_leaf,
     leaf,
     lock_contention,
     neighbour_page,
@@ -846,7 +847,7 @@ def test_a_follow_leaves_a_page_at_the_protocol_its_sessions_hooks_read(claimed)
     """A server another harness's copy started can serve a page a session took since.
     Once a copy at a later page protocol replaces that one in place, its follow
     leaves the page as the session's own hooks read it, and its server running."""
-    sessions_model.record_hook_seen("s1", Path("/another/leaf"))
+    hooks_ran_older_leaf("s1", Path("/another/leaf"))
     serving(claimed, available_loopback_port(), "session")
     foreign = vendored_at_another_protocol(claimed)
 

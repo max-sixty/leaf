@@ -12,6 +12,7 @@ from interact_support import (
     PLUGIN_ROOT,
     STATED_TIMEOUT,
     claim_page,
+    kernel_protocol,
     read_record,
     record_claim,
     serving,
@@ -106,7 +107,8 @@ def test_a_session_keeps_its_files_only_while_something_can_read_them(
     assert _session_suffixes("suspended") == ["delivery.lock", "lifecycle", "runtime"]
     assert not sessions_model.hooks_ran("suspended")
     assert sessions_model.session_runtime("suspended") == {
-        "root": str(PLUGIN_ROOT.resolve())
+        "root": str(PLUGIN_ROOT.resolve()),
+        "protocol": kernel_protocol(),
     }
 
 

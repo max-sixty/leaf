@@ -1426,9 +1426,9 @@ cases:
           as of last night.
 
           Since then you finished #5. Your notes on it:
-          - PR #231 went live yesterday evening. A failed job gets six tries, waiting 30 seconds
-            before the second and twice as long before each one after, so the last comes
-            about 15 minutes after the first.
+          - PR #231 went live yesterday evening. A failed job gets six tries, waiting 30
+            seconds before the second and twice as long before each one after, so the last
+            comes about 15 minutes after the first.
           - Overnight 212 jobs failed at least once. 187 passed on the second try, 19 on
             the third and 3 on the fourth. The other 3 used all six tries and are kept in
             a new table, dead_jobs. All 3 were webhooks to a shop whose address no
@@ -1477,8 +1477,9 @@ cases:
             job and who notices a failure.
           - The page says how a queue that has moved goes back: QUEUE_READ=redis, which
             works while shadow writes stay on.
-          - The step that removes Redis says what must move first by name: the rate-limit
-            counts (rl:{client}) and the postcodes looked up (geo:{postcode}).
+          - A reader of the step that removes Redis learns which two things must move first,
+            there or where its link leads: the rate-limit counts (rl:{client}) and the
+            postcodes looked up (geo:{postcode}).
           - The 20-minute lease for labels, or that a label job can run 14 minutes, is
             still somewhere on the page.
           - The capacity the order rests on is still there: 4,100 jobs a minute against a

@@ -1756,20 +1756,22 @@ pick on the page:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
 
 option the user added:
   event:
@@ -1783,12 +1785,13 @@ option the user added:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1810,20 +1813,22 @@ pick on a page with a held task:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
     - when: {"required": ["on_hold"]}
       text: >-
         Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on`
@@ -1846,12 +1851,13 @@ pick before Done:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1872,12 +1878,13 @@ pick a thread's open question is about:
     - when: {"allOf": [{"not": {"required": ["verb"], "properties": {"verb": {"const": "decide"}}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
       text: >-
         The log keeps this action across later revisions, so leave it out of the
-        markup.
+        markup. Where their note overrules a setting in the form, change that setting
+        to match and leave the rest as they sent it.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - when: {"required": ["waiting"]}
       text: >-
         Your questions in `waiting`, asked in a thread about this widget, still
@@ -1890,9 +1897,10 @@ pick a thread's open question is about:
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
 
 decided suggestion:
   event:
@@ -1912,17 +1920,18 @@ decided suggestion:
         write the kept branch in as plain prose with its ids and remove the suggestion.
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
-        If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later revision, mark it `restated` and tell the user
-        why.
+        If you need clarification, ask in a thread on the affected element. Before
+        you change anything the user set, read how in `leaf page reference <page>
+        <the widget's tag>`, and tell them why.
     - text: >-
         It answers a page question and opens a task on you. The user is usually
         still reading and may choose again: rewriting the page around the answer
         moves their place and can show a choice they dropped. Until they say they
         are done or move on, keep the headline, evidence and question, and put what
-        you did under the question as “For <their answer>: …”. Before work it unblocks,
-        run `leaf task status <page> <event-id> running --text "<the work>"`; always
-        end with `leaf task status <page> <event-id> done`.
+        you did under the question as “For <their answer>: …”. Once they send a
+        form, the headline says what it decided. Before work it unblocks, run `leaf
+        task status <page> <event-id> running --text "<the work>"`; always end with
+        `leaf task status <page> <event-id> done`.
 
 pick inside a thread:
   event:

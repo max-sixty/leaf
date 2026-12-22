@@ -943,14 +943,15 @@ Affected 43 customer workspaces.</textarea>
 
 def test_an_author_can_revise_a_field_the_user_left_alone(browser, serve):
     """What the user set is theirs in the page's next version, and a field they never
-    touched takes the author's new value, before and after a reload."""
+    touched takes the author's new value, before and after a reload. One they set takes it
+    only under a new name, and their other picks stay."""
 
-    def source(soup, tart):
+    def source(soup, tart, name="soup"):
         ticked = {True: " checked", False: ""}
         return leaf_page(
             "Menu",
             f"""<h1>Menu</h1><lf-playground id="menu" label="Which dishes stay?"><form>
-<label><input type="checkbox" name="soup"{ticked[soup]}> Soup</label>
+<label><input type="checkbox" name="{name}"{ticked[soup]}> Soup</label>
 <label><input type="checkbox" name="tart"{ticked[tart]}> Tart</label>
 <button>Send my menu</button></form></lf-playground>""",
         )
@@ -975,6 +976,17 @@ def test_an_author_can_revise_a_field_the_user_left_alone(browser, serve):
         "values": {"soup": False, "tart": True},
         "changed": ["soup"],
     }
+
+    with sending(page, "the user's second edit"):
+        tart.uncheck()
+    stamp_page(serve.page_dir, source(True, True, "soup-again"), "soup is back")
+    wait_for_revision(page, 3)
+    expect(soup).to_be_checked()
+    expect(tart).not_to_be_checked()
+    page.reload()
+    wait_until_ready(page)
+    expect(soup).to_be_checked()
+    expect(tart).not_to_be_checked()
 
 
 def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):

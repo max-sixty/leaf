@@ -33,8 +33,7 @@ second one in the same playground for how a preview is seen, such as its theme.
 
 In `lf-playground-output`, beside the button, say in one sentence what you will do with
 the answer. `<output for="radius">` shows the field with that `name` or `id`, there or
-anywhere in the playground. Once you have applied the answer, make its values the ones
-the fields start on.
+anywhere in the playground.
 
 ## Previews
 

@@ -127,11 +127,11 @@ However they ask, change what they asked for and leave everything else where it 
 including the options they could still pick. Where the change has to move something else,
 say what you moved.
 
-**Once they answer in chat or a comment,** an approval included, first say what they
-decided, in your reply and on the page, so that it no longer reads as waiting for them.
-Write `settled` on the widget that asked, such as its `lf-playground`: the question leaves
-their list, and its button still sends you a change. Take the form out only where no choice
-is left.
+**Once they answer in chat, a comment or a form's note,** an approval included, first say
+what they decided, in your reply and on the page, its opening included, so that it no longer
+reads as waiting for them. Write `settled` on the widget that asked, such as its
+`lf-playground`: the question leaves their list, and its button still sends you a change.
+Take the form out only where no choice is left.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when the user wants the page

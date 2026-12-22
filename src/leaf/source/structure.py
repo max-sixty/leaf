@@ -302,6 +302,22 @@ def _local_resource(value: str) -> tuple[str, str] | None:
         return None
 
 
+# Each attribute by which HTML or SVG opens a document at a URL: a link, a form, or a
+# page set inside this one.
+_OPENS = frozenset(
+    {
+        ("a", "href"),
+        ("a", "xlink:href"),
+        ("area", "href"),
+        ("button", "formaction"),
+        ("form", "action"),
+        ("iframe", "src"),
+        ("input", "formaction"),
+        ("object", "data"),
+    }
+)
+
+
 def attribute_references(tag: str, name: str, value: str):
     """Yield the `(start, end)` span of each URL one attribute value carries.
 
@@ -309,10 +325,13 @@ def attribute_references(tag: str, name: str, value: str):
     `src` or `srcset`, a poster, an SVG image, filter image, or use `href`, and a
     `<link>`'s `href` whatever relation it declares, such as a stylesheet, an icon, a
     preload or a prefetch.
+    An attribute that opens a document (`_OPENS`) carries a reference where it names a
+    file of the page's, under `/page/` or `/media/`. It may as well name another site,
+    an email address or a place in this page, so any other value stands as written.
     Any other attribute whose whole value is a page media path names that media — a
-    link to a screenshot, a widget's before and after shot. Capture keeps what these
-    name and delivery re-addresses exactly these, so a revision's record and its
-    delivered document agree about which references it has.
+    widget's before and after shot. Capture keeps what these name and delivery
+    re-addresses exactly these, so a revision's record and its delivered document agree
+    about which references it has.
     """
     normalized_tag = tag.lower()
     if name == "srcset":
@@ -327,11 +346,17 @@ def attribute_references(tag: str, name: str, value: str):
             and normalized_tag in {"feimage", "image", "use"}
         )
         or (
-            # A path under `/media/` takes a separator, written or escaped, that an
-            # id or a word lacks, so only a value holding one is parsed as a URL.
+            # A path under either directory takes a separator, written or escaped,
+            # that an id or a word lacks, so only a value holding one is parsed as a URL.
             any(separator in value for separator in "/\\%")
             and (reference := _local_resource(value)) is not None
-            and reference[0].startswith(f"/{MEDIA_DIR}/")
+            and (
+                reference[0].startswith(f"/{MEDIA_DIR}/")
+                or (
+                    (normalized_tag, name) in _OPENS
+                    and reference[0].startswith("/page/")
+                )
+            )
         )
     ):
         yield 0, len(value)

@@ -413,6 +413,8 @@ revision = latest_revision(page)
 with PageTransaction(page) as transaction:
     choice, _ = append_admitted(transaction, {"kind": "action", "author": "user", "revision": revision, "widget": "heat-first", "verb": "choose", "detail": {"value": ["heat-opt-window"]}, "answered": True})
     comment, _ = append_admitted(transaction, {"kind": "comment", "author": "user", "revision": revision, "text": "Saved before the container stopped."})
+    append_admitted(transaction, {"kind": "reply", "author": "agent", "revision": revision, "parent": comment["id"], "responds": comment["id"], "text": "Answered before the container stopped."})
+    append_admitted(transaction, {"kind": "task_status", "author": "agent", "item": choice["id"], "state": "done"})
 print(json.dumps({"revision": revision, "revision_name": revision_path(page, revision).name, "comment": comment["id"], "choice": choice["id"], "stylesheet": stylesheet}))
 """
 )

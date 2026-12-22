@@ -60,6 +60,7 @@ from render_harness import (
     panel_menu,
     panel_settled,
     panel_view,
+    preferred_rest,
     preview_parts,
     preview_text,
     put_preview_away,
@@ -4577,7 +4578,6 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
     on_me = page.locator(panel_view("on-list"))
-    kept = "() => localStorage.getItem('lf-chrome-rest')"
 
     def look():
         leaf.click()
@@ -4589,7 +4589,7 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     if panel.get_attribute("data-lf-rest") != "mark":
         page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    rest = page.evaluate(kept)
+    rest = preferred_rest(page)
     puts_away = {
         "the icon again": leaf.click,
         "Escape": lambda: page.keyboard.press("Escape"),
@@ -4627,7 +4627,7 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
         expect(on_me, name).to_have_count(0)
         expect(panel, name).to_have_attribute("data-lf-rest", "mark")
         expect(leaf, name).to_have_attribute("aria-expanded", "false")
-        assert page.evaluate(kept) == rest, name
+        assert preferred_rest(page) == rest, name
 
     page.locator("body").focus()
     page.keyboard.press(".")

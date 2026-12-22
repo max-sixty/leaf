@@ -1,7 +1,7 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
-   user types (`dom/focus.js`, `typing`) and while anything they did is still being sent,
-   says that it waits (`reloadOwedAtom`), and runs once neither holds. A user who takes it
-   ends only the first wait. */
+   user types or presses (`dom/focus.js`, `typingOrPressing`) and while anything they did
+   is still being sent, says that it waits (`reloadOwedAtom`), and runs once neither
+   holds. A user who takes it ends only the first wait. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { servedState } from "../served.mjs";
@@ -40,7 +40,7 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
-const { onCurrentLocation, typing } = await import("/runtime/dom/focus.js");
+const { onCurrentLocation, typingOrPressing } = await import("/runtime/dom/focus.js");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
@@ -76,7 +76,7 @@ test("typing follows the user into and out of text fields, from focus a field he
   const second = document.createElement("textarea");
   const button = document.createElement("button");
   document.body.append(first, second, button);
-  const typingNow = Atom.make(typing);
+  const typingNow = Atom.make(typingOrPressing);
   const heard = [];
   const stop = documentRuntime.registry.subscribe(
     typingNow,
@@ -114,6 +114,51 @@ test("typing follows the user into and out of text fields, from focus a field he
     prefocused.remove();
     first.remove();
     second.remove();
+    button.remove();
+  }
+});
+
+test("a press that takes the user out of a field counts as typing until its click has had its turn", async () => {
+  const field = document.createElement("textarea");
+  const button = document.createElement("button");
+  document.body.append(field, button);
+  const now = Atom.make(typingOrPressing);
+  const stop = documentRuntime.registry.mount(now);
+  const point = (type, pointerType) =>
+    button.dispatchEvent(
+      new window.PointerEvent(type, {
+        bubbles: true,
+        composed: true,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType,
+      }),
+    );
+  const press = async (pointerType) => {
+    let moved = nextLocation();
+    field.focus();
+    await moved;
+    point("pointerdown", pointerType);
+    moved = nextLocation();
+    button.focus();
+    await moved;
+    assert.equal(documentRuntime.registry.get(now), true);
+    point("pointerup", pointerType);
+  };
+
+  try {
+    await press("mouse");
+    // The browser delivers a mouse's click in the release's own task.
+    assert.equal(documentRuntime.registry.get(now), true);
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(documentRuntime.registry.get(now), false);
+
+    await press("touch");
+    assert.equal(documentRuntime.registry.get(now), false);
+  } finally {
+    stop();
+    button.blur();
+    field.remove();
     button.remove();
   }
 });

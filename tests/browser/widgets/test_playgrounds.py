@@ -1850,10 +1850,10 @@ def test_controls_deck_renders_above_by_default_and_beside_in_rail_mode(browser,
     deck = page.locator(".lf-playground-controls").bounding_box()
     assert reached.bounding_box()["y"] >= deck["y"] + deck["height"] - 1
 
-    # On a narrow phone (<= 22rem), the Choices bar switches to a vertical column (stacking
-    # controls that fit side-by-side in a row) without letting its `Choices` heading
-    # push the controls out of view.
-    resized(page, 360, 844)
+    # On a large phone the deck is wider than a right rail's, and still switches to a
+    # vertical column (stacking controls that fit side-by-side in a row) without letting its
+    # `Choices` heading push the controls out of view.
+    resized(page, 430, 932)
     aside_box = page.locator("#sizes > .lf-playground-controls > aside").bounding_box()
     walk_box = page.locator("#walk").bounding_box()
     compact_box = page.locator("#compact-opt").bounding_box()
@@ -2978,7 +2978,7 @@ def test_top_bar_workspace_playground_with_aside_keeps_stage_height(browser, ser
 def test_narrow_rail_keeps_flex_items_compact_and_seats_submit_above_actions(
     browser, serve
 ):
-    """In a narrow `controls="rail"` deck (`<= 22rem`), `<aside>` lays out as a grid so
+    """In a narrow `controls="rail"` deck, `<aside>` lays out as a grid so
     an author child with `flex: 1 0 100%` keeps its natural height without overflow, and
     the footer places a full-width Submit above Reset and Show instruction — keeping
     longer labels untruncated at rest and seating `[1]` inside Submit's trailing edge."""
@@ -3219,7 +3219,7 @@ def test_playground_distinguishes_edited_recorded_choice_and_reverts_or_updates(
 
     # 5. Reset returns to authored defaults (8px / quiet), entering edited state so
     #    Revert still recovers the recorded choice (16px / bold), without shifting deck height
-    #    on wide, medium (22-34rem), or 412px touch decks even with a long submit label.
+    #    on wide, narrow, or 412px touch decks even with a long submit label.
     resized(page, 500, 800)
     medium_h = controls.bounding_box()["height"]
     with sending(page, "reset playground to authored defaults"):
@@ -3483,7 +3483,8 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
     bar, and stage with `row-gap` without adding a top margin; at `>= 44rem` it returns
     to single margins without doubling gaps. A neutral Scene radio thumb stays distinct
     from its track, and under a coarse pointer a short radio capsule centers its label
-    inside its 44 px tap target."""
+    inside its 44 px tap target, and an option whose explanation shows inline stands no
+    taller than the one beside it. A phone's slider is as wide as the deck."""
     source = leaf_page(
         "Stacked rail spacing",
         """<lf-group id="rail-gap-ask" label="Tune notice">
@@ -3494,6 +3495,12 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
         <label id="r-8"><input type="radio" name="radius" value="8" checked /><span>8</span></label>
         <label id="r-16"><input type="radio" name="radius" value="16" /><span>16</span></label>
       </fieldset>
+      <fieldset id="edge-field">
+        <legend>Edge</legend>
+        <label id="e-none"><input type="radio" name="edge" value="none" checked /><span>None</span></label>
+        <label id="e-rule"><input type="radio" name="edge" value="rule" /><span>Rule</span> <small>1px</small></label>
+      </fieldset>
+      <label id="gap-field">Gap <input type="range" name="gap" min="0" max="24" value="8" /></label>
     </aside>
     <form method="dialog" id="scene-bar">
       <fieldset id="scene-field">
@@ -3553,7 +3560,14 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
           const r8 = pg.querySelector('#r-8');
           const r8Span = r8.querySelector('span').getBoundingClientRect();
           const r8Box = r8.getBoundingClientRect();
+          const box = s => pg.querySelector(s).getBoundingClientRect();
+          const aside = pg.querySelector('aside');
+          const style = getComputedStyle(aside);
           return {
+            none: [box('#e-none').top, box('#e-none').bottom],
+            rule: [box('#e-rule').top, box('#e-rule').bottom],
+            slider: box('#gap-field input').width,
+            room: aside.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
             r8Width: r8Box.width,
             r8LeftPad: r8Span.left - r8Box.left,
             r8RightPad: r8Box.right - r8Span.right,
@@ -3561,3 +3575,5 @@ def test_stacked_rail_keeps_row_gaps_and_centers_short_touch_capsules(browser, s
         }""")
         assert touch["r8Width"] >= 44, touch
         assert touch["r8LeftPad"] == pytest.approx(touch["r8RightPad"], abs=1.5), touch
+        assert touch["none"] == pytest.approx(touch["rule"], abs=0.5), touch
+        assert touch["slider"] == pytest.approx(touch["room"], abs=1), touch

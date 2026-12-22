@@ -86,7 +86,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
         # Markup that names what no page may load, such as the theme's stylesheet,
         # is the markup gate's to refuse, in its own words, under the page lease.
         return
-    if not places_judged_widget(document, artifact):
+    if not places_judged_widget(document, artifact.registry):
         return
     from leaf.pages.page_snapshot import capture_page_snapshot
     from leaf.pages.render_check.command import browser_check

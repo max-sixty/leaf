@@ -689,8 +689,8 @@ def carry_turn(
     may renew)."""
     deadline = started + CONFIRM_WITHIN
     if event == "PostToolUse":
-        # Codex tool hook: renews turn and offers log-only new input without
-        # folding the page model unless a status-line reminder is due.
+        # Codex tool hook: renews turn and offers new input, folding the page model
+        # only where the log shows some or a status-line reminder is due.
         if harness.delivery_ack != "record" or not payload.get("turn_id"):
             return False, expected
         from leaf.agents.codex import offer_hook_delivery

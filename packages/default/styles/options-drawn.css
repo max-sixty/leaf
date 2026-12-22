@@ -15,7 +15,7 @@
 
 @scope (lf-option) to (lf-option) {
   /* An option's view. The question's action keys stand on the cells they bind: the
-   * digit centres on the first line, over the mark on a card and before it in a row. */
+   * digit centres on the first line, before the mark it answers for. */
   :scope > .lf-key-badge {
     top: calc(
       var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) /
@@ -31,37 +31,26 @@
     bottom: 9px;
   }
   @media screen {
-    /* The mark's box is the whole seat the binding badge takes, the mark centred in it,
-     * so a margin pin in the card's corner steps below both alike. The mark is the float
-     * that reserves the status band, so every chip and title line wraps around the same
-     * rectangle. The seat centres on the first line, as the badge does. Floated, it
-     * is no positioned box: Chromium's hit test visits every positioned box on every
-     * call, wherever the point is. */
+    /* The mark's box holds its digit's seat too, so a press on the digit is the mark's.
+     * Floated, it is no positioned box: Chromium's hit test visits every positioned box
+     * on every call, wherever the point is. */
     :scope[data-lf-form="card"] > .lf-pick[role="checkbox"] {
       position: static;
       float: inline-end;
-      min-width: var(--lf-key-badge-size);
+      box-sizing: border-box;
+      min-width: calc(
+        var(--lf-key-badge-room) + var(--lf-sp-1) + var(--lf-key-badge-size)
+      );
       min-height: var(--lf-key-badge-size);
       margin-block: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
-      margin-inline-start: calc(var(--lf-key-badge-size) + var(--lf-sp-2));
+      margin-inline-start: var(--lf-sp-1);
       margin-inline-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
-      justify-content: center;
+      padding-inline-end: calc((var(--lf-key-badge-size) - var(--lf-option-mark)) / 2);
+      justify-content: flex-end;
     }
     :scope[data-lf-form="card"] > .lf-key-badge {
       inset-inline-start: auto;
-      inset-inline-end: var(--lf-sp-2);
-    }
-    /* A digit takes an empty mark's place. Keep a pick visible beside the
-     * digit, in the space the float reserves even before the user picks. The mark
-     * still takes a press on the digit (surfaces.css, `.lf-binding-seat`). */
-    :scope[data-lf-form="card"]:not([selected]) > .lf-key-badge:not(:empty) ~ .lf-pick {
-      opacity: 0;
-    }
-    :scope[data-lf-form="card"][selected]
-      > .lf-key-badge:not(:empty)
-      ~ .lf-pick::before {
-      position: relative;
-      inset-inline-end: calc(var(--lf-key-badge-size) + var(--lf-sp-1));
+      inset-inline-end: var(--lf-key-badge-end);
     }
   }
   /* A row's mark stands out of flow in the group's column, so the words open at one place
@@ -69,6 +58,7 @@
    * so wrapping siblings in an `across` row or multi-line rows never strand a shorter
    * sibling's mark in empty space. The digit aligns to that same first line. */
   :scope[data-lf-form="row"] > .lf-pick {
+    overflow-anchor: none;
     position: absolute;
     inset-inline-start: var(--lf-key-badge-col, 0px);
     top: calc(
@@ -77,7 +67,7 @@
     height: var(--lf-option-mark);
   }
   /* A row's digit stands in its own column, before the control it labels, where a card's
-   * stands over its mark. While the digit shows, the control reaches back over that
+   * stands in its mark's box. While the digit shows, the control reaches back over that
    * column, so a press on the digit is a press on its control, as on a card: on a mark it
    * picks the row, whatever words of the row are selected, and leaves the user on the
    * mark; on the add field it puts the user in the field, as a press on the field's own
@@ -146,7 +136,7 @@
   @media screen {
     :scope > lf-options-done[data-lf-form="card"] > .lf-done > .lf-key-badge {
       inset-inline-start: auto;
-      inset-inline-end: var(--lf-sp-2);
+      inset-inline-end: var(--lf-key-badge-end);
     }
   }
   /* The add cell: its badge, the field, and Add in the field's end corner. Screen only,
@@ -228,10 +218,7 @@
       visibility: hidden;
     }
     /* On a card, the field holds the state band's height, so the row keeps its height
-     * when the add lands. An empty draft's binding badge stands in the Add seat while Add
-     * is hidden, at the digit column every card's badge shares; once the field has words,
-     * the write route's badge takes the inner seat. Both seats are reserved before either
-     * face appears. */
+     * when the add lands. */
     :scope > .lf-another[data-lf-form="card"] {
       --lf-option-action-room: calc(
         var(--lf-option-write-badge-inset) + var(--lf-key-badge-size) + var(--lf-sp-2)
@@ -241,7 +228,7 @@
       }
       & > .lf-key-badge {
         inset-inline-start: auto;
-        inset-inline-end: var(--lf-sp-2);
+        inset-inline-end: var(--lf-key-badge-end);
         top: auto;
         bottom: var(--lf-option-add-badge-end);
         margin: 0;

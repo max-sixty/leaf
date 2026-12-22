@@ -16,7 +16,7 @@ from starlette.datastructures import URL
 from starlette.responses import FileResponse, Response
 
 from leaf.base.files import revision_num
-from leaf.base.locations import path_is_within
+from leaf.base.locations import canonical_path, path_is_within
 from leaf.base.page_memory import memo, once
 from leaf.base.schema import BINARY_TYPES, CONTENT_TYPES
 from leaf.base.state import page_key, state_home
@@ -299,15 +299,22 @@ def serve_file_beside(
     file the user can this way, through the page's key, so a sample's capability
     and the website's container answer none. The maintainer chose to state that
     reach (extending-leaf.md, "Coordination and server commands") over bounding it at the
-    repository holding the bound file, which one more check would do. Leaf's own
+    repository holding the bound file, which one more check would do. A file bound
+    from the page's own directory reaches only that directory, since the page's record
+    of it is the page author's to write (`file_bindings.py`). Leaf's own
     state stays unread, since it holds each page's connection credentials, which a
     page's scripts never receive (http_connections.py). Text answers as plain
     text, so a linked file shows rather than downloads, and every answer is
     sandboxed, so an SVG a README names, opened on its own, runs no script as the
     page."""
     bound = bound_paths(page_dir).get(binding) if keyed else None
-    file = bound.parent / name if bound else None
-    if file is None or not file.is_file() or path_is_within(file, state_home()):
+    if bound is None:
+        return None
+    file = bound.parent / name
+    if not file.is_file() or path_is_within(file, state_home()):
+        return None
+    own = bound.is_relative_to(canonical_path(page_dir))
+    if own and not path_is_within(file, page_dir):
         return None
     media = (
         CONTENT_TYPES.get(file.suffix.lower())

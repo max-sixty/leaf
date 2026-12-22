@@ -70,6 +70,13 @@ lf-playground {
     opacity: 0.75;
   }
 }
+/* In Leaf's layout the words scroll under that line, so its ground is solid. */
+:where(
+  lf-playground[controls][data-lf-playground-chosen]:not([data-lf-playground-edited])
+    lf-playground-output
+) {
+  background: color-mix(in srgb, var(--lf-ok) 14%, var(--lf-card));
+}
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"]) {
   anchor-name: --lf-playground-changed;
@@ -131,7 +138,8 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  *
  * The first form is a bar above the preview (`top`) or a column beside it (`rail`), which
  * stays in view as the preview scrolls. A second form, which sends nothing, is the scene
- * the preview is seen in, and stands just above it. Below 44rem both stand below it. */
+ * the preview is seen in, and stands just above it. Below 44rem, in a window 30rem high,
+ * the first form stands below the preview. */
 /* At a tag's weight, as every widget's margins are, so a frame around it trims them. */
 :where(lf-playground[controls]) {
   margin: var(--lf-sp-4) 0;
@@ -382,6 +390,15 @@ lf-playground[controls] {
       max-block-size: calc(4lh + 1em);
       overflow-y: auto;
       --lf-holds-height: 1;
+    }
+    /* Whether the agent has it stays in view as the sentence scrolls under it. */
+    :where(lf-playground-output[data-lf-playground-lead])::before {
+      position: sticky;
+      inset-block-start: -0.75em;
+      margin-block-start: -0.75em;
+      padding-block: 0.75em 0.25em;
+      background: inherit;
+      opacity: 1;
     }
   }
 }

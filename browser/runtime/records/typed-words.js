@@ -17,7 +17,7 @@ import { keepOnPage } from "./draft-resume.js";
 
 /** Keeps the words across each draw of the page. Only a revision rewrites a box the draw
  *  keeps: any other change in a box's words is a widget in it drawing itself. */
-export const TypedWords = flushSubscription(
+export const KeepTypedWords = flushSubscription(
   "leaf/TypedWords",
   (registry) => {
     let typed                                  = [];

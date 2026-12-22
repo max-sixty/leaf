@@ -892,15 +892,14 @@ def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve
         why = f"<p><label>Why <input {why}></label></p>"
         return leaf_page("Dinners", f"<h1>Dinners</h1>{form}{why}")
 
-    dinner = '<label>Dinner <input name="dinner"></label>'
-    form = _dinner_form("dinner", "dinners", dinner)
+    form = _dinner_form("dinner", "dinners", '<label>Dish <input name="dish"></label>')
     page = open_page(browser, live_url(serve(source("", form))))
     why = page.get_by_label("Why")
     why.fill("Because")
-    page.get_by_label("Dinner").fill("Curry on Friday")
+    page.locator("[name=dish]").fill("Curry on Friday")
     stamp_page(serve.page_dir, source('id="why"'), "no form")
     told(page)
-    expect(page.get_by_label("Dinner")).to_have_value("Curry on Friday")
+    expect(page.locator("[name=dish]")).to_have_value("Curry on Friday")
     page.locator(".lf-playground-submit").click()
     wait_for_revision(page, 2)
     round_trip(page)

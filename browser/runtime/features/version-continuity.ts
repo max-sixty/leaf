@@ -986,6 +986,7 @@ export function createVersionContinuity({
     landAutofocus,
     releaseInitialFocus,
     wasDraftOpened,
+    get,
   }: {
     offline: boolean;
     navigation: NavigationKind;
@@ -996,6 +997,7 @@ export function createVersionContinuity({
     landAutofocus?: () => void;
     releaseInitialFocus?: () => void;
     wasDraftOpened?: () => boolean;
+    get: AtomRead;
   }) {
     // Document-arrival precedence is decided once in `records/document-arrival.js`.
     // A reload, whoever asked for it, and Back or Forward from another document return
@@ -1111,7 +1113,6 @@ export function createVersionContinuity({
     // A page nobody has used starts Tab at the first control, except a fresh
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
-    const get: AtomRead = readAtom;
     const keepNativeAutofocus =
       arrival.landsAutofocus(
         Boolean(fragmentTarget(url.hash)),

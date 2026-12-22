@@ -367,25 +367,24 @@ export type CarryRecord = {
   caret?: Caret;
 };
 
-const verbsOf = (tag = ""): NonNullable<WidgetDeclaration["verbs"]> =>
-  registry[tag]?.verbs ?? {};
-// Where a widget of `tag` records its fields' values: the property of a verb's detail
-// declared as a map by name (`propertyNames`), or undefined where it records none.
-const valuesOf = (tag?: string) => {
-  for (const { detail } of Object.values(verbsOf(tag)))
-    for (const [property, schema] of Object.entries(detail?.properties ?? {}))
-      if ("propertyNames" in schema) return property;
-  return undefined;
-};
+type Verb = NonNullable<WidgetDeclaration["verbs"]>[string];
+const verbsOf = (tag = ""): Record<string, Verb> => registry[tag]?.verbs ?? {};
+// Where a verb records its widget's fields' values: the property of its detail declared
+// as a map by name (`propertyNames`), or undefined where it records none.
+const valuesIn = ({ detail }: Verb) =>
+  Object.entries(detail?.properties ?? {}).find(
+    ([, schema]) => "propertyNames" in schema,
+  )?.[0];
 const identity = (node: Element): FieldIdentity => {
   const field = node.getAttribute("name");
   if (field)
     for (let at = upFrom(node); at; at = upFrom(at))
-      if (at.id && valuesOf(at.localName))
+      if (at.id && Object.values(verbsOf(at.localName)).some(valuesIn))
         return { widget: at.id, tag: at.localName, field };
   return node.id ? { id: node.id } : {};
 };
-// Whether two controls, of one id where no widget records them, are the same field.
+// Whether two controls are one field: the same `name` in the same widget, or neither in
+// a widget that records it, where their id has already said so.
 const sameField = (one: FieldIdentity, other: FieldIdentity) =>
   one.widget === other.widget && one.field === other.field;
 
@@ -432,12 +431,16 @@ const said = (node: Element) =>
   holdsValue(node) ? node.value : says(node, { format: "lines" });
 
 type Action = Extract<Event, { kind: "action" }>;
-// What `detail` records for the record's field, undefined where it doesn't name it.
-const recorded = (detail: Action["detail"], { tag, field }: TypedWords): unknown =>
-  (detail[valuesOf(tag) ?? ""] as Record<string, unknown> | undefined)?.[field ?? ""];
-// Whether `detail` records the record's words, as text or as the number they are.
-const holds = (detail: Action["detail"], record: TypedWords) => {
-  const value = recorded(detail, record);
+type Recording = Pick<Action, "verb" | "detail">;
+// What an action records for the record's field, undefined where it doesn't name it.
+const recorded = ({ verb, detail }: Recording, { tag, field = "" }: TypedWords) => {
+  const spec = verbsOf(tag)[verb];
+  const values = spec && valuesIn(spec);
+  return values && (detail[values] as Record<string, unknown> | undefined)?.[field];
+};
+// Whether an action records the record's words, as text or as the number they are.
+const holds = (action: Recording, record: TypedWords) => {
+  const value = recorded(action, record);
   return value === (typeof value === "number" ? Number(record.words) : record.words);
 };
 // The logged actions that record the record's field, but for those taken back.
@@ -450,18 +453,19 @@ const actionsOn = ({ authoritative }: SemanticRoot, record: TypedWords): Action[
       event.kind === "action" &&
       event.widget === record.widget &&
       !undone.has(event.id) &&
-      recorded(event.detail, record) !== undefined,
+      recorded(event, record) !== undefined,
   );
 };
 /** Whether the agent has the record's words, as `root` reads the page: the last send of
- *  its field says them, and still answered the widget's question when the field was last
- *  recorded. */
+ *  its field says them, and the question it answered hadn't been asked again when they
+ *  were last recorded (`answered`). */
 export const agentHas = (root: SemanticRoot, record: TypedWords) => {
   const actions = actionsOn(root, record);
   const verbs = verbsOf(record.tag);
   const sent = actions.findLast(({ verb }) => verbs[verb] && !verbs[verb].unsent);
+  const last = actions.findLast((action) => holds(action, record));
   return Boolean(
-    sent && holds(sent.detail, record) && actions.at(-1)?.answered !== false,
+    sent && holds(sent, record) && (last === sent || last?.answered !== false),
   );
 };
 // Whether the record's widget has let go of its words, as one the page asks again does:
@@ -470,9 +474,7 @@ const letGo = (root: SemanticRoot, record: TypedWords) => {
   const last = actionsOn(root, record).at(-1);
   const inForce = last && root.effective.widgets.get(last.widget)?.entries;
   return Boolean(
-    last &&
-    holds(last.detail, record) &&
-    !inForce?.some(({ e }) => holds(e.detail, record)),
+    last && holds(last, record) && !inForce?.some(({ e }) => holds(e, record)),
   );
 };
 

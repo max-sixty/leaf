@@ -986,7 +986,9 @@ export function createVersionContinuity({
     landAutofocus,
     releaseInitialFocus,
     wasDraftOpened,
+    get,
   }
+
 
 
 
@@ -1111,7 +1113,6 @@ export function createVersionContinuity({
     // A page nobody has used starts Tab at the first control, except a fresh
     // unaddressed page whose native `[autofocus]` already took focus before boot.
     // Decide from the same `arrival.landsAutofocus` rule used at landing time.
-    const get           = readAtom;
     const keepNativeAutofocus =
       arrival.landsAutofocus(
         Boolean(fragmentTarget(url.hash)),

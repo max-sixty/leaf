@@ -1630,7 +1630,7 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     reader's own filters stand until one changes `filters`, and what they set after it
     outlasts a reload."""
     source = named_source("data-explorer")
-    page = open_page(browser, serve(source))
+    page = open_page(browser, live_url(serve(source)))
     explorer = page.locator("#planets")
     showing = explorer.locator(".count strong")
     names = explorer.locator(".plot text")

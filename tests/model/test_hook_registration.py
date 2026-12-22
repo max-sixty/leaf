@@ -340,9 +340,10 @@ def without_uv(tmp_path):
 def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     tmp_path, without_uv
 ):
-    """A command and Claude Code's pages follower refuse, naming uv's installer. The
-    same process's next launch finds what that installer puts in `~/.local/bin`,
-    which no PATH set before the install names, so a retry needs no restart."""
+    """A command and each launch of Claude Code's module, which reports the first to
+    fail, refuse naming uv's installer. The same process's next launch finds what that
+    installer puts in `~/.local/bin`, which no PATH set before the install names, so a
+    retry needs no restart."""
 
     def leaf(*arguments):
         return subprocess.run(
@@ -355,8 +356,8 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
             check=False,
         )
 
-    follower = ("hook", "--harness", "claude-code", "--if-claimed", "--pages")
-    for refused in (leaf("--version"), leaf(*follower)):
+    hook = ("hook", "--harness", "claude-code", "--if-claimed")
+    for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
         assert (refused.returncode, refused.stdout) == (127, "")
         assert refused.stderr.count("\n") == 1 and INSTALL_UV in refused.stderr
     uv = tmp_path / "home/.local/bin/uv"
@@ -398,6 +399,41 @@ def test_without_uv_a_harness_hears_why_from_its_hooks(without_uv):
         status, printed, errors = said.pop(("antigravity", event))
         assert (status, printed) == (1, "") and INSTALL_UV in errors
     assert len(said) == 4 and set(said.values()) == {(0, "", "")}
+
+
+def test_leaf_runs_in_its_own_environment_and_hands_the_users_back(tmp_path):
+    """UV_PROJECT_ENVIRONMENT names the user's project's environment, which Leaf
+    neither builds in nor hides from what it starts, such as a session that runs uv in
+    that project."""
+    theirs = tmp_path / "their-project-env"
+
+    def run(path, **env):
+        ran = subprocess.run(
+            [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+            env={k: v for k, v in os.environ.items() if k != "UV_PROJECT_ENVIRONMENT"}
+            | {"PATH": path, **env},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert ran.returncode == 0, ran.stderr
+        return ran.stdout
+
+    set_by_user = {"UV_PROJECT_ENVIRONMENT": str(theirs)}
+    assert run(os.environ["PATH"], **set_by_user).startswith("leaf ")
+    assert not theirs.exists()
+    # uv, saying where it would build, and then the command it runs: Leaf's Python,
+    # saying what Leaf's own children would inherit.
+    for tool, script in {
+        "uv": 'echo "builds ${UV_PROJECT_ENVIRONMENT-unset}"; shift 5; exec "$@"',
+        "python": 'echo "runs ${UV_PROJECT_ENVIRONMENT-unset}"',
+    }.items():
+        (tmp_path / tool).write_text(f"#!/bin/sh\n{script}\n")
+        (tmp_path / tool).chmod(0o755)
+    path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
+    assert run(path, **set_by_user) == f"builds {PLUGIN_ROOT}/.venv\nruns {theirs}\n"
+    assert run(path) == "builds unset\nruns unset\n"
 
 
 @pytest.mark.parametrize(

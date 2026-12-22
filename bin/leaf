@@ -47,11 +47,15 @@
 # uv is the one program Leaf can't start without. A harness keeps the PATH it
 # started with, so this also looks where uv's installer, which the refusal names,
 # puts uv: retrying after installing it then works without restarting the harness.
-# Every hook of a harness fails without uv, so where a session hears of it another
-# way, its hooks say nothing. Claude Code's hears from the pages follower, which its
-# hooks module reports once, offering a retry. Codex shows a failed hook as "hook
-# exited with code 1" and never why, so its hooks give the reason once, as the
-# session starts, in the field it shows its user (`systemMessage`).
+# Codex shows a failed hook as "hook exited with code 1", at every event and never
+# with the reason, so there the hooks give the reason once, as the session starts, in
+# the field Codex shows its user (`systemMessage`), and otherwise say nothing.
+#
+# A user who sets UV_PROJECT_ENVIRONMENT, as dev containers do, means their own
+# project's environment. uv would build Leaf's there, over their packages, and leave
+# none at `.venv`, where the bridge and Claude Code's background watch find Leaf's
+# Python. So uv gets Leaf's own, and the command it runs gets the user's value back,
+# since a session or script Leaf starts may run uv in the user's project.
 #
 # Leaf's first run downloads some 60 MB, and a Python too where the host's is too old,
 # which takes longer than a hook's 20 s on a line slower than about 25 Mbit/s. A hook
@@ -85,8 +89,6 @@ uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
     why="Leaf needs uv and can't find it. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
     case "$*" in
-    "hook "*" --pages") ;;
-    "hook --harness claude-code"*) exit 0 ;;
     "hook --harness codex"*)
         case "$(cat)" in
         *'"SessionStart"'*) printf '{"systemMessage": "%s"}\n' "$why" ;;
@@ -101,4 +103,9 @@ case "$*" in
 "hook "*" --pages") ;;
 "hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
 esac
-exec "$uv" run -q --no-dev --project "$root" python -P -m leaf "$@"
+set -- python -P -m leaf "$@"
+if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then
+    set -- env "UV_PROJECT_ENVIRONMENT=$UV_PROJECT_ENVIRONMENT" "$@"
+    export UV_PROJECT_ENVIRONMENT="$root/.venv"
+fi
+exec "$uv" run -q --no-dev --project "$root" "$@"

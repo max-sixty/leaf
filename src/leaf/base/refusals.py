@@ -51,17 +51,24 @@ class PageUnreadable(Refused):
     expect, which fails the reading (`reading_page`), or what renewal finds
     (`vendoring._refuse_unreadable`). A reader of all the session's
     pages skips this one, so the hooks, the watch and the pages follower keep
-    running for the others, and the prompt hook names it to the agent."""
+    running for the others, and the prompt hook names it to the agent.
+
+    The agent makes the page again in the same place because a tab knows its page by
+    directory and port (`http_assets.page_scope`), so one left open reloads onto the new
+    page and links to it still open. Moving the directory is enough to end the server,
+    which finds no `service.json` there (`server_lifetime.service_ended`)."""
 
     def __init__(self, reason: str, page_dir: Path | None = None):
-        target = str(page_dir) if page_dir is not None else "<page>"
+        page = str(page_dir) if page_dir is not None else "<page>"
         super().__init__(
             f"Leaf can't read the page: {reason}. "
-            f"`leaf page events {target}` still prints its log. "
-            "If an earlier Leaf wrote the page, write it "
-            "into a new directory, restating what its log leaves open, hand over that "
-            f"page's URL, and run `leaf page release {target}` so the session stops "
-            "holding it."
+            f"`leaf page events {page}` still prints its log. "
+            "If an earlier Leaf wrote the page, make it again at the address the user "
+            f"has, restating what its log leaves open. Move {page} to an unused name, "
+            f"which ends its server. Write the page at {page}, with the old "
+            "`drafts@*.json` copied in, since it holds words the user hasn't sent. Then "
+            f"run `leaf server start {page} --port PORT`, with the port in the old "
+            "`service@*.json`."
         )
 
 

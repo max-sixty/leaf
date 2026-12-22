@@ -304,6 +304,7 @@ def test_two_playgrounds_on_one_page_validate_their_own_values(instance_input_re
                     "widget": widget,
                     "detail": {
                         "values": {"count": count},
+                        "changed": ["count"],
                         "instruction": "Use this count.",
                     },
                     "answered": True,
@@ -811,6 +812,8 @@ def test_server_withdraws_only_an_event_in_force_of_the_users_own(server, page_d
     status, body = fetch(f"{server}/api/event", data=json.dumps(undone).encode())
     refusal = json.loads(body)
     assert status == 400 and refused_on(refusal).code == "withdrawn-event"
+    # The user reads what happened, not the event's id.
+    assert refusal["error"] == "This has already been undone"
     assert took_back in refusal["state"]["events"]
     assert refusal["state"]["browser"]["basis"]["through_seq"] >= took_back["seq"]
     status, body = fetch(
@@ -1041,6 +1044,7 @@ def test_the_door_admits_a_reaction_only_as_one_emoji(server, page_dir):
         ).encode(),
     )
     assert status == 400 and refused_on(body).code == "withdrawn-parent"
+    assert json.loads(body)["error"] == "The message this answers was deleted"
     # A reaction something answered is the user's to take back too, here a reaction to
     # it and the agent's reply. Its thread keeps its place (`events.build_threads`), so
     # the agent may go on answering there.

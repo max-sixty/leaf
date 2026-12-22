@@ -31,7 +31,12 @@ from leaf.records.event_contracts import (
     append_all_admitted,
 )
 from leaf.records.page_view import CandidatePageView
-from leaf.source.revision_artifact import adopt_reading, artifact_name, store_artifact
+from leaf.source.revision_artifact import (
+    adopt_reading,
+    artifact_name,
+    read_revision,
+    store_artifact,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,15 +62,16 @@ def planned_activation(page_dir: Path, checked: SourceCheck) -> Activation:
     return Activation(checked.revision.candidate, None, not checked.revision.unchanged)
 
 
-def _replacement(events: list, checked: SourceCheck) -> dict:
+def _replacement(page_dir: Path, events: list, checked: SourceCheck) -> dict:
     """What the event naming `checked`'s revision records of the live revision it
     replaces, read on `events`; nothing where none is live: `replaced`
     (`replaced_revisions`), and `restated`, the ids the new revision marks rewritten
     (`$restated`), which take back the decisions resting on them whichever command
     activates the revision. A first revision has no decision to take back."""
-    if not checked.revision.active:
+    active = checked.revision.active
+    if not active:
         return {}
-    previous = page_reading(checked.revision.previous, events, checked.revision.active)
+    previous = page_reading(read_revision(page_dir, active), events, active)
     restated = sorted(checked.reading.document.restated)
     return {
         "replaced": replaced(previous, checked.reading),
@@ -92,12 +98,14 @@ def _records(
                 **event,
                 "revision": revision,
                 "activation": name,
-                **_replacement(log, checked),
+                **_replacement(page_dir, log, checked),
             },
             *follow,
         ],
     )
-    moved = revision_moves([*log, first, *rest], checked.reading, checked.revision)
+    moved = revision_moves(
+        page_dir, [*log, first, *rest], checked.reading, checked.revision
+    )
     return [{**first, "moved": moved} if moved else first, *rest]
 
 

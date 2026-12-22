@@ -2038,15 +2038,11 @@ _TEXT = {
     ),
     "foreign-layer": _refuses(
         _READ_AS_WRITTEN,
-        lambda at, v: (
-            _unservable_layer(
-                v,
-                f"was initialized by a Leaf at page protocol {v['recorded']}, and this Leaf"
-                f" ({v['leaf']}) speaks protocol {v['protocol']}",
-                "Update the page's Leaf runtime",
-            )
-            + " Where that says this Leaf can't read the page, write it into a new"
-            " directory instead, restating what its log leaves open."
+        lambda at, v: _unservable_layer(
+            v,
+            f"was initialized by a Leaf at page protocol {v['recorded']}, and this Leaf"
+            f" ({v['leaf']}) speaks protocol {v['protocol']}",
+            "Update the page's Leaf runtime",
         ),
     ),
     "newer-layer": _refuses(
@@ -2449,6 +2445,11 @@ _TEXT = {
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
     ),
+    # The same reading, where some of the delivery's pages refused it:
+    "delivery-partly-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged except on a page that refused it:"
+        f" {v['refusal']}"
+    ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
     "delivery-repeated": lambda at, v: (
@@ -2751,10 +2752,15 @@ _TEXT = {
 }
 
 # What a browser shows the person whose update a refusal turned down, where the
-# agent's words name internals that person never sees (`Rejected.user`).
+# agent's words name internals that person never sees (`Rejected.user`). They end in no
+# full stop, since the page may go on after them, as with “Draft kept”.
 _USER = {
-    "stale-move": "The page changed while I moved this; move it again.",
-    "stale-edit": "The message changed while I edited it; edit it again.",
+    "stale-move": "The page changed while I moved this; move it again",
+    "stale-edit": "The message changed while I edited it; edit it again",
+    "withdrawn-event": "This has already been undone",
+    "withdrawn-parent": "The message this answers was deleted",
+    "withdrawn-message": "The message was deleted",
+    "missing-thread": "The comment that started this thread was deleted",
 }
 
 

@@ -13,6 +13,7 @@ from interact_support import (
     PAGE,
     PAGE_GROUP,
     STATED_TIMEOUT,
+    CodexRollout,
     activity_reading,
     append_command,
     inlined,
@@ -23,12 +24,11 @@ from interact_support import (
 )
 from interact_support import append_carried_log_record as append_event
 
-from leaf.agents import codex as codex_model
-from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
+from leaf.agents.codex import delivery_owed_updates, record_taken
 from leaf.agents.delivery import read_delivery
 from leaf.agents.presence import read_work
 from leaf.base.event_reader import read_events
-from leaf.base.sessions import session_record
+from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.records import revisioning
@@ -136,89 +136,234 @@ def _message(page_dir: Path) -> dict:
     )
 
 
-@pytest.mark.parametrize("acknowledgement", ["whole", "cut_short"])
-def test_a_comment_the_turn_took_while_it_ran_gets_a_failure_answer_with_it(
-    page_dir, capsys, monkeypatch, acknowledgement
-):
-    """A comment the user sends while a turn runs reaches it through the plugin's
-    tool hook, and the agent acknowledges it there. A turn that then fails without
-    answering it leaves that comment as it would leave the one that started the
-    turn: picked up by a turn that is gone, which no later turn will deliver again.
-    So does an acknowledgement cut short after it accepted the offer and before it
-    wrote the pickup, and the visitor's next comment still starts a turn. The
-    turn's record counts only the failure answers it couldn't write as outstanding, not
-    the comment the agent did answer."""
-    append_event(
-        page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
-    )
-    prepared = website_server.prepare_codex_delivery(
-        page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
-    )
-    harness = website_server.WebsiteCodexHarness("codex")
-    turn = hosted_follower(harness, page_dir, prepared)
-    turn.begin()
-    later = append_event(
-        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
-    )
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "hosted-thread",
-            "turn_id": "app-server-turn",
-        },
-    )
-    # The follower's records print before the hook's output.
-    *_, hook_output = capsys.readouterr().out.splitlines()
-    context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
-    offered = inlined(context)
-    if acknowledgement == "whole":
-        confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
-    else:
+class Provider:
+    """The App Server a hosted turn runs on. Each turn it starts, `turn-2` on, runs
+    `during`, where the test gives one, and fails."""
 
-        def cut_short(*args):
-            raise KeyboardInterrupt
+    def __init__(self, harness, monkeypatch, tmp_path):
+        self.harness = harness
+        self.rollout = CodexRollout(tmp_path / "rollout.jsonl", "hosted-thread")
+        self.pid = os.getpid()
+        self.thread = "idle"
+        self.started = []
+        self.during = lambda delivery: None
+        monkeypatch.setattr(harness, "_ensure_server", lambda: self)
+        monkeypatch.setattr(harness, "_request", self.request)
+        monkeypatch.setattr(harness, "_send", self.send)
+        monkeypatch.setattr(harness, "_interrupt", lambda *args, **kwargs: None)
+        monkeypatch.setattr(website_server, "name_thread", lambda *args: None)
 
-        with monkeypatch.context() as patch:
-            patch.setattr(codex_model, "finish_codex_batch", cut_short)
-            with pytest.raises(KeyboardInterrupt):
-                confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
-    answer_as_the_agent(prepared.payload["id"], "Done.")
+    def request(self, resources, method, params):
+        status = {"type": self.thread}
+        thread = {"id": "hosted-thread", "status": status}
+        return self.connection("app-server-turn"), {"thread": thread}, []
 
-    turn.commit({"id": "app-server-turn", "status": "failed", "error": None})
+    def send(self, socket, method, params, pending=None):
+        if method != "turn/start":
+            return {}
+        self.started.append(read_delivery(params["clientUserMessageId"]))
+        socket.turn = f"turn-{len(self.started) + 1}"
+        return {"turn": {"id": socket.turn}}
 
-    answers = [
+    def connection(self, turn: str):
+        provider = self
+
+        class Socket:
+            def __init__(self):
+                self.turn = turn
+
+            def recv(self, timeout):
+                if self.turn != "app-server-turn":
+                    provider.during(provider.started[-1])
+                ended = {"id": self.turn, "status": "failed", "items": []}
+                return json.dumps(
+                    {
+                        "method": "turn/completed",
+                        "params": {"threadId": "hosted-thread", "turn": ended},
+                    }
+                )
+
+            def close(self):
+                pass
+
+        return Socket()
+
+    def first_turn(self, page_dir):
+        """The turn a first comment started, which has answered that comment."""
+        append_event(
+            page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
+        )
+        prepared = website_server.prepare_codex_delivery(
+            page_dir, website_server.website_harness("hosted-thread", self.pid)
+        )
+        turn = hosted_follower(
+            self.harness, page_dir, prepared, self.connection("app-server-turn")
+        )
+        self.rollout.started("app-server-turn")
+        assert record_taken(prepared.payload, "hosted-thread", "app-server-turn")
+        answer_as_the_agent(prepared.payload["id"], "Done.")
+        return turn
+
+    def tool_step(self, capsys) -> str:
+        """What the plugin's tool hook prints between two steps of the turn."""
+        capsys.readouterr()
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "PostToolUse",
+                "session_id": "hosted-thread",
+                "turn_id": "app-server-turn",
+                "transcript_path": str(self.rollout.path),
+            },
+        )
+        return capsys.readouterr().out
+
+    def settle(self):
+        """Wait for every turn the last ending led to."""
+        while followers := list(self.harness.followers):
+            for follower in followers:
+                follower.join(STATED_TIMEOUT)
+                assert not follower.is_alive()
+
+
+@pytest.fixture
+def provider(monkeypatch, tmp_path):
+    return Provider(website_server.WebsiteCodexHarness("codex"), monkeypatch, tmp_path)
+
+
+def failures(page_dir) -> list[str]:
+    return [
         event["responds"]
         for event in read_events(page_dir)
         if event["kind"] == "reply" and event.get("failure") == "turn_failed"
     ]
-    assert answers == [later["id"]]
+
+
+def asked_of(delivery: dict) -> list[str]:
+    return [update["responds"] for update in delivery_owed_updates(delivery)]
+
+
+@pytest.mark.parametrize("server_dies", [False, True])
+def test_a_comment_the_turn_read_while_it_ran_gets_a_failure_answer_with_it(
+    page_dir, provider, capsys, dead_pid, monkeypatch, server_dies
+):
+    """A comment the user sends while a turn runs reaches it through the plugin's
+    tool hook. A turn that read it and then fails without answering it, its App Server
+    with it or not, leaves that comment as it would leave the one that started the turn:
+    the visitor is told, and no later turn takes it. Sending it again starts a turn. The
+    turn's record counts only the failure answers it couldn't write as outstanding, not
+    the comment the agent did answer."""
+    turn = provider.first_turn(page_dir)
+    later = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    output = provider.tool_step(capsys)
+    context = json.loads(output)["hookSpecificOutput"]["additionalContext"]
+    assert asked_of(inlined(context)) == [later["id"]]
+    provider.rollout.hooked(output)
+    if server_dies:
+        record = session_record("hosted-thread")
+        assert record is not None
+        write_session({**record, "owner": {"app_server": dead_pid}})
+
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+
+    assert failures(page_dir) == [later["id"]]
     assert owed_answers(page_dir) == []
+    assert provider.started == []
     records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     [reported] = [r for r in records if r["event"] == "turn_failure_reported"]
     assert (reported["settled"], reported["outstanding"]) == (1, 0)
+    again = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    provider.during = lambda delivery: answer_as_the_agent(delivery["id"], "Kept.")
+    assert provider.harness.attach(page_dir, again["id"]) == "hosted-thread"
+    provider.settle()
+    assert [asked_of(delivery) for delivery in provider.started] == [[again["id"]]]
+    assert failures(page_dir) == [later["id"]]
+
+
+@pytest.mark.parametrize("next_turn", ["answers", "dies", "cannot start"])
+def test_a_comment_handed_to_a_turn_that_died_before_reading_it_gets_the_next_turn(
+    page_dir, provider, capsys, monkeypatch, next_turn
+):
+    """A tool hook hands a comment over, and the turn dies before its model reads the
+    hook's output. The visitor's comment starts the next turn with nothing more from
+    them. One turn: a comment whose own turn dies, or can't be started, gets its failure
+    answer, so a fault that ends every turn starts no more of them."""
+    turn = provider.first_turn(page_dir)
+    later = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    assert later["id"] in provider.tool_step(capsys)
+    if next_turn == "answers":
+        provider.during = lambda delivery: answer_as_the_agent(delivery["id"], "Kept.")
+    elif next_turn == "cannot start":
+
+        def refuse(*args):
+            raise RuntimeError("Codex App Server refused the turn")
+
+        monkeypatch.setattr(provider.harness, "_start_turn", refuse)
+
+    provider.harness._run_follow_turn(turn)
+    provider.settle()
+
+    assert [asked_of(delivery) for delivery in provider.started] == (
+        [] if next_turn == "cannot start" else [[later["id"]]]
+    )
+    [answer] = [
+        event
+        for event in read_events(page_dir)
+        if event["kind"] == "reply" and event["responds"] == later["id"]
+    ]
+    assert (
+        answer.get("failure")
+        == {
+            "answers": None,
+            "dies": "turn_failed",
+            "cannot start": "startup_failed",
+        }[next_turn]
+    )
+    assert owed_answers(page_dir) == []
+
+
+def test_a_comment_an_unfollowed_turn_never_read_joins_the_next_turn(
+    page_dir, provider, capsys
+):
+    """A turn left running with nobody following it is ended when the visitor's next
+    comment resumes its thread. A comment its hook handed over and its model never read
+    goes into the new turn beside that one, with no failure answer first."""
+    provider.first_turn(page_dir)
+    unread = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "and keep the colours"}
+    )
+    assert unread["id"] in provider.tool_step(capsys)
     newest = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "now the footer"}
     )
-    following = website_server.prepare_codex_delivery(
-        page_dir,
-        website_server.website_harness("hosted-thread", os.getpid()),
-    )
-    owed = delivery_owed_updates(following.payload)
-    assert [update["responds"] for update in owed] == [newest["id"]]
+    provider.thread = "active"
+    provider.during = lambda delivery: answer_as_the_agent(delivery["id"], "Done.")
+
+    assert provider.harness.attach(page_dir, newest["id"]) == "hosted-thread"
+    provider.settle()
+
+    assert [asked_of(delivery) for delivery in provider.started] == [
+        [unread["id"], newest["id"]]
+    ]
+    assert failures(page_dir) == []
 
 
-@pytest.mark.parametrize("held", ["offered", "collected"])
+@pytest.mark.parametrize("taken", [False, True])
 def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
-    page_dir, capsys, held
+    page_dir, capsys, taken
 ):
-    """The Worker can turn a comment away, as its rate limiter does, while the
-    running turn's tool hook holds it unacknowledged: offered to the agent, or
-    collected behind an earlier offer the agent has not acknowledged yet. The
-    agent is not then asked to answer it, and the visitor's next comment still
-    reaches the turn at its next tool call, rather than waiting behind the offer
-    for the turn to end."""
+    """The Worker can turn a comment away, as its rate limiter does, while a turn runs.
+    Before the turn's tool hook hands it over, the comment gets its failure answer and
+    the agent is not asked to answer it. Once the turn has it, the turn answers it, so
+    no failure answer comes. The visitor's next comment reaches the turn at its next
+    tool call either way."""
     append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
     )
@@ -229,39 +374,36 @@ def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
     harness = website_server.WebsiteCodexHarness("codex")
     turn = hosted_follower(harness, page_dir, prepared)
     turn.begin()
-    tool_hook = {
-        "hook_event_name": "PostToolUse",
-        "session_id": "hosted-thread",
-        "turn_id": "app-server-turn",
-    }
 
-    def offered_at_tool_hook() -> dict:
-        hooks_model.cmd_hook("codex", tool_hook)
+    def handed_at_tool_hook() -> dict:
+        hooks_model.cmd_hook(
+            "codex",
+            {
+                "hook_event_name": "PostToolUse",
+                "session_id": "hosted-thread",
+                "turn_id": "app-server-turn",
+            },
+        )
         *_, hook_output = capsys.readouterr().out.splitlines()
         context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
-        offered = inlined(context)
-        return offered
+        return inlined(context)
 
-    if held == "collected":
-        append_event(
-            page_dir, {"kind": "comment", "author": "user", "text": "and the title"}
-        )
-        taken = offered_at_tool_hook()
     denied = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "and the colours"}
     )
-    hooks_model.cmd_hook("codex", tool_hook)
-    capsys.readouterr()
-    assert website_server.write_failure_answer(page_dir, denied["id"], "rate_limited")
-    if held == "collected":
-        confirm_codex_pointer("hosted-thread", read_delivery(taken["id"]))
+    if taken:
+        owed = delivery_owed_updates(handed_at_tool_hook())
+        assert [update["responds"] for update in owed] == [denied["id"]]
+    refused = website_server.write_failure_answer(
+        page_dir, denied["id"], "rate_limited"
+    )
+    assert (refused is None) == taken
     later = append_event(
         page_dir, {"kind": "comment", "author": "user", "text": "and the footer"}
     )
 
-    offered = offered_at_tool_hook()
+    owed = delivery_owed_updates(handed_at_tool_hook())
 
-    owed = delivery_owed_updates(offered)
     assert [update["responds"] for update in owed] == [later["id"]]
 
 
@@ -474,11 +616,11 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
     website_server.WebsiteCodexHarness("codex")._finish_turn(
         page_dir,
         "hosted-thread",
@@ -497,12 +639,9 @@ def test_a_native_final_message_never_becomes_a_leaf_reply(page_dir):
     ]
 
 
-@pytest.mark.parametrize("phase", ["queued", "opened", "failed"])
 @pytest.mark.parametrize("owed_move", [_page_pick, _message])
 def test_a_harness_failure_answer_skips_input_an_agent_turn_already_claimed(
-    page_dir,
-    phase,
-    owed_move,
+    page_dir, owed_move
 ):
     from leaf.agents.delivery import record_pickup
 
@@ -510,13 +649,7 @@ def test_a_harness_failure_answer_skips_input_an_agent_turn_already_claimed(
     harness = website_server.website_harness("hosted-thread", os.getpid())
     website_server.prepare_codex_delivery(page_dir, harness)
     with PageTransaction(page_dir) as page:
-        record_pickup(
-            page,
-            [move],
-            phase=phase,
-            session="hosted-thread",
-            failure="delivery_failed" if phase == "failed" else None,
-        )
+        record_pickup(page, [move], session="hosted-thread")
     before = read_events(page_dir)
 
     reply = website_server.write_failure_answer(page_dir, move["id"], "startup_failed")
@@ -599,12 +732,12 @@ def test_a_failure_answer_waits_for_external_turn_acceptance_to_be_recorded(
     monkeypatch.setattr(harness, "_ensure_server", lambda: process)
 
     def start_thread(page, process, event_id):
-        website_server.prepare_codex_delivery(
+        prepared = website_server.prepare_codex_delivery(
             page, website_server.website_harness("hosted-thread", process.pid)
         )
         turn_started.set()
         record_acceptance.wait(timeout=STATED_TIMEOUT)
-        accept_in_turn("hosted-thread")
+        accept_in_turn(prepared, "hosted-thread")
         return "hosted-thread"
 
     monkeypatch.setattr(harness, "_start_thread", start_thread)

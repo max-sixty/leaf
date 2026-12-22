@@ -1477,8 +1477,12 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     round_ = tune("notify", 12)
     user({"kind": "undo", "undoes": tune("notify", 4)["id"], "answered": False})
     # The submission the agent got already is sent work, so it isn't carried again.
-    submit = {"values": {"radius": 12}, "instruction": "Build it."}
-    user(
+    submit = {
+        "values": {"radius": 12},
+        "changed": ["radius"],
+        "instruction": "Build it.",
+    }
+    sent = user(
         {
             "kind": "action",
             "widget": "notify",
@@ -1488,6 +1492,8 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         }
     )
     submitted["notify"] = True
+    [batch] = freeze_events(page_dir, [sent])["batches"]
+    assert batch["events"][0]["detail"] == submit
     comment = {"kind": "comment", "text": "Too round."}
     opened = user({**comment, "anchor": {"element": "card"}})
     sharper = tune("notify", 6)

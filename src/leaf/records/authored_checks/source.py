@@ -17,10 +17,10 @@ from leaf.records.authored_checks.documents import (
 )
 from leaf.records.authored_checks.source_history import (
     EMPTY_READING,
-    NO_PREDECESSOR,
-    PredecessorReading,
-    predecessor_reading,
+    FIRST_REVISION,
+    Transition,
     revision_moves,
+    transition,
 )
 from leaf.records.markup_checks.markup import unpointable_blocks
 from leaf.source.anchor_capture import value_copies
@@ -65,7 +65,7 @@ class SourceCheck(NamedTuple):
     errors: list[Finding]
     moves: dict[str, dict | None]
     artifact: RevisionArtifact | None = None
-    revision: PredecessorReading = NO_PREDECESSOR
+    revision: Transition = FIRST_REVISION
     notes: tuple[Finding, ...] = ()
     declarations: dict | None = None
 
@@ -316,12 +316,12 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     errors.extend(_page_file_drops(page_dir))
     notes = tuple(error for error in errors if not error.refuses)
     errors = [error for error in errors if error.refuses]
-    revision = predecessor_reading(page_dir, artifact)
+    revision = transition(page_dir, artifact)
     return SourceCheck(
         reading,
         registry,
         errors,
-        revision_moves(events, reading, revision),
+        revision_moves(page_dir, events, reading, revision),
         artifact,
         revision,
         notes,

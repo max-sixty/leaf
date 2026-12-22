@@ -400,7 +400,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
 
     mark = _leaf(page)
     expect(mark).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · 1 thread with news · ")
+        "aria-label", re.compile(r"^Threads · 1 unread thread · ")
     )
     expect(mark.locator(".lf-fp-news-dot")).to_be_visible()
     thread_control_width = mark.bounding_box()["width"]

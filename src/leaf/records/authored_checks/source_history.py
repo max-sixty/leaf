@@ -32,9 +32,10 @@ from leaf.source.revision_artifact import RevisionArtifact, read_revision
 from leaf.source.structure import SourceDocument
 
 
-class PredecessorReading(NamedTuple):
+class Transition(NamedTuple):
     """The live revision a source is checked against, and the number the source would
-    take."""
+    take. A page keeps its last check, so this names the live revision rather than
+    holding its reading, which `read_revision` keeps and replaces."""
 
     # 0 where none is live.
     active: int
@@ -42,17 +43,16 @@ class PredecessorReading(NamedTuple):
     # The candidate's captured artifact is the active revision's: its transition
     # was checked when that revision activated.
     unchanged: bool
-    # The active revision under the vocabulary it captured, or an empty document.
-    previous: SourceReading
 
 
-# The predecessor of a first revision or an unreadable source.
+# What an unreadable source is read as.
 EMPTY_READING = SourceReading(SourceDocument(""), {})
-NO_PREDECESSOR = PredecessorReading(0, 1, False, EMPTY_READING)
+# The transition to a first revision, or of an unreadable source.
+FIRST_REVISION = Transition(0, 1, False)
 
 
 def revision_moves(
-    events: list, reading: SourceReading, revision: PredecessorReading
+    page_dir: Path, events: list, reading: SourceReading, revision: Transition
 ) -> dict[str, dict | None]:
     """Where a revision leaves each open thread whose authored anchor no longer
     survives, by the thread's id: on its element, or None where that is gone too.
@@ -66,7 +66,9 @@ def revision_moves(
     # record a permanent move.
     if revision.unchanged or not revision.active:
         return {}
-    previous = page_reading(revision.previous, events, revision.active)
+    previous = page_reading(
+        read_revision(page_dir, revision.active), events, revision.active
+    )
     current = page_reading(reading, events, revision.candidate)
 
     # Each reading holds its passages, so a stamp's second look at the same
@@ -109,16 +111,14 @@ def revision_moves(
     return moves
 
 
-def predecessor_reading(
-    page_dir: Path, artifact: RevisionArtifact | None
-) -> PredecessorReading:
-    """What a source captured as `artifact`, or None where none could be taken, would
-    replace."""
+def transition(page_dir: Path, artifact: RevisionArtifact | None) -> Transition:
+    """What putting live a source captured as `artifact`, or None where no capture could
+    be taken, would replace."""
     active = latest_revision(page_dir)
     if active is None:
-        return NO_PREDECESSOR
-    previous = read_revision(page_dir, active)
-    unchanged = artifact is not None and artifact.digest == previous.digest
-    return PredecessorReading(
-        active, active if unchanged else active + 1, unchanged, previous
+        return FIRST_REVISION
+    unchanged = (
+        artifact is not None
+        and artifact.digest == read_revision(page_dir, active).digest
     )
+    return Transition(active, active if unchanged else active + 1, unchanged)

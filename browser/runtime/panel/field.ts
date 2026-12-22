@@ -192,7 +192,7 @@ const NO_STANDING: ReadonlySet<string> = new Set();
 // or opens again where they pressed it, an edit goes, or stays marked on its message,
 // and what a control's own Undo took back changes beside it. A page update flashes the
 // blocks it changed while the Leaf icon sways. Where those blocks are out of view the
-// sway is the only sign, and "Updated to v4" would add neither where the change is nor
+// sway is the only sign, and "Page updated" would add neither where the change is nor
 // anything to press.
 const SHOWN_FOLDED: ReadonlySet<string> = new Set([
   "resolution",
@@ -721,7 +721,7 @@ export function createField({
     }
     const saved = latestSavedPageDraft();
     if (!saved) {
-      getService(Notifications).notice("No saved drafts");
+      getService(Notifications).notice("No saved draft of a page comment");
       return;
     }
     void resumeDraft(saved, { travel: false });

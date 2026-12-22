@@ -152,10 +152,9 @@ def blocking_answers(state: dict) -> list[dict]:
     the Stop hook takes the ones that hold its turn (`turn_answers`).
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
-    else is set to answer. An update the adapter queued is answered by the later turn
-    the queue opens, where the turn's `leaf delivery read` (or `leaf delivery ack`) of
-    the queued pointer records it `opened` (`codex.confirm_codex_pointer`) and it
-    blocks from then on."""
+    else is set to answer. An update in Codex's queue is unread until a turn reads it, as
+    its own `leaf delivery read` or that turn's hooks record, and counts from then
+    on."""
     return [item for item in acknowledged_answers(state) if not item["queued"]]
 
 

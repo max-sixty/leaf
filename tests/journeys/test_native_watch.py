@@ -54,8 +54,7 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
         stamps.setattr(page_inputs, "file_stamp", recording)
         stamps.setattr(file_bindings, "file_stamp", recording)
         page_inputs.page_reading(page_dir)
-    # The page directory's listing stamps every entry, `revisions/` among them.
-    inputs = sorted({path for path in stamped if path.exists()} - {revisions})
+    inputs = sorted({path for path in stamped if path.exists()})
     assert bound in inputs and page_dir / "events.jsonl" in inputs
 
     def moving(path):

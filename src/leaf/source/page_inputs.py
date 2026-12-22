@@ -26,7 +26,7 @@ import hashlib
 from pathlib import Path
 
 from leaf.base.claims import CLAIM, claim_path
-from leaf.base.files import STAGED, entry_stamps, file_stamp
+from leaf.base.files import STAGED, file_stamp
 from leaf.base.schema import (
     DATA_DIR,
     DRAFTS_FILE,
@@ -239,13 +239,13 @@ def _split(stamps: list[tuple[str, object]]) -> tuple[str, str]:
 
 def page_stamps(page_dir: Path) -> list[tuple[str, object]]:
     """Each stamp a reading takes inside the page directory, by name: each direct
-    child's but the diagnostics', a record's under the name its readers give it
+    child's that is a `page_input`, a record's under the name its readers give it
     (`state.record_name`), and every entry's in `TREES`, named by its path from the
     page directory, so a stamp inside a tree is named under the tree's own name."""
     stamps = [
-        (record_name(name), stamp)
-        for name, stamp in entry_stamps(page_dir, ())
-        if record_name(name) not in UNWATCHED
+        (record_name(entry.name), file_stamp(entry))
+        for entry in sorted(page_dir.iterdir())
+        if page_input(page_dir, entry)
     ]
     stamps.extend(
         (entry.relative_to(page_dir).as_posix(), file_stamp(entry))

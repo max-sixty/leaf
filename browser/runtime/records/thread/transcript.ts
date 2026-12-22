@@ -87,6 +87,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
+import { elementBorderFrame } from "../../dom/element-axes.js";
+import { layoutPx } from "../../lib/keeps.js";
+import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
 import { MessageCopies, codeBlocks } from "../block-controls.js";
@@ -415,15 +418,39 @@ const MarkdownWords = Mount.make(
     dressEach(text, changes, ({ markup, missing }) => drawWords(text, markup, missing)),
 );
 
+// A step's face keeps the room of the tallest step it has shown at its width, so a
+// shorter one that takes its place leaves the reply box under it where it stands. The
+// steps after one message draw in one face, which goes with the answer.
+function holdStepRoom(face: HTMLElement) {
+  const words = face.querySelector<HTMLElement>(".lf-thread-working-words")!;
+  let width = 0;
+  let tallest = 0;
+  const sizes = sizeObserver(() => {
+    if (face.offsetWidth !== width) tallest = 0;
+    width = face.offsetWidth;
+    tallest = Math.max(tallest, elementBorderFrame(words).height);
+    face.style.setProperty("--lf-step-room", layoutPx(tallest));
+  });
+  sizes.observe(face);
+  return () => sizes.disconnect();
+}
+
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
-// already drawn.
+// already drawn, and holds its room (`holdStepRoom`).
 const FaceArrival = Mount.make(
   "ThreadMessages.face",
   { args: { tint: Schema.Boolean } },
   (face: HTMLElement, { tint }: { tint: boolean }) =>
     Effect.acquireRelease(
-      Effect.sync(() => (tint ? arrivalTint(face) : null)),
-      (played) => Effect.sync(() => played?.cancel()),
+      Effect.sync(() => ({
+        played: tint ? arrivalTint(face) : null,
+        letGo: holdStepRoom(face),
+      })),
+      ({ played, letGo }) =>
+        Effect.sync(() => {
+          played?.cancel();
+          letGo();
+        }),
     ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 

@@ -55,8 +55,7 @@
    drawn with `appearance: base-select`, as Antigravity forces on a one-line select
    (`browser-support.md`, "Select crash under Antigravity"). So those properties take
    values of their own at the guard's weight, which leaves unchanged which page rules it
-   stops: `hidden`, as Leaf's face for a select has it (controls.css), since `clip` moves
-   the select's baseline and with it the row it stands in. */
+   stops: `hidden` is the value Leaf's face for a select has (controls.css). */
 .lf-chrome :where(select),
 select:where(.lf-ui, [class^="lf-"], [class*=" lf-"]):where(
     :not([multiple]):is(:not([size]), [size="0"], [size="1"])

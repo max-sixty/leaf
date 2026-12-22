@@ -134,6 +134,10 @@ the widget API.
   the page and calls the runtime, or reads data it serves or posts, goes in a
   `tests/in_page/` module, so the type check holds it to what it reads
   (`leaf_dev/in_page/__init__.py`); a DOM read may stay beside its assertion.
+- What stays still for the user as something changes is a case of the matrix in
+  `journeys/test_page_holds_still.py`: a place the user can be, a change that can
+  arrive, or a move the maintainer chose. A separate test covers only what those cases
+  don't measure.
 - A corpus source gets its own case only when its content is the cause under test; put
   a probe's independent faults on one composed page beside clean controls, and test a
   reading made from declarations on a widget that declares them (`serve`'s

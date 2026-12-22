@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from dataclasses import replace
 
 from conftest import LEAF_COMMAND
 from playwright.sync_api import expect
@@ -59,14 +60,16 @@ def test_an_export_runs_the_exporters_runtime(page_dir, monkeypatch):
     assert stamped.exit_code == 0, stamped.output
     current = runtime_selection.read_runtime()
     marker = b"/* the exporting Leaf's runtime */"
+    prepaint = current.source["/runtime/prepaint.js"]
     exporter = runtime_selection.ServingRuntime(
         {
             **current.source,
-            "/runtime/prepaint.js": current.source["/runtime/prepaint.js"] + marker,
+            "/runtime/prepaint.js": replace(prepaint, content=prepaint.data + marker),
         },
         None,
         frozenset(),
         current.probes,
+        current.layered,
     )
     monkeypatch.setattr(runtime_selection, "serving_runtime", lambda: exporter)
 

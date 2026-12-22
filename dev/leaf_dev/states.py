@@ -545,44 +545,61 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "That writing place is unavailable")
+    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
 
 
+def without_news(page: Page) -> None:
+    """Reload the page without its news stream. A route can't end a stream the page
+    already holds, so one set after this reaches everything the page asks."""
+    page.route("**/api/news*", lambda route: route.abort())
+    page.reload()
+
+
 def panel_unreachable(page: Page) -> None:
-    """The panel's status once the server of a page its agent holds stops answering, a
-    report that the page is reconnecting on its own. An unheld page reports instead that
-    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
-    as here."""
+    """The panel's status once the server of a page its agent holds stops answering. An
+    unheld page reports it in the calm tone (activity-words.js, `pageStatus`), so the
+    page first reads its agent as here."""
 
     def held(route):
         response = route.fetch()
         state = response.json()
-        state["activity"]["presence"] = "here"
+        if "activity" in state:  # an answer leaves out what the page already holds
+            state["activity"]["presence"] = "here"
         route.fulfill(response=response, json=state)
 
     state = PageClient(served_page.get().address).state()
     state["activity"]["presence"] = "here"
     page.route("**/api/state*", held)
-    page.reload()
+    without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "Lost the connection"
-    )
+    expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
+
+
+def panel_unsent(page: Page) -> None:
+    """A comment sent while the server doesn't answer, which waits in this tab."""
+    panel_unreachable(page)
+    page.locator(".lf-fp-field leaf-text").click()
+    page.keyboard.insert_text("Could the second phase start in March?")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_be_visible()
+    settle(page)
 
 
 def panel_refused(page: Page) -> None:
     """The panel's status once the server refuses this tab's key, which asks the user
     to open the page's link again."""
+    without_news(page)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route(
         "**/api/**",
         lambda route: route.fulfill(status=401, json={"error": "Key refused"}),
     )
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "This tab lost access"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("This tab lost access")
     )
 
 
@@ -892,9 +909,9 @@ def timeline_steps(page: Page) -> None:
 
 
 def timeline_step_list(page: Page) -> None:
-    """The step list under a timeline that compares two runs, one step past the
-    first, so it shows the current row between a past one and the steps ahead."""
-    page.locator("#race").get_by_role("button", name="Next").click()
+    """The step list under a timeline that compares two runs, at its second step, so
+    it shows the current row between two others."""
+    page.locator("#race").get_by_role("button", name="Next").click(click_count=2)
     page.mouse.move(0, 0)
     page.locator("#race .lf-timeline-steps").scroll_into_view_if_needed()
 
@@ -1472,6 +1489,49 @@ def card_reply_large(page: Page) -> None:
     page.keyboard.insert_text("\n" + "\n".join(f"Reply line {n}" for n in range(40)))
 
 
+def card_reply_narrowed(page: Page) -> None:
+    """The first margin card with a reply being typed, once the window narrows to a
+    phone's: no card stands there, so the thread goes to the floating panel with the
+    user in its reply, words and caret and all (features/thread-routes.js, passive
+    moves)."""
+    card_reply(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    settle(page)
+
+
+def card_reply_hidden(page: Page) -> None:
+    """The first margin card with a reply being typed, once a revision hides the
+    passage it stands at: the card has nothing to stand beside, so the thread goes to
+    the floating panel with the user in its reply, words and caret and all
+    (features/thread-routes.js, passive moves)."""
+    card_reply(page)
+    source = served_page.get().directory / "index.html"
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            '<li id="plan-stop">', '<li id="plan-stop" hidden>', 1
+        ),
+        encoding="utf-8",
+    )
+    as_agent("page", "stamp", "--text", "Hid the stop step")
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    settle(page)
+
+
+def card_reply_hidden_resumed(page: Page) -> None:
+    """The hidden passage's reply after the user stepped out of it, resumed with
+    Resume writing (`g i`): in the floating panel, where the page draws the thread now,
+    with its words and caret."""
+    card_reply_hidden(page)
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    page.wait_for_function(
+        "() => document.activeElement?.matches('.lf-page-thread leaf-text,"
+        " .lf-fp-field leaf-text')"
+    )
+    settle(page)
+
+
 def card_reply_resolved(page: Page) -> None:
     """The user resolves a thread while its unsent reply has words."""
     card_reply(page)
@@ -1807,7 +1867,7 @@ def panel_draw_mode(page: Page) -> None:
 def panel_selection(page: Page) -> None:
     """The panel's row quoting words a script selected on the page, which a press on the
     field comments on."""
-    page.locator("main p").first.evaluate(
+    page.locator("#plan-status").evaluate(
         """p => {
           const text = [...p.childNodes].find(
             (node) => node.nodeType === Node.TEXT_NODE && node.length > 30,
@@ -2168,33 +2228,31 @@ def diagram_shape_comment(page: Page) -> None:
     )
 
 
-def page_search(page: Page) -> None:
-    """A focused page query and its match count inside the search frame."""
+def search_for(page: Page, words: str) -> None:
+    """Search the page for `words`, which it holds, and wait for their count."""
     page.keyboard.press("Tab")
     page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("review")
+    page.get_by_role("searchbox", name="Search page text").fill(words)
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"[1-9]\d* of \d+")
+    )
+
+
+def page_search(page: Page) -> None:
+    """A focused page query and its match count inside the search frame."""
+    search_for(page, "notebooks")
 
 
 def toc_map_search(page: Page) -> None:
     """Page search over a reading-column document with its gutter contents map showing
     matching sections and the active match's stretch."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("policy")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "policy")
 
 
 def tabs_side_search(page: Page) -> None:
     """Page search over a grouped side-list tab queue, badging matching and active
     tabs beside their On Me indicators."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("alert")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "alert")
     page.wait_for_function(
         "() => !document.querySelector('.lf-tab-matches')"
         " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
@@ -2203,12 +2261,7 @@ def tabs_side_search(page: Page) -> None:
 
 def parts_search(page: Page) -> None:
     """Page search over a multi-part document, badging matching parts and nested tabs."""
-    page.keyboard.press("Tab")
-    page.keyboard.press("/")
-    page.get_by_role("searchbox", name="Search page text").fill("check")
-    expect(page.locator(".lf-page-search-status")).to_have_text(
-        re.compile(r"\d+ of \d+")
-    )
+    search_for(page, "check")
     page.wait_for_function(
         "() => !document.querySelector('.lf-tab-matches')"
         " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
@@ -2225,7 +2278,6 @@ def accepted_page_search(page: Page) -> None:
 def selected_passage_responses(page: Page) -> None:
     """Other responses beside a comment on a selected search match."""
     page_search(page)
-    expect(page.get_by_role("button", name="Next match", exact=True)).to_be_enabled()
     page.keyboard.press("Enter")
     expect(page.get_by_role("searchbox", name="Search page text")).not_to_be_visible()
     page.keyboard.press("c")
@@ -2667,7 +2719,8 @@ def error_about(page: Page, box: str) -> None:
     """An error about the anchored comment box `box` names, standing over its words: an error about
     the draft its field writes."""
     raised_errors.raise_about(
-        page.locator(f"{box} leaf-text"), "That writing place is unavailable"
+        page.locator(f"{box} leaf-text"),
+        "Unsent words are kept, but can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -2761,29 +2814,6 @@ def card_dragged(page: Page) -> None:
     )
     expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
     expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
-
-
-def card_moved(page: Page) -> None:
-    """A board card carried one column left by keyboard and dropped, its receipt pinned
-    by it, where the next column's card stands across the gap."""
-    card_grabbed(page)
-    page.keyboard.press("Enter")
-    expect(page.locator("#col-blocking #card-tz")).to_be_visible()
-    expect(
-        page.locator('.lf-margin-cluster[data-lf-margin-for="card-tz"]')
-    ).to_be_visible()
-
-
-def card_moved_by_destination(page: Page) -> None:
-    """A board card moved by a tap on its Move to button, as a phone offers it, its
-    receipt pinned by it."""
-    page.locator(
-        '#card-tz .lf-board-destination[data-lf-board-target="col-blocking"]'
-    ).tap()
-    expect(page.locator("#col-blocking #card-tz")).to_be_visible()
-    expect(
-        page.locator('.lf-margin-cluster[data-lf-margin-for="card-tz"]')
-    ).to_be_visible()
 
 
 def activity_feed(page: Page) -> None:
@@ -3404,8 +3434,8 @@ def element_thread_open(page: Page) -> None:
 
 
 def option_thread_open(page: Page) -> None:
-    """A thread on the chosen card of a joined option group, opened from its margin
-    card: the contour standing on a cell its group's frame clips."""
+    """A thread on the chosen option of a question, opened from its margin
+    card: the contour standing on the option."""
     as_agent(
         "thread",
         "create",
@@ -4159,7 +4189,12 @@ class State:
 
 STATES = (
     State("deck-card-keyboard", "catch-up", deck_card_by_keyboard, region="#cu-deck"),
-    State("fleet-row-marks", "fleet", fleet_row_marks, region=".lf-fleet-band"),
+    State(
+        "fleet-row-marks",
+        "fleet",
+        fleet_row_marks,
+        region=".lf-fleet-band:has(.lf-fleet-band-head)",
+    ),
     State("fleet-requests", "fleet", fleet_requests, region=".lf-fleet-list"),
     State(
         "fleet-row-popover",
@@ -4271,6 +4306,7 @@ STATES = (
     State("panel-status-cut", "review-a-plan", panel_status_cut),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
+    State("panel-unsent", "review-a-plan", panel_unsent, region=PANEL),
     State("panel-refused", "review-a-plan", panel_refused, region=PANEL),
     State(
         "panel-errors-list",
@@ -4897,14 +4933,14 @@ STATES = (
         "plan-card-held-news",
         "review-a-plan",
         card_held_news,
-        window=Window((1200, 900)),
+        window=Window((1000, 900)),
         region=".lf-margin-preview",
     ),
     State(
         "plan-card-held-step",
         "review-a-plan",
         card_held_step,
-        window=Window((1200, 900)),
+        window=Window((1000, 900)),
         region=".lf-margin-preview",
     ),
     State(
@@ -5028,6 +5064,9 @@ STATES = (
     State("proxy-part", "pr-walkthrough", proxy_part),
     State("proxy-gloss", "pr-walkthrough", proxy_gloss),
     State("plan-card-reply-resolved", "review-a-plan", card_reply_resolved),
+    State("plan-card-reply-narrowed", "review-a-plan", card_reply_narrowed),
+    State("plan-card-reply-hidden", "review-a-plan", card_reply_hidden),
+    State("plan-card-reply-hidden-resumed", "review-a-plan", card_reply_hidden_resumed),
     State("section-ring-keyboard", "review-a-plan", section_ring_by_keyboard),
     State("plan-marks", "review-a-plan", plan_marks),
     State("plan-marks-draft", "review-a-plan", plan_marks_draft),
@@ -5144,14 +5183,6 @@ STATES = (
     ),
     State("triage-grabbed", "triage-board", card_grabbed),
     State("triage-dragged", "triage-board", card_dragged),
-    State("triage-moved", "triage-board", card_moved, region="#release-board"),
-    State(
-        "triage-moved-touch",
-        "triage-board",
-        card_moved_by_destination,
-        window=WINDOWS["phone"],
-        region="#col-blocking",
-    ),
     State("walkthrough-body", "pr-walkthrough", into_the_body),
     State(
         "progress-body-short", "live-progress", into_the_body, window=Window((900, 600))

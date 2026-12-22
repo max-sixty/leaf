@@ -5,9 +5,19 @@ interleaving regressions."""
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Event
 
-from interact_support import append_carried_log_record, record_claim, serving
+import pytest
+from interact_support import (
+    STATED_TIMEOUT,
+    append_carried_log_record,
+    clock_moves_on,
+    harness_says,
+    record_claim,
+    serving,
+)
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
@@ -17,12 +27,14 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base.detached import StartRefused
 from leaf.base.harnesses import antigravity as antigravity_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import activity as activity_model
+from leaf.records import revisioning as revisioning_model
 from leaf.records.transaction import PageTransaction
 from leaf.serving import page_listing_publisher
 
@@ -270,14 +282,11 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
         assert wake_model.left_owed(page) is None
 
 
-def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
-    page_dir, monkeypatch, capsys
+def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
+    page_dir, monkeypatch
 ):
-    """Codex `queued` updates, transferred `redelivered` (`unreferenced`) updates,
-    and a Codex `Stop` that exits early when `offer_hook_delivery` returns None
+    """Codex `queued` updates and transferred `redelivered` (`unreferenced`) updates
     must never record a false `opened` reminder."""
-    from leaf.agents import codex as codex_model
-
     # 1. Queued update is excluded from `plan.owed` and `pick_up_acknowledged`.
     sid = "codex-queued-1"
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
@@ -338,43 +347,6 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
         ]
         assert opened_by_codex == []
 
-    # 3. Codex `Stop` where `offer_hook_delivery` returns None and `repeated=True`
-    # aborts cleanly (returns `ended=True`) without stamping a reminder for
-    # tasks it already owed.
-    monkeypatch.setattr(
-        codex_model, "offer_hook_delivery", lambda s, exp, received=True: (None, exp)
-    )
-    # Give `sid` its own update's task (with ref) AND a new pending comment so
-    # `batches` is the sole reason `stop_continues(..., repeated=True)` enters.
-    with PageTransaction(page_dir) as page:
-        work = presence_model.read_work(page_dir, page.events)
-        batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
-        frozen2 = delivery_model.freeze_delivery([batch])["batches"][0]
-    delivery_model.receive_one(frozen2, sid)
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Pending on Stop."}
-    )
-    expected = sessions_model.session_record(sid)
-    harness = service_model.page_claim(page_dir)
-    assert harness is not None
-    from leaf.base.harness import claim_harness
-
-    codex_harness = claim_harness(harness)
-    assert codex_harness is not None
-    ended, _ = hook_transport.carry_turn(
-        codex_harness,
-        "Stop",
-        sid,
-        {"turn_id": "t-codex-2", "stop_hook_active": True},
-        expected,
-        started=0.0,
-        unserved=[],
-    )
-    assert ended is True
-    assert capsys.readouterr().out == ""
-    with PageTransaction(page_dir) as page:
-        assert delivery_model.reminded(page.events, {transferred["id"]}, sid) is False
-
 
 def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(
     page_dir, monkeypatch
@@ -400,19 +372,18 @@ def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(
     assert closed_claim is not None
     mark_closed = presence_model.turn_ending(closed_claim)
     assert mark_closed != mark_open
-    assert wake_model.wake_due(closed_claim.get("wake"), mark_closed, 1000.0) is True
+    assert wake_model._woken_for(sid, mark_open)
+    assert not wake_model._woken_for(sid, mark_closed)
 
     wake_model.note_woken(sid)
-    after_woken = service_model.page_claim(page_dir)
-    assert after_woken is not None
-    assert wake_model.wake_due(after_woken.get("wake"), mark_closed, 1000.0) is False
+    assert wake_model._woken_for(sid, mark_closed)
 
     sessions_model.prompt_turn(sid)
     renewed = service_model.page_claim(page_dir)
     assert renewed is not None
     mark_renewed = presence_model.turn_ending(renewed)
     assert mark_renewed != mark_closed
-    assert wake_model.wake_due(renewed.get("wake"), mark_renewed, 1000.0) is True
+    assert not wake_model._woken_for(sid, mark_renewed)
 
 
 def test_wake_backoff_state_machine_exhaustion_and_stale_callback():
@@ -838,9 +809,20 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
     assert wake_model.wake_pending_page(page_b) is False
     assert nudges == ["a"]
 
-    # If A's async nudge fails into backoff, B is not pinned `nudged` and can wake.
-    callbacks[-1](1, "transport down")
-    assert wake_model.wake_pending_page(page_b) is True
+    # If A's async nudge fails into backoff, A waits that out, though the session has
+    # gone idle since and input has arrived. B is not pinned `nudged` and can wake.
+    with monkeypatch.context() as failing:
+        idle = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+        failing.setattr(wake_model.time, "time", lambda: 1000.0)
+        failing.setattr(
+            antigravity_model.AntigravityHarness,
+            "live_turn",
+            lambda self: {"state": "idle", "since": idle},
+        )
+        callbacks[-1](1, "transport down")
+        _comment(page_a)
+        assert wake_model.wake_pending_page(page_a) is False
+        assert wake_model.wake_pending_page(page_b) is True
     assert nudges == ["a", "b"]
 
     # A new turn ending resets; admission on A suppresses a duplicate nudge on B.
@@ -855,6 +837,208 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_held_pages(
     )
     assert (status_a, status_b) == (200, 200), (body_a, body_b)
     assert nudges == ["a"]
+
+
+@pytest.mark.parametrize("left", ["closed", "open"])
+def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
+    claimed, interactive, monkeypatch, capsys, left
+):
+    """Leaf's hooks fail in the turn a wake opens, so no turn of Leaf's follows, whether
+    they broke between turns or during one. While that wake may still be on its way,
+    comments wait for it. Once Claude has gone idle again, those that came after it wake
+    Claude once more, together, with how to get them, and so does the next. A wake is
+    never repeated for the same comments, or a broken hook would wake Claude without
+    end."""
+    from leaf.serving import event_endpoint
+
+    nudged = []
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "nudge",
+        lambda harness, line, **_kw: nudged.append(line()) or True,
+    )
+    revisioning_model.activate_source(claimed)
+    serving(claimed, 1)
+    server = page_listing_publisher.PageListingPublisher(claimed, "fixture-server")
+
+    def comment(text: str) -> None:
+        clock_moves_on()
+        status, body = event_endpoint.accept_event(
+            claimed, {"kind": "comment", "revision": 1, "text": text}
+        )
+        assert status == 200, body
+
+    def claude(status: str) -> None:
+        clock_moves_on()
+        harness_says(status)
+        server.live_until = 0
+        server.refresh()
+
+    for event in ("UserPromptSubmit", *(["Stop"] if left == "closed" else [])):
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": event, "session_id": "s1"}
+        )
+    claude("idle")
+    comment("First.")
+    assert len(nudged) == 1
+    comment("Sent while the wake is on its way.")
+    claude("busy")
+    comment("Sent while Claude runs.")
+    assert len(nudged) == 1
+    claude("idle")
+    assert len(nudged) == 2
+    assert "leaf wait" not in nudged[0]
+    assert f"`leaf wait {claimed}` hands it to you" in nudged[1]
+    assert "“First.”, “Sent while the wake is on its way.” and" in nudged[1]
+
+    claude("busy")
+    claude("idle")
+    assert len(nudged) == 2
+    comment("Sent after both.")
+    assert len(nudged) == 3
+
+    claude("busy")
+    claude("idle")
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness, "input_reaches", lambda harness: False
+    )
+    comment("Sent where Leaf's hooks never ran.")
+    assert nudged[3].count("leaf wait") == 1
+    capsys.readouterr()
+
+
+@pytest.fixture
+def two_pages(tmp_path, claimed, interactive, initialized_page, monkeypatch):
+    """Two pages of one idle Claude Code session in which Leaf's hooks fail. A wake puts
+    the page it is for in `nudged` and runs `sending` before it is recorded."""
+    pages = [claimed, initialized_page(tmp_path / "b", ())]
+    record_claim(pages[1])
+    for page in pages:
+        serving(page, 1)
+    sessions_model.prompt_turn("s1")
+    sessions_model.close_session_turn("s1")
+    nudged, sending = [], []
+
+    def nudge(_harness, line, **_kw):
+        said = line()
+        nudged.append(next(page for page in pages if f"{page} has new" in said))
+        for step in sending:
+            step()
+        return True
+
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "nudge", nudge)
+    clock_moves_on()
+    harness_says("idle")
+    return pages, nudged, sending
+
+
+def _comment(page):
+    clock_moves_on()
+    comment = append_carried_log_record(
+        page, {"kind": "comment", "author": "user", "text": "Shorten this."}
+    )
+    clock_moves_on()
+    return comment
+
+
+@pytest.mark.parametrize("arrives", ["before the wake", "as it is sent"])
+def test_a_wake_that_brought_nothing_leaves_another_page_its_own(two_pages, arrives):
+    """A wake for the first page's comment stands for the second page's too, until
+    Claude goes idle with neither. The second page's then wakes Claude, though nothing
+    newer has arrived there, and neither page wakes it twice for one comment."""
+    (first, second), nudged, sending = two_pages
+    if arrives == "before the wake":
+        _comment(second)
+    else:
+        sending.append(lambda: _comment(second))
+    _comment(first)
+    assert wake_model.wake_pending_page(first) is True
+    sending.clear()
+    assert wake_model.wake_pending_page(second) is False
+
+    clock_moves_on()
+    harness_says("idle")
+    assert wake_model.wake_pending_page(second) is True
+    clock_moves_on()
+    harness_says("idle")
+    assert wake_model.wake_pending_page(first) is False
+    assert wake_model.wake_pending_page(second) is False
+    assert nudged == [first, second]
+
+
+def test_a_nudge_counts_its_wake_by_the_input_a_watch_would(two_pages):
+    """An answered comment wakes nobody, though it is the page's newest input. A nudge
+    counts by the comment still waiting, as a watch does, so the two share that comment's
+    limit (`session.MAX_INPUT_WAKES`) rather than each starting the other's count again."""
+    (first, _), nudged, _ = two_pages
+    waiting, answered = _comment(first), _comment(first)
+    append_carried_log_record(
+        first,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": answered["id"],
+            "responds": answered["id"],
+            "text": "Shortened.",
+        },
+    )
+    assert wake_model.wake_pending_page(first) is True
+    assert sessions_model.input_wakes("s1", str(first), waiting["id"]) == 1
+    clock_moves_on()
+    harness_says("idle")
+    assert wake_model.wake_pending_page(first) is False
+    assert nudged == [first]
+
+
+def test_a_wait_that_ends_with_input_is_the_wake_for_it(two_pages, monkeypatch, capsys):
+    """While Leaf's hooks fail, Claude waits in the background, and the wait's end wakes
+    it. The page's server, which may look before Claude's turn starts, sends no wake of
+    its own for that comment."""
+    (first, _), nudged, _ = two_pages
+    _comment(first)
+    assert wake_model.wake_pending_page(first) is True
+    harness_says("idle")
+    _comment(first)
+    monkeypatch.delenv("LEAF_DELIVERS")
+    assert session_model.cmd_wait(first) == 0
+    assert wake_model.wake_pending_page(first) is False
+    assert nudged == [first]
+    capsys.readouterr()
+
+
+def test_two_pages_send_one_wake_after_one_nothing_answered(two_pages, monkeypatch):
+    """Both pages' servers see Claude go idle with a comment newer than its last wake.
+    While the first sends, the second is already past everything it reads before it
+    takes the session's lock."""
+    (first, second), nudged, sending = two_pages
+    _comment(first)
+    assert wake_model.wake_pending_page(first) is True
+    _comment(first)
+    _comment(second)
+    harness_says("idle")
+
+    waiting, reading = Event(), wake_model.claimant_reading
+
+    def read(page_dir, events):
+        present = reading(page_dir, events)
+        if page_dir == second:
+            waiting.set()
+        return present
+
+    monkeypatch.setattr(wake_model, "claimant_reading", read)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        other = []
+
+        def second_wakes():
+            sending.clear()
+            other.append(executor.submit(wake_model.wake_pending_page, second))
+            assert waiting.wait(STATED_TIMEOUT)
+
+        sending.append(second_wakes)
+        assert wake_model.wake_pending_page(first) is True
+        assert other[0].result(timeout=STATED_TIMEOUT) is False
+    assert nudged == [first, first]
 
 
 def _fold_case():
@@ -878,6 +1062,7 @@ def _fold_case():
         "handover": {},
         "cursor": 99,
         "listening": True,
+        "unanswered_wake": None,
         "turn_takes_input": True,
         "input_reaches": True,
         "input_wakes": False,

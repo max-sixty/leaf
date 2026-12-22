@@ -731,20 +731,26 @@ def test_opening_message_reactions_does_not_reflow_the_thread(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
+def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
-    the controls a widget builds in the document as they dress its prose. They stop at
-    the chrome, which rolls a page rule as light as one class back to Leaf's own faces
-    (styles/chrome-guard.css): without that, a page's `button` rule turned all of the
-    panel's buttons cursive and red. In Chromium, a single-line select in the chrome
-    keeps `overflow: clip` and `overflow-clip-margin: content-box` under
+    its own controls and prose. They stop at the chrome and at the controls a widget
+    builds in the document, which roll a page rule for a bare element back to Leaf's
+    own faces, and leave a drawing the author wrote to the page's `svg` rule (styles/chrome-guard.css): without that, a page's `button` rule turned the
+    panel's buttons and a draft's cursive and red. A rule scoped to a widget still
+    restyles that widget's controls, and a class still styles the control of a widget the
+    page brings itself. In Chromium, a single-line select in the chrome
+    keeps `overflow: hidden` and `overflow-clip-margin: content-box` under
     `appearance: base-select`, where Chromium 152 crashes resolving the guard's
     `revert-layer` (browser-support.md, "Select crash under Antigravity"). A face set
-    on body reaches prose by inheritance and stops at controls and chrome, which state
-    their own. A token set on :root, a condition on an ancestor and a pseudo-element
+    on body reaches prose by inheritance and stops at the chrome, which states its
+    own. A token set on :root, a condition on an ancestor and a pseudo-element
     keep working as page CSS does."""
     draft = (
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
+        '<lf-toc id="contents" open></lf-toc>'
+        '<lf-filter id="find" by="state"><p data-state="Open">Either works.</p></lf-filter>'
+        '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p></lf-group>'
+        '<svg class="lf-drawing" id="own-drawing" viewBox="0 0 9 9"></svg>'
         '<p>See <a href="#d">the draft</a>.</p>'
     )
     page = open_page(
@@ -754,8 +760,11 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
                 leaf_page(
                     "t",
                     draft,
-                    head="<style>button, a, .lf-ui { font-family: cursive;"
+                    head="<style>a, button, input, label, summary, svg"
+                    " { font-family: cursive;"
                     " color: rgb(255, 0, 0); }"
+                    ".mine { color: rgb(0, 128, 0); }"
+                    "#ask button { text-transform: uppercase; }"
                     "body { font-style: italic; letter-spacing: 3px; }"
                     ":root { --page-token: teal; }"
                     "html[data-lf-interactive] p > a { background-color: rgb(1, 2, 3); }"
@@ -777,11 +786,21 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
         const face = el => { const cs = getComputedStyle(el);
             return [el.className, cs.fontFamily, cs.color, cs.fontStyle, cs.letterSpacing]; };
+        const drawn = [...document.querySelectorAll(
+            'main :is(a, button, input, label, summary, svg)'
+            + ':not(p > a, #own-drawing)'
+        )];
+        const own = document.createElement('button');
+        own.className = 'mine lf-ui';
+        document.querySelector('main').append(own);
         const selectStyle = getComputedStyle(
             document.querySelector('.lf-fp-chooser > select')
         );
         return {
-            controls: [...document.querySelectorAll('main button.lf-ui')].map(face),
+            controls: drawn.map(face),
+            own: getComputedStyle(own).color,
+            drawing: getComputedStyle(document.querySelector('#own-drawing')).color,
+            scoped: getComputedStyle(document.querySelector('#ask button')).textTransform,
             chrome: [...document.querySelectorAll('.lf-chrome button')].map(face),
             chromeSelect: [
                 selectStyle.appearance,
@@ -803,27 +822,22 @@ def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     assert faces["prose"][1:5] == ["cursive", "rgb(255, 0, 0)", "italic", "3px"], faces[
         "prose"
     ]
-    assert faces["controls"], "the draft built no control to read"
+    assert faces["scoped"] == "uppercase", faces
+    assert faces["own"] == "rgb(0, 128, 0)", faces
+    assert faces["drawing"] == "rgb(255, 0, 0)", faces
+    assert faces["controls"], "the widgets built no control to read"
     assert faces["chrome"], "the chrome built no button to read"
-    assert {tuple(face[1:3]) for face in faces["controls"]} == {
-        ("cursive", "rgb(255, 0, 0)")
-    }, faces["controls"]
-    inherited = [
-        face for face in faces["controls"] if face[3] == "italic" or face[4] == "3px"
-    ]
-    assert not inherited, inherited
+    # A widget's link or row takes the body's letter spacing by inheritance, as the words
+    # beside it do.
     reached = [
         face
-        for face in faces["chrome"]
-        if "cursive" in face[1]
-        or face[2] == "rgb(255, 0, 0)"
-        or face[3] == "italic"
-        or face[4] == "3px"
-    ]
+        for face in [*faces["chrome"], *faces["controls"]]
+        if "cursive" in face[1] or face[2] == "rgb(255, 0, 0)"
+    ] + [face for face in faces["chrome"] if face[3] == "italic" or face[4] == "3px"]
     assert not reached, reached
     if engine == "browser":
         chromium_alone(page, "draws a select with appearance: base-select")
-        assert faces["chromeSelect"] == ["base-select", "clip", "content-box"], faces[
+        assert faces["chromeSelect"] == ["base-select", "hidden", "content-box"], faces[
             "chromeSelect"
         ]
 
@@ -878,7 +892,7 @@ def test_a_theme_package_styles_every_page_as_the_pages_own_sheet_does_one(
     """A package's overrides, even beside a widget, outrank the Layouts and
     every widget package's defaults (layer.py, `lf-overrides`), so its `main` padding beats
     the column Layout's and its plain `lf-card` rule beats the board's own `lf-card`
-    rule. Like the page's own rules, its `button` rule dresses the page's buttons and the
+    rule. Its `button` rule dresses the page's buttons and the
     controls a widget builds in the document, as a draft's, and its rule on a part
     dresses the control a widget names as that part, as a card's grip."""
     theme = tmp_path / "theme"
@@ -1218,7 +1232,7 @@ def test_role_tokens_on_a_chrome_part_derive_its_palette(browser, serve):
 
 
 def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
-    """The chrome's private rules live in one @scope block rooted at the runtime's
+    """The chrome's private rules live in one block nested in the runtime's
     own container, so whatever name a widget or a page coins, it matches none of
     them: lf-tabs marking itself lf-live — the chrome's name for its
     visually-hidden live region — would otherwise clip every tabbed page to a pixel. An
@@ -1228,9 +1242,8 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
     The chrome sheet reaches the page only through the classes its owner declares
     shared (`chromeSharedClasses`, runtime/base/stylesheets.js): a rule written outside the
     block that names any other class is a private rule leaking out, not a widening. The
-    guard against page rules (styles/chrome-guard.css) stands outside the block and names
-    only `lf-chrome`, the chrome's own root, which no authored element may wear since
-    the `lf-` namespace is Leaf's; it reaches nothing in the page. Those classes, and the faces the authored theme states for a private name at
+    guard against page rules (styles/chrome-guard.css) stands outside the block and in
+    the page reaches only controls and icons, which the probe is neither of. Those classes, and the faces the authored theme states for a private name at
     document level, stay off the probe, since the movement their rules cause is the
     reach they were given on purpose."""
     page = open_page(
@@ -1240,16 +1253,16 @@ def test_a_coined_class_cannot_reach_the_chromes_rules(browser, serve):
     surface = threads_layout.coined_class_reach(page)
     unscoped, declared = set(surface["unscoped"]), set(surface["declared"])
     assert not unscoped - declared, (
-        "chrome rules outside its @scope block name classes the sheet does not declare "
+        "chrome rules outside its private block name classes the sheet does not declare "
         f"shared, so a page element wearing one meets them: {sorted(unscoped - declared)}"
         " — move the rule into the block, or add the class to chromeSharedClasses"
     )
     assert not declared - unscoped, (
-        "chromeSharedClasses declares classes no rule outside the @scope block names: "
+        "chromeSharedClasses declares classes no rule outside the private block names: "
         f"{sorted(declared - unscoped)}"
     )
     assert surface["worn"], (
-        "the probe wears no private class — the @scope block is missing or empty, so "
+        "the probe wears no private class — the private block is missing or empty, so "
         "this compares two unclassed twins"
     )
     assert surface["moved"] == [], (

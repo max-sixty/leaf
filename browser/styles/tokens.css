@@ -874,7 +874,7 @@
   --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
   /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
      surface, and the frame's less its hairline for a box that meets a hairline frame's
-     edge from inside, such as a toolbar's end mark or an option group's corner cell, so
+     edge from inside, such as a toolbar's end mark, so
      the box's edge, and a ring drawn inside it, follows the frame's inner curve
      (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
      it"). */
@@ -956,7 +956,7 @@
   --lf-font-tip: 500 var(--lf-t-6) / 1.4 var(--lf-sans);
   --lf-font-chip: var(--lf-t-6) / var(--lf-chip-lh) var(--lf-sans); /* a small fact (above) */
   --lf-font-count: 600 var(--lf-t-7) / 1 var(--lf-sans); /* a number on a mark */
-  /* A tooltip's second line, a status under a drawing, or a chart's axes. */
+  /* A tooltip's second line, or a status under a drawing. */
   --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
   --lf-font-code: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono); /* an error or a path, verbatim */
   /* An emoji set as a picture at an icon's size, as the reaction palette holds them. */

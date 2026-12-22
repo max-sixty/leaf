@@ -51,7 +51,8 @@ they are in and the secondary controls named below.
 - **What the reader reads stays put through re-renders and revisions.** The browser's
   scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
   anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
-  code scrolls to put the reader back.
+  code scrolls to put the reader back, except to place a fold before it closes
+  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.
@@ -94,6 +95,9 @@ they are in and the secondary controls named below.
 
 - **A control takes only its own room.** It joins a line already there or a corner the
   surface's content leaves free, and never gets a strip, a row or padding of its own.
+  The one exception is news the user has to act on while the words they are writing cover
+  its place: it takes a line for as long as it waits, on the side that moves none of them
+  (`runtime/panel/field.ts`, `covered`).
   What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
@@ -122,6 +126,12 @@ page and never in a tooltip alone.
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
   gradients and shadows that mark neither, and keep a dashed line for a distinct state,
   such as a drag placeholder.
+- **No block wears a coloured rule down its left side.** The stripe reads as decoration
+  and leaves the reader to guess what it marks. A block that has to stand apart uses its
+  frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
+  alone. A line that draws structure stays, such as a quotation's rule, a tree's
+  branches, a patch's gutter, a divider between columns, the current row's mark in a menu
+  or the tick that stands a label at its time on an axis.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets
   the edge takes the frame's rounding at the corners they share and is square at the
   others. One that stands clear does so by `--lf-clear` or more.

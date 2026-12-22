@@ -126,8 +126,7 @@ lf-fleet {
 
   .lf-fleet-group-btn {
     font: var(--lf-font-small);
-    padding-block: 2px;
-    padding-inline: var(--lf-sp-2);
+    padding: 2px var(--lf-sp-2);
     min-block-size: 1.625rem;
   }
 
@@ -427,15 +426,6 @@ lf-fleet {
     color: var(--lf-danger-ink);
   }
 
-  .lf-fleet-sub-age {
-    flex: none;
-    font: var(--lf-font-fine);
-    color: var(--lf-muted);
-    font-variant-numeric: tabular-nums;
-    opacity: var(--lf-fleet-age-opacity, 1);
-    transition: opacity var(--lf-motion-disclosure);
-  }
-
   .lf-fleet-unpark-btn {
     flex: none;
     margin-inline-end: var(--lf-sp-1);
@@ -483,8 +473,8 @@ lf-fleet {
   .lf-fleet-ask-btn {
     --lf-fleet-ask-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
     flex: none;
-    padding-block: var(--lf-fleet-ask-reach);
-    margin-block: calc(-1 * var(--lf-fleet-ask-reach));
+    padding: var(--lf-fleet-ask-reach) 0;
+    margin: calc(-1 * var(--lf-fleet-ask-reach)) 0;
   }
 
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */
@@ -925,6 +915,17 @@ lf-fleet {
   .lf-fleet-composer-field > :is(input, select) {
     inline-size: 100%;
   }
+}
+
+/* Outside the scope, which Safari 26 stops at an element with a shadow root, as an
+ * `lf-age` has. */
+lf-fleet .lf-fleet-sub-age {
+  flex: none;
+  font: var(--lf-font-fine);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+  opacity: var(--lf-fleet-age-opacity, 1);
+  transition: opacity var(--lf-motion-disclosure);
 }
 
 lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,

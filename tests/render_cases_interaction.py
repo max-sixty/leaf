@@ -1020,6 +1020,11 @@ IN_FORCE_PAGE = leaf_page(
     <output for="tone"></output> tone.
   </lf-playground-output>
 </lf-playground></lf-group>
+<lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
+<lf-table id="ab-callers" answers="Delete, Keep"><table>
+  <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
+  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
+</table></lf-table></lf-group>
 <lf-diff id="ab-patch"><pre>
 diff --git a/ab/bracket.py b/ab/bracket.py
 --- a/ab/bracket.py
@@ -1068,8 +1073,16 @@ ACTIONS_IN_FORCE = [
         "choose",
         {
             "values": {"radius": 20, "tone": "bold"},
+            "changed": ["radius", "tone"],
             "instruction": "Use a 20px corner radius and a bold tone.",
         },
+        ANSWERED,
+    ),
+    ("ab-callers", "answer", {"row": "ab-feeder", "answer": "Keep"}, OPEN),
+    (
+        "ab-callers",
+        "done",
+        {"answered": {"ab-feeder": "Keep"}, "changed": ["ab-feeder"], "left": {}},
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
@@ -1475,15 +1488,28 @@ WORKSHOP_THREAD_EVENTS = tuple(
 )
 
 
-def package_workspace(serve, *, before_reader="", primary=True, control_reader=False):
+def package_workspace(
+    serve, *, before_reader="", primary=True, control_reader=False, failing=False
+):
     """Run the shipped package reader. With `control_reader`, its module hands its
-    presentation to the test's scripts first (`package_reader.expose_reader`), which
+    registration to the test's scripts first (`package_reader.expose_reader`), which
     needs the page to answer in-page imports before it navigates
-    (`primed(browser, route_modules)`)."""
+    (`primed(browser, route_modules)`). With `failing`, the widget's view throws as it
+    draws while `window.failReader` is set."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
         module = f"await {package_reader.expose_reader.on_load()};\n" + module
+    if failing:
+        view = "  view: (h) =>\n    ConversationWorkspace("
+        assert view in module, "the workspace no longer draws its widget here"
+        module = module.replace(
+            view,
+            "  view: (h) =>\n"
+            "    globalThis.failReader\n"
+            '      ? (() => { throw new Error("Deliberate primary failure"); })()\n'
+            "      : ConversationWorkspace(",
+        )
     url = serve(
         leaf_page(
             "Package reader",

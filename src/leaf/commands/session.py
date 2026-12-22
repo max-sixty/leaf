@@ -31,14 +31,13 @@ from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.leases import (
-    end_if_terminated,
     release_lease,
     take_wait_lease,
     waiter_lease_path,
 )
 from leaf.base.loaded_copy import CopyReplaced, LoadedCopy
 from leaf.base.locations import path_location, paths_same
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.server import read_service, running_server
 from leaf.base.sessions import (
     SESSION,
@@ -54,7 +53,7 @@ from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.observation_log import record_command, record_watch
 from leaf.records.event_contracts import hand_over, write_refusal
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
@@ -183,6 +182,7 @@ class Watch:
             else None
         )
         self.watched: list[Path] = []
+        self.skipped: PageUnreadable | None = None
         self.changes = None
         self.change_pages = None
 
@@ -207,14 +207,14 @@ class Watch:
         )
 
     def pages(self) -> list:
-        """Read the current ownership set and include explicitly named pages."""
-        watched = held_pages(self.session_id) if self.harness is not None else []
-        locations = {path_location(page) for page in watched}
-        for page in self.explicit_pages:
-            if path_location(page) not in locations:
-                watched.append(page)
-                locations.add(path_location(page))
-        return watched
+        """The explicitly named pages, then the rest of the current ownership set, so
+        a named page's refusal (`skip`) comes before other pages' input."""
+        held = held_pages(self.session_id) if self.harness is not None else []
+        return list(
+            {
+                path_location(page): page for page in (*self.explicit_pages, *held)
+            }.values()
+        )
 
     def discovery_targets(self) -> set[Path]:
         """Canonical payloads named by this session's prepared or admitted locators."""
@@ -312,9 +312,6 @@ class Watch:
             if self.reading() != before:
                 return True
             remaining = deadline - time.monotonic()
-            # A stop whose raise a finalizer discarded ends the watch here, since
-            # nothing would interrupt the wait (`release_on_termination`).
-            end_if_terminated()
             if remaining <= 0 or not self.changes.wait(generation, remaining):
                 return False
             # Native APIs may coalesce diagnostics with their parent directory,
@@ -327,12 +324,13 @@ class Watch:
         if len(self.leases) != len(self.lease_paths):
             return
         self.watched = self.pages()
+        self.skipped = None
         for page_dir in self.watched:
             # Every act uses the reading under the lock below: a claim or
             # SessionEnd can win after page selection, and _read must then decline
             # every stale act.
             try:
-                with reading_page(), PageTransaction(page_dir) as page:
+                with reading_page(page_dir), PageTransaction(page_dir) as page:
                     reading, revive = self._read(page)
                     if not revive:
                         yield reading
@@ -340,8 +338,8 @@ class Watch:
             except FileNotFoundError:
                 # Discovery can race deletion; a missing marker is no page.
                 continue
-            except PageUnreadable:
-                # The hooks name it to the agent (`hook_transport.read_plans`).
+            except PageUnreadable as unreadable:
+                self.skip(unreadable)
                 continue
 
             try:
@@ -364,13 +362,23 @@ class Watch:
             # Ownership or status may have changed while the service transition
             # ran. Only this second transactional reading may be delivered.
             try:
-                with PageTransaction(page_dir) as page:
+                with reading_page(page_dir), PageTransaction(page_dir) as page:
                     reading, _ = self._read(page)
                     if started and started.fresh and reading.owned and not reading.lost:
                         reading = reading._replace(restarted=started.url)
                     yield reading
             except FileNotFoundError:
                 continue
+            except PageUnreadable as unreadable:
+                self.skip(unreadable)
+
+    def skip(self, unreadable: PageUnreadable) -> None:
+        """Leave a page this Leaf can't read out of the pass, since the hooks name it to
+        the agent (`hook_transport.read_plans`), or refuse with it where the watch was
+        given that page."""
+        if any(paths_same(unreadable.page_dir, page) for page in self.explicit_pages):
+            raise unreadable
+        self.skipped = self.skipped or unreadable
 
     def _read(self, page: PageTransaction) -> tuple[PageTick, bool]:
         """Read one page transaction and say whether revival is due."""
@@ -466,15 +474,15 @@ def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
     read` prints it."""
     from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
 
+    with reading_page(reading.page_dir):
+        batch = batch_data(
+            reading.page_dir,
+            reading.transaction,
+            reading.batch,
+            work=reading.work,
+        )
     payload = freeze_delivery(
-        [
-            batch_data(
-                reading.page_dir,
-                reading.transaction,
-                reading.batch,
-                work=reading.work,
-            )
-        ],
+        [batch],
         acknowledge=wait_acknowledgement(harness, reading.page_dir),
     )
     return delivery_reading(payload)
@@ -498,8 +506,6 @@ def read_watch_pass[DeliveryResult](
                 note(_lost([reading], watch.harness))
                 return _WatchPass(readings, live, 2)
             continue
-        if not reading.lost:
-            live.append(reading)
         if reading.restarted:
             note(
                 Finding(
@@ -510,13 +516,18 @@ def read_watch_pass[DeliveryResult](
         # A batch outranks a lost server: a wait already holding events owes
         # them to the agent, so a page whose server is gone still delivers here.
         if ready(reading):
-            return _WatchPass(readings, live, 0, deliver(reading))
-        if reading.lost:
+            try:
+                return _WatchPass(readings, live, 0, deliver(reading))
+            except PageUnreadable as unreadable:
+                watch.skip(unreadable)
+                readings.pop()
+                continue
+        if not reading.lost:
+            live.append(reading)
+        elif named is not None and paths_same(reading.page_dir, named):
             # A session-wide watcher still serves its other leaves. Treat the
             # unavailable page as fatal only when it is the named watch, or when
             # the completed pass finds no live page left to carry.
-            if named is None or not paths_same(reading.page_dir, named):
-                continue
             note(_server_down(reading))
             return _WatchPass(readings, live, 2)
     lost = [reading for reading in readings if reading.lost]
@@ -596,11 +607,14 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         cannot prove that a later one will run, so it never delegates its input
         to the next hook. The native between-turn watch owns hook wakes, and a
         wait it has superseded prints nothing, since that watch carries the input.
-        The delivery carries what the wait noted before it (`with_held`).
+        The delivery carries what the wait noted before it (`with_held`). Where no hook
+        records the turn that the wait's end opens, the wait records the wake.
         """
         if not watch.holds():
             return False
         write_json_line(with_held(delivery_record(reading, harness)))
+        if harness and harness.hooks_silent():
+            note_woken(harness.session)
         return True
 
     opened = False
@@ -613,6 +627,8 @@ def cmd_wait(page_dir: Path | None = None) -> int:
             if reading.outcome is not None:
                 return reading.outcome
             if not reading.live:
+                if watch.skipped:
+                    raise watch.skipped
                 return _ended_watch(reading.readings, page_dir, harness)
             if harness is not None and not opened:
                 _hand_over(reading.live, harness)
@@ -715,9 +731,10 @@ class WatchGate:
         )
 
 
-# How often a watch wakes the session for input that never enters its conversation. Each
-# wake opens a turn, which the user pays for. After the last, the input waits for the
-# next prompt or for newer input.
+# How often the session is woken for input that never enters its conversation before a
+# watch stops, the page server's nudges included (`wake.wake_page`). Each wake opens a
+# turn, which the user pays for. After the last, the input waits for the next prompt or
+# for newer input.
 MAX_INPUT_WAKES = 2
 
 

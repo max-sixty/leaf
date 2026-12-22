@@ -15,7 +15,7 @@ holder in `HOLDERS` if its holder isn't there yet.
 The cases stand on a page for each Layout their holders need (`LAYOUTS`), with the
 column narrowed and the workspace too, so a box and its holder's edges fit one tile.
 The command builds each page from this working tree, and with `--base` from the merge
-base with `main` (or REF) too (`leaf_dev.arms.choose_arms`), and opens it on each arm
+base (or REF) too (`leaf_dev.arms.choose_arms`), and opens it on each arm
 through `leaf_dev.visits`. Each mark is put on its box by the reader's input alone,
 read and captured, and taken off before the next. What the gallery reports beside each
 capture is measured in the tab, against the box that draws the mark, which is the
@@ -478,11 +478,10 @@ def wait_on(page: Page, selector: str, attribute: str, present: bool = True) -> 
     )
 
 
-def frames(page: Page, count: int = 2) -> None:
+def two_frames(page: Page) -> None:
     page.evaluate(
-        "(count) => new Promise((done) => { const step = (n) => n ? "
-        "requestAnimationFrame(() => step(n - 1)) : done(); step(count); })",
-        count,
+        "() => new Promise((done) => "
+        "requestAnimationFrame(() => requestAnimationFrame(() => done())))"
     )
 
 
@@ -538,7 +537,7 @@ def put(page: Page, case: Case, mark: str) -> None:
         )
     elif mark == "tab":
         tab_to(page, case)
-    frames(page)
+    two_frames(page)
 
 
 def take_off(page: Page, case: Case, mark: str) -> None:
@@ -555,7 +554,7 @@ def take_off(page: Page, case: Case, mark: str) -> None:
         " at?.blur(); }"
     )
     wait_on(page, case.selector.split(" ")[0], "data-lf-aimed", present=False)
-    frames(page)
+    two_frames(page)
 
 
 def visit(page: Page, cases: list[Case], out: Path, arm: str) -> list[dict]:
@@ -567,7 +566,7 @@ def visit(page: Page, cases: list[Case], out: Path, arm: str) -> list[dict]:
         holder.evaluate(
             "el => el.scrollIntoView({block: 'center', behavior: 'instant'})"
         )
-        frames(page)
+        two_frames(page)
         for mark in case.marks:
             record: dict = {"case": case.name, "mark": mark, "arm": arm}
             try:

@@ -11,7 +11,7 @@ Each tile stands on a copy of the sample of its own, seeded with the comments it
 (`SEEDS`), since a reader's input leaves the page changed for whatever comes after it:
 a Tab onto an option or an Alt-click on a paragraph reads its thread, which takes the
 thread's unread dot away. The copy is served from this working tree, and with `--base`
-from the merge base with `main` (or REF) too (`leaf_dev.arms`), and `leaf_dev.visits`
+from the merge base (or REF) too (`leaf_dev.arms`), and `leaf_dev.visits`
 opens it in a fresh tab at 2x in the light scheme and runs the tile's drive, the
 reader's input and anything the agent does, such as starting work on a comment or
 stamping a revision to compare. Each capture is cut to `TILE`, held `PAD` outside the

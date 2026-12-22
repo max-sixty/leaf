@@ -12,11 +12,10 @@
    encounter with the message's visible surface, not exhaustive inspection.
    Each observation pass batches newly completed versions into one `read` event, which
    the application sends outside the gesture queue (host/delivery.js). A refused receipt
-   leaves the message unread and is retried only on a new visit. A leaf.page visitor who
-   has only read the page has no private page to record a read in, so exposure counts
-   only while the session is active (transport/server-client.js), as panel/reader.js reports the reader snapshot
-   only then, and a pass runs when it turns active; the edge refuses a read sent
-   before. A pass also runs on each change to what the page shows of its window
+   leaves the message unread and is retried only on a new visit. Exposure counts only
+   while a person is reading the page (transport/person-reading.js). A pass runs when the
+   session turns active, which is when a leaf.page visitor starts to count, and on each
+   change to what the page shows of its window
    (dom/geometry.js, `watchRoom`), which includes a nonmodal surface closing: it can reveal
    a body without moving it or closing its permanent native ancestor; on each change of a
    body's size; and as a body enters the window or comes wholly into it, which a layout
@@ -45,6 +44,7 @@ import { readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
+import { personIsReading } from "../../transport/person-reading.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { getService } from "../../base/document-context.js";
 import { reachAtom } from "../../state/semantic-state.js";
@@ -72,7 +72,7 @@ import {
 import type { ContentVersion } from "../../../types/domain.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { Box } from "../../base/box.js";
-import type { createThreadDestinations } from "./destination.js";
+import type { OpenThread } from "./destination.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
@@ -168,7 +168,7 @@ export function createReadTracking({
   openThread,
 }: {
   markRead: (items: ContentVersion[]) => Promise<"accepted" | "refused" | "unreached">;
-  openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
+  openThread: OpenThread;
 }) {
   let coverage = new WeakMap<Element, Exposure>();
   const renderedBodies = new Map<Element, BodyReading & { body: Element }>();
@@ -271,10 +271,7 @@ export function createReadTracking({
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
     const candidates = unreadIn(threadList(readAtom));
-    const mayRead =
-      readAtom(reachAtom).reach === "reached" &&
-      document.hasFocus() &&
-      getService(ServerClient).sessionIsActive();
+    const mayRead = readAtom(reachAtom).reach === "reached" && personIsReading();
     const clips = new Map();
     const completed = new Map<string, ContentVersion>();
     const unseenWords = [];

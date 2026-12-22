@@ -9,9 +9,15 @@ import pytest
 from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
+from render_cases_interaction import (
+    QUESTION_PAGE,
+    SHORT_SUGGESTION,
+    SUGGESTION_PAGE,
+    live_url,
+    panel_comment,
+)
 from render_cases_layout import CODE_DIFF
-from render_cases_navigation import FIRST_PRESENTATION, _publish
+from render_cases_navigation import FIRST_PRESENTATION, _publish, compose
 from render_cases_widgets import (
     CHART_PAGE,
     GENERIC_VISUAL_LAYER,
@@ -25,10 +31,12 @@ from render_harness import (
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
+    hide_and_show,
     hold_routes,
     holding,
     is_problem,
     leaf_page,
+    navigate,
     open_page,
     open_threads,
     open_versions,
@@ -40,9 +48,13 @@ from render_harness import (
     panel_view,
     refuse,
     reported_browser_errors,
+    resized,
     said,
+    scroll_settled,
     selection_field,
     sending,
+    stamp_page,
+    stored_drafts,
     take_browser_errors,
     told,
     watched,
@@ -82,12 +94,13 @@ VISUAL_ACTION_TIMING = """
 
 
 def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
-    """Acquiring web storage can itself throw before any method is called.
+    """Acquiring web storage can itself throw before any method is called, and a
+    browser that refuses cookies drops each write silently.
 
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the Leaf icon.
+    panel folds to the Leaf icon and stays folded as the reader comes back to the tab.
     """
     page = open_page(
         browser,
@@ -98,6 +111,11 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
               configurable: true,
               get() { throw new DOMException('blocked', 'SecurityError'); },
             });
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
         """,
     )
     expect(page.locator("main")).to_be_visible()
@@ -113,6 +131,8 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     page.locator("body").focus()
     page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    hide_and_show(page)
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
 
 
@@ -293,6 +313,56 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     expect(panel_field(page)).not_to_have_attribute("placeholder", LOADING)
 
 
+# Each value the recorded option's pick shows, in order, from the document's start.
+RECORDED_PICK_STATES = """
+  window.__lfPickStates = [];
+  new MutationObserver(() => {
+    const shown = document.querySelector('#recorded-b .lf-pick')?.getAttribute('aria-checked');
+    const states = window.__lfPickStates;
+    if (shown != null && states.at(-1) !== shown) states.push(shown);
+  }).observe(document, {subtree: true, childList: true, attributes: true});
+"""
+
+
+def test_a_widget_first_draws_the_answer_its_page_already_holds(browser, serve):
+    """A page whose first state answer is in hand before a widget's module arrives draws
+    the user's recorded answer in the widget's first draw, rather than the author's
+    starting state and then the user's. Holding the module until the page has applied
+    the answer puts the answer first."""
+    url = serve(
+        leaf_page(
+            "Recorded",
+            '<lf-group id="recorded-question" label="Which colour?">'
+            "<h2>Which colour?</h2>"
+            '<lf-options id="recorded"><lf-option id="recorded-a">Red</lf-option>'
+            '<lf-option id="recorded-b">Blue</lf-option></lf-options></lf-group>',
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "recorded",
+            "verb": "choose",
+            "detail": {"value": ["recorded-b"]},
+            "answered": True,
+        },
+    )
+    page = browser.new_page()
+    page.add_init_script(RECORDED_PICK_STATES)
+    with hold_routes(page, "**/widgets/lf-options.js") as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the widget's module")
+        page.wait_for_function("() => document.body.hasAttribute('data-lf-reading')")
+    wait_until_ready(page)
+    expect(page.locator("#recorded-b .lf-pick")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    assert page.evaluate("() => window.__lfPickStates") == ["true"]
+
+
 def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     """Chrome may not publish stale questions before the log has answered.
 
@@ -399,6 +469,50 @@ def test_a_page_script_hears_the_page_interface_once_leaf_has_drawn_the_page(
     heard = page.evaluate("() => window.heardInterface")
     widget = "lf-tally" in body
     assert heard == [{"upgraded": False, "tally": True if widget else None}]
+
+
+def test_a_page_goes_live_though_its_reopened_draft_has_no_room(
+    browser, serve, one_user
+):
+    """A comment left half written reopens on the next visit. In a window too short to
+    stand its box in, the page still presents and hears what the agent does, and the box
+    stands once the window has room."""
+    url = live_url(serve(LONG_PAGE))
+    first = open_page(browser, url, context=one_user)
+    compose(first, "#p0", "Half a thought")
+    stored_drafts(first)
+    first.close()
+
+    page = one_user.new_page()
+    page.set_viewport_size({"width": 1200, "height": 8})
+    navigate(page, url)
+    box = page.locator(".lf-anchored-comment-box")
+    expect(box).not_to_have_attribute("data-lf-placement", re.compile("."))
+    panel_comment(serve.page_dir, "The agent's note", {"element": "p1"}, "agent")
+    told(page)
+    expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(1)
+
+    resized(page, 1200, 900)
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "Half a thought")
+
+
+def test_a_reopened_draft_keeps_a_new_version_where_it_opened(browser, serve, one_user):
+    """A visit to a page revised since the tab left it returns to the old reading place,
+    unless a half-written comment reopens: the page then stays by its box."""
+    url = live_url(serve(LONG_PAGE))
+    page = open_page(browser, url, context=one_user)
+    compose(page, "#p0", "Half a thought")
+    page.keyboard.press("Escape")
+    stored_drafts(page)
+    page.evaluate("() => scrollTo(0, 2500)")
+    scroll_settled(page)
+    page.goto("about:blank")
+    stamp_page(serve.page_dir, LONG_PAGE.replace("Paragraph 40.", "Part 40."), "v2")
+    navigate(page, url)
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    assert page.evaluate("scrollY") == 0
 
 
 def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
@@ -720,7 +834,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
 
 
 # The notice the readable page a failed entry module leaves shows.
-WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+WAITING = "Leaf couldn't start. This page reloads when it can."
 
 
 def recover_from_a_failed_entry(page, replacement, meanwhile):
@@ -2504,13 +2618,12 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=40)
 
 
-def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
+def test_a_comment_sent_while_a_runtime_reload_is_deferred_reaches_the_log(
     browser, serve
 ):
-    """Submitting an anchored comment box with Cmd+Enter while a forced runtime reload is deferred
-    triggers the reload without losing the submitted words: `postEvent` short-circuits
-    once a delivery reload is armed, and the reloaded document restores the unsent draft
-    in the anchored comment box rather than dropping it."""
+    """The user typing holds a reload onto an updated Leaf back. Their Send goes to the
+    log as any other does, and the page then reloads by itself, with the comment on it
+    and its box empty."""
     url = serve(
         leaf_page(
             "Deferred submit",
@@ -2540,13 +2653,43 @@ def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
     page.unroute("**/registry.json")
 
     assert page.evaluate("performance.timeOrigin") != original_document
-    expect(page_comment(page)).to_have_js_property(
-        "value", "Keep these words across reload"
-    )
-    assert all(
-        event.get("text") != "Keep these words across reload"
+    expect(page_comment(page)).to_have_js_property("value", "")
+    assert [
+        event["text"]
         for event in events_model.read_events(serve.page_dir)
-    )
+        if event["kind"] == "comment"
+    ] == ["Wake.", "Keep these words across reload"]
+
+
+def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
+    browser, serve
+):
+    """A user goes on answering while Leaf updates. The first pick is still out, with the
+    second behind it, when a state read finds the updated server, whose runtime the page
+    owes a reload. Both picks reach the log before that reload drops the document
+    holding them."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    held = []
+    page.route("**/api/event", held.append)
+    page.locator("#br-cedar").click()
+    page.locator("#tl-clamp").click()
+    holding(page, held, 1, "the first pick")
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    with page.expect_event("load"):
+        held[0].continue_()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["br-cedar"], ["tl-clamp"]]
 
 
 @pytest.mark.parametrize("view", ["threads", "on-list"])

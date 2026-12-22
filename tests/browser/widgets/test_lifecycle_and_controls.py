@@ -573,8 +573,8 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     ring is the keyboard's, and this is the half of it a shared rule has to get right by
     losing: a control with a ring of its own keeps it and keeps its name, so what is
     asserted here is that a named ring is drawn and not which rule drew it. Which box
-    wears it is a separate question from which one holds the focus - a joined option group
-    draws it on the row its picks give up, and getComputedStyle(activeElement) reports
+    wears it is a separate question from which one holds the focus - an option
+    draws the one its pick gives up, and getComputedStyle(activeElement) reports
     'no ring' for a control whose ring is perfectly fine. Where nothing else claims one,
     the shared rule is what draws it, and that case is asserted on a request press in
     projection/test_current_location.py, which is where the layer has a control no widget rings."""

@@ -136,7 +136,7 @@ import type {
     status.setAttribute("role", "status");
     status.textContent = page
       ? "Leaf couldn't start: this page has a problem its author needs to fix."
-      : "Leaf couldn't start. Waiting for Leaf to update.";
+      : "Leaf couldn't start. This page reloads when it can.";
     // Reload asks for the page now, rather than when a server that can start it answers.
     if (!page) {
       const reload = document.createElement("button");

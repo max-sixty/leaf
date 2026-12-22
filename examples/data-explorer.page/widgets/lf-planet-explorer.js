@@ -431,7 +431,7 @@ const Explorer = Html.component({
     const reading = readingOf(planets, model.filters);
     if (!planets.length)
       return drawRoot(h, (root) =>
-        root.children(h.p.class("empty").children("The catalogue has yet to arrive.")),
+        root.children(h.p.class("empty").children("The catalog has yet to arrive.")),
       );
     return drawRoot(h, (root) =>
       root.children(
@@ -495,21 +495,21 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
                     ),
                 );
               }),
-              on.length > 1
-                ? h.li.key("clear").children(
-                    h.button
-                      .class("clear")
-                      .attr("type", "button")
-                      .on("click", Msg.Changed({ filters: NONE }))
-                      .children("Clear all"),
-                  )
-                : null,
             )
         : h.p
             .key("hint")
             .class("chips hint")
             .children("Drag across the sky or any bars, or press a value."),
+      on.length > 1
+        ? h.button
+            .key("clear")
+            .class("clear")
+            .attr("type", "button")
+            .on("click", Msg.Changed({ filters: NONE }))
+            .children("Clear all")
+        : null,
       h.button
+        .key("ask")
         .class("ask-all")
         .attr("type", "button")
         .on("click", Msg.Asked({ datum: key }))
@@ -738,7 +738,7 @@ function bars(h, range, model, counts) {
               earth
                 ? h.i
                     .key("earth")
-                    .class("earth")
+                    .class(along(field, earth) < 0.5 ? "earth before" : "earth")
                     .attr("aria-hidden", "true")
                     .style({ "--at": String(along(field, earth)) })
                     .children("Earth")

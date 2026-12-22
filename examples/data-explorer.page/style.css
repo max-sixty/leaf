@@ -247,7 +247,7 @@ lf-planet-explorer .summary {
   top: var(--lf-top, 0px);
   z-index: 4;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, max-content) auto 1fr;
   align-items: center;
   gap: 0 18px;
   height: var(--summary);
@@ -307,6 +307,8 @@ lf-planet-explorer .clear {
   white-space: nowrap;
 }
 lf-planet-explorer .ask-all {
+  grid-area: 1 / 4;
+  justify-self: end;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -458,6 +460,13 @@ lf-planet-explorer .bars .earth {
   font: 400 10.5px/1 var(--lf-sans);
   text-indent: 3px;
   pointer-events: none;
+}
+/* Its name stands on the side where the bars are low. */
+lf-planet-explorer .bars .earth.before {
+  inset: 0 calc(100% * (1 - var(--at))) 0 auto;
+  border-inline-start: 0;
+  border-inline-end: 1px dashed var(--lf-ink);
+  padding-inline-end: 3px;
 }
 lf-planet-explorer .ticks {
   position: relative;
@@ -640,10 +649,20 @@ lf-planet-explorer .change b {
   lf-planet-explorer .summary {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 46px 34px;
+    gap: 0 12px;
     border-bottom: 1px solid var(--line);
   }
   lf-planet-explorer .chips {
+    grid-area: 2 / 1;
+  }
+  lf-planet-explorer .hint {
     grid-area: 2 / 1 / auto / -1;
+  }
+  lf-planet-explorer .clear {
+    grid-area: 2 / 2;
+  }
+  lf-planet-explorer .ask-all {
+    grid-area: 1 / 2;
   }
   lf-planet-explorer .filters {
     position: static;

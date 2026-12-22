@@ -18,6 +18,7 @@ from pathlib import Path
 import click
 from playwright.sync_api import (
     Browser,
+    BrowserContext,
     CDPSession,
     FrameLocator,
     Locator,
@@ -244,6 +245,16 @@ def shell_executable(*, installed: bool = True) -> str:
     ).stdout.strip()
 
 
+def stand_for_person(opened: Page | BrowserContext) -> None:
+    """Have a page, or each page of a context, stand in for the user's own browser from
+    its next navigation, so that what it shows counts as read. Leaf counts nothing that
+    a browser a script drives shows (`runtime/transport/person-reading.js`), which is
+    how an agent looks over a page without marking the user's messages read."""
+    opened.add_init_script(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
+    )
+
+
 @contextmanager
 def tab(
     browser: Browser,
@@ -252,11 +263,14 @@ def tab(
     *,
     motion="reduce",
     scale=1,
+    person=True,
 ):
     """A fresh blank tab in `window` and `scheme`, with reduced motion so a still
     never catches a transition midway (pass motion="no-preference" for a journey),
     drawing `scale` device pixels to a CSS pixel. It keeps where a mouse last moved over
-    it (`POINTER`), for `settle`. A caller listens on it before it `load`s."""
+    it (`POINTER`), for `settle`. It stands in for the user's browser
+    (`stand_for_person`); pass person=False for a page a user may really have open. A
+    caller listens on it before it `load`s."""
     width, height = window.size
     context = open_render_context(
         browser,
@@ -268,6 +282,8 @@ def tab(
         is_mobile=window.touch,
     )
     context.add_init_script(POINTER)
+    if person:
+        stand_for_person(context)
     try:
         yield open_render_page(context)
     finally:

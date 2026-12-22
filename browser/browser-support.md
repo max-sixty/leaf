@@ -657,7 +657,11 @@ diff's filter has folded away.
 Leaf moves nodes with `moveBefore`, which keeps focus, the caret and a frame's document
 (`browser/runtime/dom/dom-move.ts`). WebKit lacks it, so there Leaf inserts the node the
 ordinary way and puts focus and caret back, and a moved frame reloads.
-`test_retained_moves_keep_native_editor_and_frame_state` exercises both paths.
+`test_retained_moves_keep_native_editor_and_frame_state` exercises both paths. An
+ordinary insertion also ends the pointer capture of what it moves, so a board gives a
+dragging pointer back to its card's grip after each move (`lf-board.ts`, `KeepPointer`).
+Recheck: `test_dragging_a_card_from_far_down_a_board_holds_the_page_still` passes in
+WebKit without `KeepPointer`.
 
 Chromium has two gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and
@@ -665,6 +669,14 @@ node moved away from until the pointer crosses them again, which `leaf-dev probe
 moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), so a
 selector for the focused editor asks for `:focus`. A plain page shows that in none of
 149, 159 and 160, so whether it has closed isn't known.
+
+`moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
+moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the
+page where it is. Effect UI moves keyed nodes this way, so a card holds no focus while a
+pointer moves it to another column (`lf-board.ts`, `LeaveCards`). Recheck: on a page of
+60 paragraphs scrolled to 3,750px, move the paragraph whose button has focus to the top
+of the page; the gap closes once the page stays. `LeaveCards` stays even then, since the
+board itself brings a moved card that holds focus into view.
 
 ### Clearing a shadow host unloads its frames in WebKit
 

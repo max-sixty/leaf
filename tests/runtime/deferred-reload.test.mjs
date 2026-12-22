@@ -1,8 +1,10 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
-   user types (`dom/focus.js`, `typing`), says that it waits (`reloadOwedAtom`), and runs
-   as they stop or as they take it. */
+   user types (`dom/focus.js`, `typing`) and while anything they did is still being sent,
+   says that it waits (`reloadOwedAtom`), and runs once neither holds. A user who takes it
+   ends only the first wait. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { servedState } from "../served.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -25,11 +27,7 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
     this.unref();
   }
 };
-let fetchCalls = 0;
-globalThis.fetch = async () => {
-  fetchCalls += 1;
-  return new Response("gone", { status: 404 });
-};
+globalThis.fetch = async () => new Response("gone", { status: 404 });
 
 // Focus an input before `dom/focus.js` evaluates to exercise pre-existing focus
 // (such as `autofocus` or a click before modules load) blurring to `document.body`.
@@ -47,6 +45,7 @@ const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
+const { applicationState } = await import("/runtime/state/semantic-state.js");
 const serverClient = () => getService(ServerClient);
 serverClient().revealLayer();
 
@@ -119,7 +118,7 @@ test("typing follows the user into and out of text fields, from focus a field he
   }
 });
 
-test("a release-change reload defers while focused, short-circuits postEvent, and reloads on blur", async (t) => {
+test("a reload onto an updated Leaf waits for the user's typing and for what they sent", async (t) => {
   const reloaded = Promise.withResolvers();
   const reload = t.mock.method(location, "reload", () => reloaded.resolve());
   const field = document.createElement("textarea");
@@ -139,21 +138,23 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     // The page says the reload waits, which the floating panel's field offers to take.
     assert.equal(documentRuntime.registry.get(reloadOwedAtom), true);
 
-    const callsBefore = fetchCalls;
-    const posted = await serverClient().postEvent({
-      kind: "comment",
-      text: "deferred",
-    });
-    assert.equal(posted, null);
-    assert.equal(fetchCalls, callsBefore);
-
     // Moving to another text field keeps the reload waiting for the user to stop typing.
-    const moved = nextLocation();
+    let moved = nextLocation();
     other.focus();
     await moved;
     assert.equal(reload.mock.callCount(), 0);
 
+    // A Send takes the user out of the field. The reload waits for its answer.
+    applicationState.enqueue(
+      { kind: "comment", text: "words", attempt: "attempt-sent" },
+      "2026-12-01T00:00:00Z",
+    );
+    moved = nextLocation();
     button.focus();
+    await moved;
+    assert.equal(reload.mock.callCount(), 0);
+
+    applicationState.accept("attempt-sent", { id: "ev-0", attempt: "attempt-sent" });
     await within(reloaded.promise, "the reload");
     assert.equal(reload.mock.callCount(), 1);
     assert.equal(documentRuntime.registry.get(reloadOwedAtom), false);
@@ -163,4 +164,33 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     other.remove();
     button.remove();
   }
+});
+
+test("another Leaf's answer says what became of an event, and its state goes unread", async (t) => {
+  const event = { kind: "comment", text: "kept", attempt: "attempt-owed" };
+  const state = servedState({ taken: 1, reading: "r-1" });
+  const logged = { ok: true, event: { ...event, id: "ev-1", seq: 1 }, state };
+  const refused = { ok: false, error: "Not now", final: true, state };
+  let respond;
+  t.mock.method(globalThis, "fetch", async (url) =>
+    new URL(url).pathname.endsWith("/api/event")
+      ? respond()
+      : new Response(null, { status: 204 }),
+  );
+  const answered = (answer, status, release) => {
+    respond = () =>
+      Response.json(answer, { status, headers: { "Leaf-Release": release } });
+    return serverClient().postEvent(event);
+  };
+
+  // This document's own release is read, which a refusal shows however a reload stands.
+  assert.ok((await answered(refused, 400, "release-1")).state);
+  assert.deepEqual(await answered(refused, 400, "release-2"), {
+    answer: refused,
+    state: null,
+  });
+  assert.deepEqual(await answered(logged, 200, "release-2"), {
+    answer: logged,
+    state: null,
+  });
 });

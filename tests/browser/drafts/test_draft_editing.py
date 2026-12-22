@@ -1899,7 +1899,7 @@ def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
     draft_control(page, "edit", "note").click()
     editor = page.locator("#note leaf-text")
     expect(editor).to_be_focused()
-    copy = page.locator("#note").get_by_role("button", name="Copy Markdown")
+    copy = page.locator("#note").get_by_role("button", name="Copy draft")
 
     def type_and_copy():
         page.keyboard.type(" Typed now")
@@ -1947,7 +1947,7 @@ def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
     expect(draft).to_be_focused()
     saved = draft.locator(".lf-draft-body")
     expect(saved).to_contain_text("Second line.")
-    copy = draft.get_by_role("button", name="Copy Markdown")
+    copy = draft.get_by_role("button", name="Copy draft")
     copied = copied_text(copy, lambda: page.keyboard.press("Enter"))
     assert copied == saved.get_attribute("data-lf-source-words")
 
@@ -2053,9 +2053,9 @@ def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, ser
     page.keyboard.press("Tab")
     expect(draft_control(page, "save", "local")).to_be_focused()
     expect(draft_control(page, "save", "local")).to_be_visible()
-    expect(draft_control(page, "cancel", "local")).to_be_visible()
+    expect(draft_control(page, "cancel", "local")).to_have_text("Discard")
     expect(draft.locator("[data-lf-draft-action]:visible")).to_have_count(2)
-    copy = draft.get_by_role("button", name="Copy Markdown")
+    copy = draft.get_by_role("button", name="Copy draft")
     assert copied_text(copy) == "Unsent `source`."
     draft_control(page, "save", "local").focus()
     with sending(page, "the escape save"):
@@ -2532,6 +2532,36 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
     expect(page.locator("#source .lf-draft-body strong")).to_have_text("edit")
 
 
+def test_a_first_save_near_the_foot_of_a_draft_keeps_the_readers_place(browser, serve):
+    paragraphs = "\n\n".join(f"Paragraph {n}. " + "Words " * 40 for n in range(8))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Long letter",
+                f'<h1>Reply</h1><lf-draft id="note"><pre>{paragraphs}</pre></lf-draft>'
+                "<p>Check it before you send it.</p>",
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+        ),
+    )
+    draft_control(page, "edit", "note").tap()
+    expect(page.locator("#note .lf-draft-edit")).to_be_focused()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type("I'll ring you on Friday.")
+    page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+    scroll_settled(page)
+    before = page.evaluate("scrollY")
+    assert before > 0
+    with sending(page, "the first save"):
+        draft_control(page, "save", "note").tap()
+    expect(page.locator("#note .lf-draft-body")).to_contain_text("ring you on Friday")
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(before, abs=2)
+
+
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(
     browser, serve, subtests
 ):
@@ -2574,7 +2604,7 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         expect(page.locator("#note .lf-draft-edit")).to_have_count(0)
     with subtests.test("a press just past Copy"):
         copy = page.locator("#note .lf-draft-tools").get_by_role(
-            "button", name="Copy Markdown"
+            "button", name="Copy draft"
         )
         copy_outcomes.hear(copy)
         x, top, bottom = copy.evaluate(

@@ -89,7 +89,7 @@
  * name only what the arriving document draws.
  *
  * Chrome's native restoration can lose the saved offset when Back interrupts a smooth
- * arrival; its pending compositor update can also overwrite an immediate restoration.
+ * scroll; its pending compositor update can also overwrite an immediate restoration.
  * A traversal cancels the outgoing placement, waits for that cancellation's rendering
  * update, then places the page. The browser applies the traversal some time after its
  * navigate event, and Firefox and WebKit change the page as they do, even though the
@@ -177,7 +177,7 @@ import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { targetShown } from "../readings/landing-scroll.js";
-import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stopReadingScrolls } from "../readings/reading-regions.js";
 import {
   capturePlace,
   hasLandmark,
@@ -185,7 +185,7 @@ import {
   readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
-import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
 import {
@@ -1052,11 +1052,7 @@ export function mountHistory({
         // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
-        const scrollers = new Set([
-          pageScroller,
-          ...unconcealedReadingRegions().map((region) => region.body),
-        ]);
-        await stopBrowserScroll(scrollers);
+        await stopReadingScrolls();
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport

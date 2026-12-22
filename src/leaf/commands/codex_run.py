@@ -124,5 +124,3 @@ def adapter_pass(watch: Watch, offers: Offers) -> bool:
         ):
             waits = True
     return offers.step(waits)
-
-

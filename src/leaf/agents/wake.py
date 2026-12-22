@@ -43,12 +43,11 @@ from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable
-from leaf.base.service import claim_is_active, claim_records, page_claim
+from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import (
     count_input_wake,
     input_wakes,
     last_wake,
-    session_live,
     session_lock_path,
     session_record,
     set_last_wake_locked,
@@ -406,8 +405,8 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
 
 def wake_session(session_id: str) -> None:
-    """Nudge `session_id` for each page it holds whose input could wake it, as admission would with
-    no watch holding the lease, skipping a page gone or one this Leaf can't read
+    """Nudge `session_id` for each page it holds whose input could wake it, as admission
+    would with no watch holding the lease, skipping a page gone or one this Leaf can't read
     (`refusals.PageUnreadable`)."""
     for page_dir in held_pages(session_id):
         with (

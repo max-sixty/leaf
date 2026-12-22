@@ -81,18 +81,16 @@ session")."""
 import json
 import os
 import sys
-import tempfile
 import time
-from typing import NoReturn
 
 from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.leases import (
-    end_if_terminated,
     lane_path,
     release_lease,
     release_on_termination,
     take_lane,
 )
+from leaf.base.loaded_copy import load_copy
 from leaf.base.machine import settings_path, user_instructions
 from leaf.base.page_memory import memory_of
 from leaf.base.refusals import PageUnreadable, Refused

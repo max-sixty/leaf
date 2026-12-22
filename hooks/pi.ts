@@ -321,7 +321,6 @@ export default function leaf(pi: ExtensionAPI) {
     const ended = Date.now() / 1000;
     if (!hasUI) return;
     await watch.ensure(
-      interrupted,
       () => {
         const started = run(["hook", "--harness", "pi", "--watch"], {
           hook_event_name: interrupted ? "Interrupt" : "Stop",

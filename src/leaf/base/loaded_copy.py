@@ -33,7 +33,6 @@ _IMPORTED_IN_FUNCTIONS = (
 )
 
 
-
 def _standing() -> list[tuple[int, int] | None]:
     """What moves as another copy takes this one's path: the directory itself, or, in a
     git clone an update resets, the log of its commits."""

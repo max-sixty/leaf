@@ -53,7 +53,7 @@ QUEUED = Record(
         "`sessions/<digest>.agent_queue` (`state.session_file`).",
         object_schema({"lines": {"type": "array", "items": STRING}}),
     ),
-    since=74,
+    since=75,
 )
 
 
@@ -103,18 +103,12 @@ def heard(session_id: str, lines: list[str]) -> None:
     if not lines:
         return
     with flocked(session_lock_path(session_id)):
-        heard_locked(session_id, lines)
-
-
-def heard_locked(session_id: str, lines: list[str]) -> None:
-    """`heard`, for a caller already holding the session's lock."""
-    path = session_file(session_id, QUEUED.kind)
-    held = QUEUED.read(path) or {"lines": []}
-    rest = list(held["lines"])
-    for line in lines:
-        if line in rest:
-            rest.remove(line)
-    if rest:
-        QUEUED.write(path, {"lines": rest})
-    else:
-        QUEUED.remove(path)
+        path = session_file(session_id, QUEUED.kind)
+        rest = queued(session_id)
+        for line in lines:
+            if line in rest:
+                rest.remove(line)
+        if rest:
+            QUEUED.write(path, {"lines": rest})
+        else:
+            QUEUED.remove(path)

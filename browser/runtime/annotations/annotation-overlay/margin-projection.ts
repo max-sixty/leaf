@@ -67,6 +67,8 @@
    (application.js), since print removes the injected controls and cannot supply their
    geometry. */
 
+import { supplyMargin } from "../overlay.js";
+import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard, type MarginCardChrome } from "./margin-card.js";
 import {
   decideCardTransition,
@@ -180,10 +182,10 @@ import {
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import {
-  MARGIN_REACTIONS,
-  standingReactions,
-} from "../composing/anchored-comment-box.js";
+import { MARGIN_REACTIONS, standingReactions } from "../margin-reactions.js";
+import { pointerModeStands } from "../composing/aim.js";
+import { designStands } from "../design-mode.js";
+import { putAwayReactions } from "../reactions.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type {
   InventoryRow as Entry,
@@ -228,25 +230,17 @@ export function createMarginProjection({
   inventory,
   act,
   openPageThread,
-  designModeActive,
-  pointerModeActive,
   openPageMap,
   pageMapDialogContains,
   marksFor,
   openInPanel,
   drawn,
   opening,
-  yieldReactions,
 }: Omit<
   PreviewDependencies,
   "onClose" | "dismiss" | "placedAt" | "inventoryAtom" | "controlFor"
 > & {
   act: RunItemAct;
-  // Puts away the reactions standing in an entry's options, which a newer gesture on
-  // the options replaces, with no way back (reactions.js).
-  yieldReactions: () => void;
-  designModeActive: (get?: AtomRead) => boolean;
-  pointerModeActive: () => boolean;
   openPageMap: PageMapCommands["openPageMap"];
   pageMapDialogContains: PageMapCommands["pageMapDialogContains"];
   marksFor: (id: string | null) => readonly (Element | Range)[];
@@ -312,8 +306,8 @@ export function createMarginProjection({
   // `openOptions`.
   const optionsOpen = createStateAtom<string | null>(null);
   // The options that stand open, while their entry has a row and that row holds options:
-  // the reactions `e` raised on a target, while they stand (composing/
-  // anchored-comment-box.js, `standingReactions`), in place of the cluster's choices
+  // the reactions `e` raised on a target, while they stand (margin-reactions.js,
+  // `standingReactions`), in place of the cluster's choices
   // (`owner`), so the rail shows their controls alone and Page Map still reads the whole
   // entry; else the gesture's. The gesture's come back as the reactions go, as they
   // stood. Escape's step over the margin reads it through `get` (`optionsRung`).
@@ -842,7 +836,7 @@ export function createMarginProjection({
     if (previous.key === nextKey && previous.owner === null) return;
     // A gesture that changes the options the reactions stand in is newer than the
     // press that raised them, and puts them away with no way back (reactions.js).
-    if (reacting) yieldReactions();
+    if (reacting) putAwayReactions(false);
     if (card.isOpen() && !preservePreview) closePreview();
     // The fold moves no one; a closer that names a landing, as the fold's own Escape
     // does, hands the user back to the toggle once the rail draws it (margin-rail.js,
@@ -966,7 +960,7 @@ export function createMarginProjection({
 
   function unfoldOpenThreadOwner(entry: Entry, carry: boolean) {
     // A newer gesture than the reactions' press, as a close is (`setOptionsOpen`).
-    if (openOwner() === MARGIN_REACTIONS) yieldReactions();
+    if (openOwner() === MARGIN_REACTIONS) putAwayReactions(false);
     optionsOpen.set(entry.key);
     if (carry) postLanding(entry.key, "thread");
   }
@@ -1112,11 +1106,7 @@ export function createMarginProjection({
       card?: boolean;
     } = {},
   ) {
-    if (
-      designModeActive() ||
-      !windowHoldsCard() ||
-      (threadsInPanel(readAtom) && !asked)
-    )
+    if (designStands() || !windowHoldsCard() || (threadsInPanel(readAtom) && !asked))
       return null;
     const previous = card.intent();
     const markOwned = entryMarkOutlet(entry) !== null;
@@ -1184,7 +1174,7 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    if (designModeActive() || !windowHoldsCard() || threadsInPanel(readAtom)) {
+    if (designStands() || !windowHoldsCard() || threadsInPanel(readAtom)) {
       void openPageThread(id, { travel: false });
       return;
     }
@@ -1452,7 +1442,7 @@ export function createMarginProjection({
   // where the open thread is drawn reads it through `get` (records/thread/destination.js,
   // `drawnAtom`).
   const standsCard = (get: AtomRead, key: string) => {
-    if (!windowHoldsCardWith(get) || designModeActive(get)) return false;
+    if (!windowHoldsCardWith(get) || designStands(get)) return false;
     if (card.placeFor(get) === key) return true;
     const found = findThreadEntry(get(inventory.atom).entries, key);
     if (!found) return false;
@@ -1491,7 +1481,7 @@ export function createMarginProjection({
     } = {},
   ) {
     const found = findThreadEntry(pageInventory(), resolvedThreadId(id));
-    if (!found || designModeActive()) return null;
+    if (!found || designStands()) return null;
     const { entry, choice, item } = found;
     const marker = unfold ? null : shownEntryControl(entry);
     if (!unfold && !marker && !shown(rows.get(entry.key)?.element)) return null;
@@ -1639,7 +1629,7 @@ export function createMarginProjection({
       focused(readAtom) !== node ||
       previewOpen() ||
       annotationsHidden() ||
-      designModeActive()
+      designStands()
     )
       return;
     const entry = arrivalOf(readAtom, node) && threadEntryAt(node);
@@ -1665,7 +1655,7 @@ export function createMarginProjection({
       active === document.body ||
       !active.isConnected ||
       renderedUnder(active, preview()) ||
-      designModeActive() ||
+      designStands() ||
       (previewOpen() && selected && replyIsEditing(readAtom, selected.intent.threadKey))
     )
       return;
@@ -1702,14 +1692,15 @@ export function createMarginProjection({
     // A pointer mode reinterprets a press on the page as a stroke or an interface
     // comment, so only a press inside the card retains its current location.
     const selected = card.selection(readAtom);
-    const currentTargets = pointerModeActive()
-      ? [preview()]
-      : [
-          preview(),
-          selected ? threadMarginEntry(selected.entry) : null,
-          selected ? rows.get(selected.entry.key)?.element : null,
-          targetFor(selected?.entry),
-        ];
+    const currentTargets =
+      designStands() || pointerModeStands(readAtom)
+        ? [preview()]
+        : [
+            preview(),
+            selected ? threadMarginEntry(selected.entry) : null,
+            selected ? rows.get(selected.entry.key)?.element : null,
+            targetFor(selected?.entry),
+          ];
     if (currentTargets.some((node) => node && path.includes(node))) return false;
     return !path.some(inRetainedContext);
   };
@@ -2128,10 +2119,26 @@ export function createMarginProjection({
   const chrome: MarginCardChrome = card.chrome(drawnRail.MarginRail, follows);
 
   // The margin's keys and where the user is in it, for as long as the document's root
-  // stands (margin-roving.js).
-  const layer = Layer.merge(
+  // stands (margin-roving.js), and the margin as the annotations act through it
+  // (annotations/overlay.js, `supplyMargin`).
+  const layer = Layer.mergeAll(
     roving.layer,
     Layer.effectDiscard(registered(declareCardKeys)),
+    Layer.effectDiscard(
+      registered(() =>
+        supplyMargin({
+          closeCard,
+          marginEntryChoices,
+          marginEntryContextContains,
+          marginTargetAt,
+          marginThread,
+          reactionsShown,
+          returnToCovered,
+          scheduleMarginCardPosition: card.schedulePosition,
+          placeComment,
+        }),
+      ),
+    ),
   );
   // What the margin follows on a live page, for as long as its root stands: the margin's
   // layout, where the user is, presses away from the card and its options, and the room.

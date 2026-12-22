@@ -22,6 +22,7 @@ export class PageNavigation extends Context.Service<
   PageNavigation,
   Readonly<{
     navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
+    restoreSelection: ReturnType<typeof createAnchorTravel>["restoreSelection"];
     openWork: (
       id: string,
       caller: WidgetIdentity,

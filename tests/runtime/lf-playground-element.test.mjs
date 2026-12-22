@@ -107,6 +107,30 @@ test("a playground reads its own fields and leaves quoted fields and nested play
   }
 });
 
+test("a field takes any name its form does, and CSS reads the names it can write", async () => {
+  const form =
+    '<form><input name="What he can cook"><input name="night" value="Thursday"><button>Send</button></form>';
+  assert.equal(await refusals("any-name", form), "");
+  const pg = await playground("any-name", form);
+  assert.deepEqual(valuesOf(pg.host), { night: "Thursday" });
+  pg.close();
+});
+
+test("an edit to a field named as something every object inherits outlasts a remount", async () => {
+  const form =
+    '<form><input name="__proto__" value="a"><input name="constructor" value="b"><button>Send</button></form>';
+  let pg = await playground("inherited-names", form);
+  await set(pg.host, "__proto__", "c");
+  await set(pg.host, "constructor", "d");
+  pg.close();
+  pg = await playground("inherited-names", form);
+  assert.deepEqual(Object.entries(valuesOf(pg.host)), [
+    ["__proto__", "c"],
+    ["constructor", "d"],
+  ]);
+  pg.close();
+});
+
 test("an unrecorded playground edit survives remounts and syncs across mounted copies", async () => {
   const markup = `<form><input name="title" value="Field note"><input type="hidden" name="regions" value='["eu"]'><button>Use it</button></form><p>Preview</p><lf-playground-output><output for="title"></output></lf-playground-output>`;
   const edited = { title: "Draft words", regions: '["us"]' };

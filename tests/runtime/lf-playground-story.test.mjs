@@ -87,8 +87,14 @@ const story = (state, body) =>
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-// The form sent by its first button, every field enabled.
-const sent = Message.Submitted({ left: [], button: 0, says: "Use it" });
+const edited = (edits, fields = null) => Message.ReadForm({ fields, edits });
+// The form sent by a button with no name.
+const sent = Message.Submitted({
+  name: "",
+  value: "",
+  says: "Use it",
+  instruction: "",
+});
 
 const names = (s) => s.pending.map(({ command }) => command.name);
 const command = (s, name) => {
@@ -99,7 +105,7 @@ const command = (s, name) => {
 
 test("an edit is recorded once input pauses, as one tune of the whole configuration", () =>
   story(verbs(), (s) => {
-    s.send(Message.Edited({ name: "title", value: "Ridge note" }));
+    s.send(edited({ title: "Ridge note" }));
     assert.deepEqual(s.model.retained, { title: true });
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
@@ -112,7 +118,7 @@ test("an edit is recorded once input pauses, as one tune of the whole configurat
 
 test("a tune from elsewhere replaces only the fields this tab has no unrecorded edit in", () =>
   story(verbs(), (s) => {
-    s.send(Message.Edited({ name: "title", value: "Typing" }));
+    s.send(edited({ title: "Typing" }));
     settleKept(s);
     s.props((current) => ({
       ...current,
@@ -125,7 +131,7 @@ test("a tune from elsewhere replaces only the fields this tab has no unrecorded 
 
 test("an edit made while no tune can be recorded is recorded once one can", () =>
   story(verbs({ available: false }), (s) => {
-    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    s.send(edited({ tone: "bold" }));
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.ok(!names(s).includes("leaf/RecordAction"));
     assert.deepEqual(s.model.retained, { tone: true });
@@ -179,20 +185,18 @@ test("sending the choice in force again records nothing", () => {
   });
 });
 
-test("a field added since the choice is a change once set, and one left out disabled is not", () =>
+test("a press records what the choice in force lacks, as a field added since, and nothing else", () =>
   Effect.gen(function* () {
-    const recorded = (choose, left, edited) => {
-      const children = parseChildren(
-        `<form><input name="title" value="a"><input name="tone" value="quiet"><button>Use it</button></form>`,
-      );
-      return Effect.gen(function* () {
-        const s = yield* Story.make(Playground, props(verbs({ choose }), children));
-        if (edited) s.send(Message.Edited({ name: "tone", value: edited }));
-        settleKept(s);
-        s.send(
-          Message.ReadPage({ left, instruction: "", showsOutput: false, labels: [] }),
+    const recorded = (tone, edits) =>
+      Effect.gen(function* () {
+        const children = parseChildren(
+          `<form><input name="title" value="a">${tone}<button>Use it</button></form>`,
         );
-        s.send(Message.Submitted({ left, button: 0, says: "Use it" }));
+        const choose = { values: { title: "a" } };
+        const s = yield* Story.make(Playground, props(verbs({ choose }), children));
+        if (edits) s.send(edited(edits));
+        settleKept(s);
+        s.send(sent);
         const made = s.pending
           .map(({ command }) => command.args)
           .filter(({ verb } = {}) => verb === "choose")
@@ -200,19 +204,19 @@ test("a field added since the choice is a change once set, and one left out disa
         settle(s);
         return made;
       });
-    };
-    const choose = { values: { title: "a" } };
-    assert.deepEqual(yield* recorded(choose, [], null), []);
-    assert.deepEqual(yield* recorded(choose, [], "bold"), [
+    const tone = (attrs = "") => `<input name="tone" value="quiet" ${attrs}>`;
+    assert.deepEqual(yield* recorded(""), []);
+    assert.deepEqual(yield* recorded(tone()), [{ title: "a", tone: "quiet" }]);
+    assert.deepEqual(yield* recorded(tone(), { tone: "bold" }), [
       { title: "a", tone: "bold" },
     ]);
-    assert.deepEqual(yield* recorded(choose, ["tone"], "bold"), []);
+    assert.deepEqual(yield* recorded(tone("disabled"), { tone: "bold" }), []);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("an edited configuration submits a replacement choice, recording its settings first", () => {
   const values = { title: "Field note", tone: "quiet" };
   story(verbs({ choose: { values }, undoable: true }), (s) => {
-    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    s.send(edited({ tone: "bold" }));
     settleKept(s);
     s.send(sent);
     const recorded = s.pending
@@ -257,7 +261,7 @@ test("a preset sets a control and a hidden field's data in one tune step", () =>
 
 test("kept unsent edits are pruned once the recorded tune holds them", () =>
   story(verbs(), (s) => {
-    s.send(Message.Edited({ name: "title", value: "Ridge note" }));
+    s.send(edited({ title: "Ridge note" }));
     settleKept(s);
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     settle(s);
@@ -285,20 +289,19 @@ test("a choice records what the form sends: its enabled fields, the button press
     const children = parseChildren(`
       <form>
         <input name="title" value="Field note">
-        <input name="tone" value="quiet">
+        <input name="tone" value="quiet" disabled>
         <input type="submit" name="plan" value="solo">
         <input type="submit" name="plan" value="team">
       </form>`);
     const s = yield* Story.make(Playground, props(verbs(), children));
     s.send(
-      Message.ReadPage({
-        left: [],
+      Message.Submitted({
+        name: "plan",
+        value: "team",
+        says: "Team, for £24",
         instruction: "Build it.",
-        showsOutput: true,
-        labels: [],
       }),
     );
-    s.send(Message.Submitted({ left: ["tone"], button: 1, says: "Team, for £24" }));
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: { title: "Field note", plan: "team" },
       says: { plan: "Team, for £24" },
@@ -345,10 +348,7 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
         );
       }
       s.expect(Locator.className("lf-playground-undo")).toHaveCount(undo ? 1 : 0);
-      s.mounted(
-        Show,
-        Message.ReadPage({ left: [], instruction: "", showsOutput: false, labels: [] }),
-      );
+      s.mounted(Show, Message.ReadPage({ showsOutput: false, labels: [] }));
       s.expect(Locator.className("lf-playground-note")).toHaveText(stands + undo);
     }
 });
@@ -357,7 +357,7 @@ test("a refused tune keeps edited values across intervening clicks and consecuti
   Effect.gen(function* () {
     const s = yield* Story.make(Playground, props(verbs()));
     // First edit commits; optimistic pending tune arrives before server answers.
-    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    s.send(edited({ tone: "bold" }));
     const kept1 = command(s, "leaf/Kept.set").args.value;
     assert.deepEqual(kept1, { tone: "bold" });
     settleKept(s);
@@ -390,7 +390,7 @@ test("a refused tune keeps edited values across intervening clicks and consecuti
     assert.ok(!names(s).includes("PlaygroundPause"));
 
     // A second edit keeps the first refused edit in Kept and in the next tune payload.
-    s.send(Message.Edited({ name: "title", value: "Ridge note" }));
+    s.send(edited({ title: "Ridge note" }));
     const kept2 = command(s, "leaf/Kept.set").args.value;
     assert.deepEqual(kept2, { tone: "bold", title: "Ridge note" });
     settleKept(s);
@@ -432,7 +432,7 @@ test("revising authored field defaults refreshes untouched values while keeping 
   });
   // An unsent local edit survives on its revised field while untouched fields refresh.
   story(verbs(), (s) => {
-    s.send(Message.Edited({ name: "title", value: "Typing" }));
+    s.send(edited({ title: "Typing" }));
     settleKept(s);
     s.props((current) => ({ ...current, children: revisedChildren }));
     s.send(Message.ReadTune());
@@ -487,9 +487,9 @@ test("a form that sends nothing refreshes untouched field defaults and drops rem
     const s = yield* Story.make(Playground, {
       ...props(undefined, fields("Field note", "bold", "Keep me")),
     });
-    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    s.send(edited({ tone: "bold" }));
     settleKept(s);
-    s.send(Message.Edited({ name: "note", value: "My note" }));
+    s.send(edited({ note: "My note" }));
     settleKept(s);
     const revise = (tone) => {
       s.props((current) => ({

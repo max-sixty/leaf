@@ -2139,6 +2139,9 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
                 ],
             )
             assert inward["overlap"] and inward["owned"], inward
+        # In this narrow window the settings stand at its lower edge, away from the dial.
+        if case == "playground-pane-body":
+            continue
         with subtests.test(case=f"{case}-under-dial"):
             outward = page.evaluate(
                 check_hit,

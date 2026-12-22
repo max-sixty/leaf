@@ -296,10 +296,9 @@ def test_a_child_page_fault_is_recorded_like_the_page_it_was_opened_from(
 
     with running_http_server(httpd):
         parent = f"{origin}/examples/decision/"
-        child, _ = post(
-            f"{parent}api/samples",
-            {"template": "practice"},
-        )
+        # The tab's first read activates the page's source, which the sample is cut from.
+        get(f"{parent}api/state")
+        child, _ = post(f"{parent}api/samples", {"template": "practice"})
         capsys.readouterr()
         monkeypatch.setattr(served_page, "read_served_page", faulting_state)
         with pytest.raises(urllib.error.HTTPError) as refused:

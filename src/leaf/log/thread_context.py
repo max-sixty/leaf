@@ -98,7 +98,7 @@ def sample_events(
             **{
                 key: value
                 for key, value in event.items()
-                if key not in {"seq", "activation", "replaced", "restated"}
+                if key not in {"seq", "activation", "replaced", "restated", "moved"}
             },
             **({"revision": 1} if "revision" in event else {}),
         }
@@ -174,24 +174,22 @@ def thread_names(events: list) -> dict:
     return names
 
 
-def placed_thread(event: dict, names: dict) -> str | None:
-    """The thread this event places at its `anchor`, or None for one that leaves
-    every thread where it stands. `names` is `thread_names`.
+def placements(event: dict, names: dict) -> dict[str, dict | None]:
+    """Each thread this event places, and the anchor it places it at. `names` is
+    `thread_names`.
 
-    A comment opens its thread where it points, a `reanchor` moves the thread it
-    names, and an agent's reply carrying `anchor` moves its own thread. Of these,
-    only the opening comment can be taken back (`$events`): a reply's
-    `anchor` is the agent's, and a `reanchor` is bookkeeping. (`build_threads` makes
-    the same moves along with what each changes about the thread, so it keeps its
-    own walk.)"""
+    A comment opens its thread where it points, an agent's reply carrying `anchor`
+    moves its own thread, and the event that puts a revision live moves the threads
+    whose words the revision dropped (`moved`). Of these, only the opening comment can
+    be taken back (`$events`). (`build_threads` makes the same moves along with what
+    each changes about the thread, so it keeps its own walk.)"""
+    moved = event.get("moved", {})
     kind = event["kind"]
     if kind == "comment":
-        return event["id"]
-    if kind == "reanchor":
-        return event["thread"]
+        return {event["id"]: event.get("anchor")}
     if kind == "reply" and "anchor" in event:
-        return names[event["parent"]]
-    return None
+        return {**moved, names[event["parent"]]: event["anchor"]}
+    return moved
 
 
 def thread_widgets(structure: ThreadStructure, names: dict) -> dict:
@@ -213,7 +211,7 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
     """The threads one event belongs to — empty for news about the page.
 
     Every kind that belongs to a thread names it in its own way: a message through
-    the message it answers, a resolve, reopen, summary, title or reanchor outright,
+    the message it answers, a resolve, reopen, summary or title outright,
     an action two ways at once. One reading
     of that relation, so a delivery and a projection cannot put the same event
     in different threads.
@@ -234,7 +232,7 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
         named = [names.get(event["id"])]
     elif kind == "edit":
         named = [names.get(event["message"])]
-    elif kind in {"summary", "thread_title", "reanchor", "resolve", "reopen"}:
+    elif kind in {"summary", "thread_title", "resolve", "reopen"}:
         named = [event["thread"]]
     elif kind == "action":
         named = [widgets.get(event["widget"]), event["meaning"].get("answer")]
@@ -559,7 +557,7 @@ def unsent_at_messages(
     edit is the user speaking again, so it reads its message's thread at its own
     position. Two walks read the log at each input rather than at the end. The first
     reads where the input's thread was anchored: at the last event that placed it
-    (`placed_thread`). No undo before the input can have taken that event back: the
+    (`placements`). No undo before the input can have taken that event back: the
     only placement an undo withdraws is a thread's opening comment, and admission
     keeps an input's thread in force (`event_contracts._parent_error`,
     `_edit_error`). A comment withdrawn after the input still counts, as it stood
@@ -589,8 +587,8 @@ def unsent_at_messages(
     anchors = {}
     about = {}
     for event in events:
-        if (thread := placed_thread(event, names)) is not None:
-            anchors[thread] = event.get("anchor") or {}
+        for thread, anchor in placements(event, names).items():
+            anchors[thread] = anchor or {}
         if event["id"] in inputs:
             thread = inputs[event["id"]]
             element = anchors.get(thread, {}).get("element")

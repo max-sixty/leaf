@@ -203,13 +203,37 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
     A shortcut past `page stamp` for a test that stages history directly: it
     runs no gate and no activation, and refuses a revision number already taken."""
     from leaf.source.reading import SourceReading
-    from leaf.source.revision_artifact import capture_artifact, write_artifact
+    from leaf.source.revision_artifact import (
+        capture_artifact,
+        revision_path,
+        store_artifact,
+    )
     from leaf.source.structure import SourceDocument
 
     candidate = read_page_registry(page_dir)
     reading = SourceReading(SourceDocument(data.decode("utf-8")), candidate.registry)
     artifact = capture_artifact(page_dir, reading.document, candidate.registry)
-    return write_artifact(page_dir, revision, artifact, reading)
+    name = store_artifact(page_dir, revision, artifact)
+    events_model.append_event(
+        page_dir,
+        {
+            "kind": "activation",
+            "author": "page",
+            "attention": False,
+            "revision": revision,
+            "activation": name,
+        },
+    )
+    return revision_path(page_dir, revision)
+
+
+def moved_threads(events: list[dict]) -> list[dict]:
+    """Each thread a revision in `events` moved, with where to and which revision."""
+    return [
+        {"thread": thread, "anchor": anchor, "revision": event["revision"]}
+        for event in events
+        for thread, anchor in event.get("moved", {}).items()
+    ]
 
 
 @cache
@@ -2202,7 +2226,7 @@ class ContextRecord:
 
     def entered(self, harness) -> set[str]:
         from leaf.agents.delivery import select_pickups
-        from leaf.log.event_log import read_events
+        from leaf.base.event_reader import read_events
 
         return {
             event_id

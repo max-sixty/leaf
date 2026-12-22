@@ -303,10 +303,11 @@ def _read_page(
                     counts["edits"] += 1
                 if ev.get("about") == "design":
                     counts["design_comments"] += 1
-            elif kind == "reanchor" and ev.get("anchor") is None:
-                counts["detached_reanchors"] += 1
             elif kind == "error":
                 counts["page_errors"] += 1
+            counts["detached_reanchors"] += list(ev.get("moved", {}).values()).count(
+                None
+            )
         elif rtype in ("tab_start", "click", "wheel"):
             tab = row.get("tab")
             if tab and tab not in headless:

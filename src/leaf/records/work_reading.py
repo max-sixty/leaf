@@ -18,7 +18,6 @@ shares a kept reading, so none may change one in place, as none may change an ev
 
 from collections.abc import Callable
 from functools import cached_property
-from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.page_memory import memo
@@ -199,8 +198,7 @@ def page_work(
 
 
 class _Kept(NamedTuple):
-    marker: Path
-    stamp: tuple
+    revision: str
     registry: dict
     length: int
     prior: dict | None
@@ -213,8 +211,8 @@ class _Newest:
     revision, kept beside that revision, the vocabulary it is read in, and the place
     in the log the reading read to.
 
-    The revision is named by its marker and stamp rather than by its reading, which
-    the page's memory may drop and read again (`revision_artifact._Readings`). A log
+    The revision is held by its name rather than by its reading, which the page's
+    memory may drop and read again (`revision_artifact._Readings`). A log
     only grows, and every reader of it in the process shares its events
     (`event_log.read_events`), so the event before the newest names the rest of the
     log by identity. The newest event is compared by content: admission folds the
@@ -233,8 +231,7 @@ class _Newest:
         held = self._held
         if (
             held is not None
-            and (held.marker, held.stamp, held.length)
-            == (source.marker, source.stamp, len(events))
+            and (held.revision, held.length) == (source.name, len(events))
             and held.registry is source.registry
             and held.prior is prior
             and held.newest == newest
@@ -242,8 +239,7 @@ class _Newest:
             return held.reading
         reading = fold()
         self._held = _Kept(
-            source.marker,
-            source.stamp,
+            source.name,
             source.registry,
             len(events),
             prior,

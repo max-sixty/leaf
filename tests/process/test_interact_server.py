@@ -1663,7 +1663,7 @@ def test_a_page_serves_one_document_at_each_of_its_three_addresses(server, page_
     for address in (
         "/",
         "/versions/v1.html",
-        f"/revisions/{files_model.revision_path(page_dir, revision).name}",
+        f"/revisions/{files_model.revision_name(page_dir, revision)}.html",
     ):
         status, body = fetch(server + address)
         assert status == 200, address
@@ -1696,7 +1696,7 @@ def test_state_and_delivery_agree_on_a_revisions_executable_identity(server, pag
     captured = artifact_model.read_artifact(page_dir, active["revision"])
     assert active["executable"] == captured.executable
     revision_address = (
-        f"/revisions/{files_model.revision_path(page_dir, active['revision']).name}"
+        f"/revisions/{files_model.revision_name(page_dir, active['revision'])}.html"
     )
     for address in ("/", "/versions/v1.html", revision_address):
         assert meta(captured.executable) in delivered(address), address
@@ -1755,7 +1755,7 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
     revision executes under here, such as one from another runtime."""
     media = media_model.cmd_media(page_dir, [example_media() / "051bee487bfb5d13.png"])
     stamp_version(page_dir)
-    revision = "/revisions/" + files_model.revision_path(page_dir, 1).stem
+    revision = "/revisions/" + files_model.revision_name(page_dir, 1)
     root = revision_root(page_dir, 1)
 
     def cache_control(path):
@@ -1895,7 +1895,7 @@ def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
     )
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None and activated.revision == 2
-    files_model.revision_path(page_dir, 1).unlink()
+    artifact_model.revision_path(page_dir, 1).unlink()
     assert live_versions(page_dir) == []
     status, body = fetch(f"{server}/api/event", data=json.dumps(first).encode())
     assert status == 200

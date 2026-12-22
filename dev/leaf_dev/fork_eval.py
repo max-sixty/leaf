@@ -208,7 +208,7 @@ print(json.dumps(notes[-1] if notes else None))
 SUMMARY = """
 import json, sys
 from pathlib import Path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 found = [e for e in read_events(Path(sys.argv[1])) if e["id"] == sys.argv[2]]
 print(json.dumps(found[0]["text"] if found else None))
 """

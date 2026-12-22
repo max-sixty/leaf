@@ -21,14 +21,14 @@ from interact_support import (
     vendored_at_another_protocol,
 )
 
-from leaf.base.files import revision_path
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.serving.http_assets import page_delivery
 from leaf.serving.revision_delivery import compose_document
 from leaf.serving.served_state import page as served_page
 from leaf.source.file_bindings import bind_file
-from leaf.source.revision_artifact import capture_artifact
+from leaf.source.revision_artifact import capture_artifact, revision_path
 from leaf.source.runtime_selection import executing, serving_runtime
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry, page_layer
@@ -345,7 +345,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
     if published_revision:
         assert website_server.activate_source(published).revision == 1
         manifest["pages"]["/examples/decision"]["revisions"] = [
-            revision_path(published, 1).stem
+            revision_name(published, 1)
         ]
     manifest_path.write_text(json.dumps(manifest))
     httpd = LeafHTTPServer(
@@ -365,7 +365,7 @@ def test_website_samples_serve_private_pages_without_starting_an_agent(
         assert b"A private child page." in document
         if published_revision:
             asset_root = manifest["pages"]["/examples/decision"]["assets"]
-            expected = f"{asset_root}/revisions/{revision_path(published, 1).stem}"
+            expected = f"{asset_root}/revisions/{revision_name(published, 1)}"
             assert f'data-lf-entry="{expected}/leaf.js"'.encode() in document
         else:
             match = re.search(rb'data-lf-entry="([^"]+)"', document)
@@ -663,9 +663,9 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     manifest_path = site / website_server.SITE_MANIFEST
     manifest = json.loads(manifest_path.read_text())
     page = manifest["pages"]["/examples/decision"]
-    page["revisions"] = [revision_path(published, 1).stem]
+    page["revisions"] = [revision_name(published, 1)]
     manifest_path.write_text(json.dumps(manifest))
-    release = f"{page['assets']}/revisions/{revision_path(published, 1).stem}"
+    release = f"{page['assets']}/revisions/{revision_name(published, 1)}"
     # Revision 2 changes only the document, so its execution matches revision 1
     # and it reuses revision 1's release asset tree at the edge.
     (published / "index.html").write_text(
@@ -694,12 +694,12 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     )
     root = f"http://127.0.0.1:{httpd.server_address[1]}"
     with running_http_server(httpd):
-        name = revision_path(published, 1).name
+        name = revision_name(published, 1) + ".html"
         document, headers = get(f"{root}/examples/decision/revisions/{name}")
         assert f'data-lf-entry="{release}/leaf.js"'.encode() in document
         assert headers["Leaf-Body-SHA256"] == hashlib.sha256(document).hexdigest()
         rev2, _ = get(
-            f"{root}/examples/decision/revisions/{revision_path(published, 2).name}"
+            f"{root}/examples/decision/revisions/{revision_name(published, 2)}.html"
         )
         assert f'data-lf-entry="{release}/leaf.js"'.encode() in rev2
         current, _ = get(f"{root}/examples/decision/")
@@ -724,7 +724,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
         for missing in (
             f"{release}/api/state",
             f"{page['assets']}/revisions/r9-x/a.js",
-            f"{page['assets']}/revisions/{revision_path(published, 2).stem}/leaf.js",
+            f"{page['assets']}/revisions/{revision_name(published, 2)}/leaf.js",
             f"{page['assets']}/revisions/{private.name}",
             f"{page['assets']}/revisions/{private.stem}/leaf.js",
         ):

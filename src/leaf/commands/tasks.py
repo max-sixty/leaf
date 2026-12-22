@@ -14,10 +14,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from leaf.agents.presence import read_work
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding, Rejected, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
-from leaf.log.event_log import new_event_id, read_events
+from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source

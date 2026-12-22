@@ -757,8 +757,8 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
+    from leaf.base.event_reader import read_events
     from leaf.base.refusals import reading_page
-    from leaf.log.event_log import read_events
     from leaf.records.activity import unanswered
 
     with _dropping_claim(page_dir, "close") as claim:
@@ -810,8 +810,8 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
+    from leaf.base.event_reader import read_events
     from leaf.base.refusals import PageUnreadable, reading_page
-    from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 
     left_behind = None

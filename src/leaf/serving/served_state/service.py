@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     missing_revision,
@@ -23,10 +24,9 @@ from leaf.base.files import (
     stamped_versions,
 )
 from leaf.base.page_listings import compact_activity
-from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
 from leaf.records.activity import source_handed_over
-from leaf.records.revisioning import activate_source
+from leaf.records.revisioning import activated_page
 from leaf.records.transaction import PageTransaction
 from leaf.serving.drafts import read_drafts
 from leaf.serving.served_state import browser as served_browser
@@ -138,8 +138,7 @@ class LivePage:
         return set(stamped_versions(self.page_dir, events))
 
     def served_document(self) -> tuple[RevisionArtifact, int, int | None] | None:
-        with PageTransaction(self.page_dir) as page:
-            activate_source(self.page_dir, transaction=page)
+        with activated_page(self.page_dir) as (page, _activation):
             revision = latest_revision(self.page_dir)
             if revision is None:
                 return None
@@ -185,10 +184,9 @@ class LivePage:
 
     @contextmanager
     def state_read(self):
-        with PageTransaction(self.page_dir) as page:
-            # Activate, then take the token, then read the facts it names, in the
-            # order `PageEndpoint.page_state` explains.
-            activation = activate_source(self.page_dir, transaction=page)
+        # Activate, then take the token, then read the facts it names, in the
+        # order `PageEndpoint.page_state` explains.
+        with activated_page(self.page_dir) as (page, activation):
             reading = page_inputs.unleased_page_reading(self.page_dir)
             context = read_page(self.page_dir, page.events)
             # Valid saves activate live immediately; a failing save keeps the last

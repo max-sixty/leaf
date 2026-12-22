@@ -156,7 +156,8 @@ def write_log(page: Path, commands: list[dict]) -> None:
     cost the square of the log to build one. Admission derives the same fields for
     events that differ only in the ids and numbers they name, so a copy of what it
     made of the first stands for the rest."""
-    from leaf.log.event_log import jsonl_line, new_event_id, read_events
+    from leaf.base.event_reader import read_events
+    from leaf.log.event_log import jsonl_line, new_event_id
     from leaf.records.event_contracts import (
         admitting_registry,
         append_admitted,
@@ -384,7 +385,7 @@ def measure_server(
     appends first, as a click does before its reading, and its versions come after
     every round, since a new one leaves the appended events on an earlier
     revision."""
-    from leaf.log.event_log import read_events
+    from leaf.base.event_reader import read_events
 
     # The pages' claims, deliveries and presence stay out of the machine's own.
     state = directory / "state"

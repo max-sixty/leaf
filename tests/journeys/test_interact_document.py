@@ -764,7 +764,7 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     active_metadata = {
         name: count for (order, name), count in opens.items() if order == active
     }
-    marker = files_model.revision_path(page_dir, active).name
+    marker = files_model.revision_name(page_dir, active) + ".html"
     assert set(active_metadata) == {marker, "manifest.json"}
     assert active_metadata[marker] == 1
 

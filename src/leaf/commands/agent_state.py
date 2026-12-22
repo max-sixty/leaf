@@ -31,7 +31,6 @@ turn-end check, which selects from it what its fork is shown
 from pathlib import Path
 
 from leaf.agents.turn_end_check import page_facts
-from leaf.base.files import revision_path
 from leaf.base.findings import Finding, note
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import DATA_DIR
@@ -65,7 +64,7 @@ from leaf.source.file_bindings import bound_paths, granted_files
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import state_specs
 from leaf.source.registry.storage import IncompatibleLayer, require_layer
-from leaf.source.revision_artifact import active_enclosing, read_revision
+from leaf.source.revision_artifact import active_enclosing, read_revision, revision_path
 
 # How many of a thread's messages one `page state PAGE MESSAGE` prints by default.
 HISTORY_LIMIT = 50

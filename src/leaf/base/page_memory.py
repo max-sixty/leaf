@@ -28,9 +28,8 @@ dropped, but for the activation answer the last rule names:
   saved again. Checking it again whenever the log moved would cost every update a
   whole check of the source.
 
-A memory also holds what lasts as long as the process keeps the page: the page's
-change subscription (`file_changes.page_changes`) and the mark of a page Leaf deletes
-(`revision_artifact.Disposable`).
+A memory also holds the page's change subscription (`file_changes.page_changes`),
+which lasts as long as the process keeps the page.
 
 A process keeps the memories of the eight pages it read most recently (`PageMemories`),
 and any memory something else still references (`memory_of`): a sample holds its own

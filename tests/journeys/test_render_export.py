@@ -28,9 +28,9 @@ from render_harness import (
 
 from leaf.base import server as server_model
 from leaf.base import state as cleanup_model
+from leaf.base.event_reader import read_events
 from leaf.base.files import stamped_versions
 from leaf.commands import cli as cli_model
-from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model

@@ -63,6 +63,7 @@ from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.records.markup_checks.instances import question_errors
 from leaf.source import layer as layer_model
 from leaf.source import question_sources as question_sources_model
+from leaf.source import revision_artifact as artifact_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
@@ -93,10 +94,13 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     source.write_text(changed)
     first = revisioning_model.activate_source(page_dir)
     assert first.error is None and first.created and first.revision == 2
-    revision = files_model.revision_path(page_dir, 2)
+    revision = artifact_model.revision_path(page_dir, 2)
     from leaf.source.revision_artifact import artifact_name, read_artifact
 
-    assert revision.name == artifact_name(2, read_artifact(page_dir, 2)) + ".html"
+    assert (
+        files_model.revision_names(page_dir)[2]
+        == artifact_name(2, read_artifact(page_dir, 2)) + ".html"
+    )
     assert revision.read_text() == changed
 
     unchanged = revisioning_model.activate_source(page_dir)
@@ -207,7 +211,7 @@ def test_stamp_assigns_versions_to_the_exact_immutable_revision(page_dir):
     assert first.exit_code == 0, first.output
     first_note = events_model.read_events(page_dir)[-1]
     assert (first_note["version"], first_note["revision"]) == (1, 1)
-    assert files_model.revision_path(page_dir, 1).read_text() == PAGE
+    assert artifact_model.revision_path(page_dir, 1).read_text() == PAGE
     assert not (page_dir / "versions").exists()
 
     repeated = leaf("page", "stamp", page_dir, "--text", "again")
@@ -233,7 +237,7 @@ def test_stamp_assigns_versions_to_the_exact_immutable_revision(page_dir):
         (1, 1),
         (2, 2),
     ]
-    assert files_model.revision_path(page_dir, 2).read_text() == changed
+    assert artifact_model.revision_path(page_dir, 2).read_text() == changed
     assert not (page_dir / "versions").exists()
 
 

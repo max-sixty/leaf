@@ -57,7 +57,7 @@ import anyio
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
-from leaf.base.files import STAGED, file_stamp, latest_revision, revision_path
+from leaf.base.files import STAGED, file_stamp, latest_revision, revision_name
 from leaf.base.page_memory import PageMemory, memory_of
 from leaf.base.schema import (
     DATA_DIR,
@@ -388,7 +388,7 @@ async def _responses(
         page.page_dir,
         source.document,
         revision,
-        url=f"/revisions/{revision_path(page.page_dir, revision).name}",
+        url=f"/revisions/{revision_name(page.page_dir, revision)}.html",
         transaction=page,
         process=False,
     )

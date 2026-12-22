@@ -73,9 +73,9 @@ from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
 from leaf.agents.wake import wake_page
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
-from leaf.log.event_log import read_events
 from leaf.log.observation_log import note
 from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted

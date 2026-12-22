@@ -101,12 +101,11 @@ if TYPE_CHECKING:
 
 _INTEGER = {"type": "integer"}
 _STRINGS = {"type": "array", "items": STRING}
-# Where a thread stands, as the comment, reply or reanchor that last placed it says.
+# Where a thread stands, as the comment, reply or revision that last placed it says.
 _ANCHOR = {
     "anyOf": [
         {"$ref": "leaf:event/comment#/properties/anchor"},
         {"$ref": "leaf:event/reply#/properties/anchor"},
-        {"$ref": "leaf:event/reanchor#/properties/anchor"},
     ]
 }
 # Widget actions, unfolded (`thread_context.ACTION_FIELDS`).

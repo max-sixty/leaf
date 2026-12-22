@@ -18,6 +18,7 @@ from leaf.agents.thread_titles import (
     fallback_title,
     title_event,
 )
+from leaf.base.event_reader import read_events
 from leaf.base.files import (
     latest_revision,
     require_revision,
@@ -26,7 +27,7 @@ from leaf.base.findings import Finding, Rejected, element_at, note
 from leaf.base.harness import message_identity
 from leaf.base.leases import contract_writer
 from leaf.base.sessions import acting_turn
-from leaf.log.event_log import new_event_id, read_events
+from leaf.log.event_log import new_event_id
 from leaf.log.events import (
     active_summaries,
     build_threads,

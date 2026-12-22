@@ -96,7 +96,9 @@ from leaf.source.render_probes import (
 from leaf.source.revision_artifact import (
     Resource,
     RevisionArtifact,
+    authored_entries,
     bind_imports,
+    capture_local_resource,
     captured_imports,
     read_artifact,
     read_revision,
@@ -305,7 +307,7 @@ def _module_urls(
                 aliases[path] = resolved
             pending.append(resolved)
 
-    for path in artifact.entries:
+    for path in authored_entries(document, lambda: artifact.resources, []):
         resolved = artifact.widget_aliases.get(path, path)
         if (
             resolved in artifact.resources
@@ -336,6 +338,7 @@ PUT_LIVE = (
     "activation",
     "replaced",
     "restated",
+    "moved",
 )
 
 
@@ -421,7 +424,13 @@ def export_document(
         },
     }
     resources = {**artifact.resources, **data_resources}
-    inliner = AssetInliner(resources.__getitem__)
+    page_dir = artifact.page_dir
+
+    def read(path: str) -> Resource:
+        # An image the page keeps under its own digest stays there (`media/`).
+        return resources.get(path) or capture_local_resource(page_dir, path)
+
+    inliner = AssetInliner(read)
     # Replacement markers belong to delivery, never to authored prose, state or CSS
     # strings. Reserve a fresh namespace absent from every text it will rewrite. Data
     # bodies are never rewritten, so their text may hold anything.

@@ -7,7 +7,7 @@ compares the page's source and history readings with those it took before
 checking (`page_inputs.source_readings`, the readings activation keys
 on). A write that lands during the check moves a reading, so equal readings mean
 the check read what the transaction now holds; when one moved, the stamp checks
-again (`_stamp_in_place`).
+again (`revisioning.checked_page`).
 
 An authored replacement supplies HTML and its complete page-owned resource tree.
 Installing, validating, stamping and restoring a refused replacement share the
@@ -24,7 +24,6 @@ from pathlib import Path
 from leaf.base.files import stamped_version
 from leaf.base.leases import contract_writer
 from leaf.base.refusals import Refused
-from leaf.log.event_log import read_events
 from leaf.log.projection import (
     attribute_marks,
     folded_value,
@@ -37,13 +36,9 @@ from leaf.records.revision_activation import (
     activate_checked_event,
     planned_activation,
 )
-from leaf.records.revisioning import hold_activated
+from leaf.records.revisioning import checked_page, hold_activated
 from leaf.records.transaction import PageTransaction
 from leaf.source.page_inputs import source_readings
-
-# How many checks a stamp in place runs outside the page transaction before it
-# checks under it, so a page written faster than it checks still gets a stamp.
-UNLOCKED_CHECKS = 2
 
 
 def authored_roots(page: Path) -> list[Path]:
@@ -163,18 +158,9 @@ def _stamp_event(
     return event
 
 
-def _checked(page_dir: Path, events: list | None = None) -> tuple[tuple, object]:
-    """Check the source, with the source and history readings taken before the
-    check (`source_readings`), the readings activation keys its answer on."""
-    readings = source_readings(page_dir)
-    return readings, check_source(
-        page_dir, read_events(page_dir) if events is None else events
-    )
-
-
-def _stamp_locked(page_dir: Path, page, readings, checked, body: str) -> dict:
+def _stamp_locked(page_dir: Path, page, source: str, checked, body: str) -> dict:
     """Map `checked`, a check of what `page`'s transaction holds, to a version.
-    `readings` are those taken before that check."""
+    `source` is the source reading taken before that check."""
     if checked.errors:
         raise Refused(
             f"refusing to stamp index.html: {'; '.join(map(str, checked.errors))}"
@@ -191,23 +177,8 @@ def _stamp_locked(page_dir: Path, page, readings, checked, body: str) -> dict:
     # Stamp-specific refusals precede activation, which admits this `version`
     # event and every anchor move it requires before the revision marker.
     accepted = activate_checked_event(page, checked, event)
-    source, _history = readings
     hold_activated(page_dir, source, activation)
     return accepted
-
-
-def _stamp_in_place(page_dir: Path, body: str) -> dict:
-    """Check the source outside the transaction, then activate under it if nothing
-    moved. The page's own activation of the save usually lands during the first
-    check, so a second one runs outside it too; the last checks under it."""
-    for _ in range(UNLOCKED_CHECKS):
-        readings, checked = _checked(page_dir)
-        with PageTransaction(page_dir) as page:
-            if source_readings(page_dir) == readings:
-                return _stamp_locked(page_dir, page, readings, checked, body)
-    with PageTransaction(page_dir) as page:
-        readings, checked = _checked(page_dir, page.events)
-        return _stamp_locked(page_dir, page, readings, checked, body)
 
 
 @contract_writer
@@ -223,7 +194,8 @@ def cmd_stamp(
     no longer has that digest."""
     body = checked_text(page_dir, text)
     if replace is None:
-        return _stamp_in_place(page_dir, body)
+        with checked_page(page_dir) as (page, source, checked):
+            return _stamp_locked(page_dir, page, source, checked, body)
     candidate, digest = replace
     incoming = authored_files(*authored_roots(candidate))
     with PageTransaction(page_dir) as page:
@@ -231,5 +203,6 @@ def cmd_stamp(
         if authored_digest(previous) != digest:
             raise Refused("authored inputs changed; reconcile them before retrying")
         with replaced_authored_files(page_dir, incoming, previous):
-            readings, checked = _checked(page_dir, page.events)
-            return _stamp_locked(page_dir, page, readings, checked, body)
+            source = source_readings(page_dir)[0]
+            checked = check_source(page_dir, page.events)
+            return _stamp_locked(page_dir, page, source, checked, body)

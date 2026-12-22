@@ -17,7 +17,6 @@ from starlette.responses import Response
 
 from leaf.base.files import (
     missing_revision,
-    revision_num,
     stamped_version,
     version_num,
     version_revisions,
@@ -250,10 +249,10 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         artifact = endpoint.source.artifact(mapping[version])
         return endpoint.serve_document(artifact, mapping[version], version)
     if path.startswith("/revisions/"):
-        if re.fullmatch(rf"/revisions/{REVISION_NAME}\.html", path) is None:
+        found = re.fullmatch(rf"/revisions/({REVISION_NAME}\.html)", path)
+        if found is None:
             return endpoint.json({"error": "unknown revision resource"}, 404)
-        name = Path(path).name
-        revision = revision_num(name)
+        name, revision = found[1], int(found["revision"])
         if endpoint.source.revision_names.get(revision) != name:
             return endpoint.json({"error": "unknown revision"}, 404)
         return endpoint.serve_document(

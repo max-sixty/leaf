@@ -75,6 +75,7 @@ class OpenTransaction(Protocol):
     def events(self) -> list: ...
 
     def _append_record(self, event: dict) -> dict: ...
+    def _append_records(self, events: list[dict]) -> list[dict]: ...
 
 
 def event_record_error(contract: dict, event: dict) -> Finding | None:
@@ -780,7 +781,6 @@ def admission_error(
         or _named_question_error(event, events)
         or _edit_error(event, events)
         or _thread_error(view, event, events)
-        or _reanchor_error(view, event, events)
         or read_contract_error(event, events)
         or _withdrawal_error(event, events, readings)
         or task_error(event, readings)
@@ -805,23 +805,6 @@ def _activation_error(view, event: dict) -> Finding | None:
         or event["activation"] != view.activation
     ):
         return Finding("activation-owner", values=activation)
-    return None
-
-
-def _reanchor_error(view, event: dict, events: list) -> Finding | None:
-    """A revision falls back to a thread's surviving element, or detaches it."""
-    if event["kind"] != "reanchor":
-        return None
-    named = {"thread": event["thread"]}
-    thread = build_threads(events, view.within).get(event["thread"])
-    if thread is None or thread["resolved"] or not thread["anchor"]:
-        return Finding("reanchor-thread", values=named)
-    element = thread["anchor"].get("element")
-    if event["anchor"] is not None and (
-        event["anchor"] != {"element": element}
-        or element not in view.document(event["revision"]).ids
-    ):
-        return Finding("reanchor-element", values={**named, "element": element})
     return None
 
 
@@ -986,25 +969,35 @@ def append_admitted(
     return record, True
 
 
+def admitted_all(view, events: list[dict], commands: list[dict]) -> list[dict]:
+    """Admit `commands` in order, each against the log as the ones before it leave it;
+    their records, written nowhere yet. An event keeps the `id` it names, so a later
+    one in `commands` can name it."""
+    trial = list(events)
+    records = []
+    for command in map(voiced, commands):
+        # A retry the trial already holds appends nothing, and one whose attempt
+        # names another payload is refused here, before anything is written.
+        if (accepted := matching_attempt(trial, command)) is not None:
+            records.append(accepted)
+            continue
+        seq = trial[-1]["seq"] + 1 if trial else 1
+        record = {"ts": now_iso(), **admitted_event(view, trial, command), "seq": seq}
+        trial.append(record)
+        records.append(record)
+    return records
+
+
 def append_all_admitted(
     page: OpenTransaction, events: list[dict], *, view=None
 ) -> list[dict]:
-    """Admit `events` in order, each against the log as the ones before it leave it,
-    then append them; their records. A refusal of any appends none, so a command that
-    writes several events writes all of them or none. An event keeps the `id` it
-    names, so a later one in `events` can name it."""
+    """Admit `events` (`admitted_all`), then append them in one write; their records.
+    A refusal of any appends none, so a command that writes several events writes all
+    of them or none."""
+    if refusal := write_refusal(page.page_dir):
+        raise EventRefused(refusal, events[0])
     view = view if view is not None else PageView(page.page_dir)
-    trial = list(page.events)
-    for event in events:
-        # A retry the trial already holds appends nothing, and one whose attempt
-        # names another payload is refused here, before anything is written.
-        if matching_attempt(trial, voiced(event)) is not None:
-            continue
-        record = admitted_event(view, trial, voiced(event))
-        # Stamped as the append stamps it, so the next is read after it.
-        seq = trial[-1]["seq"] + 1 if trial else 1
-        trial.append({**record, "ts": now_iso(), "seq": seq})
-    return [append_admitted(page, event, view=view)[0] for event in events]
+    return page._append_records(admitted_all(view, page.events, events))
 
 
 def hand_over(page: OpenTransaction) -> dict:

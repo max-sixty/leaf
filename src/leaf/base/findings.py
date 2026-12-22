@@ -2028,10 +2028,11 @@ _TEXT = {
     "css-import": _captured(
         lambda v: "CSS @import requires a stylesheet with CSS MIME type"
     ),
-    "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "digest-collision": _captured(lambda v: "immutable artifact digest collision"),
-    "manifest-digest": _captured(
-        lambda v: "captured manifest digest does not match revision"
+    "revision-unstored": _captured(
+        lambda v: (
+            f"Leaf couldn't save this version ({v['error']}); the page still "
+            "shows the last one"
+        )
     ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
@@ -2323,15 +2324,6 @@ _TEXT = {
         lambda at, v: (
             f"summary's `from` {v['from']!r} comes after its `through` {v['through']!r}"
             " in thread order"
-        ),
-    ),
-    "reanchor-thread": _refuses(
-        _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
-    ),
-    "reanchor-element": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            "reanchor must retain the thread's surviving element or detach it"
         ),
     ),
     "unknown-content-version": _refuses(

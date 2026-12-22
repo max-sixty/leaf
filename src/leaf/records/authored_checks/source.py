@@ -6,7 +6,7 @@ from typing import NamedTuple
 from leaf.base.findings import Finding
 from leaf.log.thread_context import (
     active_threads,
-    placed_thread,
+    placements,
     thread_ids,
     thread_names,
 )
@@ -125,20 +125,17 @@ def moved_threads(
     names = thread_names(events)
     placed = {}
     for event in events:
-        if event["kind"] != "comment" and (thread := placed_thread(event, names)):
-            placed[thread] = event
+        for thread, anchor in placements(event, names).items():
+            placed[thread] = event, anchor
     threads = active_threads(page_dir, events)
     recorded = [
         Finding(
             "relocated-anchor",
-            values={
-                "thread": thread,
-                "element": (event["anchor"] or {}).get("element"),
-            },
+            values={"thread": thread, "element": (anchor or {}).get("element")},
         )
-        for thread, event in placed.items()
-        if event["kind"] == "reanchor"
-        and event["revision"] > after
+        for thread, (event, anchor) in placed.items()
+        if event.get("revision", 0) > after
+        and thread in event.get("moved", {})
         and thread not in pending
         and thread in threads
         and not threads[thread]["resolved"]

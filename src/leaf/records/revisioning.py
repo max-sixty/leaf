@@ -22,10 +22,12 @@ stamp leaves the answer for the source it activated (`hold_activated`), so the n
 read in that process doesn't check the same source again.
 """
 
-from contextlib import nullcontext
+import threading
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import NamedTuple
 
+from leaf.base.event_reader import read_events
 from leaf.base.page_memory import memo
 from leaf.records.authored_checks.source import check_source
 from leaf.records.revision_activation import Activation, activate_checked_source
@@ -42,6 +44,45 @@ class _Held:
     """The page's last activation answer and the source reading it was given for."""
 
     answer: _Answer | None = None
+
+    def __init__(self) -> None:
+        # Held by the reader checking the source, so the rest wait for its answer.
+        self.checking = threading.Lock()
+
+
+# How many checks of a save run outside the page transaction before one runs under it,
+# so a page written faster than it checks is still read.
+UNLOCKED_CHECKS = 2
+
+
+@contextmanager
+def checked_page(page_dir: Path):
+    """The page's transaction, the reading of the source it holds and a check of that
+    source. The check runs before the transaction opens, so nothing the user sends
+    waits for it, and stands only where nothing it read has moved since."""
+    for _ in range(UNLOCKED_CHECKS):
+        readings = source_readings(page_dir)
+        checked = check_source(page_dir, read_events(page_dir))
+        with PageTransaction(page_dir) as page:
+            if source_readings(page_dir) == readings:
+                yield page, readings[0], checked
+                return
+    with PageTransaction(page_dir) as page:
+        source = source_readings(page_dir)[0]
+        yield page, source, check_source(page_dir, page.events)
+
+
+@contextmanager
+def activated_page(page_dir: Path):
+    """The page's transaction, with the activation of the source it holds."""
+    held = memo(page_dir, _Held)
+    if held_activation(page_dir, source_readings(page_dir)[0]) is None:
+        with held.checking:
+            if held_activation(page_dir, source_readings(page_dir)[0]) is None:
+                with checked_page(page_dir) as (page, source, checked):
+                    _settle(page_dir, page, source, checked)
+    with PageTransaction(page_dir) as page:
+        yield page, activate_source(page_dir, transaction=page)
 
 
 def activate_source(page_dir: Path, *, transaction=None) -> Activation:
@@ -70,12 +111,18 @@ def _activate_source(page_dir: Path, page) -> Activation:
     source = source_readings(page_dir)[0]
     if (held := held_activation(page_dir, source)) is not None:
         return held
-    activation = activate_checked_source(
-        page,
-        check_source(page_dir, page.events),
-    )
-    settled = activation._replace(created=False) if activation.created else activation
-    memo(page_dir, _Held).answer = _Answer(source, settled)
+    return _settle(page_dir, page, source, check_source(page_dir, page.events))
+
+
+def _settle(page_dir: Path, page, source: str, checked) -> Activation:
+    """Activate a check of what `page`'s transaction holds, and hold the answer."""
+    activation = activate_checked_source(page, checked)
+    # A source Leaf couldn't store is tried again on the next read.
+    if activation.error is None or checked.errors:
+        settled = (
+            activation._replace(created=False) if activation.created else activation
+        )
+        memo(page_dir, _Held).answer = _Answer(source, settled)
     return activation
 
 

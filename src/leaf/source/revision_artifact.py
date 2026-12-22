@@ -40,11 +40,9 @@ import hashlib
 import json
 import mimetypes
 import os
-import tempfile
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -53,8 +51,7 @@ from urllib.parse import urlsplit
 from leaf.base.files import (
     file_stamp,
     latest_revision,
-    list_revisions,
-    revision_path,
+    revision_event,
 )
 from leaf.base.findings import Finding, note
 from leaf.base.page_memory import Slot, Stamped, memo, once
@@ -65,7 +62,7 @@ from leaf.base.schema import (
     PACKAGES_DIR,
     SERVED_PATH,
 )
-from leaf.base.state import fsync_parents
+from leaf.base.state import replace_bytes
 from leaf.source.capture_refusals import ArtifactError, artifact_error, capture_finding
 from leaf.source.layer import (
     LayerVocabulary,
@@ -211,11 +208,6 @@ class RevisionArtifact:
         )
 
     @cached_property
-    def entries(self) -> list[str]:
-        """The captured resources the authored document names directly."""
-        return json.loads(self.manifest)["entries"]
-
-    @cached_property
     def page_declarations(self) -> dict:
         captured = self.resources.get(PAGE_DECLARATIONS)
         return json.loads(captured.data) if captured else {}
@@ -230,8 +222,10 @@ class RevisionArtifact:
 
     @cached_property
     def executable(self) -> str:
-        """The captured module graph's executable identity."""
-        return json.loads(self.manifest)["executable"]
+        """What an open document can't take on in place (`executable_identity`)."""
+        return executable_identity(
+            SourceDocument(self.html.decode("utf-8")), json.loads(self.manifest)
+        )
 
 
 def document_drops(document: SourceDocument) -> list[Finding]:
@@ -499,25 +493,15 @@ def _layer_files(registry: dict, page_dir: Path) -> Mapping[str, bytes]:
     return selected_layer(layer, page_dir).files if layer else {}
 
 
-def _capture_artifact(
-    page_dir: Path,
+def authored_entries(
     document: SourceDocument,
-    registry: dict,
-    *,
-    read_resource: Callable[[str], Resource],
-) -> RevisionArtifact:
-    """Build a capture after its public wrapper has identified every input."""
-    capture = _ResourceCapture(read_resource)
-    resources = capture.resources
-    refused = capture.refused
+    supplied: Callable[[], Container[str]],
+    refused: list[Finding],
+) -> list[str]:
+    """The files and public modules `document` names, its samples' among them. A
+    reference that names none of the page's own files or `supplied`, the layer's, is
+    added to `refused`."""
     admit = partial(_collect, refused)
-
-    # Capture even a widget reached through a linked directory, which page_files
-    # does not descend.
-    for path in registry.get(MODULES, {}).values():
-        if path.startswith("page/"):
-            capture.add("/" + path)
-
     entries = []
     documents = [document]
     for authored in documents:
@@ -534,15 +518,14 @@ def _capture_artifact(
         for script in authored.authoring.external_scripts:
             if script_kind(script["attrs"]) not in {"module", "classic"}:
                 continue
-            path = admit(
-                resolve_dependency,
-                script["attrs"]["src"],
-                "/index.html",
-                module=True,
+            entries.append(
+                admit(
+                    resolve_dependency,
+                    script["attrs"]["src"],
+                    "/index.html",
+                    module=True,
+                )
             )
-            if path is None:
-                continue
-            entries.append(path)
         # `resource_refs` captures a stylesheet's file, as it does every link's. A
         # stylesheet must also name a CSS file among the page's own.
         for link in links_with_rel(authored.authoring.links, "stylesheet"):
@@ -553,10 +536,9 @@ def _capture_artifact(
                 refused.append(capture_finding("stylesheet-type", path))
         for specifier in authored.authoring.resource_refs:
             reference = admit(dependency_reference, specifier, "/index.html")
-            if reference is None or reference[0] in resources:
-                continue
-            if not reference[0].startswith(("/page/", "/media/")) and (
-                reference[0] in _layer_files(registry, page_dir)
+            if reference is None or (
+                not reference[0].startswith(("/page/", "/media/"))
+                and reference[0] in supplied()
             ):
                 continue
             entries.append(admit(resolve_dependency, specifier, "/index.html"))
@@ -565,52 +547,86 @@ def _capture_artifact(
     for css, sheet, declarations in delivered_sheets(document):
         for specifier in css_dependencies(css, sheet, declarations, refused=refused):
             entries.append(admit(resolve_dependency, specifier, "/index.html"))
-    entries = [entry for entry in entries if entry is not None]
-    for entry in entries:
+    return list(dict.fromkeys(entry for entry in entries if entry is not None))
+
+
+def _capture_artifact(
+    page_dir: Path,
+    document: SourceDocument,
+    registry: dict,
+    *,
+    read_resource: Callable[[str], Resource],
+) -> RevisionArtifact:
+    """Build a capture after its public wrapper has identified every input."""
+    capture = _ResourceCapture(read_resource)
+    # Capture even a widget reached through a linked directory, which page_files
+    # does not descend.
+    for path in registry.get(MODULES, {}).values():
+        if path.startswith("page/"):
+            capture.add("/" + path)
+    for entry in authored_entries(
+        document, partial(_layer_files, registry, page_dir), capture.refused
+    ):
         capture.add(entry)
     # The rest of `page/` after what the document names, so findings name the files
     # the author wrote a reference to before those nothing names.
     for path in page_files(page_dir):
         capture.add(path)
-    if refused:
+    if capture.refused:
         # A sample repeats its page's references, and a document may repeat one:
         # each problem is reported once.
-        raise ArtifactError(list(dict.fromkeys(refused)))
-
+        raise ArtifactError(list(dict.fromkeys(capture.refused)))
+    # The page's own files. An image under `/media/` is named by its own digest and
+    # stays there, so a revision that names one needs no copy of it.
+    resources = {
+        path: resource
+        for path, resource in sorted(capture.resources.items())
+        if not path.startswith("/media/")
+    }
     # The selection the revision was captured under, which the Leaf delivering it
     # composes (`runtime_selection.executing`), without the identity the capturing
     # Leaf composed it to.
     layer = registry.get("$layer", {})
-    selection = {"packages": layer["packages"]} if "packages" in layer else {}
-    # Which of this capture's inputs the current document cannot take on in place. A
-    # module graph is evaluated once per document and a custom element is defined
-    # once, so new bytes behind either need a new document. Stylesheets, media,
-    # prose, and markup are absent because an open document can be given all of
-    # them, and a revision that only edits those should keep the user's document.
-    #
-    # Only what the page owns goes in, so every Leaf that captures the same source
-    # captures the same revision. A page is often read by two Leaf versions at
-    # once, as a server keeps the Leaf it started with while the agent's commands
-    # run a newer one, and each composes its own vocabulary: digesting that
-    # vocabulary would have each activate the other's capture again and reload the
-    # tab every time. So the selection goes in, which reloads into a revision that
-    # selects other packages, and the layer's identity stays out. What an open
-    # document runs under comes from the serving Leaf instead: a change to its
-    # runtime or a bundled package reaches the tab as a server that refuses it
-    # (`runtime_selection`), and a package installed or copied anew as a server
-    # that answers in another layer identity (`layer.layer_identity`), which a tab
-    # speaks to the server (`runtime/transport/server-client.js`).
-    declarations = resources.get(PAGE_DECLARATIONS)
-    executable = _digest(
+    # Only what the author wrote goes in, so every Leaf that captures the same source
+    # captures the same revision, whichever version it is. What a reader works out
+    # from these bytes, such as a type or `executable_identity`, it works out for
+    # itself.
+    manifest = _canonical_json(
+        {
+            "html": document.digest,
+            "layer": {"packages": layer["packages"]} if "packages" in layer else {},
+            "resources": {
+                path: resource.digest for path, resource in resources.items()
+            },
+        }
+    )
+    return RevisionArtifact(
+        document.data, MappingProxyType(resources), manifest, page_dir
+    )
+
+
+def executable_identity(document: SourceDocument, manifest: dict) -> str:
+    """Which of a revision's inputs an open document cannot take on in place. A
+    module graph is evaluated once per document and a custom element is defined
+    once, so new bytes behind either need a new document. Stylesheets, media,
+    prose, and markup are absent because an open document can be given all of
+    them, and a revision that only edits those should keep the user's document.
+
+    What an open document runs under comes from the serving Leaf instead: a change to
+    its runtime or a bundled package reaches the tab as a server that refuses it
+    (`runtime_selection`), and a package installed or copied anew as a server that
+    answers in another layer identity (`layer.layer_identity`), which a tab speaks to
+    the server (`runtime/transport/server-client.js`)."""
+    return _digest(
         _canonical_json(
             {
-                "packages": selection.get("packages"),
+                "packages": manifest["layer"].get("packages"),
                 "annotations": annotation_mode(document),
-                "page_declarations": declarations.digest if declarations else None,
+                "page_declarations": manifest["resources"].get(PAGE_DECLARATIONS),
                 "modules": {
-                    path: resource.digest
-                    for path, resource in resources.items()
-                    if resource.mime == "application/javascript"
+                    path: digest
+                    for path, digest in manifest["resources"].items()
+                    if resource_type(path) == "application/javascript"
                 },
                 # Every script element, whole and in document order: its attributes
                 # and place decide whether and when it runs, a data block's body is
@@ -641,156 +657,58 @@ def _capture_artifact(
             }
         )
     )
-    manifest = _canonical_json(
-        {
-            "html": document.digest,
-            "entries": sorted(set(entries)),
-            "executable": executable,
-            "layer": selection,
-            "resources": {
-                path: {
-                    "digest": resource.digest,
-                    "mime": resource.mime,
-                }
-                for path, resource in sorted(resources.items())
-            },
-        }
-    )
-    return RevisionArtifact(
-        document.data, MappingProxyType(resources), manifest, page_dir
-    )
 
 
 def artifact_name(revision: int, artifact: RevisionArtifact) -> str:
     return f"r{revision}-{artifact.digest.removeprefix('sha256:')[:16]}"
 
 
-class Disposable:
-    """Whether Leaf built this page for itself and deletes it, as a sample's child
-    (`samples`), so nothing reads its revisions after a crash and staging and
-    activating them skip every fsync.
-
-    The builder sets it in the memory it holds for the page's life
-    (`page_memory.memory_of`). A page whose memory never held the mark, or dropped
-    it, is written durably, so losing the mark costs time and never a revision."""
-
-    held = False
+def _stored(page_dir: Path, digest: str, path: str) -> Path:
+    """Where the page keeps the bytes a revision holds at `path`: a file in
+    `revisions/` named by their digest, with the suffix a reader opens it by."""
+    suffix = PurePosixPath(path).suffix.lower()
+    return page_dir / "revisions" / (digest.removeprefix("sha256:") + suffix)
 
 
-def stage_artifact(page_dir: Path, revision: int, artifact: RevisionArtifact) -> str:
-    """Make exact immutable inputs durable, unless the page is `Disposable`, without
-    making a revision discoverable."""
-    durable = not memo(page_dir, Disposable).held
-    revisions = page_dir / "revisions"
-    revisions.mkdir(exist_ok=True)
-    if revision in list_revisions(page_dir):
-        raise artifact_error("revision-exists", revision=revision)
+def _manifest_path(page_dir: Path, name: str) -> Path:
+    """Where the page keeps the manifest of the revision named `name`."""
+    return page_dir / "revisions" / (name.partition("-")[2] + ".json")
+
+
+def store_artifact(page_dir: Path, revision: int, artifact: RevisionArtifact) -> str:
+    """Make a revision's files durable, and return the name the event that puts it
+    live gives it. A file the page holds already is another revision's too, and
+    nothing changes one, so an interrupted or refused activation leaves only files
+    nothing names."""
     name = artifact_name(revision, artifact)
-    destination = revisions / name
-    if not destination.exists():
-        with tempfile.TemporaryDirectory(
-            prefix=".capture-", dir=revisions
-        ) as temporary:
-            staged = Path(temporary) / name
-            staged.mkdir()
-            captured = _captured_files(page_dir)
-            written = []
-            for relative, data in (
-                ("index.html", artifact.html),
-                ("manifest.json", artifact.manifest),
-            ):
-                written.append(_write(staged / relative, data, durable))
-            for path, resource in artifact.resources.items():
-                target = staged / ("resources" + path)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                earlier = captured.get(resource.digest)
-                if earlier is None:
-                    _write(target, resource.data, durable)
-                else:
-                    os.link(earlier, target)
-                written.append(target)
-            if durable:
-                fsync_parents(written + list(staged.rglob("*")))
-            os.rename(staged, destination)
-            if durable:
-                fsync_parents([destination])
-    elif (destination / "manifest.json").read_bytes() != artifact.manifest:
-        raise artifact_error("digest-collision", destination)
+    (page_dir / "revisions").mkdir(exist_ok=True)
+    files = {
+        _stored(page_dir, _digest(artifact.html), "index.html"): artifact.html,
+        _manifest_path(page_dir, name): artifact.manifest,
+        **{
+            _stored(page_dir, resource.digest, path): resource.data
+            for path, resource in artifact.resources.items()
+        },
+    }
+    replace_bytes(
+        [(path, data, False) for path, data in files.items() if not path.exists()]
+    )
     return name
 
 
-def _write(target: Path, data: bytes, durable: bool) -> Path:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("xb") as stream:
-        stream.write(data)
-        if durable:
-            stream.flush()
-            os.fsync(stream.fileno())
-    return target
-
-
-def _captured_files(page_dir: Path) -> dict[str, Path]:
-    """The resource files the newest revision captured, by digest.
-
-    Successive revisions of a page capture mostly the same layer, a few hundred files
-    and several megabytes, so a new bundle links each resource the newest one already
-    holds rather than writing and syncing its bytes again. Sharing an inode is safe
-    because nothing writes a captured file after its bundle is made; whatever else
-    links to one, such as a site build's deduplication, only reads it."""
-    revision = latest_revision(page_dir)
-    if revision is None:
-        return {}
-    bundle = revision_path(page_dir, revision).with_suffix("")
-    manifest = json.loads((bundle / "manifest.json").read_bytes())
-    return {
-        record["digest"]: bundle / ("resources" + logical)
-        for logical, record in manifest["resources"].items()
-    }
-
-
-def staged_reading(page_dir: Path, name: str) -> SourceReading:
-    """Read the exact durable bundle named by an admitted activation prerequisite."""
-    bundle = page_dir / "revisions" / name
-    return SourceReading(
-        SourceDocument((bundle / "index.html").read_bytes().decode("utf-8")),
-        _bundle_vocabulary(bundle),
-    )
-
-
-def activate_artifact(page_dir: Path, name: str, reading: SourceReading) -> Path:
-    """Commit a staged bundle only after its dependent log transitions are durable."""
-    destination = page_dir / "revisions" / name
-    marker = destination.with_name(f"{name}.html")
-    os.link(destination / "index.html", marker)
-    if not memo(page_dir, Disposable).held:
-        fsync_parents([marker])
-    marker = marker.absolute()
-    stamp = file_stamp(marker)
-    memo(page_dir, _Readings).hold(
-        marker, stamp, RevisionReading(marker, stamp, reading)
-    )
-    return marker
-
-
-def write_artifact(
-    page_dir: Path, revision: int, artifact: RevisionArtifact, reading: SourceReading
-) -> Path:
-    """Activate a complete bundle whose revision has no prerequisite log transitions."""
-    return activate_artifact(
-        page_dir, stage_artifact(page_dir, revision, artifact), reading
-    )
+def revision_path(page_dir: Path, revision: int) -> Path:
+    """The file holding the document a revision's author wrote."""
+    return read_revision(page_dir, revision).path
 
 
 def read_artifact(page_dir: Path, revision: int) -> RevisionArtifact:
     """Read exact captured inputs, never substituting a mutable page file.
 
-    The page keeps the last few bundle descriptors (`_Artifacts`) by path alone. A
-    revision's name carries its manifest's digest and its marker appears only after
-    its bundle is complete (`write_artifact`), so one path names one bundle for good,
-    and a server answering a page's few hundred resource requests reads none of its
-    files again."""
-    path = revision_path(page_dir, revision).absolute()
-    return memo(page_dir, _Artifacts).read(path)
+    The page keeps the last few descriptors (`_Artifacts`) by name alone: a name
+    carries its manifest's digest, so it means one revision for good, and a server
+    answering a page's few hundred resource requests reads none of its files again."""
+    name = revision_event(page_dir, revision)["activation"]
+    return memo(page_dir, _Artifacts).read(page_dir.absolute(), name)
 
 
 class _Artifacts:
@@ -804,11 +722,10 @@ class _Artifacts:
 class RevisionReading(SourceReading):
     """One stored revision, read once for every caller its page's memory serves.
 
-    A revision's files never change after its HTML marker appears (`write_artifact`),
-    so everything read from it — the manifest, the captured vocabulary, the parsed
+    A revision's files never change, so everything read from it — the manifest, the captured vocabulary, the parsed
     document, and the passage readings `SourceReading` derives under that vocabulary
-    — is one fact per revision and layer, held here and keyed by the marker's stamp
-    and, once a reading needs the vocabulary, the layer vocabulary the revision's
+    — is one fact per revision and layer, held here under the revision's name and,
+    once a reading needs the vocabulary, the layer vocabulary the revision's
     selection resolved to (`layer`). A package the selection names installed anew,
     or a copy `page init` replaced, resolves it to another vocabulary, and
     `read_revision` then replaces the whole reading. Each piece is read on first
@@ -827,10 +744,13 @@ class RevisionReading(SourceReading):
     that initializer.
     """
 
-    def __init__(self, marker: Path, stamp, adopted: SourceReading | None = None):
-        self.marker = marker
-        self.stamp = stamp
-        self.bundle = marker.with_suffix("")
+    def __init__(
+        self, page_dir: Path, event: dict, adopted: SourceReading | None = None
+    ):
+        # The page this revision belongs to, whose memory holds its readings.
+        self.page_dir = page_dir
+        self.name: str = event["activation"]
+        self.activated_at: str = event["ts"]
         if adopted is not None:
             # A revision written from a checked candidate is that candidate: its
             # document is the captured bytes, and its vocabulary the one captured.
@@ -865,14 +785,22 @@ class RevisionReading(SourceReading):
         return layer is not None and layer is not self.layer
 
     @property
-    def page_dir(self) -> Path:
-        """The page this revision belongs to, whose memory holds its readings."""
-        return self.marker.parent.parent
+    def path(self) -> Path:
+        """The file holding the document the author wrote."""
+        return _stored(self.page_dir, self.manifest["html"], "index.html")
+
+    def _declarations(self) -> bytes | None:
+        """The page declarations this revision captured, if it captured any."""
+        digest = self.manifest["resources"].get(PAGE_DECLARATIONS)
+        return (
+            _stored(self.page_dir, digest, PAGE_DECLARATIONS).read_bytes()
+            if digest is not None
+            else None
+        )
 
     @cached_property
-    def activated_at(self) -> str:
-        """The immutable marker's activation date, shared by every delivery."""
-        return datetime.fromtimestamp(self.marker.stat().st_mtime, UTC).isoformat()
+    def executable(self) -> str:
+        return executable_identity(self.document, self.manifest)
 
     @cached_property
     def document(self) -> SourceDocument:
@@ -882,9 +810,9 @@ class RevisionReading(SourceReading):
         # Set before the hold, which charges a reading by whether its document is
         # set, so a concurrent `read_revision` of this one holds it charged too.
         document = vars(self)["document"] = SourceDocument(
-            self.marker.read_bytes().decode("utf-8")
+            self.path.read_bytes().decode("utf-8")
         )
-        memo(self.page_dir, _Readings).hold(self.marker, self.stamp, self)
+        memo(self.page_dir, _Readings).hold(self)
         return document
 
     @cached_property
@@ -905,15 +833,14 @@ class RevisionReading(SourceReading):
     @cached_property
     def _composition(self) -> tuple[dict, tuple[dict, dict]]:
         return _revision_composition(
-            self.manifest, _bundle_declarations(self.bundle), self.page_dir, self.layer
+            self.manifest, self._declarations(), self.page_dir, self.layer
         )
 
     def kept[T](self, key, read: Callable[[], T]) -> T:
-        """`SourceReading.kept`, kept in the page's memory beside the marker's stamp
-        and the reading's layer (`_Facts`) rather than on this reading, so it
+        """`SourceReading.kept`, kept in the page's memory beside the reading's layer (`_Facts`) rather than on this reading, so it
         outlives the eviction of the parse it was read from, and not the layer it
         was read in."""
-        held = memo(self.page_dir, _Facts).of(self.marker, (self.stamp, self.layer))
+        held = memo(self.page_dir, _Facts).of(self.name, (self.layer,))
         return once(held, key, read)
 
     def under(self, registry: dict) -> SourceReading:
@@ -934,7 +861,7 @@ class RevisionReading(SourceReading):
 
     @cached_property
     def manifest_bytes(self) -> bytes:
-        return (self.bundle / "manifest.json").read_bytes()
+        return _manifest_path(self.page_dir, self.name).read_bytes()
 
     @cached_property
     def manifest(self) -> dict:
@@ -949,16 +876,23 @@ class RevisionReading(SourceReading):
 def read_revision(page_dir: Path, revision: int) -> RevisionReading:
     """The one held reading of an immutable revision, in the layer its selection
     resolves to now: one held under another is replaced (`RevisionReading.layer`)."""
-    marker = revision_path(page_dir, revision).absolute()
-    stamp = file_stamp(marker)
+    page_dir = page_dir.absolute()
+    event = revision_event(page_dir, revision)
     readings = memo(page_dir, _Readings)
-    held = readings.get(marker, stamp)
-    reading = (
+    held = readings.get(event["activation"])
+    return readings.hold(
         held
         if held is not None and not held.outlived()
-        else RevisionReading(marker, stamp)
+        else RevisionReading(page_dir, event)
     )
-    return readings.hold(marker, stamp, reading)
+
+
+def adopt_reading(page_dir: Path, revision: int, reading: SourceReading) -> None:
+    """Hold the reading a check made of `revision` before it went live."""
+    page_dir = page_dir.absolute()
+    memo(page_dir, _Readings).hold(
+        RevisionReading(page_dir, revision_event(page_dir, revision), reading)
+    )
 
 
 def latest_title(page_dir: Path) -> tuple[int | None, str]:
@@ -973,8 +907,7 @@ def latest_title(page_dir: Path) -> tuple[int | None, str]:
 class _Readings:
     """A page's held revision readings, least recently read first, within a budget.
 
-    The budget is in authored source, since that is what a marker's stamp tells
-    without a parse, and a reading's weight scales with it: a document, its passages
+    The budget is in authored source, since a reading's weight scales with it: a document, its passages
     and its words come to about twenty times the source (the corpus example's 336 KB
     to 8 MB, a median example's 11 KB to 0.2 MB). So 8 MB of source keeps one page's
     parses under about 160 MB. A reading is charged its source once it parses its
@@ -994,30 +927,30 @@ class _Readings:
     BUDGET = 8 * 1024 * 1024
 
     def __init__(self) -> None:
-        # revision marker → (its stamp, the reading, what it is charged)
-        self.held: dict[Path, tuple[tuple, RevisionReading, int]] = {}
+        # revision name → (the reading, what it is charged)
+        self.held: dict[str, tuple[RevisionReading, int]] = {}
         self.size = 0
         self.lock = threading.Lock()
 
-    def get(self, marker: Path, stamp) -> RevisionReading | None:
+    def get(self, name: str) -> RevisionReading | None:
         with self.lock:
-            held = self.held.get(marker)
-        return held[1] if held and held[0] == stamp else None
+            held = self.held.get(name)
+        return held[0] if held else None
 
-    def hold(self, marker: Path, stamp, reading: RevisionReading) -> RevisionReading:
+    def hold(self, reading: RevisionReading) -> RevisionReading:
         """Hold `reading` as the newest read, charged its source once it has parsed
         its document, within the budget."""
+        document = vars(reading).get("document")
         with self.lock:
-            held = self.held.pop(marker, None)
+            held = self.held.pop(reading.name, None)
             if held:
-                self.size -= held[2]
-            if stamp:
-                charge = stamp[2] if "document" in vars(reading) else 0
-                self.held[marker] = (stamp, reading, charge)
-                self.size += charge
-                while self.size > self.BUDGET and len(self.held) > 1:
-                    *_, evicted = self.held.pop(next(iter(self.held)))
-                    self.size -= evicted
+                self.size -= held[1]
+            charge = len(document.data) if document is not None else 0
+            self.held[reading.name] = (reading, charge)
+            self.size += charge
+            while self.size > self.BUDGET and len(self.held) > 1:
+                _, evicted = self.held.pop(next(iter(self.held)))
+                self.size -= evicted
         return reading
 
 
@@ -1121,40 +1054,23 @@ def _compose_revision(
     return composed.registry, (vocabulary, declared)
 
 
-def _bundle_vocabulary(bundle: Path) -> dict:
-    """The vocabulary of a stored bundle, as `RevisionArtifact.registry` reads it."""
-    return revision_vocabulary(
-        json.loads((bundle / "manifest.json").read_bytes()),
-        _bundle_declarations(bundle),
-        bundle.parent.parent,
-    )
-
-
-def _bundle_declarations(bundle: Path) -> bytes | None:
-    """The page declarations a stored bundle captured, if it captured any."""
-    declarations = bundle / ("resources" + PAGE_DECLARATIONS)
-    return declarations.read_bytes() if declarations.is_file() else None
-
-
-def _materialize(path: Path) -> RevisionArtifact:
+def _materialize(page_dir: Path, name: str) -> RevisionArtifact:
     """Read one immutable revision's manifest and retain its exact resource paths."""
-    bundle = path.with_suffix("")
-    manifest_bytes = (bundle / "manifest.json").read_bytes()
+    manifest_bytes = _manifest_path(page_dir, name).read_bytes()
     manifest = json.loads(manifest_bytes)
-    resources = {
-        logical: Resource(
-            (bundle / ("resources" + logical)),
-            record["mime"],
-        )
-        for logical, record in manifest["resources"].items()
-    }
-    html = path.read_bytes()
-    artifact = RevisionArtifact(
-        html, MappingProxyType(resources), manifest_bytes, bundle.parent.parent
+    return RevisionArtifact(
+        _stored(page_dir, manifest["html"], "index.html").read_bytes(),
+        MappingProxyType(
+            {
+                logical: Resource(
+                    _stored(page_dir, digest, logical), resource_type(logical)
+                )
+                for logical, digest in manifest["resources"].items()
+            }
+        ),
+        manifest_bytes,
+        page_dir,
     )
-    if not path.stem.endswith(artifact.digest.removeprefix("sha256:")[:16]):
-        raise artifact_error("manifest-digest", bundle)
-    return artifact
 
 
 def bind_imports(data: bytes, imports, address) -> bytes:

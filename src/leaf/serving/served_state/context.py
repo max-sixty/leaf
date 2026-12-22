@@ -107,8 +107,8 @@ def _stored_descriptor(revision: int, reading: RevisionReading, events: list) ->
     return document_descriptor(
         revision,
         events,
-        url=f"/revisions/{reading.marker.name}",
-        executable=reading.manifest["executable"],
+        url=f"/revisions/{reading.name}.html",
+        executable=reading.executable,
         activated_at=reading.activated_at,
     )
 

@@ -17,6 +17,7 @@ from interact_support import (
     decide,
     declare_on_page,
     found,
+    moved_threads,
     read_page_data,
     stamp,
     stamp_version,
@@ -234,7 +235,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         roots["Gamma"]["id"],
         reaction["id"],
     }
-    assert not any(e["kind"] == "reanchor" for e in events_model.read_events(page_dir))
+    assert not moved_threads(events_model.read_events(page_dir))
     # `--all` keeps the resolved thread, which whole-page state leaves out by default.
     state = state_json(page_dir, "--all")
     threads = {t["id"]: t for t in state["threads"]}
@@ -244,7 +245,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     assert threads[closed["id"]]["anchor"] == closed["anchor"]
     assert state["activity"]["answers"] == before
     events = events_model.read_events(page_dir)
-    moves = [e for e in events if e["kind"] == "reanchor"]
+    moves = moved_threads(events)
     assert {e["thread"] for e in moves} == {
         roots["Alpha"]["id"],
         roots["Gamma"]["id"],
@@ -271,7 +272,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     document = structure_model.SourceDocument((page_dir / "index.html").read_text())
     selected = {roots["Alpha"]["id"], roots["Gamma"]["id"]}
     copied = sample_events(document, events, selected)
-    assert len([e for e in copied if e["kind"] == "reanchor"]) == 2
+    assert len(moved_threads(copied)) == 2
     child_threads = build_threads(copied, enclosing_ids(document))
     assert all(
         child_threads[identity]["anchor"] == {"element": "labels"}

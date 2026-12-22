@@ -297,8 +297,8 @@ def build_threads(
     Answer effects survive retirement of their source widget. An unrelated action
     of another verb cannot supersede one, while an explicit answer with null
     effect replaces a closing answer without itself closing a thread. ``anchor`` is
-    the thread's current page location, which the latest ``reanchor`` or reply
-    carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
+    the thread's current page location, which the latest revision to move it or
+    reply carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
     what the thread is about wherever a move has put it.
     A new reply resumes the thread; failure answers and progress leave its
     closure in force, and so does a message the agent sent `unannounced`
@@ -413,6 +413,9 @@ def build_threads(
             put.append((thread, e, False))
             rewrites.setdefault(e["message"], []).append(e["id"])
         closures.step(put, out)
+        # The threads whose words the revision this event puts live dropped.
+        for moved, anchor in e.get("moved", {}).items():
+            threads[moved]["anchor"] = anchor
         # An event the user withdrew settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:
@@ -445,10 +448,6 @@ def build_threads(
         if e["kind"] == "thread_title":
             if thread := threads.get(e["thread"]):
                 thread["title"] = e["title"]
-            continue
-        if e["kind"] == "reanchor":
-            if thread := threads.get(e["thread"]):
-                thread["anchor"] = e["anchor"]
             continue
         if e["kind"] == "edit":
             message = messages.get(e["message"])

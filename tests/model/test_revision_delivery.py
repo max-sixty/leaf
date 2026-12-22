@@ -7,7 +7,6 @@ import pytest
 import tinycss2
 from interact_support import PAGE, leaf, package_path, page_packages
 
-from leaf.base.files import revision_path
 from leaf.base.schema import ASSETS
 from leaf.pages.exporting import AssetInliner, ReadableAssets
 from leaf.records import revisioning as revisioning_model
@@ -28,6 +27,7 @@ from leaf.source.revision_artifact import (
     capture_local_resource,
     read_artifact,
     resource_dependencies,
+    revision_path,
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument

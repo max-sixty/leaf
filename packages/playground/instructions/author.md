@@ -17,24 +17,25 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 }
 ```
 
-`values` holds every named field, an empty one as `""`, or as `null` for a number or a
-radio group with none picked. A lone checkbox is `true` or `false`, in CSS and presets
-too, and several with one name are a list. `changed` lists the fields that differ from
-your markup. Go ahead with the others and name them in your reply. Where you need a
-decision on each row, write radio buttons with none picked.
+`values` holds the enabled, named fields of that form, an empty one as `""`, or as
+`null` for a number or a radio group with none picked. A lone checkbox is `true` or
+`false`, in CSS and presets too, and a multiple choice or a repeated name is a list.
+`changed` lists the fields that differ from your markup, a script's values included. It
+doesn't say what the reader decided: go ahead with the others and name them in your
+reply. Where you need a decision on each row, write radio buttons with none picked.
 
-A button with no `name` gives its place to Undo, and Leaf says “✓ Sent to Claude”, until
+A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same
 `name` and its own `value`, which arrives in `values`, with the button's words in
-`says`. They stay, and that line comes below the form.
+`says`. They stay, and that line comes below the form, or in a visible
+`lf-playground-output`.
 
-A form with no submit button sends nothing. Use one for a page that only explores, and a
-second one in the same playground for how a preview is seen, such as its theme.
+A form with no submit button sends nothing: use one for a page that only explores, or a
+second in the playground for how a preview is seen, such as its theme.
 
 In `lf-playground-output`, beside the button, say in one sentence what you will do with
 the answer. `<output for="radius">` shows the field with that `name` or `id`, there or
-anywhere in the playground. Once you have applied the answer, make its values the ones
-the fields start on.
+anywhere in the playground.
 
 ## Previews
 
@@ -49,7 +50,8 @@ beside that design, labelled “Existing” and “Proposed”. Give each whole 
 its own radio button.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
-`controls="top"` above it. In a narrow window either stands below the preview.
+`controls="top"` above it. In a narrow window at least 30rem tall, either stands below
+the preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
 dispatch a bubbling `input` event from that field on each change.

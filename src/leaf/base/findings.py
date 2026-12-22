@@ -2487,8 +2487,6 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    # A page a background follow refused (`vendoring.follow_copy`), with why.
-    "page-unreadable": lambda at, v: f"{v['page']}: {v['error']}",
     "server-stays-stopped": lambda at, v: (
         f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
         " it again."

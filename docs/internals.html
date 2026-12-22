@@ -1437,9 +1437,8 @@ flowchart TD
                       newer protocols until the session updates
                       <lf-gloss class="note-cue"
                         >Triggers<span popover
-                          >Runs on the first hook reading the session’s pages, the first
-                          <code>leaf</code> command writing to the page, or the server’s
-                          restart.</span
+                          >Runs on the first hook reading the session’s pages, or the
+                          first <code>leaf</code> command writing to the page.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1460,10 +1459,9 @@ flowchart TD
                       reload if the runtime changed
                       <lf-gloss class="note-cue"
                         >Who restarts it<span popover
-                          >Where an update replaces the copy in place, the server checks
-                          for it every 2 s. Claude Code installs an update at a new
-                          path, so there the session’s next hook restarts the
-                          server.</span
+                          >The session’s next prompt. Until then the server runs the
+                          copy it loaded, which it holds in memory, so an update that
+                          replaces the copy’s files leaves the page working.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1500,7 +1498,8 @@ flowchart TD
                   runs the updated code immediately. Because a path stays unchanged
                   there, Leaf distinguishes copies by path plus git commit (or install
                   timestamp). Page servers, the Codex delivery adapter, and Pi’s watch
-                  detect newer copies and hand over automatically.
+                  load their whole copy as they start and go on running it until the
+                  session’s next prompt moves them to the new one.
                 </p>
               </details>
               <details id="leaf-copy-protocol-details">

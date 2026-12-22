@@ -320,18 +320,14 @@ export default function leaf(pi: ExtensionAPI) {
   async function ensureWatch(interrupted: boolean) {
     const ended = Date.now() / 1000;
     if (!hasUI) return;
-    await watch.ensure(
-      interrupted,
-      () => {
-        const started = run(["hook", "--harness", "pi", "--watch"], {
-          hook_event_name: interrupted ? "Interrupt" : "Stop",
-          session_id: session,
-          ended_at: ended,
-        });
-        return { stop: () => started.child.kill("SIGTERM"), done: started.done };
-      },
-      wake,
-    );
+    await watch.ensure(() => {
+      const started = run(["hook", "--harness", "pi", "--watch"], {
+        hook_event_name: interrupted ? "Interrupt" : "Stop",
+        session_id: session,
+        ended_at: ended,
+      });
+      return { stop: () => started.child.kill("SIGTERM"), done: started.done };
+    }, wake);
   }
 
   function wake(woke: string) {

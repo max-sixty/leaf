@@ -14,6 +14,7 @@ superseded asks the same of its own descriptor.
 import contextlib
 import fcntl
 import functools
+import json
 import os
 import signal
 import sys
@@ -287,6 +288,26 @@ def adapter_lease_path(session_id: str) -> Path:
     a second lease for exactly that capability.
     """
     return session_file(session_id, "adapter")
+
+
+def take_adapter_lease(session_id: str, running: dict):
+    """Take the session's adapter lease for the Leaf `running` names
+    (`layer.payload_provenance`), as `take_lease` does."""
+
+    def prepare(record: BinaryIO) -> None:
+        record.truncate(0)
+        record.write(json.dumps(running).encode())
+        record.flush()
+
+    return take_lease(adapter_lease_path(session_id), prepare=prepare)
+
+
+def adapter_leaf(session_id: str) -> dict | None:
+    """The Leaf the session's running adapter named (`take_adapter_lease`), or None
+    where none runs."""
+    if not adapter_is_live(session_id):
+        return None
+    return json.loads(adapter_lease_path(session_id).read_bytes())
 
 
 def adapter_is_live(session_id: str) -> bool:

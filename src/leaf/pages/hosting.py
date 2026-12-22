@@ -50,6 +50,7 @@ from leaf.base.leases import (
     serving_locked,
     take_lease,
 )
+from leaf.base.loaded_copy import load_copy
 from leaf.base.locations import paths_same
 from leaf.base.machine import caller_exited, user_instructions
 from leaf.base.refusals import Refused
@@ -958,6 +959,7 @@ def cmd_serve(
                     claimed,
                     payload_provenance(include_path=True),
                 )
+                load_copy()
                 url = page_url(service["host"], service["port"], token)
 
             def commit() -> dict:
@@ -1314,18 +1316,6 @@ def _end_for_replacement(
         time.sleep(0.05)
 
 
-def serving_incarnation(page_dir: Path) -> str:
-    """The server the page's service names or, where this Leaf reads no service, as
-    over a record a Leaf of another `SERVICE` shape wrote, the one the server lease
-    names (`server.running_server`)."""
-    if (service := read_service(page_dir)) is not None:
-        return service["server_id"]
-    try:
-        return (page_dir / SERVER_LOCK).read_text()
-    except FileNotFoundError:
-        return ""
-
-
 @contextlib.contextmanager
 def restarting_server(
     page_dir: Path,
@@ -1407,3 +1397,24 @@ def restarting_server(
             pass
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error
+
+
+def move_server(page_dir: Path, server_id: str, lock: int) -> None:
+    """`server _move`: restart at its address, under this Leaf, the server
+    `server_id` names, which another copy started, as the hooks of the session holding
+    the page ask (`reconnect`). The caller holds the page's serving lock, `lock`.
+
+    A server another start put in its place keeps running, and a page this Leaf can't
+    serve stays with the server serving it. A restart that fails, as one another update
+    cuts short, leaves the page to be served, so the session's next prompt serves it or
+    says why it can't."""
+    held, service = page_claim(page_dir), read_service(page_dir)
+    if (
+        service is None
+        or service["server_id"] != server_id
+        or not claim_is_active(held)
+    ):
+        return
+    check_servable(page_dir)
+    with restarting_server(page_dir, claim_harness(held), lock=lock):
+        pass

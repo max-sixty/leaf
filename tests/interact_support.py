@@ -7,6 +7,7 @@ Run from the repo root:
 
 import difflib
 import fcntl
+import functools
 import html
 import http.cookiejar
 import json
@@ -630,16 +631,6 @@ def starting_sockets() -> tuple[socket.socket, socket.socket]:
     with tempfile.TemporaryFile() as lock:
         socket.send_fds(caller, [b"\n"], [lock.fileno()])
     return caller, child
-
-
-def follow_in_process(page_dir: Path, server_id: str) -> None:
-    """Run `vendoring.follow_copy` here as `server _follow` does, holding the page's
-    serving lock alone."""
-    from leaf.pages.vendoring import follow_copy
-
-    with leases_model.serving_locked(page_dir) as lock:
-        followers = os.dup(lock)
-    follow_copy(page_dir, server_id, followers)
 
 
 def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
@@ -3424,10 +3415,17 @@ def _watched(page_dir):
     return lease
 
 
+@functools.cache
+def _this_leaf() -> dict:
+    from leaf.source.layer import payload_provenance
+
+    return payload_provenance(include_path=True)
+
+
 def adapter_lease(session_id):
     """Hold `session_id`'s adapter lease as a running adapter does
     (`codex_run.run_adapter`)."""
-    lease = leases_model.take_lease(leases_model.adapter_lease_path(session_id))
+    lease = leases_model.take_adapter_lease(session_id, _this_leaf())
     assert lease
     return lease
 

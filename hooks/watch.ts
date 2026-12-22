@@ -2,30 +2,24 @@
  * Pi's between-turn watch. The extension owns process creation and wakes;
  * this owner keeps termination, replacement and completion in the same order.
  *
- * A Stop watch survives another Stop. Every Interrupt replaces the old watch,
- * including an Interrupt watch, so the new ending reads fresh ack evidence.
- * Replacement invalidates completion immediately, but retains the old process
- * until `done` proves it has exited and released its lease. Concurrent endings
- * collapse to the latest request. Shutdown invalidates queued starts and wakes.
+ * Every ending replaces the old watch, so the new one reads fresh ack evidence and
+ * runs the copy of Leaf the session's hooks run after an update. Replacement
+ * invalidates completion immediately, but retains the old process until `done` proves
+ * it has exited and released its lease. Concurrent endings collapse to the latest
+ * request. Shutdown invalidates queued starts and wakes.
  */
 
 type Watch = { stop: () => void; done: Promise<string> };
-type Ending = { interrupted: boolean };
 
 export class WatchOwner {
   private current: Watch | undefined;
-  private desired: Ending | undefined;
+  private desired: symbol | undefined;
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
 
-  ensure(
-    interrupted: boolean,
-    start: () => Watch,
-    wake: (output: string) => void,
-  ): Promise<void> {
-    if (this.closed || (!interrupted && this.desired?.interrupted === false))
-      return this.pending;
-    const ending = { interrupted };
+  ensure(start: () => Watch, wake: (output: string) => void): Promise<void> {
+    if (this.closed) return this.pending;
+    const ending = Symbol();
     this.desired = ending;
     return this.enqueue(async () => {
       if (this.desired !== ending) return;

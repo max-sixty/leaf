@@ -1532,24 +1532,21 @@ def _serve(
         )
 
 
-@server.command("_follow", cls=PrintsItself, hidden=True)
+@server.command("_move", cls=PrintsItself, hidden=True)
 @page_argument(renew=False)
 @click.option("--server-id", required=True, hidden=True)
 @click.option("--starter", "handshake", type=int, required=True, hidden=True)
-def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
+def _move(page_dir: Path, server_id: str, handshake: int) -> None:
     """Private child that restarts a page's server under this copy
-    (`vendoring.follow_copy`), started by the server through the launcher of the copy
-    that replaced its own (`server_lifetime.stop_when_service_ends`), or by a hook of
-    the session holding the page (`reconnect`). Loading `follow_copy` before
-    `announce()` ensures a half-deleted copy fails the handshake for the caller to
-    retry rather than announcing takeover and crashing on import."""
+    (`hosting.move_server`), started by a hook of the session holding the page
+    (`reconnect`)."""
     from leaf.base.detached import Handshake
-    from leaf.pages.vendoring import follow_copy
+    from leaf.pages.hosting import move_server
 
     with Handshake(handshake) as answer:
         if not answer.announce():
             return
-        follow_copy(page_dir, server_id, answer.lock)
+        move_server(page_dir, server_id, answer.lock)
 
 
 @server.command(short_help="Stop a page's server.")

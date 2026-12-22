@@ -490,7 +490,7 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
         leaf_page(
             "Files",
             '<h1>Files</h1><lf-file-tree id="files" for="config"></lf-file-tree>'
-            '<lf-file-editor id="config" binding="values"></lf-file-editor>',
+            '<lf-file-editor id="config" source="values"></lf-file-editor>',
         ),
         packages=["file-editor", "file-tree"],
     )

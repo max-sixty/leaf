@@ -1,16 +1,11 @@
 # Preview a page
 
 `uv run leaf-dev preview <example>` serves a live page that follows source and browser-runtime
-edits at one URL; `--source <file>` serves any HTML file. `--devtools` attaches the Effect UI
-DevTools overlay and local MCP server (`--devtools-port`, default 4774) to a plain preview.
-Its module header (`dev/leaf_dev/commands/preview.py`) covers slots, restarts and which previews
-detach.
-Start one that stays in the foreground as a long-running command (`run_in_background`
-in Claude Code).
-
-Python, schema and dependency edits require restarting the preview; its log says when.
-For a user preview, stop its page server and rerun the same preview command to keep its
-URL and comments. A plain preview starts fresh on restart.
+edits at one URL; `--source <file>` serves any HTML file. Its module header
+(`dev/leaf_dev/commands/preview.py`) covers slots, the edits that need a restart, and
+`--devtools`. Run it as a long-running command (`run_in_background` in Claude Code). To
+restart a user preview, stop its page server and rerun the same command, which keeps its
+URL and comments. A plain preview starts fresh.
 
 Drive only plain previews, since every click this session drives on a `--user`
 preview arrives as an unanswered update, and start a `--user` preview only from the

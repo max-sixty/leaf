@@ -329,7 +329,7 @@ const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, ()
 );
 
 const sourceOf = ({ value }               ) => value?.origin?.source ?? null;
-const hrefOf = ({ attrs }               ) => `#${attrs?.diff ?? ""}`;
+const hrefOf = ({ attrs }               ) => `#${attrs?.for ?? ""}`;
 
 export const CallDiff = Html.component({
   name: "CallDiff",
@@ -413,7 +413,7 @@ export const CallDiff = Html.component({
       $.run(
         Navigate.make({
           to: {
-            reference: "diff",
+            reference: "for",
             datum: key,
             success: `Opened ${text} in the exact patch`,
             missing: `${text} is not present in the exact patch`,

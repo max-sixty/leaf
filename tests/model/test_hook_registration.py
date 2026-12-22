@@ -81,6 +81,20 @@ def test_a_copy_that_lost_its_project_refuses_naming_the_reload(tmp_path):
     assert "has lost its files; run /reload-plugins" in refused.stderr
 
 
+def test_native_windows_is_told_that_leaf_cannot_run_there():
+    """The launcher refuses on native Windows, saying where Leaf runs."""
+    refused = subprocess.run(
+        [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+        env=os.environ | {"OS": "Windows_NT"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (refused.returncode, refused.stdout) == (1, ""), refused.stderr
+    assert "native Windows can't run it" in refused.stderr
+
+
 def test_commands_repair_an_environment_an_update_left_without_its_config(tmp_path):
     """An update that replaces a copy in place while a `uv run` starts can leave the
     new copy a `.venv` of packages without `pyvenv.cfg`, which uv refuses from then

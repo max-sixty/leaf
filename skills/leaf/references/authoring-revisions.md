@@ -41,6 +41,10 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 The event log is the only store of the user's choices, added options, edits, moves and
 suggestion outcomes, so leave them out of the markup.
 
+However the user asks for a change, change what they asked for and leave everything else
+where it was, including the options they could still pick. Where the change has to move
+something else, say what you moved.
+
 Show an answer as soon as the user gives it, and add what came of it when the work lands.
 Their own press on a widget shows it at once. Where they answered in words, as in chat or
 another thread, the page goes on asking until a revision settles the widget as its

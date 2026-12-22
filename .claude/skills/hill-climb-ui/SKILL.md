@@ -104,7 +104,7 @@ Within `evals/prompts/case.yaml`:
 
    When fanning out parallel fix PRs across isolated worktrees, assign disjoint file
    scopes (at most one PR per wave touching shared hubs such as `browser/registry.json`,
-   `browser/base.css`, or `skills/leaf/references/page-authoring.md`) and verify each PR
+   `browser/base.css`, or `skills/leaf/SKILL.md`) and verify each PR
    on its targeted case before merge. Route changes that root `AGENTS.md` ("The
    maintainer decides") reserves to the live Leaf triage page rather than landing them
    autonomously.

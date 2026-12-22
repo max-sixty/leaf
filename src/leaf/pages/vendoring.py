@@ -22,8 +22,8 @@ selected apart from the packages, and over composing `reading` under every page.
 list keeps a look an ordinary package, which a page builds on by listing it first and
 replaces by leaving it out; a look Leaf added would be one each such page had to
 decline. A page that lists no look draws in the browser's defaults, so the shipped
-instructions tell an author to list one (`skills/leaf/SKILL.md`, "Author the page"),
-and `page init` returns the selection it recorded.
+instructions tell an author to list one (`skills/leaf/SKILL.md`, "What Leaf gives
+you"), and `page init` returns the selection it recorded.
 """
 
 from __future__ import annotations

@@ -107,16 +107,15 @@ When input arrives:
 
 ## Long-running work
 
-Follow `SKILL.md`, "Stay responsive", while workers run; review, integrate, update the
-page (`authoring-revisions.md`, "Keep the current page current"), and reply in the asking
-thread with links. Work needing its own user conversation belongs in its own session and
-page.
+Follow `SKILL.md`, "When the user responds", while workers run; review, integrate, update
+the page (`authoring-revisions.md`, "Keep the current page current"), and reply in the
+asking thread with links. Work needing its own user conversation belongs in its own
+session and page.
 
 Brief workers for the page shape you need: ask for backing evidence with each finding
-(`page-authoring.md`, "Show what a claim rests on"), and for user decisions ask for
-decision material (the question, options titled by concrete outcomes rather than generic
-verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "What a
-question holds").
+(`SKILL.md`, "A good page"), and for user decisions ask for decision material (the
+question, options titled by concrete outcomes rather than generic verbs like "Remove",
+and visual/behavioral results per `authoring-on-me.md`, "What a question holds").
 
 Start every active item (including workers') so its line appears in its thread, On
 <your name>, and panel status. A start stands, with its age beside it, until you answer

@@ -16,7 +16,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.files import (
-    missing_revision,
     revision_num,
     stamped_version,
     version_num,
@@ -49,6 +48,7 @@ from leaf.source.file_bindings import (
     read_file,
     save_file,
 )
+from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -291,6 +291,24 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
     return None
 
 
+# What a page's URL shows before its first valid save. An agent serves a page before it
+# writes it, so the user can open the link at once; the tab asks again each second, and
+# asking activates the source (`PageSource.served_document`).
+UNWRITTEN = b"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="refresh" content="1">
+<title>Page on its way</title>
+<style>body { max-inline-size: 26rem; margin: 30vh auto 0; padding-inline: 1.5rem; font: 1rem/1.5 system-ui, sans-serif; }</style>
+</head>
+<body><p>Your agent is writing this page. It opens here as soon as the first draft is saved.</p></body>
+</html>
+"""
+
+
 def handle_get(endpoint: RouteEndpoint) -> Response:
     """Dispatch one authorized GET/HEAD request for a page."""
     path = endpoint.path
@@ -318,7 +336,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/":
         served_root = endpoint.source.served_document()
         if served_root is None:
-            return endpoint.json({"error": missing_revision(endpoint.page_dir)}, 404)
+            return endpoint.content(404, "text/html; charset=utf-8", UNWRITTEN)
         return endpoint.serve_document(*served_root)
     if path == "/api/news":
         return news_route(endpoint)
@@ -389,6 +407,25 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
     if not endpoint.source.writable:
         return endpoint.refuse("the preview server is read-only", 403)
     return None
+
+
+def capture_gate(endpoint: RouteEndpoint) -> Response | None:
+    """Answer what the runtime sends of its own accord from a page shown from a capture
+    (`page_snapshot.PageSnapshot`), which records nothing, or from one of its samples:
+    an error report with no content, and a bookkeeping event, such as the `read` a page
+    sends once it has shown an agent message whole, as refused for good, so the page
+    doesn't send it again. Neither answer is an error status, because Chrome reports a
+    failed fetch as a console error, which a check of the page would count against it.
+    A page that writes without a gesture still meets `writable_gate`'s refusal."""
+    if endpoint.interaction_owner().source.writable:
+        return None
+    kind = endpoint.posted.get("kind")
+    if kind != "error" and kind not in kinds_declaring("bookkeeping"):
+        return None
+    endpoint.housekeeping = True
+    if kind == "error":
+        return endpoint.content(204, "application/json", b"")
+    return endpoint.refuse("a capture records no reading", 200)
 
 
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:
@@ -610,7 +647,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     ),
     "/api/event": PostRoute(
         accept_event_route,
-        (writable_gate, layer_gate, body_gate),
+        (capture_gate, writable_gate, layer_gate, body_gate),
         events=True,
     ),
 }

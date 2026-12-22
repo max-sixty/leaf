@@ -7,235 +7,152 @@ allowed-tools:
   - Bash(mktemp:*)
 ---
 
-Develop the work with the user on a live web page.
+Develop the work with the user on a live web page: they read it, comment on any passage
+and answer its questions, and you revise it while they watch.
 
 With no subject in `$ARGUMENTS`, continue the work already under discussion. For input
-Leaf delivers from an existing page, start at **Respond to input**, using that page.
+Leaf delivers from an existing page, start at **When the user responds**, using that
+page.
 
 $ARGUMENTS
 
-## Goals
-
-### A good web page
+## A good page
 
 Make the best web page you can for this user. Its design is yours, and it follows from
-what the user came to see, decide or do (`references/page-authoring.md`).
+what the user came to see, decide or do. Open on that, with a title and introduction
+short enough to leave it the first screen, in type, colour and tone that belong to its
+subject.
 
-### What Leaf gives you
+Let the user check each claim where it stands: beside it, all the readings, cases or
+lines it rests on, in a `<details>` when they are long. Keep every fact you were given
+that bears on a decision, such as a limit or a past incident, beside the part it bears
+on, and fold what doesn't fit rather than leave it out. Where the material disagrees
+with itself, or a figure is your own estimate, say so there, since a choice you make in
+silence reads as a fact. Link each pull request, issue, commit and file where you name
+it.
 
-Leaf is a platform with several levels, and one page can draw on all of them:
+## What Leaf gives you
+
+One page can draw on every level:
 
 - **The core** is on every page: comments on any passage, revisions that arrive while the
-  user reads, their On Me list, and a record of it all.
-- **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
-  are on every page, and diffs, diagrams, live readings and playgrounds (including
-  non-submitting explorers) come with a package you select. A widget brings what is slow to
-  build well by hand: the user's answer is recorded, a chart's points and a patch's lines
-  take comments, and the keyboard works.
-- **The user's own packages** add more of both. One they installed shows how they want their
-  pages to look and work, so it comes before a bundled one that does the same job.
-- **A widget you write for one page** can record an answer or follow live data as a bundled
-  one does. It is a component in Leaf's framework, which takes time to learn. Make it a
-  package if later pages would use it.
-- **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
-  arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script").
+  user reads, the list of what waits on them, and a record of it all.
+- **Bundled packages** add widgets and themes. Choices, editable drafts, charts and
+  boards are on every page. `diff` adds patches, `diagram` boxes and arrows,
+  `playground` one preview that each choice changes, and `monitoring` readings that
+  change. `ui` is a plain theme for tools, dashboards and technical work, and `reading`
+  one for prose: recolour either for a subject with a look of its own, or take neither.
+  A widget brings what is slow to build well by hand: the user's answer is recorded, a
+  chart's points and a patch's lines take comments, and the keyboard works.
+- **The user's own packages** show how they want their pages, so one comes before a
+  bundled one that does the same job.
+- **A widget you write** records an answer or follows live data as a bundled one does,
+  and takes time to learn (`references/extending-leaf.md`).
+- **HTML, CSS and JavaScript** work as on any web page, and carry the content, the
+  arrangement and whatever is particular to this page.
 
-Choose the level for each part by what it gives the user and what it takes to build. Look
-first for a widget that does the job. Where none fits the design, your own HTML is better
-than a widget bent to it.
+Look first for a widget that does the job. Where none fits the design, your own HTML is
+better than a widget bent to it.
 
-### A conversation the user can rely on
+## Write a page
 
-Give the user's questions and changes of direction priority, and keep the page current.
-[SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
+```bash
+leaf page init --package <package> <page> && leaf page reference <page> && leaf server start <page>
+```
 
-The user looks to their On Me list for what needs them. Put there what only they can
-decide, as a question they can answer from the page alone without having read the code:
-what they, or the people they serve, would see happen under each choice, in everyday
-words. A widget that asks puts itself on the list, and you register anything else before a
-page heading, a chat open item or a `needs input:` line mentions it
-(`references/conversation-loop.md`, "The On lists").
+`<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, and each
+package the page needs takes its own `--package`. Where `leaf` isn't on `PATH`, run
+`../../bin/leaf` from the directory that holds this file.
 
-## Author the page
+Before you write, give the user the `url` it ends with, written out in the message with
+your next command, since they may not see a command's output. The page appears there
+when you first save it, and each later save replaces what they are looking at.
 
-For work that runs past the current turn (background work, external waits, or multi-step
-work that continues after the user answers), record it with tasks or a plan
-(`references/conversation-loop.md`, "When to write").
+The reference is all you need to write the page: the Layouts, colours and elements it
+can use, each with an example, and the packages that would add more. To add one, run
+`page init` and `page reference` again, naming every package the page should have.
+`leaf page reference <page> lf-options lf-chart` prints the finer points of the elements
+you name. `user_instructions`, where a command prints any, is what the user asks of
+every page: follow it over this file, and load a skill it names.
 
-Packages add themes and widgets. `leaf package list` prints each one this machine can
-select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, its theme first, as in
-`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
-(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
-diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
-omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
-the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps. When the user sets `instructions` in Leaf's config,
-`leaf page init`, `leaf page claim`, and `leaf server start` return it as
-`user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
-load any skill it names before continuing (tell the user if that skill is not installed
-here), and re-run `page init` if it changes the packages you picked.
+Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
+characters, which a browser tab shows whole, and a meta description, which a link's
+preview shows. Files it loads go in `<page>/page/`, which the page names as `/page/…`;
+put long CSS or script there, so a later edit touches that file alone. Leaf asks two
+things for the user's comments and answers:
 
-Read the applicable references under **Author a revision** below. For substantial new
-material, including a new section or a full rewrite of a document shown on the page,
-start an author subagent, without this session's history where a brief can give it what
-it needs, so that it works from the material rather than from earlier drafts. Hand it
-the reader's question, the material behind each claim, the page's vocabulary,
-`references/page-authoring.md`, any `user_instructions` (and any skill they name), and a
-fresh output directory (`mktemp -d`). Say what the
-page is for and what it has to hold, and leave its design to the author. Keep the live
-page with you and integrate the returned files.
+- Give each section, and each thing the user might comment on or link to, an `id`, and
+  keep it through your revisions.
+- Ask what only the user can decide, through a widget that records the answer, such as
+  `lf-options`, and say what they, or the people they serve, would see happen under each
+  choice, in everyday words. What the user does with a button or field of your own stays
+  in their browser.
 
-Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save that changes the page becomes a live
-immutable revision. An invalid save leaves the last valid one live and reports the
-error in page state and the browser.
-You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
-Widget actions and resolutions can be undone; sent words stay in the log.
+Save the page as soon as it reads well from top to bottom, since the user may be waiting
+at its URL. `leaf page check <page>` says what, if anything, keeps it from showing
+there. Then look at it as the user will, and try what it asks of them, on a copy that
+needs no server and records nothing:
 
-## Check and review
+```bash
+leaf page export <page> --draft --runtime -o try.html
+```
 
-Before the first handoff, run `leaf page check <page>` and fix every failure. A revision
-answering a user's message goes straight to the reply, which checks the saved source and
-refuses errors, since a separate check delays the answer the user is waiting for.
+Open its `file://` URL at the user's window size with Playwright, which
+`"$(leaf --root)/.venv/bin/python"` has (`channel="chrome"`). The copy submits nothing
+and an option in it takes no pick, so set `selected` on one to try a script that follows
+it. Fix what you found in one edit, and leave it there: when your turn ends, Leaf reads
+the page as drawn at every width, and wakes you if something on it fails.
 
-`leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
-review", find problems markup checks can't, such as unreadable tables and broken phone
-layouts, but take minutes. They are worth those minutes in proportion to how long the user
-will rely on the page as it stands, within this conversation as much as after it, how much
-it holds and how much of its layout is your own, weighed against how urgently the user is
-waiting. So review an important page before its first handoff and, after replying, at
-later checkpoints such as an approved plan or a settled stage of work. A quick page the
-user reacts to once and then revises or drops needs no browser review.
+End this turn, and each later one, with the page's URL and what you need from the user.
+Ask it on the page first, since they look to its list for what waits on them
+(`references/conversation-loop.md`, "The On lists", where no widget asks it). Input on
+the page wakes you, so there is nothing to wait for. Where your harness shows pages
+beside the chat, as Claude Desktop's Browser pane and Codex's `open_in_codex` do, open
+the URL there too. In Claude Code, make the last line `needs input: <what you need>`
+while the page asks the user anything and `result: <what you delivered>` once it
+doesn't, since the session list sorts by it.
 
-A record is a page used beyond this conversation, so it is always important.
-After each review of a record, run
-`leaf page stamp <page> --text "<version note>"`.
-`references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
+## When the user responds
 
-Read `references/handoff.md` to serve and hand over the page.
+Answer on the page, since a chat reply doesn't change it. Before your first answer, read
+`references/conversation-loop.md` and `references/harnesses.md`, and
+`references/threads.md` for a message.
 
-## Respond to input
+Whenever the user returns, the page should be the one you would write today for the work
+as it now stands. Each time the work moves on, reread the whole page and bring all of it
+up to date in that revision, rather than amending the sentences that mention the change:
+open work and open questions fill it, a decision you have acted on becomes a settled
+record, and finished work shrinks to its outcome.
 
-Read `references/conversation-loop.md` ("Delivered event batches"),
-`references/harnesses.md`, `references/handoff.md` (for the final chat reply if it is no
-longer in context), and, for user messages, `references/threads.md`. Answer every
-event as they say. Say what you are doing before you do it
-(`references/conversation-loop.md`, "When to write").
-Continue the existing page; it needs no new initialization or handoff.
+The user's input reaches you only between your steps, and it comes before the work in
+hand. While you hold a page, you and any fork answering a thread keep each step you wait
+on to about a minute. Run anything longer in the background, and end your turn if your
+harness wakes you when it finishes, or check on it a minute at a time. Give substantial
+work to a subagent, so that you stay free for the user. A full rewrite of a document
+goes to one without this session's history, so that it works from the material rather
+than from earlier drafts: give it the reader's question, the material, this file, any
+`user_instructions` and a directory of its own.
 
-Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
-page and bring all of it up to date in that revision, rather than amending the
-sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
-its outcome out of the way.
-Keep open only the material a reader arriving now needs for the work as it now
-stands, however true the rest remains, and show each result on something that still
-exists. Material about something since removed goes, and earlier context the current
-work still rests on is collapsed (`references/authoring-revisions.md`, "Keep the
-current page current"). Stamp
-checkpoints and end the page as `references/page-checkpoints.md` says.
+A preference the user states for every page goes, once they agree, in the `instructions`
+string of `~/.config/leaf/config.toml`, which every harness's agents follow, or in the
+skill it names. When Leaf itself gets in the way, tell the user what you wanted to do
+and what stopped you, and offer to file an issue in the Leaf repository.
 
-## Stay responsive
+## Other work
 
-The parent session owns the Leaf conversation: answer the user, keep the page
-current, and direct workers doing substantive research, editing and
-testing. Keep direct answers, small edits, and review and integration of worker
-results with you. Having more work to do is a reason to
-delegate it while you remain available for the user's next move.
+Read a reference when its subject comes up, unless its text is still in your context.
 
-New input from the page reaches you only between your steps, so while you hold a
-page, keep each step you wait on to about a minute. Run a longer command, or a wait
-on CI or on your own background work, in the background. While it runs, end your
-turn if your harness wakes you when it finishes, and otherwise check on it a minute
-at a time. A fork you give a thread message to keeps each step it waits on to a
-minute too, since the thread's later messages that you send it reach it only
-between its own steps.
-
-`references/conversation-loop.md`, "Long-running work", owns worker briefs,
-results and work continuing beyond your turn.
-
-## Commands
-
-Run commands as `leaf` when the harness puts its launcher on `PATH`. Otherwise
-use `../../bin/leaf` from the directory holding this `SKILL.md`. If the file is
-missing, report that the plugin payload is incomplete. Pages usually live at
-`~/.local/state/leaf/pages/<slug>/`, but every command takes the directory explicitly;
-export or copy anything that must outlive the page directory.
-
-## Follow the user's preferences
-
-Standing preferences that apply across every harness live under the `instructions`
-string key in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`).
-Keep long guides in a skill that `instructions` names, and use TOML literal strings
-(`'''...'''`) when the text spans multiple lines or contains backslashes. When the
-user states a preference meant for every page, suggest adding it to `instructions`
-(or to the skill `instructions` names), and write it there when they ask.
-
-## Improve Leaf through use
-
-When Leaf blocks the work through friction, ambiguity or a missing capability,
-tell the user what you wanted to do and how the interface blocked it. Explain the
-improvement and how it would help other pages, and offer to file an issue in the
-Leaf repository.
-
-## Conditional references
-
-Read references from this skill directory. Read each one when its condition
-arises unless its text is still in your context: what you remember of it, or a
-summary from before a compaction, doesn't carry its rules.
-
-### Author a revision
-
-- `references/page-authoring.md`: all of it, before writing a page or revising one.
-- `references/page-layout.md`: before giving a page a Layout other than the reading
-  column or adding a block to a page that has one, adding page views, widening or
-  bounding a block, or changing `data-rail`.
-- `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
-  page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
-  boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
-  modals or popovers, whole-page transforms/filters/opacity, or shifting text or
-  controls.
-- `references/page-behavior.md`: before giving a page a script, a file under `page/`
-  other than a linked stylesheet, a `page/registry.json`, or anything loaded from
-  another server.
-- `references/live-samples.md`: before letting the user operate a Leaf page inside a
-  page or a thread message.
-- `references/authoring-on-me.md`: when the page or your reply leaves anything for
-  the user to decide or approve an action, before choosing its widgets.
-- `references/authoring-revisions.md`: before changing a handed-over page,
-  proposing a rewrite, using a user-owned draft, or revising the page's current state.
-- `references/authoring-evidence.md`: for work updates or reviews, before drawing
-  a figure, or using measured facts, diagrams, charts, source files or text edits,
-  images, recordings, or before/after captures.
-
-### Serving and handoff
-
-- `references/handoff.md`: before serving or claiming a page, or before writing a final
-  chat reply on a held page.
-
-### Continue after input
-
-- `references/conversation-loop.md`: when starting work that runs past the current turn
-  (background work, external waits, or multi-step work that continues after the user
-  answers), updating an existing task or plan, delegating work, asking the user to do
-  something no widget answers, processing a delivered event batch, reading what the
-  user has seen and the browser tabs they have open, or showing several contributors'
-  activity.
-- `references/harnesses.md`: when a delivery arrives, when a sandbox blocks `leaf`, or
-  when handing a thread message or page work to a subagent.
-- `references/threads.md`: before opening, naming, replying to, editing,
-  summarizing or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handover review, stamping,
-  or ending a page.
-
-### Serve or extend a page
-
-- `references/serving-pages.md`: for `--export`, an unreachable URL or `--host`, a
-  persistent page, whether an operation changes a page's URL, a page a Leaf update or
-  protocol change broke, or resuming another session's page.
-- `references/extending-leaf.md`: when writing a custom widget, page script helper,
-  theme, or package.
+- `SOUL.md`: what the user can count on from a page, for a call nothing here settles.
+- `references/conversation-loop.md`: work that runs past the turn, delegated work, a
+  request no widget answers, and what the user has seen.
+- `references/authoring-on-me.md`: asking the user something in a thread, or on a page
+  they have already seen.
+- `references/authoring-revisions.md`: changing a page the user has seen.
+- `references/page-checkpoints.md`: a page that has to be especially good or outlast this
+  conversation, stamping a version, and ending a page.
+- `references/live-samples.md`: a Leaf page the user operates inside a page or a message.
+- `references/serving-pages.md`: `--export`, a URL the user can't reach, a page that
+  outlives the session, a page from another session, and a page a Leaf update broke.
+- `references/page-behavior.md`: a page script that draws asynchronously, takes keys, uses
+  shadow DOM or lays out comments itself.
+- `references/extending-leaf.md`: writing a widget, a theme or a package.

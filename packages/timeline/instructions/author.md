@@ -1,6 +1,7 @@
-Use `lf-timeline` when the reader needs the order of events between actors (such as
-racing jobs, a retry storm, or a service handoff) or a before-and-after run comparison;
-do not hand-draw a timeline in SVG or add your own playback controls.
+The order of events between actors, such as racing jobs, a retry storm or a service handoff,
+or of two runs compared (`lf-timeline`).
+
+Use it rather than drawing a timeline in SVG or adding playback controls of your own.
 
 Illustrative millisecond times are fine when the prose says so. When using `start` for
 clock time, leave clock times out of event labels. In a multi-run comparison (`lf-run`),

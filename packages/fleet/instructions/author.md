@@ -1,4 +1,5 @@
-Select `fleet` for a page that browses and switches between this machine’s other served Leaf pages. Its experimental `<lf-fleet>` widget places a live sidebar beside the selected page, shown in a frame.
+A sidebar for browsing this machine’s other served Leaf pages (`lf-fleet`), each shown in a
+frame beside it.
 
 Start or reuse a persistent Fleet page on any machine with Leaf installed:
 
@@ -32,6 +33,8 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
    On `ok`, say which harness started the session, where (`cwd`) and its `session_id`. Otherwise add `--failed`, with words such as "Couldn't start: folder untrusted", and give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app, with `--question` where that is the user's to do. The row's words are at most 32 characters.
 
 The row reads "Requested" until you answer this way, whatever you have said in Threads. When the request later stands differently, as once you launch it again after the user fixes what stopped it, reply in its thread and run the script again with the new words alone: `leaf package run fleet answer.py <page> <action id> "<words>"`.
+
+The user seldom opens a thread whose row already says how the request ended, so when your answer settles the request, as once a session has started, ended or been sent its message, resolve the thread too (`leaf thread resolve <page> <thread>`, with the id `answer.py` prints): the row then leaves the sidebar, and the answer stays in Threads. A request that failed or waits on the user keeps its thread open until it is settled.
 
 A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`leaf package run fleet sessions.py list`).
 
@@ -78,7 +81,7 @@ leaf package run fleet sessions.py watch <page>
 
 The second keeps Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
-It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, or new messages in a thread, with its title. A row that leaves Fleet wakes no one. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
+It exits when what waits on the user changes in a row since your last order, and prints for each such row what changed: a question asked, with its title, questions answered, or new messages in a thread, with its title. A row that leaves Fleet wakes no one, and neither does a row whose page no session holds, which Fleet keeps in a band below every held page with something waiting or running; what changed there wakes you once a session holds the page again. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
 - Keep the order when the change can't move another row: a question answered that nothing else waited on, or new messages in a row whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed row shows Fleet's own second line until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:

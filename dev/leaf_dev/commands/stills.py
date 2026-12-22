@@ -514,7 +514,7 @@ def stills(
         )
 
     with (
-        tempfile.TemporaryDirectory(prefix="leaf-stills-") as built,
+        tempfile.TemporaryDirectory(dir=out) as built,
         launch(engine, scheme) as browser,
         differences(out, browser) as compare,
     ):

@@ -2306,6 +2306,26 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
     assert offered(2) == [restated["id"], kept["id"]]
 
 
+def test_a_page_served_before_it_is_written_opens_at_the_first_save(server, page_dir):
+    """An agent hands over the URL before it writes the page. Until then the URL says
+    so and asks again by itself, and the first valid save shows there."""
+    source = (page_dir / "index.html").read_text()
+    for path in (page_dir / "revisions").glob("*.html"):
+        path.unlink()
+    (page_dir / "index.html").unlink()
+
+    status, waiting = fetch(f"{server}/")
+    assert status == 404
+    assert b'http-equiv="refresh"' in waiting and b"writing this page" in waiting
+
+    (page_dir / "index.html").write_text("<main>")
+    assert fetch(f"{server}/")[1] == waiting
+
+    (page_dir / "index.html").write_text(source)
+    status, written = fetch(f"{server}/")
+    assert status == 200 and b"writing this page" not in written
+
+
 def test_a_comparison_view_explains_an_unpublished_page(server, page_dir):
     for path in (page_dir / "revisions").glob("*.html"):
         path.unlink()

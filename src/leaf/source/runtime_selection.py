@@ -58,7 +58,6 @@ from leaf.base.state import PLUGIN_ROOT, json_bytes
 from leaf.source.layer import (
     LayerComposition,
     composed,
-    composed_sheets,
     files_identity,
     forget_layers,
     layer_metadata,
@@ -73,13 +72,6 @@ from leaf.source.revision_artifact import (
     RevisionArtifact,
     resource_type,
     revision_vocabulary,
-)
-
-# Non-CSS core inputs. Core stylesheet identity comes
-# from the same composition that delivers them, including its imports and roles.
-LAYER_SOURCES = (
-    *(f"browser/{name}" for name in KERNEL_FILES if not name.endswith(".css")),
-    "browser/widgets",
 )
 
 
@@ -97,6 +89,22 @@ def _files(root, *names) -> dict[str, bytes]:
                     else path.read_bytes()
                 )
     return found
+
+
+def _contributed(root, *names) -> dict[str, bytes]:
+    """The bytes on disk of what `root` can give a layer: the files under its `names`
+    and every sheet it holds, wherever one of its sheets imports it from. An identity
+    needs no more than that, so naming the packages a page doesn't select parses none
+    of their sheets."""
+    paths = set(root.rglob("*.css"))
+    for name in names:
+        top = root / name
+        paths.update([top] if top.is_file() else top.rglob("*"))
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(paths)
+        if path.is_file() and composed(path)
+    }
 
 
 @dataclass(frozen=True, eq=False)
@@ -141,18 +149,16 @@ class ServingRuntime:
                     f"kernel:{path}": data for path, data in (self.kernel or {}).items()
                 },
                 **{
-                    f"layer:/browser/{name}": data
-                    for name, data in composed_sheets([ASSETS]).items()
+                    f"layer:/browser/{path}": data
+                    for path, data in _contributed(
+                        ASSETS, *KERNEL_FILES, "widgets"
+                    ).items()
                 },
                 **{
-                    f"layer:{path}": data
-                    for path, data in _files(PLUGIN_ROOT, *LAYER_SOURCES).items()
-                },
-                **{
-                    f"layer:/packages/{package.name}{path}": data
+                    f"layer:/packages/{package.name}/{path}": data
                     for package in sorted((PLUGIN_ROOT / "packages").glob("*"))
                     if package.is_dir()
-                    for path, data in _files(
+                    for path, data in _contributed(
                         package, *PACKAGE_FILES, *LAYER_DIRS
                     ).items()
                 },

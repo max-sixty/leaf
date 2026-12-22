@@ -1,13 +1,12 @@
-Select the `file-tree` package for a directory navigator when the folder hierarchy
-helps the reader move among many files. Keep an ordinary document outline in
-`lf-toc`.
+A navigator for many files in folders (`lf-file-tree`). An outline of the page's own headings
+is `lf-toc`.
 
 Bind `lf-file-tree` to a `file-list` source with `source`, or name a widget that
 publishes a compatible `files` output with `for`. Choose exactly one. For example,
 select both `file-tree` and `diff`, then place this beside the patch:
 
 ```html
-<lf-file-tree id="changed-files" for="patch" aria-label="Changed files"></lf-file-tree>
+<lf-file-tree id="changed-files" for="patch" label="Changed files"></lf-file-tree>
 <lf-diff id="patch" source="changes" view="file"></lf-diff>
 ```
 

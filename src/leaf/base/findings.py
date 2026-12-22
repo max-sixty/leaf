@@ -355,18 +355,18 @@ def _preview_shift(at: str, v: dict) -> str:
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
         return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
+            f"{head}; keep control sizes constant across states, as by stacking each"
+            " state's words in one grid cell with `visibility: hidden` on the others"
         )
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
     return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
+        f"{head}; hold the preview's {axis} across states, as by stacking the states in"
+        " one grid cell with `visibility: hidden` on those not shown"
     )
 
 
@@ -775,7 +775,7 @@ _TEXT = {
     ),
     "no-browser": _Unread(
         lambda at, v: (
-            f"{v['error']}; the browser checks did not run, so a failure only they"
+            f"{v['error']} The browser checks did not run, so a failure only they"
             " would find shows when a browser first draws the page"
         )
     ),
@@ -951,7 +951,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column and float it, as the `.layout-column` entry of `leaf page reference` says"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
@@ -960,7 +960,6 @@ _TEXT = {
         f" the {v['set']:g}px it was set at: the drawing is scaled to fit its box"
         " and its labels with it, so set them larger in the viewBox's units, draw"
         " the viewBox nearer the width it is shown at, or give it more room"
-        " (authoring-evidence.md, Interactive and visual evidence)"
     ),
     # The page's own code, run once in the browser.
     "page-report": _fails(_WORKS, lambda at, v: v["text"]),
@@ -1102,7 +1101,6 @@ _TEXT = {
         f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
         " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
         " `@layer reset { … }` (or `@layer base { … }`)"
-        ' (page-margins-and-layers.md, "Page CSS and Leaf\'s controls")'
     ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"
@@ -2379,7 +2377,9 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"{v['item']!r} is not an open task of yours; pass the id a delivered update"
-            " or `leaf task create` gave you"
+            " or `leaf task create` gave you. To show work that goes on after you have"
+            ' answered, open a task: `leaf task create <page> <thread> --title "<the'
+            ' task>" --status running --text "<what you are doing>"`'
         ),
     ),
     "update-status": _refuses(
@@ -2430,7 +2430,13 @@ _TEXT = {
     "ended-task": _refuses(
         _ENDED, lambda at, v: f"task {v['task']!r} has already ended ({v['state']})"
     ),
-    "unknown-task": _refuses(_NAMES, lambda at, v: f"unknown task {v['task']!r}"),
+    "unknown-task": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"no task {v['task']!r} on this page; an update you have answered is settled"
+            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+        ),
+    ),
     "unknown-gate-target": _refuses(
         _NAMES,
         lambda at, v: (

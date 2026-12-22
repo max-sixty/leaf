@@ -21,14 +21,6 @@ ANSWER_INSTRUCTION = (
     "`leaf page state <page>` lists what is owed, and "
     "`leaf page state <page> <message>` reads a thread's history."
 )
-WAIT_BATCH_OUTPUT_INSTRUCTION = (
-    "Print one page's complete ordered batch, thread context, and response "
-    "requirements as an immutable delivery, whose `acknowledge` says how to confirm "
-    "it. `leaf delivery read <id>` rereads that same delivery without confirming it. "
-    "Where the harness's hook carries input into the turn, as in Claude Code, print "
-    "one line naming the page with new input instead, and end."
-)
-
 # The name grammars, declared in the kernel registry's `$names`, which the browser
 # reads too.
 _NAMES = kernel_registry()["$names"]

@@ -48,6 +48,7 @@ const EMITS = {
   escape: ["text", "hardbreak"],
   backticks: ["code_inline"],
   strikethrough: ["s_open"],
+  underscores: ["text"],
   emphasis: ["em_open", "strong_open"],
   link: ["link_open"],
   image: ["image"],

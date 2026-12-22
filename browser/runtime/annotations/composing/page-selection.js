@@ -78,9 +78,9 @@ export const selectedWords = (get           = readAtom) => {
   const anchor = selection ? selectionAnchor(selection) : null;
   return hasQuote(anchor) ? anchor : null;
 };
-const offered = createStateAtom               (null);
+const offered = createStateAtom               (null, { equals: sameAnchor });
 /** The words selected on the page that a press on the floating panel's field comments on
- *  (panel/field.js), or null. */
+ *  (panel/field.js), or null. They stay one object while the same words stay selected. */
 export const offeredWords                              = offered;
 /** Whether the panel's field offers words to a finger, which has no other way to comment
  *  on them. */

@@ -28,7 +28,6 @@ import { panelNodes, viewStanding } from "./panel-nodes.js";
 import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
-import { sameAnchor } from "../base/anchor-coordinate.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import {
@@ -552,7 +551,8 @@ const restAtom                            = Atom.writable(
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-// The words the user folded the panel over, which don't unfold it again.
+// The words the user folded the panel over, which don't unfold it again until they are
+// let go and selected afresh.
 const foldedOver = createStateAtom                                      (null);
 /** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest            ) => {
@@ -656,7 +656,7 @@ const SEATED_REACH = HANDLE_REACH + 62;
 // unfolds it for those. Read as words are offered rather than as they scroll, so the row
 // doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get) || sameAnchor(get(offeredWords.atom), get(foldedOver.atom)))
+  if (!offersToFinger(get) || get(offeredWords.atom) === get(foldedOver.atom))
     return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();

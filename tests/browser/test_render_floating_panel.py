@@ -5672,7 +5672,7 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     """A page with no Layout starts folded, and the panel's field is a finger's only way
     to comment on selected words, so the panel unfolds to offer them and folds again
     once they are let go or the comment box takes them. Folding it by hand leaves them
-    selected and stays folded until other words are."""
+    selected and stays folded until other words are, or the same ones afresh."""
     html = leaf_page(
         "ferry",
         '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>'
@@ -5715,6 +5715,8 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     assert page.evaluate(selected) == "The ferry leaves at noon."
 
+    page.locator("#title").tap()
+    select("#passage", "The ferry leaves at noon.")
     select("#other", "The tide turns at four.")
     selection_field(page).tap()
     expect(page.locator(".lf-response-control")).to_be_focused()

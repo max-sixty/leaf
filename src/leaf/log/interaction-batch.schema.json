@@ -193,13 +193,13 @@
           "pattern": "^[a-f0-9]{8}$"
         },
         "presentation_kind": {
-          "pattern": "^(?:message_words|working_words|status_words)$"
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
         },
         "reply_kind": {
-          "pattern": "^(?:progress|answer|failure|work)$"
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
         },
         "surface": {
-          "pattern": "^(?:panel|margin|page|outlet)$"
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
         },
         "durationMs": {
           "type": "number"

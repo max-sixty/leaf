@@ -84,6 +84,12 @@ MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024
 DAY = 24 * 60 * 60
 KEPT_DAYS = 14
 
+# The names `append_observations` and `_compress_archive` give files in `observations/`,
+# which may be a directory the user had before it held a page.
+ARCHIVE = re.compile(
+    r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.jsonl(?:\.gz)?|\.leaf-[0-9a-f]{8}\.tmp"
+)
+
 BATCH_SCHEMA = json.loads(
     Path(__file__).with_name("interaction-batch.schema.json").read_text()
 )
@@ -134,7 +140,11 @@ def append_observations(
                 path_ino = None
             if path_ino != fd_stat.st_ino:
                 continue
-            todays = fd_stat.st_mtime // DAY == time.time() // DAY
+            # A file system's clock can stand on another day than this process's, so
+            # a file just made for these rows takes them whatever day it says.
+            todays = (
+                not fd_stat.st_size or fd_stat.st_mtime // DAY == time.time() // DAY
+            )
             if todays:
                 stream.write(data)
                 stream.flush()
@@ -160,19 +170,24 @@ def append_observations(
 def expire_observations() -> None:
     """Delete, from every page the state home knows, each trace file last written over
     `KEPT_DAYS` ago. Delete nothing where the user's settings set `full_trace` or can't
-    be read, whether they are the ones this process reads or those in the account's own
-    home: a process started with another `HOME` or `XDG_CONFIG_HOME`, as a test or a
-    preview is, reads settings that don't speak for the pages it finds."""
+    be read, as where a link to them leads nowhere, whether they are the ones this
+    process reads or those in the account's own home: a process started with another
+    `HOME` or `XDG_CONFIG_HOME`, as a test or a preview is, reads settings that don't
+    speak for the pages it finds."""
     try:
         home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-        stated = (settings_path(), home / ".config" / SETTINGS_FILE)
-        if any(settings(path).get("full_trace") for path in stated):
-            return
+        for path in (settings_path(), home / ".config" / SETTINGS_FILE):
+            if settings(path).get("full_trace") or any(
+                each.is_symlink() and not each.exists()
+                for each in (path, *path.parents)
+            ):
+                return
     except (Refused, OSError, ValueError, KeyError):
         return
     cutoff = time.time() - KEPT_DAYS * DAY
     for page_dir in known_pages():
-        archives = (page_dir / OBSERVATIONS_ARCHIVE_DIR).glob("*")
+        beside = (page_dir / OBSERVATIONS_ARCHIVE_DIR).glob("*")
+        archives = [path for path in beside if ARCHIVE.fullmatch(path.name)]
         for path in (page_dir / OBSERVATIONS_FILE, *archives):
             with contextlib.suppress(OSError):
                 if path.stat().st_mtime < cutoff:

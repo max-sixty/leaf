@@ -322,13 +322,19 @@ def test_old_traces_go_only_where_no_settings_keep_them(
         for page in (page_dir, unserved)
         for name in (
             OBSERVATIONS_FILE,
-            f"{OBSERVATIONS_ARCHIVE_DIR}/20260101T000000Z-aa.jsonl.gz",
-            f"{OBSERVATIONS_ARCHIVE_DIR}/20260101T000000Z-bb.jsonl",
+            f"{OBSERVATIONS_ARCHIVE_DIR}/20260101T000000Z-aaaaaaaa.jsonl.gz",
+            f"{OBSERVATIONS_ARCHIVE_DIR}/20260101T000000Z-bbbbbbbb.jsonl",
+            f"{OBSERVATIONS_ARCHIVE_DIR}/.leaf-cccccccc.tmp",
         )
     ]
+    # Beside a trace too young to go, files of the user's own, in a directory that
+    # became a page or whose `observations/` they keep data in.
+    archives = page_dir / OBSERVATIONS_ARCHIVE_DIR
     others = [
-        aged(unserved / OBSERVATIONS_ARCHIVE_DIR / "20260102T000000Z-cc.jsonl.gz", 13),
-        aged(unserved / "events.jsonl", 400),
+        aged(archives / "20260102T000000Z-dddddddd.jsonl.gz", 13),
+        aged(archives / "station-7.csv", 400),
+        aged(archives / "notes.jsonl", 400),
+        aged(page_dir / "notes.jsonl", 400),
         aged(state_home() / OBSERVATIONS_FILE, 400),
     ]
 
@@ -336,6 +342,38 @@ def test_old_traces_go_only_where_no_settings_keep_them(
 
     assert [path for path in old if path.exists()] == ([] if deletes else old)
     assert all(path.exists() for path in others)
+
+
+@pytest.mark.parametrize("linked", ["file", "directory"])
+def test_old_traces_stay_where_the_settings_link_leads_nowhere(
+    page_dir, tmp_path, monkeypatch, linked
+):
+    """Settings kept on a volume that isn't mounted can still ask for a full trace."""
+    monkeypatch.setattr(
+        observation_log.pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(tmp_path))
+    )
+    record_claim(page_dir)
+    trace = aged(page_dir / OBSERVATIONS_FILE, 15)
+    link = settings_path() if linked == "file" else settings_path().parent
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(tmp_path / "unmounted")
+
+    expire_observations()
+    assert trace.exists()
+
+    link.unlink()
+    expire_observations()
+    assert not trace.exists()
+
+
+def test_a_file_systems_clock_on_another_day_loses_no_row(tmp_path, monkeypatch):
+    tomorrow = time.time() + DAY
+    monkeypatch.setattr(observation_log, "time", SimpleNamespace(time=lambda: tomorrow))
+    for sequence in (1, 2):
+        append_observations(
+            tmp_path, client_records("tab", "/", [observation(sequence)])
+        )
+    assert [row["sequence"] for row in read_observations(tmp_path)] == [1, 2]
 
 
 def test_a_new_day_starts_a_new_trace_file(tmp_path):

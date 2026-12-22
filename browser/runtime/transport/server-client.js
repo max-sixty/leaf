@@ -19,7 +19,8 @@
    same probe startup recovery uses, because only a source that has moved on has a
    different document to give and a page that reloads without one never stops. A forced
    delivery reload waits while the user types and runs as they stop (`dom/focus.js`,
-   `typing`). A page's record survives replacement of its serving process, including a website
+   `typing`), or as they take it from the floating panel's field, which says it waits
+   (`reloadOwedAtom`). A page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
@@ -295,6 +296,14 @@ const KEY_REFUSED = 401;
 
 
 
+// The reload a forced delivery owes and what it tells the user, which the user stopping
+// typing, a Send or Open latest at the floating panel's field pays (`payReload`),
+// whichever comes first; the field says it waits (`reloadOwedAtom`).
+const owedReload = createStateAtom               (null);
+export const reloadOwedAtom                     = Atom.make(
+  (get) => get(owedReload.atom) !== null,
+);
+
 function createServerClient({
   config,
   httpClient,
@@ -361,9 +370,6 @@ function createServerClient({
 
   let unloadAsked = false;
   let layerReloading = false;
-  // The reload a forced delivery owes and what it tells the user, which the user
-  // stopping typing or a Send pays (`payReload`), whichever comes first.
-  let owedReload                = null;
   let agentStopped = false;
   const { promise: layerReady, resolve: layerRevealed }                             =
     Promise.withResolvers();
@@ -378,9 +384,9 @@ function createServerClient({
   }
 
   function payReload() {
-    const message = owedReload;
+    const message = owedReload.peek();
     if (message === null) return;
-    owedReload = null;
+    owedReload.set(null);
     notify(message);
     reloadDocumentFn();
   }
@@ -388,7 +394,7 @@ function createServerClient({
   function reloadNow(message        ) {
     if (layerReloading) return;
     layerReloading = true;
-    owedReload = message;
+    owedReload.set(message);
     afterTyping(payReload);
   }
 

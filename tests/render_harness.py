@@ -2264,9 +2264,8 @@ def latest_press(page):
 
 def open_latest(page):
     """Run what Open latest at the panel field's end runs, which moves no focus, for a
-    test whose caret stands in a box. There the press's keys type letters, so the end
-    shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
-    word it shows alone is the route that keeps the caret where it is."""
+    test that takes the latest whatever else the field's end offers (panel/field.ts,
+    `OPEN_LATEST`)."""
     version_picker.open_latest(page)
 
 

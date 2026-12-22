@@ -29,7 +29,7 @@ from leaf.base.schema import (
 @dataclass(frozen=True, eq=False)
 class Package:
     """A package's files, by their path in it. `root` is where they stand, or for a
-    candidate would, which a refusal names; nothing here reads it."""
+    candidate would, which a refusal names. Nothing here reads a file from it."""
 
     root: Path
     files: Mapping[str, bytes]
@@ -63,11 +63,6 @@ class Package:
         if self.faults:
             raise Refused(self.faults[0])
         return self
-
-    def with_files(self, files: Mapping[str, bytes]) -> "Package":
-        """This package as it would stand with `files` written into it."""
-        merged = MappingProxyType({**self.files, **files})
-        return Package(self.root, merged, self.faults)
 
     def text(self, path: str) -> str:
         try:
@@ -253,6 +248,8 @@ _IMPORTS = re.compile(
 
 def _imports(css: bytes, path: str, root: Path) -> list[str]:
     """The path in the package each `@import` of the sheet at `path` names."""
+    if b"@import" not in css.lower():
+        return []
     rules = _COMMENT.sub("", css.decode("utf-8", errors="replace"))
     return [_beside(path, "".join(named), root) for named in _IMPORTS.findall(rules)]
 

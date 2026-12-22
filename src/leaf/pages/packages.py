@@ -368,9 +368,10 @@ def init_starter_widgets(
         "defaults.css": b"\n\n".join(filter(None, styles)) + b"\n",
         "registry.json": json_bytes(registry, indent=2),
     }
-    compose_layer(package_layer(package.with_files(modules | replaces)))
-
     root = package.root
+    candidate = Package(root, {**package.files, **modules, **replaces})
+    compose_layer(package_layer(candidate))
+
     (root / "widgets").mkdir(parents=True, exist_ok=True)
     created = create_package_files(
         root, [(root / path, contents) for path, contents in modules.items()]

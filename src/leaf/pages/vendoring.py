@@ -431,11 +431,9 @@ def start_throwaway_page(page_dir: Path, package: Package) -> None:
     reading Leaf takes and then deletes, as `package check --render` does with a
     package's worked examples. The mandatory layer needs no selection, and the page
     selects nothing beside the package, so the reading is the same on every machine."""
-    copies = (
-        {}
-        if any(paths_same(package.root, root) for root in layer_roots())
-        else {package.name: package}
-    )
+    copies = {package.name: package}
+    if any(paths_same(package.root, root) for root in layer_roots()):
+        copies = {}
     record = {"packages": [f"./{PACKAGES_DIR}/{name}" for name in copies]}
     _write_record(page_dir, _PagePlan(record, copies, True, [], ()))
     start_log(page_dir)

@@ -253,3 +253,12 @@ main :is(h1, h2, h3) {
   color: var(--lf-ink);
   font: var(--lf-t-4) / 1.5 var(--lf-serif);
 }
+
+/* Leaf writes under the button whether the answers were sent, beside an Undo. */
+#quiz form > button {
+  display: block;
+  margin: var(--lf-sp-3) 0 2.6rem auto;
+  padding: var(--lf-sp-2) var(--lf-sp-4);
+  border: 1px solid var(--lf-accent);
+  color: var(--lf-accent);
+}

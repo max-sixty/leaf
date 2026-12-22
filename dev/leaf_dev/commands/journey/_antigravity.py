@@ -346,7 +346,7 @@ def answering(
         (config_dir / "leaf").mkdir(parents=True)
         # Bind the dual-stack wildcard (`::`) on every host, not only machines
         # whose personal `~/.config/leaf/config.toml` sets `host`.
-        (config_dir / "leaf" / "config.toml").write_text('host = "127.0.0.1"\n')
+        (config_dir / "leaf" / "config.toml").write_text('host = "0.0.0.0"\n')
         env = environment(
             XDG_STATE_HOME=str(place.state), XDG_CONFIG_HOME=str(config_dir)
         )

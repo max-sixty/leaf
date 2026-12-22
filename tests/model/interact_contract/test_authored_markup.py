@@ -403,6 +403,59 @@ def test_a_message_sample_cannot_select_the_thread_holding_it(page_dir, poster):
     assert found(findings, "sample-loop", thread="aabb0011")
 
 
+def test_a_refused_message_names_every_independent_fault(page_dir):
+    """Each fault is the author's to fix whatever the others are, so one refusal names
+    them all, and the message that fixes them posts."""
+    stamped(page_dir)
+    message = (
+        '<div id="{id}">{style}<lf-options id="pick"{attr}>'
+        '<lf-option id="a" label="A">A</lf-option></lf-options>'
+        '<button commandfor="{target}" command="show-popover">More</button>'
+        "{sample}</div>"
+    )
+    wrong = message.format(
+        id="plan",
+        style="<style>p { color: red }</style>",
+        attr=' colour="red"',
+        target="nobody",
+        sample='<template id="child" data-sample><lf-unknown></lf-unknown></template>',
+    )
+    right = message.format(id="plan-note", style="", attr="", target="plan", sample="")
+
+    def post(markup):
+        return ("thread", "create", page_dir, "--title", "Ask", "--text", markup)
+
+    refused = command_findings(*post(wrong))
+    assert sorted(finding.code for finding in refused if finding.refuses) == [
+        "attribute-schema",
+        "ids-taken",
+        "message-style",
+        "unknown-reference",
+        "unknown-widget",
+    ]
+    posted = leaf(*post(right))
+    assert posted.exit_code == 0, posted.output
+
+
+def test_a_refusal_of_what_markdown_drew_names_no_fault_in_the_drawing(
+    page_dir, subtests
+):
+    """Markdown reads the lines after a blank one in a `<pre>` as its own, here a fence
+    that takes in the closing tags, and it draws the HTML a message quotes. The refusal
+    names that cause and not what follows from it: tags the author did close, and an id
+    the quote shares with the page it quotes."""
+    stamped(page_dir)
+    for text, code in {
+        '<lf-code id="split">\n<pre>one\n\n```\ntwo</pre>\n</lf-code>': "split-pre",
+        'They wrote <button id="plan" onclick="go()">Go</button>.': "message-markup",
+    }.items():
+        with subtests.test(code=code):
+            refused = command_findings(
+                "thread", "create", page_dir, "--title", "Quote", "--text", text
+            )
+            assert [finding.code for finding in refused] == [code]
+
+
 def sample_holder_findings(page_dir, holder, source) -> list[Finding]:
     """Declare `source`'s samples in the page and check it, or post them in a
     message: one gate checks a sample's child wherever its template is written."""

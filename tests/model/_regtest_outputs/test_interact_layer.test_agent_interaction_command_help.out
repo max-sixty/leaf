@@ -118,8 +118,9 @@ Options:
                                   kept up across sessions  [default: session]
   --host NAME                     bind every interface and put NAME in the URL,
                                   for a user the derived address can't reach;
-                                  recorded in service.json. A page with no
-                                  service.json takes NAME from `host` in
+                                  localhost or a loopback address binds only
+                                  this machine; recorded in service.json. A page
+                                  with no service.json takes NAME from `host` in
                                   ~/.config/leaf/config.toml where that is set
   --port PORT                     listen on PORT instead of an OS-assigned port;
                                   recorded in service.json  [1<=x<=65535]
@@ -198,10 +199,11 @@ Usage: leaf thread reply [OPTIONS] REFERENCE_OR_PAGE [MESSAGE]
   place, and --no-reply settles the update with no visible message.
 
   An answer declares what it leaves with --done, --no-reply, --task, or
-  --question; --ephemeral progress declares nothing, and --done and --no-reply
-  need a reference. Add --resolve with --done, --no-reply, or PAGE MESSAGE to
-  resolve the thread atomically. The reply activates your saved source, checked
-  as `page check` checks it without a browser.
+  --question; --ephemeral progress declares nothing. Where the thread owes an
+  answer, --done and --no-reply need its reference. Add --resolve with --done,
+  --no-reply, or PAGE MESSAGE to resolve the thread atomically. The reply
+  activates your saved source, checked as `page check` checks it without a
+  browser.
 
 Options:
   --done             the reply delivers what the message asked for
@@ -335,9 +337,9 @@ Usage: leaf page check [OPTIONS] PAGE
 
   Check PAGE/index.html.
 
-  Runs the markup checks and, where the page has scripts or widgets only a
-  browser can judge, runs them in the host's browser. --render also checks the
-  drawn page. The browser is the executable LEAF_BROWSER_EXECUTABLE or
+  Runs the markup checks, then the page's code in the host's browser, and saves
+  a picture of the page as its reader's window opens it. --render also checks
+  the drawn page. The browser is the executable LEAF_BROWSER_EXECUTABLE or
   CHROME_PATH or CHROME_BIN names, else the installed Chrome, else the first
   browser on PATH; a host with none is told why in place of each browser check.
 

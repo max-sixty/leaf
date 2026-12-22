@@ -6,9 +6,11 @@
 
 > **Experimental software; not ready for general use.**
 
-Leaf is generative UI for Claude Code, Codex, and Antigravity. Review a plan, make a
-decision, or follow live work in a page you can comment on and change. The agent
-responds by revising the page.
+**A living page between you and your agent**
+
+Your agent gives every plan, review and design an interface of its own. Explore it,
+question any part, decide on the page, and watch the work change in response. Leaf works
+with Claude Code, Codex and Antigravity.
 
 ![A sentence is selected and commented on, the agent answers beside it and revises the sentence, and an option is picked](https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/demo.gif)
 

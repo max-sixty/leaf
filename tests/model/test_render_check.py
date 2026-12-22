@@ -26,7 +26,9 @@ from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.command import (
     PIN_VARIABLE,
     BrowserCheck,
+    Desktop,
     WidgetQuality,
+    browser_check,
     desktop_viewport,
     user_engine,
     user_scheme,
@@ -283,29 +285,30 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
 
 
 def test_page_check_json_names_only_the_gates_that_read_the_page():
-    """Failing page code ends the check before the render check reads anything, so
-    `--json` says the render check was asked for and did not run. A gate whose browser
+    """Page code that keeps the page from getting ready leaves the render check nothing
+    to read, so the report says it was asked for and did not run. A gate whose browser
     could not read the page, as one that crashed, ran no more than one no browser ran,
     and its finding fails nothing."""
     failed = Finding("page-report", values={"text": "leaf: <lf-x> failed"})
     gates = ["page code", "render check"]
-    check = BrowserCheck(gates, "Chrome", page_code=[failed]).json()
+    window = Desktop(1280, 720, "fixed")
+    check = BrowserCheck(gates, window, "Chrome", page_code=[failed]).json()
     assert (check["asked"], check["ran"]) == (gates, ["page code"])
     crashed = Finding("browser-error", values={"error": "Target closed"})
     stopped = Finding("server-stopped", values={"error": "Timeout 30000ms"})
     unread = BrowserCheck(
         gates,
+        window,
         "Chrome",
-        page_code=[],
         render=render_check_model.RenderReading([stopped], []),
     )
     assert (unread.ran, unread.status) == (["page code"], 0)
-    assert BrowserCheck(["page code"], "Chrome", page_code=[crashed]).ran == []
+    assert BrowserCheck(["page code"], window, "Chrome", page_code=[crashed]).ran == []
     # A thread the page can't open is the page's own failure, read once the browser
     # has read the rest, so it fails the render check rather than leaving it unread.
     undrawn = Finding("thread-not-drawn", values={"thread": "t1", "error": "no card"})
     reading = render_check_model.RenderReading([undrawn], [])
-    drawn = BrowserCheck(gates, "Chrome", page_code=[], render=reading)
+    drawn = BrowserCheck(gates, window, "Chrome", render=reading)
     assert (drawn.ran, drawn.status) == (gates, 1)
     # No browser at all reads the same way, and says what went unchecked for it.
     missing = Finding("no-browser", values={"error": "no browser launched: none."})
@@ -339,10 +342,11 @@ def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
     ]
     asked = []
 
-    def screens(*args):
+    def screens(*args, **_kwargs):
         asked.append(args)
         return page_dir, []
 
+    monkeypatch.setattr(render_check_command, "browser_check", browser_check)
     monkeypatch.setattr(
         render_check_command,
         "run_in_browser",
@@ -422,7 +426,7 @@ def test_a_messages_render_check_parses_none_of_the_pages_versions(
         captured.append(len(parsed))
         PageStateService(page_dir, source=snapshot).page_state()
         captured.append(len(parsed))
-        return BrowserCheck(["page code"], "Chrome", page_code=[])
+        return BrowserCheck(["page code"], Desktop(1280, 720, "fixed"), "Chrome")
 
     monkeypatch.setattr(revision_artifact, "SourceDocument", Parsed)
     monkeypatch.setattr(render_check_command, "browser_check", browser_check)
@@ -696,7 +700,9 @@ def test_output_contract_failures_refuse_page_and_package_checks():
         "<lf-counter id=count> (package producer): output 'total' value is invalid "
         "for contract 'counts' at $.count: 'wrong' is not of type 'integer'"
     )
-    assert BrowserCheck(["render check"], render=RenderReading(found, [])).status == 1
+    window = Desktop(1280, 720, "fixed")
+    drawn = BrowserCheck(["render check"], window, render=RenderReading(found, []))
+    assert drawn.status == 1
     assert WidgetQuality(1, findings=tuple(found)).status == 1
 
 
@@ -811,7 +817,7 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
         def screenshot(self, *, path):
             path.write_bytes(b"png")
 
-    def fake_open(browser, url, viewport, scheme, which, phone=False):
+    def fake_open(browser, url, viewport, scheme, which, phone=False, known=()):
         opened.append((scheme, which, phone))
         return FakeContext(), FakePage(viewport)
 

@@ -28,8 +28,9 @@ The URL's key, kept in a browser cookie, covers every page on the machine, so sh
 one page's URL gives access to all of them. Leaf opens no public tunnel. A new page
 serves on the `host` set in `~/.config/leaf/config.toml`, else on the address an SSH
 session arrived at, else on loopback. A name set there or with `--host` opens the port
-on every interface; an SSH address opens it only on the network the session crossed. A
-page keeps its host and port across restarts, so its URL stays the same.
+on every interface, except that `localhost` or a loopback address opens it to no
+network. An SSH address opens it only on the network the session crossed. A page keeps
+its host and port across restarts, so its URL stays the same.
 
 Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
 `X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
@@ -41,8 +42,17 @@ answer through as it arrives; nginx does.
 ## Unreachable URLs and `--host`
 
 `server start` notes `loopback-only` when its server answers only on this machine. If the
-user is elsewhere, or says that a URL doesn't load, ask for a hostname their browser can
-reach and restart on it, or export the page:
+user is elsewhere, ask for a hostname their browser can reach and restart on it, or export
+the page.
+
+Otherwise only the user can report a URL that doesn't load. Where it is on the address an
+SSH session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
+their own machine: `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`, with the URL's port and
+address and the HOST they connect to. While it runs, the URL opens there with `127.0.0.1`
+in place of its address. Or restart on a hostname their browser can reach: an
+overlay-network name works even where this machine can't resolve it, and a container with a
+published port takes the name of the machine that runs it. Export the page if no route
+works:
 
 ```bash
 leaf server start <page> --host <reachable-name>

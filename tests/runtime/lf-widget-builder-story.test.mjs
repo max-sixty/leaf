@@ -3,7 +3,7 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { Generate } from "/runtime/effect-widget.js";
-import { WidgetBuilder } from "../../examples/dynamic-widgets.page/widgets/lf-widget-builder.js";
+import { WidgetBuilder } from "../fixtures/pages/dynamic-widgets.page/widgets/lf-widget-builder.js";
 
 test("One request starts two independent arms and a failed arm leaves the other working", () =>
   Effect.gen(function* () {

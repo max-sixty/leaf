@@ -60,6 +60,8 @@ thread/start:
     4. Answer in two or three sentences: first every question they asked, then what you
        changed. If that is away from their passage, link it by its element's id, as in
        `[the introduction](#intro)`.
+       Where you changed a script or stylesheet, end with: “I can’t see the page drawn, so
+       tell me if anything looks off.”
 
     On the page and in the reply:
 
@@ -71,9 +73,7 @@ thread/start:
     - Where they ask for a change to what a script draws, such as a chart, make it in the
       script or stylesheet under `page/` that draws it. Find and patch those lines as you
       would the page's. Search first for what else uses a class, variable or function you
-      change, and add a new one where the rest of the page needs it as it was. You can't see
-      the page drawn, so say in the reply what you set it to show, and that you can't see it,
-      so they should tell you if it looks wrong.
+      change, and add a new one where the rest of the page needs it as it was.
     - Where they ask for more than you have, such as a measurement, a count or a file, the
       change says what the page does show, such as what is known so far or what the decision
       turns on. Only the reply says what is missing, and that the agent in their own

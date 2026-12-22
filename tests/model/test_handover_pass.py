@@ -307,6 +307,7 @@ def test_a_page_nobody_holds_waits_for_a_session_to_tell(pass_page):
     pass_page.passes.look()
     assert pass_page.reads == []
     claim_page(pass_page.dir)
+    sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     assert len(pass_page.reads) == 1
 

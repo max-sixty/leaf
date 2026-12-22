@@ -52,9 +52,11 @@
  * External actions (`BoxPress` without `hint: true`) render as framed pointer controls
  * (`data-lf-control`). On every surface, a press stands only while one of its keys would
  * run from where focus sits right now (`pressesOf`, as the dispatcher reads it), and
- * otherwise the end clears: a caret in a text box, a type-ahead widget, or a modal clears
- * the field end (`records/comment-field.js`, `enters`), and Send or Escape returning
- * focus restores it (`records/thread/landing.ts`). Key caps paint only when the surface
+ * otherwise the end clears (`stands`): a caret in a text box, a type-ahead widget, or a
+ * modal clears the field end, and Send or Escape returning
+ * focus restores it (`records/thread/landing.ts`). A press that acts the same wherever
+ * the user stands (`anywhere`) stands even so, as its word alone: Open latest, which a
+ * newer revision held out by the words in a box waits on. Key caps paint only when the surface
  * advertises keys (`advertisesKeys`), so on touchscreens and unfocused windows the framed
  * control stays clickable without a key cap while focus sits between actions, and stays
  * hidden across window blur while the caret sits in a box. Self-entry strings
@@ -101,6 +103,7 @@ export type BoxPress = {
   word: string;
   keys: readonly string[];
   hint?: boolean;
+  anywhere?: boolean;
   tone?: "user" | "thread";
 } & ({ run: () => unknown } | { reopens: true });
 
@@ -300,16 +303,24 @@ function endOf(
   words: readonly WordPart[],
 ): BoxPress | string | null {
   const own = reading.press?.(f);
-  if (own) return own;
+  if (own) return stands(own);
   const kind = typeof reading.end === "function" ? reading.end(f) : reading.end;
   if (kind === "none") return null;
   if (kind === "comment") return COMMENT_HINT;
   if (kind === "moment" && !f.thread) {
-    const walk = f.walkPress();
+    const walk = stands(f.walkPress());
     if (walk) return walk;
   }
-  if (f.still) return f.close();
+  if (f.still) return stands(f.close());
   if (kind === "key") return "";
-  if (f.thread) return f.threadPress?.() ?? wordsText(f.destination());
-  return f.pagePress() ?? (wordsText(words) ? COMMENT_HINT : "");
+  if (f.thread) {
+    const reopen = f.threadPress?.();
+    return reopen ? stands(reopen) : wordsText(f.destination());
+  }
+  return stands(f.pagePress()) ?? (wordsText(words) ? COMMENT_HINT : "");
 }
+
+/** A press that stands at the field's end (the header): one a key of its would make from
+ *  where focus sits now, or one that acts the same from anywhere; else nothing. */
+const stands = (press: BoxPress | null | undefined) =>
+  press && (press.keys.length > 0 || press.anywhere) ? press : null;

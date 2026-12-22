@@ -5,8 +5,9 @@ import test from "node:test";
 import { passingWords, readField } from "/runtime/panel/field-readings.js";
 import { leafSays, wordsText } from "/runtime/base/voice.js";
 
-/** @param {string} word */
-const press = (word) => ({ word, keys: [], run: () => {} });
+/** A press one of whose keys would make it from where focus sits.
+ *  @param {string} word */
+const press = (word) => ({ word, keys: ["k"], run: () => {} });
 const CLOSE = press("Close");
 const NEXT_CHANGE = press("Next change");
 const NEXT_MATCH = press("Next match");
@@ -55,6 +56,23 @@ test("the status is the page field's own words, after where the user stands", ()
     ["v1 of 2 · ", NEXT_ON_ME, false],
   );
   assert.equal(readField(facts()).end, "Comment…");
+});
+
+// A press none of whose keys would make it now leaves the end, unless it acts the same
+// from anywhere, as Open latest does while the caret is in a box.
+test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {
+  const keyless = { ...NEXT_ON_ME, keys: [] };
+  assert.equal(readField(facts({ pagePress: () => keyless })).end, "Comment…");
+  const latest = { word: "Open latest", keys: [], anywhere: true, run: () => {} };
+  assert.equal(readField(facts({ pagePress: () => latest })).end, latest);
+  // A notice's own press holds the end even while it can't run, which then offers
+  // nothing.
+  const notice = {
+    message: "Resolved",
+    press: { ...NEXT_THREAD, keys: [] },
+    owned: true,
+  };
+  assert.equal(readField(facts({ notice })).end, null);
 });
 
 test("something of the user's takes the status's place while it stands, in order", () => {

@@ -1338,9 +1338,10 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // Shared field-end rule (panel/field-readings.ts, `end`).
+    // The field's owner offers only a press that stands (panel/field-readings.ts,
+    // `stands`); a hint shows only where keys are advertised.
     const rest =
-      press && press.keys.length && (!press.hint || advertises)
+      press && (!press.hint || advertises)
         ? { ...press, keys: advertises ? press.keys : [] }
         : null;
     const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";

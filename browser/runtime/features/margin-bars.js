@@ -17,11 +17,12 @@
    panel's status. The bar leaves once the work is answered or stalls.
 
    The version comparison (version.js, `comparisonChanges`) names the changes since its
-   base, each a hunk of the block diff, and this owner draws each changed block as a bar
-   in the change's muted ink beside it, one bar for a block and those inside it. Both kinds of bar stand in one lane, clear of the
-   ring and reference contours Leaf draws round the block and round the boxes about it
-   (`barLeft`), so none of the user's marks there touches a bar; where the agent works on a block that has already changed, its bar
-   covers the change's until the work ends, and the Change entry still names the
+   base, each a hunk of the block diff, and this owner draws each changed block that
+   stands in no other block of its change as a bar in the change's muted ink beside it.
+   Both kinds of bar stand in one lane, clear of the ring and reference contours Leaf
+   draws round the block and round the boxes about it (`barLeft`), so none of the user's
+   marks there touches a bar; where the agent works on a block that has already changed,
+   its bar covers the change's until the work ends, and the Change entry still names the
    change. The user chose the lane over bars nearer the block, which ran into the user's
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short

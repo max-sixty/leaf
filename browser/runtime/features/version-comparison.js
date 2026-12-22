@@ -46,7 +46,6 @@ import { alignInlineText } from "../lib/text-alignment.js";
 import { counted } from "../lib/words.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import {
-  SILENT_TAGS,
   elementById,
   pageDocument,
   phrasing,
@@ -100,12 +99,7 @@ import { getService } from "../base/document-context.js";
 
 
 
-/** A marked block's own words in the two versions (`ownWords`), and all it holds now,
- * the blocks inside it included. */
-
-
-
-
+/** A marked block's own words in the two versions (`ownWords`). */
 
 
 
@@ -132,14 +126,14 @@ const diffOpaqueSel = () =>
   ].join(",");
 
 // A containing prose block owns its words, not an opaque child's rendered data, nor
-// what the page never says, such as a style sheet standing among them.
+// what the page never shows, such as a style sheet standing among them.
 // Use the same boundary for comparison keys, stored words and inline ranges.
 // The child has its own identity and binding key in diffBlocks below.
 const comparisonTextNodes = (root         , opaque         = diffOpaqueSel()) =>
   textNodesUnder(
     root,
     "wrote",
-    (child) => SILENT_TAGS.has(child.localName) || child.matches(opaque),
+    (child) => child.matches(`script, style, noscript, ${opaque}`),
   );
 const comparisonWords = (root         , opaque         ) =>
   quoteFrom(comparisonTextNodes(root, opaque));
@@ -182,7 +176,7 @@ function diffBlocks(root         , get          )                      {
   const held = new Map                    ();
   for (const segment of comparisonTextNodes(root, opaque)) {
     const block = blockOf(segment);
-    // Words standing straight in the page have no element to mark.
+    // Words standing straight in the body have no element to mark.
     if (!block || block === root || keys.has(block)) continue;
     const segments = held.get(block);
     if (segments) segments.push(segment);
@@ -686,8 +680,8 @@ function viewOf(block         , controls                       ) {
 // meets no break where a change's new side reaches zero. Each marked block keeps its own
 // bar and a gap a short one (margin-bars.js), and everything that counts or visits
 // changes reads the runs (`comparisonChanges`), so a run has one margin entry, one stop
-// of the walk and one place in a widget's count. An unchanged block inside a marked one,
-// such as a widget a changed paragraph holds, doesn't end its run. A run ends where a
+// of the walk and one place in a widget's count. A block answers for its own words, so an
+// unchanged block inside a marked one ends the run as one after it does. A run ends where a
 // view does, so a change hidden in a closed disclosure or another tab doesn't hold the
 // margin entry of one the reader can see. A base block that kept its id in a run's
 // blocks is that block edited, and reads there (`changeRedline`) rather than as taken
@@ -739,7 +733,7 @@ function changeRuns(
       }
     } else {
       place(found, "before");
-      if (!run?.blocks.some((block) => under(node, block))) run = null;
+      run = null;
     }
     place(gapIn.get(node), "in");
     place(gapAfter.get(node), "after");
@@ -866,7 +860,6 @@ export function diffWith(
     words.set(block, {
       was: was ? ownWords(was, opaque) : null,
       is: is ? ownWords(is, opaque) : null,
-      holds: is ? comparisonWords(is, opaque) : null,
     });
   }
   // What each base block a hunk took out said, read while its source is in hand.
@@ -929,7 +922,7 @@ function blockWords(
   diffWordsOf                                       ,
 ) {
   const words = diffWordsOf.get(target);
-  return words && words.holds === comparisonWords(target) ? words : null;
+  return words && words.is === ownWords(target) ? words : null;
 }
 
 // One word for a set of blocks: theirs where they share one, else "block".

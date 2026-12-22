@@ -189,7 +189,7 @@ export type SweepStop = Readonly<{
 
 export type OnMeTotal = Readonly<{ count: number; stranded: boolean }>;
 
-const UNATTACHED_REPO = "Persistent / unattached";
+const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
   needs_attention: 0,

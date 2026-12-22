@@ -775,7 +775,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
 
 
 # The notice the readable page a failed entry module leaves shows.
-WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+WAITING = "Leaf couldn't start. This page reloads when it can."
 
 
 def recover_from_a_failed_entry(page, replacement, meanwhile):

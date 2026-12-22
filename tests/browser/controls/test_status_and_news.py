@@ -181,7 +181,7 @@ def test_the_poll_leaves_the_panel_where_it_was(browser, serve):
                     "text": "A tenth.",
                 },
             ),
-            f"() => {leaf}.getAttribute('aria-label').includes('1 thread with news')",
+            f"() => {leaf}.getAttribute('aria-label').includes('1 unread thread')",
         ),
         (
             "a new version is published",

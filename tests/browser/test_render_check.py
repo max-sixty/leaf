@@ -1331,7 +1331,7 @@ def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch
     release_answer = threading.Event()
     reload_committed = threading.Event()
     document_path = urlsplit(url).path
-    native_json = http_model.PageEndpoint.json_body
+    native_json = http_model.PageEndpoint.json
 
     def hold_first_event_answer(endpoint, *args, **kwargs):
         if (
@@ -1352,7 +1352,7 @@ def test_a_reload_mid_flight_never_wedges_round_trip(browser, serve, monkeypatch
             reload_committed.set()
             release_answer.set()
 
-    monkeypatch.setattr(http_model.PageEndpoint, "json_body", hold_first_event_answer)
+    monkeypatch.setattr(http_model.PageEndpoint, "json", hold_first_event_answer)
     page.on("framenavigated", release_after_reload)
     try:
         panel_control(page, "blanket:accept").click()
@@ -4107,8 +4107,8 @@ def test_misplaced_boxes_checks_page_overflow_but_not_an_authored_scroller(
 
 def test_declared_space_names_containing_holders_as_advice(browser, serve):
     """An authored or declared breakout names the containers withholding its tracks.
-    Shared flows, already allocated room, ordinary tables and workspace cells keep
-    their intended containment without a warning."""
+    Shared flows, already allocated room, ordinary tables, code listings and workspace
+    cells keep their intended containment without a warning."""
     source = leaf_page(
         "Contained exhibits",
         """<div class="layout-column">
@@ -4123,6 +4123,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
 +new
 </pre></lf-diff>
             <table id="ordinary-table"><tr><td>Ordinary evidence</td></tr></table>
+            <lf-code id="listing"><pre>return "cedar"</pre></lf-code>
           </div>
           <aside id="framed" class="lf-callout">
             <table id="framed-table" data-width="wide"><tr><td>Framed evidence.</td></tr></table>
@@ -4238,7 +4239,8 @@ def test_the_sweep_reads_each_width_as_a_load_there_shows_it(browser, serve):
 
 
 def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, serve):
-    """Blank padding may cross the content edge; paint and words still may not."""
+    """Blank padding may cross the content edge, or the edge of a box that clips it;
+    paint and words still may not."""
     source = leaf_page(
         "Room for focus",
         """
@@ -4249,6 +4251,8 @@ def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, 
 <div id="bordered" class="probe" style="border: 1px solid">Border.</div>
 <div id="indented" class="probe" style="text-indent: -16px">Words outside.</div>
 <div id="child-room" class="probe" style="overflow: auto"><p id="child" style="transform: translateX(-16px)">Child outside.</p></div>
+<div style="overflow: hidden"><div id="held-room" class="probe"><p>Reading stays in the box.</p></div>
+<div id="held-tint" class="probe" style="background: #eee">Tint.</div></div>
 """,
         layout="workspace",
         head="<style>.probe { margin-inline: -8px; padding-inline: 8px; }</style>",
@@ -4256,6 +4260,7 @@ def test_unpainted_padding_can_hold_focus_rings_inside_the_page_gutter(browser, 
     page = open_page(browser, serve(source))
     findings = render_probes_model.evaluate_probe(page, "misplacedBoxes")
     assert sorted((finding["code"], finding["at"]) for finding in findings) == [
+        ("clipped-out", "<div id=held-tint>"),
         ("clipped-out", "<p id=child>"),
         ("past-column", "<div id=bordered>"),
         ("past-column", "<div id=indented>"),

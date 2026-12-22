@@ -165,14 +165,14 @@ export const readerPartsAtom = Atom.family((widget: string) =>
 // whether the view draws a reply part of the thread.
 const partStateAtom = Atom.family(
   ([widget, outlet, thread]: readonly [string, string, string]) =>
-  Atom.make((get) => {
-    const { idle, notice, replies } = get(readerPartsAtom(widget));
-    return {
-      draws: !idle.has(outlet),
-      notice: notice.get(thread) === outlet,
-      replies: replies.has(thread),
-    };
-  }).pipe(Atom.withEquality(sameFields)),
+    Atom.make((get) => {
+      const { idle, notice, replies } = get(readerPartsAtom(widget));
+      return {
+        draws: !idle.has(outlet),
+        notice: notice.get(thread) === outlet,
+        replies: replies.has(thread),
+      };
+    }).pipe(Atom.withEquality(sameFields)),
 );
 const PartState = UiAtom.family(partStateAtom, { name: "ThreadPart.state" });
 
@@ -411,8 +411,7 @@ export const ReaderPart = Html.component({
   reads: {
     part: {
       provider: PartState,
-      select: (_model, { widget, outlet, thread }) =>
-        [widget, outlet, thread] as const,
+      select: (_model, { widget, outlet, thread }) => [widget, outlet, thread] as const,
     },
   },
 }).make({
@@ -455,8 +454,8 @@ const messageId = (thread: Pick<ThreadRecord, "msgs">, message: string | null) =
 // wear a card's marks.
 const CARD = ".lf-page-thread[data-lf-thread]:not(.lf-primary-part)";
 
-/** Where a route lands in the threads drawn under `owner`, the reader's view, in its
- *  document or a shadow tree its view lays cards out in: on the message a route names,
+/** Where a route lands in the threads drawn under `owner`, the reader's view, which
+ *  draws them in the page's tree: on the message a route names,
  *  the thread whole, or its reply box (`destination`), in the thread's card, else in
  *  its parts, on the message, the first part, or the reply part's box. A message drawn
  *  as no row of its own, as a later reaction, is reached at its thread (focus.js,

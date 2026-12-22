@@ -72,9 +72,12 @@ def state_home() -> Path:
     the mode holds whichever Leaf or tool made the directory."""
     root = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
     home = Path(root) / "leaf"
-    if not home.is_dir():
+    # Reading the mode, not `is_dir`, tells a missing home from one a sandbox hides,
+    # whose refusal the command words with the way out (`machine.sandbox_refusal`).
+    try:
+        hold_mode(home, 0o700)
+    except FileNotFoundError:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    hold_mode(home, 0o700)
     return home
 
 
@@ -304,15 +307,15 @@ def kernel_protocol() -> int:
     return kernel_registry()["$events"]["protocol"]
 
 
-def installed_protocol() -> int:
-    """The protocol of the kernel registry on disk now. It moves past
+def installed_protocol(root: Path = PLUGIN_ROOT) -> int:
+    """The protocol of the kernel registry on disk now in the copy of Leaf at `root`,
+    this one or another (`sessions.hooks_behind`). This copy's moves past
     `kernel_protocol` when the checkout a long-running process loaded moves on under
     it, as a worktree's does when its branch is updated: the process still speaks the
     protocol it loaded, and the newer Leaf the session's hooks now run reads that
     process's leases as no one's (`leases.lease_speaks_here`)."""
-    return json.loads(KERNEL_REGISTRY.read_text(encoding="utf-8"))["$events"][
-        "protocol"
-    ]
+    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
+    return json.loads(registry.read_text(encoding="utf-8"))["$events"]["protocol"]
 
 
 # Every declared `Record` by its kind, which names one shape.

@@ -84,6 +84,75 @@ THREAD_FILTER_DECLARATION = {
 }
 
 
+@pytest.mark.parametrize("full", [False, True])
+def test_browser_trace_keeps_a_persons_words_only_where_they_ask(
+    browser, serve, request, full
+):
+    """By default a page's trace says what kind of control was used and when. What was
+    typed, pasted, selected or dropped, and the page's own words, reach it only under
+    the `full_trace` setting."""
+    if full:
+        request.getfixturevalue("full_trace")
+    url = serve(
+        leaf_page(
+            "Trace words",
+            '<h1 id="trace-end">Trace words</h1><p id="trace-read">selectedwords</p>'
+            '<input id="trace-entry" aria-label="labelwords">'
+            '<textarea id="trace-note" aria-label="Note"></textarea>',
+        )
+    )
+    page = open_page(browser, url)
+    entry, note = page.locator("#trace-entry"), page.locator("#trace-note")
+    entry.press_sequentially("typedwords")
+    note.evaluate("node => { node.value = 'pastedwords'; }")
+    note.press("ControlOrMeta+a")
+    note.press("ControlOrMeta+x")
+    note.press("ControlOrMeta+v")
+    expect(note).to_have_value("pastedwords")
+    page.locator("#trace-read").select_text()
+    files = page.evaluate_handle("""() => {
+      const carried = new DataTransfer();
+      carried.items.add(new File(["body"], "droppedwords.txt"));
+      return carried;
+    }""")
+    note.dispatch_event("drop", {"dataTransfer": files})
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith("/api/interaction")
+            and response.ok
+            and any(
+                entry["type"] == "click"
+                for entry in response.request.post_data_json["entries"]
+            )
+        )
+    ):
+        page.locator("#trace-end").click()
+
+    trace = (serve.page_dir / observation_model.OBSERVATIONS_FILE).read_text()
+    rows = [json.loads(line) for line in trace.splitlines()]
+    pressed = [row for row in rows if row["type"] == "keydown"]
+    letters = "".join(key for row in pressed if len(key := row.get("key", "")) == 1)
+    words = {
+        "typedwords",
+        "pastedwords",
+        "selectedwords",
+        "droppedwords",
+        "labelwords",
+        "trace-entry",
+    }
+    assert {word for word in words if word in trace} == (words if full else set())
+    assert ("typedwords" in letters) is full
+    assert len(pressed) >= len("typedwords")
+    if not full:
+        assert not any(row.get("code") for row in rows)
+        assert {row["control"] for row in rows if row["type"] == "input"} >= {
+            "input",
+            "textarea",
+        }
+        assert {"paste", "drop", "selectionchange"} <= {row["type"] for row in rows}
+
+
+@pytest.mark.usefixtures("full_trace")
 def test_browser_interactions_are_recorded_beside_server_requests(browser, serve):
     """A user gesture remains visible even when it changes no semantic page state."""
     url = serve(
@@ -270,9 +339,11 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     assert "text" not in shown and "text" not in submitted
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
-    """The trace records typing in a password field, and none of what was typed, though
-    a show-password toggle made it a text field before the user first pressed in it."""
+    """A full trace records typing in a password field, and none of what was typed,
+    though a show-password toggle made it a text field before the user first pressed in
+    it."""
     url = serve(
         leaf_page(
             "Password trace",
@@ -331,6 +402,7 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
         assert not {"key", "code", "data", "value", "selection"} & row.keys(), row
 
 
+@pytest.mark.usefixtures("full_trace")
 def test_browser_trace_records_where_touch_events_are_not_exposed(browser, serve):
     """Firefox on a desktop without a touch screen, and Safari on a Mac, expose no
     `TouchEvent` interface. Chromium and Playwright's WebKit always do, so the page
@@ -1683,136 +1755,6 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
             f'{PANEL_THREAD}[data-lf-thread="inbox-root"] .lf-msg[data-lf-event="inbox-agent"]'
         )
     ).to_be_focused()
-
-
-def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
-    browser, serve
-):
-    """Forwarding slots preserve native widgets and respect rendered inert ancestors."""
-    from render_harness import ROOT
-
-    companion = ROOT / "examples/developer/feature-gallery.page"
-    registry = {
-        "lf-conversation-workspace": json.loads(
-            (companion / "registry.json").read_text()
-        )["lf-conversation-workspace"]
-    }
-    registry["lf-nested-reader"] = {
-        "description": "A declared nested physical reader stage.",
-        "attributes": {"properties": {}},
-        "content": "empty",
-        "shadow": True,
-    }
-    module = (
-        'import { Effect } from "/vendor/effect-ui.js";\n'
-        + (companion / "widgets/lf-conversation-workspace.js").read_text()
-    )
-    # Wrap the workspace's reader region in a nested shadow stage.
-    regions = 'ReadingRegions(h, { key: "reader", view: reader })'
-    assert regions in module, "the workspace no longer draws its reader region here"
-    module = module.replace(
-        regions,
-        "NestedReader(h).attr('inert', '').onMount(NestReader()).children("
-        + regions
-        + ")",
-    )
-    module = module.replace(
-        'export default defineWidget("lf-conversation-workspace"',
-        """
-const NestedReader = Html.customElement({tag: 'lf-nested-reader'});
-// Exercise a physical shadow root inside the workspace's light-DOM view when Leaf
-// forwards the conversation's slots.
-const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
-  Effect.sync(() => {
-    const reader = host.querySelector('.reader');
-    const shadow = host.shadowRoot ?? host.attachShadow({mode: 'open'});
-    const style = document.createElement('style');
-    style.textContent = ':host { display:block; min-width:0; min-height:0 } .reader { height:100%; overflow:auto; }';
-    shadow.append(style, reader);
-    return Component.noop;
-  }));
-"""
-        + 'export default defineWidget("lf-conversation-workspace"',
-    )
-    url = serve(
-        leaf_page(
-            "Nested package reader",
-            '<h1>Nested package reader</h1><lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
-            head='<style>@import url("/page/theme.css");</style>',
-        ),
-        layer_registry=registry,
-        layer_widgets={
-            "lf-conversation-workspace.js": module,
-            "lf-nested-reader.js": (
-                WIDGET_FIXTURES / "nested-reader-stage.js"
-            ).read_text(),
-        },
-        page_files={"theme.css": (companion / "theme.css").read_text()},
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "id": "nested-question",
-            "attempt": "nested-question-key",
-            "kind": "comment",
-            "author": "agent",
-            "revision": 1,
-            "text": "Which channel?\n\n"
-            '<lf-group id="channel-ask" label="Channel">\n<h3 id="channel-ask-h">Channel</h3><lf-options id="channel-options"><lf-option id="email">Email</lf-option><lf-option id="chat">Chat</lf-option></lf-options></lf-group>',
-        },
-    )
-    page = open_page(browser, url)
-    workspace = page.locator("#workspace")
-    email = workspace.locator("lf-option#email")
-    expect(email).to_be_visible()
-    assert email.evaluate("node => node.getRootNode() === document")
-    assert page.evaluate(
-        "document.querySelector('#workspace').querySelector('lf-nested-reader').shadowRoot !== null"
-    )
-    workspace.get_by_role("button", name="Feed", exact=True).click()
-    expect(email).to_be_visible()
-    assert email.evaluate(
-        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
-    )
-    round_trip(page)
-    assert thread_reading.unread(page, "nested-question") == [
-        {"message": "nested-question", "version": "nested-question"}
-    ]
-    assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "read"
-    ]
-    page.evaluate(
-        "document.querySelector('#workspace').querySelector('lf-nested-reader').inert = false"
-    )
-    workspace.get_by_role("button", name="Shelf", exact=True).click()
-    expect(
-        workspace.locator('.lf-msg[data-lf-event="nested-question"]')
-    ).not_to_have_class(re.compile(r"\blf-unread\b"))
-    round_trip(page)
-    assert [
-        event["messages"]
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "read"
-    ] == [[{"message": "nested-question", "version": "nested-question"}]]
-    expect(email).to_be_visible()
-    assert render_application_boundary.open_message(
-        page, "nested-question", "nested-question"
-    )
-    expect(
-        workspace.locator('.lf-msg[data-lf-event="nested-question"]')
-    ).to_be_focused()
-    # The reader the nested stage holds in its shadow tree.
-    assert render_application_boundary.holds_focus_in(
-        workspace.locator("lf-nested-reader .reader")
-    )
-    assert email.evaluate(
-        "node => node.getRootNode() === document && node.closest('#workspace') !== null"
-    )
-    with sending(page, "answer through a nested package reader"):
-        email.click()
-    expect(workspace.locator(".counts")).to_contain_text("Email")
 
 
 @pytest.mark.parametrize("mode", ["Conversation", "Feed"])

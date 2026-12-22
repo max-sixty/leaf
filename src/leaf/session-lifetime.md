@@ -51,13 +51,15 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
   start or handover, since an interrupt runs no hook to close it. Past that, Leaf reads
   the turn as not running but doesn't say it ended.
-- **The harness's own record**, read live (`Harness.live_turn`), which adds what no hook
+- **The harness's own record**, read live (`Harness.live_turn`; a Codex terminal's
+  dialog is what the task's adapter last heard, `codex_dialog.py`), which adds what no hook
   sees: an interrupt, a dialog open in the agent's terminal, and a session still busy
   after its turn closed. No harness says which input a step was for, so its word that
   the session is busy counts for the page and never for a message. An interrupt or a
   dialog does reach messages: an unanswered update that the interrupted turn took in and
   hadn't started reads `stopped`, and work the turn has in hand reads as waiting on the
-  dialog.
+  dialog, as does each update the agent hasn't started, since nothing reaches the agent
+  before the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing (`leases.py`). A watch counts only where
   the Leaf running it speaks this page protocol, since another can't read the page.
@@ -258,6 +260,17 @@ read from that session's own record, by the same rule for every harness.
 **When the page protocol moved.** A page at an older protocol is renewed by the first
 hook or writing command of the session that holds it, or as its server moves to the new
 copy (`layer-registry.md`, "Page protocol"). Until then its input waits.
+
+**When a command's protocol is later than the hooks'.** Hooks hand over nothing the user
+writes on a page at a later protocol than their own. So each hook records the root of
+the copy it runs (`sessions.record_hook_seen`), and a copy at another root and a later
+protocol, such as a checkout's or a newer installed one run by its path, neither renews
+a page the session holds nor takes one for it. The refusal comes before the page
+changes, and names the launcher of the copy the hooks run (`service.refuse_past_hooks`).
+Copies at one protocol share pages freely, any copy may change or serve a page no
+session holds, and a developer preview is exempt. Nothing is refused in a session whose
+hooks have recorded no root, as Antigravity's record none before its first claim, or
+whose hooks' record is at another shape.
 
 **When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
 at the shapes it writes (`layer-registry.md`, "Page protocol"). It treats a page as held

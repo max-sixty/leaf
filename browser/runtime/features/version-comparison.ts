@@ -70,6 +70,7 @@ import {
 import type { Decision, InputDeclaration } from "../state/registry.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
+import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 import type { ServedReading, ServedViewResponse } from "../../types/contract.js";
@@ -223,7 +224,7 @@ function baseReading(
       through_seq: String(throughSeq),
     });
     const res = yield* Effect.tryPromise({
-      try: (signal) => fetch(pageUrl(`api/view?${params}`), { signal }),
+      try: (signal) => pageFetch(pageUrl(`api/view?${params}`), { signal }),
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.

@@ -68,6 +68,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
+import { orderChildren } from "../dom/dom-children.js";
 import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
@@ -105,6 +106,7 @@ import {
   LIVE_ROOT,
   PAGE_ROOT,
   layerRoot,
+  pageUrl,
   runtime,
   runtimeAtoms,
 } from "../state/context.js";
@@ -117,6 +119,7 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
+import { pageFetch } from "../transport/http.js";
 import { ServerClient,                     } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -218,9 +221,13 @@ function rawSourceTemplate(html        )                {
  *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
- *  elements run. */
+ *  elements run. `url` is the address state gives the revision or version, below the
+ *  page's root. */
 async function authoredDocument(url        , signal              ) {
-  const response = await fetch(url, signal ? { signal } : undefined);
+  const response = await pageFetch(
+    pageUrl(url.slice(1)),
+    signal ? { signal } : undefined,
+  );
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -288,30 +295,22 @@ function reviseAttributes(
   }
 }
 
+/** Bring the head's authored nodes to the revision's, in its order. A node equal to one
+ *  the revision writes stays, so an unchanged sheet doesn't load again and leave the page
+ *  unstyled until it has. One a page script changed is not equal, so the author's own
+ *  goes back in its place. */
 function activateHead(
   doc          ,
   revision                ,
   authoredHeadNodes              ,
 ) {
-  const source = [...doc.head.children].filter(versionedHeadNode);
-  const current = [...document.head.children].filter((node) =>
-    authoredHeadNodes.has(node),
-  );
-  let nextHeadNodes = authoredHeadNodes;
-  if (
-    current.length !== authoredHeadNodes.size ||
-    current.length !== source.length ||
-    current.some((node, index) => !node.isEqualNode(source[index] ?? null))
-  ) {
-    for (const node of authoredHeadNodes) node.remove();
-    const next = new Set         ();
-    for (const node of source) {
-      const imported = document.importNode(node, true);
-      document.head.append(imported);
-      next.add(imported);
-    }
-    nextHeadNodes = next;
-  }
+  const leaving = [...authoredHeadNodes];
+  const next = [...doc.head.children].filter(versionedHeadNode).map((node) => {
+    const at = leaving.findIndex((held) => held.isEqualNode(node));
+    return at < 0 ? document.importNode(node, true) : leaving.splice(at, 1)[0] ;
+  });
+  for (const node of leaving) node.remove();
+  orderChildren(document.head, next);
   let marker                         = document.querySelector(
     'meta[name="lf-revision"][data-lf-runtime]',
   );
@@ -322,7 +321,7 @@ function activateHead(
     document.head.append(marker);
   }
   marker.content = String(revision.revision);
-  return nextHeadNodes;
+  return new Set(next);
 }
 
 // A stamped version's entry, as the accepted application reading lists it.
@@ -695,7 +694,7 @@ function goVersion(version        ) {
   if (version === runtime.currentStamp) return;
   const target = stamped(version);
   if (!target) return;
-  const url = new URL(target.url, location.href);
+  const url = new URL(pageUrl(target.url.slice(1)));
   url.searchParams.set("pin", "");
   location.href = url.href;
 }

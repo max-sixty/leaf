@@ -2,7 +2,11 @@
    line. The gutter is as wide as the block's widest number (--lf-code-digits, which the
    module sets), and never narrower than two digits' worth. Registered as a length so it
    resolves in the code's face on the source and a note inherits that width, not its own
-   face's `ch`. The rendered lines own the block's containment.
+   face's `ch`.
+
+   The block is sized by its content (`space`, layouts.css). A note counts toward that
+   width only up to its own measure (`.lf-code-note`), and the row for omitted lines not
+   at all.
 
    The rendered source and its docked notes share the light DOM. The original pre
    shows while the view waits for syntax coloring. */
@@ -99,11 +103,14 @@ lf-code {
   color: var(--lf-code-muted);
   font-variant-numeric: tabular-nums;
 }
+/* A press on the number reaches the line, whose text a drag from there selects: Firefox
+   starts no selection on generated content. */
 .lf-code-line::before {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
   text-indent: 0;
+  pointer-events: none;
 }
 /* The lines an excerpt leaves out: a row of its own with a mark in the gutter and the
    count beside it, both painted, so the copy and the anchors see only quoted source.
@@ -113,6 +120,7 @@ lf-code {
 .lf-code-elided {
   display: flex;
   align-items: baseline;
+  contain: inline-size;
   padding-block: 0;
   padding-inline: 0 var(--lf-code-inset-inline);
   color: var(--lf-code-muted);
@@ -184,18 +192,20 @@ lf-code {
    line's hang does so a deep note in a narrow frame keeps room for its words. A note
    with no line to stand under, at the block's foot, takes an unindented line's hang, 2,
    and so stands at the code's first column. The card fits its words, up to a measure
-   that keeps a long note readable at its size, so a short note is a short card. */
+   that keeps a long note readable at its size, so a short note is a short card. Its one
+   column can shrink to nothing, so the card is never wider than its block has room for,
+   and a table in it scrolls inside it. */
 .lf-code-note {
   --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
   position: relative;
   isolation: isolate;
   box-sizing: border-box;
   inline-size: fit-content;
-  max-inline-size: min(
-    100% - var(--lf-code-note-indent),
-    calc(var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline))
+  max-inline-size: calc(
+    var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline)
   );
   margin: 0;
   margin-inline-start: var(--lf-code-note-indent);
@@ -277,8 +287,11 @@ lf-code lf-note code {
    single-column `minmax(max-content, 1fr)` grid stretches short lines and row tints
    across the full scroll width so every line's sticky gutter stays pinned at the start
    edge, while `container-type: inline-size` keeps elided rows and docked notes pinned
-   inside the visible `100cqw` scrollport (matching `lf-diff`). Paper includes line
-   endings even when the reader panned the source on screen. */
+   inside the visible `100cqw` scrollport (matching `lf-diff`). A size container's lines
+   count for nothing in its own width, so in a column the block takes the wide room, which
+   lines long enough to wrap had already taken. A block of shorter lines widens to
+   it too. Paper includes line endings even when the reader panned the source on
+   screen. */
 @media screen {
   .lf-code-source[data-lf-reader-wrap="wrap"] > .lf-code-line {
     white-space: pre-wrap !important;
@@ -288,6 +301,7 @@ lf-code lf-note code {
     display: grid;
     grid-template-columns: minmax(max-content, 1fr);
     container-type: inline-size;
+    contain-intrinsic-inline-size: var(--lf-wide);
     --lf-more-fade-start: 0px;
     background-attachment: scroll;
   }

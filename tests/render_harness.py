@@ -3069,6 +3069,17 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
+def hold_time_at(clock, monkeypatch, moment):
+    """Hold the browser's time and the page server's at `moment` (a timezone-aware
+    datetime), with the page's timers left on real time. The page's clock follows the
+    server's time, which each state reading carries (runtime/state/clock.ts), so a
+    test that moved only the browser's time would have the next reading set the
+    page's clock back. `clock` is a page's or a context's."""
+    now = moment.isoformat(timespec="milliseconds")
+    monkeypatch.setattr("leaf.serving.served_state.context.now_iso", lambda: now)
+    clock.set_fixed_time(moment)
+
+
 # The kit's waits before a resting pointer opens a tooltip or a card, and before one
 # that left closes it, which `Tooltip` and `PreviewCard` state as their defaults and
 # Leaf's own (runtime/annotations/previews.js) match.
@@ -3233,7 +3244,8 @@ def caret_truthful_probe(page, draft):
 
     Returns a diagnostic for a discrepancy, otherwise None. Only compare a collapsed
     caret on a line whose visible syntax and inline widgets stay the same, allowing
-    downstream decorations to shift by the inserted length.
+    downstream decorations to shift by the inserted length. At a wrap, where one offset
+    ends a row and starts the next, the letter may land at either.
     """
     before = draft_drawing.caret_probe(draft, {"phase": "before"})
     if not before or "skipped" in before:
@@ -3254,12 +3266,23 @@ def caret_truthful_probe(page, draft):
         )
     if after["decos"] != before["decos"] or not after["rect"]:
         return None
+
     # A glyph's box stands inside its caret's line-height span (vertical offset can be
     # ~2–3px in Firefox where line-height exceeds the glyph's ascent/descent box).
-    in_caret_band = (
-        after["rect"]["top"] >= before["top"] - 2.0
-        and after["rect"]["bottom"] <= before["bottom"] + 2.0
-    )
+    def in_band(caret):
+        return (
+            after["rect"]["top"] >= caret["top"] - 2.0
+            and after["rect"]["bottom"] <= caret["bottom"] + 2.0
+        )
+
+    in_caret_band = in_band(before)
+    next_row = before["nextRow"]
+    if (
+        next_row
+        and in_band(next_row)
+        and abs(after["rect"]["left"] - next_row["left"]) <= 1.5
+    ):
+        return None
     plain_insert = (
         after["value"]
         == before["value"][: before["head"]] + "Z" + before["value"][before["head"] :]

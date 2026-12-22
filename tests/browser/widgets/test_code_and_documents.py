@@ -1910,16 +1910,20 @@ only
           return [[a.left, a.top + a.height / 2], [b.right, b.top + b.height / 2]];
         }"""
     )
-    select(page, *ends)
     # The note words come along on lines of their own. The numbers, the elided mark
-    # and its count stay out of the selection and out of Leaf's passage.
+    # and its count stay out of the selection and out of Leaf's passage, wherever in
+    # the first line the drag starts, on its number too.
     excerpt = (
         "fn merge_sort()\n{\n    let len = v.len();\nSetup, left out.\n"
         "    while end > 0 {\n        let mut start = end - 1;\nOne run per pass.\n"
         "        start -= 1;"
     )
-    assert page.evaluate("getSelection().toString()") == excerpt
-    assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
+    first, last = ends
+    for start in (first, (gutter[0] + 8, first[1])):
+        page.evaluate("getSelection().removeAllRanges()")
+        select(page, start, last)
+        assert page.evaluate("getSelection().toString()") == excerpt
+        assert anchors.selected_passage(page)["quote"] == " ".join(excerpt.split())
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -2259,6 +2263,46 @@ print("no notes")
     expect(page.locator("#freeze")).to_be_hidden()
     page.emulate_media(media="print")
     expect(page.locator("#freeze")).to_be_visible()
+
+
+def test_a_table_in_a_code_note_scrolls_inside_its_card(browser, serve):
+    """A note is no wider than its block, so on a phone a table in it keeps each cell's
+    words on one line and scrolls inside the note's card, rather than breaking them a
+    letter to a row or widening the block past its frame."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A table in a note",
+                '<h1>A table in a note</h1><lf-code id="code"><pre>'
+                "def settle(entry):\n    if entry.open:\n        return entry.balance"
+                '</pre><lf-note at="3">What it returned:<table id="table">'
+                "<tr><th>Before</th><th>After</th><th>Difference</th><th>Reference</th></tr>"
+                "<tr><td>1204</td><td>1320</td><td>116</td><td>invoice</td></tr>"
+                "</table></lf-note></lf-code>",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    reading = page.evaluate(
+        """() => {
+          const spills = (box) => box.scrollWidth - box.clientWidth;
+          const rows = (cell) => {
+            const words = document.createRange();
+            words.selectNodeContents(cell);
+            return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+          };
+          const table = document.querySelector('#table');
+          return {
+            block: spills(document.querySelector('#code .lf-code-source')),
+            table: spills(table),
+            rows: [...table.querySelectorAll('th, td')].map(rows),
+          };
+        }"""
+    )
+    assert reading["block"] <= 1, reading
+    assert reading["table"] > 1, reading
+    assert set(reading["rows"]) == {1}, reading
 
 
 def test_plain_text_script_bodies_render_unescaped_across_widgets(browser, serve):

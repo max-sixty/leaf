@@ -48,7 +48,7 @@ Every file is optional: `registry.json`, `theme.css`, `defaults.css`,
 `widget-shadow.css`, `overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top
 heading; `author.md`'s first paragraph is `leaf package list`'s summary), `widgets/`,
 `vendor/`, and `scripts/`. `--package` takes a bare name or a relative/`~` path (copied
-into `<page>/packages/`). Registries merge in order (kernel, `default`, selected; later
+into `<page>/package-copies/`). Registries merge in order (kernel, `default`, selected; later
 entries replace whole; `$` maps merge one level; `null` deletes).
 
 ### Declaring a widget
@@ -446,8 +446,8 @@ For a custom thread surface, mount `PrimaryReader({ ready, release? })` on an el
 the widget's view and draw `ThreadPart(h, { key, props: { kind, thread, message?, class? } })`
 where each part goes: `"thread"` for the thread's card, `"message"` for one turn by its
 key, `"reply"` for its reply box, from the threads its `Threads` event names. Leaf draws
-each part there, in the widget's own tree, and draws a part of a thread the view also
-draws whole nowhere. Echo each event's `token` in `ready` once the view has drawn what
+each part there, in the page's tree with the rest of the view, where the page's CSS
+styles it, and draws a part of a thread the view also draws whole nowhere. Echo each event's `token` in `ready` once the view has drawn what
 answers it, advance `release` to show held news, and give the widget an `id`.
 
 ## Themes, styling, and Leaf's chrome

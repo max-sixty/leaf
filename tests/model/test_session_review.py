@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -180,6 +179,14 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "ts": "2026-12-01T10:00:00+00:00",
                 "type": "tab_start",
                 "userAgent": "Mozilla/5.0 Chrome/130",
+            },
+            {
+                "source": "client",
+                "tab": "tab-human",
+                "page": "/",
+                "sequence": 2,
+                "ts": "2026-12-01T10:00:01+00:00",
+                "type": "error",
             },
             refused_command,
             {
@@ -391,6 +398,8 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["pages"]["totals"]["drawings"] == 1
     assert report["pages"]["totals"]["detached_reanchors"] == 1
     assert report["pages"]["totals"]["page_errors"] == 1
+    # A trace without `full_trace` counts a notice and holds none of its words.
+    assert report["pages"]["browser_errors"] == [{"message": None, "count": 1}]
     assert report["pages"]["watch_endings"] == {"woke": 1}
 
     by_slug = {Path(p["page"]).name: p for p in report["pages"]["list"]}
@@ -562,16 +571,13 @@ def test_session_review_cli_and_unreadable_page():
     state_dir = state_home().resolve()
     bad_page = state_dir / "pages" / "unreadable"
     _touch_page(bad_page, events=[], obs=[])
-    os.chmod(bad_page / "events.jsonl", 0o000)
-    try:
-        res = CliRunner().invoke(
-            cli,
-            ["session-review", "--since", "2026-01-01", "--until", "2099-01-01"],
-        )
-        assert res.exit_code == 0, res.output
-        assert json.loads(res.output)["exclusions"]["unreadable_pages"] == 1
-    finally:
-        os.chmod(bad_page / "events.jsonl", 0o600)
+    (bad_page / "observations.jsonl").mkdir()
+    res = CliRunner().invoke(
+        cli,
+        ["session-review", "--since", "2026-01-01", "--until", "2099-01-01"],
+    )
+    assert res.exit_code == 0, res.output
+    assert json.loads(res.output)["exclusions"]["unreadable_pages"] == 1
 
 
 def test_review_sessions_unanswered_aligns_with_thread_settlement():

@@ -282,6 +282,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         waiting["intervention"],
         waiting["observed_kind"],
     ) == ("running", None, "terminal", "terminal")
+    assert _standing(waiting["answers"][0]) == ("waiting", "terminal")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
@@ -858,13 +859,11 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     monkeypatch.setattr(
         hosting_model,
         "start_page",
-        lambda directory, host, persistent, *, port=None, alongside=False: (
-            hosting_model.PageStart(
-                "http://127.0.0.1:1/",
-                service_model.page_claim(directory),
-                directory,
-                True,
-            )
+        lambda directory, host, persistent, **_options: hosting_model.PageStart(
+            "http://127.0.0.1:1/",
+            service_model.page_claim(directory),
+            directory,
+            True,
         ),
     )
     runner = CliRunner()

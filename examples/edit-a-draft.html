@@ -1,44 +1,44 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Edit a draft post: why our CI cache slowed down</title>
+    <title>Edit a draft post: our CI cache</title>
     <meta
       name="description"
-      content="Edit a technical post in place as Markdown prose blocks beside its charts, select passages to leave new comments, and work through open review threads."
+      content="A draft blog post to edit in place. Comments from the user and the agent sit in the margin, beside the words they are about."
     />
   </head>
   <body>
     <main class="layout-column">
       <header id="ed-top">
         <hgroup>
-          <p>editorial draft · build performance</p>
+          <p>draft for the engineering blog</p>
           <h1>Why our CI cache got slower as it grew</h1>
         </hgroup>
         <p class="lf-lede" id="ed-lede">
-          Use Edit (or ⌘-click / Ctrl-click) on any prose block to edit its Markdown in
-          place, select words to leave a comment, or open the comments in the margin to
-          work through the open threads.
+          Point at any paragraph and press its pencil to change it, or select a few
+          words to comment on them. Two comments in the margin need your answer before
+          this goes out.
         </p>
       </header>
 
       <lf-draft id="ed-opening">
         <pre>
-Last quarter our CI cache hit rate held steady at 94%, yet median build time climbed from 2m 50s to 4m 36s. Every dashboard we watched looked healthy because hit rate only counts whether a runner found an archive, not what moving that archive cost.
+Over six months our median CI build went from 2m 50s to 4m 36s. We didn't suspect the cache, because 94% of builds still found one. That number says how often there is a cache to restore. It doesn't say how long restoring it takes.
 
-The regression came from cache drag. Six months of shared incremental builds had filled the archive with object files from merged feature branches, and downloading, unpacking, and re-uploading that state took longer than compiling the crate graph from scratch.
+The slowdown came from cache drag. Every branch had been adding its object files to one shared archive, and nothing ever took them out. By the end each build spent three minutes downloading, unpacking and uploading 9 GB, and needed about a third of it.
 
-- **Build time bottoms out at a 3.2 GB cache.** Below that size, each gigabyte removed costs more compile time than it saves in transfer; above it, each extra gigabyte saves a few compile seconds while adding ~20 seconds of transfer.
-- **One shared archive carries merged-branch output forward.** Every branch restores the newest cache, adds its own compiled units, and uploads the combined tree, so old object files never expire on their own.
-- **Splitting dependencies from branch output cut median builds by 38%.** Builds dropped from 4m 36s back to 2m 50s without changing compiler flags or runner hardware.</pre>
+- **3.2 GB is the fastest size for us.** A smaller cache leaves more to compile. A larger one takes about 20 seconds longer to move for each gigabyte, and saves only a few seconds of compiling.
+- **A shared archive never shrinks.** Each branch restores the newest one, adds its own files and uploads the lot.
+- **Two caches took the median build back to 2m 50s.** One holds dependencies, and each branch has a small one of its own.</pre>
       </lf-draft>
 
       <section id="ed-where-time-went">
         <h2>Where the time went</h2>
         <lf-draft id="ed-measurements">
           <pre>
-We timed restore, compile, and upload steps separately across 1,400 workspace builds at archive sizes from 1 GB to 9 GB. Over six months, the single shared archive grew past 9 GB, and transferring it consumed three minutes of every build.
+We timed restoring, compiling and uploading separately in 1,400 builds, with archives from 1 GB to 9 GB.
 
-At 3.2 GB, total build time reaches its lowest point at 170 seconds (60 seconds of transfer plus 110 seconds of compiling). Growing the archive to 9 GB shaves only 14 seconds off compiling while tripling transfer time to 180 seconds.</pre>
+Builds are fastest at 3.2 GB: 60 seconds to move the cache and 110 to compile. Ours grew past 9 GB, where compiling drops to 96 seconds but moving the cache takes 180.</pre>
         </lf-draft>
 
         <figure id="ed-fig-curve">
@@ -55,7 +55,7 @@ At 3.2 GB, total build time reaches its lowest point at 170 seconds (60 seconds 
   },
   marks: [
     Plot.ruleX([3.2], {stroke: "var(--lf-muted)", strokeDasharray: "4 3"}),
-    Plot.text(["sweet spot · 3.2 GB (170 s)"], {
+    Plot.text(["fastest: 170 s at 3.2 GB"], {
       x: 3.2,
       y: 308,
       dx: 6,
@@ -91,25 +91,25 @@ At 3.2 GB, total build time reaches its lowest point at 170 seconds (60 seconds 
 </pre>
           </lf-chart>
           <figcaption>
-            Median restore plus upload time grows linearly at ~20 seconds per gigabyte,
-            while compile savings flatten past 3.2 GB.
+            Each gigabyte takes about 20 seconds to move. Past 3.2 GB, it saves almost
+            no compiling.
           </figcaption>
         </figure>
 
         <lf-draft id="ed-why-lru-failed">
           <pre>
-Standard least-recently-used eviction did not catch the bloat because every branch restored the previous archive, appended its own compiled units, and saved the combined tree under a fresh key. Even after a pull request merged, its object files stayed inside the newest archive until the cache hit its 10 GB provider cap.</pre>
+Our cache provider deletes archives nobody has used lately, and that didn't help. Every build saved the whole archive under a new key, so files from branches merged months ago were always inside the newest one.</pre>
         </lf-draft>
       </section>
 
       <section id="ed-two-tier">
-        <h2>Splitting shared dependencies from branch artifacts</h2>
+        <h2>Two caches instead of one</h2>
         <lf-draft id="ed-architecture">
           <pre>
-We replaced the single archive with two layers that expire on different schedules:
+We split the archive in two:
 
-1. **Shared dependency layer (2.1 GB).** The base layer holds compiled third-party crates and is keyed only on the lockfile hash, so feature branches never write to it.
-2. **Branch incremental layer (capped at 1.1 GB).** Each branch keeps only workspace target files and discards entries older than three days before uploading.
+1. **Dependencies, 2.1 GB.** Compiled third-party crates, keyed only on the lockfile hash. Branches read this cache and never write to it.
+2. **Each branch's own files, at most 1.1 GB.** Compiled code from our own workspace. Anything older than three days is dropped before uploading.
 
 ```yaml
 cache:
@@ -121,7 +121,7 @@ cache:
     max-size: 1100MB
 ```
 
-The first week after rollout, median build time fell from 276 seconds to 170 seconds, and p95 dropped from 365 seconds to 225 seconds.</pre>
+In the first week the median build fell from 276 seconds to 170, and p95 from 365 to 225.</pre>
         </lf-draft>
 
         <figure id="ed-fig-rollout">
@@ -141,7 +141,7 @@ The first week after rollout, median build time fell from 276 seconds to 170 sec
       stroke: "var(--lf-muted)",
       strokeDasharray: "4 3",
     }),
-    Plot.text(["two-tier split"], {
+    Plot.text(["two caches"], {
       x: new Date("2026-10-12T00:00Z"),
       y: 405,
       dx: 6,
@@ -186,21 +186,18 @@ The first week after rollout, median build time fell from 276 seconds to 170 sec
 </pre>
           </lf-chart>
           <figcaption>
-            Daily median and p95 build duration across ten working days on the Linux
-            workspace pipeline.
+            Build times on Linux in the ten working days around the change.
           </figcaption>
         </figure>
       </section>
 
       <section id="ed-guidelines">
-        <h2>Rules for tuning a build cache</h2>
+        <h2>What we’d do sooner next time</h2>
         <lf-draft id="ed-rules">
           <pre>
-Before raising a cache quota:
-
-- **Measure transfer time alongside hit rate.** A high hit rate hides a regression whenever restore plus upload takes longer than the compile time the cache saves.
-- **Keep read-only dependencies out of branch caches.** Lockfile-keyed artifacts change slowly and belong on `main`; branch output grows quickly and should stay bounded.
-- **Cap size by break-even seconds, not provider limits.** Once an extra gigabyte takes longer to move than to rebuild, evict it early.</pre>
+- **Time the transfer as well as counting hits.** Moving ours got two minutes slower while the hit rate stayed at 94%.
+- **Keep dependencies in a cache of their own.** They change about twice a week. Branch files change with every push.
+- **Set the size limit by the clock.** Once a gigabyte takes longer to move than to rebuild, throw it away.</pre>
         </lf-draft>
       </section>
     </main>

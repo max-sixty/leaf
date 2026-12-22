@@ -775,7 +775,7 @@ _TEXT = {
     ),
     "no-browser": _Unread(
         lambda at, v: (
-            f"{v['error']}; the browser checks did not run, so a failure only they"
+            f"{v['error']} The browser checks did not run, so a failure only they"
             " would find shows when a browser first draws the page"
         )
     ),
@@ -1059,6 +1059,13 @@ _TEXT = {
             f'{_line(at, v)}: a thread message can\'t hold a <script type="text/plain">'
             " body, since Markdown inserts tags into its text at line breaks; write the"
             " body in a <pre> with & < > escaped"
+        ),
+    ),
+    "message-markup": _refuses(
+        _SHOWS,
+        lambda at, v: (
+            f"a message can't hold {at}. To show markup as words, write it in backticks or"
+            " a fence; to name a drawing, give its <svg> an aria-label"
         ),
     ),
     "unnamed-sample": _refuses(
@@ -2379,7 +2386,9 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"{v['item']!r} is not an open task of yours; pass the id a delivered update"
-            " or `leaf task create` gave you"
+            " or `leaf task create` gave you. To show work that goes on after you have"
+            ' answered, open a task: `leaf task create <page> <thread> --title "<the'
+            ' task>" --status running --text "<what you are doing>"`'
         ),
     ),
     "update-status": _refuses(
@@ -2430,7 +2439,13 @@ _TEXT = {
     "ended-task": _refuses(
         _ENDED, lambda at, v: f"task {v['task']!r} has already ended ({v['state']})"
     ),
-    "unknown-task": _refuses(_NAMES, lambda at, v: f"unknown task {v['task']!r}"),
+    "unknown-task": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"no task {v['task']!r} on this page; an update you have answered is settled"
+            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+        ),
+    ),
     "unknown-gate-target": _refuses(
         _NAMES,
         lambda at, v: (

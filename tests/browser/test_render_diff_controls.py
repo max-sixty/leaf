@@ -1078,8 +1078,8 @@ def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
         leaf_page(
             "Two file lists",
             "<h1>Two file lists</h1>"
-            '<lf-file-tree id="first" source="project" aria-label="First"></lf-file-tree>'
-            '<lf-file-tree id="second" source="project" aria-label="Second">'
+            '<lf-file-tree id="first" source="project" label="First"></lf-file-tree>'
+            '<lf-file-tree id="second" source="project" label="Second">'
             "</lf-file-tree>"
             '<div role="tree" aria-label="Outline">'
             '<div role="treeitem" tabindex="0">Overview</div></div>',
@@ -1257,7 +1257,7 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
     from render_cases_navigation import call_diff, call_node
 
     tag = "lf-call-diff" if kind == "call" else "lf-diff"
-    attributes = 'diff="patch"' if kind == "call" else ""
+    attributes = 'for="patch"' if kind == "call" else ""
     extra = (
         '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>'
         if kind == "call"
@@ -1401,7 +1401,7 @@ def test_a_second_toggle_before_the_next_frame_holds(browser, serve):
     url = serve(
         leaf_page(
             "Fold twice",
-            '<lf-call-diff id="evidence" source="change" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="evidence" source="change" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
         ),
         packages=("diff",),
@@ -1458,7 +1458,7 @@ def test_a_fold_redrawn_before_its_toggle_holds(browser, serve):
     url = serve(
         leaf_page(
             "Fold then follow",
-            '<lf-call-diff id="evidence" source="change" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="evidence" source="change" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),

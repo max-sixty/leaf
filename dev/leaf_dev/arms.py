@@ -89,7 +89,7 @@ HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name, AntigravityHarness.name)
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
 MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-5",
+    ClaudeCodeHarness.name: "claude-opus-5-6",
     CodexHarness.name: "gpt-6.2-sol",
     AntigravityHarness.name: "gemini-4-neon-medium",
     "user": "gpt-6.2-sol",
@@ -98,7 +98,7 @@ MODELS = {
     "journey-session": "claude-sonnet-5-5",
 }
 JUDGE_MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-5",
+    ClaudeCodeHarness.name: "claude-opus-5-6",
     CodexHarness.name: "gpt-6.3-astra",
     AntigravityHarness.name: "gemini-4-neon-high",
 }
@@ -112,6 +112,13 @@ MODEL_PRICES: dict[str, dict[str, float]] = {
         "write_1h": 16.0,
         "read": 0.2,
         "output": 40.0,
+    },
+    "claude-opus-5-6": {
+        "input": 4.0,
+        "write_5m": 5.0,
+        "write_1h": 8.0,
+        "read": 0.2,
+        "output": 20.0,
     },
     "claude-opus-5-5": {
         "input": 4.0,
@@ -490,7 +497,10 @@ def new_arm(ref: str | None, scratch: Path, paths: Iterable[str] = (".",)) -> Ar
     """`paths` at `ref`, or as the working tree has them now when `ref` is None,
     built in a directory of their own under `scratch`'s `arms/` (`build_arm`). The
     directory is named at random, so a child reading its plugin's path can't tell
-    which arm it is."""
+    which arm it is.
+
+    A whole tree and its environment take longer to remove than a harness leaves a
+    command it stops (about a second in Claude Code, before SIGKILL)."""
     (scratch / "arms").mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="arm-", dir=scratch / "arms"))
     return Arm(directory, build_arm(ref, directory, paths=paths))

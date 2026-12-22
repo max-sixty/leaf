@@ -17,7 +17,7 @@ from render_harness import (
 from leaf.source.render_probes import rendered, wait_until_ready
 
 RACE = """<h1>Race</h1>
-<lf-timeline id="race" aria-label="The race">
+<lf-timeline id="race" label="The race">
   <lf-lane label="Job A">
     <lf-event id="a-read" at="0" label="Reads balance: 100"></lf-event>
     <lf-event id="a-work" at="200" end="4200" label="Adds 50"></lf-event>
@@ -38,7 +38,7 @@ RACE = """<h1>Race</h1>
 # Two labels too long to read either way from their mark in a phone's column, and
 # whole in a desktop's.
 HANDOVER = """<h1>Handover</h1>
-<lf-timeline id="handover" aria-label="A handover">
+<lf-timeline id="handover" label="A handover">
   <lf-lane label="Leaf">
     <lf-event id="hold" at="0" end="12600" label="Holds your question back"></lf-event>
     <lf-event id="post" at="12600" label="Posts the fork's answer"></lf-event>
@@ -260,7 +260,7 @@ def test_a_label_with_no_room_beside_its_mark_keeps_its_stroke_there(browser, se
 
 
 RUNS = """<h1>Race</h1>
-<lf-timeline id="race" aria-label="The race before and after the fix">
+<lf-timeline id="race" label="The race before and after the fix">
   <lf-run label="Before the fix">
     <lf-lane label="Job A">
       <lf-event id="before-a-work" at="0" end="4200" label="Adds 50"></lf-event>
@@ -292,7 +292,7 @@ def test_a_tall_timeline_s_gridlines_reach_its_last_lane(browser, serve):
     )
     source = leaf_page(
         "Tall",
-        f'<h1>Tall</h1><lf-timeline id="tall" aria-label="Workers">{lanes}</lf-timeline>',
+        f'<h1>Tall</h1><lf-timeline id="tall" label="Workers">{lanes}</lf-timeline>',
     )
     page = open_page(browser, serve(source, packages=("timeline",)))
     reading = page.evaluate(
@@ -460,7 +460,7 @@ def test_timeline_revision_keeps_position_and_updates_labels_steps_and_routes(
         )
         .replace(
             "</main>",
-            '<lf-timeline id="arriving" aria-label="Arriving timeline"><lf-lane label="Arrival"><lf-event id="arriving-event" at="0" label="Arrives in revision"></lf-event></lf-lane></lf-timeline></main>',
+            '<lf-timeline id="arriving" label="Arriving timeline"><lf-lane label="Arrival"><lf-event id="arriving-event" at="0" label="Arrives in revision"></lf-event></lf-lane></lf-timeline></main>',
         )
     )
     told(page)
@@ -494,7 +494,7 @@ def test_a_timeline_s_unavailable_arrow_reaches_no_command_around_it(browser, se
 <lf-deck id="deck">
   <section id="card-one">
     <h2>First card</h2>
-    <lf-timeline id="tl" aria-label="Two steps">
+    <lf-timeline id="tl" label="Two steps">
       <lf-lane label="Build">
         <lf-event id="e1" at="0" label="Compile"></lf-event>
         <lf-event id="e2" at="1000" label="Ship"></lf-event>
@@ -530,7 +530,7 @@ def test_narrowing_a_timeline_to_stack_labels_raises_no_resize_loop(browser, ser
         """<h1>Resize loop</h1>
 <button id="toggle" type="button">Toggle width</button>
 <div id="holder">
-  <lf-timeline id="narrowing" aria-label="Deployment steps">
+  <lf-timeline id="narrowing" label="Deployment steps">
     <lf-lane label="Pipeline">
       <lf-event id="ev-build" at="0" label="Build container image"></lf-event>
       <lf-event id="ev-stage" at="2200" label="Deploy canary to staging"></lf-event>

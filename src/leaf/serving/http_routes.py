@@ -24,7 +24,13 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
-from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
+from leaf.base.schema import (
+    CONTENT_TYPES,
+    MEDIA_DIR,
+    MEDIA_TYPES,
+    REVISION_NAME,
+    SERVED_PATH,
+)
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
@@ -49,6 +55,7 @@ from leaf.source.file_bindings import (
     read_file,
     save_file,
 )
+from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -381,6 +388,13 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         return endpoint.content(204, "image/x-icon", b"")
     if path.startswith("/revisions/") or SERVED_PATH.fullmatch(path):
         if (served := _serve_page_path(endpoint)) is not None:
+            # The one media type that is a document opens as a picture, as a bound
+            # file's neighbors do (`http_assets.serve_file_beside`). A recording's own
+            # player fetches it, which this policy would refuse.
+            if path.startswith(f"/{MEDIA_DIR}/") and served.headers[
+                "Content-Type"
+            ].startswith(MEDIA_TYPES[".svg"]):
+                served.headers["Content-Security-Policy"] = "sandbox"
             return served
     return endpoint.json({"error": "not found"}, 404)
 
@@ -389,6 +403,25 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
     if not endpoint.source.writable:
         return endpoint.refuse("the preview server is read-only", 403)
     return None
+
+
+def capture_gate(endpoint: RouteEndpoint) -> Response | None:
+    """Answer what the runtime sends of its own accord from a page shown from a capture
+    (`page_snapshot.PageSnapshot`), which records nothing, or from one of its samples:
+    an error report with no content, and a bookkeeping event, such as the `read` a page
+    sends once it has shown an agent message whole, as refused for good, so the page
+    doesn't send it again. Neither answer is an error status, because Chrome reports a
+    failed fetch as a console error, which a check of the page would count against it.
+    A page that writes without a gesture still meets `writable_gate`'s refusal."""
+    if endpoint.interaction_owner().source.writable:
+        return None
+    kind = endpoint.posted.get("kind")
+    if kind != "error" and kind not in kinds_declaring("bookkeeping"):
+        return None
+    endpoint.housekeeping = True
+    if kind == "error":
+        return endpoint.content(204, "application/json", b"")
+    return endpoint.refuse("a capture records no reading", 200)
 
 
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:
@@ -610,7 +643,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     ),
     "/api/event": PostRoute(
         accept_event_route,
-        (writable_gate, layer_gate, body_gate),
+        (capture_gate, writable_gate, layer_gate, body_gate),
         events=True,
     ),
 }

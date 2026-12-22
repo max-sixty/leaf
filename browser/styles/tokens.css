@@ -189,8 +189,8 @@
      colourful palette's neutrals stay neutral and a grey one's stay grey. The steps and
      factors are those that give the reading theme the palette it was tuned to by hand,
      each colour within two levels of one channel. The axes are scaled rather than
-     `oklch()`'s chroma because Chromium reads a near-grey colour's hue as none there,
-     which drew these neutrals pink (browser/browser-support.md). */
+     `oklch()`'s chroma because Chromium 158 and 159 read a near-grey colour's hue as
+     none there, which drew these neutrals pink. */
   --lf-paper: Canvas;
   --lf-ink: CanvasText;
   /* The accent marks where the machinery points — a link, the active milestone,
@@ -543,9 +543,9 @@
      - A drawing's part, a shape or a group of them: any tier along the contour of each
        shape it draws (element-marks.css).
 
-     Where a box's band stands, which the box decides and the mark never does. The box
-     states it once, as `--lf-ring-at`, in the rule that draws its face rather than one
-     that waits for focus. Every mark is the box's own outline standing at it
+     Where it stands: the box decides where its band stands, and the mark never does.
+     The box states it once, as `--lf-ring-at`, in the rule that draws its face rather
+     than one that waits for focus. Every mark is the box's own outline standing at it
      (element-marks.css), so focus and references share one perimeter. A box that states
      none stands its focus ring and its marks at a control's gap if it takes a press and
      at a region's gap if not. A rule names the token of the box's kind, never a length
@@ -619,11 +619,10 @@
   --lf-series-5: light-dark(#8c2d2a, #b13d54);
   /* `position-visibility`'s value that hides a box once its anchor is out of sight, in
      the spelling this engine reads. The CSS working group renamed `anchors-visible` to
-     `anchor-visible`: Chromium 157 and WebKit 27 read both, Chromium 158 warns on the
-     plural in the console, where `page check --render` reports it against the page, and
-     Firefox 159 reads only the plural. A custom property's value is parsed only where a
-     declaration uses it, so no engine meets the spelling it doesn't take
-     (browser/browser-support.md, "Two spellings of position-visibility"). */
+     `anchor-visible`. Older browsers, such as Firefox 159, read only the plural, and
+     Chromium from 158 warns on the plural in the console, where `page check --render`
+     reports it against the page. A custom property's value is parsed only where a
+     declaration uses it, so no engine meets the spelling it doesn't take. */
   --lf-anchor-visible: anchors-visible;
 }
 @supports (position-visibility: anchor-visible) {
@@ -783,12 +782,12 @@
   );
   --lf-link-underline: color-mix(in srgb, var(--lf-accent) 35%, transparent);
   /* A pressable never wears the accent as a solid fill: the accent is its ink and its
-     hairline, and this tint is the disc or ground that rises under it on hover, or that
-     a reaction the user added rests on. It is the card with a tenth of the accent in
-     it, and the accent goes in at several times its chroma, so the tint keeps the
-     accent's hue: mixed in as it stands, a blue and a cream card cancel to grey,
-     which reads as a disabled control. The chroma is capped at the reading accent's,
-     so a vivid brand colour tints no more strongly than the default does. */
+     hairline, and this tint is the disc or ground that rises under it on hover. It is
+     the card with a tenth of the accent in it, and the accent goes in at several times
+     its chroma, so the tint keeps the accent's hue: mixed in as it stands, a blue and a
+     cream card cancel to grey, which reads as a disabled control. The chroma is capped
+     at the reading accent's, so a vivid brand colour tints no more strongly than the
+     default does. */
   --lf-accent-tint: light-dark(
     color-mix(
       in oklab,

@@ -545,11 +545,14 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
 ):
     """The native host runs an unavailable or failing external launcher. A follower
     that cannot spawn, cannot start, or exits with an error says so in the
-    transcript, with its stderr, and the band offers a retry."""
+    transcript, with its stderr as written, which uv opens with the error and closes
+    with a hint, and the band offers a retry."""
     launcher = tmp_path / "bin" / "leaf"
     if failure == "exit":
         launcher.parent.mkdir()
-        launcher.write_text('#!/bin/sh\necho "launcher failed" >&2\nexit 255\n')
+        launcher.write_text(
+            "#!/bin/sh\nprintf 'error: launcher failed\\nhint: try\\n' >&2\nexit 255\n"
+        )
         launcher.chmod(0o755)
     driven = ClaudeCode(
         spawn,
@@ -560,16 +563,37 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
     diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "spawn":
         assert diagnostic == (
-            "Leaf: the pages follower could not start: Error: host cannot spawn"
+            "the pages follower could not start: Error: host cannot spawn"
         )
     elif failure == "startup":
-        assert diagnostic.startswith("Leaf: the pages follower failed: "), diagnostic
+        assert diagnostic.startswith("the pages follower failed: "), diagnostic
         assert "bin/leaf" in diagnostic, diagnostic
     else:
         assert diagnostic == (
-            "Leaf: the pages follower exited with code 255: launcher failed"
+            "the pages follower exited with code 255: error: launcher failed\nhint: try"
         )
     wait_for_pause(driven)
+    driven.quit()
+
+
+def test_native_windows_is_told_that_leaf_cannot_run_there(
+    spawn, sessionless, tmp_path
+):
+    """Native Windows can't start the launcher, so the module says where Leaf runs, once
+    for the session."""
+    driven = ClaudeCode(
+        spawn, "cc-windows", {"pluginRoot": str(tmp_path), "env": {"OS": "Windows_NT"}}
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    driven.emit(
+        "classic.UserPromptSubmit",
+        {"hook_event_name": "UserPromptSubmit", "session_id": driven.session},
+    )
+    assert "native Windows can't run it" in driven.diagnostics.get(
+        timeout=STATED_TIMEOUT
+    )
+    driven.settle()
+    assert driven.diagnostics.empty()
     driven.quit()
 
 

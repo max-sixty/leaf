@@ -3,7 +3,9 @@
 import json
 import os
 import re
+import shlex
 import socket
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,6 +14,7 @@ import pytest
 from interact_support import (
     COMMAND_SUBJECTS,
     FLOW_PAGE,
+    LEAF_COMMAND,
     PAGE,
     PLAN_OPENING,
     ROOT,
@@ -615,7 +618,7 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "Act?"}
     )
 
-    def reply(on):
+    def reply(target):
         return leaf(
             "thread",
             "reply",
@@ -624,13 +627,13 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
             "--text",
             "Assigned:\n\n"
             f'<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"'
-            f' state="working" on="{on}"><strong>Worker</strong>'
+            f' state="working" target="{target}"><strong>Worker</strong>'
             "</lf-test-worker></lf-test-plan>",
         )
 
     dangling = reply("nowhere")
     assert dangling.exit_code != 0
-    assert 'on="nowhere" names no element' in words(dangling.output)
+    assert 'target="nowhere" names no element' in words(dangling.output)
 
     assigned = reply("goal")
     assert assigned.exit_code == 0, assigned.output
@@ -798,6 +801,44 @@ def test_a_body_reads_only_piped_stdin(monkeypatch):
     with open(read) as piped:
         monkeypatch.setattr(sys, "stdin", piped)
         assert cli_model.read_body(None, None) == "Checked the label row."
+
+
+@pytest.mark.parametrize(
+    ("redirect", "refusal"),
+    [
+        ("", "json"),
+        ("2>&1 | cat", "json"),
+        (">/dev/null", "words"),
+        ("| cut -c1-9", "words"),
+        (">/dev/null 2>&1", "nothing"),
+        ("2>&-", "json"),
+    ],
+)
+def test_a_refusal_survives_a_result_thrown_away(tmp_path, redirect, refusal):
+    """An agent that throws a command's result away, or cuts it, still reads why the
+    command was refused, on stderr. One whose streams are the same reads the JSON
+    alone, so what parses that stream still can. Its shell captures both streams in
+    one place, as a harness's does. One that closes stderr has only the JSON."""
+    page = tmp_path / "missing"
+    command = [*LEAF_COMMAND, "page", "state", str(page)]
+    done = subprocess.run(
+        f"{shlex.join(command)} {redirect}",
+        shell=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    shown = done.stdout
+    # A pipeline exits as its last command does.
+    assert done.returncode == (0 if "|" in redirect else 1), shown
+    if refusal == "json":
+        assert "no page at" in json.loads(shown)["error"]
+    elif refusal == "words":
+        assert f"leaf: no page at {page}" in shown
+    else:
+        assert shown == ""
 
 
 def _commands(group, path=()):

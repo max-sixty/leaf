@@ -90,6 +90,7 @@ export function fitShotGeometry({
     crop: Boolean(crop),
     focus: Boolean(focus),
     lengths: {
+      room,
       "frame-width": width * scale,
       "viewport-width": viewportWidth,
       "viewport-height": viewportHeight,

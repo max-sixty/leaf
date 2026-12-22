@@ -42,7 +42,7 @@ the decisions behind them:
   a command's ID names a widget or a message in one address space.
 - Historical references never veto a revision: wording, placement, subjects and
   vocabulary may all change. The check reports the threads that move (events.md,
-  "Anchors"), and activation records them in the same page transaction as the
+  "Revisions"), and activation records them in the same page transaction as the
   revision.
 - The check captures the revision (`revision_artifact.capture_artifact`) whenever
   the page's vocabulary reads, whatever the markup holds, so one run reports both.
@@ -115,6 +115,9 @@ records that window's size as the reader's. The other site can't read the page o
 to it itself, since fetches, frames and form posts from another site carry no `Lax`
 cookie. Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image types, so neither can become a script module.
+An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+An agent's message is refused where it holds markup turbohtml's sanitizer removes under
+every policy (`message-markup`).
 
 ## Browser validation
 

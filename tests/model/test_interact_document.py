@@ -514,19 +514,19 @@ def test_an_interrupted_capture_never_publishes_a_partial_revision(
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
     )
-    link = artifact_model.os.link
+    replace = artifact_model.os.replace
 
     def interrupt_commit(source, destination):
         raise OSError("interrupted before the activation marker")
 
-    monkeypatch.setattr(artifact_model.os, "link", interrupt_commit)
+    monkeypatch.setattr(artifact_model.os, "replace", interrupt_commit)
     with pytest.raises(OSError, match="activation marker"):
         revisioning_model.activate_source(page_dir)
     assert files_model.latest_revision(page_dir) == previous
     assert previous is not None
     assert artifact_model.read_artifact(page_dir, previous).html == PAGE.encode()
 
-    monkeypatch.setattr(artifact_model.os, "link", link)
+    monkeypatch.setattr(artifact_model.os, "replace", replace)
     recovered = revisioning_model.activate_source(page_dir)
     assert recovered.error is None and recovered.revision == previous + 1
     assert recovered.revision is not None
@@ -4161,9 +4161,9 @@ def _palette(theme, look, half):
 def test_the_series_palette_clears_the_floors_it_claims_to():
     """The theme's comment beside these tokens tells the next editor to check them rather
     than look at them, and this test checks the series steps, as the render check's
-    UNREAD_SYNTAX checks the syntax roles. A line chosen by eye can put two steps, such as
-    a blue and a plum, close enough under simulated deuteranopia to be one colour to a
-    user who has no way to tell us.
+    `unread-syntax` finding checks the syntax roles. A line chosen by eye can put two
+    steps, such as a blue and a plum, close enough under simulated deuteranopia to be
+    one colour to a user who has no way to tell us.
 
     Every pair rather than the neighbours, because a stacked bar puts any two of them
     edge to edge, and both palettes, because the dark steps are stepped against a

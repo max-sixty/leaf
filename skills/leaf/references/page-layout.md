@@ -143,7 +143,8 @@ Keep each region's primary evidence and active decision visible on a ~720px-tall
 window (`authoring-on-me.md`, "On the page"). While the workspace is full-height, a
 workspace or pane `<footer>` stays pinned as long bodies scroll, a non-pane body scrolls
 as a whole (`overflow: auto`), stacked pane rows share the remaining height
-(`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. When the
+(`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. A pane
+too short for its footer and a line of its body scrolls as a whole too. When the
 workspace flows, panes grow with content.
 
 For a queue of items decided one at a time, make the body a side-list view holder (such as

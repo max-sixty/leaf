@@ -304,6 +304,7 @@ def test_two_playgrounds_on_one_page_validate_their_own_values(instance_input_re
                     "widget": widget,
                     "detail": {
                         "values": {"count": count},
+                        "changed": ["count"],
                         "instruction": "Use this count.",
                     },
                     "answered": True,

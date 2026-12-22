@@ -57,6 +57,7 @@ from leaf.serving.http_routes import (
     handle_get,
     named_revision,
     revision_layer,
+    serve_artifact_resource,
 )
 from leaf.serving.http_security import (
     CACHE_CONTROL,
@@ -142,9 +143,9 @@ class PageEndpoint:
         # Empty on the ordinary one-page server. A published site and a sample's child
         # serve beneath a prefix, and only Leaf-owned routes are rewritten under it.
         self.page_root = page_root
-        # The layer identity this answer speaks: none until `_answer` names the
-        # layer of the revision the tab reads, narrowed by a route to the revision it
-        # actually served.
+        # The layer identity this answer speaks: none until `_get` or `_answer` names
+        # the layer of the revision the tab reads, narrowed by a route to the revision
+        # it actually served.
         self.response_layer = ""
         # The revision a POST's layer gate held it to (`http_routes.layer_gate`): the
         # one the tab named, or the active one when it named none. None until that gate runs.
@@ -519,8 +520,8 @@ class PageEndpoint:
                 if prepare:
                     self.body_unread = True
                 return self.json({"error": ANOTHER_PAGE}, 409)
-            self.response_layer = self._named_layer()
             if prepare:
+                self.response_layer = self._named_layer()
                 self.posted, self.posted_error = prepare()
                 prepared = True
             return route()
@@ -643,6 +644,10 @@ class PageEndpoint:
         return response
 
     def _get(self) -> Response:
+        # A resource names its own layer, and a document load asks for hundreds.
+        if (resource := serve_artifact_resource(self)) is not None:
+            return resource
+        self.response_layer = self._named_layer()
         return handle_get(self)
 
     @cached_property

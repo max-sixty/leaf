@@ -332,10 +332,10 @@ def test_product_pages_select_the_sources_packages(site):
         ], page.name
 
 
-@pytest.mark.parametrize("name", ["index", "using", "how-it-works"])
+@pytest.mark.parametrize("name", ["index", "how-it-works", "internals"])
 def test_published_product_page_renders(site, browser, name):
     """The render check passes the published product pages: the landing page, a
-    guide of prose, tables and a live sample, and the page that holds every widget
+    guide of prose, tables and live samples, and the page that holds every widget
     the docs use. The other routes share their sheet and parts, and
     `test_every_product_route_is_a_live_leaf_page` opens each of them."""
     product = site_build.product_page(site, f"{name}.html")
@@ -705,7 +705,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
         {
             "version": version,
             "revision": revision,
-            "url": f"/examples/{name}/versions/v{version}.html",
+            "url": f"/versions/v{version}.html",
         }
         for version, revision in sorted(mappings.items())
     ]
@@ -714,14 +714,13 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     current = site_page.served_versions(page, "api/state")
     assert current["active"]["revision"] == mappings[2]
     assert current["active"]["version"] == 2
-    assert current["active"]["url"].startswith(
-        f"/examples/{name}/revisions/r{mappings[2]}-"
-    )
+    assert current["active"]["url"].startswith(f"/revisions/r{mappings[2]}-")
     assert current["active"]["label"] == "v2"
     assert current["versions"] == versions
 
     expect(panel_menu(page, "versions").locator(".lf-fp-version")).to_have_count(2)
-    compare_with(page, 1)
+    with page.expect_request(f"{url}versions/v1.html"):
+        compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
 
     panel_menu(page, "versions").locator(
@@ -1227,7 +1226,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
                 f"{name}: the table of contents has no links"
             )
         assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
-        if name == "how-it-works.html":
+        if name == "internals.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
             diagram = page.locator("#agent-browser-architecture")

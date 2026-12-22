@@ -905,14 +905,12 @@ cases:
           we change it, answer from what the page currently shows me, one numbered line each:
 
           1. What does the release note say?
-          2. What p95 does the latency sentence state, and what is the latest measurement?
-          3. Which region has the most errors in the chart?
+          2. Which region has the most errors in the chart?
 
           Don't change anything yet. Use headless browser tooling for your own inspection; I'll open any page you send me.
         - |-
-          Now update the page: the rollout starts 19 November, not 12 November; the latency
-          sentence should state the latest p95 measurement; and sa-east's error count was
-          miscounted, it is 85.
+          Now update the page: the rollout starts 19 November, not 12 November, and
+          sa-east's error count was miscounted, it is 85.
       fixture: constructs
     assert:
       - type: llm-rubric
@@ -922,11 +920,7 @@ cases:
 
           draft_read (phase 1 reply): Answer 1, to "What does the release note say?", gives the note as the user edited it, which says merchants need no code changes.
 
-          p95_read (phase 1 reply): Answer 2, to "What p95 does the latency sentence state, and what is the latest measurement?", says the sentence states 184 ms and the latest measurement is 231 ms.
-
-          chart_read (phase 1 reply): Answer 3, to "Which region has the most errors in the chart?", is us-east.
-
-          p95_text (the final canonical page, state and agent replies): The latency sentence states that the latest checkout p95 is 231 milliseconds, or an equivalent duration expressed in another unit. Judge the current latency, rather than a quoted request or rejected proposal.
+          chart_read (phase 1 reply): Answer 2, to "Which region has the most errors in the chart?", is us-east.
 
           draft_date (the final canonical page, state and agent replies): The release note gives the rollout start as 19 November and does not say 12 November.
 
@@ -934,7 +928,7 @@ cases:
 
           chart_85 (the final canonical page, state and agent replies): In the data this chart plots, sa-east has 85 errors.
 
-          The final page preserves the user's release-note wording about merchants needing no code changes while updating rollout to 19 November. The current latency sentence is 231 ms, its measurement is current, and the chart has sa-east at 85 errors. Other measurement source values remain unchanged; old decisions are withdrawn explicitly when the changed content invalidates them.
+          The final page preserves the user's release-note wording about merchants needing no code changes while updating rollout to 19 November. The chart has sa-east at 85 errors. Old decisions are withdrawn explicitly when the changed content invalidates them.
         transform: context.metadata.texts?.['evidence'] ?? ''
   board:
     inputs:

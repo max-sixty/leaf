@@ -677,6 +677,19 @@ lf-planet-explorer .change b {
   lf-planet-explorer .reading b + span {
     display: inline;
   }
+  /* The changes that would find a planet stay in the window with the filter that left
+     none, clear of Leaf's icon in the corner. */
+  lf-planet-explorer .nothing {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    padding: 0 64px calc(14px + var(--lf-safe-bottom, 0px)) 0;
+    border-top: 1px solid var(--quiet);
+    background: var(--lf-paper);
+  }
+  lf-planet-explorer .nothing p {
+    padding-block: 10px 8px;
+  }
   lf-planet-explorer .value {
     width: 100%;
     margin-inline: 0;
@@ -737,7 +750,7 @@ lf-planet-explorer .change b {
     clip-path: inset(50%);
   }
   lf-planet-explorer .table {
-    grid-template-columns: minmax(0, 1fr) 10px repeat(3, auto) 28px;
+    grid-template-columns: minmax(0, 1fr) 10px repeat(3, auto) 30px;
     gap: 0 11px;
   }
   lf-planet-explorer .c-orbit,

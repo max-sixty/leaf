@@ -412,6 +412,7 @@ adds another branch or flag, ask first whether the approach is wrong.
 - Land through a GitHub pull request, which squash-merges to `main` (use `wt merge` only
   when asked). Tend reviews it, and merges it on approval if CI has passed by then.
   Otherwise the session that opened it merges it (`gh pr merge --squash`) once Tend has
-  approved its current head and CI passes. A failure that `main` also shows doesn't
+  approved its current head and CI passes. Code written by anyone but the maintainer or
+  Tend waits for the maintainer to merge it. A failure that `main` also shows doesn't
   block the merge. A Tend review that comments instead of approving holds the merge
   until its finding is fixed or, for a change the maintainer decides, they approve.

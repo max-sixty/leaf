@@ -60,6 +60,14 @@ def _inotify_instances():
     return instances
 
 
+def _finish(waiting):
+    """Await `waiting` on a thread of its own. Once a browser test has run in this
+    process, Playwright keeps an event loop running on the main thread, where
+    `asyncio.run` refuses to start another."""
+    with ThreadPoolExecutor(1) as thread:
+        thread.submit(asyncio.run, asyncio.wait_for(waiting, STATED_TIMEOUT)).result()
+
+
 def test_a_watch_wakes_on_what_its_pass_read_moving(page_dir):
     """Between passes a watch follows the stamps of what the last pass read, so an
     append wakes it in a look rather than on a timer; with nothing moved it wakes
@@ -855,7 +863,7 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
         )
         assert watch.changes is not None
         looking = file_changes.changed([(watch.changes, watch.changes.mark())])
-        asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
+        _finish(looking)
     finally:
         watch.release()
     said = [json.loads(line) for line in capfd.readouterr().err.splitlines()]
@@ -907,7 +915,7 @@ def test_a_refused_directory_is_looked_at_while_another_keeps_changing(
     writer.start()
     try:
         looking = file_changes.changed([(changes, changes.mark())])
-        asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
+        _finish(looking)
         # The refusal costs only the waits on that directory.
         heard = file_changes.FileChanges({busy: False}, lambda _path: False)
         assert not heard.wait(heard.mark(), 2 * file_changes.REFUSED_LOOK_S)

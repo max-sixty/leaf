@@ -68,8 +68,8 @@
 
    `commentSide` chooses the side (`side-order`, `side-under-or-over`) for the thread's
    footprint rather than the box's, so the box stands where its card can. It counts
-   what the reading region can still scroll toward a side's room only where no side
-   shows the least height, since only opening scrolls to make room. A touch screen
+   what the reading region can still scroll toward a side's room only where neither
+   under nor over shows the least height. A touch screen
    prefers under because Leaf cannot read where the platform's selection menu stands.
    `commentPlacement` holds the side (`side-held`) until the boundary's `key`, the
    chrome over the columns the surface landed across, or `extent`'s width changes.
@@ -747,8 +747,8 @@ export function commentSide({
   if (fitsBelow !== fitsAbove) return fitsBelow ? "bottom" : "top";
   if (coarse && below.reachable >= LEAST_HEIGHT) return "bottom";
   // Where both show it, the side showing more room: growing never scrolls the page
-  // (`size-page-still`), so what shows is all the room an answer arriving has. Where
-  // neither does, opening scrolls to make the room (`makeRoom`), so scroll counts.
+  // (`size-page-still`), so an answer arriving under the text has only the room that
+  // shows. Where neither does, the room depends on what opening can scroll (`makeRoom`).
   const [down, up] = fitsBelow
     ? [below.shown, above.shown]
     : [below.reachable, above.reachable];

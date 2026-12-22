@@ -764,11 +764,8 @@ def test_news_at_a_card_s_end_shows_where_its_held_edge_keeps_the_reply_still(
 
 
 def test_the_answer_to_a_comment_sent_low_in_the_window_shows_whole(browser, serve):
-    """A comment on words low in the window, with no room beside them, stands on the
-    side that shows more room, since nothing the agent sends scrolls the page to make
-    more (comment-placement.js, `commentSide`). So the agent's progress and then its
-    answer show whole as each lands, rather than past the card's foot behind New reply
-    in a card the window's foot holds under the words."""
+    """The agent's progress and then its answer show whole as each lands in the card of
+    a comment on words low in the window, with no room beside them."""
     page = open_page(
         browser,
         serve(

@@ -88,9 +88,9 @@ test("left of the words when only that side holds the card", () => {
   assert.equal(side(block(400, 880, 300, 500)), "left");
 });
 
-test("under or over by the room it shows, which is all an answer arriving has", () => {
+test("under or over by the room it shows, not the room the page can scroll to make", () => {
   // More shows over the paragraph than under it, though the page could scroll further
-  // down: growing never scrolls the page, so the card stands over it.
+  // down.
   const low = block(40, 1240, 500, 700);
   assert.equal(side(low, { scrolled: 100 }), "top");
 });
@@ -103,10 +103,9 @@ test("where neither side shows a surface, by the room the page can make", () => 
   assert.equal(side(tall, { scrolled: 2150 }), "top");
 });
 
-test("where both sides can make the whole room, the one that shows more takes it", () => {
-  const at = (scrolled) =>
-    side(block(40, 1240, 1400 - scrolled, 1600 - scrolled), { scrolled });
-  assert.deepEqual([900, 1300].map(at), ["top", "bottom"]);
+test("where the page can make the same room on both sides, the one that shows more takes it", () => {
+  assert.equal(side(block(40, 1240, 100, 800)), "top");
+  assert.equal(side(block(40, 1240, 90, 790)), "bottom");
 });
 
 test("a touch screen takes under wherever the page can make a surface's least room", () => {

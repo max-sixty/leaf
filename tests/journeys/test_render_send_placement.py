@@ -446,8 +446,7 @@ def test_send_grows_thread_around_the_words(
         assert edges == pytest.approx([edges[0]] * len(edges), abs=0.75), edges
         if size == (1024, 844) and at == 0.12:
             # Reopening on a shorter window keeps both the page's words and the card in
-            # view: the card stands whole in the room and clear of the words, on the
-            # side that shows more room (`side-under-or-over`).
+            # view: the card stands whole in the room and clear of the words.
             card.locator(".lf-margin-preview-close").click()
             resized(page, 1024, 600)
             page.locator(on.block).evaluate(

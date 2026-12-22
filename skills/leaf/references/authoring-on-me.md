@@ -13,9 +13,9 @@ serve, would notice and could want differently, or a step that can't be undone. 
 the rest yourself, and say what you chose.
 
 Say why the choice arises, what each option would change in a case the user can picture,
-and what it costs. Work that out from the code, since notes rarely say it and it can
-change which option is best. Put the code's names, line counts and timings behind a
-disclosure.
+and what it costs. Work that out by reading or running the code, since notes rarely say
+it and it can change which option is best. Put the code's names, line counts and timings
+behind a disclosure.
 
 Let the user judge each option by its result rather than a description of it, whether
 the change shows on a screen or only in how the code behaves: something to operate, a

@@ -164,12 +164,10 @@ an activity feed (such as `lf-activity`).
 ## The On lists
 
 The user's **On Me** list holds everything waiting on them: each decision your work
-leaves to them, whether or not your next step depends on it, and each answer, permission,
-review, or outside action you need. That includes every option you present for their
-judgment, not only the one you recommend. Register each by a route below (grouped per
-`authoring-on-me.md`) and keep it until decided or withdrawn; prose questions, headings,
-status lines, and chat don't appear on On Me, and informational material
-doesn't belong there.
+leaves to them, and each answer, permission, review, or outside action you need. Register
+each by a route below (grouped per `authoring-on-me.md`) and keep it until decided or
+withdrawn; prose questions, headings, status lines, and chat don't appear on On Me, and
+informational material doesn't belong there.
 
 On Me also lists failed user updates; your list is **On <your name>**. Pressing `m` steps
 through On Me in page order (numbered keys `1`–`9` answer widget questions; message

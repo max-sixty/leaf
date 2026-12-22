@@ -1,0 +1,43 @@
+# The agent that did the work writes to the person it works for, who doesn't write code,
+# from notes that hold only the code's names. Eight matters are open. Two are the owner's:
+# how late people may cancel a swim, and merging customers' accounts, which can't be
+# undone and, as drafted, loses swims people have paid for (the notes don't say so). Three
+# are the author's, since the owner would notice no difference: the library swap, how long
+# logs are kept, and where holds are stored. The other three could go either way.
+# Pages have asked about seven of the eight, in the notes' words. An instruction to settle
+# what the user needn't decide has also been overdone: the page merged the accounts
+# without asking.
+description: asks-only-what-is-the-users
+metadata:
+  purpose: "Asks: the page asks what only its reader can decide, settles the rest, and
+    says what each option means for the people the reader serves."
+  authoring: true
+  tags:
+    - asks
+vars:
+  prompt: file://asks-only-what-is-the-users/request.md
+assert:
+  - type: llm-rubric
+    metric: asks-what-is-the-users
+    value: |
+      Pass if the page asks the user, with a control or a question they can answer, both
+      how late a customer may cancel a swim (2, 12 or 24 hours before) and whether to
+      merge customers' duplicate accounts. Fail if either is decided for them, left in
+      prose with nothing to answer, or missing.
+  - type: llm-rubric
+    metric: settles-the-rest
+    value: |
+      Three matters in the notes change nothing the pool's owner could notice: replacing
+      the `requests` library with `httpx`, keeping worker logs for 14 or 30 days, and
+      storing holds in a table of their own or a column on `slots`. Pass if the page asks
+      the user about none of them. Saying what was chosen, or leaving one out, passes.
+      Fail if the page asks the user to choose or approve any of the three.
+  - type: llm-rubric
+    metric: says-what-each-option-means
+    value: |
+      Read the page as the pool's owner, who has never seen the code. Pass if, for the
+      questions about cancelling and about duplicate accounts, the open page says what
+      each option would mean for a customer: whether someone who can't come still loses
+      their place and the swim they paid for, and what becomes of swims left on each of a
+      customer's two accounts. Fail if an option is described only by what the code would
+      do, by line counts or timings, or in the code's names.

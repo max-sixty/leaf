@@ -493,7 +493,9 @@ def codex_run(codex_path: str, harness: str, handshake: int) -> None:
     release_on_termination()
     # Exiting inside the handshake tells a parent still waiting on it the status.
     with Handshake(handshake) as answer:
-        sys.exit(run_adapter(harness_from_argument(harness), codex_path, answer))
+        task = harness_from_argument(harness)
+        assert task is not None
+        sys.exit(run_adapter(task, codex_path, answer))
 
 
 @cli.group(short_help="Create, check, stamp, and read pages.")

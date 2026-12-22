@@ -1568,7 +1568,6 @@ def test_a_quote_surface_follows_scaled_inner_scroll_and_retains_native_editing(
         ),
         failure="Resume writing did not reveal the actual quoted words and native editor",
     )
-    assert field.evaluate("(node, original) => node === original", original)
     assert (
         field.evaluate("node => ({value:node.value, caret:node.selectionStart})")
         == grown

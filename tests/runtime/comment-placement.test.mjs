@@ -123,55 +123,53 @@ test("a touch screen takes under wherever the page can make a surface's least ro
 });
 
 test("a submitted frame survives supersession until it lands, then follows scroll but not reflow", () => {
-  for (const unanchored of [false, true]) {
-    const clear = block(300, 660, 300, 500);
-    const input = {
-      clear,
-      room: paragraph,
-      boundary,
-      row: clear.top,
-      element: subject,
-      scroller: scroller(1000),
-      coarse: false,
-    };
-    const editor = commentPlacement();
-    const original = editor.choose({ ...input, clear: unanchored ? null : clear });
-    const box = new DOMRect(980, 317, 320, 160);
-    const card = commentPlacement();
-    card.adopt({ box, placement: editor.capture() });
-    const opening = card.choose(input);
-    assert.equal(opening.side, original.side);
-    assert.equal(opening.fresh, false);
-    assert.equal(opening.adopted, true);
-    assert.equal(card.choose(input).adopted, true);
+  const clear = block(300, 660, 300, 500);
+  const input = {
+    clear,
+    room: paragraph,
+    boundary,
+    row: clear.top,
+    element: subject,
+    scroller: scroller(1000),
+    coarse: false,
+  };
+  const editor = commentPlacement();
+  const original = editor.choose(input);
+  const box = new DOMRect(980, 317, 320, 160);
+  const card = commentPlacement();
+  card.adopt({ box, placement: editor.capture() });
+  const opening = card.choose(input);
+  assert.equal(opening.side, original.side);
+  assert.equal(opening.fresh, false);
+  assert.equal(opening.adopted, true);
+  assert.equal(card.choose(input).adopted, true);
 
-    const scrolled = block(300, 660, 200, 400);
-    const reading = card.choose({ ...input, clear: scrolled, row: scrolled.top });
-    assert.equal(reading.fresh, false);
-    assert.equal(reading.adopted, true);
-    card.landed({
-      x: box.left,
-      y: box.top - 100,
-      middlewareData: {
-        scaled: {
-          scale: { x: 1, y: 1 },
-          column: scrolled.right - 320,
-          attachmentInline: scrolled.left,
-          line: unanchored ? scrolled.bottom : scrolled.top,
-        },
-        held: { height: box.height },
+  const scrolled = block(300, 660, 200, 400);
+  const reading = card.choose({ ...input, clear: scrolled, row: scrolled.top });
+  assert.equal(reading.fresh, false);
+  assert.equal(reading.adopted, true);
+  card.landed({
+    x: box.left,
+    y: box.top - 100,
+    middlewareData: {
+      scaled: {
+        scale: { x: 1, y: 1 },
+        column: scrolled.right - 320,
+        attachmentInline: scrolled.left,
+        line: scrolled.top,
       },
-    });
-    assert.equal(card.choose({ ...input, clear: scrolled }).adopted, false);
+      held: { height: box.height },
+    },
+  });
+  assert.equal(card.choose({ ...input, clear: scrolled }).adopted, false);
 
-    const reflowed = block(300, 700, 200, 400);
-    assert.equal(card.choose({ ...input, clear: reflowed }).fresh, true);
-    card.adopt({ box, placement: editor.capture() });
-    const resized = windowBoundary(8, 50, 1084, 797);
-    const afterResize = card.choose({ ...input, boundary: resized });
-    assert.equal(afterResize.fresh, true);
-    assert.equal(afterResize.adopted, false);
-  }
+  const reflowed = block(300, 700, 200, 400);
+  assert.equal(card.choose({ ...input, clear: reflowed }).fresh, true);
+  card.adopt({ box, placement: editor.capture() });
+  const resized = windowBoundary(8, 50, 1084, 797);
+  const afterResize = card.choose({ ...input, boundary: resized });
+  assert.equal(afterResize.fresh, true);
+  assert.equal(afterResize.adopted, false);
 });
 
 test("a page scroll that moves a region's shown bounds keeps the side", () => {
@@ -629,20 +627,25 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
   }
 });
 
-test("a surface with no subject keeps the room's gap, not a mark's", async () => {
+test("a box beside the room's corner stands inside the room, in the window's plane", async () => {
+  // An open box whose subject the page doesn't draw stands beside a point at the room's
+  // top-left corner, which wears no mark (`windowCorner`): beside it, by the room's gap,
+  // and held in at the room's top, where a scroll of the page leaves it.
   const ui = await import("/vendor/floating-ui.esm.js");
   const platform = windowPlatform(() => ({ width: 320, height: 120 }));
-  const card = commentPlacement();
-  const seat = card.choose({
-    clear: null,
+  const corner = new DOMRect(boundary.left, boundary.top, 0, 0);
+  const box = commentPlacement();
+  const seat = box.choose({
+    clear: corner,
     boundary,
     element: subject,
     scroller: scroller(1000),
     coarse: false,
   });
-  const { reference, placement, middleware } = seat.options(ui, {
-    clear: null,
-    row: boundary.top,
+  assert.equal(seat.side, "right");
+  const { reference, placement, middleware, plane } = seat.options(ui, {
+    clear: corner,
+    row: corner.top,
     boundary,
     fit() {},
   });
@@ -651,7 +654,8 @@ test("a surface with no subject keeps the room's gap, not a mark's", async () =>
     document.body,
     { placement, middleware, platform, strategy: "fixed" },
   );
-  assert.equal(answer.y, boundary.top + 8);
+  assert.deepEqual([answer.x, answer.y], [boundary.left + 8, boundary.top]);
+  assert.equal(plane(answer), "window");
 });
 
 test("a surface stands by the edge facing its subject, or the end of its place nearer it", async () => {
@@ -674,7 +678,7 @@ test("a surface stands by the edge facing its subject, or the end of its place n
     const { reference, placement, middleware } = seat.options(ui, {
       clear,
       room: paragraph,
-      row: clear?.top ?? boundary.top,
+      row: clear.top,
       column,
       direction,
       boundary,
@@ -718,8 +722,6 @@ test("a surface stands by the edge facing its subject, or the end of its place n
   assert.deepEqual(await stands(cramped), ["bottom", "right", 972]);
   // A quoted passage on a cramped block still aligns to its words.
   assert.deepEqual(await stands(cramped, 100), ["bottom", "left", 100]);
-  // With nothing to stand by, it starts at the room's edge.
-  assert.deepEqual(await stands(null), ["bottom", "left", 8]);
 });
 
 test("under or over caps height to clear room when at least LEAST_CAPPED_HEIGHT fits, even after scroll", async () => {

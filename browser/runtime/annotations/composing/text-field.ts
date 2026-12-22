@@ -114,7 +114,7 @@
  * connecting field never collapses the scrollport before it has content.
  *
  * CodeMirror isn't part of the page's opening: it loads once the page has presented
- * (field-editor.js, `loadFieldEditor`), well before a reader usually starts writing, so
+ * (field-editor.js), well before a reader usually starts writing, so
  * arriving in a field still builds its editor in the same turn. A field that must build
  * sooner, holding words before then or with the user arriving in it, keeps a rendering
  * hold until CodeMirror arrives, draws its words plain in the empty line's place, and
@@ -189,8 +189,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import { loadFieldEditor } from "./field-editor.js";
-import { differing } from "./field-editor-reading.js";
+import { differing } from "../../lib/text-alignment.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { keeps } from "../../lib/keeps.js";
@@ -417,17 +416,18 @@ sheet.replaceSync(`
   .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);
 
-type FieldEditor = Awaited<ReturnType<typeof loadFieldEditor>>;
+type FieldEditor = typeof import("./field-editor.js");
 
 /** The words, selection and undo history a field holds, as data another field takes up
  *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
- *  editor's state. */
+ *  editor's state and how far the field was scrolled through its words. */
 export type FieldHeld =
   | { readonly kind: "draft"; readonly text: string; readonly draft: Draft }
   | {
       readonly kind: "state";
       readonly text: string;
       readonly state: EditorState;
+      readonly scrolled: number;
       readonly module: FieldEditor;
     };
 
@@ -437,7 +437,9 @@ export type FieldHeld =
 // CodeMirror loaded with the page; a field that must draw before then asks for it
 // sooner.
 let editor: FieldEditor | null = null;
-const loadEditor = () => loadFieldEditor().then((loaded) => (editor = loaded));
+let loading: Promise<FieldEditor> | null = null;
+const loadEditor = () =>
+  (loading ??= import("./field-editor.js")).then((loaded) => (editor = loaded));
 afterPresentation(loadEditor);
 
 // A field's words before it has an editor: the source, the selection, and the steps an
@@ -579,6 +581,8 @@ class LeafText extends HTMLElement {
   // reading runs on each scroll anyway for `corner-taken`, so the timeline would add two
   // registered properties and their keyframes and save no work.
   #overflow = sizeObserver(() => this.#measureOverflow());
+  // How far the field was last scrolled, which a field out of the page no longer says.
+  #scrolled = 0;
 
   #measureOverflow() {
     const content = this.#content;
@@ -729,9 +733,14 @@ class LeafText extends HTMLElement {
     this.addEventListener("dragenter", () => {
       if (!this.#view) this.#build();
     });
-    this.addEventListener("scroll", () => this.#measureOverflow(), {
-      passive: true,
-    });
+    this.addEventListener(
+      "scroll",
+      () => {
+        this.#scrolled = this.scrollTop;
+        this.#measureOverflow();
+      },
+      { passive: true },
+    );
     // DOM input changes the words before CodeMirror reads them, so its bracket opens
     // at `beforeinput`. Under EditContext the editor changes the words itself, and a
     // `beforeinput` may or may not come first (Chromium 160 sends one), so the
@@ -1172,7 +1181,13 @@ class LeafText extends HTMLElement {
       };
     }
     const state = content.kind === "view" ? content.view.state : content.state;
-    return { kind: "state", text: state.doc.toString(), state, module: content.module };
+    return {
+      kind: "state",
+      text: state.doc.toString(),
+      state,
+      scrolled: this.#scrolled,
+      module: content.module,
+    };
   }
 
   /** Take up the words, selection and undo history another field held (`held`),
@@ -1204,6 +1219,7 @@ class LeafText extends HTMLElement {
     }
     this.#paintRest();
     this.#paintEmpty();
+    if (held.kind === "state") moveScrollerBy(this, held.scrolled - this.scrollTop);
     this.#measureOverflow();
     fieldMoved(this);
   }

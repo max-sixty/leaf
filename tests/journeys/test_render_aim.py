@@ -530,11 +530,11 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
                 continue
             expect(field).to_have_js_property("value", words)
             if target == contents and width == 480:
-                # Authored CSS hides the contents at this width. The editor retains
-                # its native node and draft until the page gives the target room.
+                # Authored CSS hides the contents at this width. The box stands at the
+                # window's corner with its native node, draft and the user in it until
+                # the page gives the target room.
                 expect(page.locator(target).first).not_to_be_visible()
-                expect(field).not_to_be_visible()
-                assert not _draft_in_view(page, words, field)
+                assert _draft_in_view(page, words, field)
             else:
                 if not reply:
                     # The box stands on its target's plane: the page for a paragraph,

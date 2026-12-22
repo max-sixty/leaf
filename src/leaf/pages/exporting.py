@@ -83,6 +83,7 @@ from leaf.serving.revision_delivery import (
     compose_document,
     json_script,
     rebase_css,
+    runtime_element,
     runtime_settings,
 )
 from leaf.serving.served_state.service import PageStateService
@@ -387,6 +388,27 @@ def _page_data(page_dir: Path, document: SourceDocument, registry: dict) -> dict
     return data_of(read_data(page_dir, registry), bound)
 
 
+def _page_file_fetch(resources: Mapping[str, str | None]) -> str:
+    """The script that answers a page script's `fetch` of a file the page ships, by the
+    path the page names it by (`/page/…`), from the copy the file carries, since no
+    server is there to answer it (`http_routes._serve_page_file`)."""
+    files = {path: url for path, url in resources.items() if path.startswith("/page/")}
+    return runtime_element(
+        "script",
+        {},
+        f"""{{
+  const files = {json_script(files)};
+  const {{ fetch }} = window;
+  window.fetch = (input, init) => {{
+    const page = typeof input === "string" && input.startsWith("/page/");
+    const path = page && decodeURIComponent(
+      new URL(input, "https://page.invalid").pathname);
+    return fetch(files[path] ?? input, init);
+  }};
+}}""",
+    )
+
+
 def export_document(
     artifact: RevisionArtifact,
     document: SourceDocument,
@@ -470,6 +492,7 @@ def export_document(
         delivery=Delivery(
             address=address,
             inline_stylesheet=inliner.stylesheet,
+            head=_page_file_fetch(embedded_resources),
             import_map={
                 "imports": {
                     f"leaf:{path}": url for path, url in sorted(modules.items())

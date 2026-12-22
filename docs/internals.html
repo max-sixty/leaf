@@ -352,12 +352,13 @@ sequenceDiagram
               </figcaption>
             </figure>
             <p id="browser-and-server-reading">
-              Facts that depend on the whole log, such as which questions still wait on
-              the user, arrive with the server's reading rather than with the gesture.
-              The server computes every reading from the authored markup and the log,
+              The runtime draws at once what the gesture settles by itself, such as the
+              answer to the widget's own question. Facts that depend on the rest of the
+              log, such as whose turn a thread is, arrive with the server's reading. The
+              server computes every reading from the authored markup and the log,
               without running any widget's module, so the agent's deliveries, its
-              turn-end check and
-              <code>leaf page state</code> see the same state with no tab open.
+              turn-end check and <code>leaf page state</code> all read the same state,
+              even with no tab open.
             </p>
           </section>
           <section id="exchange">
@@ -372,7 +373,7 @@ sequenceDiagram
             <ol id="exchange-steps">
               <li id="exchange-author">
                 <strong>The agent prepares the page.</strong> It writes the
-                alternatives, checks the page, and opens its link.
+                alternatives, checks the page, and gives the user its link.
               </li>
               <li id="exchange-user">
                 <strong>The user chooses “Pause the producer”.</strong> The browser
@@ -448,6 +449,13 @@ sequenceDiagram
                     contracts, the bundled packages and the registry keys.
                   </td>
                 </tr>
+                <tr>
+                  <th scope="row"><a href="/data-structures/">Data structures</a></th>
+                  <td>
+                    Whoever reads or writes Leaf's records: every field of each event,
+                    each JSON file and the state the server sends.
+                  </td>
+                </tr>
               </tbody>
             </table>
           </section></lf-tab
@@ -498,11 +506,12 @@ sequenceDiagram
                   working directory.
                 </p>
                 <p id="handoff-runtime">
-                  <code>leaf page init</code> records the page’s package selection, its
-                  theme first. The Leaf serving the page supplies its runtime and
-                  composes the <a href="/extending/#layer">selected packages</a>. The
-                  agent authors its content using the HTML and Leaf elements described
-                  in <a href="/extending/#pages">Extending</a>.
+                  <code>leaf page init</code> records the packages the page selects,
+                  here the <code>reading</code> theme and <code>diagram</code>. The Leaf
+                  serving the page supplies its runtime and composes the
+                  <a href="/extending/#layer">selected packages</a>. The agent authors
+                  its content using the HTML and Leaf elements described in
+                  <a href="/extending/#pages">Extending</a>.
                 </p>
                 <p id="handoff-serving">
                   <code>leaf server start</code> starts the page’s HTTP server and
@@ -535,7 +544,9 @@ leaf server start ./review</code></pre>
                     <code>leaf page state ./review</code>, which returns current state
                     as JSON. <code>leaf page claim ./review</code> registers the current
                     session as the recipient of the page's updates without starting its
-                    server. Starting the server also makes that claim.
+                    server. Starting the server also makes that claim. One session holds
+                    a page at a time, so claiming a page takes it from the session that
+                    held it.
                   </p>
                 </details>
               </section>
@@ -647,11 +658,14 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     once the agent has acted on it; the log keeps the pick across later
                     revisions, so the revised HTML does not echo it. A pick on a widget
                     in a thread message receives a thread reply, because that message's
-                    HTML is fixed. Moving a card can require no answer; the agent still
-                    receives the event. Resolving a thread takes it off the user's list
-                    and leaves a comment the agent has not answered owed its reply,
-                    which goes into the resolved thread; the agent may reopen it. A
-                    multi-select question submits the choice when the user presses Done.
+                    HTML is fixed. Moving a card owes no answer, and Leaf delivers the
+                    move only where it changes work the agent has in hand. Otherwise the
+                    agent finds it in
+                    <code>leaf page state</code>. Resolving a thread takes it off the
+                    user's list. The agent still owes a reply to a comment it hasn't
+                    answered there; the reply goes into the resolved thread, which the
+                    agent may reopen. A multi-select question submits the choice when
+                    the user presses Done.
                   </p>
                   <p id="delivery-envelope">
                     A delivery is one JSON document, whose
@@ -743,7 +757,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
         "kind": "reply",
         "parent": "9d41b20f",
         "responds": "9d41b20f",
-        "ref": "6ba31df0:0:9d41b20f"
+        "ref": "6ba31df05c7e41d8:0:9d41b20f"
       }
     }
   ]
@@ -801,20 +815,18 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                 <h3>Wait for updates or finish</h3>
                 <p id="waiting-flow">
                   <code>leaf server start ./review</code> activates the source and
-                  leaves the page open to updates. Questions that need an answer go in
-                  thread messages with <code>--question</code>, which puts them in On
-                  Me. The harness integration keeps watching after the turn ends and
-                  sends later updates back to the same session.
+                  leaves the page open to updates. A question the user answers in words
+                  goes in a thread message sent with <code>--question</code>, which puts
+                  it in On Me. The harness integration keeps watching after the turn
+                  ends and sends later updates back to the same session.
                 </p>
                 <p id="page-ending">
                   <code>leaf page close ./review</code> drops this session’s claim and
                   stops watching the page (a session server stops once no session holds
-                  it). Leaf refuses it while an update awaits its ack or an answer, or a
-                  task the agent opened is open. If the agent ends a turn with a
-                  delivered update unanswered, the Stop hook tells it so (<a
-                    href="#turn-end"
-                    >Stop hook checks</a
-                  >).
+                  it). Leaf refuses to close a page while an update awaits its ack or an
+                  answer, or while a task the agent opened is still open. When a turn
+                  ends with a delivered update unanswered and not started, Leaf reminds
+                  the agent (<a href="#turn-end">Stop hook checks</a>).
                 </p>
                 <details id="turn-end-details">
                   <summary>Background work and durable tasks</summary>
@@ -823,12 +835,12 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     results start another agent turn.
                   </p>
                   <p id="widget-completion">
-                    <code>leaf task status ... running</code> names the task the agent
-                    is handling in this turn, and a reply or a settled decision answers
-                    an update's task. Work that outlasts the turn gets a task of the
-                    agent's own, which stays open across replies, revisions and sessions
-                    until the agent ends it. The agent opens it on a thread, a widget,
-                    or the whole page, and starts it with the id
+                    <code>leaf task status ... running</code> marks a task as in hand
+                    until the agent settles or moves it. A reply or a settled decision
+                    answers an update's task. Work that outlasts the turn gets a task of
+                    the agent's own, which stays open across replies, revisions and
+                    sessions until the agent ends it. The agent opens it on a thread, a
+                    widget, or the whole page, and starts it with the id
                     <code>leaf task create</code> prints:
                   </p>
                   <pre
@@ -849,26 +861,23 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                   <p id="turn-end-hook">
                     When the agent ends a turn, Leaf’s Stop hook checks its pages for
                     unanswered updates and delivery between turns. Claude Code shows a
-                    reminder as context, not an error. A new update normally opens a
-                    turn of its own after this one ends, preserving this turn’s final
-                    message as its answer. Where nothing watches afterward, as with
-                    Claude Code’s plain
-                    <code>--print</code> or a Codex task waiting with
-                    <code>leaf wait</code>, or where the next turn would open on a
-                    message in the user’s name, as with Codex’s
-                    <code>codex queue</code>, an update needing an answer enters the
-                    current turn instead. An update needing no answer waits for the next
-                    turn.
+                    reminder as context, not an error. In Claude Code and Pi a watch
+                    follows the turn. The turn ends on the agent’s answer, and the watch
+                    opens another for a new update or for one left unanswered. Where no
+                    watch follows, as in Codex, Antigravity and a plain
+                    <code>--print</code> run of Claude Code, the Stop hook hands any new
+                    update that needs an answer to the current turn, and reminds the
+                    agent of the work it leaves.
                   </p>
                   <figure id="turn-end-check" class="diagram-figure">
                     <lf-diagram id="turn-end-decision">
                       <pre>
 flowchart TD
   accTitle: Checks before a turn ends
-  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, an unanswered update with no start standing or an item marked running that Leaf hasn't yet asked about continues the turn; where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
+  accDescr: Check in order, taking the first match. A new update needing an answer with no later watcher is delivered into this turn. Otherwise an already extended turn ends. Otherwise, where no watch follows the turn, any of these continues it: an unanswered update the agent hasn't started, a task of the agent's own that is waiting or stalled, or an item marked running that Leaf hasn't yet asked about. Where a watch follows, the watch wakes a turn of its own for them. Otherwise an open page with no watcher continues the turn. All other turns end.
   New["New answer needed&lt;br/&gt;No later watcher&lt;br/&gt;Deliver update; continue"]
   Extended["Turn already extended&lt;br/&gt;End turn"]
-  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, or running and not yet asked&lt;br/&gt;Name it; continue"]
+  Pending["No watch to follow; an update unanswered&lt;br/&gt;and unstarted, a task waiting or stalled,&lt;br/&gt;or one running and not yet asked about&lt;br/&gt;Name it; continue"]
   Watching["Page open, no watcher&lt;br/&gt;Arrange delivery; continue"]
   End([End turn])
   New --&gt;|otherwise| Extended
@@ -886,21 +895,32 @@ flowchart TD
                   </figure>
                   <ul id="turn-end-rules">
                     <li id="turn-end-claim">
-                      <strong>An update started in this turn lets the turn end.</strong>
+                      <strong
+                        >A turn may end once the agent has started its updates.</strong
+                      >
                       Long work runs in background workers whose results start a later
-                      turn, so the Stop hook doesn't hold a turn open for an update the
-                      agent started in it, beyond asking once, the first time a turn
-                      closes on it, what carries it past the turn. The update reads On
-                      it, with the agent's line beside it, until the agent answers it or
-                      says otherwise, and each later prompt lists it with its age.
+                      turn. The first time a turn ends with an update under way, Leaf
+                      asks what carries the work past the turn, and asks once. The
+                      update reads “On it”, with the agent's line beside it, until the
+                      agent answers it or says otherwise, and each later prompt lists it
+                      with its age.
                     </li>
                     <li id="turn-end-watch">
-                      <strong>Between turns, a page needs a watcher:</strong>
-                      Claude Code's or Pi's watch hook, a <code>leaf wait</code>, or
-                      Codex's adapter. Without one, the user's next update waits in the
-                      event log until the agent's next turn, which in Claude Code Leaf
-                      starts by messaging the session. A closed page or a developer's
-                      preview needs no watcher.
+                      <strong
+                        >Between turns, something has to carry a page's updates:</strong
+                      >
+                      Claude Code's or Pi's watch, a <code>leaf wait</code>, Codex's
+                      adapter, or in Antigravity the page's server, which messages the
+                      idle conversation. Where Claude Code's watch isn't running, the
+                      server messages its session too. Otherwise the user's next update
+                      waits in the event log until the agent's next turn. A closed page
+                      or a developer's preview needs no watcher.
+                    </li>
+                    <li id="turn-end-renewal">
+                      <strong>A new version of Leaf can hold a turn open.</strong> When
+                      Leaf can't renew a page for that version, or the page's source
+                      fails its checks, the Stop hook names the fault and the turn
+                      continues.
                     </li>
                   </ul>
                 </details>
@@ -932,10 +952,24 @@ flowchart TD
                       When a request or delivery matches
                       <lf-gloss class="note-cue"
                         >Compaction<span popover
-                          >After a compaction, the session-start hook asks an agent
-                          holding a page to read the skill again.</span
+                          >After a compaction, the session-start hook in Claude Code and
+                          Codex asks an agent holding a page to read the skill
+                          again.</span
                         ></lf-gloss
                       >
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">User’s instructions</th>
+                    <td>
+                      Standing preferences for every page, from
+                      <code>instructions</code> in
+                      <code>~/.config/leaf/config.toml</code>.
+                    </td>
+                    <td>
+                      In the output of <code>leaf page init</code>,
+                      <code>leaf page claim</code> and <code>leaf server start</code>,
+                      and after a compaction
                     </td>
                   </tr>
                   <tr>
@@ -981,12 +1015,12 @@ flowchart TD
                   <tr>
                     <th scope="row">Hook notices</th>
                     <td>
-                      Unanswered updates, unpicked input, unwatched pages, or stopped
-                      servers.
+                      Unanswered updates, unpicked input, unwatched pages, stopped
+                      servers, or a status line to restate.
                     </td>
                     <td>
-                      <a href="#turn-end">Turn end</a>, session/prompt start, and
-                      between Claude Code tool calls
+                      <a href="#turn-end">Turn end</a> and each prompt; between tool
+                      calls for a status line that has stood for two minutes
                     </td>
                   </tr>
                   <tr>
@@ -1009,7 +1043,10 @@ flowchart TD
                   <tr>
                     <th scope="row">Command results</th>
                     <td>Refused saves, replies, or events with the reason and fix.</td>
-                    <td>In command output from the check that owns the rule</td>
+                    <td>
+                      In the command’s output; a note on a command that succeeded comes
+                      at the next prompt or tool call
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -1020,15 +1057,17 @@ flowchart TD
                 This prints how to author a diagram. The repository scores changes to
                 the skill and package instructions with
                 <a href="https://github.com/max-sixty/leaf/tree/main/evals">evals</a>
-                run headlessly in Claude Code and Codex.
+                run headlessly in Claude Code, Codex and Antigravity.
               </p>
             </section>
             <section id="communication-commands">
               <h2>Agent command inventory</h2>
               <p id="command-syntax">
-                Running <code>leaf</code> alone lists every subcommand, and each
-                command’s <code>--help</code> gives its syntax. The examples above show
-                writing a page and answering updates.
+                Running <code>leaf</code> alone lists the command groups, a group’s
+                <code>--help</code> lists its commands, and each command’s
+                <code>--help</code>
+                gives its syntax. The examples above show writing a page and answering
+                updates.
               </p>
               <details id="command-inventory-details">
                 <summary>All commands by task</summary>
@@ -1052,8 +1091,8 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Check and stamp</strong><br />Validate the source,
-                        record a revision, or produce an offline snapshot.
+                        <strong>Check and stamp</strong><br />Validate the source, stamp
+                        a version, or export an offline copy.
                       </td>
                       <td>
                         <code>leaf page check</code><br /><code>leaf page stamp</code
@@ -1062,11 +1101,16 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Read page evidence</strong><br />Read current JSON state
-                        or raw JSONL events. These reads do not acknowledge input.
+                        <strong>Read page evidence</strong><br />Read current JSON
+                        state, raw JSONL events, the source’s metrics, a drawing as the
+                        user saw it, or the diagnostic trace. These reads do not
+                        acknowledge input.
                       </td>
                       <td>
-                        <code>leaf page state</code><br /><code>leaf page events</code>
+                        <code>leaf page state</code><br /><code>leaf page events</code
+                        ><br /><code>leaf page inspect</code><br /><code
+                          >leaf page picture</code
+                        ><br /><code>leaf page observations</code>
                       </td>
                     </tr>
                     <tr>
@@ -1093,13 +1137,16 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Track work</strong><br />Open work that outlasts a turn
-                        or answers no update, start a task with its current operation,
-                        end a task with its outcome, or arrange steps in the plan.
+                        <strong>Track work</strong><br />Open a task for work that
+                        outlasts a turn or answers no update, start it with its current
+                        operation, end it with its outcome, read it, or arrange the
+                        plan’s steps.
                       </td>
                       <td>
-                        <code>leaf task create</code><br /><code>leaf task status</code>
-                        <br /><code>leaf task plan</code>
+                        <code>leaf task create</code><br /><code>leaf task status</code
+                        ><br /><code>leaf task show</code><br /><code
+                          >leaf task plan</code
+                        >
                       </td>
                     </tr>
                     <tr>
@@ -1130,20 +1177,37 @@ flowchart TD
                     <tr>
                       <td>
                         <strong>Edit a local file</strong><br />Let the page read and
-                        write one chosen text file on the machine serving it.
+                        write one chosen text file on the machine serving it, or
+                        withdraw that access.
                       </td>
-                      <td><code>leaf file bind</code></td>
+                      <td>
+                        <code>leaf file bind</code><br /><code>leaf file unbind</code>
+                      </td>
                     </tr>
                     <tr>
                       <td>
-                        <strong>Run the page server</strong><br />Start or stop the HTTP
-                        server, or register the current session to receive an existing
-                        page’s updates.
+                        <strong>Read from an authenticated service</strong><br />Grant
+                        the page authenticated reads from one HTTPS origin, or withdraw
+                        them.
+                      </td>
+                      <td>
+                        <code>leaf connection bind</code><br /><code
+                          >leaf connection unbind</code
+                        >
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <strong>Serve and hold pages</strong><br />Start or stop a
+                        page’s HTTP server, take or drop the current session’s claim on
+                        it, or list the machine’s pages and who holds each.
                       </td>
                       <td>
                         <code>leaf server start</code><br /><code>leaf server run</code
                         ><br /><code>leaf server stop</code><br /><code
                           >leaf page claim</code
+                        ><br /><code>leaf page release</code><br /><code
+                          >leaf page list</code
                         >
                       </td>
                     </tr>
@@ -1168,21 +1232,26 @@ flowchart TD
             <section id="delivery">
               <h2>Harness connections and acks</h2>
               <p id="wait-trick" class="gist">
-                Each harness supplies the same delivery format and states who
-                acknowledges it; <a href="#harnesses">Harnesses</a> compares every
-                harness capability side by side.
+                Every harness hands over the same delivery format, and each delivery
+                says who acknowledges it; <a href="#harnesses">Harnesses</a> compares
+                every harness capability side by side.
               </p>
               <ol id="wait-ack">
                 <li>
-                  <strong>Acknowledge separately from transport.</strong> Leaf counts an
-                  update as received only when the agent or harness confirms it. Hooks
-                  confirm before their deadline and inject an inline delivery only after
-                  confirmation.
+                  <strong>A pickup and an ack are separate records.</strong> A pickup
+                  says how far an update got: held in Codex’s queue, or handed to a
+                  turn, which the page shows as <em>Delivered</em>. An ack says that the
+                  agent’s side has it; without one, Leaf delivers the update again after
+                  the turn ends. In Pi and Antigravity the hook records both as it hands
+                  a delivery over inline. In Claude Code it records the pickup, and a
+                  later hook records the ack once the transcript shows the delivery.
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
-                  An oversized or unconfirmed delivery arrives as an id; the agent reads
-                  it with <code>leaf delivery read &lt;delivery-id&gt;</code>, following
+                  A delivery over the harness’s
+                  <a href="#harness-row-context-cap">context cap</a>, or one the hook
+                  can’t record within ten seconds, arrives as an id; the agent reads it
+                  with <code>leaf delivery read &lt;delivery-id&gt;</code>, following
                   each part’s <code>next</code> command, and reading the last part
                   acknowledges it.
                 </li>
@@ -1208,9 +1277,9 @@ flowchart TD
                 <tbody>
                   <tr>
                     <th scope="row">Claude Code</th>
-                    <td>Hooks + background <code>Stop</code> watch</td>
+                    <td>Hooks + background watch</td>
                     <td>
-                      Hook injects inline and transcript shows it
+                      Hook hands it into a turn
                       <lf-gloss class="note-cue"
                         >Escape<span popover
                           >Claude Code reads hook output only on exit, so Escape before
@@ -1261,20 +1330,22 @@ flowchart TD
               </table>
               <p id="route-instructions">
                 Reading a pointer’s last part with
-                <code>leaf delivery read</code> confirms it; <code>leaf wait</code> and
-                Codex’s hook output name <code>leaf delivery ack</code> in
-                <code>acknowledge</code> instead. On every route the agent answers with
+                <code>leaf delivery read</code> confirms the delivery.
+                <code>leaf wait</code> and Codex’s hook output put
+                <code>leaf delivery ack</code> in the <code>acknowledge</code> field
+                instead. On every route the agent answers a comment with
                 <code>leaf thread reply &lt;answer.ref&gt;</code>.
               </p>
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
                 <p id="claude-hooks">
                   Leaf's hooks module runs <code>leaf hook</code> at Claude Code's
-                  prompt, tool-batch and Stop hooks, and <code>leaf session-end</code>
-                  releases the session's pages. A background Stop hook runs
-                  <code>leaf hook --watch</code> and wakes the session when an update
-                  arrives. A failing launcher pauses the module's hooks until
-                  <code>/reload-plugins</code>.
+                  prompt, tool-batch and Stop hooks, after a compaction, and before each
+                  <code>leaf</code> command, and <code>leaf session-end</code> releases
+                  the session's pages. Each prompt and each Stop also starts a
+                  background hook, which runs <code>leaf hook --watch</code> and wakes
+                  the session when an update arrives. A failing launcher pauses the
+                  module's hooks until <code>/reload-plugins</code>.
                 </p>
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
@@ -1357,8 +1428,8 @@ flowchart TD
               <p id="leaf-copy-reference" class="gist">
                 A session runs one copy of Leaf—the copy its hooks invoke—and brings its
                 long-lived pages and servers to that copy automatically. Each copy
-                speaks one page protocol covering only the event log and external
-                records.
+                serves and writes only pages at its own page protocol, the event log’s
+                version number.
               </p>
               <table id="leaf-copy-pieces" class="site-compact gist">
                 <thead>
@@ -1396,8 +1467,16 @@ flowchart TD
                       >
                     </td>
                     <td>
-                      Checks every 2 s and self-restarts under a newer copy at the same
-                      address; open tabs reload if the runtime changed
+                      Restarts under the newer copy at the same address; open tabs
+                      reload if the runtime changed
+                      <lf-gloss class="note-cue"
+                        >Who restarts it<span popover
+                          >Where an update replaces the copy in place, the server checks
+                          for it every 2 s. Claude Code installs an update at a new
+                          path, so there the session’s next hook restarts the
+                          server.</span
+                        ></lf-gloss
+                      >
                     </td>
                   </tr>
                   <tr id="leaf-copy-skill">
@@ -1432,27 +1511,26 @@ flowchart TD
                   runs the updated code immediately. Because a path stays unchanged
                   there, Leaf distinguishes copies by path plus git commit (or install
                   timestamp). Page servers, the Codex delivery adapter, and Pi’s watch
-                  detect newer copies and hand over automatically; Leaf never reads a
-                  harness’s own install manifest.
+                  detect newer copies and hand over automatically.
                 </p>
               </details>
               <details id="leaf-copy-protocol-details">
                 <summary>Page protocol, developer checkouts, and contracts</summary>
                 <p id="leaf-copy-protocol">
-                  The page protocol covers only what one Leaf writes and another must
-                  read—the event log and side records. Runtime, widget, and theme
-                  changes leave the number unchanged; the build refuses any schema
-                  change to a logged event or <code>layer.json</code> until the number
-                  moves (<a
+                  The page protocol is the version of the event log, which one Leaf
+                  writes and another must read. Each JSON record beside the log numbers
+                  its own format. Runtime, widget, and theme changes leave the protocol
+                  unchanged; the build refuses any schema change to a logged event or
+                  <code>layer.json</code> until the number moves (<a
                     href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).
                 </p>
                 <p id="leaf-copy-checkout">
-                  Bare <code>leaf</code> runs the harness’s copy on <code>PATH</code>,
-                  while invoking a checkout’s <code>bin/leaf</code> or
-                  <code>leaf-dev preview --user</code> pins that server to the checkout
-                  so installed hooks never replace or re-initialize it.
+                  Bare <code>leaf</code> runs the harness’s copy on <code>PATH</code>. A
+                  checkout’s <code>bin/leaf</code> or
+                  <code>leaf-dev preview --user</code> starts a server from that
+                  checkout, and the session’s installed hooks leave it on that copy.
                 </p>
                 <p id="leaf-copy-contract">
                   <a
@@ -1532,7 +1610,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="harness-row-stop">
-                    <th scope="row">Turn-end check for owed work</th>
+                    <th scope="row">Reminder of owed work at turn end</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
@@ -1555,13 +1633,7 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
-                      <lf-gloss
-                        ><span class="m-partial">Partial</span
-                        ><span popover
-                          >Desktop app and unsandboxed CLI; unavailable in sandboxed CLI
-                          alone.</span
-                        ></lf-gloss
-                      >
+                      <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
@@ -1612,9 +1684,11 @@ flowchart TD
                     </td>
                     <td>
                       <lf-gloss
-                        ><span class="m-partial">Desktop</span
+                        ><span class="m-yes"><span class="site-sr-only">Yes</span></span
                         ><span popover
-                          >Desktop app only; unavailable in <code>agy</code> CLI.</span
+                          >From the desktop app’s conversation service; in
+                          <code>agy</code> CLI, from Antigravity’s index of
+                          conversations.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1664,7 +1738,9 @@ flowchart TD
                       <lf-gloss
                         ><span class="m-val">90 s</span
                         ><span popover
-                          >Hooks module caps foreground shell commands at 90 s.</span
+                          >While the session holds a page, a foreground command still
+                          running after 90 s moves to the background, unless the user
+                          set a limit of their own.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1675,7 +1751,8 @@ flowchart TD
                       <lf-gloss
                         ><span class="m-val">10 s</span
                         ><span popover
-                          >Native 10 s auto-background cap on shell commands.</span
+                          >Antigravity itself waits at most 10 s on a shell command
+                          before moving it to the background.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1823,9 +1900,8 @@ flowchart TD
                 </tbody>
               </table>
               <p id="harness-matrix-hosted">
-                The public site runs Leaf inside an embedded Codex App Server that
-                starts turns directly for each visitor’s private page (<a
-                  href="/website/"
+                On the public site, the host runs Codex’s App Server itself and starts
+                the turns on each visitor’s private page (<a href="/website/"
                   >The leaf.page website</a
                 >).
               </p>
@@ -1834,18 +1910,21 @@ flowchart TD
             <section id="harness-delivery">
               <h2>Delivery and idle wakes</h2>
               <p id="harness-delivery-summary">
-                Every harness injects page updates mid-turn and holds turn completion
-                while answers are owed (<a href="#delivery">ack rules</a>); they differ
-                in how Leaf wakes an idle session and reads live turn state between
-                hooks.
+                Every harness takes page updates mid-turn (<a href="#delivery"
+                  >ack rules</a
+                >), and in each of them Leaf reminds the agent of an answer it still
+                owes. In Claude Code and Pi, where a watch follows the turn, the
+                reminder opens a turn of its own; in Codex and Antigravity it keeps the
+                ending turn going. Harnesses also differ in how Leaf wakes an idle
+                session and reads live turn state between hooks.
               </p>
               <details id="harness-delivery-details">
                 <summary>Per-harness wake and status mechanics</summary>
                 <ul>
                   <li>
                     <strong>Claude Code &amp; Pi:</strong> watch pages between turns
-                    from inside the harness (background <code>Stop</code> hook in Claude
-                    Code; in-process extension in Pi).
+                    from inside the harness (a background hook in Claude Code; an
+                    in-process extension in Pi).
                   </li>
                   <li>
                     <strong>Codex:</strong> runs a detached adapter process to queue the
@@ -1858,7 +1937,7 @@ flowchart TD
                     <code>agy</code> CLI. In the Desktop App, status and titles come
                     from <code>ConversationService/GetConversation</code> and
                     <code>conversation_summaries.db</code>; in <code>agy</code> CLI that
-                    RPC returns 404, so status falls back to
+                    RPC returns 404, so both come from
                     <code>conversation_summaries.db</code>.
                   </li>
                 </ul>
@@ -1868,11 +1947,10 @@ flowchart TD
             <section id="harness-sandbox">
               <h2>Sandbox and responsiveness</h2>
               <p id="harness-sandbox-summary">
-                Terminal sandboxes block writes to
-                <code>~/.local/state/leaf</code> and loopback servers, so each sandboxed
-                harness bridges <code>leaf</code>
-                commands outside the sandbox; harnesses that cap foreground shell
-                commands also keep mid-turn deliveries responsive.
+                Terminal sandboxes block loopback servers and writes to
+                <code>~/.local/state/leaf</code>, so each sandboxed harness has a way to
+                run <code>leaf</code> outside the sandbox; harnesses that cap foreground
+                shell commands also keep mid-turn deliveries responsive.
               </p>
               <details id="harness-sandbox-details">
                 <summary>Per-harness sandbox bridge and command-cap mechanics</summary>
@@ -1931,7 +2009,10 @@ flowchart TD
                     <code>more</code>/<code>less</code>, agent status, unread threads,
                     <code>open</code>/<code>copy link</code>, reached by
                     <kbd>Ctrl+X</kbd> <kbd>Tab</kbd> then <kbd>Enter</kbd>), hides
-                    routine watch wakes, and dims nudges.
+                    routine watch wakes, and dims nudges. A plugin option, off by
+                    default, also puts the On Me count in the session’s name. In the
+                    Claude desktop app, the agent can open the page in the app’s browser
+                    pane.
                   </li>
                   <li>
                     <strong>Codex Desktop:</strong> exposes
@@ -1957,9 +2038,10 @@ flowchart TD
                   href="#forks"
                   >line fork</a
                 >, <a href="#path-beside">summary fork</a>, and
-                <a href="#turn-end-fork">turn-end check</a>) run only in Claude Code,
-                because they need a fork that shares the session's prompt cache. The
-                turn-end check's writer, a completion, runs there with them.
+                <a href="#turn-end-fork">turn-end check</a> with its repair fork) run
+                only in Claude Code, because they need a fork that shares the session's
+                prompt cache. The turn-end check's writer, a completion, also runs only
+                there.
               </p>
               <details id="harness-forks-details">
                 <summary>
@@ -1974,13 +2056,16 @@ flowchart TD
                 </p>
                 <p id="harness-forks-summary">
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process
-                  hooks module: <code>$.model.fork</code> resends the main thread’s last
-                  request without tools while reusing its prompt cache, and module hooks
-                  expose running tool calls and turn endings. Replaying a transcript
-                  through a fresh CLI call such as <code>agy -p</code> misses the live
-                  session’s prompt cache and adds startup latency, ruling out forks
-                  until the harness exposes a cache-sharing fork primitive. Pi’s
-                  extension could resend session history but does not yet.
+                  hooks module: <code>$.model.fork</code> denies every tool call, and
+                  resends the main thread’s conversation with its model, system prompt
+                  and tools, so the prompt cache serves it.
+                  <code>$.agent.spawn</code> starts the repair fork, which keeps the
+                  session’s tools. Module hooks expose running tool calls and turn
+                  endings. Leaf runs no forks in Codex, whose
+                  <code>thread/fork</code> read at most 27% of a conversation from the
+                  prompt cache when tried, or in Antigravity, where a fresh call such as
+                  <code>agy -p</code> misses the live session’s cache and adds startup
+                  latency. Pi’s extension could resend session history but does not yet.
                 </p>
               </details>
             </section>
@@ -1988,10 +2073,11 @@ flowchart TD
             <section id="harness-subagents">
               <h2>Subagents</h2>
               <p id="harness-subagents-summary">
-                Only Claude Code supports background <code>fork</code> subagents that
-                inherit the cached transcript and answer threads directly; Antigravity
-                delegates fresh research subagents while the parent keeps page
-                ownership.
+                In Claude Code, the agent can give a thread message to a background
+                <code>fork</code> subagent, which inherits the cached transcript and
+                answers the thread directly. Leaf’s instructions ask for that only
+                there. In Antigravity the agent delegates to fresh research subagents,
+                and the parent keeps page ownership.
               </p>
               <details id="harness-subagents-details">
                 <summary>Per-harness subagent wiring</summary>
@@ -2003,8 +2089,8 @@ flowchart TD
                   In Antigravity, <code>invoke_subagent</code> starts a fresh
                   conversation with its own <code>ANTIGRAVITY_CONVERSATION_ID</code> and
                   no parent history; the parent keeps deliveries and integrates results.
-                  Codex and Pi do not support conversation-fork subagents for thread
-                  delegation.
+                  A Codex subagent can start with its parent’s history too, but Leaf’s
+                  instructions don’t have it answer threads.
                 </p>
               </details>
             </section>
@@ -2079,8 +2165,8 @@ flowchart TD
               <h2>Records</h2>
               <p id="ontology-lede">
                 The page directory holds the durable record. The server derives threads,
-                questions, tasks, workflows and attention from it; the browser combines
-                that reading with authored values and pending updates. The table
+                questions, tasks and workflows from it; the browser combines that
+                reading with authored values and pending updates. The table
                 distinguishes stored facts, computed records and browser state.
               </p>
               <table id="ontology-table" class="site-compact gist">
@@ -2114,9 +2200,10 @@ flowchart TD
                       One validated transition in the append-only log
                       <lf-gloss class="note-cue"
                         >Kinds<span popover
-                          >Comment, reply, reaction, widget action, undo, pickup, or
-                          task. Browser and agent commands pass through the same
-                          validation gate.</span
+                          >Comments, replies, widget actions, undos, pickups, starts and
+                          tasks, among others. A reaction is a comment or reply that
+                          holds one emoji. Browser and agent commands pass through the
+                          same validation gate.</span
                         ></lf-gloss
                       >
                     </td>
@@ -2133,23 +2220,23 @@ flowchart TD
                       Unsent user text kept outside the log
                       <lf-gloss class="note-cue"
                         >Visibility<span popover
-                          >Shared across every tab and device showing the page; the
-                          agent never reads it.</span
+                          >Shared across every tab and device showing the page; Leaf
+                          never hands it to the agent.</span
                         ></lf-gloss
                       >
                     </td>
-                    <td>subject (passage or thread)</td>
+                    <td>the box it is in: a comment, reply, rewrite or widget edit</td>
                   </tr>
                 </tbody>
                 <tbody id="ontology-folded">
                   <tr class="site-group-row">
-                    <th colspan="3">Folded by the server on each read</th>
+                    <th colspan="3">Derived by the server from the log and the page</th>
                   </tr>
                   <tr id="ontology-thread">
                     <th scope="row">Thread</th>
                     <td>
                       One conversation anchored to a passage, widget, or page, with
-                      title, attention, and unread state.
+                      title, leading record, and unread state.
                     </td>
                     <td>opening message id</td>
                   </tr>
@@ -2168,7 +2255,8 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Stages<span popover
                           >Queued, Delivered, On it, or a stalled reason such as Stopped
-                          or Gone quiet; names its thread and owed answer.</span
+                          or Gone quiet; names its thread or widget and the task it
+                          serves.</span
                         ></lf-gloss
                       >
                     </td>
@@ -2197,18 +2285,19 @@ flowchart TD
                     </td>
                     <td>id of the event that opened it</td>
                   </tr>
-                  <tr id="ontology-attention">
-                    <th scope="row">Attention</th>
+                  <tr id="ontology-leading">
+                    <th scope="row">Leading record</th>
                     <td>
-                      Whose turn a thread waits on (user, agent, or neither) and why.
+                      The open question or task that says whose turn a thread is and
+                      why; one on the user outranks one on the agent.
                     </td>
-                    <td>one per thread</td>
+                    <td>one per thread, or none</td>
                   </tr>
                   <tr id="ontology-on-lists">
                     <th scope="row">On Me, On <em>agent</em>, Done</th>
                     <td>
-                      User list, agent list, and finished work selected from questions,
-                      tasks, and workflows.
+                      User list, agent list, and finished work, each row naming a
+                      question or a task.
                     </td>
                     <td>one selection per reading</td>
                   </tr>
@@ -2217,18 +2306,18 @@ flowchart TD
                   <tr class="site-group-row">
                     <th colspan="3">Combined in the browser</th>
                   </tr>
-                  <tr id="ontology-publication">
-                    <th scope="row">Publication</th>
+                  <tr id="ontology-application-state">
+                    <th scope="row">Application state</th>
                     <td>
                       One immutable snapshot combining authored defaults, server state,
                       and pending updates.
                     </td>
-                    <td>epoch number</td>
+                    <td>one per tab</td>
                   </tr>
-                  <tr id="ontology-proof">
-                    <th scope="row">Presentation proof</th>
-                    <td>Which parts of the page have drawn which epoch.</td>
-                    <td>per renderer and epoch</td>
+                  <tr id="ontology-unpresented">
+                    <th scope="row">Unfinished drawing</th>
+                    <td>Which parts of the page have yet to draw a change.</td>
+                    <td>region of the page</td>
                   </tr>
                   <tr id="ontology-local">
                     <th scope="row">Browser-owned state</th>
@@ -2278,9 +2367,9 @@ flowchart TD
                   Threads hold messages and anchor to a passage, widget or page.
                   Workflows track an update’s delivery and work stage; questions track
                   what the user is asked and its next actor; tasks track what the agent
-                  owes, which its answer settles for an update and only its explicit end
-                  settles for a task of the agent's own. The same records supply each
-                  thread’s attention and the page-wide lists, including widget
+                  owes. An answer settles an update’s task, and a task of the agent's
+                  own ends only when the agent ends it. The same records supply each
+                  thread’s leading record and the page-wide lists, including widget
                   questions.
                 </figcaption>
               </figure>
@@ -2296,19 +2385,19 @@ flowchart TD
                   <pre>
 flowchart LR
   accTitle: Sources, kept readings and views
-  accDescr: On the server, readings of the page's files are kept between requests and sent to the browser as patches, which become the application state. In the browser, kept readings are made from the application state and the live page, and views paint them. Measured geometry is kept by the code that measures it and feeds the views directly.
+  accDescr: On the server, readings of the page's files are kept between requests and sent to the browser as patches, which become the application state. In the browser, kept readings are made from the application state and the live page, and views draw them. Measured geometry is kept by the code that measures it and feeds the views directly.
   Files["Page files"] --&gt; Memory["Server readings&lt;br/&gt;kept between requests"]
   Memory --&gt;|patches| State["Application state&lt;br/&gt;one snapshot"]
-  State --&gt;|signal| Readings["Kept readings"]
+  State --&gt;|subscription| Readings["Kept readings"]
   Page["Live page"] --&gt;|taken on read| Readings
-  Readings --&gt; Views["Views&lt;br/&gt;paint on presentation passes"]
+  Readings --&gt; Views["Views&lt;br/&gt;redraw as a reading changes"]
   Layout["Layout"] --&gt; Geometry["Measured geometry&lt;br/&gt;kept by its owner"]
   Geometry --&gt; Views
 </pre>
                 </lf-diagram>
                 <figcaption>
-                  Each source holds facts no other has; each derived value is kept one
-                  way.
+                  Each source holds facts no other has, and each derived value has one
+                  owner.
                 </figcaption>
               </figure>
               <p id="derived-data-summary">
@@ -2327,10 +2416,8 @@ flowchart LR
                   browser-owned focus and scroll.
                 </p>
                 <p id="derived-data-hearing">
-                  <strong>Hearing a change.</strong> Application state is a signal, so
-                  reading it subscribes. Because DOM mutation observers fire a microtask
-                  late, Leaf flushes pending DOM records before answering a page
-                  reading.
+                  <strong>Hearing a change.</strong> Application state is an Effect
+                  Atom, and a reader subscribes to the part it reads.
                 </p>
                 <p id="derived-data-readings">
                   <strong>Readings.</strong> Derived values are cached by key and
@@ -2341,8 +2428,8 @@ flowchart LR
                 <p id="derived-data-server">
                   <strong>On the server</strong>, readings stay cached while their
                   source files are unchanged (or for 2 s for presence facts not stored
-                  in files), alongside the last served snapshot so the next response can
-                  be a patch.
+                  in files), alongside the last few snapshots served, so the next
+                  response can be a patch.
                 </p>
                 <p id="derived-data-views">
                   <strong>Views.</strong> Every surface reads the same readings (<a
@@ -2352,7 +2439,7 @@ flowchart LR
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/owners.md#one-answer-for-each-question"
                     >runtime owner table</a
-                  >) and paints on presentation passes (<a href="#browser-drawing"
+                  >) and redraws when one it follows changes (<a href="#browser-drawing"
                     >Drawing current state</a
                   >). Measured geometry stays cached until a resize observer or layout
                   notice invalidates it.
@@ -2365,10 +2452,11 @@ flowchart LR
                 A page directory holds its authored HTML and modules, package and theme
                 selection, revisions, event log, media, and external data. Packages
                 selected by a local path are copied into it; the serving Leaf supplies
-                bundled packages and the runtime. Copying the directory preserves the
-                authored content and recorded decisions. Session ownership lives in the
-                machine’s state home instead. The diagram shows the durable inputs to
-                current state.
+                the runtime, the bundled packages and those installed on its machine.
+                Leaf never trims the log or the revisions, and copying the directory
+                preserves the authored content and recorded decisions. Session ownership
+                lives in the machine’s state home instead. The diagram shows the durable
+                inputs to current state.
               </p>
               <figure id="data-flow" class="diagram-figure">
                 <lf-diagram id="page-stores-diagram">
@@ -2399,8 +2487,9 @@ flowchart TD
                 </figcaption>
               </figure>
               <p id="data-bookkeeping-lede">
-                Leaf also keeps records for live harness activity, browser presence,
-                delivery and diagnostics:
+                Leaf also keeps records for serving, live harness activity, browser
+                presence, delivery and diagnostics. A JSON record’s name on disk carries
+                its format’s number, as in <code>reader@1.json</code>:
               </p>
               <table id="data-table">
                 <thead>
@@ -2410,6 +2499,21 @@ flowchart TD
                   </tr>
                 </thead>
                 <tbody>
+                  <tr id="data-row-service">
+                    <td><code>service.json</code></td>
+                    <td>
+                      The page’s address, how long to serve it, and the Leaf that
+                      started its server
+                    </td>
+                  </tr>
+                  <tr id="data-row-files">
+                    <td><code>files.json</code></td>
+                    <td>
+                      The local files the page may read and write (<code
+                        >leaf file bind</code
+                      >)
+                    </td>
+                  </tr>
                   <tr id="data-row-viewed">
                     <td><code>reader.json</code></td>
                     <td>
@@ -2419,13 +2523,17 @@ flowchart TD
                   </tr>
                   <tr id="data-row-observations">
                     <td><code>observations.jsonl</code></td>
-                    <td>A diagnostic trace of requests and browser interactions</td>
+                    <td>
+                      A diagnostic trace of requests, Leaf’s commands and hooks, and the
+                      user’s interactions, words typed outside password fields included
+                    </td>
                   </tr>
                   <tr id="data-row-machine">
                     <td>the machine's state home, outside any page</td>
                     <td>
-                      A shared directory for session claims, delivery batches,
-                      neighboring page activity summaries, and the machine's access key
+                      A shared directory for session records and claims, deliveries,
+                      each serving page’s activity summary, installed packages, and the
+                      machine's access key
                     </td>
                   </tr>
                 </tbody>
@@ -3717,7 +3825,7 @@ flowchart TD
               </p>
 
               <p id="progress-lists-thread">
-                A thread’s attention identifies which side it awaits, using its updates,
+                A thread’s leading record says which side it awaits, from its updates,
                 questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
                 the agent’s list shows the thread’s unanswered update, and the decision
@@ -4739,14 +4847,15 @@ flowchart TD
               </summary>
               <p id="forks-instructions">
                 Leaf's Python decides when to fork, what to ask, and how to act on the
-                answer; the TypeScript hooks module only runs
-                <code>$.model.fork</code> and <code>$.model.complete</code> and reports
-                what it alone sees (running tool calls, turn endings). Because Claude
-                Code keeps its loaded module until reload while a session may run a
-                newer checkout’s Python, keeping decisions in Python lets older modules
-                carry out new rules for forks and completions unchanged. The fork
-                subagent is spawned directly by the main thread via Claude Code’s Agent
-                tool.
+                answer; the TypeScript hooks module only runs <code>$.model.fork</code>,
+                <code>$.agent.spawn</code> for the repair fork and
+                <code>$.model.complete</code>, and reports what it alone sees (running
+                tool calls, turn endings). It starts no repair fork in a permission mode
+                that would ask the user. Because Claude Code keeps its loaded module
+                until reload while a session may run a newer checkout’s Python, keeping
+                decisions in Python lets older modules carry out new rules for forks and
+                completions unchanged. The fork subagent is spawned directly by the main
+                thread via Claude Code’s Agent tool.
               </p>
             </details>
 
@@ -4774,8 +4883,8 @@ flowchart TD
                 </lf-diagram>
                 <figcaption id="states-caption">
                   <strong
-                    >A waiting message reads one of two ways until it is
-                    answered.</strong
+                    >A waiting message reads as its delivery stands until a progress
+                    message moves it to On it.</strong
                   >
                   A line that arrives after the agent already spoke is discarded.
                 </figcaption>
@@ -4835,9 +4944,10 @@ flowchart TD
                         Independent question or lookup
                         <lf-gloss class="note-cue"
                           >Examples<span popover
-                            >Lookups, read-only research writing only its own scratch
-                            files, or dispatching another session—anything that changes
-                            nothing the main thread works on.</span
+                            >Reading, a lookup, or research writing only its own scratch
+                            files—anything that changes nothing the main thread works
+                            on, settles no question it is weighing and waits on nothing
+                            it has under way.</span
                           ></lf-gloss
                         >
                       </th>
@@ -4852,7 +4962,8 @@ flowchart TD
                           >Examples<span popover
                             >Edits to the session’s files, branch, page, or PRs; answers
                             to questions the main thread asked; steering its current
-                            work; or a step or two.</span
+                            work; a step or two; or any message while it has nothing
+                            else under way.</span
                           ></lf-gloss
                         >
                       </th>
@@ -4948,18 +5059,16 @@ sequenceDiagram
                 main thread's turn. Leaf's hooks skip a subagent's tool boundary, which
                 Claude Code names in the hook's input, so no delivery reaches it: the
                 main thread takes the session's input and passes its fork what it needs.
-                Leaf's hooks module leaves a subagent's calls and turns alone too.
+                Leaf's hooks module forks at none of a subagent's turn endings, and
+                lists none of its calls as running.
               </p>
               <p id="beside-start">
                 The start the main thread writes before it spawns the fork names the
                 fork's work where the user looks for it: in the thread, in On Claude and
-                in the panel's status. It still counts after the main thread's turn has
-                ended, while Claude Code reports the session busy with its subagent (<a
-                  href="#updates-fact-status"
-                  >the start</a
-                >). Without it, the main thread's turn would end with the message owed
-                and under way nowhere the page shows, and Leaf would wake the session
-                for it again.
+                in the panel's status. It stands after the main thread's turn has ended
+                (<a href="#updates-fact-status">the start</a>). Without it, the message
+                would read Stopped once the main thread's turn ended, and Leaf would
+                wake the session for it again.
               </p>
               <p id="beside-ends">
                 Claude Code tells the main thread as the fork's run ends, with a task
@@ -5593,9 +5702,9 @@ sequenceDiagram
                 Leaf posts each ask as the agent's message, as the agent's
                 <code>leaf thread</code> command would. The user's pick answers a
                 choice, and any other ask carries a question, which their reply answers.
-                A question asked again goes in its thread, and reopens the thread if the
-                user closed it. Any other opens a thread of its own, on that passage, or
-                on the page as a whole where the fork named none. Where the page doesn't
+                A question asked again goes in its thread, and reopens the thread if it
+                was closed. Any other opens a thread of its own, on that passage, or on
+                the page as a whole where the fork named none. Where the page doesn't
                 show the passage's words once, the thread stands on the element around
                 the one copy the page's files hold, or else in Threads. Nothing on the
                 page marks where an ask came from.
@@ -5812,14 +5921,19 @@ sequenceDiagram
           </details>
           <p id="keys-lede">
             This tab holds the exact rules behind the keys and touch routes that
-            <a href="/using/#keys">Keys and touch</a> in Using lists.
+            <a href="/using/#keys">Keys and touch</a> in Using lists. A key goes first
+            to a mode standing over the page, such as Go-to, then to the nearest part
+            around the focused element that declares it, then to what stands open, then
+            to the page; a text field keeps its letters. A nearer part keeps its key,
+            except Escape, even while its command can’t run. <kbd>?</kbd> lists the
+            commands that work where it is pressed.
           </p>
           <section id="navigation-destinations">
             <h2>Named destinations and visible hints</h2>
             <p id="navigation-go-to-reading">
-              Press <kbd>g</kbd>, release it, then type the route; uppercase names fixed
-              destinations, and lowercase hints target visible controls in the current
-              view.
+              Press <kbd>g</kbd>, release it, then type the route. Uppercase letters and
+              some lowercase ones have fixed meanings; the other lowercase letters are
+              hints on the controls in view.
             </p>
             <details id="navigation-go-to">
               <summary>The complete Go-to map</summary>
@@ -5868,8 +5982,8 @@ sequenceDiagram
                   <tr>
                     <td><kbd>p</kbd></td>
                     <td>
-                      Return to the page, letting go of the current target or margin
-                      card. A panel covering the page must close first.
+                      Return to the page, leaving an open margin card or panel view
+                      standing.
                     </td>
                   </tr>
                   <tr>
@@ -5919,8 +6033,9 @@ sequenceDiagram
                     <td>
                       Activate the labelled margin entry, tab, control or link, or open
                       a disclosure at its summary. A hint letter lasts only for the
-                      current view. A control that one of the keys above already opens
-                      wears that key instead, as On Me's tab wears M.
+                      current view. A control that a set key already presses wears that
+                      key instead, as On Me's tab wears M and the current thread's
+                      Resolve wears r.
                     </td>
                   </tr>
                 </tbody>
@@ -5964,17 +6079,16 @@ sequenceDiagram
               <summary>Searching text and returning to reading</summary>
               <p id="navigation-search-rule">
                 <kbd>/</kbd> searches page text, or finds threads and messages when
-                focus is in Threads. Search uses the panel’s main field, labeled “Search
-                page” or “Search threads”, and keeps the unfinished comment and its
-                caret for when search closes. The match count and arrows share that
-                bottom row. In page search, Tab / Shift+Tab and the search arrows cycle
-                matches; Enter or a tap on the marked match selects it. <kbd>n</kbd> /
-                <kbd>Shift</kbd> + <kbd>n</kbd> repeat an accepted page search. In
-                Threads search, <kbd>↑</kbd> / <kbd>↓</kbd> cycle matches while focus
-                stays in the search input, and <kbd>Enter</kbd> opens the selected
-                match. Escape cancels page search and restores the earlier focus; in
-                Threads it clears the query, then closes search. Editors keep letter
-                shortcuts.
+                focus is in Threads. Search uses the panel’s main field, and keeps the
+                unfinished comment and its caret for when search closes. The match count
+                and arrows share that bottom row. In page search, Tab / Shift+Tab and
+                the search arrows cycle matches; Enter or a tap on the marked match
+                selects it. <kbd>n</kbd> / <kbd>Shift</kbd> + <kbd>n</kbd> repeat an
+                accepted page search. In Threads search, <kbd>↑</kbd> /
+                <kbd>↓</kbd> cycle matches while focus stays in the search input, and
+                <kbd>Enter</kbd> opens the selected match. Escape cancels page search
+                and restores the earlier focus; in Threads it clears the query, then
+                closes search. Editors keep letter shortcuts.
               </p>
             </details>
           </section>
@@ -5985,10 +6099,10 @@ sequenceDiagram
               order, with each comment the user began and put away standing where it is
               about, and a resolved thread holding an unsent reply. Focus on a thread or
               its accompanied passage makes that thread the origin. Moving elsewhere
-              changes the origin; Leaf keeps no separate “last thread” cursor.
+              changes the origin.
             </p>
             <details id="navigation-thread-cases">
-              <summary>Focus, scrolling, order, and filters</summary>
+              <summary>Focus, scrolling, order, and search</summary>
               <table id="navigation-thread-table">
                 <thead>
                   <tr>
@@ -6026,8 +6140,9 @@ sequenceDiagram
                   <tr>
                     <td>Scroll away while retaining focus</td>
                     <td>
-                      Focus on a thread or target retains that origin. Otherwise the
-                      selection’s working end or visible reading block supplies it.
+                      While any of the focused thread or target shows, it stays the
+                      origin. Once it is out of sight, the next key lets go of it, and
+                      the walk starts from the block the user reads.
                     </td>
                   </tr>
                   <tr>
@@ -6035,15 +6150,16 @@ sequenceDiagram
                     <td>
                       The walk follows open threads in page order, revealing hidden tabs
                       and disclosures as needed. A page comment or detached thread opens
-                      in Threads.
+                      in the panel, as every thread does on a phone or once the user has
+                      pressed a card’s Open in panel.
                     </td>
                   </tr>
                   <tr>
                     <td>Threads open</td>
                     <td>
-                      The page’s t walk still follows open threads in page order. To
-                      stay within the shown list and its filters, use the list’s arrow
-                      keys and Enter.
+                      The page’s t walk still follows open threads in page order. The
+                      list itself reads newest change first; its arrow keys and Enter
+                      stay within it.
                     </td>
                   </tr>
                   <tr>
@@ -6056,11 +6172,10 @@ sequenceDiagram
                     </td>
                   </tr>
                   <tr>
-                    <td>Threads shows Resolved</td>
+                    <td>Resolved is unfolded in Threads</td>
                     <td>
-                      The Resolved list lets the user open completed conversations. The
-                      t command remains “Next thread or draft”; it does not become a
-                      walk through resolved rows.
+                      Its rows open completed conversations. The t walk still passes
+                      them over.
                     </td>
                   </tr>
                   <tr>
@@ -6070,25 +6185,25 @@ sequenceDiagram
                   <tr>
                     <td>Arrive at a long thread</td>
                     <td>
-                      The latest message and reply area appear where they fit, from a
-                      content boundary. An oversized latest message starts at its head.
-                      Scroll back to read earlier messages.
+                      The first unread message shows, or the latest where none is
+                      unread. Scroll back to read earlier messages.
                     </td>
                   </tr>
                 </tbody>
               </table>
             </details>
             <details id="navigation-queue-cases">
-              <summary>The On Me walk can leave the panel's filtered list</summary>
+              <summary>The order of the On Me walk, and where walks wrap</summary>
               <p id="navigation-queue-rule">
                 <kbd>m</kbd> / <kbd>Shift</kbd> + <kbd>m</kbd> walk work waiting on the
-                user: open questions and updates to send again. The walk reveals closed
-                tabs or disclosures and can leave a filtered panel list. A single-choice
-                question ends when answered; a multi-select choice waits for Done. Later
-                presses walk the remaining work. The answer that leaves none confirms
-                with a brief green check on the Leaf icon (and announces “Nothing
-                waiting on me” to screen readers); each press after it makes the panel
-                say “Nothing waiting on me”.
+                user: open questions and updates to send again, in the order On Me lists
+                them, which the user can group by place on the page, by kind or by the
+                agent’s plan. The walk reveals closed tabs or disclosures. A
+                single-choice question ends when answered; a multi-select choice waits
+                for Done. Later presses walk the remaining work. The answer that leaves
+                none confirms with a brief green check on the Leaf icon (and announces
+                “Nothing waiting on me” to screen readers); each press after it makes
+                the panel say “Nothing waiting on me”.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>), On
@@ -6111,9 +6226,10 @@ sequenceDiagram
               <kbd>r</kbd> resolves the focused open thread. A thread opened from
               Threads moves on to the open thread listed after it, or the one before at
               the end, which opens where every thread opens; with none left, it returns
-              to the list. A margin card moves on to the next thread at its passage, or
-              the one before, and closes onto its passage with none left. An embedded
-              thread folds in place.
+              to the list. One opened in the panel from elsewhere goes back to where it
+              was opened from. A margin card moves on to the next thread at its passage,
+              or the one before, and closes with none left there. An embedded thread
+              folds in place.
             </p>
             <details id="navigation-resolution-cases">
               <summary>Search, replies, and undo</summary>
@@ -6151,17 +6267,17 @@ sequenceDiagram
                   <tr>
                     <td><kbd>c</kbd>, compose, send</td>
                     <td>
-                      A reply leaves focus on its card or title; a page comment leaves
-                      it in the panel’s field. Escape keeps an unfinished draft.
+                      Focus lands on the thread, on its card or in the panel’s view of
+                      it, for a reply and for a new comment alike. Escape keeps an
+                      unfinished draft.
                     </td>
                   </tr>
                   <tr>
                     <td>Undo a resolution</td>
                     <td>
-                      The thread reopens. If the panel has returned to Threads and the
-                      reopened row is shown, focus returns to it. If another thread is
-                      now open, that view stays put. An embedded thread retains its
-                      place.
+                      The thread reopens and the user returns to it, even where
+                      resolving it had moved them on to another thread. An embedded
+                      thread keeps its place.
                     </td>
                   </tr>
                 </tbody>
@@ -6187,8 +6303,8 @@ sequenceDiagram
               <p id="navigation-comment-return">
                 <kbd>m</kbd>, <kbd>c</kbd>, <kbd>Escape</kbd> returns to the question
                 and its option keys; another Escape lets it go. Commenting from an
-                option or aiming at that question has the same return. A visual comment
-                returns to its current response proxy. A whole-page comment stays in the
+                option or aiming at that question has the same return. A comment on part
+                of a drawing returns to that part. A whole-page comment stays in the
                 panel’s field; closing a comment on selected words clears the selection.
               </p>
               <p id="navigation-panel-exchange">
@@ -6201,11 +6317,13 @@ sequenceDiagram
           <section id="navigation-history">
             <h2>Back and Forward</h2>
             <p id="navigation-history-rule">
-              A successful navigation step to a destination that is not fully readable
-              adds a return stop where the user stood, so Back returns to the item they
-              were on: after t then m, Back returns to the thread, and Back again to
-              where they were reading before t. A fully readable destination adds no
-              stop.
+              A navigation step that moves the page, or lands the user on an item they
+              weren’t on, adds a return stop where they stood, even if the item was
+              already in view. So Back returns to the item they were on: after t then m,
+              Back returns to the thread, and Back again to where they were reading
+              before t. An open thread is named in the page’s address
+              (<code>?thread=</code>), so Back, a reload or a copied link opens it
+              again.
             </p>
             <details id="navigation-history-cases">
               <summary>Which actions create a history entry?</summary>
@@ -6218,13 +6336,11 @@ sequenceDiagram
                 </thead>
                 <tbody>
                   <tr>
+                    <td>t, m, or Page Map reaches a destination</td>
                     <td>
-                      t, m, a marker, or Page Map reaches a hidden or clipped
-                      destination
-                    </td>
-                    <td>
-                      A successful navigation step pushes an entry. Changing focus alone
-                      adds none.
+                      A step that succeeds pushes an entry. One that lands where the
+                      user already is, with the page still, adds none, and neither does
+                      Tab.
                     </td>
                   </tr>
                   <tr>
@@ -6244,28 +6360,26 @@ sequenceDiagram
                   </tr>
                   <tr>
                     <td>
-                      Scroll, search page text, align with g then z, open a panel,
-                      Escape, or resolve
+                      Scroll, search page text, align with g then z, step through
+                      changes with h, press a marker, open a panel, Escape, or resolve
                     </td>
                     <td>
-                      These actions add no reading-history entry themselves. Back
-                      neither undoes a resolution nor unwinds a panel.
+                      These actions add no entry of their own. Back never undoes a
+                      resolution. It does show again the thread or panel list that was
+                      open at the entry it returns to.
                     </td>
                   </tr>
                   <tr>
                     <td>Back / Forward returns</td>
                     <td>
-                      Leaf restores the view and restores focus or selection where the
-                      saved nodes survive and remain visible. A newly hidden destination
-                      is revealed again. A newer gesture cancels a delayed return.
+                      Leaf restores the view, the reading position, and focus or the
+                      selection where what they were on is still drawn, after a reload
+                      too. A newly hidden destination is revealed again. A newer gesture
+                      cancels a delayed return.
                     </td>
                   </tr>
                 </tbody>
               </table>
-              <p id="navigation-browser-support">
-                Enhanced return handling uses the browser’s Navigation API. Other
-                browsers retain native traversal and fragment landing.
-              </p>
             </details>
           </section>
           <section id="phone-gaps">
@@ -6285,8 +6399,8 @@ sequenceDiagram
               </li>
               <li id="phone-gap-exits">
                 <strong>Exits.</strong> The panel’s ✕ leaves an active mode, such as
-                search or Select mode. In Select mode it first removes a typed hint
-                prefix.
+                search or Select mode. In Select mode it closes the mode at once, where
+                Escape first takes back a typed hint letter.
               </li>
               <li id="phone-gap-hover">
                 <strong>Hover detail.</strong> Authored hover explanations need a
@@ -6361,7 +6475,7 @@ flowchart TD
           <section id="browser-startup">
             <h2>Loading the runtime</h2>
             <p id="browser-startup-lede">
-              Startup prepares a stable page before enabling its controls.
+              The runtime draws the page from the source the server delivers.
               <a href="#loading-stages">Page loading</a> distinguishes usable controls
               from the arrival of saved state.
             </p>
@@ -6369,21 +6483,23 @@ flowchart TD
               <lf-diagram id="runtime-start-sequence-diagram">
                 <pre>
 flowchart TD
-  accTitle: Prepare the page before controls arrive
-  accDescr: Before first paint reserve geometry. Then start the state request, load the registry, capture authored values and upgrade the page's elements.
-  Reserve["Before first paint&lt;br/&gt;Reserve geometry"] --&gt; Prepare["Start state request&lt;br/&gt;Restore arrangements&lt;br/&gt;Load registry"]
+  accTitle: The runtime draws the page from its source
+  accDescr: The server delivers the page's body inside a template, which shows nothing. The runtime starts the state request, loads the registry and captures each widget's authored values from the template. It then draws the page and Leaf's controls together, and each widget as its module arrives.
+  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Prepare["Start state request&lt;br/&gt;Load registry"]
   Prepare --&gt; Capture["Capture authored values"]
-  Capture --&gt; Upgrade["Import widget modules&lt;br/&gt;Upgrade elements"]
+  Capture --&gt; Draw["Draw page and controls&lt;br/&gt;Import widget modules"]
 </pre>
               </lf-diagram>
               <figcaption>
                 <span id="browser-startup-receipt"
-                  >Early scripts reserve element geometry and provide a startup-failure
-                  notice, so late controls do not shift the page.</span
+                  >Until a widget’s module arrives, the page shows its authored children
+                  in its place, inert. If the runtime can’t start, an early script shows
+                  the authored page, without its controls, and a notice of the
+                  failure.</span
                 >
                 <span id="browser-startup-upgrade"
-                  >Each element’s authored values are captured before its module changes
-                  the DOM.</span
+                  >Each widget’s authored values are captured before anything is
+                  drawn.</span
                 >
               </figcaption>
             </figure>
@@ -6403,11 +6519,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: The interface and saved state load together
-  accDescr: HTML and styles allow reading and scrolling. Widget initialization and the state request overlap. Comments are ready once the interface initializes; saved choices and threads are usable once both paths complete.
-  Document["HTML and styles&lt;br/&gt;Read and scroll"]
-  Document --&gt; Widgets["Initialize&lt;br/&gt;widgets"]
+  accDescr: The runtime starts and requests the saved state at once, and meanwhile draws the page, which the user can read and scroll. Comments are ready once the page's widgets are drawn; saved choices and threads are usable once both paths complete.
+  Document["Runtime&lt;br/&gt;starts"]
+  Document --&gt; Widgets["Draw page&lt;br/&gt;Read and scroll"]
   Document --&gt; Request["Request&lt;br/&gt;saved state"]
-  Widgets --&gt; Comments["Comments&lt;br/&gt;ready"]
+  Widgets --&gt; Comments["Widgets drawn&lt;br/&gt;Comments ready"]
   Request --&gt; State["State&lt;br/&gt;received"]
   Comments --&gt; Ready["Saved choices and threads"]
   State --&gt; Ready
@@ -6415,7 +6531,8 @@ flowchart TD
                 </lf-diagram>
                 <figcaption>
                   <span id="loading-document"
-                    >The panel appears when JavaScript starts.</span
+                    >The page and the panel appear together, once the runtime has
+                    started.</span
                   >
                   <span id="loading-javascript"
                     >Interface initialization and the state request overlap.</span
@@ -6532,8 +6649,9 @@ flowchart TD
               </lf-diagram>
               <figcaption>
                 An unchanged page sends nothing. The server writes to the stream when
-                the page's reading, the user's drafts or the list changes, and a comment
-                line after 10 s of quiet.
+                the page's reading, the user's drafts or the list changes, and otherwise
+                a comment line every 2 s, which tells the tab the server still answers;
+                after 10 s without one the tab counts the connection as lost.
               </figcaption>
             </figure>
             <table class="runtime-table site-compact" id="runtime-read-policy">
@@ -6555,7 +6673,8 @@ flowchart TD
                         presence. The live-pages list rides the same stream only while a
                         reader subscribes to <code>readLivePages</code>, so another
                         page’s change re-reads only that list. A page in a frame keeps
-                        its stream, which costs nothing while nothing changes.</span
+                        its stream while its frame is hidden; a live sample holds
+                        none.</span
                       ></lf-gloss
                     >
                   </td>
@@ -6593,31 +6712,33 @@ flowchart TD
           <section id="browser-drawing">
             <h2>Drawing current state</h2>
             <p id="browser-drawing-proof">
-              Computing state and drawing it are separate: what a renderer draws is a
-              kept reading (<a href="#derived-data">Derived data</a>). Widgets, threads,
-              the question view, panel and page marks register as renderers. Each state
-              has an epoch number. Renderers report when they have presented it; those
-              reports stay outside state, so a slow or failed paint cannot change the
-              facts.
+              Computing state and drawing it are separate: what a view draws is a kept
+              reading (<a href="#derived-data">Derived data</a>). One tree of Effect UI
+              components on the page’s <code>body</code> draws the authored page and,
+              after it, Leaf’s controls. A view draws again when a reading it takes
+              changes. Work not yet drawn, such as a widget whose module is loading, is
+              counted outside state, so a slow or failed view cannot change the facts.
             </p>
             <figure id="browser-drawing-order" class="diagram-figure">
               <lf-diagram id="browser-drawing-order-diagram">
                 <pre>
 flowchart TD
-  accTitle: Presentation follows the DOM it needs
-  accDescr: Page marks may add text; threads locate passages in that text; questions may live inside those threads. These presentation dependencies establish the drawing order.
-  Marks["Page marks&lt;br/&gt;May add text"] --&gt; Threads["Threads&lt;br/&gt;Locate passages in that text"]
-  Threads --&gt; Questions["Questions&lt;br/&gt;May live inside those threads"]
+  accTitle: One tree draws the page and Leaf's controls
+  accDescr: The root on the page's body draws the authored page, whose widgets each stand in a seat, and after it Leaf's controls, which are the margin with its cards, the panel and the dialogs.
+  Root["Root on the body"] --&gt; Page["Authored page"]
+  Root --&gt; Chrome["Leaf’s controls&lt;br/&gt;Margin · panel · dialogs"]
+  Page --&gt; Seat["A seat for each widget"]
+  Seat --&gt; Widget["The widget’s component"]
 </pre>
               </lf-diagram>
               <figcaption>
-                Presentation dependencies set this order once. Code publishes a change;
-                it does not schedule individual renderers.
+                A seat gives a widget its state and shows a failure in its place, so one
+                widget that fails leaves the rest of the page working.
               </figcaption>
             </figure>
             <p id="browser-drawing-hold">
-              A renderer may defer paint during an active drag or edit. These operations
-              wait for presentation, not merely computed state:
+              These operations wait for the page to be drawn, not merely for computed
+              state:
             </p>
             <table id="browser-drawing-waits" class="runtime-table">
               <thead>
@@ -6628,18 +6749,17 @@ flowchart TD
               </thead>
               <tbody>
                 <tr id="browser-wait-applied">
-                  <th scope="row">Apply server state</th>
+                  <th scope="row">First presentation</th>
                   <td>
-                    Count it as applied and announce changes after every part has drawn
-                    it. A paint failure is reported; accepted state stays, and the next
-                    state triggers another attempt.
+                    The page counts as presented once its first state read has been
+                    applied, or has failed, and no drawing is outstanding.
                   </td>
                 </tr>
                 <tr id="browser-wait-checks">
                   <th scope="row">Render check</th>
                   <td>
-                    <code>leaf page check --render</code> waits the same way to judge
-                    the page the user sees.
+                    <code>leaf page check --render</code> waits for the same, and for
+                    work the page left until after it, to judge the page the user sees.
                   </td>
                 </tr>
               </tbody>
@@ -6672,9 +6792,9 @@ flowchart TD
                 <tr>
                   <th scope="row">Comment box open</th>
                   <td>
-                    Only a user action—Send, Cancel, Escape or a press elsewhere—or
-                    removal of its passage closes it. Scroll, resize, panel closure and
-                    server news leave it open.
+                    Only a user action—Send, Escape or a press elsewhere—or removal of
+                    its passage closes it. Scroll, resize, panel closure and server news
+                    leave it open.
                   </td>
                 </tr>
               </tbody>
@@ -6684,9 +6804,9 @@ flowchart TD
             <h2>Live revisions</h2>
             <div id="browser-revisions-install">
               <p>
-                A revision’s executable identity is its registry, loaded JavaScript
-                modules and inline module scripts. Each install pairs the revision with
-                its corresponding state.
+                A revision’s executable identity is its package selection, the page’s
+                own declarations and JavaScript modules, and its script elements. Each
+                install pairs the revision with its corresponding state.
               </p>
               <figure id="runtime-install-paths" class="diagram-figure">
                 <lf-diagram id="runtime-install-paths-diagram">
@@ -6711,18 +6831,22 @@ flowchart LR
               <p id="browser-revisions-carry">
                 Replaced elements with matching authored ids inherit local values
                 differing from authored defaults: typed values, checked state,
-                disclosures, inner scroll, focus and caret. Replacements without
-                matching ids do not preserve those values. Reading position follows a
-                passage, not a pixel offset. Fresh documents use a one-time tab handoff
-                that later reloads and Back do not replay; drafts and control
-                arrangements use separate browser stores.
+                disclosures, inner scroll, focus and caret. A replacement without a
+                matching id inherits none, but words typed there move to the page’s
+                comment draft. Reading position follows a passage, not a pixel offset. A
+                fresh document takes these, except inner scroll, from the record every
+                reload and Back uses, which the old document leaves in the tab’s
+                storage. An open popover and a version comparison are lost too. The
+                server keeps drafts, and the browser keeps control arrangements.
               </p>
             </details>
             <p id="browser-revisions-wait">
-              Installation waits during comment or reply writing, passage selection,
-              card dragging, a pending update’s server response, or an open version
-              menu. <em>Open latest</em> in the panel, or the Leaf menu's row for the
-              newer page, installs the waiting revision immediately.
+              Installation waits for a pending update’s server response, a drag, Select
+              mode, and any comment, reply, field or selected passage the user is in
+              that the revision would replace. A fresh document also waits while the
+              user types anywhere. <em>Open latest</em> in the panel, or the Leaf menu's
+              row for the newer page, installs the waiting revision without waiting for
+              any of these but the server response.
             </p>
           </section>
           <section id="lifetime">
@@ -6749,7 +6873,9 @@ flowchart LR
               destination for an SSH session, otherwise loopback. Where the user sets
               <code>host</code> in Leaf's config file to a hostname, such as the
               machine's name on a tailnet, a new page binds every interface and carries
-              that name in its URL instead. The page keeps its host and port in
+              that name in its URL instead. A loopback name there or in
+              <code>--host</code>, such as <code>localhost</code>, keeps the page on
+              this machine. The page keeps its host and port in
               <code>service.json</code>, so serving it again, changing its packages or
               reviving it keeps the same URL, and a watcher restarts a server whose
               process dies at that URL.
@@ -6857,8 +6983,8 @@ flowchart LR
                 <code>lf-</code>. The component is the code that draws the widget,
                 written with Effect UI, a UI library Leaf serves. The package’s module
                 exports it through Leaf’s <code>defineWidget</code>, and Leaf mounts it
-                in the element at each place a page uses the tag. Leaf drives the
-                component from outside: it hands the component its
+                at each place a page uses the tag, where it draws the tag’s element.
+                Leaf drives the component from outside: it hands the component its
                 <strong>props</strong>, the inputs its view draws from, such as the
                 element’s attributes, the children the author wrote in it and its
                 <code>state</code>, what the user has chosen there. The component asks
@@ -6873,7 +6999,7 @@ flowchart LR
                   class="lf-drawing"
                   viewBox="0 0 360 412"
                   role="img"
-                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component the element holds, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
+                  aria-label="The widget's element stands in the middle. Above it, Leaf's runtime passes props to the component that draws the element, and the component issues Commands to the runtime. Below it are the package's three files: the declaration describes the element, the module draws it and the stylesheet styles it. Leaf's server reads the declaration and runs no module. The module may use Leaf's functions and Leaf's elements, and the stylesheet uses Leaf's custom properties and classes."
                 >
                   <defs>
                     <marker
@@ -6930,7 +7056,7 @@ flowchart LR
                       The widget’s element
                     </text>
                     <text x="180" y="161" text-anchor="middle">
-                      &lt;lf-verdict&gt;, where the component draws
+                      &lt;lf-verdict&gt;, which the component draws
                     </text>
                   </g>
                   <g id="drawing-declaration">
@@ -7087,8 +7213,11 @@ flowchart LR
 &lt;/lf-group&gt;</code></pre>
               <p id="verdict-use">
                 <code>leaf package init DIR --widget TAG</code> scaffolds a widget of
-                this shape, and <code>leaf page init --package DIR PAGE</code> attaches
-                it (<a href="/extending/#start">Build a package</a>).
+                this shape, and <code>leaf page init --package DIR PAGE</code> makes DIR
+                the page’s package selection, beside any others the command names (<a
+                  href="/extending/#start"
+                  >Build a package</a
+                >).
               </p>
               <details id="verdict-declaration-details">
                 <summary>Declaration — <code>registry.json</code></summary>
@@ -7319,12 +7448,9 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>aria-disabled</code> shows that and, unlike
                     <code>disabled</code>, leaves the button in the keyboard’s reach.
                     Leaf records nothing for a press while it is false, so the module
-                    needs no check of its own.
-                    <a
-                      href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
-                      >The widget protocol</a
-                    >
-                    lists what else a verb’s state holds.</lf-note
+                    needs no check of its own. <code>decide.unavailable</code> gives the
+                    reason where Leaf has one, and <code>decide.undoable</code> says
+                    whether Undo would take the answer back.</lf-note
                   >
                   <lf-note at="53"
                     ><code>defineWidget</code> hands Leaf the component for
@@ -7390,7 +7516,7 @@ lf-verdict {
                       <code class="nowrap">RecordAction</code>
                       <lf-gloss class="note-cue"
                         >More<span popover
-                          >Views also declare shortcuts via <code>Keys</code> and
+                          >Views also declare shortcuts via <code>withKeys</code> and
                           commentable sub-parts via <code>data-lf-part</code>.</span
                         ></lf-gloss
                       >
@@ -7471,9 +7597,14 @@ lf-verdict {
               <p id="interface-forms-reference">
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
-                  >Module authoring</a
+                  >Extending Leaf</a
                 >
-                lists every name by form, and
+                describes each form,
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/kernel-registry.json"
+                  ><code>kernel-registry.json</code></a
+                >
+                lists the public modules and styling names, and
                 <a href="/extending/#keys">Registry keys</a>
                 defines every declaration key.
               </p>
@@ -7588,9 +7719,10 @@ lf-verdict {
                   ><code>AGENTS.md</code></a
                 >, “Keep the package interface small”). Regular maintenance also looks
                 for names the interface can lose, such as a function that only one
-                example calls. The author of a package outside Leaf asks the first
-                question the same way, and reports a need that only a new name would
-                meet as an <a href="https://github.com/max-sixty/leaf/issues">issue</a>.
+                bundled widget calls. The author of a package outside Leaf asks the
+                first question the same way, and reports a need that only a new name
+                would meet as an
+                <a href="https://github.com/max-sixty/leaf/issues">issue</a>.
               </p>
             </section></lf-dial
           ></lf-tab

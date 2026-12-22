@@ -105,6 +105,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     .lf-tabstrip {
       display: flex;
       box-sizing: border-box;
+      scrollbar-width: none;
       background: var(--lf-ground);
     }
     lf-tabs:not([list="side"]) > lf-tab {
@@ -122,7 +123,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       border-start-start-radius: inherit;
       border-start-end-radius: inherit;
       overflow: auto hidden;
-      scrollbar-width: none;
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       scroll-padding-inline: var(--lf-tabstrip-press);
       --lf-more-fade-to: #000;
@@ -258,8 +258,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         display: grid;
         grid: auto-flow dense / minmax(0, 1fr) auto auto;
         align-items: baseline;
-        padding: max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 7px
-          max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 10px;
+        padding: max(9px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 7px
+          max(9px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 10px;
       }
       & .lf-tab-name {
         justify-self: start;
@@ -278,6 +278,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       /* The line stands empty until there is an answer, so answering moves no row. */
       & .lf-tab-answer {
         min-block-size: 1lh;
+        margin-block-end: -5px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -391,6 +392,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         color: var(--lf-ink);
       }
       & > .lf-tabbar-count {
+        flex: none;
         margin-inline-start: auto;
         font: var(--lf-font-small);
         font-variant-numeric: tabular-nums;

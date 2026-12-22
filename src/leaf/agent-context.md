@@ -75,9 +75,9 @@ and adds nothing to the conversation.
 
 A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, or when its time
 is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a delivery shows
-`thread_context.SHOWN` messages and any that hold a widget. A delivery past
-`delivery.READ_BYTES` is read in parts. The turn-end check gets
-`turn_end_check.PAGE_TEXT_CHARS` of each page.
+`thread_context.SHOWN` messages, and up to as many more that hold a widget. A delivery
+past `delivery.READ_BYTES` is read in parts. The turn-end check gets
+`turn_end_check.PAGE_TEXT_CHARS` characters of each page.
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery,
 a delivery that starts a turn on Codex, a thread in a fork's prompt, the user's

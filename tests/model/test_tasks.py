@@ -230,7 +230,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     shown = written(leaf("task", "show", page_dir, own_task["id"]))
     assert (shown["outcome"], shown["end"]) == (ended["outcome"], ended["end"])
     missing = leaf("task", "show", page_dir, comment["id"])
-    assert missing.exit_code != 0 and "unknown task" in missing.output
+    assert missing.exit_code != 0 and "no task" in missing.output
     assert (page_dir / EVENTS_FILE).read_bytes() == before
 
 
@@ -1067,8 +1067,9 @@ def test_a_claim_reaching_the_door_as_its_update_settles_takes_nothing_in_hand(
 def test_a_thread_task_runs_under_its_start_line(page_dir, capsys, start):
     """A thread waits on a started task by its id, and the task's record carries the
     line its start runs under. Progress posted where the task was opened starts it as
-    `leaf task start` does: on the reference whose answer opened the task, as a
-    worker briefed with that reference posts it, or on the task's own message."""
+    `leaf task status PAGE ID running` does: on the reference whose answer opened the
+    task, as a worker briefed with that reference posts it, or on the task's own
+    message."""
     claim_page(page_dir)
     stamp_version(page_dir)
     comment = append_carried_log_record(
@@ -2104,10 +2105,10 @@ def test_a_start_on_a_page_move_holds_that_move_and_not_a_later_one(page_dir):
 def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
     page_dir, capsys, monkeypatch
 ):
-    """`leaf task start` writes one record, in the log rather than the status file:
-    the page's status reads its line, and so does the receipt on the move it names,
-    under the user's own words. A pickup leaves it running, a `waiting` declaration
-    puts it down, and the move's answer ends it."""
+    """`leaf task status PAGE ID running` writes one record, in the log rather than the
+    status file: the page's status reads its line, and so does the receipt on the move
+    it names, under the user's own words. A pickup leaves it running, a `waiting`
+    declaration puts it down, and the move's answer ends it."""
     claim_page(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "why?"}

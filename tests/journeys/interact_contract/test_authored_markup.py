@@ -133,7 +133,7 @@ def test_package_ergonomic_attribute_schemas(tmp_path):
         '<lf-worktree id="wt-b" label="Clean" path="/repo/b" status="clean">'
         "<p>Clean</p></lf-worktree>"
         "</lf-worktree-diffs>"
-        '<lf-motion id="clip" aria-label="Clip">'
+        '<lf-motion id="clip" label="Clip">'
         '<video muted playsinline width="160" height="90" aria-label="Clip"></video>'
         "</lf-motion>"
         '<lf-shot id="shot" alt="View" before="/media/0000000000000001.png" '

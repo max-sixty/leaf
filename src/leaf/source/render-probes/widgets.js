@@ -196,14 +196,14 @@ export function undeclaredAttrs(declarations, globalAttributes) {
 // elementById marks across, which is why the holders are found through openRoots
 // too — and the chrome test: a declared label is the page's words, so a
 // settled slot still showing one is still showing words. The visibility guards are
-// COVERED_WORDS', for its reasons: [hidden] holds until-found content whose boxes
-// report as last laid out, and visibility and opacity hide with layout intact. One
-// scheme, since the palettes carry no geometry between them. Replay installs a fold's terminal DOM synchronously: the runtime's
-// motion() refuses animation while it is projecting state or before presentation.
-// The gate's global `pageSettled` fact separately holds independently authored motion
-// before any reading starts. This reading stays synchronous: waiting on
-// `Animation.finished` here would give page.evaluate a promise the driver cannot
-// interrupt if the compositor stops.
+// `coveredWords`' (words.js), for its reasons: [hidden] holds until-found content whose
+// boxes report as last laid out, and visibility and opacity hide with layout intact.
+// One scheme, since the palettes carry no geometry between them. Replay installs a
+// fold's terminal DOM synchronously: the runtime's motion() refuses animation while it
+// is projecting state or before presentation. The gate's global `pageSettled` fact
+// separately holds independently authored motion before any reading starts. This
+// reading stays synchronous: waiting on `Animation.finished` here would give
+// page.evaluate a promise the driver cannot interrupt if the compositor stops.
 /** @param {{id: string, outcome?: string | null, slots: string[]}[]} holders */
 export function retiredSlots(holders) {
   const all = openRoots(document);

@@ -116,11 +116,11 @@ cli_model.cli(
     )
 
 
-def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(page_dir):
+def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):
     """Antigravity runs `PreInvocation` and `Stop` with `--if-claimed`. In an
-    unclaimed conversation, the hook returns valid Antigravity JSON (`{}` for
-    `PreInvocation`, `{"decision":"allow"}` for `Stop`) and writes no session files.
-    Once the conversation claims a page, the hook runs in full."""
+    unclaimed conversation the hook prints nothing, which lets either go on, and
+    writes no session files. Once the conversation claims a page, the hook runs in
+    full."""
 
     def run(event: str, session: str):
         return subprocess.run(
@@ -133,12 +133,10 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
         )
 
     pre = run("PreInvocation", "unclaimed-agy")
-    assert (pre.returncode, pre.stderr) == (0, "")
-    assert json.loads(pre.stdout) == {}
+    assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
 
     stop = run("Stop", "unclaimed-agy")
-    assert (stop.returncode, stop.stderr) == (0, "")
-    assert json.loads(stop.stdout) == {"decision": "allow"}
+    assert (stop.returncode, stop.stdout, stop.stderr) == (0, "", "")
     assert not sessions_model.hooks_ran("unclaimed-agy")
     assert sessions_model.session_record("unclaimed-agy") is None
 
@@ -147,6 +145,9 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
         page_dir, id=claimed_session, harness="antigravity", agent="Antigravity"
     )
     claimed_pre = run("PreInvocation", claimed_session)
-    assert (claimed_pre.returncode, claimed_pre.stderr) == (0, "")
-    assert json.loads(claimed_pre.stdout) == {}
+    assert (claimed_pre.returncode, claimed_pre.stdout, claimed_pre.stderr) == (
+        0,
+        "",
+        "",
+    )
     assert sessions_model.hooks_ran(claimed_session)

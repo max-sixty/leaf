@@ -3294,14 +3294,14 @@ flowchart TD
             </p>
             <p id="gate-render">
               These checks open no browser. <code>leaf page check</code> runs them, and
-              then opens a page that has scripts or data widgets once in the host's
-              browser to catch the errors they raise.
+              then opens the page once in a browser, with the engine, window and color
+              scheme the page was last read in. It catches the errors the page raises,
+              and saves a picture of the page as it opens.
               <code>leaf page check --render</code> also checks the drawn page for
-              invisible widgets, horizontal overflow and similar faults, in the engine,
-              window size and color scheme of the browser that last showed the page. If
-              the agent ends its turn on a revision it hasn't checked that way, the
-              page's server runs the same check and tells the agent what it newly finds,
-              in a <code>render</code> event.
+              invisible widgets, horizontal overflow and similar faults, at a sweep of
+              window sizes. If the agent ends its turn on a revision it hasn't checked
+              that way, the page's server runs the same check and tells the agent what
+              it newly finds, in a <code>render</code> event.
             </p>
           </section>
           <section id="edits">

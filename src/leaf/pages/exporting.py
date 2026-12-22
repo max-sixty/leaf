@@ -538,17 +538,18 @@ def export_document(
 
 
 def _addressed(document: SourceDocument) -> str:
-    """`document`'s markup with an id on each heading that has none. A contents list links
-    to a heading by its id and scrolls to one without an id by script, which the default
-    file leaves out."""
+    """`document`'s markup with an id on each heading and each `hgroup` that has none. A
+    contents list takes an entry to one or the other (`sourceDestinationFor`, lf-toc.ts),
+    linking to it by its id and scrolling to one without an id by script, which the
+    default file leaves out."""
     taken = set(document.all_ids)
     ids = (name for n in count(1) if (name := f"heading-{n}") not in taken)
     index = source_index(document.html)
     edits = []
-    for heading in document.tree.select("h1, h2, h3, h4, h5, h6"):
-        if heading.attrs.get("id") or heading.closest("template"):
+    for element in document.tree.select("h1, h2, h3, h4, h5, h6, hgroup"):
+        if element.attrs.get("id") or element.closest("template"):
             continue
-        at = attribute_insertion(heading, index)
+        at = attribute_insertion(element, index)
         edits.append((at, at, f' id="{next(ids)}"'))
     return splice(document.html, edits)
 

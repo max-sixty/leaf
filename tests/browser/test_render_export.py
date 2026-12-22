@@ -639,14 +639,31 @@ def test_an_export_without_scripts_links_its_contents_to_every_heading(
     browser, serve, tmp_path
 ):
     """A contents link reaches its heading in the default file whether or not the author
-    gave the heading an id, though no script is left to scroll there."""
+    gave an id to the heading or to what it titles, though no script is left to scroll
+    there."""
     filler = '<div style="height: 1500px"></div>'
+    shapes = {
+        "Named": '<h2 id="heading-1">Named</h2>',
+        "Unnamed": "<h2>Unnamed</h2>",
+        "Grouped": "<hgroup><p>An eyebrow</p><h2>Grouped</h2></hgroup>",
+        "Named in a group": '<hgroup><h2 id="own">Named in a group</h2></hgroup>',
+        "In a named section": '<section id="part"><h2>In a named section</h2></section>',
+        "In a section": "<section><h2>In a section</h2></section>",
+        "Grouped in a section": "<section><hgroup><h2>Grouped in a section</h2></hgroup></section>",
+        "In a header": "<header><h2>In a header</h2></header>",
+    }
     serve(
         leaf_page(
             "Contents",
-            '<h1>Contents</h1><lf-toc id="toc"></lf-toc>'
-            f'<h2 id="heading-1">Named</h2>{filler}<h2>Unnamed</h2>{filler}'
-            f"<h2>Unnamed too</h2>{filler}",
+            '<hgroup><p>Reference</p><h1>Contents</h1></hgroup><lf-toc id="toc"></lf-toc>'
+            + "".join(shape + filler for shape in shapes.values())
+            + '<lf-tabs id="tabs" flow="page"><lf-tab id="a" label="First">'
+            f"<h2>In a tab</h2>{filler}</lf-tab>"
+            '<lf-tab id="b" label="Second"><hgroup><h2>Grouped in a tab</h2></hgroup>'
+            f'{filler}</lf-tab></lf-tabs><lf-deck id="deck">'
+            f"<section><p>First card.</p>{filler}</section>"
+            f"<section><hgroup><p>An eyebrow</p><h2>Grouped in a card</h2></hgroup>{filler}"
+            "</section></lf-deck>",
         )
     )
     out = tmp_path / "contents.html"
@@ -655,9 +672,10 @@ def test_an_export_without_scripts_links_its_contents_to_every_heading(
     context = browser.new_context(
         java_script_enabled=False, viewport={"width": 390, "height": 800}
     )
-    for name in ("Named", "Unnamed", "Unnamed too"):
+    for name in (*shapes, "In a tab", "Grouped in a tab", "Grouped in a card"):
         page = context.new_page()
         page.goto(out.as_uri(), wait_until="load")
+        expect(page.locator('lf-toc a[href="#"]')).to_have_count(0)
         page.locator("lf-toc summary").click()
         page.get_by_role("link", name=name, exact=True).click()
         heading = page.get_by_role("heading", name=name, exact=True)

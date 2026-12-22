@@ -573,11 +573,15 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
     driven.quit()
 
 
-def test_native_windows_is_told_to_use_wsl(spawn, sessionless, tmp_path):
-    """Native Windows can't start the launcher, so the module says so itself."""
+def test_native_windows_is_told_that_leaf_cannot_run_there(
+    spawn, sessionless, tmp_path
+):
+    """Native Windows can't start the launcher, so the module says where Leaf runs, once
+    for the session."""
     driven = ClaudeCode(
         spawn, "cc-windows", {"pluginRoot": str(tmp_path), "env": {"OS": "Windows_NT"}}
     )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
     driven.emit(
         "classic.UserPromptSubmit",
         {"hook_event_name": "UserPromptSubmit", "session_id": driven.session},
@@ -585,6 +589,8 @@ def test_native_windows_is_told_to_use_wsl(spawn, sessionless, tmp_path):
     assert "native Windows can't run it" in driven.diagnostics.get(
         timeout=STATED_TIMEOUT
     )
+    driven.settle()
+    assert driven.diagnostics.empty()
     driven.quit()
 
 
@@ -869,7 +875,7 @@ def test_a_follower_terminated_from_outside_stays_out_of_the_conversation(
     driven = ClaudeCode(spawn, "cc-terminated", {"pluginRoot": str(tmp_path)})
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
     assert driven.debug.get(timeout=STATED_TIMEOUT).startswith(
-        "the pages follower exited with code 143"
+        "Leaf: the pages follower exited with code 143"
     )
     driven.settle()
     assert driven.diagnostics.empty()

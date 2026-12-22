@@ -53,10 +53,12 @@ private copy, or [explore the examples](https://leaf.page/examples/):
 
 ## Install
 
-Leaf runs on macOS and Linux, and needs
-[uv](https://docs.astral.sh/uv/getting-started/installation/). It is untested in
-WSL 2, and native Windows can't run it. Where Chrome is installed, the agent also
-checks how each page looks before handing it over.
+Leaf runs on macOS and Linux. WSL 2 is untested, and native Windows can't run it.
+Leaf needs [uv](https://docs.astral.sh/uv/getting-started/installation/):
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
 Claude Code 2.1.287 or later:
 
@@ -70,6 +72,10 @@ Codex:
 codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf
 ```
+
+The next time Codex starts, it asks you to review Leaf's hooks. Choose “Trust all and
+continue”: the hooks hand your comments to the agent while it works, and Codex doesn't
+run them until you do.
 
 Antigravity (Desktop App and `agy` CLI):
 

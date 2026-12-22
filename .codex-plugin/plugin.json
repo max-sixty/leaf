@@ -42,7 +42,7 @@
   "interface": {
     "displayName": "Leaf",
     "shortDescription": "Generative UI for your agent.",
-    "longDescription": "The agent builds the page the task needs from an open vocabulary of widgets, and writes a new widget when the project calls for one. Your comments, choices and edits go back to the session.",
+    "longDescription": "The agent builds a page for the task from Leaf's widgets, and writes a new one when the project calls for it. Your comments, choices and edits go back to the session.",
     "developerName": "Maximilian Roos",
     "category": "Productivity",
     "capabilities": ["Interactive", "Write"],

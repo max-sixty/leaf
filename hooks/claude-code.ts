@@ -304,11 +304,16 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
-    // `bin/leaf` says this too, but native Windows can't start a shell script.
-    if ((await $.env.get("OS")) === "Windows_NT")
-      throw new Error(
+    // `bin/leaf` says this too, but native Windows can't start a shell script. A
+    // reload reads this again, and says it again.
+    if ((await $.env.get("OS")) === "Windows_NT") {
+      initialized = undefined;
+      pause(
+        $,
         "Leaf runs on macOS and Linux, and native Windows can't run it. You could try Claude Code and Leaf inside WSL 2, which is untested.",
       );
+      return;
+    }
     claudePid = (
       await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
     ).stdout.trim();
@@ -595,7 +600,7 @@ function follow($: EngineInterface, session: string) {
           result.signal ||
           (result.code !== null && [129, 130, 137, 143].includes(result.code))
         )
-          $.ui.log(diagnostic, { to: "debug" });
+          $.ui.log(`Leaf: ${diagnostic}`, { to: "debug" });
         else pause($, diagnostic);
       }
     } catch (error) {

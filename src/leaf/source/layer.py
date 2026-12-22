@@ -581,8 +581,7 @@ def selected_registry(record: dict, page_dir: Path) -> dict:
     from leaf.source.registry.validation import incoming_registry
 
     try:
-        packages, _ = _held(record, page_dir)
-        return incoming_registry(packages)
+        return incoming_registry(layer_inputs(tuple(record["packages"]), page_dir))
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
 

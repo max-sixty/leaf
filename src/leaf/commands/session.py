@@ -183,7 +183,7 @@ class Watch:
             else None
         )
         self.watched: list[Path] = []
-        self.skipped: list[PageUnreadable] = []
+        self.skipped: PageUnreadable | None = None
         self.changes = None
         self.change_pages = None
 
@@ -328,7 +328,7 @@ class Watch:
         if len(self.leases) != len(self.lease_paths):
             return
         self.watched = self.pages()
-        self.skipped = []
+        self.skipped = None
         for page_dir in self.watched:
             # Every act uses the reading under the lock below: a claim or
             # SessionEnd can win after page selection, and _read must then decline
@@ -382,7 +382,7 @@ class Watch:
         given that page."""
         if any(paths_same(unreadable.page_dir, page) for page in self.explicit_pages):
             raise unreadable
-        self.skipped.append(unreadable)
+        self.skipped = self.skipped or unreadable
 
     def _read(self, page: PageTransaction) -> tuple[PageTick, bool]:
         """Read one page transaction and say whether revival is due."""
@@ -629,7 +629,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
                 return reading.outcome
             if not reading.live:
                 if watch.skipped:
-                    raise watch.skipped[0]
+                    raise watch.skipped
                 return _ended_watch(reading.readings, page_dir, harness)
             if harness is not None and not opened:
                 _hand_over(reading.live, harness)

@@ -5,8 +5,7 @@ packages. They settle choices that `../skills/leaf/SOUL.md` leaves open in brows
 weigh a case they don't cover against `SOUL.md`. If you find a simpler way to meet a
 rule's goal, take it, and update the rule and its check in the same change.
 
-Each module's header holds its contract and the choices the maintainer made for it, so
-read the header of a module before you change it. The runtime's rules for state, owners
+Read the header of a module before you change it. The runtime's rules for state, owners
 and startup are in `runtime/AGENTS.md`, the keyboard's in
 `runtime/dom/keyboard/AGENTS.md`, and the package contract in
 `../skills/leaf/references/extending-leaf.md`. A stylesheet needs no build.
@@ -277,9 +276,9 @@ effect as a value, so a Story or Scene sees it.
   writes nothing the view could draw, such as a label's "5m ago". Where only a `Mount`
   knows something, such as where a library drew a point, keep the target you are asking
   about in the Model, pass it in the `Mount`'s args, and have the `Mount` answer with a
-  message. Say in the component's header how the `Mount` handles a repeated target, and
-  a newer one that arrives before it has answered. A Command never reads the answer from
-  the `Mount` through an event, a ref or a table.
+  message. Decide how the `Mount` handles a repeated target, and a newer one that
+  arrives before it has answered. A Command never reads the answer from the `Mount`
+  through an event, a ref or a table.
 - A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
   sends a message, and `update` decides the rest.
 

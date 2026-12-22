@@ -85,26 +85,16 @@ const webStorage = (open: () => Storage, scope: string): Store => ({
 const tabStore = webStorage(() => sessionStorage, PAGE_SCOPE);
 const writingStore = webStorage(() => localStorage, PAGE_SCOPE);
 
-// The user's store keeps each choice in a cookie under its key. A cookie belongs to the
-// host on every port, while web storage belongs to the origin, and `leaf server start`
-// serves each page on a port of its own, so a choice kept in `localStorage` would start
-// over on every other page. Every request to the host carries the cookies, so they hold
-// these choices and nothing else, for as long as a browser keeps a cookie (400 days).
+// The user's store keeps each choice in a cookie, which belongs to the host on every port,
+// where web storage belongs to one origin and `leaf server start` serves each page on a
+// port of its own. A page in another site's frame, such as Antigravity's pane, keeps only
+// a `Secure; SameSite=None` cookie, which Safari refuses from a loopback address though it
+// counts the address as a secure context, so acquiring the store tries each form with a
+// test cookie, named for this document alone so tabs loading at once don't remove each
+// other's. Where neither is kept, as in a file, the choices stay in `localStorage`.
 //
-// A browser keeps a `SameSite=Lax` cookie for a page in its own tab or in a frame of the
-// same site. A page in another site's frame, such as Antigravity's pane, keeps only a
-// `SameSite=None` cookie, which must also be `Secure`. Safari refuses a `Secure` cookie
-// from a loopback address even though it counts the address as a secure context, and a
-// browser that refuses cookies, as Chrome does for a file and every engine does where the
-// user blocks them, drops each write silently. So acquiring the store writes a test
-// cookie as `Lax` and then as `None`, and writes every choice the first way the browser
-// kept. Where the browser kept neither, the choices stay in memory. The test cookie's
-// name is the document's own, so tabs loading at once don't remove each other's.
-//
-// Only a secure context hears of a cookie that another document writes (`cookieStore`),
-// so an entry reads its cookie again each time its tab comes back into view
-// (`Atom.windowFocusSignal`). A choice made on one page reaches every open page, on any
-// port, as the user returns to it.
+// Only a secure context hears of another document's cookie (`cookieStore`), so an entry
+// reads its cookie again as its tab comes back into view (`Atom.windowFocusSignal`).
 const cookies = () =>
   document.cookie
     .split("; ")
@@ -129,12 +119,20 @@ const hostCookies = Layer.sync(KeyValueStore.KeyValueStore, () => {
   });
   if (sameSite === undefined)
     throw new Error("This browser keeps no cookie for the page.");
-  const names = () => cookies().map(([key]) => key);
+  // Leaf's own: another server on this host may keep cookies too.
+  const names = () =>
+    cookies()
+      .map(([key]) => key)
+      .filter((key) => key.startsWith("lf-"));
   return KeyValueStore.makeStringOnly({
     get: (key) =>
       Effect.sync(() => {
         const kept = cookies().find(([name]) => name === key);
-        return kept && decodeURIComponent(kept[1]);
+        if (!kept) return undefined;
+        const value = decodeURIComponent(kept[1]);
+        // A browser ends a cookie a set time after its last write, so a read renews it.
+        bake(key, value, sameSite);
+        return value;
       }),
     set: (key, value) => Effect.sync(() => bake(key, value, sameSite)),
     remove: (key) => Effect.sync(() => bake(key, undefined, sameSite)),
@@ -144,7 +142,13 @@ const hostCookies = Layer.sync(KeyValueStore.KeyValueStore, () => {
   });
 });
 const userStore: Store = {
-  runtime: Atom.runtime(backing(hostCookies)),
+  runtime: Atom.runtime(
+    backing(
+      hostCookies.pipe(
+        Layer.catchCause(() => KeyValueStore.layerStorage(() => localStorage)),
+      ),
+    ),
+  ),
   written: (get) => void get(Atom.windowFocusSignal),
 };
 

@@ -19,6 +19,7 @@ from render_harness import (
     leaf_page,
     open_page,
     over_plain_http,
+    prefer_rest,
     rendered,
     stamp_page,
     wait_for_revision,
@@ -135,6 +136,73 @@ def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
     assert sent == {"lf-chrome-rest"}
+
+
+def test_the_panel_s_rest_carries_between_pages_in_another_site_s_frame(browser, serve):
+    """A harness's pane frames a page from another site, where a browser keeps only a
+    cookie marked for that, and a fold there stands on the next page it frames."""
+    pages = [
+        serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
+        for title in ("First", "Second")
+    ]
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+
+    def framed(url):
+        page = context.new_page()
+        page.route(
+            "http://localhost:4173/",
+            lambda route: route.fulfill(
+                content_type="text/html",
+                body=f'<!doctype html><title>Pane</title><iframe src="{url}" '
+                'style="width:1100px;height:800px"></iframe>',
+            ),
+        )
+        page.goto("http://localhost:4173/")
+        return page, page.frame_locator("iframe")
+
+    page, here = framed(pages[0])
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    here.locator("body").focus()
+    page.keyboard.press(".")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    _, there = framed(pages[1])
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+
+
+def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
+    browser, serve
+):
+    """A browser keeps no cookie for a file, such as an exported page, and still keeps
+    web storage."""
+    page = open_page(
+        browser,
+        serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column")),
+        init_script="""
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
+        """,
+    )
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    page.reload()
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+
+
+def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
+    """A browser ends a cookie a set time after its last write, so a choice the reader
+    leaves alone lasts only if each visit writes it again."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    url = serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column"))
+    page = open_page(browser, url, context=context)
+    # `prefer_rest` keeps a cookie that ends with the browser's session.
+    prefer_rest(page, "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    [kept] = [c for c in context.cookies() if c["name"] == "lf-chrome-rest"]
+    assert kept["expires"] > 0
 
 
 def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(

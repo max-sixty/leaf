@@ -2616,11 +2616,11 @@ flowchart TD
             <section id="layers">
               <h2>Event validation and widget state</h2>
               <p id="layers-lede">
-                A widget submits an action. Leaf validates it against the package's
-                registry declaration and appends it to the log. Leaf derives widget
-                state from the authored initial values and logged actions. Packages
-                declare their own verbs; Leaf processes those declarations without
-                package-specific code.
+                A widget submits an action. Leaf validates it against the widget's
+                registry declaration in the revision the user acted on, and appends it
+                to the log. Leaf derives widget state from the authored initial values
+                and logged actions. Packages declare their own verbs; Leaf processes
+                those declarations without package-specific code.
               </p>
               <lf-diagram id="layers-flow">
                 <pre>
@@ -2647,8 +2647,8 @@ flowchart TD
                     <td>Log</td>
                     <td>
                       One record per line, append-only: messages and thread moves,
-                      actions and reports, undos and versions, and bookkeeping such as
-                      reads
+                      actions and reports, undos and versions, tasks and deliveries, and
+                      bookkeeping such as reads
                     </td>
                     <td>Leaf</td>
                   </tr>
@@ -2797,6 +2797,12 @@ flowchart TD
                 <code>[ship, &lt;new option id&gt;, add]</code>. Two actions compete
                 only when their coordinates are equal, so a pick never displaces an
                 added option.
+              </p>
+              <p id="coordinate-moves">
+                A move, such as a card's to another column, records a rank between its
+                new neighbours rather than an index, so withdrawing one move shifts no
+                other card. A revision that orders the column differently gives each
+                move in force a new rank in its own order.
               </p>
               <details id="all-verbs-list">
                 <summary>
@@ -3261,7 +3267,9 @@ flowchart TD
               basis. The agent marks an affected element
               <code>restated</code> and explains why in the version note. Otherwise the
               choice still applies. Wording, labels, placement and vocabulary can
-              change; the log keeps each action's original meaning.
+              change; the log keeps each action's original meaning. An action stays in
+              the log but sets nothing once its widget is gone, or once a package
+              changes what its verb does or no longer accepts its value.
             </p>
             <p id="undo">
               Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) withdraws
@@ -4021,7 +4029,8 @@ EOF</code></pre>
                 </tbody>
               </table>
               <p id="anchors-agent">
-                An agent opens threads with the same anchors, using
+                An agent opens threads on a passage, an element, part of a picture or
+                the whole page, using
                 <code>leaf thread create</code> with <code>--quote</code>,
                 <code>--element</code>, <code>--part</code>, or none of them.
               </p>

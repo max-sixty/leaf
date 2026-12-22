@@ -2746,7 +2746,7 @@ def card_grabbed(page: Page) -> None:
 
 def card_dragged(page: Page) -> None:
     """A board card dragged by its grip into the column left of it and held there: the
-    card stands as the slot the drop would fill, and its label follows the pointer."""
+    column and a line mark where it would land, and its name follows the pointer."""
     grip = page.locator("#card-tz .lf-grip").bounding_box()
     blocking = page.locator("#col-blocking").bounding_box()
     assert grip and blocking
@@ -2757,8 +2757,8 @@ def card_dragged(page: Page) -> None:
         blocking["y"] + blocking["height"] - 8,
         steps=12,
     )
-    expect(page.locator("#col-blocking #card-tz.lf-ghost")).to_be_visible()
-    expect(page.locator("lf-board .lf-motion-preview")).to_be_visible()
+    expect(page.locator("#card-tz.lf-inhand")).to_be_visible()
+    expect(page.locator("#col-blocking.lf-lands-in")).to_be_visible()
 
 
 def card_moved(page: Page) -> None:

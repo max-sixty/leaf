@@ -13,9 +13,11 @@
    there, where the user reads the case and answers.
 
    Effect UI's `Sortable` drags the card by its grip (lf-board.ts, `TrackCards`), so a
-   press there takes no focus, and a click puts the user on the grip, where the keys go
-   on from. A key on a phone's button that moves the card focuses the grip too, since
-   the move takes that button away, and brings the card into view where it lands.
+   press there takes no focus, which would take the page along with the card in Chromium
+   (browser-support.md, "State-preserving content reordering"), and lets go of another card
+   the keys hold. A click puts the user on the grip, where the keys go on from. A key on a phone's button that moves the card focuses the grip too, since
+   the move takes that button away, and brings the card into view where it lands. A tap
+   there leaves the view, and the focus, where the user is.
 
    The board passes its writing direction in `CardFace`, which names the Left and Right
    keys and resolves column arrow steps, and as an arrow is pressed the card reads whether
@@ -127,8 +129,9 @@ const CardMessage = UiSchema.TaggedEnum({
   ResolvedStep: { column: Schema.Number, row: Schema.Number, crosses: Schema.Boolean },
   PressedDrop: {},
   PressedCancel: {},
-  PressedDestination: { column: Schema.String },
+  PressedDestination: { column: Schema.String, byKey: Schema.Boolean },
   PressedGrip: {},
+  ClickedGrip: {},
 });
 
 
@@ -263,19 +266,24 @@ export const Card = Html.component({
     PressedArrow: ($, { binding }) =>
       $.run(ResolveArrow.make({ binding, rtl: $.reads.face?.rtl ?? false })),
     ResolvedStep: ($, step) =>
-      $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
+      $.send(BoardCardShare, BoardCardMessage.PressedStep(step)).run(shown),
     PressedDrop: ($) =>
       $.send(BoardCardShare, BoardCardMessage.PressedDrop()).run(shown),
     PressedCancel: ($) =>
       $.send(BoardCardShare, BoardCardMessage.PressedCancel()).run(shown),
-    PressedDestination: ($, { column }) =>
-      $.send(
+    PressedDestination: ($, { column, byKey }) => {
+      const card = $.props.id ?? "";
+      const sent = $.send(
         BoardCardShare,
-        BoardCardMessage.PressedDestination({ card: $.props.id ?? "", column }),
-      )
-        .run(standing)
-        .run(shown),
-    PressedGrip: ($) => $.run(standing),
+        BoardCardMessage.PressedDestination({ card, column }),
+      );
+      return byKey ? sent.run(standing).run(shown) : sent;
+    },
+    PressedGrip: ($) =>
+      $.reads.face?.held
+        ? $.model
+        : $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
+    ClickedGrip: ($) => $.run(standing),
   },
   view: (h) => {
     const face = h.reads.face ?? null;
@@ -311,8 +319,8 @@ export const Card = Html.component({
                     .attr("aria-disabled", face.movable ? "false" : "true")
                     .attr("tabindex", face.movable ? "0" : "-1")
                     .attr(Sortable.handle, face.movable ? "" : undefined)
-                    .on("mousedown", () => undefined, { preventDefault: "always" })
-                    .on("click", CardMessage.PressedGrip()),
+                    .on("mousedown", CardMessage.PressedGrip(), { preventDefault: true })
+                    .on("click", CardMessage.ClickedGrip()),
               ),
             )
           : null,
@@ -342,7 +350,13 @@ export const Card = Html.component({
                         .attr("data-lf-board-target", column)
                         .attr("aria-label", `Move ${face.title} to ${label}`)
                         .attr("disabled", face.movable ? undefined : "")
-                        .on("click", CardMessage.PressedDestination({ column }))
+                        .on("mousedown", () => undefined, { preventDefault: "always" })
+                        .on("click", ({ pointerType }) =>
+                          CardMessage.PressedDestination({
+                            column,
+                            byKey: !pointerType,
+                          }),
+                        )
                         .children(label),
                   ),
                 ),

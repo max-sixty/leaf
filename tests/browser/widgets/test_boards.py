@@ -9,7 +9,7 @@ import pytest
 from in_page import gestures
 from interact_support import append_command, stamp
 from playwright.sync_api import expect
-from render_cases_interaction import HOLD_MOTION, live_url
+from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_cases_widgets import SQUEEZED_BOARD_PAGE
 from render_harness import (
@@ -128,7 +128,6 @@ def test_a_board_a_script_moves_lets_go_of_a_held_card_and_drags_again(browser, 
     expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
     expect(page.locator(".lf-lift")).to_have_count(0)
 
-    # The card glides home as the board draws again; the hover waits for it to rest.
     page.locator("#card-heater .lf-grip").hover()
     dest = page.locator("#col-done").bounding_box()
     page.mouse.down()
@@ -217,9 +216,8 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
 SIDEWAYS = 720
 
 
-# Each scroller pairs with one motion setting: the board's own scrollport tracks the
-# card's FLIP, and the document follows a move made at once. A column move on a
-# stacked board travels the document too, down to the column below.
+# Each scroller pairs with one motion setting. A column move on a stacked board travels
+# the document too, down to the column below.
 @pytest.mark.parametrize(
     ("axis", "source", "key", "steps", "reduced_motion", "width"),
     [
@@ -284,8 +282,7 @@ def test_a_keyboard_move_keeps_the_card_in_view(
             ? inner.left >= outer.left - 1 && inner.right <= outer.right + 1
             : inner.top >= -1 && inner.bottom <= innerHeight + 1;
           return card.parentElement.id === `sq-col-${column}`
-            && cards.indexOf(card) === row && card.getAnimations().length === 0
-            && visible;
+            && cards.indexOf(card) === row && visible;
         }"""
         where = [column, row, axis]
         page.wait_for_function(placement, arg=where)
@@ -301,8 +298,8 @@ def test_a_keyboard_move_keeps_the_card_in_view(
     page.keyboard.press("Enter")
     for step in range(1, steps + 1):
         page.keyboard.press(key)
-        # Each key gets its own rendered placement. Otherwise a later press can cancel
-        # the prior FLIP before the test has exercised its scroll tracking.
+        # Each key gets its own settled scroll, so none is exercised only as a part of the
+        # next.
         wait_for_placement(step if axis != "row" else 0, step if axis == "row" else 0)
 
     page.keyboard.press("Escape")
@@ -524,9 +521,6 @@ def test_cancelling_a_keyboard_move_stops_its_scroll(browser, serve):
     # abandoned smooth reveal continues past Escape and settles with the restored,
     # focused card above the viewport.
     scroll_settled(page)
-    page.wait_for_function(
-        "() => document.querySelector('#sq-card-0').getAnimations().length === 0"
-    )
     reading = card.evaluate(
         """el => {
           const cards = [...el.parentElement.querySelectorAll(':scope > lf-card')];
@@ -540,58 +534,6 @@ def test_cancelling_a_keyboard_move_stops_its_scroll(browser, serve):
         reading
     )
     expect(grip).to_be_focused()
-
-
-@pytest.mark.parametrize("route", ["keyboard", "reading"])
-def test_reversing_a_move_continues_from_the_painted_card(browser, serve, route):
-    """A superseding move starts where the old animation currently paints."""
-    page = open_page(browser, serve(BOARD_PAGE), init_script=HOLD_MOTION)
-    page.emulate_media(reduced_motion="no-preference")
-    card = page.locator("#card-heater")
-
-    def place(key, column):
-        if route == "keyboard":
-            page.keyboard.press(key)
-        else:
-            # A move that reaches the board as a new reading from the log.
-            append_command(
-                serve.page_dir,
-                {
-                    "kind": "action",
-                    "author": "user",
-                    "revision": 1,
-                    "widget": "sprint",
-                    "verb": "move",
-                    "detail": {"unit": "card-heater", "value": column, "rank": "0i"},
-                },
-            )
-            told(page)
-        expect(page.locator(f"#{column} #card-heater")).to_have_count(1)
-
-    if route == "keyboard":
-        card.locator(".lf-grip").focus()
-        page.keyboard.press("Enter")
-    place("ArrowRight", "col-done")
-    # An unrelated animation on the card survives a superseding FLIP move.
-    card.evaluate(
-        """el => {
-          window.__boardUnrelated = el.animate([{opacity: 1}, {opacity: 0.9}], {duration: 60000});
-        }"""
-    )
-    first = card.evaluate(
-        """el => {
-          el.getAnimations().find(a => a !== window.__boardUnrelated).currentTime = 75;
-          const box = el.getBoundingClientRect();
-          return {x: box.x, y: box.y};
-        }"""
-    )
-    place("ArrowLeft", "col-todo")
-    assert card.evaluate("() => window.__boardUnrelated.playState") != "idle"
-    card.evaluate("() => window.__boardUnrelated.cancel()")
-    reverse = card.bounding_box()
-    assert abs(reverse["x"] - first["x"]) < 1, (first, reverse)
-    assert abs(reverse["y"] - first["y"]) < 1, (first, reverse)
-    page.keyboard.press("Escape")
 
 
 @pytest.mark.parametrize("cancel", ["Escape", "pointercancel"])
@@ -617,12 +559,10 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     dest = page.locator("#col-done").bounding_box()
     page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
     page.mouse.down()
-    page.mouse.move(2, 2)
-    expect(page.locator(".lf-inhand")).to_be_in_viewport(ratio=1)
     page.mouse.move(
         dest["x"] + dest["width"] / 2, dest["y"] + dest["height"] / 2, steps=15
     )
-    expect(page.locator("#col-done #card-heater")).to_have_count(1)
+    expect(page.locator("#col-done.lf-lands-in")).to_have_count(1)
     # The pointer rests on the board, past the time a tooltip takes to open.
     page.clock.run_for(3000)
     expect(page.locator(PREVIEW)).to_have_count(0)
@@ -635,13 +575,9 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
               new PointerEvent('pointercancel',
                 {pointerId: window.__lfPointer, isPrimary: true, bubbles: true}))"""
         )
-    expect(page.locator("#col-todo #card-heater")).to_have_count(1)
-    expect(page.locator(".lf-ghost, .lf-lift, .lf-inhand")).to_have_count(0)
-    expect(page.locator("#card-heater .lf-grip")).to_be_focused()
+    expect(page.locator(".lf-lift, .lf-inhand, .lf-lands-in")).to_have_count(0)
     page.mouse.up()
-    page.wait_for_function(
-        "() => !document.querySelector('#card-heater').getAnimations().length"
-    )
+    expect(page.locator("#col-todo #card-heater")).to_have_count(1)
     page.reload()
     expect(page.locator("#col-todo #card-heater")).to_have_count(1)
     assert not posts
@@ -669,29 +605,83 @@ def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
     assert not posts
 
 
-def test_a_scroll_under_a_still_pointer_moves_the_dragged_card(browser, serve):
-    """While a pointer drags a card, the slot under it follows the page as it scrolls,
-    though the pointer itself stays put."""
+def test_a_card_lands_under_the_pointer_after_a_scroll(browser, serve):
+    """A user can scroll the page with a card in hand. Let go without another move, the
+    card lands where the pointer is now, not where it was before the scroll."""
     page = open_page(browser, serve(TALL_BOARD_PAGE))
     resized(page, 390, 500)
-    grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
-    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    x, y = centre(page.locator("#sq-card-0 .lf-grip"))
+    page.mouse.move(x, y)
     page.mouse.down()
     # Into the middle of the window, clear of the edges that scroll by themselves.
-    page.mouse.move(grip["x"] + grip["width"] / 2, 250, steps=8)
+    page.mouse.move(x, 250, steps=8)
     expect(page.locator(".lf-inhand")).to_have_count(1)
-    index = """() => {
-      const card = document.querySelector('#sq-card-0');
-      return [...card.parentElement.querySelectorAll(':scope > lf-card')].indexOf(card);
-    }"""
-    before = page.evaluate(index)
-
     page.mouse.wheel(0, 400)
     scroll_settled(page)
-    page.wait_for_function(f"() => ({index})() > {before}")
-    page.keyboard.press("Escape")
-    expect(page.locator("#sq-col-0 > lf-card").first).to_have_id("sq-card-0")
+    above = page.locator("#sq-col-0 > lf-card").evaluate_all(
+        """cards => cards.slice(1).filter(card => {
+          const box = card.getBoundingClientRect();
+          return box.top + box.height / 2 < 250;
+        }).length"""
+    )
+    assert above > 2
+    with sending(page, "the drop"):
+        page.mouse.up()
+    expect(page.locator("#sq-col-0 > lf-card").nth(above)).to_have_id("sq-card-0")
+
+
+def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):
+    """A user points at the words of a card to comment on them. A mouse dragged across them
+    selects them and leaves the card where it is, and its grip still drags it after."""
+    page = open_page(browser, serve(BOARD_PAGE))
+    words = page.locator("#card-heater strong").bounding_box()
+    page.mouse.move(words["x"] + 1, words["y"] + words["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(
+        words["x"] + 60, words["y"] + words["height"] / 2, steps=6
+    )
+    assert page.evaluate("getSelection().toString().length") > 3
+    expect(page.locator(".lf-lift")).to_have_count(0)
     page.mouse.up()
+    page.mouse.move(*centre(page.locator("#card-heater .lf-grip")))
+    page.mouse.down()
+    page.mouse.move(*centre(page.locator("#col-done")), steps=5)
+    with sending(page, "the drop"):
+        page.mouse.up()
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+
+
+# A finger on a grip that moves 60px down at once, or once it has rested. Playwright's
+# touchscreen only taps. The page's clock is the browser's, so the rest is a real one.
+FINGER = """async (grip, rests) => {
+  const { x, y, width, height } = grip.getBoundingClientRect();
+  const at = { clientX: x + width / 2, clientY: y + height / 2 };
+  const send = (type, dy = 0) => grip.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, composed: true, cancelable: true, pointerId: 7, pointerType: "touch",
+    isPrimary: true, button: type === "pointermove" ? -1 : 0,
+    buttons: type === "pointerup" ? 0 : 1, clientX: at.clientX, clientY: at.clientY + dy,
+  }));
+  const start = send("pointerdown") && performance.now();
+  while (rests && performance.now() - start < 200) await new Promise(requestAnimationFrame);
+  for (let dy = 10; dy <= 60; dy += 10) send("pointermove", dy);
+}"""
+
+
+def test_a_swipe_that_starts_on_a_grip_moves_nothing(browser, serve):
+    """A phone's user scrolls with a thumb that often comes down on a grip. A finger drags
+    a card only once it has rested on its grip."""
+    page = open_page(browser, serve(TALL_BOARD_PAGE))
+    grip = page.locator("#sq-card-0 .lf-grip")
+    grip.evaluate(FINGER, False)
+    rendered(page)
+    expect(page.locator(".lf-lift")).to_have_count(0)
+    grip.dispatch_event(
+        "pointerup", {"pointerId": 7, "pointerType": "touch", "isPrimary": True}
+    )
+    grip.evaluate(FINGER, True)
+    expect(page.locator("#sq-card-0.lf-inhand")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-lift")).to_have_count(0)
 
 
 GRIPPED_CARD_PAGE = leaf_page(
@@ -956,25 +946,25 @@ def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):
 
 
 def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
-    """A user who grabbed a card by its keys can go on with the mouse, however little the
-    pointer first moves, and the drop records where the card ends."""
+    """A user who grabbed a card by its keys can go on with the mouse from where the keys
+    put it, and one drop records where the card ends."""
     page = open_page(browser, serve(BOARD_PAGE))
     page.locator("#card-heater .lf-grip").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("ArrowRight")
     expect(page.locator("#col-done > #card-heater")).to_have_count(1)
-    page.wait_for_function(
-        "() => !document.querySelector('#card-heater').getAnimations().length"
-    )
-    x, y = centre(page.locator("#card-heater .lf-grip"))
-    page.mouse.move(x, y)
+    page.mouse.move(*centre(page.locator("#card-heater .lf-grip")))
     page.mouse.down()
-    page.mouse.move(x + 2, y)
-    page.mouse.move(x, y + 12, steps=4)
-    expect(page.locator(".lf-inhand")).to_have_count(1)
+    baffle = page.locator("#card-baffle").bounding_box()
+    page.mouse.move(
+        baffle["x"] + baffle["width"] / 2, baffle["y"] + baffle["height"] - 4, steps=6
+    )
+    expect(page.locator("#card-baffle.lf-lands-after")).to_have_count(1)
+    expect(page.locator("#col-done > #card-heater.lf-inhand")).to_have_count(1)
     with sending(page, "the drop"):
         page.mouse.up()
-    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+    expect(page.locator("#col-todo > lf-card").last).to_have_id("card-heater")
+    assert [e["verb"] for e in actions(serve.page_dir)] == ["move"]
 
 
 # The last move and the release in one task, as a busy page hears them, which the driver
@@ -994,8 +984,7 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
 ):
     """A card dragged into a column whose cards end far above the window goes to the end
     of that column, and the page stays where the user's pointer and the rest of the long
-    column are, both while they hold the card and once they drop it, which leaves them on
-    its grip for the next key. So it does where the release arrives with the move that
+    column are, both while they hold the card and once they drop it. So it does where the release arrives with the move that
     crosses, and where the card shows an answer, whose owner moves it once more after the
     drop."""
     page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
@@ -1006,10 +995,6 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
     before = page.evaluate("scrollY")
     later = page.locator("#later").bounding_box()
     for i in (20, 21, 22):
-        page.wait_for_function(
-            "id => !document.getElementById(id).getAnimations().length",
-            arg=f"report-{i}",
-        )
         grip = page.locator(f"#report-{i} .lf-grip")
         x, y = centre(grip)
         over_later = later["x"] + later["width"] / 2, y + 20
@@ -1022,49 +1007,14 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
                 grip.evaluate(RELEASED_AS_IT_CROSSES, over_later)
             else:
                 page.mouse.move(*over_later)
-                expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
+                expect(page.locator("#later.lf-lands-in")).to_have_count(1)
                 scroll_settled(page)
                 assert page.evaluate("scrollY") == before, i
             page.mouse.up()
         expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
         expect(page.locator(".lf-inhand")).to_have_count(0)
-        expect(grip).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("scrollY") == before, i
-
-
-# Frames wait in `heldFrames` from here on, as behind a long task.
-HOLD_FRAMES = """() => {
-  window.heldFrames = [];
-  window.realFrame = window.requestAnimationFrame;
-  window.requestAnimationFrame = (run) => heldFrames.push(run);
-}"""
-LET_FRAMES_GO = """() => {
-  window.requestAnimationFrame = realFrame;
-  for (const run of heldFrames) realFrame(run);
-}"""
-
-
-def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve):
-    """A drop leaves the user on the card's grip a frame later. On a busy page that frame
-    comes late, and a user who has gone into a text box by then goes on typing there."""
-    source = BOARD_PAGE.replace("<lf-board", '<input id="note" /><lf-board', 1)
-    page = open_page(browser, serve(source))
-    x, y = centre(page.locator("#card-heater .lf-grip"))
-    over = centre(page.locator("#col-done"))
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(*over, steps=4)
-    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
-    page.evaluate(HOLD_FRAMES)
-    with sending(page, "the drop"):
-        page.mouse.up()
-        page.locator("#note").click()
-        page.keyboard.type("bring ")
-        page.evaluate(LET_FRAMES_GO)
-    rendered(page)
-    page.keyboard.type("wellies")
-    assert page.locator("#note").input_value() == "bring wellies"
 
 
 def test_a_grip_s_tooltip_leaves_the_cards_where_they_are(browser, serve):
@@ -1435,7 +1385,7 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
     """Two options carrying one `value` land a card in the same column, and a pick of
     either stands it there. A drop names only the value, not which of the two the user
     picks, so the column takes no drop of that card: it offers no button, a pointer
-    drag opens no slot in it, the grip's arrow passes over it, and no pick of both
+    drag marks no slot in it, the grip's arrow passes over it, and no pick of both
     options reaches the log. A card that no other column takes has nothing to offer:
     its grip is disabled and it shows no destinations."""
     source = (
@@ -1504,18 +1454,18 @@ def test_a_column_two_options_name_takes_no_drop(browser, serve, subtests):
             "hidden", True
         )
 
-        # A pointer drag resting over the column opens no slot there. The drag is live
-        # once the card wears the slot's class.
+        # A pointer drag resting over the column marks no slot there.
         page.mouse.move(*centre(card.locator(".lf-grip")))
         page.mouse.down()
         over_next = centre(page.locator("#col-next"))
         page.mouse.move(*over_next, steps=5)
-        expect(card).to_have_class(re.compile(r"\blf-ghost\b"))
+        expect(card).to_have_class(re.compile(r"\blf-inhand\b"))
         page.mouse.move(over_next[0] + 2, over_next[1])
-        assert card.evaluate("card => card.parentElement.id") == "col-later"
+        rendered(page)
+        expect(page.locator(".lf-lands-in")).to_have_count(0)
         # The same drag still drops where a column takes the card.
         page.mouse.move(*centre(page.locator("#col-open")), steps=5)
-        expect(page.locator("#col-open > #card-rail")).to_have_count(1)
+        expect(page.locator("#col-open.lf-lands-in")).to_have_count(1)
         with sending(page, "the pointer drop"):
             page.mouse.up()
         expect(page.locator("#col-open > #card-rail")).to_have_count(1)
@@ -1558,7 +1508,7 @@ TWO_BOARDS_PAGE = leaf_page(
 
 
 def test_a_card_stays_in_its_own_board(browser, serve):
-    """A pointer drag resting over another board's column opens no slot there, and the
+    """A pointer drag resting over another board's column marks no slot there, and the
     same drag still drops in a column of the card's own board."""
     page = open_page(browser, live_url(serve(TWO_BOARDS_PAGE)))
     card = page.locator("#card-a")
@@ -1567,12 +1517,13 @@ def test_a_card_stays_in_its_own_board(browser, serve):
     page.mouse.down()
     over_other = centre(page.locator("#b-todo"))
     page.mouse.move(*over_other, steps=5)
-    expect(card).to_have_class(re.compile(r"\blf-ghost\b"))
+    expect(card).to_have_class(re.compile(r"\blf-inhand\b"))
     page.mouse.move(over_other[0] + 2, over_other[1])
-    assert card.evaluate("card => card.parentElement.id") == "a-todo"
+    rendered(page)
+    expect(page.locator(".lf-lands-in")).to_have_count(0)
 
     page.mouse.move(*centre(page.locator("#a-done")), steps=5)
-    expect(page.locator("#a-done > #card-a")).to_have_count(1)
+    expect(page.locator("#a-done.lf-lands-in")).to_have_count(1)
     with sending(page, "the pointer drop"):
         page.mouse.up()
     expect(page.locator("#a-done > #card-a")).to_have_count(1)

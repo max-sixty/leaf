@@ -1,13 +1,14 @@
 /* Compiled from lf-board.ts by build/typescript.mjs; edit that file. */ /* lf-board: the one widget the user edits directly, with every move sharing one send
- * path and one gesture gate. The user moves a card by its grip, and no card moves until
- * they put it down: the held card stays in its place with a dashed border, and a line
- * marks where it would land (`Drag.to`, board.css). A pointer, a finger or a pen drags
- * it, with the card's name under the pointer. Phones show each card's other columns as
+ * path and one gesture gate. The user moves a card by its grip. While a pointer, a
+ * finger or a pen drags it no card moves: the held one stays in its place with a dashed
+ * border, its name follows the pointer, and its column and a line mark where it would
+ * land (`Drag.to`, board.css). Phones show each card's other columns as
  * direct move buttons instead: the board stacks its columns there (board.css), so
  * another column is a long drag away, and the buttons name every destination where the
  * card is. The grip is a press, so the keyboard path needs no pointer: Enter grabs,
- * arrows move the line (announced through the live region), Enter drops, and Escape or
- * focus leaving lets go. Left and Right change column, named for the column rather than
+ * arrows move the card (announced through the live region), Enter drops, and Escape or
+ * focus leaving puts it back. The card itself moves under the keys, since a key acts only
+ * on a control in view (panel/page-keys/controller.js). Left and Right change column, named for the column rather than
  * a direction, since on a stacked board the next column stands below; there Down past a
  * column's last card continues into the column below and Up past its first into the one
  * above, the next slot the user sees (`PressedStep`).
@@ -70,7 +71,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { onCurrentLocation, scrollIntoView } from "/runtime/widget-api.js";
+import { onCurrentLocation } from "/runtime/widget-api.js";
 import {
   Announce,
   asReadingRegion,
@@ -129,8 +130,7 @@ const Drag = Schema.Struct({
   from: Slot,
   // Where it would land, null while a pointer stands over no column that takes it.
   to: Schema.NullOr(Slot),
-  // The placement and ranks as the gesture began, which the board draws while the user
-  // holds the card and the drop ranks it among.
+  // The placement and ranks as the gesture began, which the drop ranks the card among.
   placement: Placement,
   ranks: Schema.Record(Schema.String, Schema.String),
   // Whether a pointer holds it, rather than a grab.
@@ -173,8 +173,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
 });
 
 
-// The board's own `<lf-board>`, where `ShowLanding` finds the mark and
-// `ChooseShown` resolves the target widget in the board's tree scope.
+// The board's own `<lf-board>`, where `ChooseShown` resolves the target widget in the board's tree scope.
 const BoardRoot = Renderer.ref             ("Board.root");
 
 /** Asks the widget a shown card points at (`for`) to pick `value` through the
@@ -205,19 +204,6 @@ export const ChooseShown = Command.make(
       }
       return Component.noop;
     }),
-);
-
-/** Brings the slot a held card would land in into view, as the keys move it. */
-export const ShowLanding = Command.make("BoardShowLanding", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
-    const mark =
-      host?.querySelector(".lf-lands-before, .lf-lands-after") ??
-      host?.querySelector(".lf-lands-in, .lf-lift");
-    if (mark) scrollIntoView(mark, { block: "nearest" });
-    return Component.noop;
-  }),
 );
 
 // The user's hand on the board while it holds a card (`lf-hold`).
@@ -332,6 +318,18 @@ const slotOf = (placement           , card        )              => {
 const others = (placement           , column        , card        ) =>
   (placement[column] ?? []).filter((id) => id !== card);
 
+// What the board draws while the user holds a card: the placement as the gesture began,
+// with the card where the keys have put it.
+const drawn = ({ card, to, placement, pointer }      )            =>
+  pointer || !to
+    ? placement
+    : Object.fromEntries(
+        Object.keys(placement).map((column) => {
+          const list = others(placement, column, card);
+          return [column, column === to.column ? list.toSpliced(to.index, 0, card) : list];
+        }),
+      );
+
 const sameSlot = (a      , b      ) => a.column === b.column && a.index === b.index;
 
 // Whether the card can stand in `column`: any column for a card the board places,
@@ -392,9 +390,10 @@ const landing = (drag      , card          , { column, index }      )       => {
   return { column, index: card.shows ? ranked : Math.min(index, list.length) };
 };
 
-// What marks a drag's slot: the column, and the card it stands beside.
-const markOf = ({ card, from, to, placement }      ) => {
-  if (!to || sameSlot(from, to)) return null;
+// What marks the slot a pointer's drag would land in: the column, and the card it stands
+// beside.
+const markOf = ({ card, to, placement, pointer }      ) => {
+  if (!pointer || !to || sameSlot(slotOf(placement, card) , to)) return null;
   const list = others(placement, to.column, card);
   const next = list[to.index];
   return next === undefined
@@ -634,7 +633,7 @@ export const Board = Html.component({
   children: ({ model, props }) => {
     const { columns, cards } = parseBoard(props.children, model.choices);
     const placement =
-      model.drag?.placement ?? placementOf(props, columns, cards, model.landed);
+      (model.drag && drawn(model.drag)) ?? placementOf(props, columns, cards, model.landed);
     const faces = buildFaces(props, model, columns, cards, placement);
     const byId = new Map(cards.map((card) => [card.id, card]));
     const mark = model.drag && markOf(model.drag);
@@ -687,9 +686,9 @@ export const Board = Html.component({
         }),
       );
     },
-    // Up and Down move the slot within its column, and past its end into the column
+    // Up and Down move the card within its column, and past its end into the column
     // the step points at where that stands there. Left and Right move it to the
-    // previous or next column that takes the card, at the same index, or the target's
+    // previous or next column that takes it, at the same index, or the target's
     // end where it holds fewer.
     PressedStep: ($, { column: dCol, row: dRow, crosses }) => {
       const { drag } = $.model;
@@ -713,9 +712,9 @@ export const Board = Html.component({
         column,
         index: within ? index : dRow > 0 ? 0 : end(column),
       });
-      return $.evolve({ drag: { ...drag, to } })
-        .run(Announce.make({ words: `${shown.title} — ${where(columns, drag, to)}` }))
-        .run(ShowLanding.make());
+      return $.evolve({ drag: { ...drag, to } }).run(
+        Announce.make({ words: `${shown.title} — ${where(columns, drag, to)}` }),
+      );
     },
     PressedDrop: ($) => {
       const { drag } = $.model;
@@ -724,12 +723,14 @@ export const Board = Html.component({
       return drop($, columns, cards, drag);
     },
     PressedCancel: ($) => cancel($),
-    // A pointer that drags takes over from a grab.
     Dragged: ($, { event }) => {
       const { drag } = $.model;
       const { columns, cards } = parseBoard($.props.children, $.model.choices);
       if (event._tag === "Started") {
-        const held = taken($.props, columns, cards, event.id);
+        // A pointer that drags the grabbed card carries on from where the keys put it.
+        const held = drag
+          ? { ...drag, placement: drawn(drag) }
+          : taken($.props, columns, cards, event.id);
         return held ? $.evolve({ drag: { ...held, pointer: true } }) : $.model;
       }
       const card = drag?.pointer && cardOf(cards, drag.card);
@@ -777,7 +778,7 @@ export const Board = Html.component({
     const props = h.props;
     const { columns, cards } = parseBoard(props.children, model.choices);
     const placement =
-      model.drag?.placement ?? placementOf(props, columns, cards, model.landed);
+      (model.drag && drawn(model.drag)) ?? placementOf(props, columns, cards, model.landed);
     const cardIds = new Set(cards.map((card) => card.id));
     const mark = model.drag && markOf(model.drag);
 

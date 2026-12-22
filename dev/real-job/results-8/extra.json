@@ -184,5 +184,67 @@
    "seconds": 168,
    "dollars": 1.35
   }
+ },
+ "plan-meals-plain-leaf-1": {
+  "plain": {
+   "seconds": {
+    "instructions": 0,
+    "writing": 298.1,
+    "checks": 34.0,
+    "later": 166.9,
+    "hooks": 0.0
+   },
+   "dollars": {
+    "instructions": 0.0,
+    "writing": 0.998,
+    "checks": 0,
+    "later": 0.716,
+    "hooks": 0.0
+   },
+   "instruction_tokens": {
+    "added": 0,
+    "carried": 0
+   }
+  },
+  "leaf": {
+   "seconds": {
+    "instructions": 4.2,
+    "writing": 195.8,
+    "checks": 79.0,
+    "later": 178.3,
+    "hooks": 2.1
+   },
+   "dollars": {
+    "instructions": 0.513,
+    "writing": 0.864,
+    "checks": 0.028,
+    "later": 0.694,
+    "hooks": 0.36
+   },
+   "instruction_tokens": {
+    "added": 39537,
+    "carried": 658527
+   }
+  },
+  "extra": {
+   "seconds": {
+    "instructions": 4.2,
+    "writing": -102.3,
+    "checks": 45.0,
+    "later": 11.4,
+    "hooks": 2.1
+   },
+   "dollars": {
+    "instructions": 0.513,
+    "writing": -0.134,
+    "checks": 0.028,
+    "later": -0.022,
+    "hooks": 0.36
+   }
+  },
+  "measured": {
+   "seconds": -36,
+   "dollars": 0.75
+  }
  }
 }

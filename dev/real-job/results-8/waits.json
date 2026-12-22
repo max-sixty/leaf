@@ -485,5 +485,177 @@
     "other tools": 0.1
    }
   }
+ ],
+ "plan-meals-plain-leaf-1": [
+  {
+   "side": "plain",
+   "readable": 2.66,
+   "opened": 5.67,
+   "finished": 5.54,
+   "versions_before_finished": 5,
+   "changed_between": {
+    "gone": [
+     "Top with torn mozzarella and 80g grated cheddar. Bake for 15 minutes. Serve with the rest of the cucumber.",
+     "Broccolihead · Mon£1.00",
+     "Cucumberwhole · Tue, Wed£1.00",
+     "Lemon2 × single · Mon, Fri£0.70"
+    ],
+    "new": [
+     "Top with torn mozzarella and 80g grated cheddar. Bake for 15 minutes. Serve with half a cucumber, sliced.",
+     "BroccoliBuy 1 · Mon£1.00",
+     "CucumberBuy 1 · Tue, Wed£1.00",
+     "LemonBuy 2 · Mon, Fri£0.70"
+    ]
+   },
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "chat",
+     "words": "looks good. three things: \n- Friday: can we have a mild veg curry with rice instead, same for everyone. \n- Thursday: he'll do omelettes with peas, he can",
+     "picked_up": null,
+     "heard": 68.9,
+     "right": 68.9,
+     "on_screen": 85.7,
+     "done": 82.0,
+     "sat": 80.4,
+     "went": {
+      "the model writing": 78.5,
+      "browser scripts it wrote": 3.3,
+      "waiting for the turn to start or be seen to end": 0.1,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "chat",
+     "words": "on Tuesday, where it says \"6:30, oven to 200C (180 fan). While it heats, fill one half of each wrap and fold\" - could any of that be done on Monday night so",
+     "picked_up": null,
+     "heard": 6.4,
+     "right": 6.4,
+     "on_screen": 6.4,
+     "done": 6.4,
+     "sat": 4.8,
+     "went": {
+      "the model writing": 6.0,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    },
+    {
+     "step": "change",
+     "where": "chat",
+     "words": "yes please, move them in. and I've changed my mind on Friday: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm",
+     "picked_up": null,
+     "heard": 42.4,
+     "right": 42.4,
+     "on_screen": 247.4,
+     "done": 79.4,
+     "sat": 0,
+     "went": {
+      "the model writing": 62.4,
+      "other tools": 16.6,
+      "waiting for the turn to start or be seen to end": 0.3
+     }
+    }
+   ],
+   "sat": 5.51,
+   "went": {
+    "the model writing": 228.7,
+    "other tools": 69.5,
+    "browser scripts it wrote": 33.9,
+    "waiting for the turn to start or be seen to end": 0.3
+   }
+  },
+  {
+   "side": "leaf",
+   "readable": 4.34,
+   "opened": 4.78,
+   "finished": 4.66,
+   "versions_before_finished": 1,
+   "changed_between": {},
+   "messages": [
+    {
+     "step": "decisions",
+     "where": "page",
+     "words": "looks good, three things. Friday: can we have a mild veg curry with rice instead, same for everyone. Thursday: he'll do omelettes with peas, he can manage",
+     "picked_up": 0.5,
+     "heard": 2.1,
+     "right": 55.6,
+     "on_screen": 55.6,
+     "done": 95.5,
+     "sat": 94.1,
+     "went": {
+      "the model writing": 65.5,
+      "`leaf page check`": 18.7,
+      "`leaf page export`": 9.9,
+      "hooks": 0.7,
+      "reading instructions": 0.3,
+      "waiting for the turn to start or be seen to end": 0.3,
+      "other tools": 0.1
+     }
+    },
+    {
+     "step": "question",
+     "where": "page",
+     "words": "could any of this be done on Monday night, so there's less to do on",
+     "picked_up": 0.5,
+     "heard": 1.8,
+     "right": 12.6,
+     "on_screen": 12.6,
+     "done": 25.4,
+     "sat": 24.1,
+     "went": {
+      "the model writing": 15.7,
+      "`leaf page check`": 8.8,
+      "waiting for the turn to start or be seen to end": 0.5,
+      "hooks": 0.4
+     }
+    },
+    {
+     "step": "follow-up",
+     "where": "pick",
+     "words": "{\"value\":",
+     "picked_up": 0.4,
+     "heard": 3.9,
+     "right": null,
+     "on_screen": null,
+     "done": 7.4,
+     "sat": 0,
+     "went": {
+      "the model writing": 5.6,
+      "`leaf thread reply`": 1.2,
+      "hooks": 0.3,
+      "waiting for the turn to start or be seen to end": 0.2
+     }
+    },
+    {
+     "step": "change",
+     "where": "page",
+     "words": "changed my mind on this: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm heading out now, back",
+     "picked_up": 0.5,
+     "heard": 1.7,
+     "right": 27.1,
+     "on_screen": 27.1,
+     "done": 53.5,
+     "sat": 0,
+     "went": {
+      "the model writing": 34.6,
+      "`leaf page check`": 17.7,
+      "`leaf thread reply`": 0.4,
+      "hooks": 0.4,
+      "waiting for the turn to start or be seen to end": 0.4
+     }
+    }
+   ],
+   "sat": 4.63,
+   "went": {
+    "the model writing": 201.0,
+    "`leaf page check`": 50.8,
+    "`leaf page export`": 26.4,
+    "waiting for the turn to start or be seen to end": 0.4,
+    "reading instructions": 0.3,
+    "hooks": 0.3,
+    "other tools": 0.1
+   }
+  }
  ]
 }

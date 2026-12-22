@@ -137,7 +137,8 @@ const comparisonWords = (root: Element, opaque?: string) =>
   quoteFrom(comparisonTextNodes(root, opaque));
 
 // Phrasing elements whose parts, such as a menu's options, HTML allows nowhere else and
-// draws as one thing in the line, so those parts are no blocks of their own.
+// draws as one thing in the line. The reading parts those parts' words with a space, as
+// options need, but none of them is a block a change can mark.
 const DRAWN_WHOLE = "select, datalist, math, ruby";
 // The block a segment's words belong to: the element they are read in (`words`,
 // readings/passages.js), which is the nearest around them that no line of words runs
@@ -992,8 +993,9 @@ function redlineOf(
   const words = blockWords(block, diffWordsOf);
   if (words?.was != null && words.is != null && words.was !== words.is)
     return { kind, runs: alignInlineText(words.was, words.is) };
-  const text =
-    words?.is || ownWords(block) || comparisonWords(block) || kindWord(block);
+  // A widget that draws its own body holds no words of its own, so it shows the source's,
+  // and one drawn from a file has only its kind to say.
+  const text = ownWords(block) || comparisonWords(block) || kindWord(block);
   return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
 }
 

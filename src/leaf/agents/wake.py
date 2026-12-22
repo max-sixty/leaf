@@ -404,9 +404,9 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
 
 def wake_session(session_id: str) -> None:
-    """Nudge `session_id` for each page it holds whose input could wake it, as admission
-    would with no watch holding the lease, skipping a page gone or one this Leaf can't read
-    (`refusals.PageUnreadable`)."""
+    """Nudge `session_id` for each page it holds whose input could wake it, as
+    admission would with no watch holding the lease, skipping a page gone or one this
+    Leaf can't read (`refusals.PageUnreadable`)."""
     for page_dir in held_pages(session_id):
         with (
             contextlib.suppress(FileNotFoundError, PageUnreadable),

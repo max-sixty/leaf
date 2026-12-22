@@ -92,9 +92,7 @@ def starting_detached(
     `time.monotonic()` reading; a child that has not answered by then is accepted as it
     is left, so only a caller with nothing to decide in the block passes one.
     `lock` is the descriptor of the lock the child holds with its starter
-    (`state.flocked_for_start`). It travels over the handshake socket rather than as an
-    inherited descriptor, of which the `uv` that `launcher` runs would keep a copy for
-    as long as the child lives.
+    (`state.flocked_for_start`), sent over the handshake socket.
     `what` names the child in a refusal that carries no reason of its own.
     sys.executable is the resolved uv environment, so this skips uv.
     """

@@ -2444,17 +2444,20 @@ def test_a_page_serves_a_package_that_replaces_a_helper_a_bundled_widget_imports
 
     helper = "widgets/lf-options-settled.js"
     bundled = (PLUGIN_ROOT / "packages/default" / helper).read_text()
-    own = tmp_path / "own"
-    (own / "widgets").mkdir(parents=True)
-    (own / "registry.json").write_text("{}")
-    (own / helper).write_text(f"{bundled}// The package's own.\n")
 
+    def package(name, *modules):
+        (tmp_path / name / "widgets").mkdir(parents=True)
+        (tmp_path / name / "registry.json").write_text("{}")
+        for module in modules:
+            (tmp_path / name / module).write_text(f"{bundled}// The package's own.\n")
+
+    package("own", helper)
     layer = selected_layer({"packages": ["./own"]}, tmp_path)
     assert layer.files[f"/{helper}"].endswith(b"// The package's own.\n")
 
-    (own / "widgets/lf-options-setled.js").write_text(bundled)
+    package("misnamed", helper, "widgets/lf-options-setled.js")
     with pytest.raises(RegistryError, match="nothing loads these modules") as refused:
-        selected_layer({"packages": ["./own"]}, tmp_path)
+        selected_layer({"packages": ["./misnamed"]}, tmp_path)
     assert "widgets/lf-options-setled.js" in str(refused.value)
     assert helper not in str(refused.value)
 

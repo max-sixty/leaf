@@ -127,7 +127,10 @@ def test_extending_declarations_are_valid(tmp_path):
     """Extending prints the declaration of the example package `docs/verdict`, and its
     data example passes `leaf package check` as printed."""
     tree = SourceDocument(named_source("extending").read_text()).tree
-    verdict, data = tree.select_one("#verdict-registry"), tree.select_one("#data-registry")
+    verdict, data = (
+        tree.select_one("#verdict-registry"),
+        tree.select_one("#data-registry"),
+    )
     assert verdict is not None and data is not None
     shipped = (ROOT / "docs" / "verdict" / "registry.json").read_text()
     assert json.loads(verdict.text) == json.loads(shipped)

@@ -387,8 +387,8 @@
         </p>
         <p id="extending-scope">
           The first four tabs cover writing a package. The Pages and Layout tabs cover
-          what one page can hold without a package.
-          The page on <a href="/internals/#package-interface">Leaf’s internals</a>
+          what one page can hold without a package. The page on
+          <a href="/internals/#package-interface">Leaf’s internals</a>
           explains one whole widget line by line.
         </p>
       </header>
@@ -438,8 +438,9 @@ packages/signoff/
 </pre>
             <p id="package-check-render">
               <code>--render</code> draws each widget’s <code>example</code> in Chrome,
-              presses its controls, and prints where it saved the screenshots. Without it, <code>package check</code> doesn’t run the module, so a widget
-              that throws as it loads still passes.
+              presses its controls, and prints where it saved the screenshots. Without
+              it, <code>package check</code> doesn’t run the module, so a widget that
+              throws as it loads still passes.
             </p>
             <p id="widget-css-only">
               A widget that only frames what the page’s author writes, such as a
@@ -482,7 +483,8 @@ packages/signoff/
               <dd>
                 A JSON Schema of the attributes the tag takes. An attribute’s value is
                 text, even where it looks like a number, except that
-                <code>{"type": "boolean"}</code> means present or absent. Every tag also takes HTML’s global attributes, such as <code>id</code> and
+                <code>{"type": "boolean"}</code> means present or absent. Every tag also
+                takes HTML’s global attributes, such as <code>id</code> and
                 <code>class</code>. <code>page check</code> refuses an attribute that is
                 neither global nor in the schema.
               </dd>
@@ -500,11 +502,11 @@ packages/signoff/
               </dd>
               <dt><code>awaits</code></dt>
               <dd>
-                Puts the question on the user’s On Me list until <code>decide</code> has a
-                value. Leave <code>awaits</code> out for a widget that records without
-                asking. The page’s author puts an <code>lf-group</code> around the widget, and its
-                heading is the question. A <code>label</code> on the group gives On Me
-                other words for it, which the page doesn’t show.
+                Puts the question on the user’s On Me list until <code>decide</code> has
+                a value. Leave <code>awaits</code> out for a widget that records without
+                asking. The page’s author puts an <code>lf-group</code> around the
+                widget, and its heading is the question. A <code>label</code> on the
+                group gives On Me other words for it, which the page doesn’t show.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -513,7 +515,8 @@ packages/signoff/
               </dd>
             </dl>
             <p>
-              <a href="#keys">Registry keys</a> has the rest. For <a href="#check">a page that selects the package</a>, this command prints
+              <a href="#keys">Registry keys</a> has the rest. For
+              <a href="#check">a page that selects the package</a>, this command prints
               the fields that <code>verbs</code> and <code>awaits</code> take and the
               attributes that every widget shares:
             </p>
@@ -552,8 +555,8 @@ packages/signoff/
                 <tr>
                   <td>Read whether the user can act now</td>
                   <td>
-                    <code>h.props.state?.decide?.available</code>. While it is false, Leaf
-                    records nothing, so set <code>aria-disabled</code> to
+                    <code>h.props.state?.decide?.available</code>. While it is false,
+                    Leaf records nothing, so set <code>aria-disabled</code> to
                     <code>"true"</code>
                   </td>
                 </tr>
@@ -597,9 +600,9 @@ packages/signoff/
             <p>
               Draw the answer from <code>state</code> rather than keeping your own copy.
               Leaf updates <code>state</code> before the next frame after a press, and
-              again when the user undoes the press, acts in another tab, or gets a new version of the
-              page. What only this tab needs, such as an open menu, goes in the
-              component’s <code>model</code>. The
+              again when the user undoes the press, acts in another tab, or gets a new
+              version of the page. What only this tab needs, such as an open menu, goes
+              in the component’s <code>model</code>. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#widget-components-and-lifecycle"
                 >component reference</a
@@ -611,8 +614,8 @@ packages/signoff/
             <h2>Actions</h2>
             <p>
               Each action goes in the page’s
-              <a href="/internals/#event-log">event log</a> under its verb’s name,
-              where the agent reads it and Undo can take it back.
+              <a href="/internals/#event-log">event log</a> under its verb’s name, where
+              the agent reads it and Undo can take it back.
             </p>
             <table id="records-table" class="site-compact">
               <thead>
@@ -641,8 +644,8 @@ packages/signoff/
                     <code>"record": {"kind": "position", "within": "lf-list"}</code>
                   </td>
                   <td>
-                    <code>unit</code> (the element’s id), <code>value</code> (its list’s id)
-                    and <code>rank</code> (its place there)
+                    <code>unit</code> (the element’s id), <code>value</code> (its list’s
+                    id) and <code>rank</code> (its place there)
                   </td>
                 </tr>
                 <tr>
@@ -669,11 +672,11 @@ packages/signoff/
             </p>
             <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
-              <code>"owners": ["lf-list"]</code>, naming the widget’s tag, and no module.
-              <code>verbs</code> and <code>awaits</code> stay on the widget’s tag. The
-              widget’s module gets the elements in <code>h.props.children</code>, each
-              with its <code>attrs</code>. The strings there are the author’s line breaks,
-              which your code has to skip.
+              <code>"owners": ["lf-list"]</code>, naming the widget’s tag, and no
+              module. <code>verbs</code> and <code>awaits</code> stay on the widget’s
+              tag. The widget’s module gets the elements in
+              <code>h.props.children</code>, each with its <code>attrs</code>. The
+              strings there are the author’s line breaks, which your code has to skip.
             </p>
             <p id="record-order">
               For a list the user puts in order, start from
@@ -688,9 +691,9 @@ packages/signoff/
               >. Its entries move by dragging and by keyboard.
             </p>
             <p id="record-empty">
-              The first pick or move answers the question. Where picking or moving nothing
-              is a valid answer, draw a button that records it. Leaf doesn’t count an
-              empty list as an answer unless the module does:
+              The first pick or move answers the question. Where picking or moving
+              nothing is a valid answer, draw a button that records it. Leaf doesn’t
+              count an empty list as an answer unless the module does:
             </p>
             <pre
               id="record-answered"
@@ -706,9 +709,10 @@ packages/signoff/
             </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>restated</code> to the element it changed. Leaf declares <code>restated</code> on the tag of a widget that records a
-              value or picks. Declare it yourself, as <code>{"type": "boolean"}</code>, on
-              the tag of the elements inside, and on the tag of a list the user puts in
+              adds the attribute <code>restated</code> to the element it changed. Leaf
+              declares <code>restated</code> on the tag of a widget that records a value
+              or picks. Declare it yourself, as <code>{"type": "boolean"}</code>, on the
+              tag of the elements inside, and on the tag of a list the user puts in
               order.
             </p>
           </section>
@@ -718,8 +722,8 @@ packages/signoff/
               A theme is a package whose rules are in <code>theme.css</code>. It needs
               no other file, so make the directory yourself. These three colors recolor
               most of what Leaf draws, since it mixes its borders, muted text and
-              surfaces from them. The green that marks the user’s own part, such as On Me, is a separate
-              color, <code>--lf-ok</code>.
+              surfaces from them. The green that marks the user’s own part, such as On
+              Me, is a separate color, <code>--lf-ok</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);
@@ -732,11 +736,10 @@ h3 {
   font-family: var(--lf-sans);
 }</code></pre>
             <p id="theme-base">
-              Selected after <code>reading</code>, Leaf’s own theme, yours needs only what
-              it changes. Selected alone, it starts from the browser’s defaults, so it
-              also needs
-              <code>color-scheme: light dark</code> and the <code>body</code>’s
-              background, color and font.
+              Selected after <code>reading</code>, Leaf’s own theme, yours needs only
+              what it changes. Selected alone, it starts from the browser’s defaults, so
+              it also needs <code>color-scheme: light dark</code> and the
+              <code>body</code>’s background, color and font.
               <code>theme.css</code> styles what the page’s author wrote. To change how
               a widget looks, use <code>overrides.css</code> (<a
                 href="#styles-stylesheet-roles"
@@ -776,9 +779,9 @@ h3 {
             ><code class="language-bash">$ leaf page check PAGE --render</code></pre>
             <p id="page-package-copy">
               <code>--render</code> also saves screenshots of the page on a desktop, in
-              light and dark, and on a phone. To use the page, ask the agent to serve it. The page keeps a copy of a package
-              selected by path. After changing the package, run the same
-              <code>page init</code> command again, with its
+              light and dark, and on a phone. To use the page, ask the agent to serve
+              it. The page keeps a copy of a package selected by path. After changing
+              the package, run the same <code>page init</code> command again, with its
               <code>--package</code> options, to update the copy.
             </p>
           </section>
@@ -797,8 +800,10 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
             <h3 id="layer">Several packages on one page</h3>
             <p>
               List them in order, the theme first. If two packages declare the same tag,
-              the page uses the later one, so give your tags distinctive names. Where their rules tie, the later package’s rule wins too. Where an installed package has the same name as one that Leaf ships, Leaf
-              uses the installed one.
+              the page uses the later one, so give your tags distinctive names. Where
+              their rules tie, the later package’s rule wins too. Where an installed
+              package has the same name as one that Leaf ships, Leaf uses the installed
+              one.
             </p>
             <h3 id="sharing">Sharing</h3>
             <p id="package-share">
@@ -807,8 +812,8 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
               <code>leaf package install DIR</code> on the clone.
             </p>
             <p id="author-instructions">
-              In <code>instructions/author.md</code>, say when to use the package, starting
-              with a paragraph. An agent reads that paragraph in
+              In <code>instructions/author.md</code>, say when to use the package,
+              starting with a paragraph. An agent reads that paragraph in
               <code>leaf package list</code> when it chooses packages for a page, and
               the whole file once the page selects the package. Without the file the
               package is listed with an empty description, so an agent has no reason to
@@ -895,8 +900,8 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
                   <td><code>records</code></td>
                   <td>
                     For a value holding a list of records: <code>items</code> names the
-                    field with the list, and <code>key</code> the field that identifies a
-                    record, whose value is a string unique to that record.
+                    field with the list, and <code>key</code> the field that identifies
+                    a record, whose value is a string unique to that record.
                   </td>
                 </tr>
                 <tr>
@@ -909,8 +914,8 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
                 <tr>
                   <td><code>instructions</code></td>
                   <td>
-                    Notes for each kind of reader, such as <code>{"producer": "…"}</code> for whoever
-                    writes the value.
+                    Notes for each kind of reader, such as
+                    <code>{"producer": "…"}</code> for whoever writes the value.
                   </td>
                 </tr>
               </tbody>
@@ -931,10 +936,11 @@ const read = h.props.value?.value; // null while there is no value
 const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="data-body">
               The <code>JSON.parse</code> is for an element with no <code>source</code>,
-              whose value the author writes in a <code>&lt;pre&gt;</code>. For a tag to take
-              one, it declares <code>"content": "data"</code> and its input’s
-              <code>property</code> is <code>value</code>, as here. The module gets the text as a string, which
-              Leaf neither parses nor checks against the contract.
+              whose value the author writes in a <code>&lt;pre&gt;</code>. For a tag to
+              take one, it declares <code>"content": "data"</code> and its input’s
+              <code>property</code> is <code>value</code>, as here. The module gets the
+              text as a string, which Leaf neither parses nor checks against the
+              contract.
             </p>
           </section>
           <section id="data-between">
@@ -973,8 +979,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
           <section id="styles-contract">
             <h2 id="styles-stylesheet-roles">Stylesheets</h2>
             <p id="styles-contract-lede">
-              A package can hold any of these files, each at its top level. A rule reaches the whole page, so start its selector with the tag it
-              styles.
+              A package can hold any of these files, each at its top level. A rule
+              reaches the whole page, so start its selector with the tag it styles.
             </p>
             <table id="styles-reach-table">
               <thead>
@@ -1089,8 +1095,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <p id="styles-buttons">
               In your stylesheet, a rule such as <code>lf-signoff button</code> doesn’t
-              change a button drawn with <code>pressAttributes</code>. To adjust one, give
-              it a class of your own,
+              change a button drawn with <code>pressAttributes</code>. To adjust one,
+              give it a class of your own,
               <code>pressAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
@@ -1146,8 +1152,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </figcaption>
             </figure>
             <p id="styles-ranking">
-              Within a tier, the more specific selector wins, then the later rule.
-              Avoid <code>!important</code>, which reverses the order of the tiers.
+              Within a tier, the more specific selector wins, then the later rule. Avoid
+              <code>!important</code>, which reverses the order of the tiers.
             </p>
 
             <h2 id="styles-tiers">The tiers</h2>
@@ -1270,8 +1276,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </div>
               <figcaption>
                 <strong>The page's document, highest first.</strong> Leaf's tiers are
-                tinted. Leaf's panel and thread cards are unlayered too, and come
-                after the page's rules, so they win a tie.
+                tinted. Leaf's panel and thread cards are unlayered too, and come after
+                the page's rules, so they win a tie.
               </figcaption>
             </figure>
             <details id="styles-tailwind">
@@ -1713,10 +1719,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </table>
             <p id="styles-controls-leaf">
               A rule on a bare <code>button</code> or <code>input</code> also reaches
-              the ones widgets build, so name the widget to aim at its controls. Leaf’s panel and thread cards take their colors and font from
-              <code>:root</code>. To change anything else about them, use a selector more specific than one
-              class.
-              <a href="#styles-try-title">Rule precedence</a> covers the rest.
+              the ones widgets build, so name the widget to aim at its controls. Leaf’s
+              panel and thread cards take their colors and font from <code>:root</code>.
+              To change anything else about them, use a selector more specific than one
+              class. <a href="#styles-try-title">Rule precedence</a> covers the rest.
             </p>
           </section></lf-tab
         >
@@ -1811,9 +1817,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </tr>
                 <tr id="width-wide">
                   <th scope="row"><code>wide</code></th>
-                  <td>
-                    Up to 960px from the prose start edge
-                  </td>
+                  <td>Up to 960px from the prose start edge</td>
                   <td><code>lf-diff</code>, <code>lf-text-document</code></td>
                 </tr>
                 <tr id="width-available">
@@ -1871,8 +1875,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <p id="column-widths-declared">
                 Each element’s <a href="#keys">registry</a> declaration sets its default
                 width; adding <code>data-width="wide"</code> or
-                <code>data-width="available"</code> overrides it on any block. A table is as wide as its columns need, up to that width. In a workspace,
-                every block fills its pane.
+                <code>data-width="available"</code> overrides it on any block. A table
+                is as wide as its columns need, up to that width. In a workspace, every
+                block fills its pane.
               </p>
               <p id="column-bound">
                 <code>data-bound</code> caps a log, feed, or long listing to a scrolling
@@ -2011,12 +2016,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </figcaption>
             </figure>
             <p id="region-in-view-order">
-              An <code>aside</code> written before the <code>article</code> stands on its
-              left, and one written after it on its right. List the grid’s track widths in
-              the same order. Below the sample’s 50rem, they stack in one column (<a
-                href="#narrow"
-                >Narrow windows</a
-              >).
+              An <code>aside</code> written before the <code>article</code> stands on
+              its left, and one written after it on its right. List the grid’s track
+              widths in the same order. Below the sample’s 50rem, they stack in one
+              column (<a href="#narrow">Narrow windows</a>).
             </p>
             <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
@@ -2052,8 +2055,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <h2>Workspace</h2>
             <p id="workspace-what">
               <code>layout-workspace</code> fills the part of the window above Leaf’s
-              panel. It has a one-row <code>header</code> and <code>lf-pane</code> regions,
-              which scroll independently and keep their footers in view.
+              panel. It has a one-row <code>header</code> and
+              <code>lf-pane</code> regions, which scroll independently and keep their
+              footers in view.
             </p>
 
             <div class="panels two" id="workspace-figure">
@@ -2340,14 +2344,14 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. Their tab strip stays at the window's top while the page
-              scrolls, and one tab's content is visible at a time. All tabs share the page's Layout, threads, and version
-              history.
+              scrolls, and one tab's content is visible at a time. All tabs share the
+              page's Layout, threads, and version history.
             </p>
             <p id="page-parts">
               Each tab can instead have its own Layout, such as a workspace in one and a
               reading column in another. Leave <code>main</code> without a Layout, put
-              <code>lf-tabs</code> directly inside it, and put each tab’s Layout class on
-              a child of its <code>lf-tab</code>. The
+              <code>lf-tabs</code> directly inside it, and put each tab’s Layout class
+              on a child of its <code>lf-tab</code>. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
                 >page-layout reference</a

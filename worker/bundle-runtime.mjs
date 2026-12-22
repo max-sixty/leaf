@@ -1,7 +1,8 @@
 /** Bundle the published runtime and advertise its initial static import graph.
  *
  * HTML modulepreloads name the exact release-addressed modules the runtime will
- * import, including native vendor dependencies. Optional dynamic imports keep
+ * import, including native vendor dependencies, and the annotation overlay, whose
+ * dynamic import boot makes before it draws. Optional dynamic imports keep
  * their existing demand boundary. Import maps precede these links so preloading
  * cannot resolve a module against a different map than its ordinary execution.
  * The compiler supplies static edges; each document selects its widget entries.
@@ -12,7 +13,12 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
-import { EFFECT_UI, bundleRuntime, runtimeEntries } from "../build/runtime-bundle.mjs";
+import {
+  EFFECT_UI,
+  OVERLAY,
+  bundleRuntime,
+  runtimeEntries,
+} from "../build/runtime-bundle.mjs";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,6 +69,7 @@ async function preloadDocuments(pageRoot, layers) {
       );
       const pending = [
         "leaf.js",
+        ...(markup.body.getAttribute("data-annotations") === "page" ? [] : [OVERLAY]),
         ...required.map((tag) => `widgets/${tag}.js`),
       ].toReversed();
       const modules = new Set();

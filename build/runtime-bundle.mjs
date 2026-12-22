@@ -60,8 +60,13 @@ export const publicRuntimeEntries = [
   ]),
 ];
 
+// What draws a page's annotations, which boot imports once it runs
+// (`browser/leaf.ts`), unless the page presents its own.
+export const OVERLAY = "runtime/annotations/annotation-overlay/index.js";
+
 export const runtimeEntries = [
   "leaf.js",
+  OVERLAY,
   "runtime/transport/server-client.js",
   "runtime/records/media.js",
   ...publicRuntimeEntries,

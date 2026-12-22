@@ -111,10 +111,12 @@ it("bundles each document's static graph without fetching optional modules or ch
         "/widgets/": `${root}/widgets/`,
       };
       const body = revision === 2 ? "<lf-used>Study</lf-used>" : "Study";
+      // The first revision presents its own annotations, so it never loads the overlay.
+      const annotations = revision === 1 ? ' data-annotations="page"' : "";
       const authored = `<script>const mapMarker = '<script type="importmap" data-lf-runtime>'; const hintLiteral = '<link rel="modulepreload" href="${root}/leaf.js" data-lf-runtime>';</script>`;
       const importMap = `<script type="importmap" data-lf-runtime>${JSON.stringify({ imports })}</script>`;
       const prefix = `<!DOCTYPE html><html><!--${importMap}--><head>${authored}<link rel="stylesheet" href="${root}/leaf.css" data-lf-runtime>${importMap}`;
-      const source = `${prefix}<script data-lf-runtime data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" src="${root}/leaf.js" data-lf-runtime></script></head><body><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
+      const source = `${prefix}<script data-lf-runtime data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" src="${root}/leaf.js" data-lf-runtime></script></head><body${annotations}><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
       const insertion = prefix.length;
       const shared = join(directory, `shared-${revision}.html`);
       await writeFile(shared, source);
@@ -154,7 +156,11 @@ it("bundles each document's static graph without fetching optional modules or ch
             `${root}/page/state.js`,
             `${root}/page/values.mjs`,
             ...(revision === 2
-              ? [`${root}/widgets/lf-used.js`, `${root}/vendor/widget.js`]
+              ? [
+                  `${root}/runtime/annotations/annotation-overlay/index.js`,
+                  `${root}/widgets/lf-used.js`,
+                  `${root}/vendor/widget.js`,
+                ]
               : []),
           ].sort(),
         );

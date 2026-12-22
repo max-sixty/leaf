@@ -277,8 +277,11 @@
         if (input.type === "checkbox" || input.type === "radio")
           input.toggleAttribute("checked", input.checked);
         else if (input.type !== "file") input.setAttribute("value", input.value);
-      for (const area of tree.querySelectorAll("textarea"))
+      for (const area of tree.querySelectorAll("textarea")) {
         area.textContent = area.value;
+        // The field's stylesheet reads whether a hint is showing, which its script did.
+        if (area.ariaPlaceholder) area.placeholder = area.ariaPlaceholder;
+      }
       for (const option of tree.querySelectorAll("option"))
         option.toggleAttribute("selected", option.selected);
       const end = tree === document ? document.body : tree;

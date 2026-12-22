@@ -1322,7 +1322,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     page = open_page(browser, url)
     assert page.locator(".lf-error").count() == 0
 
-    # The exhibit rendered: the gutter's note, the theme's "quoted", and cards with real
+    # The exhibit rendered: the frame's note, the theme's "quoted", and cards with real
     # size. The sample's label is its name, which nothing draws.
     assert (
         page.locator("#spec").evaluate("el => getComputedStyle(el, '::before').content")
@@ -2908,9 +2908,9 @@ def test_the_box_is_offered_only_where_something_can_answer_it(browser, serve):
     )
 
 
-def test_the_sample_gutter_is_painted_in_both_schemes(browser, serve):
-    """The gutter is the whole marking, and it is the one part of a sample with
-    a color of its own: a token with no dark half would leave the bar
+def test_the_sample_frame_is_painted_in_both_schemes(browser, serve):
+    """The frame is the one part of a sample with a color of its own: a token
+    with no dark half would leave it
     transparent and the quoting silently gone. Nothing else catches that — not even
     render_revision, which reads only the light palette, and where a transparent border
     is not an error, resizes no box, and leaves every word selectable."""
@@ -2918,10 +2918,10 @@ def test_the_sample_gutter_is_painted_in_both_schemes(browser, serve):
     for scheme in ("light", "dark"):
         page = browser.new_page(color_scheme=scheme)
         page.goto(url, wait_until="load")
-        gutter = page.locator("#spec").evaluate(
-            "el => getComputedStyle(el).borderLeftColor"
+        frame = page.locator("#spec").evaluate(
+            "el => getComputedStyle(el).borderTopColor"
         )
-        assert gutter not in ("rgba(0, 0, 0, 0)", "transparent"), f"[{scheme}] {gutter}"
+        assert frame not in ("rgba(0, 0, 0, 0)", "transparent"), f"[{scheme}] {frame}"
 
 
 def test_a_sample_holds_a_wide_exhibit_inside_the_column(browser, serve):
@@ -2961,7 +2961,7 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
     """The panel is where a live question actually gets put — Claude's replies
     carry widget markup — so it is also where a quoted one has to stay quoted.
     One reply holds both: the question wires up and its pick reaches the log,
-    the exhibit beside it does neither, and the gutter marking it renders in the
+    the exhibit beside it does neither, and the frame marking it renders in the
     panel's narrower column as it does in the document. The theme's sample
     rules and the widgets' read of the exhibit mark both have to reach outside <main>, and
     nothing else in the suite renders a sample there."""
@@ -2993,7 +2993,7 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
         view.locator('#rp-live .lf-pick[role="checkbox"]').first
     ).to_be_attached()  # the reply's widgets upgraded
 
-    # The gutter and its note render in the panel: the sample rules aren't scoped to the
+    # The frame and its note render in the panel: the sample rules aren't scoped to the
     # document's column.
     assert (
         view.locator("#rp-spec").evaluate(
@@ -3001,14 +3001,14 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
         )
         == '"quoted"'
     )
-    gutter = view.locator("#rp-spec").evaluate(
-        "el => [getComputedStyle(el).borderLeftWidth,"
-        " getComputedStyle(el).borderLeftColor]"
+    frame = view.locator("#rp-spec").evaluate(
+        "el => [getComputedStyle(el).borderTopWidth,"
+        " getComputedStyle(el).borderTopColor]"
     )
-    assert gutter[0] != "0px" and gutter[1] not in (
+    assert frame[0] != "0px" and frame[1] not in (
         "rgba(0, 0, 0, 0)",
         "transparent",
-    ), f"the panel's sample carries no gutter: {gutter}"
+    ), f"the panel's sample carries no frame: {frame}"
     assert (
         page.locator("#rp-quoted lf-option").count() == 2
     )  # and the exhibit is all there

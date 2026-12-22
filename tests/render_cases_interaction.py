@@ -1488,15 +1488,28 @@ WORKSHOP_THREAD_EVENTS = tuple(
 )
 
 
-def package_workspace(serve, *, before_reader="", primary=True, control_reader=False):
+def package_workspace(
+    serve, *, before_reader="", primary=True, control_reader=False, failing=False
+):
     """Run the shipped package reader. With `control_reader`, its module hands its
-    presentation to the test's scripts first (`package_reader.expose_reader`), which
+    registration to the test's scripts first (`package_reader.expose_reader`), which
     needs the page to answer in-page imports before it navigates
-    (`primed(browser, route_modules)`)."""
+    (`primed(browser, route_modules)`). With `failing`, the widget's view throws as it
+    draws while `window.failReader` is set."""
     companion = ROOT / "examples/developer/feature-gallery.page"
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
         module = f"await {package_reader.expose_reader.on_load()};\n" + module
+    if failing:
+        view = "  view: (h) =>\n    ConversationWorkspace("
+        assert view in module, "the workspace no longer draws its widget here"
+        module = module.replace(
+            view,
+            "  view: (h) =>\n"
+            "    globalThis.failReader\n"
+            '      ? (() => { throw new Error("Deliberate primary failure"); })()\n'
+            "      : ConversationWorkspace(",
+        )
     url = serve(
         leaf_page(
             "Package reader",

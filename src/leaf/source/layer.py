@@ -727,10 +727,9 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
     """Describe the Leaf payload that is running this command, when its source can.
 
     Beside the commit, one of two dates says how old the payload is: `committed`,
-    the commit's committer date, where Git can read it; or `installed`, when the
-    payload has no `.git` directory. Both are ISO 8601 with an offset. Developer
-    preparations can pass `root` to read another checkout through the same
-    provenance rules.
+    the commit's committer date, where `.git` or GitHub's archive gives it; or
+    `installed` otherwise. Both are ISO 8601 with an offset. Developer preparations
+    can pass `root` to read another checkout through the same provenance rules.
     """
     source = Path(__file__) if root is None else root / "src/leaf/source/layer.py"
     root = state.PLUGIN_ROOT if root is None else root.resolve()
@@ -740,13 +739,18 @@ def payload_provenance(*, include_path: bool = False, root: Path | None = None) 
         published = json.loads(distribution.read_text())
         provenance.update(published["producer"])
         return provenance
-    # A payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
+    # Git fills in `archived.txt` where Leaf comes from GitHub's archive. Any other
+    # payload copied without `.git` (Claude Code's `<cache>/leaf/<sha>`,
     # Antigravity's `plugins/leaf`, or an extracted arm) dates itself from its
     # module's mtime rather than invoking Git, which would otherwise walk up into
     # any enclosing repo. Where the directory name is a commit SHA, as Claude Code
     # names its cache entries, record that commit too.
     if not (root / ".git").exists():
         if source.is_file():
+            commit, committed = source.with_name("archived.txt").read_text().split()
+            if _COMMIT_NAME.fullmatch(commit):
+                provenance.update(commit=commit[:12], committed=committed, dirty=False)
+                return provenance
             installed = datetime.fromtimestamp(source.stat().st_mtime, UTC)
             provenance.update(
                 dirty=False,
@@ -816,7 +820,7 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     A server keeps the runtime and layer it started with, so what this process checks
     may not be what the user's tab draws until the server restarts. Another Leaf is
     another install or checkout, this one at another commit (as after a commit or an
-    in-place git update under Codex, Pi, or Antigravity), or a non-git copy at
+    in-place update under Codex, Pi, or Antigravity), or a non-git copy at
     another install timestamp, until its server follows the update
     (`server_lifetime.stop_when_service_ends`, `reconnect.to_follow`). Uncommitted
     edits don't count, since the record can't say whether they changed after the

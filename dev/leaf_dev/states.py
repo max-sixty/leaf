@@ -3434,8 +3434,8 @@ def element_thread_open(page: Page) -> None:
 
 
 def option_thread_open(page: Page) -> None:
-    """A thread on the chosen card of a joined option group, opened from its margin
-    card: the contour standing on a cell its group's frame clips."""
+    """A thread on the chosen option of a question, opened from its margin
+    card: the contour standing on the option."""
     as_agent(
         "thread",
         "create",

@@ -257,7 +257,7 @@ Claude Code hook:
                 kind: reply
                 parent: 1946b466
                 responds: 1946b466
-                ref: /path/to/page:1946b466:ee77e3a7
+                ref: /path/to/page:1946b466:<owner>
               handling: [h1, h2]
     attention: ""
 

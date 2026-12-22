@@ -689,8 +689,8 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                         <td>
                           <code>ack</code> is <code>confirmed</code> when Leaf records
                           the ack itself (<code>acknowledge</code> is
-                          <code>null</code>), or <code>required</code> when the agent must run
-                          <code>acknowledge</code>.
+                          <code>null</code>), or <code>required</code> when the agent
+                          must run <code>acknowledge</code>.
                         </td>
                       </tr>
                       <tr>
@@ -731,9 +731,8 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     <code>$events.answering</code>. Leaf combines the applicable clauses
                     in the batch's <code>handling</code> object. The agent follows those
                     clauses and reads current state before answering: a newer update may
-                    already have settled the response the batch requested. The
-                    excerpt below is illustrative, with the batch's other fields
-                    omitted.
+                    already have settled the response the batch requested. The excerpt
+                    below is illustrative, with the batch's other fields omitted.
                   </p>
                   <lf-sample
                     id="handling-example"

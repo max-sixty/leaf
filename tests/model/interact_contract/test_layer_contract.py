@@ -14,6 +14,7 @@ import turbohtml
 from interact_support import (
     Json,
     Prose,
+    answer_refs,
     claim_page,
     command_findings,
     command_notes,
@@ -701,6 +702,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         record["ts"]: "2026-09-21T20:12:30-07:00",
         envelope["id"]: "e8417b8a",
         batch["claim"]: "page-session",
+        delivered["answer"]["ref"].rpartition(":")[2]: "<owner>",
         str(page_dir): "/path/to/page",
     }
 
@@ -933,6 +935,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         prepared.payload["id"]: "33333333",
         hooked["id"]: "44444444",
         session: "claude-session",
+        answer_refs(hooked)[0].rpartition(":")[2]: "<owner>",
         str(page_dir): "/path/to/page",
     }
 

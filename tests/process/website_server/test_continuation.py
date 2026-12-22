@@ -36,7 +36,7 @@ def unfollowed_turn(harness, page_dir, *, following=None, event_ids=("first-even
         harness,
         page_dir,
         "hosted-thread",
-        "delivery-1",
+        {"id": "delivery-1", "batches": []},
         event_ids,
         "provider-turn",
         None,

@@ -37,33 +37,33 @@ batch's `claim` or a batch's `through_seq`.
 From memory of the callers, before reading the bodies again. "Untied" marks one I can't tie to
 something a person or agent does.
 
-| # | Guarantee | Who and how often |
-|---|---|---|
-| 1 | What I say or decide on a page reaches the agent, once, with my words whole | every update |
-| 2 | The agent is told what each update asks of it and how to answer it | every update |
-| 3 | The agent gets the thread behind my message, even after a compaction | every reply |
-| 4 | An update a harness dropped (Escape, a crash) comes again | each interrupted prompt |
-| 5 | An answer goes to the message it answers, on the right page, and is refused if I have added to the thread | every answer |
-| 6 | If another session takes the page, it gets what is still owed, and the old one can't answer it | page handover, occasional |
-| 7 | The page says Delivered only once a turn has the update | every update |
-| 8 | What I changed without sending goes with my next message | each saved draft or moved card |
-| 9 | An agent, its worker, or the same session after a compaction can read a delivery again | long sessions |
-| 10 | A long delivery can be read in full | rare |
-| 11 | A turn that gets a delivery twice is told so | Codex queue failures, rare |
-| 12 | The waking line quotes me, so an approval check sees my request | every wake |
-| 13 | A second reading is byte for byte the first | untied |
-| 14 | A delivery written by another Leaf version is named as such | untied; the update can be read from the page |
-| 15 | A delivery names its creation time and its capture-time owner | untied |
+| #   | Guarantee                                                                                                 | Who and how often                            |
+| --- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1   | What I say or decide on a page reaches the agent, once, with my words whole                               | every update                                 |
+| 2   | The agent is told what each update asks of it and how to answer it                                        | every update                                 |
+| 3   | The agent gets the thread behind my message, even after a compaction                                      | every reply                                  |
+| 4   | An update a harness dropped (Escape, a crash) comes again                                                 | each interrupted prompt                      |
+| 5   | An answer goes to the message it answers, on the right page, and is refused if I have added to the thread | every answer                                 |
+| 6   | If another session takes the page, it gets what is still owed, and the old one can't answer it            | page handover, occasional                    |
+| 7   | The page says Delivered only once a turn has the update                                                   | every update                                 |
+| 8   | What I changed without sending goes with my next message                                                  | each saved draft or moved card               |
+| 9   | An agent, its worker, or the same session after a compaction can read a delivery again                    | long sessions                                |
+| 10  | A long delivery can be read in full                                                                       | rare                                         |
+| 11  | A turn that gets a delivery twice is told so                                                              | Codex queue failures, rare                   |
+| 12  | The waking line quotes me, so an approval check sees my request                                           | every wake                                   |
+| 13  | A second reading is byte for byte the first                                                               | untied                                       |
+| 14  | A delivery written by another Leaf version is named as such                                               | untied; the update can be read from the page |
+| 15  | A delivery names its creation time and its capture-time owner                                             | untied                                       |
 
 ## Each module, written today
 
-| Module | Lines now | Written today |
-|---|---:|---:|
-| `agents/delivery.py` | 1,228 | about 780 |
-| `agents/thread.py` | 1,156 | about 1,120 |
-| `commands/hooks.py` | 396 | 396 |
-| `records/workflows.py` | 366 | about 355 |
-| `agents/agent_queue.py` | 76 | 76 |
+| Module                  | Lines now | Written today |
+| ----------------------- | --------: | ------------: |
+| `agents/delivery.py`    |     1,228 |     about 780 |
+| `agents/thread.py`      |     1,156 |   about 1,120 |
+| `commands/hooks.py`     |       396 |           396 |
+| `records/workflows.py`  |       366 |     about 355 |
+| `agents/agent_queue.py` |        76 |            76 |
 
 **`delivery.py`.** A delivery is a list of log events. `deliveries/<id>.json` holds an id and, per page,
 the events' ids; reading a delivery reads those events from the log as they now stand. An

@@ -322,8 +322,8 @@
     --lf-aim-floor: 0px;
     min-width: 0;
     min-height: 0;
-    padding-inline: var(--lf-diff-opener) 1ch;
-    padding-block: 0;
+    padding: 0 1ch;
+    padding-inline-start: var(--lf-diff-opener);
     font: inherit;
     display: grid;
     grid-auto-flow: column;
@@ -336,7 +336,7 @@
     user-select: none;
   }
   span.lf-diff-line-number {
-    padding-inline: var(--lf-diff-head-inset) 1ch;
+    padding-inline-start: var(--lf-diff-head-inset);
     background: transparent;
     color: var(--lf-code-muted);
   }
@@ -630,7 +630,9 @@
     > .lf-resolved-threads
     > .lf-resolved-summary {
     --lf-ring-at: var(--lf-focus-ring-inset);
-    padding-inline: calc(var(--lf-diff-head-inset) + 1px);
+    /* Longhands for Safari 26 (chrome-guard.css). */
+    padding-inline-start: calc(var(--lf-diff-head-inset) + 1px);
+    padding-inline-end: calc(var(--lf-diff-head-inset) + 1px);
   }
   /* Paper has no sideways scroll; wrap evidence within the printed sheet. */
   @media print {

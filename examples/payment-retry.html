@@ -1115,8 +1115,7 @@
           <code>shop/payments.py</code>. Their card processor is a stand-in:
         </p>
         <lf-code id="retry-tests-fake" lines="21-31" hi="26-28">
-          <pre><code class="language-python">
-@pytest.fixture
+          <pre><code class="language-python">@pytest.fixture
 def charges(monkeypatch):
     """Stand in for the card processor, and list the charges it makes."""
     made, ids = [], itertools.count(1)
@@ -1143,8 +1142,7 @@ def charges(monkeypatch):
             A test that fails on the pull request and passes on both fixes
           </summary>
           <lf-code id="retry-test-new-code">
-            <pre><code class="language-python">
-import httpx
+            <pre><code class="language-python">import httpx
 import pytest
 
 from shop import processor
@@ -1766,8 +1764,7 @@ index 76c83e8..08f4f73 100644
           </p>
           <h3 id="retry-service-migration"><code>migrations/001_payments.sql</code></h3>
           <lf-code id="retry-service-migration-code">
-            <pre><code class="language-sql">
-CREATE TABLE payments (
+            <pre><code class="language-sql">CREATE TABLE payments (
     charge_id text PRIMARY KEY,
     order_id bigint NOT NULL,
     amount integer NOT NULL,
@@ -1777,8 +1774,7 @@ CREATE TABLE payments (
           </lf-code>
           <h3 id="retry-service-processor"><code>shop/processor.py</code></h3>
           <lf-code id="retry-service-processor-code">
-            <pre><code class="language-python">
-import os
+            <pre><code class="language-python">import os
 
 import httpx
 
@@ -1797,8 +1793,7 @@ def charge(customer, amount, idempotency_key=None):
           </lf-code>
           <h3 id="retry-service-db"><code>shop/db.py</code></h3>
           <lf-code id="retry-service-db-code">
-            <pre><code class="language-python">
-import os
+            <pre><code class="language-python">import os
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -1812,8 +1807,7 @@ pool = ConnectionPool(
           </lf-code>
           <h3 id="retry-service-app"><code>shop/app.py</code></h3>
           <lf-code id="retry-service-app-code">
-            <pre><code class="language-python">
-import httpx
+            <pre><code class="language-python">import httpx
 from flask import Flask
 
 from shop.orders import orders
@@ -1834,8 +1828,7 @@ def create_app():
           </lf-code>
           <h3 id="retry-service-orders"><code>shop/orders.py</code></h3>
           <lf-code id="retry-service-orders-code">
-            <pre><code class="language-python">
-from flask import Blueprint
+            <pre><code class="language-python">from flask import Blueprint
 
 from shop.db import pool
 
@@ -1853,8 +1846,7 @@ def show_order(order_id):
           </lf-code>
           <h3 id="retry-service-conftest"><code>tests/conftest.py</code></h3>
           <lf-code id="retry-service-conftest-code">
-            <pre><code class="language-python">
-import itertools
+            <pre><code class="language-python">import itertools
 from pathlib import Path
 
 import pytest
@@ -1896,8 +1888,7 @@ def app():
         <details id="retry-processor">
           <summary>The stand-in card processor</summary>
           <lf-code id="retry-processor-code">
-            <pre><code class="language-python">
-"""A card processor for the runs: it charges as soon as a request arrives, can hold the
+            <pre><code class="language-python">"""A card processor for the runs: it charges as soon as a request arrives, can hold the
 reply back, and runs each idempotency key once. Like Stripe, it refuses a key reused with
 other details, and, when `strict`, a key whose first request is still running."""
 import json
@@ -2002,8 +1993,7 @@ if __name__ == "__main__":
             unmodified.
           </p>
           <lf-code id="retry-kill-code">
-            <pre><code class="language-python">
-"""Serve one version of the shop, and stop the process dead just before a chosen line of
+            <pre><code class="language-python">"""Serve one version of the shop, and stop the process dead just before a chosen line of
 `create_payment` runs. The code under test is unmodified: the stop comes from a trace."""
 import json
 import os

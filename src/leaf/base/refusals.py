@@ -51,7 +51,12 @@ class PageUnreadable(Refused):
     expect, which fails the reading (`reading_page`), or what renewal finds
     (`vendoring._refuse_unreadable`). A reader of all the session's
     pages skips this one, so the hooks, the watch and the pages follower keep
-    running for the others, and the prompt hook names it to the agent."""
+    running for the others, and the prompt hook names it to the agent.
+
+    The agent makes the page again in the same place because a tab knows its page by
+    directory and port (`http_assets.page_scope`), so one left open reloads onto the new
+    page and links to it still open. Moving the directory is enough to end the server,
+    which finds no `service.json` there (`server_lifetime.service_ended`)."""
 
     def __init__(self, reason: str, page_dir: Path | None = None):
         page = str(page_dir) if page_dir is not None else "<page>"

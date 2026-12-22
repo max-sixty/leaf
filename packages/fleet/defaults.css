@@ -482,10 +482,8 @@ lf-fleet {
   .lf-fleet-ask-btn {
     --lf-fleet-ask-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
     flex: none;
-    padding-block-start: var(--lf-fleet-ask-reach);
-    padding-block-end: var(--lf-fleet-ask-reach);
-    margin-block-start: calc(-1 * var(--lf-fleet-ask-reach));
-    margin-block-end: calc(-1 * var(--lf-fleet-ask-reach));
+    padding-block: var(--lf-fleet-ask-reach);
+    margin-block: calc(-1 * var(--lf-fleet-ask-reach));
   }
 
   /* Bottom-right ··· trigger on row 2 keeps titles and row-1 counters clear. */

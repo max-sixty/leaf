@@ -524,8 +524,8 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       align-items: baseline;
       justify-items: start;
       /* The row face supplies the first 2px of the inset. */
-      padding: max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 7px;
-      padding-inline-start: 5px;
+      padding-inline: 5px 7px;
+      padding-block: max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
       /* Group each summary with its name. Lists of names alone stay compact. */
       &:has(> .lf-tab-summary) {
         padding-block: 10px;

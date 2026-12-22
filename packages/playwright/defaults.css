@@ -869,8 +869,8 @@ lf-trace-bookmark {
 .lf-trace-input-point {
   position: absolute;
   position-anchor: --lf-trace-capture;
-  left: calc(anchor(left) + anchor-size(width) * var(--lf-trace-x));
-  top: calc(anchor(top) + anchor-size(width) * var(--lf-trace-y));
+  left: calc(anchor(left) + anchor-size(width) * var(--lf-trace-point-x));
+  top: calc(anchor(top) + anchor-size(width) * var(--lf-trace-point-y));
   z-index: 2;
   inline-size: 18px;
   block-size: 18px;

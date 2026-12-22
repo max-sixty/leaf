@@ -3,9 +3,9 @@
 The gate's findings say what is broken; they cannot say whether the page reads well,
 which is the author's judgment of a picture. Plain `page check` takes one, of the page
 its code ran in (`page_code.run_page_code`): the reader's window as the page opens
-(`PageScreens.opening`), so its author sees the page before serving it. With `--render`,
-the check takes its desktop screens of
-the page its render reading drives (`version._render_revision_attempt`), each at the step
+(`PageScreens.opening`), so its author sees the page before serving it. With
+`--render`, the check takes its desktop screens of the page its render reading drives
+(`version._render_revision_attempt`), each at the step
 where the reading leaves the page as the screen needs it (`PageScreens`): the page as it
 opened, then the resized desktop at the widest window the sweep reaches and at the
 widths where the page's arrangement is at its tightest before it changes. These are

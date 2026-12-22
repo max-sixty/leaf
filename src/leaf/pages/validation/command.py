@@ -9,9 +9,8 @@ was not ready for them: the window as the page opens, and with `--render` the re
 check's. Each gate runs on a page an earlier one failed where the page can still be
 drawn, so one check names every fault it can see. Markup that leaves no capture to
 serve, such as a file the page names and lacks, ends the check, and `browser` is null.
-The agent's render
-check leaves its reading (`render_reading`) for `page state` and for the page's server
-(`handover_pass`), which runs the same check without its screens
+The agent's render check leaves its reading (`render_reading`) for `page state` and for
+the page's server (`handover_pass`), which runs the same check without its screens
 (`check_page`) and keeps its own reading. The render check's findings include each
 open thread on a part its visual didn't draw (`anchor_capture.undrawn_threads`). Beside the source's own findings it names
 the drafts a Leaf of another version left in the page directory
@@ -69,9 +68,9 @@ def other_version_drafts(page_dir: Path) -> list[Finding]:
 def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     """`page check`'s report, and where a render check read a source that can go live,
     the digest of the revision it read and the version of the data it read it with
-    (`data.data_version`), with what
-    the browser read (`render_check.command.BrowserCheck`), else None. Freezes the
-    checked source and data before running slow, read-only browser work."""
+    (`data.data_version`), with what the browser read
+    (`render_check.command.BrowserCheck`), else None. Freezes the checked source and data
+    before running slow, read-only browser work."""
 
     def reported(status, findings, browser=None):
         return {

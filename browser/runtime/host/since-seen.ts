@@ -214,7 +214,10 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
             (left && { ...left, visit: missed ? "your last visit" : "an earlier visit" });
           sawLast(since);
           const compared = read(selectedBaseAtom);
-          if (compared?.visit && compared.revision !== since?.revision)
+          if (
+            compared?.visit &&
+            (compared.revision !== since?.revision || compared.visit !== since.visit)
+          )
             if (since && comparableAt(since.revision, current))
               showComparison(revisionBase(since));
             else endComparison({ spoken: false });

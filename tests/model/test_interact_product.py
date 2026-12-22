@@ -618,7 +618,7 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "Act?"}
     )
 
-    def reply(on):
+    def reply(target):
         return leaf(
             "thread",
             "reply",
@@ -627,13 +627,13 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
             "--text",
             "Assigned:\n\n"
             f'<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"'
-            f' state="working" on="{on}"><strong>Worker</strong>'
+            f' state="working" target="{target}"><strong>Worker</strong>'
             "</lf-test-worker></lf-test-plan>",
         )
 
     dangling = reply("nowhere")
     assert dangling.exit_code != 0
-    assert 'on="nowhere" names no element' in words(dangling.output)
+    assert 'target="nowhere" names no element' in words(dangling.output)
 
     assigned = reply("goal")
     assert assigned.exit_code == 0, assigned.output

@@ -107,12 +107,13 @@ def says_again(found: Finding, said: Sequence[Finding]) -> bool:
     the page `said` was read from (`PageCode.findings`) or of another load of it, says
     again what is said there: the runtime writes each report to the console and hears
     each uncaught error itself, and the browser writes a line for each request that
-    failed. An inline script runs from a `blob:` address made for each load, so reports
-    are compared without it."""
+    failed. Firefox files a module's line under the script that imports it and names
+    the module only in the text. An inline script runs from a `blob:` address made for
+    each load, so reports are compared without it."""
     text = found.values.get("text", "")
-    if found.code == "console-error" and not text.startswith(REPORTED):
+    if found.code.startswith("console-") and not text.startswith(REPORTED):
         requests = {error.values["url"] for error in said if "url" in error.values}
-        return found.values.get("url") in requests
+        return found.values["url"] in requests or any(url in text for url in requests)
     first = INLINE.sub("", text.removeprefix(REPORTED).partition("\n")[0])
     return any(
         first in INLINE.sub("", report.values["text"])

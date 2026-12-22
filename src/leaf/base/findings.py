@@ -2763,6 +2763,13 @@ _TEXT = {
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
     ),
+    "new-words": lambda at, v: (
+        "the page now says the lines below, which it didn't when the user wrote or you"
+        " answered. Where one says what a change of yours does or will do, try a case"
+        " that its words cover and you haven't tried. Where the case fails, or you can't"
+        " try it, correct the page and your answer.\n"
+        + "\n".join(f"- {line}" for line in v["lines"])
+    ),
     "decision-returned-to-on-me": lambda at, v: (
         f"{v['decisions']} returned to On Me; if waiting on task {v['task']!r},"
         f" `{v['command']}` gates the decision(s) off On Me until the task ends"

@@ -250,16 +250,21 @@ export const primaryNow = () => primary.peek();
 /** The margin's card, where the margin stands. */
 export const marginCardNow = () => marginCard.peek();
 /** `presentation` becomes the page's primary reader until what this returns gives the
- *  place up, which ends every open under way in it (`released`). */
+ *  place up, which ends every open under way in it (`released`). A reader taking the
+ *  place in the same script, as one a revision draws in its stead does, takes it straight
+ *  from the one that left, so the opening moves from reader to reader. */
 export const attachPrimary = (presentation: PrimaryPresentation) => {
-  if (primary.peek())
+  const held = primary.peek();
+  if (held && !held.released.aborted)
     throw new Error("The page already has a primary Thread presentation");
   const release = new AbortController();
   const attached = { ...presentation, released: release.signal };
   primary.set(attached);
   return () => {
     release.abort();
-    if (primary.peek() === attached) primary.set(null);
+    queueMicrotask(() => {
+      if (primary.peek() === attached) primary.set(null);
+    });
   };
 };
 /** The margin's card reports what it can draw until what this returns lets go. */

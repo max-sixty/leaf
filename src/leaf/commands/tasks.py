@@ -164,7 +164,7 @@ def cmd_status(
         )
     if edited is not None:
         # Read apart from the page lease, as a reply's advice is.
-        note(*revision_advice(page_dir, edited))
+        note(*revision_advice(page_dir, edited, item))
     return record
 
 

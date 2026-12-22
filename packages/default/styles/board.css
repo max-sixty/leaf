@@ -309,7 +309,6 @@ lf-card.lf-inhand > * {
 }
 lf-card.lf-inhand::after {
   content: attr(data-lf-hand);
-  text-wrap: balance;
   position: fixed;
   inset: 0 auto auto 0;
   translate: clamp(0px, var(--lf-hand-x) - var(--lf-grip-room) - 100%, 100vw - 100%)

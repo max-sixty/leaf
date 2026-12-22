@@ -868,9 +868,13 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
       const refuse = () =>
         void Queue.offerAllUnsafe(args, [{ disabled: true }, { disabled: false }]);
       let rested = 0;
-      let moved = 0;
+      let latest: PointerEvent | undefined;
       let dragging = false;
       let returning: number | undefined;
+      const follow = ({ clientX, clientY }: PointerEvent) => {
+        host.style.setProperty("--lf-hand-x", `${clientX}px`);
+        host.style.setProperty("--lf-hand-y", `${clientY}px`);
+      };
       const heard = listenEvents<never>((_send, signal) => {
         host.addEventListener(
           "pointerdown",
@@ -882,11 +886,9 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
         );
         document.addEventListener(
           "pointermove",
-          ({ buttons, clientX, clientY, timeStamp }) => {
-            moved = timeStamp;
-            if (!buttons || timeStamp < rested) return;
-            host.style.setProperty("--lf-hand-x", `${clientX}px`);
-            host.style.setProperty("--lf-hand-y", `${clientY}px`);
+          (moved) => {
+            latest = moved;
+            if (dragging) follow(moved);
           },
           { signal },
         );
@@ -899,11 +901,13 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
         Stream.runForEach((event) =>
           Effect.sync(() => {
             if (event._tag === "Started") {
-              dragging = moved >= rested;
-              if (!dragging) refuse();
+              dragging = latest!.timeStamp >= rested;
+              if (dragging) follow(latest!);
+              else refuse();
             }
             if (!dragging) return;
             Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
+            if (event._tag === "Dropped" || event._tag === "Cancelled") dragging = false;
             const grip = host.querySelector<HTMLElement>(
               `#${CSS.escape(event.id)} > .lf-grip`,
             );

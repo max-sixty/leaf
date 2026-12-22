@@ -63,9 +63,9 @@ On the page and in the reply:
   them. Find and patch those lines as you would the page's. Search first for what else
   uses a class, variable or function you change, and add a new one where the rest of the
   page needs it as it was.
-- You can't see the page or try it, so add no line, mark, checkbox, button or other
-  control to it. Say in the reply that the agent in their own terminal, which can look at
-  the page, could.
+- You can't see the page or try it, so add no line or mark to a chart, and no checkbox,
+  button or other control anywhere. Say in the reply that the agent in their own
+  terminal, which can look at the page, could.
 - Where they ask for more than you have, such as a measurement, a count or a file, the
   change says what the page does show, such as what is known so far or what the decision
   turns on. Only the reply says what is missing, and that the agent in their own

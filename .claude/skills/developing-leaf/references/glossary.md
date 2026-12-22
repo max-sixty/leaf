@@ -84,7 +84,7 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; On *agent*'s “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting in the terminal”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
+| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, have it read what Leaf can't bring it, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
 | **Start** | The agent's word that it has an item in hand, standing until it says otherwise | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |
@@ -160,6 +160,7 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, “Draft is ready” | *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 
 ## Versions and identities

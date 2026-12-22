@@ -110,7 +110,7 @@
      the reader scrolls, and so would the box's width. Only the
      field paints; the transparent rows neither take document flow nor intercept
      presses. Its tracks shrink into that frame, and attached images hang outside it. */
-  .lf-anchored-comment-box:not([data-lf-target-only], [data-lf-presentation="inline"]) {
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"]) {
     box-sizing: border-box;
     /* An auto-height positioned box borrows its inset-modified available height.
        Intrinsic sizing keeps that inset from masquerading as content resize. */
@@ -133,16 +133,14 @@
     pointer-events: none;
   }
   .lf-anchored-comment-box:has(.lf-compose-field > leaf-text:state(overflows)):not(
-      [data-lf-target-only],
       [data-lf-presentation="inline"]
     ) {
     width: var(--lf-comment-frame-max-width);
   }
-  /* Floating, the box shows once its placement stands it, and not while it waits for room
-     (floating-response.js). Inline, its outlet shows it. */
-  .lf-anchored-comment-box:not([data-lf-presentation="inline"]):is(
-      :not([data-lf-placement]),
-      [data-lf-withheld]
+  /* Floating, the box shows once its placement stands it (floating-response.js). Inline,
+     its outlet shows it. */
+  .lf-anchored-comment-box:not([data-lf-presentation="inline"]):not(
+      [data-lf-placement]
     ) {
     visibility: hidden;
   }
@@ -156,9 +154,6 @@
     gap: 4px;
     white-space: nowrap;
     max-width: var(--lf-float-w, calc(100vw - 16px));
-  }
-  .lf-anchored-comment-box[data-lf-margin-raised] {
-    display: none;
   }
   /* The comment box stands just under the card Send turns it into, over the margin rows
      it covers (comment-placement.js, `place-beside`), the one raised at the user's
@@ -180,7 +175,7 @@
      `.lf-compose-field`, so typing resizes it in one frame and its focus ring moves with
      it without clipping. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    > .lf-anchored-comment-box-draft[data-lf-open] {
+    > .lf-anchored-comment-box-draft {
     display: grid;
     grid-column: 1;
     grid-row: 1;
@@ -226,7 +221,7 @@
     inset: 0;
     border-radius: calc(var(--lf-r-l) - 1px);
   }
-  /* The box at rest beside a target (annotations/composing/surface.js, `letBoxRest`) wears the field's
+  /* The box at rest beside a target (annotations/composing/comment-destination.js, `letBoxRest`) wears the field's
      face in the field's cell of the same frame, so opening it empty moves nothing; kept
      words it cuts short wrap once it opens, and its key's room goes. The user
      doesn't carry it, so it shows no grip. */
@@ -466,11 +461,6 @@
     inset: calc(var(--lf-comment-frame-top) - var(--lf-grip-out))
       calc(-1 * var(--lf-grip-out))
       calc(var(--lf-comment-frame-bottom) - var(--lf-grip-out));
-  }
-  /* A target-only box is not carried; one seated in a widget hides its grip in that
-     widget's tree (response.css). */
-  .lf-anchored-comment-box[data-lf-target-only] > .lf-surface-grip {
-    display: none;
   }
   .lf-margin-preview-nav {
     display: flex;

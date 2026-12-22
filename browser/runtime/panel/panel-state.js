@@ -29,10 +29,7 @@ import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
-import {
-  anchoredCommentBoxOpen,
-  commentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -549,8 +546,7 @@ const restAtom                            = Atom.writable(
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-/** Whether the row is folded to the Leaf icon or stands, where the panel is drawn now. */
-export const panelRestAtom                        = restAtom;
+/** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest            ) =>
   documentRuntime.registry.set(restAtom, rest);
 /** The same for a panel seated in the page, now or once its seat returns. */
@@ -656,7 +652,7 @@ export const panelSearch = (get           = readAtom)             =>
         : "";
 export const panelRow = (get           = readAtom) => {
   const anchored = get(panelAnchoredAtom);
-  const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
+  const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;

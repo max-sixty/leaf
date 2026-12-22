@@ -424,10 +424,9 @@ export function createAnnotationInventory({
     });
     const before = ({ node, start }         ) =>
       starts.get(node)?.get(start) ?? text.length;
-    const words = quoted.map((passage) => quoteFrom(passage));
-    return quoted.map(([first], at) => {
-      const said = words[at]          ;
-      const ahead = before(first);
+    return quoted.map((passage) => {
+      const said = quoteFrom(passage);
+      const ahead = before(passage[0]);
       // No words split a reading between every character.
       let count = said ? 0 : ahead - 1;
       let end = 0;

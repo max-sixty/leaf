@@ -16,9 +16,9 @@ import { under } from "../lib/shadow-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import {
   EDGE,
-  firstPassing,
   neighbourhood,
   pointAt,
+  segmentAt,
   spanOf,
   withinCell,
 } from "./segment-text.js";
@@ -84,21 +84,18 @@ function* copiesOf(reading                   , quote        )                  {
     }
 }
 
-// Whether the words on one side of a copy are exactly those stored. A partial match is
-// evidence that the page moved on, and acting on it would put a comment on words it was
-// never made on. An empty side says the copy meets the edge of its cell there. The
-// letters refute most copies, so few have their words read.
+// Whether the words on one side of a copy, which ends or starts at `at`, are exactly
+// those stored. A partial match is evidence that the page moved on, and acting on it
+// would put a comment on words it was never made on. An empty side says the copy meets
+// the edge of its cell there, and a side the anchor doesn't store says nothing.
 function holds(
   reading                   ,
-  { from, to, first, end }      ,
-  want        ,
+  at        ,
+  want                    ,
   before         ,
 ) {
-  const { spelling } = lettersOf(reading);
-  const letters = spellingOf(want);
-  if (before ? !spelling.endsWith(letters, first) : !spelling.startsWith(letters, end))
-    return false;
-  const there = neighbourhood(reading, before ? from : to, want.length || 1, before);
+  if (want === undefined) return true;
+  const there = neighbourhood(reading, at, want.length || 1, before);
   if (!want) return there === "";
   return before ? there.endsWith(want) : there.startsWith(want);
 }
@@ -193,7 +190,7 @@ export function keptQuotes() {
       entry.copies.set(reading, (copies = [...copiesOf(reading, quote)]));
       const { segments } = reading;
       for (const { from, to } of copies) {
-        let k = firstPassing(segments, (segment) => segment.rawStart > from) - 1;
+        let k = segmentAt(reading, from);
         for (let at = segments[k]; at; at = segments[++k]) {
           const next = segments[k + 1];
           const on = next && next.rawStart < to;
@@ -223,34 +220,38 @@ export function keptQuotes() {
       quote        ,
       within                 ,
     ) => candidates(reading, copiesIn(reading, quote), within).length,
-    /** The segments of the copy an anchor names, or none. A sole copy is the one
-     *  whatever stands beside it, and of several, the only one whose stored sides both
-     *  hold. Where none or several do, no copy is named: document order is no identity.
-     *  A side the anchor doesn't store says nothing. */
+    /** The segments of the copy an anchor names, or none: the only one whose stored
+     *  sides both hold, or where none do, a sole copy, whatever stands beside it. Where
+     *  several do, no copy is named: document order is no identity. */
     findQuote                      (
       reading                      ,
       quote        ,
       { prefix, suffix }                                      ,
       within                 ,
     )      {
-      const copies = candidates(reading, copiesIn(reading, quote), within);
-      const several = copies.length > 1;
-      const entry = kept.get(quote);
-      if (several && prefix !== undefined) entry?.prefixes.add(spellingOf(prefix));
-      if (several && suffix !== undefined) entry?.suffixes.add(spellingOf(suffix));
-      const named         = [];
-      for (const copy of copies) {
-        if (
-          several &&
-          ((prefix !== undefined && !holds(reading, copy, prefix, true)) ||
-            (suffix !== undefined && !holds(reading, copy, suffix, false)))
-        )
-          continue;
-        named.push(copy);
-        if (named.length > 1) return [];
+      const copies = copiesIn(reading, quote);
+      const [ahead, behind] = [spellingOf(prefix ?? ""), spellingOf(suffix ?? "")];
+      if (copies.length > 1) {
+        const entry = kept.get(quote);
+        if (prefix !== undefined) entry?.prefixes.add(ahead);
+        if (suffix !== undefined) entry?.suffixes.add(behind);
       }
-      const [copy] = named;
-      return copy ? spanOf(reading, copy.from, copy.to) : [];
+      // The letters beside a copy refute most, so few are looked for in the section.
+      const { spelling } = lettersOf(reading);
+      const agreeing = copies.filter(
+        ({ first, end }) =>
+          spelling.endsWith(ahead, first) && spelling.startsWith(behind, end),
+      );
+      const told         = [];
+      for (const copy of candidates(reading, agreeing, within))
+        if (
+          holds(reading, copy.from, prefix, true) &&
+          holds(reading, copy.to, suffix, false) &&
+          told.push(copy) > 1
+        )
+          return [];
+      const [copy, other] = told.length ? told : candidates(reading, copies, within);
+      return copy && !other ? spanOf(reading, copy.from, copy.to) : [];
     },
     /** The kept quotes a change can have moved, each to be asked again: it took the text
      *  `left` out of its place, and landed where `read` says, given how many letters to

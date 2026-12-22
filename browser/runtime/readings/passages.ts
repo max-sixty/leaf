@@ -2155,9 +2155,10 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
           if (isElement(node)) removedIds.add(node);
       }
     }
-    if (reading !== page || !moves || !reads) continue;
+    if (reading !== page || !moves) continue;
     // The text taken out, or whose element's reading an attribute changed, in the
-    // declared shadow trees it holds too.
+    // declared shadow trees it holds too, even where the page no longer reads the place
+    // it left (`textNoneRead`), as an element emptied and made chrome in one task.
     const parted =
       record.type === "attributes" && target.isConnected
         ? [target]
@@ -2166,7 +2167,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
       if (isText(node)) left.add(node);
       else if (isElement(node))
         walk(declaredRoot(node) ?? node, (text) => void left.add(text));
-    if (!target.isConnected) continue;
+    if (!reads || !target.isConnected) continue;
     moved = true;
     if (
       record.attributeName === "slot" ||
@@ -2363,11 +2364,10 @@ function* cellsChanged(regions: readonly Region[], wrote: ReadonlySet<Node>) {
 // The words where each region stands and those beside it. Regions with no other words
 // between them make one landing, so a batch of them costs what it holds.
 function landingsOf(changed: readonly Region[], reach: number): Landing[] {
-  const wrote = new Set<Node>(changed.flatMap(wordsIn));
-  const put = [...changed, ...cellsChanged(changed, wrote)].map((region) => ({
-    region,
-    within: wordsIn(region),
-  }));
+  const withWords = (region: Region) => ({ region, within: wordsIn(region) });
+  const put = changed.map(withWords);
+  const wrote = new Set<Node>(put.flatMap(({ within }) => within));
+  put.push(...[...cellsChanged(changed, wrote)].map(withWords));
   const landed = new Set<Node>(put.flatMap(({ within }) => within));
   const reached = new Map<Element | null, Set<Node>>();
   const landings: Landing[] = [];

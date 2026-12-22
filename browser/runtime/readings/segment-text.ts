@@ -206,7 +206,7 @@ export const EDGE = "\u0000"; // no document holds one, so it can't collide with
 // of the form "which node and offset is raw[i]" goes through `segmentAt`.
 //
 // The last segment starting at or before `i`, or -1 before the first.
-function segmentAt<S extends RawSegment>(
+export function segmentAt<S extends RawSegment>(
   { segments }: SearchableReading<S>,
   i: number,
 ) {

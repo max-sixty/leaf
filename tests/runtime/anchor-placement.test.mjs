@@ -209,6 +209,12 @@ test("placement stands where a fresh resolution does, after every change", async
         const element = pick([...document.querySelectorAll("p, span")]);
         element.toggleAttribute("popover");
       },
+      // An element emptied and made Leaf's own in one task, or given back to the page.
+      empty() {
+        const element = pick([...document.querySelectorAll("p, span")]);
+        element.textContent = "";
+        element.classList.toggle("lf-ui");
+      },
       swap() {
         const [a, b] = [pick(elements()), pick(elements())];
         const id = a.id;

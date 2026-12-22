@@ -174,18 +174,23 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       align-items: center;
       justify-content: center;
       box-sizing: border-box;
-      inline-size: calc(var(--lf-tabstrip-press) - 8px);
-      background: var(--lf-ground);
-      box-shadow: 0 0 6px 6px var(--lf-ground);
+      inline-size: calc(var(--lf-tabstrip-press) + 8px);
+      /* Fades alike at both ends, whichever way names run; its outer end is clipped. */
+      background: linear-gradient(
+        to right,
+        transparent,
+        var(--lf-ground) 8px calc(100% - 8px),
+        transparent
+      );
       color: var(--lf-muted);
       cursor: pointer;
       &[data-lf-to="previous"] {
-        inset-inline-start: calc(-1 * var(--lf-tabstrip-pad));
-        margin-inline-end: calc(6px - var(--lf-tabstrip-press));
+        inset-inline-start: calc(-8px - var(--lf-tabstrip-pad));
+        margin-inline-end: calc(-10px - var(--lf-tabstrip-press));
       }
       &[data-lf-to="next"] {
-        inset-inline-end: calc(-1 * var(--lf-tabstrip-pad));
-        margin-inline-start: calc(6px - var(--lf-tabstrip-press));
+        inset-inline-end: calc(-8px - var(--lf-tabstrip-pad));
+        margin-inline-start: calc(-10px - var(--lf-tabstrip-press));
       }
     }
     .lf-tabstrip[data-lf-more-before] > .lf-tabstrip-scroll[data-lf-to="previous"],
@@ -243,11 +248,19 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & > .lf-tabstrip {
         grid-area: 1 / 1 / -1;
         flex-direction: column;
-        inset: auto;
+        padding: 8px;
+        overflow: hidden auto;
+        scroll-padding-block: 4rem;
+        --lf-top: 0px;
+        --lf-top-covered: 0px;
+        --lf-head-inset: initial;
+        --lf-holds-height: 1;
+      }
+      & > .lf-tabstrip:not(:popover-open) {
+        position: static;
         inline-size: auto;
         block-size: auto;
         margin: 0;
-        padding: 8px;
         border: 0;
         color: inherit;
         background: none;
@@ -258,8 +271,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         display: grid;
         grid: auto-flow dense / minmax(0, 1fr) auto auto;
         align-items: baseline;
-        padding: max(9px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 7px
-          max(9px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 10px;
+        padding: max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 7px
+          max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 2px) 10px;
       }
       & .lf-tab-name {
         justify-self: start;
@@ -278,7 +291,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       /* The line stands empty until there is an answer, so answering moves no row. */
       & .lf-tab-answer {
         min-block-size: 1lh;
-        margin-block-end: -5px;
+        margin-block-end: -4px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -314,18 +327,13 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         border-end-start-radius: inherit;
       }
       @container not style(--lf-full-height: 1) {
-        lf-tabs[list="side"][data-lf-views] > .lf-tabstrip {
+        lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:not(:popover-open) {
           position: sticky;
+          inset: auto;
           top: calc(var(--lf-tabs-top-outer) + var(--lf-tab-list-gap));
           max-block-size: calc(
             100dvh - var(--lf-tabs-top-outer) - 2 * var(--lf-tab-list-gap)
           );
-          overflow: hidden auto;
-          scroll-padding-block: 4rem;
-          --lf-top: 0px;
-          --lf-top-covered: 0px;
-          --lf-head-inset: initial;
-          --lf-holds-height: 1;
         }
       }
     }
@@ -423,19 +431,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       inline-size: min(18rem, calc(anchor-size(width) * 0.85));
       max-block-size: min(40rem, calc(100% - 5rem - 4px));
       margin: 4px 6px 5rem;
-      overflow: hidden auto;
       overscroll-behavior: contain;
       scrollbar-width: thin;
-      scroll-padding-block: 4rem;
-      --lf-ground: var(--lf-field);
-      background: var(--lf-ground);
-      border: 1px solid var(--lf-border);
-      border-radius: var(--lf-r);
-      box-shadow: var(--lf-raise-2);
-      --lf-top: 0px;
-      --lf-top-covered: 0px;
-      --lf-head-inset: initial;
-      --lf-holds-height: 1;
       &::backdrop {
         background: var(--lf-shade);
       }
@@ -526,10 +523,14 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
             display: flex;
             flex-direction: column;
           }
-          & > :not(script, style, template) {
-            flex: 1 1 0;
-            margin-block: 0;
-          }
+        }
+        &
+          > lf-tab:not([hidden])
+          > :nth-child(1 of :not(script, style, template)):nth-last-child(
+            1 of :not(script, style, template)
+          ) {
+          flex: 1 1 0;
+          margin-block: 0;
         }
       }
     }

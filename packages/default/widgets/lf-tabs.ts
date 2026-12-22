@@ -102,12 +102,12 @@ const Facts = Schema.Struct({
   agent: Schema.String,
 });
 
-const PanelId = Schema.NullOr(Schema.String);
 const Opening = Schema.Literals(["arrival", "press", "step", "reveal"]);
 
 const TabsModel = Schema.Struct({
-  open: PanelId,
-  focused: PanelId,
+  // Panels by id, empty where there is none.
+  open: Schema.String,
+  focused: Schema.String,
   rtl: Schema.Boolean,
   drawerOpen: Schema.Boolean,
   walked: Schema.NullOr(Schema.Struct({ id: Schema.String, step: Schema.Number })),
@@ -264,7 +264,14 @@ function landTab(tab: HTMLElement, within: Element | null) {
  *  a reveal, which Leaf's store has already shown. */
 export const OpenPanel = Command.make(
   "OpenPanel",
-  { args: { id: PanelId, from: PanelId, how: Opening, flow: Schema.Boolean } },
+  {
+    args: {
+      id: Schema.String,
+      from: Schema.String,
+      how: Opening,
+      flow: Schema.Boolean,
+    },
+  },
   ({ id, from, how, flow }) =>
     Effect.gen(function* () {
       const strip = yield* drawn(StripRef);
@@ -272,8 +279,8 @@ export const OpenPanel = Command.make(
       if (!strip || !host) return Component.noop;
       const views = viewsOf(host);
       const saved = how === "arrival" ? yield* views.opening() : null;
-      if (saved && saved.id !== id) return Msg.Opened({ id: saved.id, how });
-      const panelOf = (name: string | null) =>
+      if (saved?.id && saved.id !== id) return Msg.Opened({ id: saved.id, how });
+      const panelOf = (name: string) =>
         views.members.find((panel) => panel.id === name) ?? null;
       const [panel, left] = [panelOf(id), panelOf(from)];
       const switched = panel !== left;
@@ -285,7 +292,7 @@ export const OpenPanel = Command.make(
         (how === "press" || how === "step") &&
         host.getBoundingClientRect().top < header.getBoundingClientRect().top - 1;
       if (switched && how !== "reveal") yield* views.show(panel, left);
-      const tab = id === null ? null : yield* drawn(TabRef.at(id));
+      const tab = yield* drawn(TabRef.at(id));
       if (tab) {
         if (how === "step") focusDestination(tab, "move");
         landTab(tab, how === "step" ? null : strip);
@@ -376,18 +383,18 @@ export const FollowStrip = Mount.makeStream(
 const TabViewsProps = Schema.Struct({
   facts: Facts,
   side: Schema.Boolean,
-  activeView: PanelId,
+  activeView: Schema.NullOr(Schema.String),
   search: SearchCountsSchema,
   children: Schema.optional(SourceNodes),
 });
 type TabViewsProps = typeof TabViewsProps.Type;
 
-const openIn = ({ facts, activeView }: TabViewsProps, open: string | null) =>
+const openIn = ({ facts, activeView }: TabViewsProps, open: string) =>
   [activeView, open].find((id) => facts.panels.some((panel) => panel.id === id)) ??
   facts.panels[0]?.id ??
-  null;
+  "";
 
-const stepFrom = (panels: readonly TabsPanel[], from: string | null, by: 1 | -1) => {
+const stepFrom = (panels: readonly TabsPanel[], from: string, by: 1 | -1) => {
   const at = panels.findIndex((panel) => panel.id === from);
   return panels[ListNavigation.step(at, panels.length - 1, by)]?.id;
 };
@@ -395,9 +402,9 @@ const stepFrom = (panels: readonly TabsPanel[], from: string | null, by: 1 | -1)
 function tabKeys(
   { facts: { panels }, side }: TabViewsProps,
   { focused, rtl, drawerOpen }: TabsModel,
-  open: string | null,
+  open: string,
 ): DrawnKeys<Msg> {
-  const from = focused ?? open;
+  const from = focused || open;
   const { previous, next } = ListNavigation.arrowKeys("horizontal", rtl);
   const step = (name: string, keys: string[], id: string | undefined) => ({
     id: `tab.${name}`,
@@ -422,7 +429,7 @@ function tabKeys(
         keys: PRESS,
         title: drawerOpen ? "open the tab and close the list" : "open the tab",
         travels: true,
-        ...(focused !== null && (focused !== open || drawerOpen)
+        ...(focused && (focused !== open || drawerOpen)
           ? { message: Msg.Opened({ id: focused, how: "press" }) }
           : { when: false }),
       },
@@ -506,7 +513,7 @@ const Tab = (
 const Bar = (
   h: Html.H<Msg>,
   { facts: { panels, flow, agent } }: TabViewsProps,
-  open: string | null,
+  open: string,
   stripId: string,
 ) => {
   const at = panels.findIndex((panel) => panel.id === open);
@@ -575,15 +582,15 @@ export const TabViews = Html.component({
 }).make({
   init: ($) =>
     $.set({
-      open: openIn($.props, null),
-      focused: null,
+      open: openIn($.props, ""),
+      focused: "",
       rtl: false,
       drawerOpen: false,
       walked: null,
     }).run(
       OpenPanel.make({
-        id: openIn($.props, null),
-        from: null,
+        id: openIn($.props, ""),
+        from: "",
         how: "arrival",
         flow: false,
       }),
@@ -593,28 +600,25 @@ export const TabViews = Html.component({
       const { panels, flow } = $.props.facts;
       if (!panels.some((panel) => panel.id === id)) return $.model;
       const step = ($.model.walked?.step ?? 0) + 1;
-      const from = how === "arrival" ? null : $.model.open;
+      const from = how === "arrival" ? "" : $.model.open;
       return $.evolve({ open: id, walked: how === "step" ? { id, step } : null }).run(
         OpenPanel.make({ id, from, how, flow }),
       );
     },
-    Focused: ($, { id }) =>
-      $.model.focused === id ? $.model : $.evolve({ focused: id }),
+    Focused: ($, { id }) => $.evolve({ focused: id }),
     DrawerChanged: ($, { open }) => {
-      const id = openIn($.props, $.model.open);
       const next = $.evolve({ drawerOpen: open });
-      return open && id !== null ? next.run(ShowTab.make({ id, focus: true })) : next;
+      const id = openIn($.props, $.model.open);
+      return open ? next.run(ShowTab.make({ id, focus: true })) : next;
     },
     LeftDrawer: ($) => $.run(HideDrawer.make()),
     Paged: ($, { by }) => $.run(PageStrip.make({ by: $.model.rtl ? -by : by })),
-    DirectionRead: ($, { rtl }) => (rtl === $.model.rtl ? $.model : $.evolve({ rtl })),
-    Resized: ($) => {
-      const id = openIn($.props, $.model.open);
-      return $.run(
+    DirectionRead: ($, { rtl }) => $.evolve({ rtl }),
+    Resized: ($) =>
+      $.run(
         HideDrawer.make(),
-        ...(id === null ? [] : [ShowTab.make({ id, focus: false })]),
-      );
-    },
+        ShowTab.make({ id: openIn($.props, $.model.open), focus: false }),
+      ),
   },
   view: (h, model) => {
     const { facts, side, children } = h.props;

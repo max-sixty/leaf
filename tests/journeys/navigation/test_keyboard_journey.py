@@ -43,7 +43,7 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     # Each change to what reports asks every reporter standing for its report again,
     # the chrome's own among them, and the strips entered and left draw again, for the
     # tab focused and for the keys it now names.
-    for name in ["key-scopes.js:report", "key-scopes.js:view", "lf-tabs.js:strip"]:
+    for name in ["key-scopes.js:report", "key-scopes.js:view", "lf-tabs.js:tabKeys"]:
         assert many[name] == few[name], (name, few[name], many[name])
-    assert many["lf-tabs.js:strip"] <= 4
+    assert many["lf-tabs.js:tabKeys"] <= 4
     assert "document-root.js:view" not in many

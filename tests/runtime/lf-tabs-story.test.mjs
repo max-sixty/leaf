@@ -53,20 +53,20 @@ const tell = (story, activeView = null) =>
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-/** @param {any} s @param {string} id @param {string | null} from @param {string} how */
+/** @param {any} s @param {string} id @param {string} from @param {string} how */
 const opens = (s, id, from, how) =>
   s
     .expectExact(OpenPanel.make(/** @type {any} */ ({ id, from, how, flow: false })))
     .resolve(OpenPanel, Component.noop);
 
 test("a set arrives on the panel Leaf names, else its first", () => {
-  tell((s) => opens(s, "one", null, "arrival"));
-  tell((s) => opens(s, "two", null, "arrival"), "two");
+  tell((s) => opens(s, "one", "", "arrival"));
+  tell((s) => opens(s, "two", "", "arrival"), "two");
 });
 
 test("a press, a step and a reveal each open their panel from the one that was open", () =>
   tell((s) => {
-    opens(s, "one", null, "arrival");
+    opens(s, "one", "", "arrival");
     s.send(TabsMessage.Opened({ id: "two", how: "press" }));
     opens(s, "two", "one", "press");
     s.send(TabsMessage.Opened({ id: "three", how: "step" }));
@@ -78,7 +78,7 @@ test("a press, a step and a reveal each open their panel from the one that was o
 
 test("the drawer puts the user on the open tab, and closes as they leave or it widens", () =>
   tell((s) => {
-    opens(s, "one", null, "arrival");
+    opens(s, "one", "", "arrival");
     s.send(TabsMessage.DrawerChanged({ open: true }))
       .expectExact(ShowTab.make({ id: "one", focus: true }))
       .resolve(ShowTab, Component.noop);
@@ -94,7 +94,7 @@ test("the drawer puts the user on the open tab, and closes as they leave or it w
 
 test("a press at the row's edge pages it the way its names run", () =>
   tell((s) => {
-    opens(s, "one", null, "arrival");
+    opens(s, "one", "", "arrival");
     s.send(TabsMessage.Paged({ by: 0.8 }))
       .expectExact(PageStrip.make({ by: 0.8 }))
       .resolve(PageStrip, Component.noop);

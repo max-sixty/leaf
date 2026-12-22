@@ -134,8 +134,7 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
             for (const {target} of records) {
               if (target.getAttribute('aria-selected') === 'true' &&
                   target.closest('lf-tabs').id === 'views') {
-                const name = target.querySelector('.lf-tab-name');
-                questionTabCues.push(name.getAnimations().length);
+                questionTabCues.push(target.getAnimations().length);
               }
             }
           });

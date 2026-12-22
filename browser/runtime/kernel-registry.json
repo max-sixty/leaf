@@ -664,7 +664,7 @@
       ],
       "status": [
         {
-          "text": "It answers a question on the page and opens a task on you, which waits until you end it with `leaf task status <page> <event-id> done`. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Update the page with what came of it (`references/authoring-revisions.md`, \"Keep the current page current\"), such as marking a decided `lf-options` `settled` while leaving the pick in the log, and end it with `leaf task status <page> <event-id> done` (pass `--text \"<line>\"` to note where the result is)."
+          "text": "It answers a question on the page and opens a task on you, which waits until you end it with `leaf task status <page> <event-id> done`. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Update the page with what came of it: mark a decided `lf-options` `settled`, leaving the pick in the log, and keep a form they may change again. End it with `leaf task status <page> <event-id> done` (pass `--text \"<line>\"` to note where the result is)."
         },
         {
           "when": { "required": ["on_hold"] },

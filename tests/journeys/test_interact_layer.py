@@ -108,17 +108,17 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     )
     assert init_result.returncode == 0, init_result.stderr
     reference = subprocess.run(
-        [launcher, "page", "reference", page],
+        [launcher, "page", "reference", page, "lf-test-plan", "$layer"],
         cwd=elsewhere,
         capture_output=True,
         text=True,
         check=False,
     )
     assert reference.returncode == 0, reference.stderr
-    installed_registry = json.loads(reference.stdout)
-    assert "lf-test-plan" in installed_registry
+    assert "## `<lf-test-plan " in reference.stdout
     # The page holds its copy of the project package, so it reads the same anywhere.
-    assert installed_registry["$layer"]["packages"] == [
+    layer = reference.stdout.split("## `$layer`\n\n```json\n")[1].split("\n```")[0]
+    assert json.loads(layer)["packages"] == [
         "./packages/work",
         *selected[1:],
     ]

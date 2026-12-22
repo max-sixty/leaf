@@ -65,3 +65,4 @@ class PageUnreadable(Refused):
             f"Leaf can't read the page: {reason}. "
             f"`leaf page events {page_dir}` still prints its log. {repair}"
         )
+        self.page_dir = page_dir

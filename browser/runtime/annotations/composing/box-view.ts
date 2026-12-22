@@ -165,7 +165,7 @@ const openBox = (get: AtomRead) => {
     hint: suggest
       ? "Replacement text"
       : about
-        ? "Comment on the interface…"
+        ? "Comment on the design…"
         : COMMENT_HINT,
     alternate: suggest || drawing ? null : (get(commentSeatAtom)?.hold ?? null),
   };

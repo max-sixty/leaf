@@ -306,7 +306,8 @@ for the session until `/reload-plugins`, so that a broken launcher is reported o
 failure of the follower, the process that lists the session's pages above the prompt,
 does the same (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for
 a package that broke, pauses nothing: the hooks and watch skip it, and the prompt hook
-names it to the agent (`refusals.PageUnreadable`).
+names it to the agent (`refusals.PageUnreadable`). A `leaf wait` given that page, or left
+with no other, refuses with its repair.
 
 ### A session's files
 

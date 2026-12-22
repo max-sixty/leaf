@@ -642,9 +642,9 @@ def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
     """Go-to stands over the page and claims every key while focus stays on the page, so
     its keys are Leaf's before any listener of the page's: a code typed under it takes
     its link past a listener on `body` that prevents every letter but `g`, and a miss
-    puts it away, and neither reaches that listener or a slide deck's on the document,
-    which would act on a key whether or not Leaf had."""
-    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS, spares=("g",))))
+    puts it away, and neither reaches that listener. The `g` that opens it does, and
+    Leaf takes it after, so a slide deck's listener on the document hears nothing."""
+    page = open_page(browser, serve(with_deck_keys(DENSE_LINKS)))
     resized(page, 1280, 900)
     page.evaluate(
         """() => {
@@ -668,7 +668,7 @@ def test_go_to_s_keys_reach_no_listener_of_the_page_s(browser, serve):
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     assert page.evaluate("() => [window.bodyHeard, window.deckHeard]") == [
         ["g", "g"],
-        ["g", "g"],
+        [],
     ]
 
 

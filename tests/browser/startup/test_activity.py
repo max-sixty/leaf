@@ -51,7 +51,7 @@ def expect_status_says(page, words):
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press(".")
     leaf = page.locator(LEAF)
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel"))
     leaf.hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
@@ -220,8 +220,10 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
         "No session holding page"
     )
 
-    # Claiming the page transitions both the panel status and the receipt in place.
-    record_claim(d, id="s", pid=os.getpid(), agent="Claude")
+    # Claiming the page transitions both the panel status and the receipt in place. The
+    # claimant is a session whose Leaf hooks have run (`HOOKED_SESSIONS`), as a real
+    # claimant's have, so Leaf can bring it the comment and the page stops asking.
+    record_claim(d)
     told(page)
     expect(panel).not_to_have_attribute("data-lf-asks", "")
     expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text("Queued for Claude")

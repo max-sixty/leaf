@@ -654,7 +654,7 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     expect(editor).to_be_focused()
     assert composing_section() == "ship-q"
     editor.press("Escape")
-    expect(editor).not_to_be_focused()
+    expect(editor).to_be_hidden()
 
     # 2. Clicking lf-shot's toolbar Comment button opens on #shot-compare.
     shot_btn = page.locator("#shot-compare .lf-shot-comment")
@@ -663,7 +663,7 @@ def test_widget_comment_buttons_and_targeted_compose_open_anchored_anchored_comm
     expect(editor).to_be_focused()
     assert composing_section() == "shot-compare"
     editor.press("Escape")
-    expect(editor).not_to_be_focused()
+    expect(editor).to_be_hidden()
 
     # 3. Multi-paragraph text selection inside upgraded lf-group stays attached (`verbatim`).
     page.evaluate("""() => {
@@ -804,7 +804,7 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
     expect(editor).to_be_focused()
     assert composing_section() == "inner-g"
     editor.press("Escape")
-    expect(editor).not_to_be_focused()
+    expect(editor).to_be_hidden()
 
     # Code-led label-named group omits the corner mark; code Copy stays unobstructed.
     expect(page.locator("#code-g > .lf-group-controls")).to_have_count(0)

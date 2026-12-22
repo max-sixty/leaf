@@ -144,8 +144,8 @@ def waiting_delivery(session_id: str) -> dict | None:
                     continue
                 work = read_work(page_dir, page.events)
                 if batch := deliverable(page, work):
-                    wakes = wakes or needs_turn(page, batch, work, session_id)
                     batches.append(batch_data(page_dir, page, batch, work=work))
+                    wakes = wakes or needs_turn(page, batch, work, session_id)
         except (FileNotFoundError, PageUnreadable):
             # A page this Leaf can't read is the hooks' to name (`hook_transport`).
             continue

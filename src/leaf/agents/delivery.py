@@ -355,9 +355,9 @@ _DELIVERED_EVENT = {
                 "On the user's words owed an answer in a thread, the widget "
                 "decisions the thread's unanswered turn holds off On Me: those it is "
                 "about (`questions.thread_topics`) and those its own widgets ask "
-                "(`waiting`). Each returns to On Me once the agent answers unless an "
-                "open task names it in `gates`. Each is the question's `id` "
-                "and the `text` that asked it.",
+                "(`questions.waiting_in_thread`). Each returns to On Me once the agent "
+                "answers unless an open task names it in `gates`. Each is the "
+                "question's `id` and the `text` that asked it.",
                 {
                     "type": "array",
                     "items": object_schema(
@@ -591,8 +591,8 @@ def batch_data(
     work: "WorkState | None" = None,
     whole: bool = False,
 ) -> dict:
-    """Capture one complete ordered page batch, less the reference of each answer it
-    owes, which `freeze_delivery` writes, by the page's work (`presence.read_work`),
+    """Capture one complete ordered page batch, each answer it owes with a blank `ref`
+    that `freeze_delivery` fills in, by the page's work (`presence.read_work`),
     `work` where the caller has already read it. Everything a delivery reads of the
     page is read here, in the guard its caller holds around that page
     (`transaction.reading_page`). `whole` carries each thread whole
@@ -618,15 +618,14 @@ def batch_data(
     durable = work.durable
     facts = EventFacts(page_dir, durable)(batch)
     answers = work.answer_by_input
-    replies = any(_users_reply_in_a_thread(event) for event in batch)
     questions = durable.questions["all"]
-    settled = settled_by_message(questions) if replies else {}
+    settled = settled_by_message(questions)
     about = (
         waiting_about(questions, durable.threads, durable.within)
         if any(event["kind"] == "action" for event in batch)
         else None
     )
-    in_thread = waiting_in_thread(questions, durable.threads) if replies else None
+    in_thread = waiting_in_thread(questions, durable.threads)
     # The user's words owed an answer in a thread about a page decision hold it off
     # On Me until that answer, which the agent declares as it writes.
     speaking = {
@@ -664,16 +663,17 @@ def batch_data(
                 key: value for key, value in meaning.items() if key != "state"
             }
         if (answer := answers.get(event["id"])) is not None:
-            entry["answer"] = answer
+            entry["answer"] = {**answer, "ref": ""}
+        asked = [
+            question
+            for thread in known["threads"]
+            for question in in_thread(thread, event["seq"])
+        ]
         if (
             waiting := about(event["widget"])
             if about is not None and event["kind"] == "action"
-            else [
-                question
-                for thread in known["threads"]
-                for question in in_thread(thread, event["seq"])
-            ]
-            if in_thread is not None and _users_reply_in_a_thread(event)
+            else asked
+            if _users_reply_in_a_thread(event)
             else None
         ):
             entry["waiting"] = waiting
@@ -687,7 +687,7 @@ def batch_data(
                     for question in topics[thread]
                     if question["next_actor"] == "agent"
                 ),
-                *entry.get("waiting", ()),
+                *asked,
             ]
         ):
             entry["discussed"] = discussed
@@ -722,7 +722,7 @@ def batch_data(
             "threads": digests,
             "events": captured,
         },
-        active_registry(page_dir),
+        durable.registry or active_registry(page_dir),
     )
 
 
@@ -789,16 +789,9 @@ def handled(batch: dict, registry: dict | None) -> dict:
     clause_ids: dict[str, str] = {}
     events = []
     for event in batch["events"]:
-        entry = {
-            key: value
-            for key, value in event.items()
-            if key not in {"handling", "answer"}
-        }
-        owed = {"answer": event["answer"]} if "answer" in event else {}
         digest = next((digests[c] for c in event["threads"] if c in digests), None)
         read = {
-            **entry,
-            **owed,
+            **event,
             **({"on_hold": batch["on_hold"]} if "on_hold" in batch else {}),
         }
         if digest is not None:
@@ -808,7 +801,7 @@ def handled(batch: dict, registry: dict | None) -> dict:
             clause_ids.setdefault(clause["text"], f"h{len(clause_ids) + 1}")
             for clause in clauses
         ]
-        events.append({**entry, **({"handling": refs} if refs else {}), **owed})
+        events.append({**event, **({"handling": refs} if refs else {})})
     return {
         **batch,
         "handling": {identity: text for text, identity in clause_ids.items()},

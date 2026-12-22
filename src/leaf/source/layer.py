@@ -573,6 +573,18 @@ def selected_vocabulary(record: dict, page_dir: Path) -> LayerVocabulary:
         raise registry_error("layer-unavailable", error=str(error)) from None
 
 
+def selected_registry(record: dict, page_dir: Path) -> dict:
+    """The registry of the layer `selected_vocabulary` composes for the same record,
+    refused where it is invalid too."""
+    from leaf.source.registry.validation import incoming_registry
+
+    try:
+        inputs, _ = _held(tuple(record["packages"]), page_dir)
+        return incoming_registry(checked_inputs(list(inputs)))
+    except Refused as error:
+        raise registry_error("layer-unavailable", error=str(error)) from None
+
+
 def layer_metadata(record: dict, vocabulary: LayerVocabulary) -> dict:
     """What the layer `record` selects is to a document delivered in it, the
     `$layer` of the registry it loads (`runtime_selection.executing`): the selection,

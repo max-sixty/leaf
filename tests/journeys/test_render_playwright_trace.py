@@ -2484,7 +2484,7 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
     user.mouse.wheel(0, 400)
     user.wait_for_function("document.querySelector('lf-trace details').scrollTop > 0")
     rendered(user)
-    widget.get_by_role("button", name="Start", exact=True).click()
+    widget.get_by_role("button", name="First capture", exact=True).click()
     rendered(user)
     summary.click()
     rendered(user)
@@ -2510,7 +2510,7 @@ def test_trace_play_press_belongs_to_its_pointer_click(browser, serve):
     play.click()
     pause.click()
     for canceled in (True, False):
-        widget.get_by_role("button", name="Start", exact=True).click()
+        widget.get_by_role("button", name="First capture", exact=True).click()
         play.click()
         expect(pause).to_be_visible()
         box = pause.bounding_box()
@@ -2574,7 +2574,9 @@ def test_trace_results_can_be_read_and_compared_on_a_phone(browser, serve):
         expect(page.locator(".lf-trace-compare-controls")).to_be_in_viewport(ratio=1)
 
     page.get_by_role("radio", name="After the fix", exact=True).press("Tab")
-    start = page.locator("#fix-after").get_by_role("button", name="Start", exact=True)
+    start = page.locator("#fix-after").get_by_role(
+        "button", name="First capture", exact=True
+    )
     expect(start).to_be_focused()
     scroll_settled(page)
     chooser = page.locator(".lf-trace-compare-controls").bounding_box()

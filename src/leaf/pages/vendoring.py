@@ -3,7 +3,7 @@
 A page records its selection (`registry.storage.LAYER`); every Leaf that reads it
 composes the layer itself (`layer.selected_layer`). A package selected by name is the
 reading Leaf's, bundled or installed on its machine. A package selected by path is
-copied into the page's `packages/` and recorded as that copy, since the path names a
+copied into the page's `package-copies/` and recorded as that copy, since the path names a
 directory relative to where `page init` ran, which no other reader can find: the
 Codex adapter, a server started elsewhere, or the website's container. Edits to it
 reach the page at the next `page init --package`. Changing the selection, or
@@ -63,6 +63,7 @@ from leaf.base.sessions import hooks_run_here
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_servable,
+    hide_from_git,
     restarting_server,
     serving_incarnation,
 )
@@ -151,6 +152,7 @@ def cmd_init(
             note(unready)
     # A plan is missing only where a `still` turned false, and this init passes none.
     assert plan is not None
+    hide_from_git(page_dir)
     # What the selected packages advise their authors, who chose them here.
     note(*plan.advice)
     result = {"page": str(page_dir), "packages": plan.record["packages"]}

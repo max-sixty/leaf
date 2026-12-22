@@ -17,6 +17,7 @@ from interact_support import (
     STATED_TIMEOUT,
     TOKEN,
     check_findings,
+    declare_data_input,
     fetch,
     lock_contention,
     read_page_data,
@@ -416,7 +417,7 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
     """An editor reads its file only when the state answer's source for the binding
     names another write, so a write outside Leaf moves the reading a visible tab polls
     and that source's run, and so do rewriting the same bytes, a same-size rewrite that
-    puts the old modification time back, and a file becoming unreadable, which the
+    puts the old modification time back, and a file going missing, which the
     source then reports, and a symlink put in its path, which a read refuses, and
     taken out again."""
     folder = tmp_path / "notes"
@@ -451,14 +452,13 @@ def test_a_bound_file_write_moves_the_page_reading_and_its_source_s_run(
         os.utime(target, ns=(written.st_atime_ns, written.st_mtime_ns))
 
     assert moves(same_size_at_the_old_time)["value"]["text"] == "BRAVO\n"
-    try:
-        unreadable = moves(lambda: target.chmod(0))
-        assert (
-            unreadable["error"] == "Could not access the bound file: Permission denied."
-        )
-    finally:
-        target.chmod(0o644)
-    assert source()["value"]["text"] == "BRAVO\n"
+    aside = tmp_path / "aside"
+    missing = moves(lambda: target.rename(aside))
+    assert (
+        missing["error"]
+        == "Could not access the bound file: No such file or directory."
+    )
+    assert moves(lambda: aside.rename(target))["value"]["text"] == "BRAVO\n"
 
     moved = tmp_path / "moved"
 
@@ -581,12 +581,7 @@ def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path
     """A widget input reading another contract than a file's draws nothing from it, so
     `page check` refuses markup that binds a file's id there, and the widget's
     construction says the input has no value it can draw."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "</main>",
-            '<p><lf-num id="count-num" source="count" run="r1">3</lf-num></p>\n</main>',
-        )
-    )
+    declare_data_input(page_dir, "count", {"type": "number"}, activate=False)
     target = tmp_path / "count.txt"
     target.write_text("3\n")
     bind_file(page_dir, "count", target)
@@ -597,11 +592,11 @@ def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path
     ]
 
     registry = read_page_registry(page_dir).registry
-    measurement = input_readings(
-        {"id": "count-num", "source": "count", "run": "r1"},
-        registry["lf-num"],
+    reading = input_readings(
+        {"id": "test-data", "source": "count"},
+        registry["lf-test-data"],
         read_page_data(page_dir),
         page_dir,
         bound_paths(page_dir),
-    )["measurement"]
-    assert (measurement["available"], "value" in measurement) == (False, False)
+    )["data"]
+    assert (reading["available"], "value" in reading) == (False, False)

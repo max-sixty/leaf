@@ -1032,6 +1032,50 @@ body { --export-tone: rgb(12, 34, 56); }
     ]
 
 
+def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_path):
+    """A file the author keeps under `page/` opens from a link and in a frame wherever
+    its reader has the page: from the server, and in an export with the runtime or
+    without, its words in the encoding the server states. No browser lets a link open a
+    data URL, which is all the file without the runtime can hold, so its link saves the
+    file under its own name."""
+    url = serve(
+        leaf_page(
+            "Files",
+            """
+<h1>Files</h1>
+<p><a id="notes" href="page/notes.txt">The notes</a>,
+<a id="style" href="page/report.css">the report's stylesheet</a></p>
+<iframe id="report" title="Report" src="page/report.html"></iframe>
+""",
+        ),
+        page_files={
+            "notes.txt": "Kept beside the page ✓",
+            "report.html": "<!doctype html><title>Report</title><p>All passed ✓</p>",
+            "report.css": "p { color: green }",
+        },
+    )
+    interactive, static = tmp_path / "interactive.html", tmp_path / "static.html"
+    exporting_model.cmd_export(serve.page_dir, interactive, None, runtime=True)
+    exporting_model.cmd_export(serve.page_dir, static, None)
+
+    for address in (url, interactive.as_uri()):
+        page = open_page(browser, address)
+        expect(page.frame_locator("#report").locator("p")).to_have_text("All passed ✓")
+        page.locator("#notes").click()
+        expect(page.locator("body")).to_have_text("Kept beside the page ✓")
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(static.as_uri(), wait_until="load")
+    expect(page.frame_locator("#report").locator("p")).to_have_text("All passed ✓")
+    with page.expect_download() as saved:
+        page.locator("#notes").click()
+    assert saved.value.suggested_filename == "notes.txt"
+    assert saved.value.path().read_text(encoding="utf-8") == "Kept beside the page ✓"
+    with page.expect_download() as saved:
+        page.locator("#style").click()
+    assert saved.value.path().read_text() == "p { color: green }"
+
+
 def test_a_gloss_keeps_its_explanation_in_print(browser, serve):
     """Hover is only the live page's presentation. Print has no pointer contract, so
     the author-written tip becomes visible inline."""
@@ -1186,6 +1230,36 @@ def test_an_export_runs_what_its_served_page_runs(browser, serve, tmp_path):
         context.route("https://outside.invalid/**", outside)
         page = open_page(browser, url, context=context)
         assert page.evaluate("() => window.policyOutcomes") == expected, url
+
+
+def test_a_page_script_fetches_the_page_s_files_served_and_exported(
+    browser, serve, tmp_path
+):
+    """A page names its files as `/page/…` in its markup, and a script's `fetch` of that
+    path, encoded and with a query as any URL may be, gets the newest copy on the live
+    page, and the version's own at its address and in its export."""
+    version = serve(
+        leaf_page(
+            "Readings",
+            '<h1>Readings</h1><p id="reading">None yet</p>',
+            head='<script src="/page/app.js"></script>',
+        ),
+        page_files={
+            "app.js": 'fetch("/page/my%20data.json?v=2").then((answer) => answer.json())'
+            '.then((reading) => { document.querySelector("#reading").textContent = reading; });',
+            "my data.json": '"first"',
+        },
+    )
+    out = tmp_path / "offline.html"
+    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    (serve.page_dir / "page" / "my data.json").write_text('"second"', encoding="utf-8")
+    for url, reading in (
+        (live_url(version), "second"),
+        (version, "first"),
+        (out.as_uri(), "first"),
+    ):
+        page = open_page(browser, url)
+        expect(page.locator("#reading")).to_have_text(reading)
 
 
 def test_an_export_s_tooltip_takes_escape_before_the_dialog_around_it(

@@ -198,6 +198,8 @@ lf-playground[controls] {
     overflow-y: auto;
     --lf-top: 0px;
     --lf-holds-height: 1;
+    /* The buttons stand at its lower edge, which a fade would thin. */
+    --lf-more-fade: 0px;
   }
 }
 

@@ -40,9 +40,9 @@ page composes Leaf's own layer and the package, which declare no dark scheme unl
 the package's theme does. A widget whose screen would repeat the one before it, as on
 a page no taller than the window, is named on that one instead.
 
-The screens go to one directory per page or package under the state home's screens/,
-which the check names; a check writes a fresh directory beside it and then puts it in
-its place, so a reader never meets half of one check's screens and half of another's
+The screens go to one directory per page or package under the state home's
+pages/.screens/, which the check names; a check writes a fresh directory beside it and
+then puts it in its place, so a reader never meets half of one check's screens and half of another's
 (`_fresh_screens`). The page directory is the page's record, and a file there would
 count as activity on the page.
 
@@ -235,8 +235,11 @@ def _questions_in_turn(page, into: Path) -> tuple[list[Path], bool]:
 def page_files(kind: str, page_dir: Path) -> Path:
     """The state home's directory of `kind` files for one page or package, the same
     for every command that writes them: named for the directory, and keyed so that
-    two of one name keep apart."""
-    return state_home() / kind / f"{page_dir.name}-{page_key(page_dir)[:12]}"
+    two of one name keep apart. It is under pages/, where Leaf's skill lets the agent
+    open a file unasked (`allowed-tools`), and hidden, so it is no page
+    (`claims.known_pages`)."""
+    name = f"{page_dir.name}-{page_key(page_dir)[:12]}"
+    return state_home() / "pages" / f".{kind}" / name
 
 
 def screens_dir(page_dir: Path) -> Path:
@@ -249,7 +252,7 @@ def _fresh_screens(final: Path):
     """A fresh directory beside `final` to take screens into, which replaces `final`
     once the block ends. A raise in the block removes it and leaves `final` as it
     was."""
-    final.parent.mkdir(exist_ok=True)
+    final.parent.mkdir(parents=True, exist_ok=True)
     # After the rename below, the block finds no directory here and removes nothing.
     with tempfile.TemporaryDirectory(
         dir=final.parent, prefix=f".{final.name}-"

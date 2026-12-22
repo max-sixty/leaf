@@ -25,7 +25,7 @@ from pathlib import Path
 
 from leaf.base import state
 from leaf.base.files import file_stamp
-from leaf.base.locations import first_overlap, located, paths_same
+from leaf.base.locations import first_overlap, path_location, paths_same
 from leaf.base.machine import package_store
 from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
@@ -186,7 +186,10 @@ def package_layer(package: Package) -> tuple[Package, ...]:
 
 def refuse_overlap(packages: Sequence[Package]) -> None:
     """Refuse a layer two of whose packages share a file or directory."""
-    placed = [(package.root, located(package.paths)) for package in packages]
+    placed = [
+        (package.root, [(path, path_location(path)) for path in package.paths])
+        for package in packages
+    ]
     for index, (left_root, left_paths) in enumerate(placed):
         for right_root, right_paths in placed[index + 1 :]:
             if overlap := first_overlap(left_paths, right_paths):

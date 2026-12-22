@@ -2834,6 +2834,10 @@ def test_a_package_holds_every_sheet_its_sheets_import(tmp_path):
     assert held() == {"styles/old.css"}
     part.write_text("@IMPORT url( new.css ) layer(extra);\n")
     assert held() == {"styles/new.css"}
+    part.write_text(
+        """p { content: '@import "new.css"'; } @import url(o\\6c d.css);\n"""
+    )
+    assert held() == {"styles/old.css"}
     part.write_text('p { broken; } @import "new.css";')
     assert held() == {"styles/new.css"}
     with pytest.raises(Refused, match=r"part\.css syntax error"):

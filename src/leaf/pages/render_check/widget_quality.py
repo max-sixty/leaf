@@ -66,7 +66,7 @@ from leaf.pages.render_check.scheme import answer_presses, collect_page_errors, 
 from leaf.pages.vendoring import start_throwaway_page
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.data_contracts import output_findings
-from leaf.source.layer import compose_layer, package_layer
+from leaf.source.layer import LayerComposition
 from leaf.source.package import Package
 from leaf.source.registry.contract import element_declarations, package_declarations
 from leaf.source.render_probes import (
@@ -324,25 +324,26 @@ def _page_findings(
 
 
 def worked_examples(
-    package: Package,
+    package: Package, composition: LayerComposition
 ) -> tuple[list[str], list[tuple[str, SourceDocument]]]:
     """The widget tags `package` declares (`own_tags`), and the pages of their worked
-    examples under the layer the package appears in (`example_pages`), each with its
-    Layout's name."""
+    examples under `composition`, the layer the package appears in (`example_pages`),
+    each with its Layout's name."""
     tags = own_tags(package)
-    composition = compose_layer(package_layer(package))
     return tags, [
         (layout, SourceDocument(html))
         for layout, html in example_pages(composition.vocabulary.registry, tags)
     ]
 
 
-def widget_findings(browser, package: Package) -> list[Finding]:
+def widget_findings(
+    browser, package: Package, composition: LayerComposition
+) -> list[Finding]:
     """Every check's findings for the widgets `package` declares, read in `browser`.
 
     Raises `UnreadablePage` where a page of its examples cannot be drawn, which leaves
     nothing to read."""
-    tags, pages = worked_examples(package)
+    tags, pages = worked_examples(package, composition)
     shown = {record["tag"] for _, page in pages for record in page.lf_elements}
     findings = [_finding("example", tag) for tag in tags if tag not in shown]
     if pages:

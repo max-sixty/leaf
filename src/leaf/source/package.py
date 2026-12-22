@@ -9,8 +9,8 @@ the directory. `shared_package` keeps one reading for the process of each packag
 nothing writes to where it stands."""
 
 import os
-import re
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from pathlib import Path
@@ -33,8 +33,8 @@ class Package:
 
     root: Path
     files: Mapping[str, bytes]
-    # What stands there in a shape the package contract refuses, each as a refusal says it.
-    faults: tuple[str, ...] = ()
+    # The first thing found there in a shape the package contract refuses.
+    fault: str | None = None
 
     @property
     def name(self) -> str:
@@ -60,8 +60,8 @@ class Package:
         """This package, refused where its directory held anything misshapen. A reader
         that composes none of it, such as a server reading each package Leaf ships,
         takes it as it is."""
-        if self.faults:
-            raise Refused(self.faults[0])
+        if self.fault:
+            raise Refused(self.fault)
         return self
 
     def text(self, path: str) -> str:
@@ -186,22 +186,15 @@ def read_package(
                 faults.append(f"{path} must be named <audience>.md")
             if path.suffix != ".ts":
                 files[path.relative_to(root).as_posix()] = path.read_bytes()
-    pending = [path for path in files if path.endswith(".css")]
-    followed = set()
     within = root.resolve()
-    while pending:
-        sheet = pending.pop()
-        if sheet in followed:
-            continue
-        followed.add(sheet)
+    sheets = [path for path in files if path.endswith(".css")]
+    for sheet in sheets:
         for target in _imports(files[sheet], sheet, root):
-            if target not in files:
-                path = (root / target).resolve()
-                if not path.is_relative_to(within) or not path.is_file():
-                    continue
+            path = (root / target).resolve()
+            if target not in files and path.is_relative_to(within) and path.is_file():
                 files[target] = path.read_bytes()
-            pending.append(target)
-    return Package(root, MappingProxyType(files), tuple(faults))
+                sheets.append(target)
+    return Package(root, MappingProxyType(files), next(iter(faults), None))
 
 
 _shared: dict = {}
@@ -235,23 +228,23 @@ def _stands(path: Path) -> bool:
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
 _CSS_SURROGATES = dict.fromkeys(range(0xD800, 0xE000), 0xFFFD)
 
-# An `@import` and the file it names, once comments are gone. This finds what to read, and
-# `_import` decides what a sheet may ask for, so one spelled past this pattern, with an
-# escape, is refused as composition misses its file. Parsing here would load a CSS parser
-# into every hook.
-_COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
-_IMPORTS = re.compile(
-    r"""@import\s*(?:url\(\s*)?(?:"([^"\n]+)"|'([^'\n]+)'|(?<=\()\s*([^"')\s]+))""",
-    re.IGNORECASE,
-)
+
+def _is_import(node) -> bool:
+    return node.type == "at-rule" and node.lower_at_keyword == "import"
 
 
 def _imports(css: bytes, path: str, root: Path) -> list[str]:
-    """The path in the package each `@import` of the sheet at `path` names."""
+    """The path in the package each `@import` of the sheet at `path` names, without one
+    that composing refuses (`_import`)."""
     if b"@import" not in css.lower():
         return []
-    rules = _COMMENT.sub("", css.decode("utf-8", errors="replace"))
-    return [_beside(path, "".join(named), root) for named in _IMPORTS.findall(rules)]
+    from leaf.source.styles import css_stylesheet
+
+    found = []
+    for node in filter(_is_import, css_stylesheet(css.decode(errors="replace"))):
+        with suppress(Refused):
+            found.append(_beside(path, _import(node, root / path)[0], root))
+    return found
 
 
 @lru_cache(maxsize=512)
@@ -265,9 +258,7 @@ def _sheet_parts(css: str, source: Path) -> tuple:
     if errors := css_syntax_errors(css, str(source)):
         raise Refused(str(errors[0]))
     return tuple(
-        node
-        if node.type == "at-rule" and node.lower_at_keyword == "import"
-        else tinycss2.serialize([node])
+        node if _is_import(node) else tinycss2.serialize([node])
         for node in css_stylesheet(css)
     )
 

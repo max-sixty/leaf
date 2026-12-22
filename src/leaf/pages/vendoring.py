@@ -42,7 +42,12 @@ from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import page_locked, serving_locked
 from leaf.base.loaded_copy import LoadedCopy
-from leaf.base.locations import first_overlap, located, path_is_within, paths_same
+from leaf.base.locations import (
+    first_overlap,
+    path_is_within,
+    path_location,
+    paths_same,
+)
 from leaf.base.machine import user_instructions
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import (
@@ -636,8 +641,10 @@ def _refuse_input_destination_overlap(
         *(page_target / name for name in PAGE_OWNED_FILES),
         *(page_target / sub for sub in PAGE_OWNED_DIRS if sub != PACKAGES_DIR),
     ]
-    sources = [path for package in packages for path in package.paths]
-    if overlap := first_overlap(located(sources), located(destinations)):
+    if overlap := first_overlap(
+        [(path, path_location(path)) for each in packages for path in each.paths],
+        [(path, path_location(path)) for path in destinations],
+    ):
         package, destination = overlap
         raise Refused(
             f"package {package} overlaps page destination "

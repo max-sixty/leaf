@@ -453,7 +453,7 @@ def cmd_package_check(path: Path, render: bool = False) -> dict:
         return reported(0, advice)
     from leaf.pages.render_check.command import widget_quality
 
-    check = widget_quality(package)
+    check = widget_quality(package, composition)
     return reported(check.status, [*advice, *check.findings], check.json())
 
 

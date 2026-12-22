@@ -31,6 +31,7 @@ package's worked examples and reads these same reports after each press
 controls (`preview-shift`), while plain `page check` presses nothing.
 """
 
+import re
 from collections.abc import Sequence
 from urllib.parse import parse_qsl, quote_plus, urlsplit, urlunsplit
 
@@ -55,6 +56,8 @@ from leaf.source.render_probes import (
 # How `runtime/transport/server-client.js` `reportPageError` opens the console line it writes for
 # each report, ahead of the words it posts.
 REPORTED = "leaf: "
+# The address of an inline script, which each load makes anew.
+INLINE = re.compile(r"blob:\S+/[0-9a-f-]{36}")
 
 
 class PageCode:
@@ -104,14 +107,15 @@ def says_again(found: Finding, said: Sequence[Finding]) -> bool:
     the page `said` was read from (`PageCode.findings`) or of another load of it, says
     again what is said there: the runtime writes each report to the console and hears
     each uncaught error itself, and the browser writes a line for each request that
-    failed."""
+    failed. An inline script runs from a `blob:` address made for each load, so reports
+    are compared without it."""
     text = found.values.get("text", "")
     if found.code == "console-error" and not text.startswith(REPORTED):
         requests = {error.values["url"] for error in said if "url" in error.values}
         return found.values.get("url") in requests
-    first = text.removeprefix(REPORTED).partition("\n")[0]
+    first = INLINE.sub("", text.removeprefix(REPORTED).partition("\n")[0])
     return any(
-        first in report.values["text"]
+        first in INLINE.sub("", report.values["text"])
         for report in said
         if report.code == "page-report"
     )

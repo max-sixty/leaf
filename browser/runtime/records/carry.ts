@@ -462,11 +462,9 @@ const actionsOn = ({ authoritative }: SemanticRoot, record: TypedWords): Action[
 export const agentHas = (root: SemanticRoot, record: TypedWords) => {
   const actions = actionsOn(root, record);
   const verbs = verbsOf(record.tag);
-  const sent = actions.findLast(({ verb }) => verbs[verb] && !verbs[verb].unsent);
+  const sent = actions.findLast(({ verb }) => !verbs[verb]?.unsent);
   const last = actions.findLast((action) => holds(action, record));
-  return Boolean(
-    sent && holds(sent, record) && (last === sent || last?.answered !== false),
-  );
+  return Boolean(sent && holds(sent, record) && last?.answered !== false);
 };
 // Whether the record's widget has let go of its words, as one the page asks again does:
 // the log recorded them last, and nothing in force on the widget says them now.

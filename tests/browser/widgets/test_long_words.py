@@ -30,6 +30,12 @@ WIDGETS = {
         "#deck .lf-deck-summary",
         "#deck .lf-deck-end",
     ),
+    "a heading beside a tally": (
+        f"""<div id="row" style="display: flex"><h3>{ADDRESS}</h3>
+<lf-tally id="left" for="deck"></lf-tally></div>""",
+        None,
+        "#row",
+    ),
 }
 
 

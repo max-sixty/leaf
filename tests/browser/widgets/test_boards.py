@@ -615,21 +615,15 @@ def test_a_scroll_under_a_still_pointer_moves_the_mark(browser, serve):
     page.mouse.down()
     # Into the middle of the window, clear of the edges that scroll by themselves.
     page.mouse.move(x, 250, steps=8)
-    mark = page.locator(".lf-lands-before")
-    expect(mark).to_have_count(1)
-    before = mark.get_attribute("id")
+    expect(page.locator(".lf-inhand")).to_have_count(1)
+    mark = page.locator(".lf-lands-before, .lf-lands-after")
+    expect(mark).to_have_count(0)
 
     page.mouse.wheel(0, 400)
     scroll_settled(page)
-    page.wait_for_function(
-        """before => {
-          const mark = document.querySelector(".lf-lands-before, .lf-lands-after");
-          return mark.id > before;
-        }""",
-        arg=before,
-    )
+    expect(mark).to_have_count(1)
     rendered(page)
-    beside = page.locator(".lf-lands-before, .lf-lands-after").get_attribute("id")
+    beside = mark.get_attribute("id")
     after = page.locator(".lf-lands-after").count()
     with sending(page, "the drop"):
         page.mouse.up()

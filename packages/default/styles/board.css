@@ -280,7 +280,11 @@ lf-card.lf-inhand {
 }
 lf-card.lf-inhand {
   anchor-name: --lf-inhand;
+  color: var(--lf-muted);
   cursor: grabbing;
+}
+lf-card.lf-inhand > * {
+  opacity: 0.4;
 }
 lf-card.lf-inhand::after {
   content: attr(label);

@@ -120,7 +120,7 @@ def moved_threads(
     the moves activating `checked` would make (`checked.advice`) take their
     thread's place. A reply that has since placed the thread itself, resolving it,
     or taking back the reaction that opened it leaves the move out. `page check` asks for the moves at the active revision,
-    and the first reply on a revision (`thread._revision_advice`) for those since
+    and the first reply on a revision (`thread.revision_advice`) for those since
     the agent's last reply."""
     pending = {finding.values["thread"]: finding for finding in checked.advice}
     names = thread_names(events)
@@ -200,7 +200,7 @@ def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[F
 
 def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:
     """What `page check` and the first reply on a revision
-    (`thread._revision_advice`) advise beside what `check_source` found: the
+    (`thread.revision_advice`) advise beside what `check_source` found: the
     source's non-blocking drift, what the page's own declarations advise
     (`declarations.declaration_advice`), and a live server running another Leaf
     (`layer.other_serving_leaf`). It is read apart from the check, which every

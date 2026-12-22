@@ -980,6 +980,50 @@ def test_a_revision_leaves_a_thread_whose_section_a_decision_hides(page_dir):
     assert build_threads(events, {})[root["id"]]["anchor"] == root["anchor"]
 
 
+@pytest.mark.parametrize("read_first", [False, True])
+def test_a_finished_task_names_the_threads_its_edit_moved(page_dir, read_first):
+    """An edit promised in an answer has no reply after it, so ending its task names the
+    threads it moved, those an open tab's read moved before the command included."""
+    from leaf.records.revisioning import activate_source
+
+    original = PAGE.replace(
+        "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha and Gamma</p>'
+    )
+    (page_dir / "index.html").write_text(original)
+    stamp_version(page_dir)
+    root = json.loads(comment(page_dir, "--quote", "Alpha", "--text", "Why?").output)
+    answered = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--text",
+        "It was wrong.",
+        "--task",
+        "Correct it",
+    )
+    assert answered.exit_code == 0, answered.output
+    task = json.loads(answered.stdout)
+    (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
+    if read_first:
+        assert activate_source(page_dir).created
+
+    ended = leaf("task", "status", page_dir, task["id"], "done")
+    assert ended.exit_code == 0, ended.output
+    [moved] = json.loads(ended.stdout)["findings"]
+    assert (moved["code"], moved["values"]) == (
+        "relocated-anchor",
+        {"thread": root["id"], "element": "wording"},
+    )
+
+    other = json.loads(
+        leaf("task", "create", page_dir, "page", "--title", "Tidy up").stdout
+    )
+    again = leaf("task", "status", page_dir, other["id"], "done")
+    assert again.exit_code == 0, again.output
+    assert "findings" not in json.loads(again.stdout)
+
+
 def test_a_reply_names_the_threads_a_save_already_moved(page_dir):
     """The server activates a valid save before anyone checks it, so the moves are
     in the log by then. `page check` still names every thread the active revision

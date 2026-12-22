@@ -64,8 +64,9 @@ is, since the browser wouldn't report it. A widget's `resolves` must name a thre
 log holds.
 
 The code behind each kind of write decides whether the write also activates the saved
-source. An agent's answer does. Progress and failure replies don't, and are made on the
-revision already live (`agents/thread.py`).
+source. An agent's answer and a task's `done` do, and Leaf refuses both while the saved
+source has an error. Progress and failure replies don't, and are made on the revision
+already live (`agents/thread.py`).
 
 ## Browser validation
 

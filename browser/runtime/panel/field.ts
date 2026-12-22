@@ -353,13 +353,9 @@ export function createField({
   const pageWaits = (get: AtomRead) =>
     get(reloadOwedAtom) || get(versionsAtom).latest.ready !== null;
   function standing(get: AtomRead) {
-    const parts = STANDING_PARTS.map(([, words]) => words(get)).filter(
-      (part) => part !== null,
-    );
-    const last = pageWaits(get) ? parts.length - 1 : parts.length;
-    return parts.map((part, at) =>
-      saidBy(part.voice, at === last ? part.text : `${part.text} · `),
-    );
+    return STANDING_PARTS.map(([, words]) => words(get))
+      .filter((part) => part !== null)
+      .map((part) => saidBy(part.voice, `${part.text} · `));
   }
 
   // The way out of the mode the user is in, as the field's end offers it while the

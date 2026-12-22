@@ -14,6 +14,7 @@ from render_harness import (
     tab_onto,
     undo,
     wait_for_revision,
+    word_point,
 )
 
 from leaf.log import event_log as events_model
@@ -222,6 +223,13 @@ def test_every_answer_stays_in_the_window(browser, serve):
         )
         forms.add(page.locator("#branches thead").is_visible())
     assert forms == {True, False}
+
+    resized(page, 400, 900)
+    commit = word_point(page.locator("#csv td").nth(2), "ago")
+    page.mouse.dblclick(commit["x"], commit["y"])
+    assert page.evaluate("getSelection().toString()").strip() == "ago"
+    page.keyboard.press("Escape")
+    resized(page, 1200, 900)
 
     # Its whole cell takes the press, below the first line of a tall row too.
     with sending(page, "a press low in the cell"):

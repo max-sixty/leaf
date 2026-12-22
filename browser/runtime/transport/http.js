@@ -3,7 +3,14 @@
    cross-origin preflights receive no unexpected `b3`/`traceparent` headers) and passes
    `RequestInit` options such as `keepalive` and `credentials` through Effect context.
    An answer the server holds open, such as the page's news, is read as a stream
-   (`streamHttp`). */
+   (`streamHttp`).
+
+   Everything here asks the page's own server, and each request names the page the
+   document is (`pageFetch`). A local server's port passes to another page's server once
+   it stops, while a tab of the first page stays open, and only the name tells that
+   server to refuse the tab rather than take its words or answer with its own
+   (http.py, `_answer`). So lint refuses a plain `fetch` in the runtime
+   (`browserGlobals`, eslint.config.mjs). */
 import {
   Effect,
   FetchHttpClient,
@@ -17,13 +24,25 @@ import {
   Option,
   Stream,
 } from "/vendor/effect-ui.js";
+import { PAGE_SCOPE } from "../state/storage.js";
 
-/** Shared browser HTTP layer using `globalThis.fetch` (passed string URLs so page-level
+/** `fetch` from the page's server, naming the page (`Leaf-Page`). */
+export const pageFetch = (
+  input             ,
+  init              ,
+)                    => {
+  if (!PAGE_SCOPE) return globalThis.fetch(input, init);
+  const headers = new window.Headers(init?.headers);
+  headers.set("Leaf-Page", PAGE_SCOPE);
+  return globalThis.fetch(input, { ...init, headers });
+};
+
+/** Shared browser HTTP layer using `pageFetch` (passed string URLs so page-level
  *  fetch wrappers inspect paths as with native `fetch`) without trace-header injection. */
 export const leafHttpLayer = Layer.mergeAll(
   FetchHttpClient.layer,
   Layer.succeed(FetchHttpClient.Fetch, (input, init) =>
-    globalThis.fetch(input instanceof URL ? input.href : input, init),
+    pageFetch(input instanceof URL ? input.href : input, init),
   ),
   Layer.succeed(HttpClient.TracerPropagationEnabled, false),
 );

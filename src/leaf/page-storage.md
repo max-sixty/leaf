@@ -72,10 +72,14 @@ In the page directory:
   about the page depends on it.
 
 - `observations.jsonl` — the page's private diagnostic trace ("Recording outcomes"). It
-  is never served and never enters page state.
+  is never served and never enters page state. A browser row says which kind of control
+  was used and when, and holds what the user typed, pasted or selected only where their
+  settings set `full_trace = true`.
 
-- `observations/` — older parts of that trace, compressed. Read both through
-  `observation_log.read_observations`.
+- `observations/` — that trace's earlier days, compressed. Read both through
+  `observation_log.read_observations`. As any page's server starts, Leaf deletes from
+  every page the state home knows each trace file last written over 14 days ago, unless
+  the user set `full_trace`.
 
 - `service.json` — whether the page should be served, at what address, for how long and
   by which Leaf, and the identity of the server now running (`server.SERVICE`;

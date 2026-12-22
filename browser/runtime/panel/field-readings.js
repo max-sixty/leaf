@@ -1,9 +1,7 @@
 /* Compiled from field-readings.ts by build/typescript.mjs; edit that file. */ /* What the floating panel's comment field says while it is empty, and what its end
  * offers: one reading at a time, the first in `FIELD_READINGS` that claims the field.
  * This is the rule's one home. The panel reads the moment's facts for the field it asks
- * about, the page's or an open thread's reply box (field.ts, `fieldReading`),
- * and the guide's "What the panel's line says" (docs/using.html) lists the page field's
- * readings in this order, which tests/runtime/field-readings.test.mjs holds it to.
+ * about, the page's or an open thread's reply box (field.ts, `fieldReading`).
  *
  * The agent's status is the page field's own words. Something of the user's takes their
  * place only while it answers or directs what the user is doing now, for as long as its
@@ -67,7 +65,7 @@
  * Under a finger an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
- * space until tapped. They chose a notice's press, so a Resolve that moves the panel on
+ * space until tapped. The page's field says Comment on before selected words the same way. They chose a notice's press, so a Resolve that moves the panel on
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
  * Resolve. They chose Next On Me at rest, while `m` would take them anywhere, over
  * Comment and c, since from reading or backing out `m` is the press they most often make
@@ -164,7 +162,7 @@ import { noticeWords } from "../transport/notifications.js";
 
 
 /** The readings in the order they claim the field; each names how long it stands. */
-export const FIELD_READINGS                          = Object.freeze([
+const FIELD_READINGS                          = Object.freeze([
   // An error about no particular box, until the user's first edit (field.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as
@@ -198,14 +196,20 @@ export const FIELD_READINGS                          = Object.freeze([
   // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
   // words whenever they stand. Its end says Comment… and c, as at rest, which the user
-  // chose over c alone after the quote. Under a draft the mode chip names them.
+  // chose over c alone after the quote. Where the page shows no keys, as to a finger,
+  // that end is blank, so the words say Comment themselves. Under a draft the mode chip
+  // names them.
   {
     says: "selection",
     field: "page",
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays([f.goTo, `“${f.selected}”`].filter(Boolean).join(" · ")),
+        : leafSays(
+            [f.goTo, f.keys ? `“${f.selected}”` : `Comment on “${f.selected}”`]
+              .filter(Boolean)
+              .join(" · "),
+          ),
     lead: "standing",
     end: "comment",
     offers: true,

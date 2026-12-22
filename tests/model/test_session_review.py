@@ -180,6 +180,14 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "type": "tab_start",
                 "userAgent": "Mozilla/5.0 Chrome/130",
             },
+            {
+                "source": "client",
+                "tab": "tab-human",
+                "page": "/",
+                "sequence": 2,
+                "ts": "2026-12-01T10:00:01+00:00",
+                "type": "error",
+            },
             refused_command,
             {
                 "source": "cli",
@@ -390,6 +398,8 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["pages"]["totals"]["drawings"] == 1
     assert report["pages"]["totals"]["detached_reanchors"] == 1
     assert report["pages"]["totals"]["page_errors"] == 1
+    # A trace without `full_trace` counts a notice and holds none of its words.
+    assert report["pages"]["browser_errors"] == [{"message": None, "count": 1}]
     assert report["pages"]["watch_endings"] == {"woke": 1}
 
     by_slug = {Path(p["page"]).name: p for p in report["pages"]["list"]}

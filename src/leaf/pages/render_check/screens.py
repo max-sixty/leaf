@@ -338,7 +338,7 @@ def save_screens(
             # resizing. Firefox WebDriver BiDi rejects
             # `emulation.setMediaFeaturesOverride` on pages holding an iframe
             # ("is not top-level"), so non-Chromium engines open a fresh desktop
-            # context below instead (`readings._unreduced_motion`).
+            # context below instead.
             if both_schemes and browser.browser_type.name == "chromium":
                 page.emulate_media(color_scheme=other)
                 rendered(page)

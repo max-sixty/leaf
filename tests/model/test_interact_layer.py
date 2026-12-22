@@ -4471,6 +4471,9 @@ def test_page_reference_prints_a_named_entry_whole(instruction_page):
     assert diff.count("## The `text-document` contract") == 1
     guide = leaf("page", "reference", instruction_page, "diff").output
     assert "# The `diff` package" in guide and "## Supplying a patch" in guide
+    # A package with no guide still says what it declares, as one the page has.
+    default = leaf("page", "reference", instruction_page, "default").output
+    assert "`lf-options`" in default and "doesn't select" not in default
     both = leaf("page", "reference", instruction_page, "instructed").output
     assert "Shared composition instructions." in both
     assert "Assign the selected work." in both
@@ -4486,6 +4489,24 @@ def test_page_reference_prints_a_named_entry_whole(instruction_page):
     unknown = leaf("page", "reference", instruction_page, "lf-nothing")
     assert unknown.exit_code == 1
     assert "'lf-nothing'" in unknown.output + unknown.stderr
+
+
+def test_page_reference_prints_an_element_that_holds_its_own_kind_once(
+    instruction_page,
+):
+    """An element can be written inside itself, as a task inside a task, or inside one it
+    also holds, and each prints once."""
+    outer, inner = (element_declaration(tag) for tag in ("lf-outer", "lf-inner"))
+    outer["owners"] = ["lf-outer", "lf-inner"]
+    inner["owners"] = ["lf-outer"]
+    declare_on_page(
+        instruction_page,
+        lambda registry: registry.update({"lf-outer": outer, "lf-inner": inner}),
+    )
+    said = leaf("page", "reference", instruction_page, "lf-outer", "lf-inner")
+    assert said.exit_code == 0, said.output
+    assert said.output.count("## `<lf-outer") == 1
+    assert said.output.count("## `<lf-inner") == 1
 
 
 def test_a_first_pages_reference_is_read_in_one_call(tmp_path):

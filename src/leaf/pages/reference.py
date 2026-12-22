@@ -79,28 +79,51 @@ def _package(package: dict) -> str:
 
 
 def _named(names, registry, record, layer, page_dir) -> list[str]:
-    said = []
+    said, shown = [], set()
     for name in dict.fromkeys(names):
-        entries, guides, note = registry, _guides(layer, name), None
-        if name not in entries and not guides:
+        entries, note = registry, None
+        packages = _packages(layer)
+        if name not in entries and name not in packages:
             package = _holder(name)
             added = {**record, "packages": [*record["packages"], package]}
             wider = selected_vocabulary(added, page_dir)
-            entries, guides = {**registry, **wider.registry}, _guides(wider, name)
+            entries, packages = {**registry, **wider.registry}, _packages(wider)
             note = f"From the `{package}` package, which this page doesn't select yet."
         if name in entries:
-            said += _whole(name, entries, note)
+            said += _whole(name, entries, note, shown)
         else:
-            said += [f"# The `{name}` package", *([note] if note else []), *guides]
+            said += _package_whole(name, packages[name], note)
     return said
 
 
-def _guides(layer: LayerVocabulary, package: str) -> list[str]:
-    """What `package` says to each audience, where the layer selects it."""
+def _packages(layer: LayerVocabulary) -> dict[str, tuple[Path, list[str]]]:
+    """Each package the layer composes over the kernel, with what it says to each
+    audience."""
+    return {
+        root.name: (
+            root,
+            [
+                guide[root.name].strip()
+                for guide in layer.instructions.values()
+                if root.name in guide
+            ],
+        )
+        for root in layer.roots[1:]
+    }
+
+
+def _package_whole(name: str, package: tuple[Path, list[str]], note) -> list[str]:
+    root, guides = package
+    declared = _entries(read_registry_declarations(root / "registry.json") or {})
     return [
-        guide[package].strip()
-        for guide in layer.instructions.values()
-        if package in guide
+        f"# The `{name}` package",
+        *([note] if note else []),
+        *guides,
+        *(
+            [f"It declares {', '.join(f'`{entry}`' for entry in declared)}."]
+            if declared
+            else []
+        ),
     ]
 
 
@@ -118,9 +141,12 @@ def _holder(name: str) -> str:
     )
 
 
-def _whole(name: str, registry: dict, note: str | None) -> list[str]:
+def _whole(name: str, registry: dict, note: str | None, shown: set[str]) -> list[str]:
     """An entry in full, then the contracts of the data it reads and the entries written
-    inside it."""
+    inside it, less any in `shown`, since two elements can each hold the other."""
+    if name in shown:
+        return []
+    shown.add(name)
     entry = registry[name]
     if name.startswith("$"):
         return [f"## `{name}`", _json(entry)]
@@ -136,7 +162,7 @@ def _whole(name: str, registry: dict, note: str | None) -> list[str]:
     for contract in dict.fromkeys(bound["contract"] for bound in inputs):
         said += _contract(contract, registry["$data"]["contracts"][contract])
     for inner in _inside(name, registry):
-        said += _whole(inner, registry, None)
+        said += _whole(inner, registry, None, shown)
     return said
 
 

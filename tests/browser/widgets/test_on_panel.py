@@ -1785,3 +1785,59 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
     expect(launch).to_contain_text("Done · Check access after a member leaves")
     launch.click()
     expect(page.locator("#wr-ship")).to_be_visible()
+
+
+def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
+    """The agent's name wraps beside the status rather than squeezing it to a letter a
+    line, and a count reads in its own order on a right-to-left page."""
+    url = serve(
+        leaf_page(
+            "Plan",
+            '<h1>Plan</h1><p id="words">Orders to check.</p>'
+            '<div dir="rtl"><lf-work-plan id="plan"></lf-work-plan></div>',
+        ),
+        packages=("work",),
+    )
+    agent = "Release reconciliation worker for the finance export"
+    record_claim(serve.page_dir, agent=agent)
+    for record in (
+        {
+            "kind": "task",
+            "id": "replay",
+            "subject": {"kind": "element", "id": "words"},
+            "title": "Replay the orders",
+            "state": "later",
+        },
+        {
+            "kind": "plan",
+            "id": "steps",
+            "steps": [
+                {"depth": 0, "title": "Orders"},
+                {"depth": 1, "item": "replay"},
+            ],
+        },
+    ):
+        append_carried_log_record(
+            serve.page_dir, {"author": "agent", "agent": agent, **record}
+        )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    status = page.locator("#plan .lf-plan-status")
+    expect(status).to_be_visible()
+    line = status.evaluate("status => parseFloat(getComputedStyle(status).lineHeight)")
+    assert status.bounding_box()["height"] < 2 * line
+    count = page.locator("#plan .lf-plan-count")
+    expect(count).to_contain_text("0 of 1 done")
+    order = count.evaluate(
+        """count => {
+          const words = document.createTreeWalker(count, NodeFilter.SHOW_TEXT).nextNode();
+          const at = (offset) => {
+            const range = document.createRange();
+            range.setStart(words, offset);
+            range.setEnd(words, offset + 1);
+            return range.getBoundingClientRect().left;
+          };
+          return [at(0), at(words.length - 1)];
+        }"""
+    )
+    assert order[0] < order[1], order

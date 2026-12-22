@@ -1788,13 +1788,13 @@ export function createMarginCard({
    *  card (`land`) puts the user on its thread once the card draws it. */
   function setIntent(next            , land         ) {
     if (land) landing = next.threadKey;
-    const shown = shownNow();
     const before = ownPlace();
-    if (shown?.threadKey === next.threadKey) holdReading(next.threadKey);
-    // A step to another thread at the passage moves the opening on to it.
+    if (before?.threadKey === next.threadKey) holdReading(next.threadKey);
+    // A step to another thread at the passage moves the opening on from the thread the
+    // card's place stood for to the next one.
     Atom.batch(() => {
-      if (shown && shown.threadKey !== next.threadKey)
-        opening.advance(shown.threadKey, next.threadKey);
+      if (before && before.threadKey !== next.threadKey)
+        opening.advance(before.threadKey, next.threadKey);
       cardPlace.set({ place: next, leaving: null });
     });
     // A thread or a row of its own places as its draw commits (`CardMount`).

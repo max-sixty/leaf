@@ -90,7 +90,8 @@ export const outputProducer = ({
         );
         // A checking browser defines this before any page code runs, to judge each
         // published value by its contract (render-probes/outputs.js).
-        if (changed) window.lfOutputPublished?.(published, registry[tag]?.outputs ?? {});
+        if (changed)
+          window.lfOutputPublished?.(published, registry[tag]?.outputs ?? {});
       },
   );
 

@@ -19,6 +19,7 @@ from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.command import (
     PIN_VARIABLE,
     BrowserCheck,
+    Desktop,
     WidgetQuality,
     desktop_viewport,
     user_engine,

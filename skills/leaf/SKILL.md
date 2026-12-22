@@ -39,22 +39,23 @@ allowed-tools:
   - Bash(mktemp:*)
 ---
 
-Make the user a web page, then put it on Leaf, which serves it live: they comment on any
-passage, their answers reach you, and each save shows in their open tab.
+Make the user a web page, which Leaf serves live: they comment on any passage, their
+answers reach you, and each save shows in their open tab.
 
 $ARGUMENTS
 
-1. **Give the user the page's address first**, before you plan the page.
+1. **Give the user the page's address first.**
 
    ```bash
-   leaf page init <page> && leaf server start <page>
+   leaf page init --package playground <page> && leaf server start <page>
    ```
 
    `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
    `.leaf/<slug>` in the project where a sandbox can't write there. Where `leaf`
    isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
-   `user_instructions` it prints as the user's own. Give the user the `url`, in a line that
-   says the page will appear there.
+   `user_instructions` it prints as the user's own. Give the user the `url`, and say that the
+   page will appear there.
+
 2. **Make the page as you would for a browser, with nothing else in mind.** Before you
    write, work out what the user will do next because of the page. If they will choose
    between things you can name, or approve one, the page takes their choice, even where you
@@ -62,33 +63,55 @@ $ARGUMENTS
    what happens next. A page they will only read or work from asks them nothing. Write
    `<page>/index.html` with its style and script inside it, so that one save changes the
    whole page. A file it loads, such as an image, goes in `<page>/page/`. Give each section,
-   table and figure an `id`: a link or a comment lands there. Save `index.html` once the
-   page says what it has to say: that is when the user starts reading.
-3. **Look at it** at the user's window size, and fix what you see. Open `index.html` from
-   disk, which draws the same page at once, where the served one takes seconds.
-4. **Where the page takes an answer, put that on Leaf once the page is finished**, as
-   `references/put-on-leaf.md` says, or the answer won't reach you. Open that file only
-   then, since an author who has read it designs for Leaf, and the user gets a worse page.
-5. **End your turn** with the page's address and anything you need from the user. Their
-   input wakes you, and so does what fails as Leaf then loads the page in a browser of its
-   own, or in the user's tab.
+   table and figure an `id`: a link or a comment lands there. Where a tab or a script hides
+   one, use `hidden="until-found"` and show it on `beforematch`.
+
+   Take the user's choice with a plain `<form>` in the page's own design, written in the
+   HTML rather than by a script. One element round it sends it to you:
+
+   ```html
+   <lf-playground id="store-ask" label="Which retry store should we build?">
+     <form>
+       … the page's own controls, each with a one-word `name` …
+       <button>Record decision</button>
+     </form>
+   </lf-playground>
+   ```
+
+   Leave a clear line under the button, where Leaf says whether you have the answer and
+   offers Undo. After a reload it fills the fields in again and sends the form's `input`
+   event, on which the page draws whatever follows from them. So the page needs no `submit`
+   handler, saved copy or “sent” of its own.
+
+   A question the user can answer by itself has a form of its own. Settings that start on
+   what you propose share one form, with one button to accept them all. `label` is the
+   question as the user's list, On Me, shows it, so it names its subject. Where one press
+   decides, each choice is a button: `<button name="action" value="refund">Refund</button>`.
+   Leave out a box that is only for remarks.
+
+   Save `index.html` once the page says what it has to say: that is when the user starts
+   reading.
+
+3. **Look at it** at the user's window size, and try its controls, in the file opened from
+   disk, since Leaf records a press on the served page as the user's. Fix what is broken or
+   untrue in one save, and leave the other words and the layout as they are.
+
+4. **End your turn** with the page's address and anything you need from the user. Their
+   input wakes you, and so does anything that fails as Leaf then loads the page itself.
 
 ## When the user writes back
 
-**Change the page by saving it.** Edit `<page>/index.html` itself, and tell the user once it
-is saved. Their open tab shows each save, keeping their place and the words and picks they
-haven't sent. So a change of words, figures or data needs no copy, check or reading first.
-Look at the page again where the change could upset its layout. Keep each `id`, and take
-out a question they have answered in chat. A save that leaves the script as it was doesn't
-run it again, so what a script draws from the page it draws again on the document's
+Input from the page comes with its `handling`, which says how to answer it. Your answer is
+then on the page, so end the turn in chat with a line.
+
+**Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
+place and the words and picks they haven't sent, so a change of words, figures or data needs
+no copy, check or reading first. Look again where it could upset the layout, and take out a
+question they have answered in chat. A save that leaves the script as it was doesn't run it
+again, so what a script draws from the page it draws again on the document's
 `lf-page-interface` event, looking each element up anew.
 
-Input from the page comes with its `handling`, which says how to answer it and names any
-reference it needs. Your answer is then on the page, so end the turn in chat with a line.
-Read these when no input sends you to them:
-
-- `references/conversation-loop.md` for work that goes on after your turn;
-- `references/serving-pages.md` when someone who will read the page can't reach its address,
-  such as the user on their phone;
-- `references/harnesses.md` outside Claude Code before your first turn ends, and before you
-  hand page work to a subagent.
+Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
+you hand page work to a subagent; `references/serving-pages.md` when someone who will read
+the page can't reach its address, such as the user on their phone; and
+`references/conversation-loop.md` for work that goes on after your turn.

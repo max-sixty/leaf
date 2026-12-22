@@ -506,9 +506,7 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         *(f"Bash({name} --help)" for name in {"leaf", *asks}),
     }
     assert approved - commands.keys() == {"jq", "mktemp"}
-    assert {
-        name for name in asks if not isinstance(commands[name], click.Group)
-    } == {
+    assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
         "leaf connection bind",
         "leaf file bind",
         "leaf package init",

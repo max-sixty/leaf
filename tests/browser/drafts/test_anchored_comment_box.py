@@ -720,7 +720,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     browser, serve
 ):
     """A version behind the newest may lack a box the newest holds, so there Resume
-    writing says the place is unavailable and the words stay in their own draft."""
+    writing says the draft can't be edited there and the words stay in their own draft."""
     edited = '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>'
     older = leaf_page("Added box", '<h1 id="top">Added box</h1><p>The page.</p>')
     first = serve(older)
@@ -735,7 +735,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect_panel_says(page, "That writing place is unavailable on this version")
+    expect_panel_says(page, "This draft can't be edited on this version")
     assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
 

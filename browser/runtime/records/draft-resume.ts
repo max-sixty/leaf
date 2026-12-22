@@ -152,6 +152,12 @@ export function createWritingResume({
     if (host) return host.holds ? host.holds(ctx) : true;
     return hasEditorsForContext(ctx);
   };
+  // Names no place that holds the words, since Threads lists no draft of a widget's, and
+  // says "any", since another tab may have sent or discarded them.
+  const refuse = () =>
+    getService(Errors).raiseError(
+      `This draft can't be edited ${runtime.showsActive ? "here" : "on this version"}. Any unsent words are kept.`,
+    );
   const resume = () => {
     const place = currentWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
@@ -163,9 +169,7 @@ export function createWritingResume({
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {
-        getService(Errors).raiseError(
-          `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
-        );
+        refuse();
         return;
       }
       target = PAGE_DRAFT;
@@ -219,9 +223,7 @@ export function createWritingResume({
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
-    getService(Errors).raiseError(
-      `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
-    );
+    refuse();
   };
   // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's
   // box opens on its own record, as Resume writing opens it, and the user stands on the

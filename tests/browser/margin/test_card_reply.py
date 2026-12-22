@@ -331,7 +331,9 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    margin_card.fail_draft(reply, "That writing place is unavailable")
+    margin_card.fail_draft(
+        reply, "This draft can't be edited here. Any unsent words are kept."
+    )
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)

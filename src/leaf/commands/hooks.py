@@ -222,6 +222,7 @@ def cmd_hook(
     if (
         event in {"UserPromptSubmit", "PostToolBatch", "PostToolUse", "Stop"}
         and hooked.delivery_ack == "transcript"
+        and held_claims(sid)
     ):
         from leaf.agents.delivery import confirm_entered
 

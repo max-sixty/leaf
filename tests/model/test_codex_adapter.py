@@ -693,7 +693,7 @@ def test_codex_taking_a_delivery_is_recorded_while_the_claim_names_its_session(
     assert pickups(page_dir) == ([("queued", None, [asked["id"]])] if recorded else [])
 
 
-def test_a_replaced_page_does_not_keep_the_deliverys_others_from_being_recorded(
+def test_a_replaced_page_does_not_keep_other_pages_from_being_recorded(
     tmp_path,
 ):
     replaced = tmp_path / "a-replaced-page"

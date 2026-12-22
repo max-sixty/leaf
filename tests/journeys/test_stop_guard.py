@@ -61,6 +61,7 @@ from interact_support import (
 
 from leaf.agents import thread as thread_model
 from leaf.base import leases as leases_model
+from leaf.base import sessions as sessions_model
 from leaf.base.harnesses import codex as codex_model
 from leaf.commands import session as session_model
 from leaf.pages import hosting as hosting_model
@@ -100,6 +101,7 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         # The existing one-shot escape still prevents a hook recursion.
         assert hook(stop_hook_active=True) is None
 
+        sessions_model.prompt_turn("codex-thread")
         comment = append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Check this."}
         )

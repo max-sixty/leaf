@@ -170,6 +170,7 @@ from leaf.base.sessions import (
     session_lock_path,
     session_record,
     take_status_check,
+    turn_open,
 )
 from leaf.base.state import flocked
 from leaf.log.observation_log import note_pages
@@ -582,7 +583,8 @@ def _delivery_message(
     deadline: float,
 ) -> str | None:
     """Choose the hook's delivery and record the offer in its pages, or return None
-    where the turn moved on meanwhile, whose own hook hands the input over. The candidate
+    where a later step or prompt of the same turn has come meanwhile, whose own hook hands
+    the input over. The candidate
     includes all trailing lines the cap applies to. Its size and the actual route
     belong to this attempt, even if the harness later drops the hook output."""
     batches = delivery["batches"]
@@ -604,7 +606,8 @@ def _delivery_message(
             confirm=harness.delivery_ack == "on_return",
         )
         if not recorded:
-            if session_record(sid) != expected:
+            now = session_record(sid)
+            if now != expected and turn_open(now, expected["turn"]):
                 return None
             reason = "no_batches_opened"
         elif len(recorded) < len(batches):

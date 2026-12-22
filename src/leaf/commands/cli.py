@@ -2,14 +2,16 @@
 
 Every command speaks JSON, since agents are its only readers: one JSON object on
 stdout. That is its result, or the refusal ending the command, `{"error",
-"findings"}` (`LeafGroup`), which its exit status marks. What a command says beside
-its result, such as a server it restarted, goes to the agent's next step where the
-command runs in a session whose hooks print the agent queue (`agent_queue.tell`), and
-otherwise, as with a failing command's notes, in the record's `findings`
-(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries whatever the
-launcher, the interpreter and Leaf's dependencies print, such as a warning, a
-traceback or a library's log record, so Leaf puts nothing a reader parses there.
-Findings stay off stderr, where a library's log line breaks a parse of them.
+"findings"}` (`LeafGroup`), which its exit status marks. Agents often throw stdout
+away or take one field of it, so where stderr goes somewhere stdout doesn't
+(`output_streams`), the refusal's words print there as well. What a command says
+beside its result, such as a server it restarted, goes to the agent's next step where
+the command runs in a session whose hooks print the agent queue (`agent_queue.tell`),
+and otherwise, as with a failing command's notes, in the record's `findings`
+(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
+whatever the launcher, the interpreter and Leaf's dependencies print, such as a
+warning, a traceback or a library's log record, so Leaf puts nothing a reader parses
+there. Findings stay off stderr, where a library's log line breaks a parse of them.
 `--help`, `--version` and `--root` print text.
 
 A command returns its result and never prints it: `LeafGroup.main` prints what it
@@ -31,6 +33,7 @@ from typing import NamedTuple, TextIO
 import click
 
 from leaf.base.machine import sandbox_refusal
+from leaf.base.output_streams import stderr_apart
 from leaf.base.schema import WAIT_BATCH_OUTPUT_INSTRUCTION
 from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
@@ -56,7 +59,11 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
         )
     if not initialized(page_dir):
         raise click.ClickException(
-            f"{page_dir} is not an initialized page; run `leaf page init` first"
+            f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
+            " keeps its files"
+            if page_dir.is_dir()
+            else f"no page at {page_dir}; name the page's whole directory, which"
+            " `leaf page list` prints, or create one there with `leaf page init`"
         )
     acting_on(page_dir)
     if not renew:
@@ -185,7 +192,8 @@ class LeafGroup(click.Group):
     """Print what a command returns and exit 0, or exit with the
     status it returns as an integer or as a `Reported` beside its result. End a
     command that cannot do what it was asked with one JSON object on stdout,
-    `{"error", "findings"}`, and its exit status. Either carries what the command
+    `{"error", "findings"}`, and its exit status, saying the error on stderr as well
+    where that goes somewhere stdout doesn't. Either carries what the command
     noted (`findings.hold`). A command that `PrintsItself` leaves stdout to its own
     output, so its notes and refusal go to stderr.
 
@@ -201,7 +209,18 @@ class LeafGroup(click.Group):
     group_class = type
 
     def resolve_command(self, ctx, args):
-        name, command, remaining = super().resolve_command(ctx, args)
+        try:
+            name, command, remaining = super().resolve_command(ctx, args)
+        except click.NoSuchCommand as error:
+            # Most guesses are at a command that reads, such as `thread show`.
+            has = [n for n in self.list_commands(ctx) if not self.commands[n].hidden]
+            raise click.NoSuchCommand(
+                error.command_name,
+                f"{error.message} `leaf page state PAGE` reads a page's threads, tasks,"
+                " data and server, and `leaf page state PAGE MESSAGE` one thread;"
+                f" `{ctx.command_path}` has {', '.join(has)}.",
+                ctx=ctx,
+            ) from error
         # Click has resolved this path, including options before its subcommand.
         ctx.ensure_object(dict)["leaf_command"] = (
             f"{ctx.command_path} {name}".removeprefix(f"{ctx.find_root().info_name} ")
@@ -280,6 +299,7 @@ class LeafGroup(click.Group):
 
         invocation = extra["obj"]
         outcome = invocation["outcome"]
+        say_apart = stderr_apart()
         refused = False
         status = 0
         findings = ()
@@ -314,6 +334,9 @@ class LeafGroup(click.Group):
         if refused and invocation.get("prints_itself"):
             print(json.dumps(record, ensure_ascii=False), file=sys.stderr)
         elif result is not None or record:
+            if refused and say_apart:
+                usage = f"\nusage: {record['usage']}" if "usage" in record else ""
+                print(f"leaf: {record['error']}{usage}", file=sys.stderr, flush=True)
             _stdout_records(invocation)(record)
         sys.exit(status)
 
@@ -1790,10 +1813,13 @@ def thread_reply(
     options["choices_owed"] = True
     if message is not None:
         if done or no_reply:
-            flag = "--no-reply" if no_reply else "--done"
             raise click.UsageError(
-                f"use an answer reference with {flag}; "
-                f"use `leaf thread reply <answer.ref>`"
+                "--no-reply settles an update with no message; give the update's"
+                " `answer.ref` in place of PAGE MESSAGE"
+                if no_reply
+                else "leave out --done: a reply at PAGE MESSAGE answers no update, so it"
+                " has nothing to declare. To answer an update the thread still owes,"
+                " give its `answer.ref` in place of PAGE MESSAGE"
             )
         page_dir = resolve_dir(destination)
         return _with_drawn_visuals(

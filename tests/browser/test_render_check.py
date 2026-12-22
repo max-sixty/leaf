@@ -3634,21 +3634,21 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
     ("browser_fixture", "track"),
     [("browser", 0), ("scrollbar_browser", 15), ("scrollbar_browser", 20)],
 )
-def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
+def test_a_drawn_diagram_keeps_clear_of_its_scrollbar(
     request, serve, browser_fixture, track
 ):
-    """The diagram fits standard tracks; a wider native track grows without clipping.
+    """A diagram too wide for its box scrolls without its scrollbar covering the drawing.
 
-    An ample authored reservation is stable through startup on either platform's
-    font metrics. Removing it exposes the natural drawing and native track sizes;
-    the overlay and classic track share the drawing's own blank bottom padding.
+    The overlay and a classic track up to 15px take the drawing's own blank bottom
+    padding, and a wider track grows the box by the rest. Paper has no scrollbar, so the
+    box there is the drawing's height.
     """
     source = named_source("security-boundary").read_text()
     # The example's chain fits any column it is laid out for; a row of six calls
     # still runs past a 678px viewport and scrolls, which this test needs.
     source, drawn = re.subn(
-        r'(id="security-before-flow") data-height="449"(>\s*<pre>).*?</pre>',
-        lambda m: f'{m[1]} data-height="240"{m[2]}\n{FAN_OUT}</pre>',
+        r'(id="security-before-flow">\s*<pre>).*?</pre>',
+        lambda m: f"{m[1]}\n{FAN_OUT}</pre>",
         source,
         count=1,
         flags=re.S,
@@ -3663,73 +3663,29 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     page = request.getfixturevalue(browser_fixture).new_page(
         viewport={"width": 678, "height": 900}
     )
-    page.add_init_script("""window.diagramFrames = [];
-      function read() {
-        const box = document.querySelector('#security-before-flow');
-        const following = document.querySelector('#security-counterexample');
-        if(box && following) {
-          const svg=box.querySelector('svg');
-          const scroller=box.querySelector('.lf-diagram-drawing') ?? box;
-          const ink=svg?.getBBox({stroke:true});
-          const bottom=ink && new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
-          window.diagramFrames.push({drawn:!!svg,visible:box.checkVisibility({visibilityProperty:true}),
-            height:box.getBoundingClientRect().height,
-            following:following.getBoundingClientRect().top,
-            track:scroller.offsetHeight-scroller.clientHeight,
-            clear:svg ? box.getBoundingClientRect().bottom-bottom : null});
-        }
-        if(!window.diagramFramesDone) requestAnimationFrame(read);
-      }
-      requestAnimationFrame(read);
-    """)
-    render_probes_model.install_driver(page)
     page.goto(serve(source))
     wait_until_ready(page)
-    frames = page.evaluate("""async () => {
-      for(let i=0;i<3;i++) await new Promise(requestAnimationFrame);
-      window.diagramFramesDone=true;
-      return window.diagramFrames;
-    }""")
-    frames = [frame for frame in frames if frame["visible"]]
-    assert frames, frames
-    assert frames[-1]["drawn"], frames
-    assert frames[-1]["track"] == track, frames
-    assert frames[-1]["clear"] >= max(15, track + 1), frames
-    assert {frame["height"] for frame in frames} == {240}, frames
-    assert len({frame["following"] for frame in frames}) == 1, frames
-    # A missing or underestimated reservation must not sacrifice content to the bar;
-    # extra reserved room must not stretch the drawing into it. Each reading authors
-    # the diagram's `data-height` in its place.
-    reservations = page.locator("#security-before-flow").evaluate("""box => {
-      const svg=box.querySelector('svg');
-      box.removeAttribute('data-height');
-      const natural=svg.getBoundingClientRect().height;
-      return [null, natural - 16, natural + 100].map(height=>{
-        if (height === null) box.removeAttribute('data-height');
-        else box.setAttribute('data-height', String(height));
-        const bounds=box.getBoundingClientRect(), ink=svg.getBBox({stroke:true});
-        const bottom=new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
-        return {height:bounds.height,svg:svg.getBoundingClientRect().height,
-          clear:bounds.bottom-bottom};
-      });
-    }""")
-    natural = reservations[0]["svg"]
-    height = natural + max(0, track - 15)
-    assert 0 < height < 240, reservations
-    assert [reading["height"] for reading in reservations] == [
-        height,
-        height,
-        natural + 100,
-    ]
-    assert {reading["svg"] for reading in reservations} == {natural}
-    assert all(reading["clear"] >= max(15, track + 1) for reading in reservations), (
-        reservations
-    )
+    diagram = page.locator("#security-before-flow")
+    expect(diagram.locator("svg")).to_be_visible()
+    read = """box => {
+      const svg = box.querySelector('svg');
+      const scroller = box.querySelector('.lf-diagram-drawing');
+      const ink = svg.getBBox({stroke: true});
+      const bottom = new DOMPoint(ink.x, ink.y + ink.height)
+        .matrixTransform(svg.getScreenCTM()).y;
+      const bounds = box.getBoundingClientRect();
+      return {height: bounds.height, svg: svg.getBoundingClientRect().height,
+        track: scroller.offsetHeight - scroller.clientHeight,
+        scrolls: scroller.scrollWidth > scroller.clientWidth,
+        clear: bounds.bottom - bottom};
+    }"""
+    drawn = diagram.evaluate(read)
+    assert drawn["scrolls"], drawn
+    assert drawn["track"] == track, drawn
+    assert drawn["clear"] >= max(15, track + 1), drawn
+    assert drawn["height"] == drawn["svg"] + max(0, track - 15), drawn
     page.emulate_media(media="print")
-    printed = page.locator("#security-before-flow").evaluate("""box => ({
-      height:box.getBoundingClientRect().height,
-      svg:box.querySelector('svg').getBoundingClientRect().height
-    })""")
+    printed = diagram.evaluate(read)
     assert printed["height"] == printed["svg"], printed
 
 
@@ -3743,7 +3699,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         leaf_page(
             "Wide calls",
             '<h1 id="t">Call change</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),

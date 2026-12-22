@@ -663,7 +663,7 @@ def capture_views(out: Path) -> list[dict]:
     arm = {"head": Arm(ROOT, arm_commit(None))}
 
     with (
-        tempfile.TemporaryDirectory(prefix="leaf-legibility-") as built,
+        tempfile.TemporaryDirectory(dir=out) as built,
         launch("chromium") as browser,
     ):
         scratch = Path(built)

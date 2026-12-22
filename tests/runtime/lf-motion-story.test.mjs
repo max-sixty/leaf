@@ -167,7 +167,7 @@ test("child video normalization enforces muted playsinline and strips conflictin
   document.body.append(container);
   const tpl = document.createElement("template");
   tpl.innerHTML =
-    '<lf-motion id="norm-motion" aria-label="Normalized study"><figure><video id="v-norm" autoplay loop controls></video></figure></lf-motion>';
+    '<lf-motion id="norm-motion" label="Normalized study"><figure><video id="v-norm" autoplay loop controls></video></figure></lf-motion>';
   const tree = mountTree(container, walkSource(tpl.content));
   try {
     await new Promise((resolve) => setTimeout(resolve));
@@ -283,7 +283,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
   document.body.append(container);
   const tpl = document.createElement("template");
   tpl.innerHTML =
-    '<lf-motion id="multi-video-motion" aria-label="Multi-video study"><video id="v-short"></video><video id="v-long"></video></lf-motion>';
+    '<lf-motion id="multi-video-motion" label="Multi-video study"><video id="v-short"></video><video id="v-long"></video></lf-motion>';
   const tree = mountTree(container, walkSource(tpl.content));
   try {
     await new Promise((resolve) => setTimeout(resolve));

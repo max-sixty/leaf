@@ -75,7 +75,7 @@ def test_catalog_descriptions_follow_example_metadata(tmp_path, monkeypatch):
             '<nav class="sitenav" aria-label="Site"></nav>',
             '<nav class="sitenav" aria-label="Site"><a href="/">leaf</a></nav>',
         ),
-        ('alt="Sandbox', 'src="/media/0000000000000000.jpg" alt="Sandbox'),
+        ('loading="lazy"', 'src="/media/0000000000000000.jpg" loading="lazy"'),
     ],
 )
 def test_a_composed_part_refuses_an_authored_copy(slot, copy):

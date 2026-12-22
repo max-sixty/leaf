@@ -725,10 +725,10 @@ $ leaf package check packages/signoff --render</code></pre>
             </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>restated</code> to the element it changed. Leaf
-              declares <code>restated</code> for you, except on the elements inside a
-              widget and on a list the user puts in order. Declare it there yourself, as
-              <code>{"type": "boolean"}</code>.
+              adds the attribute <code>restated</code> to the element it changed. A
+              widget’s tag takes that attribute without declaring it. The elements
+              inside a widget, and a list the user puts in order, need it in
+              <code>attributes</code>, as <code>{"type": "boolean"}</code>.
             </p>
           </section>
           <section id="theme">
@@ -737,8 +737,8 @@ $ leaf package check packages/signoff --render</code></pre>
               A theme is a package whose rules are in <code>theme.css</code>. It needs
               no other file, so make the directory yourself. The three colors below
               recolor most of what Leaf draws, since it mixes its borders, muted text
-              and surfaces from them. What waits on the user is green, a separate color,
-              <code>--lf-ok</code>.
+              and surfaces from them. They don’t change the green on the On Me list,
+              which is <code>--lf-ok</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);
@@ -911,9 +911,9 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
                 <tr>
                   <td><code>records</code></td>
                   <td>
-                    For a value holding a list of records: <code>items</code> names the
-                    field with the list, and <code>key</code> the field that identifies
-                    a record, whose value is a string unique to that record.
+                    For data that is a list of records: <code>items</code> names the
+                    field with the list, and <code>key</code> names the field with each
+                    record’s unique id, a string.
                   </td>
                 </tr>
                 <tr>
@@ -933,10 +933,10 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
               </tbody>
             </table>
             <p id="data-input">
-              An input ties the tag to a contract. Its <code>source</code> key holds the
-              name of an attribute, here also <code>source</code>, in which the page
-              names the data. Its <code>property</code> is the prop the module reads.
-              Add that prop to the component:
+              An input ties the tag to a contract. Its <code>source</code> says which
+              attribute names the data on the page: here, the
+              <code>source="build-times"</code> above. Its <code>property</code> is the
+              prop the module reads. Add that prop to the component:
             </p>
             <pre
               id="data-module"
@@ -1106,10 +1106,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               blocks inside then drop their outer margins, so the padding looks even.
             </p>
             <p id="styles-buttons">
-              A rule such as <code>lf-signoff button</code> restyles every
-              <code>word</code> and <code>commit</code> button in the widget, but loses
-              to Leaf’s look for an <code>answer</code>. To adjust one button, give it a
-              class, <code>pressAttributes("answer", "step")</code>, and style
+              A rule such as <code>lf-signoff button</code> restyles buttons drawn with
+              <code>pressAttributes("word")</code> or <code>"commit"</code>, but loses
+              to Leaf’s look for an <code>"answer"</code>. To adjust one button, give it
+              a class, <code>pressAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
             <h2 id="styles-packages">Nested widgets</h2>
@@ -1460,9 +1460,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 href="https://github.com/max-sixty/leaf/blob/main/packages/file-editor/instructions/author.md"
               >
                 <strong>File editor</strong>
-                <span
-                  >Edit an explicitly bound local text file with automatic saving.</span
-                >
+                <span>Edit a local text file on the page, with automatic saving.</span>
                 <em>Read instructions</em>
               </a>
               <a

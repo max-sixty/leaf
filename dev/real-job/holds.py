@@ -83,14 +83,19 @@ def main(source: Path, leaf: str) -> dict:
                   } return did }""")
                 page.wait_for_timeout(500)
                 before = page.evaluate(WORDS)
-                button = holder.locator("button:not([type=reset]):not([type=button]),input[type=submit]").first
+                button = holder.locator(
+                    "button:not([type=reset]):not([type=button]),input[type=submit]"
+                ).first
                 button.click()
                 try:
                     page.wait_for_function(
-                        f'document.getElementById({json.dumps(name)}).hasAttribute("{SENT}")', timeout=8000
+                        f'document.getElementById({json.dumps(name)}).hasAttribute("{SENT}")',
+                        timeout=8000,
                     )
                 except Exception:
-                    found["forms"].append({"id": name, "sent": False, "changed": changed})
+                    found["forms"].append(
+                        {"id": name, "sent": False, "changed": changed}
+                    )
                     continue
                 page.wait_for_timeout(800)
                 sent = page.evaluate(WORDS)
@@ -99,18 +104,26 @@ def main(source: Path, leaf: str) -> dict:
                 ready()
                 again = page.evaluate(WORDS)
                 kept = holder.locator("form").first.evaluate(FIELDS)
-                button = holder.locator("button:not([type=reset]):not([type=button]),input[type=submit]").first
+                button = holder.locator(
+                    "button:not([type=reset]):not([type=button]),input[type=submit]"
+                ).first
                 button.click()
                 page.wait_for_timeout(1500)
                 back = page.evaluate(WORDS)
-                found["forms"].append({
-                    "id": name, "sent": True, "changed": changed,
-                    "says after sending": differs(before, sent),
-                    "after a reload": differs(sent, again),
-                    "fields kept": fields == kept,
-                    "taken back": not holder.evaluate(f'(w) => w.hasAttribute("{SENT}")'),
-                    "after undo, beside before": differs(before, back),
-                })
+                found["forms"].append(
+                    {
+                        "id": name,
+                        "sent": True,
+                        "changed": changed,
+                        "says after sending": differs(before, sent),
+                        "after a reload": differs(sent, again),
+                        "fields kept": fields == kept,
+                        "taken back": not holder.evaluate(
+                            f'(w) => w.hasAttribute("{SENT}")'
+                        ),
+                        "after undo, beside before": differs(before, back),
+                    }
+                )
             html = (page_dir / "index.html").read_text()
             notes = page.locator("main textarea:visible, main input[type=text]:visible")
             if notes.count():
@@ -133,4 +146,10 @@ def main(source: Path, leaf: str) -> dict:
 
 if __name__ == "__main__":
     launcher = sys.argv[2] if len(sys.argv) > 2 else "bin/leaf"
-    print(json.dumps(main(Path(sys.argv[1]).resolve(), str(Path(launcher).resolve())), indent=1, ensure_ascii=False))
+    print(
+        json.dumps(
+            main(Path(sys.argv[1]).resolve(), str(Path(launcher).resolve())),
+            indent=1,
+            ensure_ascii=False,
+        )
+    )

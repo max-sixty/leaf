@@ -3,12 +3,12 @@ metadata:
     under Leaf and plain HTML.
   authoring: true
   tags:
-  - authoring
-  - prompts
-  - launch
+    - authoring
+    - prompts
+    - launch
   conditions:
-  - leaf
-  - html
+    - leaf
+    - html
 assert: []
 variants:
   explain-codebase:

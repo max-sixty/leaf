@@ -116,7 +116,9 @@ def empty_plugin(at: Path) -> Path:
 
 
 class Side:
-    def __init__(self, label: str, kind: str, root: Path, out: Path, leaf: Path) -> None:
+    def __init__(
+        self, label: str, kind: str, root: Path, out: Path, leaf: Path
+    ) -> None:
         self.label, self.kind, self.root = label, kind, root
         self.desk = root / "desk"
         self.out = out / label

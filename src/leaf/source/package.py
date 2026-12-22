@@ -125,8 +125,8 @@ class Package:
     @property
     def paths(self) -> list[Path]:
         """Where everything it holds really stands, each symlink resolved: its root, its
-        directories and its files. Whether two packages share a file, and which files a
-        live preview watches, are facts of the disk the value was read from."""
+        directories and its files. Whether two packages share a file is a fact of the
+        disk the value was read from."""
         return [
             path.resolve()
             for path in (

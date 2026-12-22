@@ -31,6 +31,7 @@ from interact_support import (
     claim_page,
     fetch,
     fixture_service,
+    hooks_ran_another_leaf,
     leaf,
     lock_contention,
     neighbour_page,
@@ -909,23 +910,13 @@ def follow(page_dir: Path, server_id: str, asking: dict):
         )
 
 
-@pytest.mark.parametrize("hooks_run", ["this Leaf", "another Leaf"])
-def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
-    claimed, monkeypatch, hooks_run
-):
+def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(claimed, monkeypatch):
     """An update that moves the page protocol leaves the page at the old one, which
     the new copy can't serve. `server _follow` renews it first, for the session
     holding the page, as that session's next hook would, and queues what holds the
     renewal back for the session. The renewal restarts the server, so the follow
-    finds another server in place of the one that asked and restarts nothing more.
-    Where the session's hooks run another Leaf, the page stays at the protocol they
-    read."""
-    sessions_model.record_hook_seen(
-        "s1",
-        Path("/another/leaf")
-        if hooks_run == "another Leaf"
-        else cleanup_model.PLUGIN_ROOT,
-    )
+    finds another server in place of the one that asked and restarts nothing more."""
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     fixture_service(claimed, available_loopback_port(), "session")
     claim = service_model.page_claim(claimed)
     assert claim is not None
@@ -952,13 +943,26 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     monkeypatch.setattr(vendoring_model, "renew_layer", renew)
     monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     assert follow(claimed, "fixture-server", {}).exit_code == 0
-    if hooks_run == "another Leaf":
-        assert renewals == []
-        assert agent_queue_model.waking("s1") == []
-        return
     assert renewals == [(claimed, harness_model.claim_harness(claim))]
     assert starts == [], "the follow restarted the renewed server again"
     assert agent_queue_model.waking("s1") == [str(held_back)]
+
+
+def test_a_follow_leaves_a_page_at_the_protocol_its_sessions_hooks_read(
+    claimed, tmp_path
+):
+    """A server another harness's copy started can serve a page a session took since.
+    Once a copy at a later page protocol replaces that one in place, its follow
+    leaves the page as the session's own hooks read it, and its server running."""
+    hooks_ran_another_leaf("s1", tmp_path / "copy")
+    serving(claimed, available_loopback_port(), "session")
+    foreign = vendored_at_another_protocol(claimed)
+
+    assert follow(claimed, "fixture-server", {}).exit_code == 1
+    layer = json.loads((claimed / schema_model.LAYER_FILE).read_text())
+    assert layer["format"] == f"leaf-layer/{foreign}"
+    running = server_model.running_server(claimed)
+    assert running is not None and running["server_id"] == "fixture-server"
 
 
 def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):

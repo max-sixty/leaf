@@ -17,9 +17,10 @@
    the page is the document source's to answer, through the same probe startup recovery
    uses, because only a source that has moved on has a different document to give and a
    page that reloads without one never stops. A forced
-   delivery reload waits while the user types (`dom/focus.js`, `typing`) and while
-   anything they did is still being sent, since the reload would drop it, and runs once
-   neither holds (`onceIdle`). A server updated under the page still takes the page's
+   delivery reload waits while the user types (`dom/focus.js`, `typing`), unless they
+   take it from the floating panel's field, which says it waits (`reloadOwedAtom`). It
+   waits too while anything they did is still being sent, since the reload would drop it,
+   and runs once neither holds (`onceIdle`). A server updated under the page still takes the page's
    gestures, and its answer still says what became of each, so an answer to one is read
    whichever Leaf gave it, and only the state it carries is refused (`EventAnswer`). A
    page's record survives replacement of its serving process, including a website
@@ -329,6 +330,16 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 
+
+// The reload a forced delivery owes, or null where the page owes none: `waiting` for the
+// user to stop typing, until Open latest at the floating panel's field makes it `taken`
+// (`takeReload`), and either way for what they did to be answered (`onceIdle`). The
+// field says that it waits (`reloadOwedAtom`).
+const owedReload = createStateAtom                            (null);
+export const reloadOwedAtom                     = Atom.make(
+  (get) => get(owedReload.atom) !== null,
+);
+
 function createServerClient({
   config,
   httpClient,
@@ -429,7 +440,9 @@ function createServerClient({
   function reloadNow() {
     if (layerReloading) return;
     layerReloading = true;
+    owedReload.set("waiting");
     onceIdle(() => {
+      owedReload.set(null);
       notify("Leaf has been updated — reloading this page.");
       reloadDocumentFn();
     });
@@ -736,6 +749,9 @@ function createServerClient({
       },
       reloadDocument: reloadDocumentFn,
       deliveryReloading: () => layerReloading,
+      takeReload: () => {
+        if (owedReload.peek() !== null) owedReload.set("taken");
+      },
       layerHeaders: layerHeadersFn,
       requestJson: requestJsonFn,
       requestJsonEffect: requestJsonEffectFn,
@@ -781,7 +797,11 @@ export class ServerClient extends Context.Service                               
       const runOnceIdle = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
-      const busy = Atom.make((get) => typing(get) || get(sendingAtom).length > 0);
+      const busy = Atom.make(
+        (get) =>
+          (typing(get) && get(owedReload.atom) !== "taken") ||
+          get(sendingAtom).length > 0,
+      );
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
@@ -805,7 +825,7 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing and nothing they did is still being sent, or
+        // Acts once the user isn't typing, or has taken the reload, and nothing they did is still being sent, or
         // at once where neither holds, read as each move is delivered, once the script
         // that made it has ended, so focus a script passes through on its way to another
         // editor ends nothing.

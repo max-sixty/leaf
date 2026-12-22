@@ -52,10 +52,13 @@
       "registry": {
         "lf-pane": { "reading-role": "pane" },
         "lf-tabs": { "flow": { "when": { "flow": ["page"] } } },
-        "lf-tab": { "flow": true }
+        "lf-tab": { "flow": true },
+        "lf-listing": { "space": "content" }
       },
-      "html": "<main class=\"layout-column\"><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"pictured\"><figure id=\"figure\"><div data-width=\"wide\"></div><figcaption id=\"caption\">c</figcaption></figure></section><section id=\"coded\"><pre>a</pre></section><section id=\"tabled\"><table><tr><td>a</td></tr></table></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
+      "html": "<main class=\"layout-column\"><section id=\"listed\"><lf-listing id=\"listing\"></lf-listing></section><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"pictured\"><figure id=\"figure\"><div data-width=\"wide\"></div><figcaption id=\"caption\">c</figcaption></figure></section><section id=\"coded\"><pre>a</pre></section><section id=\"tabled\"><table><tr><td>a</td></tr></table></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
       "expected": {
+        "listed": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "listing": { "data-lf-space": "content" },
         "own": { "data-lf-flow": "", "data-lf-reach": "wide" },
         "outer": { "data-lf-flow": "", "data-lf-reach": "available" },
         "inner": { "data-lf-flow": "", "data-lf-reach": "available" },

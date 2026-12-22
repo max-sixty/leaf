@@ -32,9 +32,7 @@ export const SECTION = "In the options";
 
 /** The face of an option's digit, which the group's keys fill (`withKeys`, `badge`). */
 export const KeyBadge =      (h             ) =>
-  h.span
-    .attrs(offerAttributes("span", "lf-key-badge"))
-    .attr("part", "key");
+  h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
  *  pick, or nothing, with the mark's words, and its § reference. */

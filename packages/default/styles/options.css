@@ -419,6 +419,7 @@ lf-option[selected] > [part~="mark"]::before {
  * become will be, in a row as tall, so they stay where they were written. The field fills the
  * row, so a press anywhere on it, its digit included, puts the user in the field. */
 lf-options > [part~="another"] {
+  min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
   --lf-ring-at: var(--lf-focus-ring-inset);
   position: relative;
   border: 1px solid var(--lf-border);

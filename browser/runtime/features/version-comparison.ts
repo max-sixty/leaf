@@ -4,8 +4,8 @@
  *
  * Block marks show which blocks changed; a change is a hunk of the block diff as
  * the page shows it, its run of changed blocks and the base blocks it took out
- * (`changeRuns`), which a reader counts and visits. A base is a stamped version or the draft of the user's last visit,
- * the one a Compare names.
+ * (`changeRuns`), which a reader counts and visits. A base is the one a Compare names, a
+ * stamped version or the draft of the user's last visit.
  *
  * "Changes since vN": blocks whose text isn't present in the base version are marked,
  * each with a bar beside it, and a gap where blocks were taken out with a short one

@@ -200,9 +200,9 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
           runTell(Effect.void);
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
-          const since =
-            versionAt(latestSeen, versions) ?? (missed ? latestSeen : lastVisit);
-          sawLast(since);
+          const version = versionAt(latestSeen, versions);
+          const since = version ?? (missed ? latestSeen : lastVisit);
+          if (version || !read(selectedBaseAtom)) sawLast(since);
           if (since && missed) tell(revisionBase(since), mine);
         }
         if ((shown?.revision ?? 0) < current) shown = active;

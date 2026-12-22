@@ -1265,8 +1265,8 @@ button.lf-thread-news {
   color: var(--lf-warn-ink);
 }
 /* What an answer leaves standing reads beside its time like a receipt. An own task's word
-   is a press in the head's ink instead (records/thread/messages.js, `#leavesWord`). The press
-   clips its words rather than hiding their overflow, since a box that hides it
+   is a press in the head's ink instead (records/thread/messages.js, `leaves`). The
+   press clips its words rather than hiding their overflow, since a box that hides it
    scrolls, and focus scrolled its words up out of the head's line. */
 .lf-msg-head span.lf-msg-leaves {
   color: var(--lf-ink-2);
@@ -1276,7 +1276,7 @@ button.lf-thread-news {
 }
 /* A quote of the words a thread is about, where its container asks for one, as the
    floating panel's view does, or where the page no longer reads as the quote does
-   (thread-card.js, `#drawQuote`). The panel and a margin card stand in the chrome and a
+   (thread-view.js, `quoteView`). The panel and a margin card stand in the chrome and a
    thread drawn by a package's reader stands in the page, so the face is stated here,
    where every surface reads it. Only the quoted words stand behind the rule, which
    with the quiet ink says they are quoted, so they take no marks. Leaf's words about

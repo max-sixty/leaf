@@ -899,7 +899,7 @@ def test_the_menu_opens_the_reference_on_the_keys_of_the_editor_the_user_left(
     url = serve(
         leaf_page(
             "A file",
-            '<h1>A file</h1><lf-file-editor id="notes" binding="notes"></lf-file-editor>',
+            '<h1>A file</h1><lf-file-editor id="notes" source="notes"></lf-file-editor>',
         ),
         packages=["file-editor"],
     )

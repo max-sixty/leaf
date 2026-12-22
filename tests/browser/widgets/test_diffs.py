@@ -1108,7 +1108,7 @@ def test_a_diff_of_a_file_and_its_committed_text_follows_the_typing(
     url = serve(
         leaf_page(
             "Changes",
-            '<h1>Changes</h1><lf-file-editor id="notes-file" binding="notes">'
+            '<h1>Changes</h1><lf-file-editor id="notes-file" source="notes">'
             '</lf-file-editor><lf-diff id="changes" before="committed" for="notes-file">'
             '</lf-diff><lf-diff id="plain" before="plain-before" after="plain-after">'
             '</lf-diff><lf-diff id="written" before="plain-before" after="plain-after">'

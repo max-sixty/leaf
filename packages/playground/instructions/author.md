@@ -20,10 +20,10 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 `values` holds the enabled, named fields of that form, an empty one as `""`, or as
 `null` for a number or a radio group with none picked. A checkbox with no `value` is
 `true` or `false`, in CSS and presets too, and a multiple choice or the boxes of one
-name, each with its own `value`, are a list. A password field sends nothing. `changed` lists the fields that differ from your
-markup, a script's values included. It doesn't say what the reader decided: go ahead
-with the others and name them in your reply. Where you need a decision on each row,
-write radio buttons with none picked.
+name, each with its own `value`, are a list. A password field sends nothing. `changed`
+lists the fields that differ from your markup, a script's values included. It doesn't
+say what the reader decided: go ahead with the others and name them in your reply. Where
+you need a decision on each row, write radio buttons with none picked.
 
 A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same
@@ -52,8 +52,8 @@ its own radio button.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
 `controls="top"` above it. A rail needs a Layout on `main` or a container of your own
-round the playground. In a narrow window at least 30rem tall, either stands below
-the preview.
+round the playground. In a narrow window at least 30rem tall, either stands below the
+preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
 dispatch a bubbling `input` event from that field on each change.

@@ -32,10 +32,12 @@ const moduleOwnsBox = (el) => {
   return false;
 };
 
+// Whether the widget nearest around an element draws a box of its own for what it holds.
+// One that draws none (`flow`), such as a group, leaves its blocks in the page's flow.
 /** @param {Element | null} el */
-const inWidget = (el) => {
+const inWidgetBox = (el) => {
   for (let at = el; at && at.localName !== "body"; at = upFrom(at))
-    if (declared(at)) return true;
+    if (declared(at)) return !at.hasAttribute("data-lf-flow");
   return false;
 };
 
@@ -299,10 +301,11 @@ export function splitEdges() {
 // A box a module builds inside the page's markup, such as a playground's bar of actions,
 // is the module's too: apparatus counts only where an element the page's source wrote
 // stands beside it, since only those siblings' rules change.
-// Content a widget generates inside itself (`data-lf-gen` without `.lf-ui`), such as the
+// Content generated inside a widget's own box (`data-lf-gen` without `.lf-ui`), such as the
 // column a table gains for its answers, is what the author put the widget there to draw,
 // and its instructions say where it goes. Leaf's chrome (`.lf-ui`) beside the page's
-// elements still counts there.
+// elements still counts there, and so does generated content whose nearest widget draws no
+// box, such as a group, since the blocks there are in the page's flow.
 // An inline box's children are its run of words, where the question is not which block
 // comes first or next, so a code block's highlighting or the mark ending a link's words
 // is not this.
@@ -316,7 +319,7 @@ export function apparatusAmongAuthored() {
     const parent = el.parentElement;
     if (
       served.has(el) ||
-      (!el.matches(".lf-ui") && inWidget(parent)) ||
+      (!el.matches(".lf-ui") && inWidgetBox(parent)) ||
       (served.size && ![...parent.children].some((s) => s !== el && served.has(s))) ||
       parent.closest(generated) ||
       inChrome(parent) ||

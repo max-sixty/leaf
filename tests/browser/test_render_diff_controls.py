@@ -1144,57 +1144,6 @@ def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
     assert page.evaluate("scrollY") == stood
 
 
-@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
-@pytest.mark.parametrize("width", [390, 820])
-def test_a_finger_reaches_each_call_s_place_in_the_patch(engine, width, request, serve):
-    """Every link from a call to its line is a finger's height, and a tap at either end
-    of that height goes to that call's line rather than the next call's."""
-    from render_cases_navigation import call_diff, call_node
-
-    lent = request.getfixturevalue(engine)
-    url = serve(
-        leaf_page(
-            "Calls",
-            '<lf-call-diff id="calls" source="change" for="patch"></lf-call-diff>'
-            '<lf-diff id="patch" source="patch-data"></lf-diff>',
-        ),
-        packages=("diff",),
-    )
-    calls = [call_node(f"step_{line}()", "app.py", line) for line in (2, 3, 4)]
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "change",
-        call_diff(call_node("root()", "app.py", 1, children=calls)),
-    )
-    page_data_model.cmd_data_set(
-        serve.page_dir,
-        "patch-data",
-        patch_manifest(
-            "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
-            "@@ -1,4 +1,5 @@\n one\n two\n three\n four\n+five\n"
-        ),
-    )
-    page = open_page(
-        lent,
-        url,
-        context=lent.new_context(
-            viewport={"width": width, "height": 844}, has_touch=True, is_mobile=True
-        ),
-    )
-    links = page.locator("#calls a")
-    expect(links).to_have_count(4)
-    for index in range(4):
-        for end in (2, -2):
-            box = links.nth(index).bounding_box()
-            assert box["height"] >= 44, box
-            y = box["y"] + end if end > 0 else box["y"] + box["height"] + end
-            page.touchscreen.tap(box["x"] + box["width"] / 2, y)
-            expect(
-                page.locator(f"#patch [data-line='{index + 1}'][data-lf-line]")
-            ).to_be_focused()
-            page.locator("#calls summary").focus()
-
-
 def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
     """A tree names Enter, Space and the arrows, on its tree element and in the key
     reference, only while focus stands on one of its own rows: not after focus moves

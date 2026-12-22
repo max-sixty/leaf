@@ -256,22 +256,6 @@ lf-call-diff {
   }
 }
 
-@media screen and (pointer: coarse) {
-  .lf-call-location {
-    display: inline-flex;
-    align-items: center;
-    box-sizing: border-box;
-    min-block-size: var(--lf-aim-floor);
-    padding-block: var(--lf-sp-1);
-  }
-  @container (width > 34rem) {
-    .lf-call-line,
-    .lf-call-content {
-      align-items: center;
-    }
-  }
-}
-
 .lf-call-missing {
   display: block;
   min-width: 0;
@@ -308,7 +292,6 @@ lf-call-diff {
 
 @container (width <= 34rem) {
   .lf-call-content > .lf-call-location {
-    align-items: start;
     margin-inline-start: 0;
     padding-inline-start: min(var(--lf-call-rail), 9ch);
   }

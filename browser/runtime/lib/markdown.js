@@ -980,6 +980,26 @@ export function makeMarkdown(message         , html          = false) {
       state.pos++;
       return true;
     });
+  // A line break in a code span reads as one space with the spaces around it, which wrap
+  // and indent the source, as a break among other words does. markdown-it keeps those
+  // spaces, and a code span shows every space it holds (rendered.css, draft.css).
+  const backticks = new Parser("zero")
+    .enable("backticks")
+    .inline.ruler.getRules("")
+    .at(-1);
+  if (!backticks) throw new Error("leaf: markdown-it has no backticks rule");
+  markdown.inline.ruler.at("backticks", (state, silent) => {
+    const [from, count] = [state.pos, state.tokens.length];
+    const read = backticks(state, silent);
+    const code = state.tokens.at(-1);
+    if (code && state.tokens.length > count) {
+      const { length } = code.markup;
+      const words = state.src.slice(from + length, state.pos - length);
+      if (words.includes("\n"))
+        code.content = words.replace(/[ \t]*\n[ \t]*/g, " ").replace(/^ (.+) $/, "$1");
+    }
+    return read;
+  });
   // A file's inline formula is GitHub's: a code span with a `$` against each of its
   // backticks, as in $`x^2`$. It draws as the page writes a formula, a code span in
   // the math language (readings/formulas.js), without the dollars. An escaped `\$`
@@ -1033,9 +1053,6 @@ export function makeMarkdown(message         , html          = false) {
       if (indents && token.level === 0 && words)
         words.content =
           (/^[ \t]*/.exec(parserItem(lines, start))?.[0] ?? "") + words.content;
-      // CommonMark drops the spaces starting a paragraph's line, which markdown-it keeps
-      // in a code span that crosses onto it, where a draft would show them.
-      if (!message && words) words.content = words.content.replace(/\n[ \t]+/g, "\n");
     });
     let trail = lines.length - drawn;
     const bare = !parserItem(lines, lines.length - 1).replace(/^[\s>]*/, "");

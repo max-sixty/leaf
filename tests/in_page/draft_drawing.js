@@ -125,9 +125,15 @@ export function caretProbe(
     // Where a line wraps, one offset ends a row and starts the next. End leaves the
     // caret at the row's end, as a textarea's does, and a letter typed there joins the
     // word that starts the next row.
+    const end = view.coordsAtPos(sel.head, -1);
     const next = view.coordsAtPos(sel.head, 1);
     const nextRow =
-      next && next.top >= coords.bottom - 2
+      end &&
+      next &&
+      next.top >= end.bottom - 2 &&
+      coords.top < end.bottom &&
+      coords.bottom > end.top &&
+      Math.abs(coords.left - end.left) <= 1.5
         ? {
             left: next.left - box.left,
             top: next.top - box.top,

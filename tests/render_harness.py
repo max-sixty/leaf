@@ -3267,6 +3267,7 @@ def caret_truthful_probe(page, draft):
         )
     if after["decos"] != before["decos"] or not after["rect"]:
         return None
+
     # A glyph's box stands inside its caret's line-height span (vertical offset can be
     # ~2–3px in Firefox where line-height exceeds the glyph's ascent/descent box).
     def in_band(caret):

@@ -204,14 +204,29 @@ def _blank_lines(state) -> None:
         drawn = max(drawn, end - underline)
         if token.type == "paragraph_open":
             paragraph_end = end
-            words = tokens[at + 1]
-            words.content = re.sub(r"\n[ \t]+", "\n", words.content)
     trail = len(lines) - drawn
     bare = not re.sub(r"^[\s>]*", "", lines[-1])
     if trail and bare and paragraph_end == len(lines) - 1:
         trail -= 1
     if trail and last is not None:
         last.attrSet("data-lf-trail", str(trail))
+
+
+def _wrapped_code(state, silent: bool) -> bool:
+    """A code span, a line break in it one space with the spaces around it
+    (lib/markdown.js, `makeMarkdown`)."""
+    from markdown_it.rules_inline import backtick
+
+    start, count = state.pos, len(state.tokens)
+    read = backtick(state, silent)
+    if len(state.tokens) > count:
+        code = state.tokens[-1]
+        length = len(code.markup)
+        words = state.src[start + length : state.pos - length]
+        if "\n" in words:
+            words = re.sub(r"[ \t]*\n[ \t]*", " ", words)
+            code.content = re.sub(r"^ (.+) $", r"\1", words)
+    return read
 
 
 def _file_formulas(state) -> None:
@@ -254,6 +269,7 @@ def markdown_dialect(message: bool, html: bool = False):
     parser = PageMarkdown("gfm-like", {"html": html, "breaks": message}).use(
         tasklists_plugin
     )
+    parser.inline.ruler.at("backticks", _wrapped_code)
     if message:
         parser.disable("lheading")
         # A message reads no indented code, and no block starts on a line indented four

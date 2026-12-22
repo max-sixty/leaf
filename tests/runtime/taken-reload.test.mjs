@@ -39,6 +39,7 @@ const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { Atom, AtomRegistry, Effect, Stream } = await import("/vendor/effect-ui.js");
 
 test("a reload the user takes while typing still waits for what they sent", async (t) => {
   const reloaded = Promise.withResolvers();
@@ -60,7 +61,19 @@ test("a reload the user takes while typing still waits for what they sent", asyn
   );
   assert.equal(owed(), true);
   assert.equal(serverClient.takeReload(), true);
-  await new Promise((resolve) => setTimeout(resolve));
+  // A wait of the reload's own kind (`onceIdle`), ended by a later change, ends after a
+  // reload that didn't wait for the send would have come.
+  const { registry } = documentRuntime;
+  const busy = Atom.make(true);
+  const idle = Effect.runPromise(
+    Atom.toStream(busy).pipe(
+      Stream.filter((now) => !now),
+      Stream.runHead,
+      Effect.provideService(AtomRegistry.AtomRegistry, registry),
+    ),
+  );
+  registry.set(busy, false);
+  await idle;
   assert.equal(reload.mock.callCount(), 0);
 
   applicationState.accept("attempt-sent", { id: "ev-0", attempt: "attempt-sent" });

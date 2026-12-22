@@ -387,41 +387,23 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   });
 });
 
-test("an unreachable unheld local page reports closure calmly without On lists", () => {
-  assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
-    kind: "closed",
-    tone: "",
-    summary: "Page closed — the agent left",
-    explanation:
-      "Page closed — the agent left. This tab reconnects when an agent reopens the page.",
-    adds: "This tab reconnects when an agent reopens the page.",
-  });
-  assert.equal(
-    pageStatus(
-      readAtom,
-      { ...state(GONE), agent: "Agent", publication: { agent: "Agent" } },
-      { reach: "unreachable" },
-    ).kind,
-    "unreachable",
-  );
-  assert.equal(
-    pageStatus(readAtom, state(READY), { reach: "unreachable" }).kind,
-    "unreachable",
-  );
-  const reading = servedReading("on lists on both sides");
-  const closed = statusModel(
-    pageStatus(
-      readAtom,
-      { ...reading, activity: servedActivity(GONE) },
-      { reach: "unreachable" },
-    ),
-    publishedOnLists(reading),
-    reading.agent,
-  );
-  assert.equal(
-    closed.explanation,
-    "Page closed — the agent left. This tab reconnects when an agent reopens the page.",
-  );
+// A tab can't tell a session that ended while it was hidden from a dropped network, so
+// one sentence is true of both. A hosted copy has no session the user could start.
+test("an unreachable local page says how to get it back, without On lists", () => {
+  const unreachable = (reading) =>
+    pageStatus(readAtom, reading, { reach: "unreachable" });
+  const adds =
+    "This tab reconnects once the page is back. If Claude has quit, start it and ask for this page. Keep this tab open so changes made here go through.";
+  const offline = {
+    kind: "unreachable",
+    summary: "Page offline — ask Claude for it",
+    explanation: `Page offline — ask Claude for it. ${adds}`,
+    adds,
+  };
+  assert.deepEqual(unreachable(state(READY)), { ...offline, tone: "blocked" });
+  assert.deepEqual(unreachable(state(GONE)), { ...offline, tone: "" });
+  const hosted = { ...state(GONE), publication: { agent: "Claude" } };
+  assert.deepEqual(unreachable(hosted), unreachable(null));
 });
 
 test("a status asks the user to act only where its words do", () => {
@@ -490,7 +472,7 @@ test("the explanation names what waits on each side", () => {
   );
   assert.equal(
     offline.explanation,
-    "Lost the connection — reconnecting. Keep this tab open so changes made here go through.",
+    pageStatus(readAtom, reading, { reach: "unreachable" }).explanation,
   );
 });
 

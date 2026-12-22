@@ -2299,7 +2299,12 @@ export const FloatingPanelView = (
                               "aria-label",
                               mode?.kind === "search" ? searchLabel : undefined,
                             )
-                            .attr("title", props.modePreview ?? undefined)
+                            .attr(
+                              "title",
+                              mode?.kind === "search"
+                                ? searchLabel
+                                : (props.modePreview ?? undefined),
+                            )
                             .children(modeContent(h, mode)),
                           h.div
                             .class("lf-fp-actions")

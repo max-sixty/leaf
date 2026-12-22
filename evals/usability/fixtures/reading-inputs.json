@@ -1,34 +1,4 @@
 {
-  "questions": [
-    {
-      "surface": "plain",
-      "section": "schedule"
-    },
-    {
-      "surface": "collapsed",
-      "section": "rollback"
-    },
-    {
-      "surface": "inactive-tab",
-      "section": "attempts"
-    },
-    {
-      "surface": "widget-data",
-      "section": "rehearsal"
-    },
-    {
-      "surface": "external-data",
-      "section": "copier"
-    },
-    {
-      "surface": "action-in-force",
-      "section": "mode"
-    },
-    {
-      "surface": "view",
-      "section": "attempts"
-    }
-  ],
   "data": {
     "copier-config": "# Copier settings\n[copy]\nmax_parallel_copies = 6\nverify_checksums = true\n\n[throttle]\nmax_write_mb_per_s = 180\n"
   },

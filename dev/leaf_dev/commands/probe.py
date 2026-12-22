@@ -398,6 +398,7 @@ def probe(
             )
     if frame_expression:
         steps = [("frames", lambda page: begin_frames(page, frame_expression)), *steps]
+    OUT.mkdir(parents=True, exist_ok=True)
     shots = run_directory(OUT) if shot else None
     traces = shots
 
@@ -435,7 +436,7 @@ def probe(
         )
 
     with (
-        tempfile.TemporaryDirectory(prefix="leaf-probe-") as built,
+        tempfile.TemporaryDirectory(dir=OUT) as built,
         launch(engine, scheme) as browser,
         visits(
             browser,

@@ -48,8 +48,8 @@ lf-planet-explorer {
   --summary: 52px;
   display: grid;
   grid-template-columns:
-    minmax(130px, 1.1fr) 136px repeat(5, minmax(92px, 1fr))
-    148px 30px;
+    minmax(130px, 1.1fr) 146px repeat(5, minmax(92px, 1fr))
+    154px 30px;
   gap: 0 clamp(12px, 1.5vw, 22px);
   font-variant-numeric: tabular-nums;
 }
@@ -141,15 +141,18 @@ lf-planet-explorer .grid-y {
 }
 lf-planet-explorer .axis {
   position: absolute;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(12 17 34 / 0.8);
   font-size: 12px;
   font-weight: 600;
 }
 lf-planet-explorer .axis-y {
-  left: 8px;
-  top: 5px;
+  left: 4px;
+  top: 4px;
 }
 lf-planet-explorer .axis-x {
-  right: 10px;
+  right: 6px;
   bottom: 18px;
 }
 lf-planet-explorer .box {
@@ -180,15 +183,15 @@ lf-planet-explorer .neighbour::before {
   border: 1px solid currentColor;
   border-radius: 50%;
 }
-/* Earth's name stands on its left, clear of Venus close on its right. */
+/* Earth's name stands under it, clear of Venus and of the planets most like it. */
 lf-planet-explorer .neighbour.earth {
-  translate: calc(-100% - 15px) -50%;
+  translate: -50% 10px;
   color: #fff;
   font-size: 13px;
   font-weight: 700;
 }
 lf-planet-explorer .neighbour.earth::before {
-  left: calc(100% + 15px);
+  inset: -10px auto auto 50%;
   width: 19px;
   height: 19px;
   border-width: 2px;
@@ -267,6 +270,10 @@ lf-planet-explorer .chips {
   list-style: none;
   scrollbar-width: none;
 }
+lf-planet-explorer .hint {
+  color: var(--quiet);
+  white-space: nowrap;
+}
 lf-planet-explorer .chip {
   display: inline-flex;
   align-items: center;
@@ -299,7 +306,7 @@ lf-planet-explorer .clear {
 lf-planet-explorer .ask-all {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-height: 34px;
   padding: 0 14px;
   border-radius: 8px;
@@ -311,6 +318,9 @@ lf-planet-explorer .ask-all {
 lf-planet-explorer .ask-icon {
   width: 16px;
   height: 16px;
+}
+lf-planet-explorer .ask-all .ask-icon {
+  margin-inline-end: 4px;
 }
 
 /* ---- Filters ------------------------------------------------------------------------- */
@@ -329,16 +339,11 @@ lf-planet-explorer .filters {
 lf-planet-explorer .filter {
   min-width: 0;
 }
-lf-planet-explorer .filter-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-  min-height: 24px;
-  white-space: nowrap;
-}
 lf-planet-explorer .sort {
+  display: block;
+  min-height: 24px;
   font-weight: 650;
+  white-space: nowrap;
 }
 lf-planet-explorer .sort-mark {
   width: 11px;
@@ -349,13 +354,15 @@ lf-planet-explorer .sort-mark {
 lf-planet-explorer :is(.sort.on, .sort:focus-visible) .sort-mark {
   opacity: 1;
 }
+/* What the bars measure, the run that is on, or the bar being pointed at. */
 lf-planet-explorer .reading {
-  overflow: hidden;
+  display: block;
+  height: 19px;
   color: var(--quiet);
   font-size: 12px;
-  font-weight: 400;
+  white-space: nowrap;
 }
-lf-planet-explorer :is(b.reading, .reading b) {
+lf-planet-explorer .reading b {
   color: var(--lf-ink);
   font-weight: 650;
 }
@@ -673,5 +680,24 @@ lf-planet-explorer .change b {
     position: static;
     translate: none;
     font-size: inherit;
+  }
+}
+
+@media (width < 34rem) {
+  lf-planet-explorer .ask-all span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  lf-planet-explorer .table {
+    grid-template-columns: minmax(0, 1fr) 10px repeat(3, auto) 28px;
+    gap: 0 11px;
+  }
+  lf-planet-explorer .c-year,
+  lf-planet-explorer .names :nth-child(6),
+  lf-planet-explorer .mercury {
+    display: none;
   }
 }

@@ -54,7 +54,7 @@ const PAGE = 40;
 const SIZE = 0;
 const LIGHT = 1;
 
-// The planets of our own system, for scale: their light and size against Earth's.
+// Planets of our own system, for scale: their light and size against Earth's.
 const NEIGHBOURS = [
   ["Mercury", 6.67, 0.38],
   ["Venus", 1.91, 0.95],
@@ -62,8 +62,6 @@ const NEIGHBOURS = [
   ["Mars", 0.43, 0.53],
   ["Jupiter", 0.037, 11.2],
   ["Saturn", 0.011, 9.45],
-  ["Uranus", 0.0027, 4.01],
-  ["Neptune", 0.0011, 3.88],
 ];
 
 const SORTS = ["name", ...FIELDS.map(({ key }) => key)];
@@ -457,47 +455,58 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
         .attrs(datumMarks(key, origin, { identity: key, label: datumLabel(key) }))
         .children(
           h.strong.children(number(shown.length)),
-          ` of ${counted(planets.length)}`,
+          on.length ? ` of ${counted(planets.length)}` : " planets",
         ),
-      h.ul
-        .class("chips")
-        .attr("aria-label", "Filters that are on")
-        .children(
-          on.map((filter) => {
-            const more = number(without[filter.key] - shown.length);
-            return h.li.key(filter.key).children(
-              h.button
-                .class("chip")
-                .attr("type", "button")
-                .attr("aria-label", `Take off ${lower(filter)}, for ${more} more`)
-                .on("click", Msg.Changed({ filters: drop(filters, filter.key) }))
-                .children(
-                  h.span.children(filter.name),
-                  h.b.children(filter.value),
-                  h.span.children(`+${more}`),
-                  iconSvg(h, "cross", "chip-off"),
-                ),
-            );
-          }),
-          on.length > 1
-            ? h.li.key("clear").children(
-                h.button
-                  .class("clear")
-                  .attr("type", "button")
-                  .on("click", Msg.Changed({ filters: NONE }))
-                  .children("Clear all"),
-              )
-            : null,
-        ),
+      on.length
+        ? h.ul
+            .key("chips")
+            .class("chips")
+            .attr("aria-label", "Filters that are on")
+            .children(
+              on.map((filter) => {
+                const more = number(without[filter.key] - shown.length);
+                return h.li.key(filter.key).children(
+                  h.button
+                    .class("chip")
+                    .attr("type", "button")
+                    .attr("aria-label", `Take off ${lower(filter)}, for ${more} more`)
+                    .on("click", Msg.Changed({ filters: drop(filters, filter.key) }))
+                    .children(
+                      h.span.children(filter.name),
+                      h.b.children(filter.value),
+                      h.span.children(`+${more}`),
+                      iconSvg(h, "cross", "chip-off"),
+                    ),
+                );
+              }),
+              on.length > 1
+                ? h.li.key("clear").children(
+                    h.button
+                      .class("clear")
+                      .attr("type", "button")
+                      .on("click", Msg.Changed({ filters: NONE }))
+                      .children("Clear all"),
+                  )
+                : null,
+            )
+        : h.p
+            .key("hint")
+            .class("chips hint")
+            .children("Drag across the sky or any bars, or press a value."),
       h.button
         .class("ask-all")
         .attr("type", "button")
         .on("click", Msg.Asked({ datum: key }))
         .children(
           iconSvg(h, "comment", "ask-icon"),
-          shown.length === 1
-            ? "Ask about it"
-            : `Ask about these ${number(shown.length)}`,
+          "Ask",
+          h.span.children(
+            !on.length
+              ? " about these planets"
+              : shown.length === 1
+                ? " about this planet"
+                : ` about these ${number(shown.length)}`,
+          ),
         ),
     );
 }
@@ -516,7 +525,7 @@ function filters(h, model, { counts }) {
         .key("name")
         .class("filter name")
         .children(
-          head(h, model, "name", "Planet"),
+          sorter(h, model, "name", "Planet"),
           h.input
             .attr("type", "search")
             .attr("name", "planet-name")
@@ -533,20 +542,15 @@ function filters(h, model, { counts }) {
     );
 }
 
-function head(h, { sort }, key, name, ...reading) {
+function sorter(h, { sort }, key, name) {
   const on = sort.by === key;
-  return h.p.class("filter-head").children(
-    h.button
-      .class(on ? "sort on" : "sort")
-      .attr("type", "button")
-      .attr(
-        "aria-label",
-        `Sort by ${name.toLowerCase()}${on ? (sort.down ? ", now falling" : ", now rising") : ""}`,
-      )
-      .on("click", Msg.Sorted({ by: key }))
-      .children(name, iconSvg(h, on && sort.down ? "down" : "up", "sort-mark")),
-    ...reading,
-  );
+  const now = on ? (sort.down ? ", now falling" : ", now rising") : "";
+  return h.button
+    .class(on ? "sort on" : "sort")
+    .attr("type", "button")
+    .attr("aria-label", `Sort by ${name.toLowerCase()}${now}`)
+    .on("click", Msg.Sorted({ by: key }))
+    .children(name, iconSvg(h, on && sort.down ? "down" : "up", "sort-mark"));
 }
 
 function facet(h, at, model, counts) {
@@ -558,7 +562,7 @@ function facet(h, at, model, counts) {
     .attr("role", "group")
     .attr("aria-label", name)
     .children(
-      head(h, model, key, name),
+      sorter(h, model, key, name),
       values.map(([spelled, words], value) => {
         const on = model.filters.facets[at].includes(value);
         return h.button
@@ -629,7 +633,7 @@ function bars(h, range, model, counts) {
   const top = Math.max(1, ...counts);
   const total = counts.length;
   const at = cursor?.range === range ? cursor.bin : null;
-  // The bar under the pointer, or else the keyboard's, which the head reads out.
+  // The bar under the pointer, or else the keyboard's, which the reading says.
   const said = bar?.range === range ? bar.bin : at;
   const option = (bin) => h.id(`${key}-${bin}`);
   const words = (bin) => runWords(field, [bin, bin]);
@@ -638,14 +642,15 @@ function bars(h, range, model, counts) {
       ? h.span
           .class("reading")
           .children(`${words(said)}: `, h.b.children(number(counts[said])))
-      : run
-        ? h.b.class("reading").children(runWords(field, run))
-        : h.span.class("reading").children(unit);
+      : h.span
+          .class("reading")
+          .children(run ? h.b.children(runWords(field, run)) : null, ` ${unit}`);
   return h.div
     .key(key)
     .class("filter range")
     .children(
-      head(h, model, key, name, reading),
+      sorter(h, model, key, name),
+      reading,
       withKeys(
         h,
         {

@@ -92,7 +92,7 @@ export const FACETS = [
     values: [
       ["dimmed", "Dimming its star"],
       ["tugged", "Tugging its star"],
-      ["timed", "Shifting a rhythm"],
+      ["timed", "Timing"],
       ["pictured", "Photograph"],
       ["other", "Other ways"],
     ],

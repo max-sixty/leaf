@@ -162,7 +162,7 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
-| **Last visit** | The newest draft the user saw before the live revision, which the page counts changes from where no version is that old | `last_visit`; “Your last visit”, “3 changes since your last visit” | |
+| **Last visit** | The newest draft the user saw before the live revision, which the page counts changes from where no version is that old | `last_visit`; “Your last visit”, “3 changes since your last visit”, and “An earlier visit” once nothing has changed since the last | |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, “Draft is ready” | *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 

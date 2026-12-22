@@ -163,9 +163,9 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
 
 def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     """Coming back to a page nobody has stamped says how much changed since the user's
-    last visit. Versions lists that visit, keeps it once they have looked away and
-    reloaded, and keeps it while they compare with it, so Hide stays in reach. The next
-    revision is counted from the page as they last saw it."""
+    last visit. Versions lists that visit, and still lists it once they have looked away
+    and reloaded, by then as an earlier one. A comparison with a visit follows them, so
+    each return marks what changed since they left."""
     url = live_url(serve(PAGE))
     d = serve.page_dir
     (d / "events.jsonl").write_text("")
@@ -183,14 +183,15 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     wait_until_ready(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
-    page.get_by_role("button", name="Compare with Your last visit").click()
+    page.get_by_role("button", name="Compare with An earlier visit").click()
     expect(marked).to_have_count(1)
     assert marked_ids(page) == ["b"]
 
     visibility(page, "hidden")
     revise(d, DELTA)
     visibility(page, "visible")
-    expect(marked).to_have_count(2)
+    expect(marked).to_have_count(1)
+    expect(page.locator("#d[data-lf-ins-block]")).to_be_visible()
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     page.get_by_role("button", name="Hide changes since Your last visit").click()

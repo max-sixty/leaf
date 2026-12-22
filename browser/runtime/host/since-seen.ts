@@ -20,7 +20,9 @@
    until they looked at it. So drafts between versions add up. Where the page has no
    version at or before what the user saw, the count starts at the revision they left,
    which Versions lists as "Your last visit". Once they have seen the live revision too,
-   Versions goes on listing the one they saw before it (`last_visit`).
+   Versions lists the one they saw before it (`last_visit`) as "An earlier visit". A
+   comparison with a visit follows that row, so coming back to a newer revision marks what
+   changed since they left.
 
    When the user comes back, by a load, a return to a hidden tab once its first
    refreshed reading is in, or focus returning to the window, to a revision newer than
@@ -74,8 +76,14 @@ import { pagePresented } from "../base/page-paint.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
-import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
 import {
+  changesSince,
+  endComparison,
+  selectedBaseAtom,
+  showComparison,
+} from "../features/version.js";
+import {
+  type BaseRevision,
   type ComparisonBase,
   comparableAt,
   revisionBase,
@@ -200,9 +208,16 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
           runTell(Effect.void);
           const latestSeen = newestSeen(seen);
           const missed = latestSeen !== null && latestSeen.revision < current;
-          const version = versionAt(latestSeen, versions);
-          const since = version ?? (missed ? latestSeen : lastVisit);
-          if (version || !read(selectedBaseAtom)) sawLast(since);
+          const left = missed ? latestSeen : lastVisit;
+          const since: BaseRevision | null =
+            versionAt(latestSeen, versions) ??
+            (left && { ...left, visit: missed ? "your last visit" : "an earlier visit" });
+          sawLast(since);
+          const compared = read(selectedBaseAtom);
+          if (compared?.visit && compared.revision !== since?.revision)
+            if (since && comparableAt(since.revision, current))
+              showComparison(revisionBase(since));
+            else endComparison({ spoken: false });
           if (since && missed) tell(revisionBase(since), mine);
         }
         if ((shown?.revision ?? 0) < current) shown = active;

@@ -27,9 +27,11 @@ import type { ServedRevision, ServedState } from "../../types/contract.js";
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
 
-// A revision a comparison can start from: a stamped version, or the draft the user left
-// at their last visit, whose `version` is null.
-export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url">;
+// A revision a comparison can start from: a stamped version, or a draft the user saw,
+// which `visit` names by when.
+export type BaseRevision = Pick<ServedRevision, "revision" | "version" | "url"> & {
+  visit?: "your last visit" | "an earlier visit";
+};
 
 export type VersionRow = {
   revision: number;
@@ -90,12 +92,8 @@ const latestVersionLabel = ({
 
 // A comparison's base: the revision the page is compared with, its document's address,
 // and its name in what the comparison says.
-export const revisionBase = ({ revision, version, url }: BaseRevision) =>
-  Object.freeze({
-    revision,
-    url,
-    name: version === null ? "your last visit" : `v${version}`,
-  });
+export const revisionBase = ({ revision, version, url, visit }: BaseRevision) =>
+  Object.freeze({ revision, url, visit, name: visit ?? `v${version}` });
 
 export type ComparisonBase = ReturnType<typeof revisionBase>;
 
@@ -247,11 +245,11 @@ function menuRows(
     active: entry.revision === active.revision,
     comparable: currentRevision !== null && entry.revision < currentRevision,
   }));
-  if (seen?.version === null)
+  if (seen?.visit)
     entries.push({
       revision: seen.revision,
       version: null,
-      name: "Your last visit",
+      name: seen.visit[0].toUpperCase() + seen.visit.slice(1),
       note: null,
       current: false,
       active: false,

@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from starlette.responses import Response
 
+from leaf.agents.llm import LLMError, generate
 from leaf.base.files import (
     missing_revision,
     revision_num,
@@ -32,7 +33,12 @@ from leaf.base.schema import (
     REVISION_NAME,
     SERVED_PATH,
 )
-from leaf.log.observation_log import admit_batch, append_observations, client_records
+from leaf.log.observation_log import (
+    admit_batch,
+    append_observations,
+    client_records,
+    kept,
+)
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
 from leaf.serving.http_assets import (
@@ -41,12 +47,13 @@ from leaf.serving.http_assets import (
     assets_root,
     execution_for_revision,
     resource_response,
-    scope_page_urls,
     serve_file_beside,
 )
+from leaf.serving.http_connections import ConnectionError, fetch
 from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
 from leaf.serving.media import MediaUploadError, store_uploaded_media
 from leaf.serving.news import news_route
+from leaf.serving.page_inspection import inspect_artifact
 from leaf.serving.reader import observe_reader
 from leaf.serving.revision_delivery import DeliveryAddress, deliver_resource
 from leaf.serving.samples import Samples
@@ -116,7 +123,6 @@ class RouteEndpoint(Protocol):
     def sample_asset_root(self, revision: int) -> str | None: ...
     def content(self, status: int, ctype: str, body: bytes) -> Response: ...
     def json(self, obj: Any, status: int = 200) -> Response: ...
-    def json_body(self, obj: Any, status: int = 200) -> Response: ...
     def not_found(self) -> Response: ...
     def refuse(self, error: str, status: int = 400) -> Response: ...
     def record_fault(self, error: Exception) -> None: ...
@@ -371,11 +377,11 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/drafts":
-        return endpoint.json_body(endpoint.source.drafts())
+        return endpoint.json(endpoint.source.drafts())
     if path == "/api/events":
         # The log as logged, for a reader that folds it itself; a tab reads the
         # readings `/api/state` makes of it (`served_state.page`).
-        return endpoint.json_body(endpoint.source.events())
+        return endpoint.json(endpoint.source.events())
     if path == "/api/state":
         # Versions pass through the endpoint's own view, so a preview state
         # agrees with the version it serves.
@@ -388,11 +394,11 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         # state activates the page's source, which may leave a newer revision active
         # than the one `_answer` resolved before the read.
         endpoint.response_layer = state["layer"]["identity"]
-        answer = endpoint.json_body(endpoint.sent(state))
-        # What the answer holds turns on the reading, data and revision the tab
-        # names (`CACHE_CONTROL`).
+        answer = endpoint.json(endpoint.sent(state))
+        # What the answer holds turns on the page, reading, data and revision the
+        # tab names (`CACHE_CONTROL`).
         answer.headers["Vary"] = (
-            "Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
+            "Leaf-Page, Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
         )
         return answer
     if path == "/api/view":
@@ -406,8 +412,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         return endpoint.json(comparison)
     if path == "/api/inspect":
-        from leaf.serving.page_inspection import inspect_artifact
-
         try:
             revision = requested_view_revision(endpoint.query, endpoint.headers)
             if revision is None:
@@ -507,8 +511,6 @@ connection_gate = _live_page_gate("HTTP connections are")
 
 
 def fetch_connection(endpoint: RouteEndpoint, name: str) -> Response:
-    from leaf.serving.http_connections import ConnectionError, fetch
-
     try:
         return endpoint.json(fetch(endpoint.page_dir, name, endpoint.posted))
     except ConnectionError as error:
@@ -516,9 +518,6 @@ def fetch_connection(endpoint: RouteEndpoint, name: str) -> Response:
 
 
 def generate_llm(endpoint: RouteEndpoint) -> Response:
-    # Keep inference off page startup and ordinary request paths.
-    from leaf.agents.llm import LLMError, generate
-
     try:
         return endpoint.json(generate(endpoint.page_dir, endpoint.posted))
     except LLMError as error:
@@ -536,7 +535,7 @@ def save_file_route(endpoint: RouteEndpoint, name: str) -> Response:
 
 def write_draft_route(endpoint: RouteEndpoint) -> Response:
     try:
-        return endpoint.json_body(write_draft(endpoint.page_dir, endpoint.posted))
+        return endpoint.json(write_draft(endpoint.page_dir, endpoint.posted))
     except ValueError as error:
         return endpoint.refuse(str(error))
 
@@ -569,7 +568,7 @@ def record_interactions(endpoint: RouteEndpoint) -> Response:
         else "/"
     )
     append_observations(
-        owner.page_dir, client_records(batch["tab"], page, batch["entries"])
+        owner.page_dir, client_records(batch["tab"], page, kept(batch["entries"]))
     )
     return endpoint.content(204, "text/plain", b"")
 
@@ -641,9 +640,8 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
     state = endpoint.page_state(view_revision)
     if answer.get("ok") and endpoint.server.on_admitted is not None:
         endpoint.server.on_admitted()
-    envelope = scope_page_urls(answer, endpoint.page_root)
-    return endpoint.json_body(
-        event_endpoint.with_state(envelope, state, endpoint.sent(state)), status
+    return endpoint.json(
+        event_endpoint.with_state(answer, state, endpoint.sent(state)), status
     )
 
 

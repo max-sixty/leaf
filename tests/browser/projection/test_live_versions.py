@@ -2,6 +2,7 @@
 URL follows which version."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -17,6 +18,8 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
+    TOKEN,
+    compare_with,
     expect_panel_says,
     holding,
     is_problem,
@@ -32,9 +35,11 @@ from render_harness import (
     refuse,
     select_words,
     sending,
+    stamp_page,
     take_browser_errors,
     told,
     wait_for_revision,
+    watched,
     write,
 )
 
@@ -224,6 +229,44 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     expect(draft_row).to_have_count(0)
     stamped_row.click()
     page.wait_for_url(re.compile(r"/versions/v2\.html\?pin=$"))
+
+
+def test_a_page_beneath_a_prefix_opens_its_revisions_and_versions_there(browser, serve):
+    """A proxy on this machine serves the page below `/triage`. The page's newest
+    revision, a comparison and an earlier version each come from below it too, as the
+    rest of the host is another site."""
+    serve(LIVE_V1)
+    origin = serve.servers[-1].origin
+    page = browser.new_context().new_page()
+    watched(page)
+    asked = []
+
+    def proxy(route):
+        asked.append(urlsplit(route.request.url).path)
+        route.continue_(
+            url=route.request.url.replace(f"{origin}/triage/", f"{origin}/", 1),
+            headers={**route.request.headers, "X-Forwarded-Prefix": "/triage"},
+        )
+
+    page.route(f"{origin}/**", refuse)
+    page.route(f"{origin}/triage/**", proxy)
+    page.goto(f"{origin}/triage/?t={TOKEN}")
+    wait_until_ready(page)
+    stamp_page(serve.page_dir, LIVE_V2, "second")
+    wait_for_revision(page, 2)
+    expect(page).to_have_title("Live second")
+    assert any(path.startswith("/triage/revisions/r2-") for path in asked)
+
+    compare_with(page, 1)
+    expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
+    assert "/triage/versions/v1.html" in asked
+
+    panel_menu(page, "versions").locator(
+        ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"
+    ).click()
+    page.wait_for_url(re.compile(r"/triage/versions/v1\.html\?pin=$"))
+    wait_until_ready(page)
+    expect(page).to_have_title("Live first")
 
 
 def test_a_live_revision_with_new_authored_code_reloads_the_document(browser, serve):

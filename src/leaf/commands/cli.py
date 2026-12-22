@@ -999,7 +999,9 @@ def observations(
     prints the log, without acknowledging user input.
 
     Retries are deduplicated and sequence gaps remain visible even with a type
-    filter. Stored timestamps use the host clock.
+    filter. Stored timestamps use the host clock. A browser record names the kind of
+    control and the command it ran, and holds typed, pasted or selected text only if
+    `full_trace = true` stood in ~/.config/leaf/config.toml as it was written.
     """
     from leaf.log.observation_log import observation_time, read_observations
 
@@ -1765,8 +1767,7 @@ def thread_reply(
     answer, --done and --no-reply need its reference. Add --resolve with --done,
     --no-reply, or PAGE MESSAGE to resolve the thread atomically. The reply
     activates your saved source, checked as `page check` checks it without a
-    browser. The Leaf skill's references/threads.md says which to use and what
-    each leaves.
+    browser.
     """
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check

@@ -622,10 +622,7 @@
             <p id="data-sources-live">
               A source replacement updates the open page without creating a revision;
               each publication holds its latest value. A later page revision may bind
-              the source to another contract, which its next write takes. An
-              <code>lf-num</code> instead freezes a number into authored text. It
-              retains that number when the source changes, and
-              <code>leaf page check</code> reports when its source has changed.
+              the source to another contract, which its next write takes.
             </p>
           </section>
           <section id="styles-overrides">
@@ -2807,6 +2804,18 @@ flowchart TD
               </a>
               <a
                 class="package-card"
+                data-package="table"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/table/instructions/author.md"
+              >
+                <strong>Table</strong>
+                <span
+                  >Answer each row of a table, starting from what the agent proposes,
+                  and send the answers together.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
                 data-package="detail"
                 href="/examples/incident-report/"
               >
@@ -2829,11 +2838,9 @@ flowchart TD
             </div>
             <p>
               Playground also powers the
-              <a href="/examples/data-explorer/">structured data explorer</a>
-              and the
-              <a href="/examples/code-comparison/">built-output A/B comparison</a>.
-              Those pages keep their task-specific state, schema, and behavior while
-              reusing the same package mechanics.
+              <a href="/examples/code-comparison/">built-output A/B comparison</a>,
+              which keeps its task-specific state, schema, and behavior while reusing
+              the same package mechanics.
             </p>
           </section>
           <section

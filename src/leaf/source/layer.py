@@ -52,6 +52,7 @@ from leaf.source.package import (
     shared_package,
 )
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
+from leaf.source.styles import CssReading, composed_css, css_stylesheet, read_css
 
 
 @cache
@@ -314,9 +315,8 @@ def chrome_restyle(sheet: str, source: Path) -> str:
     """
     import tinycss2
 
-    from leaf.source.styles import css_stylesheet
-
-    if _holds_scope(css_stylesheet(sheet)):
+    rules = css_stylesheet(sheet)
+    if _holds_scope(rules):
         raise Refused(
             f"{source} holds @scope; Leaf already scopes chrome.css to its chrome, "
             "so write its rules without one"
@@ -346,10 +346,10 @@ def chrome_restyle(sheet: str, source: Path) -> str:
                 parts.append(tinycss2.serialize([node]))
         return "".join(parts)
 
-    return restyled(css_stylesheet(sheet))
+    return restyled(rules)
 
 
-def composed_sheets(inputs: Sequence[Package]) -> dict[str, bytes]:
+def composed_sheets(inputs: Sequence[Package]) -> dict[str, CssReading]:
     """The layer's three stylesheets: each contribution in its role's cascade tier,
     in input order. Leaf places sheets and rewrites none of their rules but
     chrome.css's, which it nests in the chrome (`chrome_restyle`).
@@ -401,11 +401,11 @@ def composed_sheets(inputs: Sequence[Package]) -> dict[str, bytes]:
     chrome = []
 
     def sheet(package, name):
-        return package.sheet(name) if name in package.files else ""
+        return package.sheet(name).marked if name in package.files else ""
 
     def place(sheets, tier, package, name):
         if name in package.files:
-            sheets.append(f"@layer {tier} {{\n{package.sheet(name)}}}\n")
+            sheets.append(f"@layer {tier} {{\n{sheet(package, name)}}}\n")
 
     shadow.insert(0, sheet(kernel, "styles/shadow-leading.css"))
     place(theme, "lf-theme", kernel, "styles/markup.css")
@@ -468,19 +468,19 @@ def composed_sheets(inputs: Sequence[Package]) -> dict[str, bytes]:
             if name in package.files:
                 shadow.append(
                     f"@layer lf-shadow {{\n@scope (.lf-thread-transcript) {{\n"
-                    f"{package.sheet(name)}}}\n}}\n"
+                    f"{sheet(package, name)}}}\n}}\n"
                 )
         place(parts, "lf-overrides", package, "overrides.css")
         if "chrome.css" in package.files:
             source = package.root / "chrome.css"
-            chrome.append(chrome_restyle(package.sheet("chrome.css"), source))
+            chrome.append(chrome_restyle(package.sheet("chrome.css").text, source))
     state = sheet(kernel, "state.css")
     parts += [sheet(kernel, "layouts.css"), state]
     shadow.append(state)
     return {
-        "theme.css": "".join((*theme, *parts)).encode(),
-        "shadow.css": "".join(shadow).encode(),
-        "chrome.css": "".join(chrome).encode(),
+        "theme.css": composed_css("".join((*theme, *parts))),
+        "shadow.css": composed_css("".join(shadow)),
+        "chrome.css": read_css("".join(chrome)),
     }
 
 
@@ -525,6 +525,8 @@ class LayerComposition:
     vocabulary: LayerVocabulary
     # Every file the layer serves, by its rooted page path.
     files: dict[str, bytes]
+    # The reading of each stylesheet it composed.
+    sheets: dict[str, CssReading]
 
     @cached_property
     def files_digest(self) -> str:
@@ -907,9 +909,10 @@ def _composition(
                 f"/{path}": each for path, each in package.under(directory).items()
             }
     _check_modules(packages, vocabulary, shipped)
-    files |= {f"/{name}": data for name, data in composed_sheets(packages).items()}
+    sheets = {f"/{name}": sheet for name, sheet in composed_sheets(packages).items()}
+    files |= {path: sheet.text.encode() for path, sheet in sheets.items()}
     files["/icon.svg"] = packages[0].files["icon.svg"]
-    return LayerComposition(vocabulary, files)
+    return LayerComposition(vocabulary, files, sheets)
 
 
 def _check_modules(

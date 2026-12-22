@@ -110,6 +110,7 @@ from leaf.source.revision_artifact import (
 )
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument, source_index, splice
+from leaf.source.styles import CssReading
 
 ResourceReader = Callable[[str], Resource]
 
@@ -151,7 +152,7 @@ def _data_body(values: dict) -> bytes:
 class _CssFrame:
     """One stylesheet's unfinished rewrite in the resource traversal."""
 
-    source: str
+    source: CssReading
     base: str
     references: Iterator[str]
     addresses: dict[str, str | None]
@@ -160,7 +161,7 @@ class _CssFrame:
     @classmethod
     def read(
         cls,
-        source: str,
+        source: CssReading,
         base: str,
         parent_reference: str | None = None,
     ) -> _CssFrame:
@@ -196,7 +197,9 @@ class _Assets(ABC):
     def resource(self, path: str) -> Resource:
         if path not in self.resources:
             resource = self.read(path)
-            self.resources[path] = Resource(resource.data, resource.mime)
+            self.resources[path] = Resource(
+                resource.data, resource.mime, resource.composed
+            )
         return self.resources[path]
 
     def address(self, reference: str) -> str | None:
@@ -207,7 +210,7 @@ class _Assets(ABC):
             resource = Resource(self.stylesheet(path).encode("utf-8"), "text/css")
         return _fragment(self.embed(resource), reference)
 
-    def css(self, css: str, base: str) -> str:
+    def css(self, css: CssReading, base: str) -> str:
         """Rewrite the CSS graph in depth-first order without recursive resource reads."""
         stack = [_CssFrame.read(css, base)]
         active = {base}
@@ -222,7 +225,7 @@ class _Assets(ABC):
                         active.add(path)
                         stack.append(
                             _CssFrame.read(
-                                resource.data.decode("utf-8"),
+                                resource.css,
                                 path,
                                 parent_reference=reference,
                             )
@@ -249,7 +252,7 @@ class _Assets(ABC):
         resource = self.resource(path)
         if resource.mime != "text/css":
             raise ValueError(f"export stylesheet has MIME {resource.mime}: {path}")
-        return self.css(resource.data.decode("utf-8"), path)
+        return self.css(resource.css, path)
 
 
 class AssetInliner(_Assets):

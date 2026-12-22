@@ -71,13 +71,14 @@ from leaf.source.revision_artifact import (
     resource_type,
     revision_vocabulary,
 )
+from leaf.source.styles import CssReading
 
 
 def _served(package: Package) -> dict[str, bytes]:
     """The files of one of `layer.runtime_packages` by their rooted layer path, each
     stylesheet as a page receives it (`Package.sheet`)."""
     return {
-        f"/{path}": package.sheet(path).encode() if path.endswith(".css") else data
+        f"/{path}": package.sheet(path).text.encode() if path.endswith(".css") else data
         for path, data in package.files.items()
         if path.partition("/")[0] in (RUNTIME_ENTRY, *RUNTIME_DIRS)
     }
@@ -106,6 +107,8 @@ class ServingRuntime:
     kernel: Mapping[str, bytes] | None
     replaces: frozenset[str]
     probes: Mapping[str, bytes]
+    # The reading of each stylesheet in `source`.
+    sheets: Mapping[str, CssReading]
     # What Leaf's own browser directory and each package it ships give a layer.
     layered: tuple[Package, ...]
     # What `executing` made of each artifact something still holds.
@@ -139,7 +142,7 @@ class ServingRuntime:
         def resources(files: Mapping[str, bytes]) -> Mapping[str, Resource]:
             return MappingProxyType(
                 {
-                    path: Resource(data, resource_type(path))
+                    path: Resource(data, resource_type(path), self.sheets.get(path))
                     for path, data in {**files, **self.probes}.items()
                 }
             )
@@ -219,6 +222,9 @@ def read_runtime(read: Callable[..., Package] = read_package) -> ServingRuntime:
         MappingProxyType(kernel) if kernel is not None else None,
         replaces,
         MappingProxyType(probes),
+        MappingProxyType(
+            {f"/{path}": modules.sheet(path) for path in modules.files if path.endswith(".css")}
+        ),
         layered,
     )
 
@@ -280,7 +286,7 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     if held is not None and held.layer is composition:
         return held
     layer = {
-        path: Resource(data, resource_type(path))
+        path: Resource(data, resource_type(path), composition.sheets.get(path))
         for path, data in composition.files.items()
     }
     # The original artifact may have cached a vocabulary from an earlier package

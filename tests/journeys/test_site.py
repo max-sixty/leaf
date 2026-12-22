@@ -1208,7 +1208,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         wait_until_ready(page)
         assert page.evaluate("document.compatMode") == "CSS1Compat", name
         source = document.read_text(encoding="utf-8")
-        expected_title = SourceDocument(source).authoring.title.strip()
+        expected_title = SourceDocument(source).title
         assert expected_title
         assert page.title() == expected_title, name
         # The page's own heading, in its header: a Markdown preview on the page draws

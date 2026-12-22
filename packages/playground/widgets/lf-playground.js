@@ -840,6 +840,10 @@ const keepUnsent = (props       , model       ) => {
   return [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, next)];
 };
 
+/** Whether the author has ended the question, after which nothing is owed: a press still
+ *  sends, and Leaf no longer says what has changed since the last one. */
+const settled = ({ attrs }       ) => Object.hasOwn(attrs ?? {}, "settled");
+
 // What the undo notice calls the choice.
 const named = ({ attrs }       ) => (attrs?.label ? `“${attrs.label}”` : "your choice");
 
@@ -1000,7 +1004,7 @@ function wayBack(props       , model       , names                   ) {
   )
     return { says: UNDO_RESET, to: cleared };
   const recorded = recordedChoice(props.state);
-  if (!recorded) return null;
+  if (!recorded || settled(props)) return null;
   const { values: sent } = recorded;
   const held = fields.filter(
     (field) =>
@@ -1160,6 +1164,7 @@ const ShowArgs = Schema.Struct({
   aimed: Schema.NullOr(Configuration),
   // The values last sent, which each one changed since is shown beside.
   sent: Schema.NullOr(Configuration),
+  settled: Schema.Boolean,
   focusedSample: Schema.Boolean,
   // Fields the form leaves out, which the author hears of.
   nameless: Schema.Array(Schema.String),
@@ -1413,7 +1418,8 @@ const showing = (host             , args          , changes                     
           const sentence = slot.closest("lf-playground-output");
           if (sentence && said && said !== slot.textContent) showIn(sentence, slot);
           const was = latest.sent?.[name];
-          const moved = was !== undefined && !same(was, values[name]);
+          const moved =
+            !latest.settled && was !== undefined && !same(was, values[name]);
           keeps(slot, "data-lf-playground-was", moved ? shown(was) || "nothing" : null);
         }
       };
@@ -1451,7 +1457,7 @@ const showing = (host             , args          , changes                     
       };
 
       const syncDom = () => {
-        const { fields, values, aimed, sent, interactive } = latest;
+        const { fields, values, aimed, sent, settled, interactive } = latest;
         const controls = fieldControls(host);
         let news                                           = [];
         for (const field of fields) {
@@ -1471,7 +1477,7 @@ const showing = (host             , args          , changes                     
               "data-lf-playground-aimed",
               differs && turns(field, control, value, aim),
             );
-            control.toggleAttribute("data-lf-playground-changed", moved);
+            control.toggleAttribute("data-lf-playground-changed", moved && !settled);
             const part =
               held.length > 1 ? `${field.name}=${control.value}` : field.name;
             keeps(control, "data-lf-carry", spent ? part : null);
@@ -1946,9 +1952,11 @@ export const Playground = Html.component({
     const chosen = standing?.chosen ?? false;
     const stands = chosen
       ? `✓ Sent to ${agent}`
-      : standing
-        ? `Changes not sent to ${agent} yet`
-        : `Not sent to ${agent} yet`;
+      : settled(props)
+        ? null
+        : standing
+          ? `Changes not sent to ${agent} yet`
+          : `Not sent to ${agent} yet`;
     // What a press on this button does with the choice in force, or null with none.
     const standsOn = (node                           ) =>
       !standing || node !== standing.button ? null : chosen ? "chosen" : "edited";
@@ -2024,6 +2032,7 @@ export const Playground = Html.component({
       values: model.values,
       aimed: model.aimed,
       sent: standing?.against ?? null,
+      settled: settled(props),
       focusedSample: model.focusedSample,
       nameless: forms.nameless,
     });
@@ -2045,7 +2054,7 @@ export const Playground = Html.component({
       if (deck) marks.set(deck, { "data-lf-scroll": "controls" });
       if (preview && !more.length) marks.set(preview, { "data-lf-scroll": "preview" });
     }
-    if (interactive && first && output)
+    if (interactive && first && output && stands)
       marks.set(output, {
         "data-lf-playground-lead": chosen ? stands : `${stands}:`,
       });

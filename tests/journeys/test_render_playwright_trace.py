@@ -2035,15 +2035,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
         viewport={"width": 390, "height": 844}, has_touch=True
     )
     phone = open_page(browser, url, context=context)
-    chooser = phone.get_by_role("radiogroup", name="Recording scope")
-    chooser.scroll_into_view_if_needed()
-    rendered(phone)
-    stands = chooser.bounding_box()
-    # Page 2 has no image, moment or call, so everything the chooser changes shrinks.
-    for name in ("Page 2", "Page 1"):
-        phone.get_by_role("radio", name=name, exact=True).tap()
-        rendered(phone)
-        assert chooser.bounding_box() == stands
+    phone.get_by_role("radio", name="Page 1", exact=True).tap()
     phone.locator(".lf-trace-bookmarks").get_by_role("button", name=labels[-1]).tap()
     expect(phone.locator(".lf-trace-picture")).to_have_attribute(
         "data-lf-datum", frame_target

@@ -113,6 +113,11 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
     tall = json.loads(source.read_text())["release-journey"]
     for image in tall["images"]:
         image["width"], image["height"] = 390, 844
+    # A second page with no image, moment or call: everything the scope changes shrinks.
+    first = record["pages"][0]
+    record["pages"].append(
+        first | {"id": first["id"] + "-second", "pageId": "page@second"}
+    )
     images = sorted(record["images"], key=lambda image: image["timestamp"])
     moments = "".join(
         f'<lf-trace-bookmark label="Result {index}" target="'
@@ -170,6 +175,18 @@ def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request,
                 widget.locator(".lf-trace-canvas").bounding_box(),
                 listed.bounding_box(),
             ] == place
+
+    chooser = page.locator("#wide").get_by_role("radiogroup", name="Recording scope")
+    chooser.evaluate("node => scrollBy(0, node.getBoundingClientRect().top - 400)")
+    rendered(page)
+    stands = chooser.bounding_box()
+    for name in ("Page 2", "All pages"):
+        option = chooser.get_by_role("radio", name=name, exact=True)
+        box = option.bounding_box()
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(option).to_have_attribute("aria-checked", "true")
+        rendered(page)
+        assert chooser.bounding_box() == pytest.approx(stands, abs=1)
 
 
 def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser, serve):

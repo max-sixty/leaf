@@ -7,7 +7,7 @@ const DEFAULT_SCALE = {
   colour: "#0e0d0a",
   resting: [L(0, 0, 1, 0, 3), L(0, 1, 1, 0, 3), L(0, 3, 2, 0, 3)],
   raised: [L(0, 1, 2, 0, 5), L(0, 4, 6, 0, 5), L(0, 10, 12, 0, 4)],
-  overlay: [L(0, 2, 3, 0, 8), L(0, 7, 6, 0, 8), L(0, 15, 8, 0, 8), L(0, 26, 10, 0, 8)],
+  overlay: [L(0, 1, 3, 0, 5), L(0, 6, 14, 0, 5), L(0, 14, 28, 0, 6), L(0, 26, 48, 0, 8)],
 };
 const LEVELS = [
   ["resting", "Resting", "Cards on the page"],

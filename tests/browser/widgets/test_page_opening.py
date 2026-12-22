@@ -4,6 +4,7 @@ the words the author wrote stand, and what follows the widget is where it will s
 import re
 from contextlib import contextmanager
 
+import pytest
 from playwright.sync_api import expect
 from render_harness import displayed, hold_routes, leaf_page
 
@@ -97,6 +98,24 @@ def test_a_closed_worktree_opens_folded_under_its_name(browser, serve):
     expect(page.locator("#north summary")).to_be_visible()
     expect(page.get_by_text("Evidence of north.")).to_be_hidden()
     assert tops(page, "#south, #after") == before
+
+
+def test_an_open_worktree_shows_its_evidence_where_it_will_stay(browser, serve):
+    url = serve(
+        leaf_page(
+            "Worktrees",
+            '<h1>Worktrees</h1><lf-worktree-diffs id="trees">'
+            '<lf-worktree id="north" label="north" path="/tmp/north" status="clean" open>'
+            '<p id="evidence">Evidence.</p></lf-worktree>'
+            '</lf-worktree-diffs><p id="after">After.</p>',
+        ),
+        packages=("diff",),
+    )
+    with opening(browser, url, "/widgets/lf-worktree.js") as page:
+        expect(page.locator("#north[inert] #evidence")).to_be_visible()
+        before = tops(page, "#evidence, #after")
+    expect(page.locator("#north summary")).to_be_visible()
+    assert tops(page, "#evidence, #after") == pytest.approx(before, abs=1)
 
 
 def test_a_file_tree_claims_nothing_about_files_it_is_still_waiting_for(browser, serve):

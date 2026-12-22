@@ -83,7 +83,7 @@ export const shownApart = (segment            , previous            ) =>
     !CLOSING.has(segment.node.data[segment.start] ?? "") &&
     !OPENING.has(previous.node.data[previous.end - 1] ?? ""));
 
-export const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
+const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 
 // The normalized reading and, when requested, one DOM span for each character in it.
 // A block boundary or explicit line break contributes the same collapsed space as

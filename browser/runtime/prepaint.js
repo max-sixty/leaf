@@ -218,13 +218,13 @@
       event.detail?.page === true,
     ),
   );
-  // A browser too old for Leaf gets the readable fallback, a notice naming the versions
-  // that have what Leaf needs (bootstrap.js), and no boot (leaf.js). Anchor positioning
-  // stands for all of it: of the features Leaf can't do without, it is the one the
-  // supported browsers took up last (browser/browser-support.md).
+  // A browser with no anchor positioning, by which Leaf places every pin, card, box and
+  // menu, is too old for Leaf (browser/browser-support.md). It gets the readable fallback,
+  // a notice naming the versions that would start the page (bootstrap.js) and no boot
+  // (leaf.js). No server answers this fault either, so it is reported as the page's own.
   if (!CSS.supports("anchor-name", "--a")) {
     root.toggleAttribute("data-lf-outdated", true);
-    fault("the browser is older than Leaf needs", true);
+    fault("the browser is older than Leaf needs", true, null, true);
   }
 
   // Which page this document is, as the prefix of what the browser tab keeps for it.

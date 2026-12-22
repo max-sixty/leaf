@@ -4,7 +4,8 @@ A made-up page, in a scratch state home, is served by a 90 Leaf (a checkout of
 d0798a9768 with its browser built, named by LEAF90) under a stand-in Claude Code session
 with a browser tab open and a comment being typed. Then the session's next prompt hook
 runs this tree's Leaf. Prints Leaf's own words. Run from this tree's root with
-`synthetic-moved` (a log with a `reanchor` event) or `synthetic-files` (without)."""
+`synthetic-moved` (a log with a `reanchor` event), `synthetic-files` (without) or
+`synthetic-first` (one version, which 90 put live with no event, and a comment on it)."""
 
 import json
 import os
@@ -100,7 +101,7 @@ def drafts():
 
 HTML = """<!doctype html><html lang="en"><head><title>Trial</title><meta name="description" content="A trial page"></head>
 <body><main class="layout-column"><h1>Trial</h1><p id="a">WORDS stand here.</p>
-<lf-options id="pick"><h3>Which?</h3><lf-option id="one"><strong>One</strong></lf-option><lf-option id="two"><strong>Two</strong></lf-option></lf-options></main></body></html>"""
+<lf-group id="ask"><h3>Which?</h3><lf-options id="pick"><lf-option id="one"><strong>One</strong></lf-option><lf-option id="two"><strong>Two</strong></lf-option></lf-options></lf-group></main></body></html>"""
 if True:
     print(
         "init:",
@@ -109,8 +110,9 @@ if True:
         ).returncode,
     )
     (page / "index.html").write_text(HTML.replace("WORDS", "Alpha"))
-    print("stamp:", leaf(OLD, "page", "stamp", page, "--text", "First").returncode)
-    if which == "synthetic-moved":
+    if which != "synthetic-first":
+        print("stamp:", leaf(OLD, "page", "stamp", page, "--text", "First").returncode)
+    if which != "synthetic-files":
         print(
             "comment:",
             leaf(
@@ -126,9 +128,14 @@ if True:
                 "Why this?",
             ).returncode,
         )
-    (page / "index.html").write_text(HTML.replace("WORDS", "Beta"))
-    print("stamp:", leaf(OLD, "page", "stamp", page, "--text", "Second").returncode)
+    if which == "synthetic-first":
+        # Saved after the last read, so no Leaf has taken it live.
+        (page / "index.html").write_text(HTML.replace("WORDS", "Beta"))
+    else:
+        (page / "index.html").write_text(HTML.replace("WORDS", "Beta"))
+        print("stamp:", leaf(OLD, "page", "stamp", page, "--text", "Second").returncode)
 kinds = [e["kind"] for e in events()]
+assert kinds.count("version") == (0 if which == "synthetic-first" else 2), kinds
 print("page:", which, "| events", len(kinds), "| reanchor", kinds.count("reanchor"))
 hook(OLD, "UserPromptSubmit", prompt="hello")
 started = leaf(OLD, "server", "start", page)
@@ -152,7 +159,7 @@ with sync_playwright() as play:
     tab = context.new_page()
     tab.goto(url)
     tab.wait_for_function(
-        "document.documentElement.hasAttribute('data-lf-interactive')", timeout=90000
+        "document.documentElement.hasAttribute('data-lf-interactive')", timeout=30000
     )
     tab.wait_for_timeout(2000)
     before = len(events())

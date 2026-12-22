@@ -68,11 +68,11 @@ title the thread, then the passage the thread is on and its first spoken message
 each between tags of its own, and a last line asking for the title. That is the
 request's whole context: none of the task's transcript, and none of the tools or
 the context the harness loads by default, except the AGENTS.md in Codex's home,
-which no App Server setting leaves out (codex-cli 0.160), and the identity block
-Claude Code puts before the system prompt. Every harness answers in the same
-schema, which Claude Code and Pi are told at the end of the system prompt
-(`inference.base.answering`). The request runs beside the agent's work and never delays
-it.
+which no App Server setting leaves out (codex-cli 0.160), the identity block
+Claude Code puts before the system prompt, and the one tool Antigravity still offers
+(`inference.antigravity.AGENT_HEAD`). Every harness answers in the same schema, which
+every one but Codex is told at the end of the system prompt (`inference.base.answering`).
+The request runs beside the agent's work and never delays it.
 
 The title is collapsed to one line and written as the session that holds the page's
 claim, and only while the thread is still untitled (`name_untitled`), so a name

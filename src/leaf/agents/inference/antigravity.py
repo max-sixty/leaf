@@ -1,7 +1,8 @@
-"""Antigravity inference provider: `agy` runs one request as an agent with no tools, in
+"""Antigravity inference provider: `agy` runs one request as an agent of Leaf's own, in
 a scratch directory of its own, on the user's existing Antigravity login."""
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,9 +15,11 @@ from leaf.base.harness import scrubbed_environment
 # Fast, low-effort model available across every Antigravity plan (Free through
 # Enterprise), named by the CLI slug `agy models` lists.
 ANTIGRAVITY_MODEL = "gemini-helium-low"
-# The agent a request runs as, defined in the directory `agy` starts in. `tools` is all
-# an agent may use, and without the default components `agy` also leaves out its own
-# tools and the prompt that describes them. The file's body is the system prompt.
+# The agent a request runs as, defined in the directory `agy` starts in. It lists no
+# tools and leaves out `agy`'s default ones, with the prompt that describes them. `agy`
+# still offers `manage_task`, which manages the background tasks of its own conversation
+# and which no documented field leaves out (agy 1.5.25). With nothing able to start a
+# task, it has nothing to act on. The file's body is the system prompt.
 AGENT = "leaf-inference"
 AGENT_HEAD = f"""\
 ---
@@ -27,7 +30,8 @@ excludeDefaultComponents: true
 subagent: false
 ---
 """
-# The first `agy` that reads every field above and refuses to start without the agent.
+# The first `agy` that refuses to start when it can't find the agent it is given, rather
+# than running another.
 AGENT_SINCE = (1, 3, 4)
 _STDERR_HEAD = 180
 _STDERR_TAIL = 120
@@ -50,51 +54,52 @@ def antigravity_generate(
     instructions: str,
 ) -> dict:
     """Ask Antigravity CLI (`agy`) for one JSON answer on the user's existing Antigravity
-    login, as an agent with no tools (`AGENT_HEAD`). It runs in a temporary directory
-    holding only that agent, so workspace hooks and project instructions do not run on
-    it, and takes the request on stdin, which keeps the request out of the process list.
-    The schema goes in the system prompt, since with `--json-schema` this agent gave no
-    structured answer (agy 1.5.25). An `agy` older than `AGENT_SINCE` is asked nothing."""
+    login, as the agent `AGENT_HEAD` defines. It runs in a temporary directory holding
+    only that agent, so workspace hooks and project instructions do not run on it, and
+    takes the request on stdin, which keeps the request out of the process list. The
+    schema goes in the system prompt, since with `--json-schema` this agent gave no
+    structured answer (agy 1.5.25). An `agy` that doesn't say it is `AGENT_SINCE` or later
+    is sent no request."""
     executable = shutil.which("agy")
     if executable is None:
         raise FileNotFoundError("no `agy` on PATH")
     started = time.monotonic()
-    installed = subprocess.run(
-        [executable, "--version"],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=base.TIMEOUT,
-        check=True,
-    ).stdout.strip()
-    if tuple(map(int, installed.split("."))) < AGENT_SINCE:
-        needed = ".".join(map(str, AGENT_SINCE))
-        raise RuntimeError(f"needs agy {needed} or later; this is {installed}")
     with tempfile.TemporaryDirectory(prefix="leaf-agy-infer-") as scratch:
+
+        def agy(*arguments: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [executable, *arguments],
+                cwd=scratch,
+                env=scrubbed_environment(),
+                input=stdin,
+                capture_output=True,
+                text=True,
+                timeout=base.TIMEOUT,
+                check=False,
+            )
+
         agent = Path(scratch, ".agents", "agents", AGENT, "agent.md")
         agent.parent.mkdir(parents=True)
         agent.write_text(
             AGENT_HEAD + base.answering(instructions, schema), encoding="utf-8"
         )
         try:
-            completed = subprocess.run(
-                [
-                    executable,
-                    "--agent",
-                    AGENT,
-                    "--model",
-                    ANTIGRAVITY_MODEL,
-                    "--disable-slash-commands",
-                    "--output-format",
-                    "json",
-                ],
-                cwd=scratch,
-                env=scrubbed_environment(),
-                input=request,
-                capture_output=True,
-                text=True,
-                timeout=base.TIMEOUT,
-                check=False,
+            said = agy("--version").stdout.strip()
+            version = re.match(r"(\d+)\.(\d+)\.(\d+)", said)
+            if version is None or tuple(map(int, version.groups())) < AGENT_SINCE:
+                needed = ".".join(map(str, AGENT_SINCE))
+                raise RuntimeError(
+                    f"needs agy {needed} or later; `agy --version` said {said[:80]!r}"
+                )
+            completed = agy(
+                "--agent",
+                AGENT,
+                "--model",
+                ANTIGRAVITY_MODEL,
+                "--disable-slash-commands",
+                "--output-format",
+                "json",
+                stdin=request,
             )
         except subprocess.TimeoutExpired:
             raise TimeoutError(

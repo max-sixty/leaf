@@ -2,7 +2,7 @@
 inline/pointer delivery, Stop continuation and cancellation,
 ConversationService live turn & title polling, agentapi nudges with Desktop App
 endpoint recovery, framed loopback cookie headers, and
-`agy -p --json-schema` structured inference."""
+structured inference through `agy`."""
 
 import io
 import json
@@ -762,13 +762,15 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
 
 
-def test_antigravity_generate_answers_without_tools_and_maps_rate_limits(
+def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
     monkeypatch, tmp_path
 ):
-    """`antigravity_generate` runs `agy` as an agent with no tools, whose system prompt
-    holds the instructions and the schema, and hands it the request on stdin, never in
-    its arguments. It strips session identity vars, validates the answer, and maps 429
-    to `RateLimited`."""
+    """`antigravity_generate` runs `agy` as an agent that lists no tools and leaves out
+    the default ones, whose system prompt holds the instructions and the schema, and
+    hands it the request on stdin, never in its arguments. What `agy` then offers the
+    model is `agy`'s to say (`AGENT_HEAD`). It strips session identity vars, validates the
+    answer, maps 429 to `RateLimited`, and sends no request to an `agy` that doesn't say
+    it can run the agent."""
     schema = {
         "type": "object",
         "properties": {"title": {"type": "string"}},
@@ -832,9 +834,26 @@ def test_antigravity_generate_answers_without_tools_and_maps_rate_limits(
 
         return run
 
-    # An `agy` that can't run the agent is never handed the request.
-    monkeypatch.setattr(subprocess, "run", failing("asked anyway", version="1.3.3"))
-    with pytest.raises(RuntimeError, match=r"needs agy 1\.3\.4 or later"):
+    # An `agy` too old for the agent, or whose version can't be read, gets no request.
+    for version in ("1.3.3", "1.2.30-rc1", "", "command failed"):
+        monkeypatch.setattr(subprocess, "run", failing("asked anyway", version=version))
+        with pytest.raises(RuntimeError, match=r"needs agy 1\.3\.4 or later"):
+            antigravity_inference.antigravity_generate(
+                "Comment", tmp_path, schema=schema, instructions=""
+            )
+    # A suffix on a new enough version is no reason to refuse it.
+    monkeypatch.setattr(subprocess, "run", failing("asked", version="1.6.0-beta.2"))
+    with pytest.raises(RuntimeError, match="without an answer: asked"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
+    # A stalled `agy` fails the same way whichever call stalls.
+    def stalled(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", stalled)
+    with pytest.raises(TimeoutError, match="no structured answer within"):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
         )

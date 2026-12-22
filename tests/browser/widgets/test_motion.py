@@ -20,6 +20,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import wait_until_ready
+from leaf_dev.example_data import named_source
 
 # A drawing a study drives, which moves its authored `#dot` with the study's clock.
 DOT_SKETCH = (WIDGET_FIXTURES / "motion-dot-sketch.js").read_text()
@@ -559,3 +560,23 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
     expect(page.locator("#dot")).to_have_attribute("cx", "20")
     sketch_slider.press("End")
     expect(page.locator("#dot")).to_have_attribute("cx", "280")
+
+
+def test_enlarge_opens_the_recording_where_only_a_video_can_fill_the_screen(
+    browser, serve
+):
+    """Safari on iPhone has no `requestFullscreen`, and opens a video in its own player."""
+    page = open_page(
+        browser,
+        serve(named_source("motion-playground")),
+        init_script="""
+          delete Element.prototype.requestFullscreen;
+          HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
+            document.body.dataset.enlarged = this.getAttribute("aria-label");
+          };
+        """,
+    )
+    page.get_by_role("button", name="Enlarge crisp recording").click()
+    expect(page.locator("body")).to_have_attribute(
+        "data-enlarged", "Crisp panel animation"
+    )

@@ -220,7 +220,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       --lf-tabstrip-bg: var(--lf-card);
       background: var(--lf-tabstrip-bg);
     }
-    @container (width < 30rem) {
+    @media (width <= 30rem) {
       .lf-tabstrip {
         gap: 0;
         --lf-tabstrip-pad: 2px;
@@ -501,8 +501,9 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     }
     /* A side list (`list="side"`, lf-tabs.js) draws each row as below: its name, then its
      * diff or search chip and status, with its summary under them, or its one question's
-     * answer in the summary's place. The keyboard rings the whole row, inside its edge, as a list's row is (tokens.css,
-     * "Where it stands"): round the name alone, the ring ran over the summary under it. */
+     * answer in the summary's place. The keyboard rings the whole row, inside its edge,
+     * as a list's row is (tokens.css, "Where it stands"): round the name alone, the ring
+     * ran over the summary under it. */
     lf-tabs[list="side"] > .lf-tabstrip [role="tab"] {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto;
@@ -667,8 +668,8 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
     /* Horizontal indexes stay with the panel they identify and pass their stated row
      * height to headers inside the panel (`elements.css` isolates block widgets so a
      * nested strip releases beneath its enclosing strip). A strip whose names wrap
-     * (`data-lf-wrapped`, lf-tabs.js) scrolls away with the page and passes none. Every set passes on the slot it
-     * met, which a side list's column sticks at (above). */
+     * (`data-lf-wrapped`, lf-tabs.js) scrolls away with the page and passes none. Every
+     * set passes on the slot it met, which a side list's column sticks at (above). */
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
     }

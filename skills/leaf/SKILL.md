@@ -16,45 +16,70 @@ page.
 
 $ARGUMENTS
 
+## A good page
+
+Make the best web page you can for this user. Its design is yours, and it follows from
+what the user came to see, decide or do. Open on that, with a title and introduction
+short enough to leave it the first screen, in type, colour and tone that belong to its
+subject.
+
+Let the user check each claim where it stands: beside it, all the readings, cases or
+lines it rests on, in a `<details>` when they are long. Keep every fact you were given
+that bears on a decision, such as a limit or a past incident, beside the part it bears
+on, and fold what doesn't fit rather than leave it out. Where the material disagrees
+with itself, or a figure is your own estimate, say so there, since a choice you make in
+silence reads as a fact. Link each pull request, issue, commit and file where you name
+it.
+
+## What Leaf gives you
+
+One page can draw on every level:
+
+- **The core** is on every page: comments on any passage, revisions that arrive while the
+  user reads, the list of what waits on them, and a record of it all.
+- **Bundled packages** add widgets and themes. Choices, editable drafts, charts and
+  boards are on every page. `diff` adds patches, `diagram` boxes and arrows,
+  `playground` one preview that each choice changes, and `monitoring` readings that
+  change. `ui` is a plain theme for tools, dashboards and technical work, and `reading`
+  one for prose: recolour either for a subject with a look of its own, or take neither.
+  A widget brings what is slow to build well by hand: the user's answer is recorded, a
+  chart's points and a patch's lines take comments, and the keyboard works.
+- **The user's own packages** show how they want their pages, so one comes before a
+  bundled one that does the same job.
+- **A widget you write** records an answer or follows live data as a bundled one does,
+  and takes time to learn (`references/extending-leaf.md`).
+- **HTML, CSS and JavaScript** work as on any web page, and carry the content, the
+  arrangement and whatever is particular to this page.
+
+Look first for a widget that does the job. Where none fits the design, your own HTML is
+better than a widget bent to it.
+
 ## Write a page
 
 ```bash
 leaf page init --package <package> <page> && leaf page reference <page> && leaf server start <page>
 ```
 
+`<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, and each
+package the page needs takes its own `--package`. Where `leaf` isn't on `PATH`, run
+`../../bin/leaf` from the directory that holds this file.
+
 Before you write, give the user the `url` it ends with, written out in the message with
 your next command, since they may not see a command's output. The page appears there
 when you first save it, and each later save replaces what they are looking at.
 
-`<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`. A package adds
-a theme or widgets, and a page takes as many as it needs, each with its own `--package`.
-`ui` is a plain theme for tools, dashboards and technical work, and `reading` one for
-prose. Recolour either for a subject with a look of its own, or take neither. Others add
-widgets, such as `diff` for a patch, `diagram` for boxes and arrows, `playground` for
-choices the user tries on a live preview, and `monitoring` for readings that change.
-
 The reference is all you need to write the page: the Layouts, colours and elements it
-can use, each with an example, and the packages that would add more. A package the user
-installed shows how they want their pages, so it comes before one of Leaf's that does
-the same job. To add one, run `page init` and `page reference` again, naming every
-package the page should have. `leaf page reference <page> lf-options lf-chart` prints
-the finer points of the elements you name. `user_instructions`, where a command prints
-any, is what the user asks of every page: follow it over this file, and load a skill it
-names.
-
-Make the page you would want if you had come to it for what this user has to see, decide
-or do, in type, colour and tone that belong to its subject. Open on that, with the title
-and introduction short enough to leave it the first screen. Let them check each claim
-where it stands: beside it, all the readings, cases or lines it rests on, in a
-`<details>` when they are long. Where the material disagrees with itself, or a figure is
-your own estimate, say so there, since a choice you make in silence reads as a fact.
+can use, each with an example, and the packages that would add more. To add one, run
+`page init` and `page reference` again, naming every package the page should have.
+`leaf page reference <page> lf-options lf-chart` prints the finer points of the elements
+you name. `user_instructions`, where a command prints any, is what the user asks of
+every page: follow it over this file, and load a skill it names.
 
 Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
 characters, which a browser tab shows whole, and a meta description, which a link's
-preview shows. Your own HTML, CSS and scripts work as on any page. Files it loads go in
-`<page>/page/`, which the page names as `/page/…`; put long CSS or script there, so a
-later edit touches that file alone. Leaf adds comments on every passage and the user's
-answers, and asks two things for them:
+preview shows. Files it loads go in `<page>/page/`, which the page names as `/page/…`;
+put long CSS or script there, so a later edit touches that file alone. Leaf asks two
+things for the user's comments and answers:
 
 - Give each section, and each thing the user might comment on or link to, an `id`, and
   keep it through your revisions.
@@ -63,23 +88,26 @@ answers, and asks two things for them:
 
 Save the page as soon as it reads well from top to bottom, since the user may be waiting
 at its URL. `leaf page check <page>` says what, if anything, keeps it from showing
-there. Then look at it at the sizes your user has, and try what it asks of them, by
-opening the URL with Playwright, which `"$(leaf --root)/.venv/bin/python"` has
-(`channel="chrome"`). Wait for an element, since a served page never reaches
-`networkidle`. An answer pressed on the page is recorded as the user's, so press it on a
-copy: the same packages and files in another directory, started with `--lifetime
-persistent`.
+there. Then look at it as the user will, and try what it asks of them, on a copy that
+needs no server and records nothing:
 
-When your turn ends, Leaf reads the page as drawn at every width, and wakes you if
-something on it fails. `leaf page check <page> --render` does that while you wait and
-saves pictures at those widths and in the dark. It is slow, so keep it for when you need
-those.
+```bash
+leaf page export <page> --draft --runtime -o try.html
+```
+
+Open its `file://` URL at the user's window size with Playwright, which
+`"$(leaf --root)/.venv/bin/python"` has (`channel="chrome"`). The copy submits nothing
+and an option in it takes no pick, so set `selected` on one to try a script that follows
+it. Fix what you found in one edit, and leave it there: when your turn ends, Leaf reads
+the page as drawn at every width, and wakes you if something on it fails.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
-Input on the page wakes you, so there is nothing to wait for. Where your harness shows
-pages beside the chat, as Claude Desktop's Browser pane and Codex's `open_in_codex` do,
-open the URL there too. In Claude Code, make the last line `needs input: <what you
-need>` while the page asks the user anything and `result: <what you delivered>` once it
+Ask it on the page first, since they look to its list for what waits on them
+(`references/conversation-loop.md`, "The On lists", where no widget asks it). Input on
+the page wakes you, so there is nothing to wait for. Where your harness shows pages
+beside the chat, as Claude Desktop's Browser pane and Codex's `open_in_codex` do, open
+the URL there too. In Claude Code, make the last line `needs input: <what you need>`
+while the page asks the user anything and `result: <what you delivered>` once it
 doesn't, since the session list sorts by it.
 
 ## When the user responds
@@ -95,14 +123,24 @@ open work and open questions fill it, a decision you have acted on becomes a set
 record, and finished work shrinks to its outcome.
 
 The user's input reaches you only between your steps, and it comes before the work in
-hand. While you hold a page, keep each step you wait on to about a minute: run anything
-longer in the background, and give substantial work to a subagent while you stay free
-for the user.
+hand. While you hold a page, you and any fork answering a thread keep each step you wait
+on to about a minute. Run anything longer in the background, and end your turn if your
+harness wakes you when it finishes, or check on it a minute at a time. Give substantial
+work to a subagent, so that you stay free for the user. A full rewrite of a document
+goes to one without this session's history, so that it works from the material rather
+than from earlier drafts: give it the reader's question, the material, this file, any
+`user_instructions` and a directory of its own.
+
+A preference the user states for every page goes, once they agree, in the `instructions`
+string of `~/.config/leaf/config.toml`, which every harness's agents follow, or in the
+skill it names. When Leaf itself gets in the way, tell the user what you wanted to do
+and what stopped you, and offer to file an issue in the Leaf repository.
 
 ## Other work
 
 Read a reference when its subject comes up, unless its text is still in your context.
 
+- `SOUL.md`: what the user can count on from a page, for a call nothing here settles.
 - `references/conversation-loop.md`: work that runs past the turn, delegated work, a
   request no widget answers, and what the user has seen.
 - `references/authoring-on-me.md`: asking the user something in a thread, or on a page

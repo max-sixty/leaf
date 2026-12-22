@@ -145,8 +145,8 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   findings and grouped `browser.screens` views (`leaf page check`, `leaf package check`),
   page, widget, or thread state (`leaf page state`), page/package instructions and
   catalogues, `user_instructions` from `config.toml` (`machine.user_instructions`)
-  on `leaf page init`, `leaf page claim`, and non-persistent `leaf server start`
-  (via `hosting.handoff_page`), and raw event, inspection, or interaction records.
+  on `leaf page init` and, for a page already written, `leaf page claim` and
+  non-persistent `leaf server start` (via `hosting.handoff_page`), and raw event, inspection, or interaction records.
 - **Bounds and unbounded edges**: `READ_BYTES` and `READ_CHARS` page
   `leaf delivery read` and `leaf wait`; `MOST_SCREENS`, `MOST_ARRANGEMENT_SCREENS`,
   and `MAX_ARRANGEMENT_CHANGES` bound `browser.screens` captures and arrangement

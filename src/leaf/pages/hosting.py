@@ -654,7 +654,8 @@ def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`. A page served before it is written has
-    no source to be wrong, and `next` asks the agent to hand the URL over at once.
+    no source to be wrong, its `page init` just printed `user_instructions`, and `next`
+    asks the agent to hand the URL over at once.
 
     Updates still owed an answer are noted with the command that answers each.
     Returns an empty dict when this Leaf cannot write the page (for example,
@@ -668,7 +669,6 @@ def handoff_page(page_dir: Path) -> dict:
 
     if write_refusal(page_dir) is not None:
         return {}
-    instructions = user_instructions()
     written = (page_dir / "index.html").is_file()
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
@@ -696,6 +696,8 @@ def handoff_page(page_dir: Path) -> dict:
             " since they may not see this output. The page appears there when you first"
             " save index.html."
         )
+        return result
+    instructions = user_instructions()
     return {"user_instructions": instructions, **result} if instructions else result
 
 

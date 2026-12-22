@@ -477,10 +477,10 @@ sequenceDiagram
               <section id="loop-shell">
                 <h3>Write a page</h3>
                 <p id="instructions-skill">
-                  The agent reads Leaf’s skill and the reference for each step: page
-                  authoring before writing, and its handoff reference before handoff.
-                  These instructions set goals for the user’s experience and leave
-                  wording and presentation to the agent.
+                  The agent reads Leaf’s skill, and <code>leaf page reference</code>
+                  prints the elements and packages the page can use. These instructions
+                  set goals for the user’s experience and leave wording and presentation
+                  to the agent.
                   <a href="#agent-guidance">Agent instructions and notices</a>
                   lists every source of instructions and when the agent reads it.
                 </p>
@@ -500,21 +500,23 @@ sequenceDiagram
                 <p id="handoff-serving">
                   <code>leaf server start</code> starts the page’s HTTP server and
                   claims the page for the current agent session: that session receives
-                  its updates. The command returns a URL with an access key. The agent
-                  hands over the URL and ends its turn; the harness integration
+                  its updates. The command returns a URL with an access key, which the
+                  agent gives the user before it writes, and the first save opens there.
+                  When the page is done the agent ends its turn; the harness integration
                   continues watching.
                 </p>
                 <pre
                   id="handoff-commands"
                 ><code class="language-bash">leaf page init --package reading --package diagram ./review
+leaf page reference ./review
+leaf server start ./review
 # Write ./review/index.html with the harness's file tools.
 leaf page check ./review --render
 leaf page stamp ./review --text "Queue policy ready for review"
-leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"
-leaf server start ./review</code></pre>
+leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"</code></pre>
                 <p id="handoff-checkpoint">
                   This example is a record meant to be revisited, so the agent reviews
-                  and stamps it before handoff. A quick page needs only
+                  and stamps it before ending its turn. A quick page needs only
                   <code>leaf page check</code>.
                   <a href="#versions">Revisions</a> defines valid saves, stamps and
                   version addresses;

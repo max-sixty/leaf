@@ -4475,6 +4475,17 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
     assert (
         "## `img, video, audio`" in word.output and "## `[data-bound]`" in word.output
     )
+    # A package's name gives its part of the guide, and an element of a package the page
+    # doesn't select is read from that package, with the shape of the data it reads.
+    package = leaf("page", "reference", instruction_page, "instructed")
+    assert "Shared composition instructions." in package.output
+    assert "## `lf-instruction-owner`" in package.output
+    unselected = leaf("page", "reference", instruction_page, "lf-diff")
+    assert unselected.exit_code == 0, unselected.output
+    assert "`diff`, which would add" in unselected.output
+    assert (
+        "## `lf-diff`" in unselected.output and "## `unified-diff`" in unselected.output
+    )
     unknown = leaf("page", "reference", instruction_page, "lf-nothing")
     assert unknown.exit_code == 1 and "lf-instruction-owner" in unknown.output
     # Underlying candidate registry stays free of CLI-only `$instructions`.
@@ -4490,8 +4501,9 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
 def test_an_author_reads_a_pages_reference_in_one_command(added, tmp_path):
     """An author reads the reference as one Bash result, which Claude Code cuts to a
     2 KB preview past 30,000 characters, so it stays under that for the `ui` theme with
-    any other bundled package, and with the two a review takes together. A Fleet page is
-    its own script's to make rather than an author's."""
+    any other bundled package, and with the two a review takes together, with 1,000 left
+    for the user's instructions and what `server start` prints. A Fleet page is its own
+    script's to make rather than an author's."""
     page = tmp_path / "page"
     packages = ("ui", added, *(("playground",) if added == "diff" else ()))
     selected = [option for name in packages for option in ("--package", name)]
@@ -4499,7 +4511,7 @@ def test_an_author_reads_a_pages_reference_in_one_command(added, tmp_path):
     assert initialized.exit_code == 0, initialized.output
     guide = leaf("page", "reference", page)
     assert guide.exit_code == 0, guide.output
-    assert len(initialized.output) + len(guide.output) < 30_000
+    assert len(initialized.output) + len(guide.output) < 29_000
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4682,9 +4694,9 @@ def test_a_typescript_source_reaches_no_page(tmp_path):
 
 def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     """`instructions` in `config.toml` is returned stripped as `user_instructions` on
-    `cmd_init` and `handoff_page` (shared by `page claim` and non-persistent
-    `server start`), stays absent when unset or blank, ignores unknown keys
-    (including non-string ones), and refuses malformed TOML or a non-string value
+    `cmd_init` and, once the page is written, `handoff_page` (shared by `page claim` and
+    non-persistent `server start`), stays absent when unset or blank, ignores unknown
+    keys (including non-string ones), and refuses malformed TOML or a non-string value
     before creating a page directory."""
     config = machine_model.settings_path()
     page = tmp_path / "page"
@@ -4704,6 +4716,8 @@ def test_config_instructions_reach_init_and_handoff_only_when_set(tmp_path):
     )
     expected = "Load the leaf-preferences skill.\nPrefer ui."
     assert vendoring_model.cmd_init(page)["user_instructions"] == expected
+    assert "user_instructions" not in hosting_model.handoff_page(page)
+    (page / "index.html").write_text(leaf_page("Kept", '<p id="kept">Kept.</p>'))
     assert hosting_model.handoff_page(page)["user_instructions"] == expected
 
     uncreated = tmp_path / "never-made"

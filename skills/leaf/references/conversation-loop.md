@@ -1,43 +1,7 @@
 # Conversation loop
 
 Keep the user informed on the page and answer their updates there, following each event's
-`handling`. Chat replies do not change the page. [SOUL.md](../SOUL.md) says what the user
-can count on.
-
-## Work beside the conversation
-
-The parent session owns the Leaf conversation: answer the user, keep the page current, and
-direct workers doing substantive research, editing and testing. Keep direct answers, small
-edits, and review and integration of worker results with you.
-
-While a longer command, a wait on CI or your own background work runs, end your turn if your
-harness wakes you when it finishes, and otherwise check on it a minute at a time. A fork you
-give a thread message to keeps each step it waits on to a minute too, since the thread's
-later messages that you send it reach it only between its own steps.
-
-For substantial new material, such as a new section or a full rewrite of a document the page
-shows, start an author subagent, without this session's history where a brief can give it
-what it needs, so that it works from the material rather than from earlier drafts. Hand it
-the reader's question, the material behind each claim, the page's vocabulary, `SKILL.md`,
-any `user_instructions` and a fresh output directory (`mktemp -d`). Keep the live page with
-you and integrate the files it returns.
-
-A revision answering a user's message goes straight to the reply, which checks the saved
-source and refuses errors. `authoring-revisions.md` says how to revise a page the user has
-seen, and `page-checkpoints.md` when to stamp it and how to end it.
-
-## Preferences and problems
-
-When the user states a preference meant for every page, offer to add it to the
-`instructions` string in `~/.config/leaf/config.toml` (or
-`$XDG_CONFIG_HOME/leaf/config.toml`), which every harness's agents follow, or to the skill
-it names, and write it there when they agree. Use a TOML literal string (`'''...'''`) for
-text with several lines or backslashes, and keep a long guide in a skill that
-`instructions` names.
-
-When Leaf blocks the work through friction, ambiguity or a missing capability, tell the user
-what you wanted to do, how the interface blocked it and how a change would help other
-pages, and offer to file an issue in the Leaf repository.
+`handling`. Chat replies do not change the page.
 
 ## What the user sees
 
@@ -143,16 +107,15 @@ When input arrives:
 
 ## Long-running work
 
-Follow "Work beside the conversation" while workers run; review, integrate, update the
-page (`authoring-revisions.md`, "Keep the current page current"), and reply in the asking
-thread with links. Work needing its own user conversation belongs in its own session and
-page.
+Follow `SKILL.md`, "When the user responds", while workers run; review, integrate, update
+the page (`authoring-revisions.md`, "Keep the current page current"), and reply in the
+asking thread with links. Work needing its own user conversation belongs in its own
+session and page.
 
-Brief workers for the page shape you need: ask for each finding with the
-material it rests on, such as the lines of code or the cases behind a count, and for user decisions ask for
-decision material (the question, options titled by concrete outcomes rather than generic
-verbs like "Remove", and visual/behavioral results per `authoring-on-me.md`, "What a
-question holds").
+Brief workers for the page shape you need: ask for backing evidence with each finding
+(`SKILL.md`, "A good page"), and for user decisions ask for decision material (the
+question, options titled by concrete outcomes rather than generic verbs like "Remove",
+and visual/behavioral results per `authoring-on-me.md`, "What a question holds").
 
 Start every active item (including workers') so its line appears in its thread, On
 <your name>, and panel status. A start stands, with its age beside it, until you answer

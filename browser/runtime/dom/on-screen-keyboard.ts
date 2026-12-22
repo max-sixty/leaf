@@ -11,35 +11,28 @@
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { nextAnimation } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { layoutWindow } from "./geometry.js";
-
-let stated = 0;
-const stateKeyboard = (visual: VisualViewport) => {
-  const covered = Math.max(
-    0,
-    Math.round(layoutWindow().bottom - windowHeight() - visual.offsetTop),
-  );
-  if (covered === stated) return;
-  stated = covered;
-  const root = document.documentElement;
-  if (covered) setRuntimeRootStyle(root, "--lf-keyboard", `${covered}px`);
-  else removeRuntimeRootStyle(root, "--lf-keyboard");
-};
+import { layoutWindow, visualViewport } from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
-  const visual = window.visualViewport;
-  if (!visual) return;
+  let following = false;
+  let stated = 0;
   // Safari can move the window behind the keyboard after the last event it sends, so while
   // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
   // `scroll` on the visible viewport can take this loop's place.
-  let following = false;
   const follow = () => {
-    stateKeyboard(visual);
-    following = windowHeight() < layoutWindow().bottom;
+    const keyboard = layoutWindow().bottom - windowHeight();
+    following = keyboard > 0;
     if (following) nextAnimation(follow);
+    const covered = Math.max(0, Math.round(keyboard - visualViewport.offsetTop));
+    if (covered === stated) return;
+    stated = covered;
+    const root = document.documentElement;
+    if (covered) setRuntimeRootStyle(root, "--lf-keyboard", `${covered}px`);
+    else removeRuntimeRootStyle(root, "--lf-keyboard");
   };
-  visual.addEventListener("resize", () => {
+  visualViewport.addEventListener("resize", () => {
     if (!following) follow();
   });
+  follow();
 }

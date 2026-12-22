@@ -145,7 +145,7 @@ import {
   bindComparisonSelection,
   holdFailedSave,
   revisionBase,
-  stamped,
+  listed,
   versionPicker,
   versionToken,
 } from "./version-picker.js";
@@ -671,12 +671,11 @@ export const endComparison = ({ spoken = true }                       = {}) => {
     });
 };
 
-// A press names one stamped version, so pressing the current one again is the way off
+// A press names one listed revision, so pressing the current one again is the way off
 // it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
 // opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-const pressComparison = (version               ) => {
-  if (version === null) return;
-  const entry = stamped(version);
+const pressComparison = (revision        ) => {
+  const entry = listed(revision);
   if (!entry) return;
   return readAtom(selectedBaseAtom)?.revision === entry.revision
     ? endComparison()
@@ -769,9 +768,8 @@ export function createVersionController({
   // A stamped version is historical and always pins. The active working document owns
   // the live root, whether or not that revision has already received a stamp.
   let forceActivation = false;
-  const goVersion = (version        ) => {
-    if (version === runtime.currentStamp) return;
-    const target = stamped(version);
+  const goVersion = (revision        ) => {
+    const target = listed(revision);
     if (!target) return;
     const url = new URL(pageUrl(target.url.slice(1)));
     url.searchParams.set("pin", "");
@@ -1056,7 +1054,7 @@ export function createVersionController({
               return;
             }
             if (entry.active) goActive();
-            else if (entry.version !== null) goVersion(entry.version);
+            else goVersion(entry.revision);
           },
           compare: pressComparison,
           latest: goActive,

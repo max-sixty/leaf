@@ -43,12 +43,12 @@ export const PANEL_EVENTS = {
   // A version to show; the live latest revision, from an older one, as Open latest does;
   // and one to compare with.
   PressedVersion: {
-    version: Schema.NullOr(Schema.Number),
+    revision: Schema.Number,
     current: Schema.Boolean,
     active: Schema.Boolean,
   },
   PressedLatest: {},
-  PressedCompare: { version: Schema.NullOr(Schema.Number) },
+  PressedCompare: { revision: Schema.Number },
   // An error's press, and one error dismissed, or all of them (`id` null).
   PressedError: { id: Schema.Number },
   DismissedError: { id: Schema.NullOr(Schema.Number) },

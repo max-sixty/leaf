@@ -29,7 +29,7 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_probes import rendered
+from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import panel_tab, scroll_settled
 
 
@@ -159,6 +159,38 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
     # read once the press has drawn, well before its moment would end.
     rendered(page)
     assert "Show changes" not in (panel_field(page).get_attribute("placeholder") or "")
+
+
+def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
+    """Coming back to a page nobody has stamped says how much changed since the user's
+    last visit. Versions lists that visit and keeps it once they have looked away and
+    reloaded, and the next revision is counted from the page as they last saw it."""
+    url = live_url(serve(PAGE))
+    d = serve.page_dir
+    (d / "events.jsonl").write_text("")
+    page = open_page(browser, url)
+    marked = page.locator("main [data-lf-ins-block]")
+    visibility(page, "hidden")
+    wait_for_seen(d, [1], "leaving the page named no revision it showed")
+    revise(d, BETA)
+    visibility(page, "visible")
+    expect(page.locator(".lf-live")).to_have_text("1 change since your last visit")
+
+    visibility(page, "hidden")
+    wait_for_seen(d, [1, 2], "leaving the page named no revision it showed")
+    page.reload()
+    wait_until_ready(page)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    page.get_by_role("button", name="Compare with Your last visit").click()
+    expect(marked).to_have_count(1)
+    assert marked_ids(page) == ["b"]
+    page.keyboard.press("Escape")
+
+    visibility(page, "hidden")
+    revise(d, DELTA)
+    visibility(page, "visible")
+    expect(page.locator(".lf-live")).to_have_text("1 change since your last visit")
 
 
 def test_a_removal_stands_in_the_part_of_the_page_it_left(browser, serve):

@@ -26,9 +26,10 @@ After a fix, reopen only the captures it could change.
 An action on the page the user has goes into its log as theirs. To try a recorded action,
 run `leaf page init` with the same packages in a fresh directory, copy the authored files
 there and [serve that copy with a persistent lifetime](serving-pages.md#page-lifetime), so
-that your session doesn't claim it, and stop its server afterwards. Leaf's Python environment includes Playwright
-(`"$(leaf --root)/.venv/bin/python" -I`). A visible served page holds a request open for its
-updates, so a `networkidle` wait times out; wait for the element you are checking instead.
+that your session doesn't claim it, and stop its server afterwards. Leaf's Python
+environment includes Playwright (`"$(leaf --root)/.venv/bin/python" -I`). A visible served
+page holds a request open for its updates, so a `networkidle` wait times out; wait for the
+element you are checking instead.
 
 A fresh reader given just the request, the captures and the working page can spot what your
 own knowledge fills in. Use one for a durable record, a shared page, or an argument where a

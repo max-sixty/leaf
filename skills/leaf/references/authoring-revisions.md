@@ -42,7 +42,8 @@ The event log is the only store of the user's choices, added options, edits, mov
 suggestion outcomes, so leave them out of the markup. Once you have acted on one, update the
 page as the widget's instructions describe, such as marking a decided `lf-options` `settled`
 or folding a decided suggestion into prose. Keep the ids of the content you retain, and the
-meaning of what the user decided. To ask again about a decision, follow the registry's `$restated`.
+meaning of what the user decided. To ask again about a decision, follow the registry's
+`$restated`.
 
 ## Make changes easy to find
 

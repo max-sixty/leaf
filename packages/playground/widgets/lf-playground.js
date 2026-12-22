@@ -1146,7 +1146,7 @@ const namesIn = (host             , form                        ) =>
     control?.form === form ? [name] : [],
   );
 
-/** The first button that sends. */
+/** The button Enter presses. */
 const submitOf = (host             ) => submitsOf(host)[0];
 
 // A field its author wrote for a secret stays one whatever a script makes of it.
@@ -1334,8 +1334,8 @@ const hearing = (
     },
     { capture: true, signal },
   );
-  // Enter in a field sends nothing. The browser presses the first submit button for
-  // it, with no click count and focus still in the field.
+  // The browser presses the first submit button for Enter in a field, with no
+  // click count and focus still in the field. An answer that stands is sent instead.
   host.addEventListener(
     "click",
     (event) => {
@@ -1348,7 +1348,9 @@ const hearing = (
         return;
       }
       const at = document.activeElement;
+      const standing = submitsOf(host).find((each) => each.getAttribute(STANDING));
       if (
+        !standing ||
         target !== submitOf(host) ||
         !event.isTrusted ||
         event.detail !== 0 ||
@@ -1358,6 +1360,7 @@ const hearing = (
       )
         return;
       event.preventDefault();
+      if (standing.form) formMembers.requestSubmit.call(standing.form, standing);
     },
     { signal },
   );

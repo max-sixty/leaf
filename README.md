@@ -106,7 +106,7 @@ Then ask: “Use Leaf to write up the options for this change.”
   speech service, which in Chrome is Google's.
 - **Costs**: Leaf is free, and adds about 110 tokens to a session without a page. Pages
   use your agent's plan, and so do
-  [the model calls](https://leaf.page/how-it-works/#tokens-extra) that Leaf and a page's
+  [the model calls](https://leaf.page/how-it-works/#harness-forks) that Leaf and a page's
   widgets make.
 - **Updates**: an install is the `main` branch as it stood that day, with no numbered
   releases yet. In Claude Code, `claude plugin update leaf@leaf` fetches the newest, and an

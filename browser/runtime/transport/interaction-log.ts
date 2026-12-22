@@ -191,7 +191,7 @@ function describe(
           node: nodeIdentity(document.fullscreenElement),
         }
       : null;
-  // A password field's characters stay out, whatever else the trace keeps, and stay
+  // A password field's characters stay out, even of a full trace, and stay
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
   if (secret(target))
@@ -372,8 +372,8 @@ export class InteractionLog extends Context.Service<
           });
       };
 
-      // Input values, selected text and keyboard input go in the page's trace, for
-      // debugging (`observation_log.py` records the choice).
+      // The page's server keeps the structural fields of what follows, and the words
+      // only where the user set `full_trace` (`observation_log.kept`).
       const signal = yield* Effect.abortSignal;
       for (const type of [
         "pointerdown",

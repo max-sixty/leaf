@@ -6,7 +6,9 @@ import contextlib
 import itertools
 import json
 import os
+import re
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -22,12 +24,14 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     HELD_LEASES,
     PAGE,
+    PLUGIN_ROOT,
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
     claim_page,
     fetch,
     fixture_service,
+    hooks_ran_another_leaf,
     leaf,
     lock_contention,
     neighbour_page,
@@ -53,6 +57,7 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
+from leaf.log.event_log import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -786,6 +791,107 @@ assert records[0]["reason"] == "disabled"
     assert result.returncode == 0, result.stderr
 
 
+def test_a_server_whose_install_is_deleted_goes_on_serving(
+    initialized_page, tmp_path, spawn
+):
+    """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
+    server that copy started goes on running. A page of Leaf's own packages that was
+    open before still loads, takes a comment, shows a save, and runs a sample, with every
+    file of the copy and its environment gone."""
+    page_dir = initialized_page(
+        tmp_path / "page",
+        ("reading",),
+        (
+            "ONE PARAGRAPH",
+            lambda template: (template / "index.html").write_text(
+                "<!doctype html><html lang='en'><head><title>P</title></head>"
+                "<body><main><h1>Page</h1><p>Words.</p></main></body></html>"
+            ),
+        ),
+    )
+    install, deleted = tmp_path / "install", tmp_path / "deleted"
+    for part in ("src", "browser", "packages"):
+        shutil.copytree(
+            PLUGIN_ROOT / part,
+            install / part,
+            ignore=shutil.ignore_patterns("*.ts", "__pycache__"),
+        )
+    # The environment is this suite's own, so the process refuses itself its files
+    # rather than losing them.
+    (install / "src" / "sitecustomize.py").write_text(
+        f"""
+import os, sys
+
+def refuse(event, args, deleted={str(deleted)!r}):
+    if event in ("open", "import") and any(
+        isinstance(arg, str) and "site-packages" in arg for arg in args
+    ) and os.path.exists(deleted):
+        raise FileNotFoundError(f"deleted: {{args}}")
+
+sys.addaudithook(refuse)
+"""
+    )
+    process = spawn(
+        [
+            sys.executable,
+            *("-P", "-m", "leaf", "server", "run", "--lifetime", "persistent"),
+            str(page_dir),
+        ],
+        env={**os.environ, "PYTHONPATH": str(install / "src")},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    started = json.loads(process.stdout.readline())
+    assert started["runtime"]["path"] == str(install.resolve())
+    base, _, token = started["url"].partition("/?t=")
+    for path in ("/", "/api/state"):
+        assert fetch(f"{base}{path}", token=token)[0] == 200
+    shutil.rmtree(install)
+    deleted.touch()
+
+    status, document = fetch(f"{base}/", token=token)
+    assert status == 200, document
+    entry = re.search(rb'data-lf-entry="([^"]+)"', document)
+    assert entry is not None
+    for path in (
+        "/api/state",
+        "/registry.json",
+        entry[1].decode(),
+        "/api/inspect?revision=1",
+    ):
+        status, body = fetch(f"{base}{path}", token=token)
+        assert status == 200, (path, body)
+    for path, posted in (
+        (
+            "/api/event",
+            {"kind": "comment", "revision": 1, "text": "Is **this** `kept`?"},
+        ),
+        (
+            "/api/samples",
+            {
+                "source": "<!doctype html><html lang='en'><head><title>S</title></head>"
+                "<body><main><h1>Sample</h1></main></body></html>"
+            },
+        ),
+    ):
+        status, body = fetch(
+            f"{base}{path}", data=json.dumps(posted).encode(), token=token
+        )
+        assert status == 200, (path, body)
+    # A comment refused for its layer answers 200 too, so the log says it landed.
+    assert read_events(page_dir)[-1]["text"] == "Is **this** `kept`?"
+    source = page_dir / "index.html"
+    source.write_text(source.read_text().replace("</main>", "<p>Saved.</p></main>"))
+    status, body = fetch(f"{base}/api/state", token=token)
+    state = json.loads(body)
+    assert (status, state["source_error"]) == (200, None)
+    assert b"Saved." in fetch(f"{base}/", token=token)[1]
+    hosting_model.cmd_stop(page_dir)
+    process.communicate(timeout=STATED_TIMEOUT)
+    assert process.returncode == 0
+
+
 def follow(page_dir: Path, server_id: str, asking: dict):
     """Run `server _follow` for the server `server_id` names, as a server that
     accepts the answer as it hears it, which it keeps at `asking["server"]` while the
@@ -804,23 +910,13 @@ def follow(page_dir: Path, server_id: str, asking: dict):
         )
 
 
-@pytest.mark.parametrize("hooks_run", ["this Leaf", "another Leaf"])
-def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
-    claimed, monkeypatch, hooks_run
-):
+def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(claimed, monkeypatch):
     """An update that moves the page protocol leaves the page at the old one, which
     the new copy can't serve. `server _follow` renews it first, for the session
     holding the page, as that session's next hook would, and queues what holds the
     renewal back for the session. The renewal restarts the server, so the follow
-    finds another server in place of the one that asked and restarts nothing more.
-    Where the session's hooks run another Leaf, the page stays at the protocol they
-    read."""
-    sessions_model.record_hook_seen(
-        "s1",
-        Path("/another/leaf")
-        if hooks_run == "another Leaf"
-        else cleanup_model.PLUGIN_ROOT,
-    )
+    finds another server in place of the one that asked and restarts nothing more."""
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     fixture_service(claimed, available_loopback_port(), "session")
     claim = service_model.page_claim(claimed)
     assert claim is not None
@@ -847,13 +943,26 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     monkeypatch.setattr(vendoring_model, "renew_layer", renew)
     monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
     assert follow(claimed, "fixture-server", {}).exit_code == 0
-    if hooks_run == "another Leaf":
-        assert renewals == []
-        assert agent_queue_model.waking("s1") == []
-        return
     assert renewals == [(claimed, harness_model.claim_harness(claim))]
     assert starts == [], "the follow restarted the renewed server again"
     assert agent_queue_model.waking("s1") == [str(held_back)]
+
+
+def test_a_follow_leaves_a_page_at_the_protocol_its_sessions_hooks_read(
+    claimed, tmp_path
+):
+    """A server another harness's copy started can serve a page a session took since.
+    Once a copy at a later page protocol replaces that one in place, its follow
+    leaves the page as the session's own hooks read it, and its server running."""
+    hooks_ran_another_leaf("s1", tmp_path / "copy")
+    serving(claimed, available_loopback_port(), "session")
+    foreign = vendored_at_another_protocol(claimed)
+
+    assert follow(claimed, "fixture-server", {}).exit_code == 1
+    layer = json.loads((claimed / schema_model.LAYER_FILE).read_text())
+    assert layer["format"] == f"leaf-layer/{foreign}"
+    running = server_model.running_server(claimed)
+    assert running is not None and running["server_id"] == "fixture-server"
 
 
 def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):

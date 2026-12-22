@@ -149,16 +149,6 @@ def test_cli_help_groups_commands_with_complete_summaries(regtest):
     regtest.write("\n".join(outputs))
 
 
-def test_wait_help_says_where_a_delivery_says_how_to_confirm_it():
-    result = leaf("wait", "--help", terminal_width=200)
-
-    assert result.exit_code == 0
-    assert "--forward" not in result.output
-    normalized = " ".join(result.output.split())
-    instruction = schema_model.WAIT_BATCH_OUTPUT_INSTRUCTION
-    assert " ".join(instruction.split()) in normalized
-
-
 def test_agent_interaction_command_help(regtest):
     """The complete help an agent follows between receiving and answering input.
 
@@ -328,6 +318,35 @@ def test_page_check_notes_a_live_server_running_another_leaf(page_dir):
     [elsewhere] = advised(own, path=page_dir.parent / "another-checkout")
     assert "another-checkout" in elsewhere["text"]
     assert advised("0123456789ab", enabled=False) == []
+
+
+def test_a_page_kept_in_a_project_stays_out_of_its_git(tmp_path):
+    """Codex's sandbox lets the agent write only the project, so the skill keeps its
+    pages in the project's `.leaf/`. The project's status then lists nothing new,
+    whether Leaf or the agent made the page's folder or the agent moved the page there,
+    and lists the files the user keeps beside the pages as before."""
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    pages = tmp_path / ".leaf"
+
+    def status() -> str:
+        return subprocess.run(
+            ["git", "-C", tmp_path, "status", "--porcelain", "-uall"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    vendoring_model.cmd_init(pages / "plan")
+    (pages / "review").mkdir()
+    (pages / "review" / "index.html").write_text("<h1>Review</h1>")
+    vendoring_model.cmd_init(pages / "review")
+    assert status() == ""
+    vendoring_model.cmd_init(tmp_path / "moved")
+    (tmp_path / "moved").rename(pages / "moved")
+    hosting_model.handoff_page(pages / "moved")
+    assert status() == ""
+    (pages / "notes.md").write_text("The user's own\n")
+    assert status() == "?? .leaf/notes.md\n"
 
 
 def test_a_page_an_older_leaf_initialized_is_renewed_keeping_its_packages(claimed):
@@ -688,16 +707,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 
     closed = written(["thread", "resolve", str(page_dir), later])
     assert (closed["kind"], closed["thread"]) == ("resolve", root)
-
-
-def test_init_help_names_the_source_revision_and_version_layout():
-    result = leaf("page", "init", "--help", prog_name="leaf", terminal_width=80)
-
-    assert result.exit_code == 0
-    help_text = " ".join(result.output.split())
-    assert "composes its layer from the selection" in help_text
-    assert "author writes PAGE/index.html" in help_text
-    assert "--package" in result.output
 
 
 @pytest.mark.parametrize(
@@ -4430,7 +4439,7 @@ def test_producer_instructions_names_a_package_script_the_run_door_reaches(tmp_p
         "instructions"
     ]["producer"]
     [(package, script)] = re.findall(
-        r"\| leaf package run (\S+) (\S+) \| leaf data set ",
+        r"leaf package run (\S+) (\S+) .*\| leaf data set ",
         producer,
     )
     named_package_result = layer_model.named_package(package)

@@ -126,7 +126,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     field = panel_field(page)
     page.locator("#h").evaluate("el => getSelection().selectAllChildren(el)")
     comment = selection_field(page)
-    expect(comment).to_have_attribute("placeholder", re.compile("^“Undo”"))
+    expect(comment).to_have_attribute("placeholder", re.compile("^Comment on “Undo”"))
     expect(exit_design).to_be_visible()
     # The row is measured at rest: the panel's parts slide to their new places, past
     # the row's end on the way.

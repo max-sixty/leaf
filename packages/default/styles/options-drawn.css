@@ -42,7 +42,7 @@
         var(--lf-key-badge-room) + var(--lf-sp-1) + var(--lf-key-badge-size)
       );
       min-height: var(--lf-key-badge-size);
-      margin-block: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
+      margin: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
       margin-inline-start: var(--lf-sp-1);
       margin-inline-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
       padding-inline-end: calc((var(--lf-key-badge-size) - var(--lf-option-mark)) / 2);
@@ -111,12 +111,10 @@
   }
   /* Done is the group's last row, and a stack keeps no room between its rows for a reach,
    * so its face is the floor's height where that is taller than the line, and it hangs
-   * none (surfaces.css). It is its digit's containing block only while the digit shows:
-   * a positioned box is one Chromium's hit test visits on every call. Its digit stands
-   * in the options' digit column, centred on the button, and at a card's end where its
-   * options are cards. */
+   * none (surfaces.css). Its digit stands in the options' digit column, centred on the
+   * button, and at a card's end where its options are cards. */
   :scope > lf-options-done > .lf-done {
-    position: static;
+    position: relative;
     width: 100%;
     padding-block-start: max(
       4px,
@@ -128,9 +126,6 @@
     );
     &::after {
       content: none;
-    }
-    &:has(> .lf-key-badge:not(:empty)) {
-      position: relative;
     }
   }
   :scope > lf-options-done > .lf-done > .lf-key-badge {

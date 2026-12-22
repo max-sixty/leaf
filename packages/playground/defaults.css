@@ -846,7 +846,8 @@ lf-playground-output output {
  * leaving narrow-rail labels unclipped at rest. */
 @media not (pointer: coarse) {
   lf-playground > footer.lf-playground-actions > .lf-playground-submit {
-    padding-inline: var(--lf-playground-submit-key-pad);
+    padding-inline-start: var(--lf-playground-submit-key-pad);
+    padding-inline-end: var(--lf-playground-submit-key-pad);
   }
 
   @container lf-playground-controls (width >= 34rem) {
@@ -854,7 +855,8 @@ lf-playground-output output {
       > .lf-playground-controls
       > footer.lf-playground-actions
       > .lf-playground-submit {
-      padding-inline: var(--lf-playground-submit-key-pad);
+      padding-inline-start: var(--lf-playground-submit-key-pad);
+      padding-inline-end: var(--lf-playground-submit-key-pad);
     }
   }
 }

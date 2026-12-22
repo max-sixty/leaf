@@ -1005,10 +1005,12 @@ class WebsiteCodexHarness:
 
     def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
         """Continue a page this container restored, as it first opens it, from what the
-        container before it left unanswered."""
-        threading.Thread(
-            target=self._continue_page, args=(page_dir, (), publish), daemon=True
-        ).start()
+        container before it left unanswered. A page that owes nothing starts no scan,
+        which could take a comment sent meanwhile before the Worker counts its start."""
+        if next_unaccepted_agent_event(page_dir) is not None:
+            threading.Thread(
+                target=self._continue_page, args=(page_dir, (), publish), daemon=True
+            ).start()
 
     def _continue_page(
         self,

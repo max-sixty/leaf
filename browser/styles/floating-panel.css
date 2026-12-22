@@ -258,9 +258,6 @@
   .lf-floating-panel[data-lf-flipped] .lf-fp-ready {
     order: 1;
   }
-  .lf-floating-panel[data-lf-rest="mark"] .lf-fp-ready {
-    display: none;
-  }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
      (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
@@ -1105,6 +1102,7 @@
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
+    .lf-fp-ready,
     .lf-fp-opened {
       display: none;
     }

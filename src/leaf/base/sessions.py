@@ -24,10 +24,11 @@ compare-and-swap revision. `end_session` and `end_harness_instance` retire runti
 observations alongside lifecycle transitions, and `note_pointed` validates against
 the current lifecycle record under that shared lock.
 
-The session lock also serializes Codex transport reservation, making its
-revision a compare-and-swap token for observations. Lock order is page then
+A record's revision is a compare-and-swap token for observations: a hook or Codex's
+adapter that read the session acts only while the record still stands as it read it.
+Lock order is page then
 session. Session transitions never acquire page locks; only short state
-publications, reservations, and the commit's `claim_is_active` check
+publications and the commit's `claim_is_active` check
 (`transaction.PageTransaction.publishing_claim`) run under the session lock.
 """
 
@@ -163,8 +164,9 @@ SESSION_RUNTIME = Record(
         "One harness session's hook and runtime observations, in the state home's "
         "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
         "instance, the Leaf root its hooks last ran, when its tool boundaries last "
-        "checked status lines, the pages a hook pointed its open turn at, and "
-        "since when a dialog in its own terminal has held its turn.",
+        "checked status lines, the pages a hook pointed its open turn at, what a watch "
+        "last woke it for, and since when a dialog in its own terminal has held its "
+        "turn.",
         object_schema(
             {},
             {
@@ -194,6 +196,16 @@ SESSION_RUNTIME = Record(
                         }
                     ),
                 ),
+                "woken": described(
+                    "By page, the newest event of the input a watch last woke the "
+                    "session for, and how many times it has (`count_input_wake`).",
+                    {
+                        "type": "object",
+                        "additionalProperties": object_schema(
+                            {"newest": STRING, "wakes": {"type": "integer"}}
+                        ),
+                    },
+                ),
                 "dialog": described(
                     "When a dialog the user answers in the session's own terminal was "
                     "first seen open, absent while none is (`note_dialog`).",
@@ -202,7 +214,7 @@ SESSION_RUNTIME = Record(
             },
         ),
     ),
-    since=72,
+    since=73,
 )
 
 
@@ -298,6 +310,11 @@ def _status_due(record: dict | None) -> bool:
     return checked is None or time.time() - checked >= STATUS_RENEWAL.total_seconds()
 
 
+def status_check_due(session_id: str) -> bool:
+    """Whether `take_status_check` would claim this interval's check now."""
+    return _status_due(session_runtime(session_id))
+
+
 def take_status_check(session_id: str, *, deadline: float | None = None) -> bool:
     """Claim this renewal interval's status-line check (`hook_transport.status_reminders`),
     returning True at most once each `STATUS_RENEWAL`.
@@ -305,7 +322,7 @@ def take_status_check(session_id: str, *, deadline: float | None = None) -> bool
     An interval still fresh costs a single unlocked read, so tool hooks import no
     page model when nothing is due. A session lock held past `deadline` skips
     rather than waiting past the hook's timeout."""
-    if not _status_due(session_runtime(session_id)):
+    if not status_check_due(session_id):
         return False
     return _update_runtime(
         session_id,
@@ -313,6 +330,22 @@ def take_status_check(session_id: str, *, deadline: float | None = None) -> bool
             {**cur, "status_checked_at": time.time()} if _status_due(cur) else None
         ),
         deadline=deadline,
+    )
+
+
+def input_wakes(session_id: str, page: str, newest: str) -> int:
+    """How often a watch has woken the session for input of `page` whose newest event is
+    `newest`. Newer input starts a count of its own."""
+    woken = ((session_runtime(session_id) or {}).get("woken") or {}).get(page)
+    return woken["wakes"] if woken and woken["newest"] == newest else 0
+
+
+def count_input_wake(session_id: str, page: str, newest: str) -> None:
+    """Count a wake for that input, as a watch gives it (`session.MAX_INPUT_WAKES`)."""
+    counted = {"newest": newest, "wakes": input_wakes(session_id, page, newest) + 1}
+    _update_runtime(
+        session_id,
+        lambda cur: {**cur, "woken": {**cur.get("woken", {}), page: counted}},
     )
 
 
@@ -334,12 +367,12 @@ def note_pointed(
     pages: dict[str, int],
     *,
     deadline: float,
-) -> None:
+) -> bool:
     """Note that the session's turn `turn`, which opened at `opened`, was pointed
     at each page's input through the log position `pages` gives it, unless that turn
-    has since ended or opened again (`session_record`). A session lock still held at
-    `deadline` leaves the note unwritten, since a hook that waited on it could
-    outlive its timeout and lose the pointer itself."""
+    has since ended or opened again (`session_record`), and return whether it was noted.
+    A session lock still held at `deadline` leaves the note unwritten, since a hook that
+    waited on it could outlive its timeout and lose the pointer itself."""
 
     def add_pages(cur: dict) -> dict | None:
         lifecycle = session_record(session_id)
@@ -366,7 +399,7 @@ def note_pointed(
             },
         }
 
-    _update_runtime(session_id, add_pages, deadline=deadline)
+    return _update_runtime(session_id, add_pages, deadline=deadline)
 
 
 def note_dialog(session_id: str, shown: bool) -> None:
@@ -482,6 +515,25 @@ def renew_turn(record: dict) -> dict:
     """Renew the open turn of `record`, a trusted prompt or tool observation, under
     the caller's session lock: `turn_opened` dates its last renewal."""
     return write_session({**record, "turn_opened": now_iso()})
+
+
+def step_turn(record: dict) -> dict:
+    """Renew the open turn of `record` at one of its tool steps, under the caller's
+    session lock. The pages a hook pointed the turn at stay pointed at
+    (`pointed_pages`), which a prompt that opens the turn again gives up."""
+    renewed = renew_turn(record)
+    runtime = session_runtime(record["id"]) or {}
+    pointed = runtime.get("pointed")
+    if (
+        pointed is not None
+        and pointed["turn"] == record["turn"]
+        and pointed["opened"] == record["turn_opened"]
+    ):
+        SESSION_RUNTIME.write(
+            session_file(record["id"], RUNTIME_SUFFIX),
+            {**runtime, "pointed": {**pointed, "opened": renewed["turn_opened"]}},
+        )
+    return renewed
 
 
 def advance_turn(
@@ -690,8 +742,7 @@ def _retire(session_id: str) -> None:
     (`leases.take_lease`), so none starts on a file removed under it, and a
     taker of the session lock held here does the same (`flocked`). A failed
     takeover that restores a claim naming the session after this finds it ended
-    either way. Directories, such as a Codex task's delivery records, are their
-    owner's to retire."""
+    either way. Directories are their owner's to retire."""
     if held_claims(session_id):
         SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
         return

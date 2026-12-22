@@ -192,13 +192,8 @@ def open_as_user(run: Run, url: str) -> None:
     checks the user's window. Without this view the browser user first opens the
     page in the comment phase, and until then every render check reads the fixed
     laptop window rather than the user's stated one: authors can hunt for a way to
-    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source. Browsers
-    driven by a script send no reader snapshot (`runtime/panel/reader.js`), so the
-    tab says it is not driven, standing in for the user's own browser."""
+    change it, setting `LEAF_RENDER_VIEWPORT` and grepping Leaf's source."""
     with headless_shell() as browser, tab(browser, run.journey_window) as view:
-        view.add_init_script(
-            "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-        )
         load(view, url)
         deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
         while read_reader(run.authored_page) is None:

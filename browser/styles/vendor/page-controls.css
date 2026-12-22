@@ -17,10 +17,6 @@
   display: inline-block;
 }
 
-:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"])) {
-  text-align: start;
-}
-
 :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
   color: var(--lf-accent);
   border-color: color-mix(in srgb, var(--lf-accent) 45.0%, var(--lf-card));

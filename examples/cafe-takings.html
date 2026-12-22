@@ -179,14 +179,12 @@
         font-size: var(--lf-t-6);
         text-align: end;
       }
-      #shift button {
-        margin-block-start: var(--lf-sp-2);
+      /* Leaf writes under the button whether the shift was sent, beside an Undo. */
+      #shift form > button {
+        display: block;
+        margin: var(--lf-sp-3) 0 2.6rem auto;
+        padding: var(--lf-sp-2) var(--lf-sp-4);
         border: 1px solid var(--lf-accent);
-        background: var(--lf-accent);
-        color: var(--lf-card);
-      }
-      #shift button[data-lf-playground-submit="chosen"] {
-        background: transparent;
         color: var(--lf-accent);
       }
       .small-print {
@@ -261,8 +259,8 @@
             to see what you’d lose.
           </p>
         </hgroup>
-        <lf-playground id="shift"
-          ><form data-width="wide">
+        <lf-playground id="shift">
+          <form data-width="wide">
             <div id="week">
               <div>
                 <p id="loss" aria-live="polite" aria-atomic="true">
@@ -778,13 +776,15 @@
                 </p>
               </div>
             </div>
-            <lf-playground-output
-              >Cut <output for="shift"></output> from the first week of January. Write
-              the new rota and a notice for the door.</lf-playground-output
-            >
+            <div hidden>
+              <lf-playground-output
+                >Cut <output for="shift"></output> from the first week of January. Write
+                the new rota and a notice for the door.</lf-playground-output
+              >
+            </div>
             <button>Cut this shift</button>
-          </form></lf-playground
-        >
+          </form>
+        </lf-playground>
         <p class="small-print" id="shift-limits">
           Each figure is what the shift takes in an average week since 12 October, when
           weekday lunches fell. Those weeks are the darker end of each chart. Food and

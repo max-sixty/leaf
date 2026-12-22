@@ -88,6 +88,7 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
+    expect(page).to_have_title("Stress-test a deployment notification")
     expect(page.locator(".lf-floating-panel")).to_be_hidden()
 
 

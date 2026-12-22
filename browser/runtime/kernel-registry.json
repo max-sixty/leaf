@@ -1,6 +1,6 @@
 {
   "$public-modules": {
-    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md describes the capabilities of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
+    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md names the source that describes each of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
     "paths": [
       "/vendor/effect-ui.js",
       "/runtime/widget-api.js",
@@ -246,7 +246,7 @@
       "figcaption",
       "summary"
     ],
-    "why-blocks": "The browser treats a text block as the unit of prose a reader is in, and a revision diff compares blocks. None is phrasing, so a text block's words stand apart from the words beside it (`why-phrasing`): `<p>a</p><p>b</p>` reads \"a b\".",
+    "why-blocks": "The browser treats a text block as the unit of prose a reader is in. None is phrasing, so a text block's words stand apart from the words beside it (`why-phrasing`): `<p>a</p><p>b</p>` reads \"a b\".",
     "phrasing": [
       "a",
       "abbr",
@@ -305,7 +305,7 @@
       "video",
       "wbr"
     ],
-    "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.mjs`). Both readings read it (`enter` in readings/passages.js, `passages.py`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves.",
+    "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.mjs`). Both readings read it (`enter` in readings/passages.js, `passages.py`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves. It also decides what a version comparison marks: the element that changed words are read in, whatever its tag.",
     "context": 24,
     "why-context": "How many characters of context a selection's anchor keeps on each side of its quote at first. The browser knows which occurrence the user selected, and widens the context until the resolver finds that one. An agent's quote carries the context around the one copy the page's files hold, and none where they hold the words zero or several times, so then only a sole copy answers it.",
     "closing": ".,;:!?…)]}'’”»",

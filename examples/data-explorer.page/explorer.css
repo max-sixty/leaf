@@ -112,6 +112,7 @@ lf-planet-explorer .plot {
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
 }
 lf-planet-explorer .plot svg {
   position: absolute;
@@ -127,7 +128,8 @@ lf-planet-explorer .plot path {
   vector-effect: non-scaling-stroke;
 }
 lf-planet-explorer .plot path.rest {
-  stroke: rgb(255 255 255 / 0.13);
+  /* Opaque, since WebKit adds up the dots of a translucent path where they overlap. */
+  stroke: color-mix(in srgb, white 13%, var(--sky));
   stroke-width: 3px;
 }
 lf-planet-explorer :is(.grid-x, .grid-y) {
@@ -397,6 +399,8 @@ lf-planet-explorer .name input {
   border: 1px solid var(--track);
   border-radius: 7px;
   background: var(--field);
+  /* 16px under a finger, or iOS zooms the page onto the field and leaves it zoomed. */
+  font-size: max(var(--lf-entry-floor), 1em);
 }
 lf-planet-explorer .value {
   position: relative;
@@ -445,6 +449,7 @@ lf-planet-explorer .bars {
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
 }
 lf-planet-explorer .bin {
   display: flex;
@@ -581,9 +586,11 @@ lf-planet-explorer .strip.end span {
   right: calc(100% * (1 - var(--at)) + 9px);
   left: auto;
 }
-/* A row reached by Tab stops below the filters that stick above it. */
-lf-planet-explorer .ask {
+/* A row reached by Tab or a link stops below the filters that stick above it. */
+lf-planet-explorer :is(.row, .ask) {
   scroll-margin-top: calc(var(--summary) + 172px);
+}
+lf-planet-explorer .ask {
   display: grid;
   place-items: center;
   width: 30px;
@@ -606,6 +613,7 @@ lf-planet-explorer .more {
   border-radius: 8px;
   color: var(--lf-ink);
   font-size: 14px;
+  white-space: nowrap;
 }
 lf-planet-explorer .nothing p {
   padding: 20px 0 10px;
@@ -673,6 +681,13 @@ lf-planet-explorer .change b {
     --plot: 250px;
     --summary: 88px;
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Too wide for either side, a planet's card slides along the chart to stay inside it. */
+  lf-planet-explorer .callout .card,
+  lf-planet-explorer .callout.left .card {
+    left: 0;
+    right: auto;
+    translate: calc(-100% * var(--x));
   }
   lf-planet-explorer .summary {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -755,7 +770,7 @@ lf-planet-explorer .change b {
   lf-planet-explorer .row {
     height: 38px;
   }
-  lf-planet-explorer .ask {
+  lf-planet-explorer :is(.row, .ask) {
     scroll-margin-top: calc(var(--summary) + 8px);
   }
   lf-planet-explorer .row.names {

@@ -12,6 +12,7 @@ from interact_support import (
     PAGE_GROUP,
     ModelPage,
     _start,
+    activity_reading,
     append_carried_log_record,
     append_command,
     claim_page,
@@ -20,6 +21,7 @@ from interact_support import (
     delivered,
     freeze_events,
     fresh_process,
+    held_by_pi,
     last_deliverable_seq,
     owed,
     owed_answers,
@@ -811,7 +813,11 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
         {
             **action,
             "verb": "choose",
-            "detail": {"values": {"tone": "urgent"}, "instruction": "Build it."},
+            "detail": {
+                "values": {"tone": "urgent"},
+                "changed": ["tone"],
+                "instruction": "Build it.",
+            },
             "answered": True,
         }
     )
@@ -984,14 +990,10 @@ def test_quiet_exact_workflow_reads_blocked_quiet(claimed):
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "new input"}
     )
-    declare_work(
-        claimed,
-        "reading it",
-        item=comment["id"],
-        ts=(datetime.now().astimezone() - timedelta(minutes=20)).isoformat(),
-    )
+    declare_work(claimed, "reading it", item=comment["id"], session="s2")
 
-    [workflow] = page_state(claimed)["workflows"]
+    later = datetime.now().astimezone() + timedelta(minutes=20)
+    [workflow] = activity_reading(claimed, later.isoformat())["workflows"]
     assert (workflow["state"], workflow["reason"]) == ("stalled", "quiet")
 
 
@@ -1261,8 +1263,9 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
     assert [item["input"] for item in again["workflows"]] == [retry["id"]]
 
 
+@held_by_pi
 def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
-    claimed, printing, capsys
+    claimed, capsys
 ):
     page_dir = claimed
     session = service_model.page_claim(page_dir)
@@ -1302,7 +1305,7 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
     assert owed(selecting) == []
     assert selecting["workflows"] == []
     assert transaction_model.unacknowledged(events_model.read_events(page_dir), 0) == []
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
     answered = append_command(
@@ -1322,9 +1325,8 @@ def test_settling_a_thread_widget_move_does_not_revive_its_superseded_move(
     assert [item["input"] for item in owed(completed)] == [answered["id"]]
     sessions_model.prompt_turn("s1")
     receive_through(page_dir, last_deliverable_seq(page_dir))
-    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     blocked = json.loads(capsys.readouterr().out)
-    assert "decision" not in blocked
     assert "1 acknowledged user update with no answer" in continued(blocked)
     assert answered["id"] in continued(blocked)
 

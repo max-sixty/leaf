@@ -28,6 +28,7 @@ import type { createUndo } from "../records/undo.js";
 import type { createOnListActions } from "../state/on-list-api.js";
 import { inlineText, type Inline } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
+import { commentOnTarget } from "../annotations/composing/box-acts.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -118,14 +119,17 @@ const planFace = (step: ServedPlanStep) =>
   step.state === "ended" ? (step.outcome ?? "done") : step.state;
 
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
-// says so in the word its item says on every other surface.
+// says so in the word its item says on every other surface, and one waiting on the user
+// says that.
 const planWord = (step: ServedPlanStep) =>
   step.state === "stalled" ||
   step.state === "on_hold" ||
   step.state === "later" ||
   step.reason !== null
     ? ownTaskWord(step).text
-    : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
+    : step.state === "waiting" && step.next_actor === "user"
+      ? "Waiting on me"
+      : PLAN_STATES[step.state === "ended" ? (step.outcome ?? "done") : step.state];
 
 // Each goal counts its children (plans.py). A task at the top of the plan
 // is also a step in its own right, including on a plan with no headings.
@@ -261,13 +265,11 @@ export function createOnLists({
   onListActions,
   withdraw,
   onMe,
-  commentOnTarget,
   hasPrimaryReader,
 }: {
   onListActions: ReturnType<typeof createOnListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   onMe: ReturnType<typeof createOnListWalk>["onMe"];
-  commentOnTarget: (target: NonNullable<ReturnType<typeof aimTargetAt>>) => unknown;
   // Whether the page's threads are drawn by the panel's own reader (thread.js).
   hasPrimaryReader: () => boolean;
 }) {

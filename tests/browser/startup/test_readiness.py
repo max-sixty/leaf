@@ -9,9 +9,15 @@ import pytest
 from in_page import checkpoint, startup_readiness
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
-from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
+from render_cases_interaction import (
+    QUESTION_PAGE,
+    SHORT_SUGGESTION,
+    SUGGESTION_PAGE,
+    live_url,
+    panel_comment,
+)
 from render_cases_layout import CODE_DIFF
-from render_cases_navigation import FIRST_PRESENTATION, _publish
+from render_cases_navigation import FIRST_PRESENTATION, _publish, compose
 from render_cases_widgets import (
     CHART_PAGE,
     GENERIC_VISUAL_LAYER,
@@ -29,6 +35,7 @@ from render_harness import (
     holding,
     is_problem,
     leaf_page,
+    navigate,
     open_page,
     open_threads,
     open_versions,
@@ -40,9 +47,13 @@ from render_harness import (
     panel_view,
     refuse,
     reported_browser_errors,
+    resized,
     said,
+    scroll_settled,
     selection_field,
     sending,
+    stamp_page,
+    stored_drafts,
     take_browser_errors,
     told,
     watched,
@@ -401,6 +412,50 @@ def test_a_page_script_hears_the_page_interface_once_leaf_has_drawn_the_page(
     assert heard == [{"upgraded": False, "tally": True if widget else None}]
 
 
+def test_a_page_goes_live_though_its_reopened_draft_has_no_room(
+    browser, serve, one_user
+):
+    """A comment left half written reopens on the next visit. In a window too short to
+    stand its box in, the page still presents and hears what the agent does, and the box
+    stands once the window has room."""
+    url = live_url(serve(LONG_PAGE))
+    first = open_page(browser, url, context=one_user)
+    compose(first, "#p0", "Half a thought")
+    stored_drafts(first)
+    first.close()
+
+    page = one_user.new_page()
+    page.set_viewport_size({"width": 1200, "height": 8})
+    navigate(page, url)
+    box = page.locator(".lf-anchored-comment-box")
+    expect(box).not_to_have_attribute("data-lf-placement", re.compile("."))
+    panel_comment(serve.page_dir, "The agent's note", {"element": "p1"}, "agent")
+    told(page)
+    expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(1)
+
+    resized(page, 1200, 900)
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("value", "Half a thought")
+
+
+def test_a_reopened_draft_keeps_a_new_version_where_it_opened(browser, serve, one_user):
+    """A visit to a page revised since the tab left it returns to the old reading place,
+    unless a half-written comment reopens: the page then stays by its box."""
+    url = live_url(serve(LONG_PAGE))
+    page = open_page(browser, url, context=one_user)
+    compose(page, "#p0", "Half a thought")
+    page.keyboard.press("Escape")
+    stored_drafts(page)
+    page.evaluate("() => scrollTo(0, 2500)")
+    scroll_settled(page)
+    page.goto("about:blank")
+    stamp_page(serve.page_dir, LONG_PAGE.replace("Paragraph 40.", "Part 40."), "v2")
+    navigate(page, url)
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    assert page.evaluate("scrollY") == 0
+
+
 def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
     """A startup fault leaves useful HTML plus an error, not a blocking sheet."""
     url = serve(SHORT_SUGGESTION)
@@ -720,7 +775,7 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
 
 
 # The notice the readable page a failed entry module leaves shows.
-WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+WAITING = "Leaf couldn't start. This page reloads when it can."
 
 
 def recover_from_a_failed_entry(page, replacement, meanwhile):
@@ -2504,13 +2559,12 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=40)
 
 
-def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
+def test_a_comment_sent_while_a_runtime_reload_is_deferred_reaches_the_log(
     browser, serve
 ):
-    """Submitting an anchored comment box with Cmd+Enter while a forced runtime reload is deferred
-    triggers the reload without losing the submitted words: `postEvent` short-circuits
-    once a delivery reload is armed, and the reloaded document restores the unsent draft
-    in the anchored comment box rather than dropping it."""
+    """The user typing holds a reload onto an updated Leaf back. Their Send goes to the
+    log as any other does, and the page then reloads by itself, with the comment on it
+    and its box empty."""
     url = serve(
         leaf_page(
             "Deferred submit",
@@ -2540,13 +2594,43 @@ def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
     page.unroute("**/registry.json")
 
     assert page.evaluate("performance.timeOrigin") != original_document
-    expect(page_comment(page)).to_have_js_property(
-        "value", "Keep these words across reload"
-    )
-    assert all(
-        event.get("text") != "Keep these words across reload"
+    expect(page_comment(page)).to_have_js_property("value", "")
+    assert [
+        event["text"]
         for event in events_model.read_events(serve.page_dir)
-    )
+        if event["kind"] == "comment"
+    ] == ["Wake.", "Keep these words across reload"]
+
+
+def test_picks_made_as_the_server_restarts_under_another_leaf_all_reach_the_log(
+    browser, serve
+):
+    """A user goes on answering while Leaf updates. The first pick is still out, with the
+    second behind it, when a state read finds the updated server, whose runtime the page
+    owes a reload. Both picks reach the log before that reload drops the document
+    holding them."""
+    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
+    held = []
+    page.route("**/api/event", held.append)
+    page.locator("#br-cedar").click()
+    page.locator("#tl-clamp").click()
+    holding(page, held, 1, "the first pick")
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    with page.expect_event("load"):
+        held[0].continue_()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["br-cedar"], ["tl-clamp"]]
 
 
 @pytest.mark.parametrize("view", ["threads", "on-list"])

@@ -32,6 +32,8 @@
  *   `--lf-playground-field-*`) and reaches live samples through `SampleHostShare`. Where
  *   Leaf sets a control itself (a preset, a reload, Undo, another tab), it sends the
  *   control's `input` and `change`, so a page script listening to its form follows.
+ * - What a person set or typed is theirs, and an author's value fills only a control they
+ *   never touched. A control put back to the author's value counts as untouched.
  * - What the log doesn't hold lives in `Kept` (`kept: ["unsent"]`), shared across mounted
  *   copies and surviving a reload: edits until the log's `tune` holds them, and the
  *   settings of a form that isn't sent. */

@@ -190,14 +190,15 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
 def _measure_envelope(
     page: Path, batch_events: list[dict], delivery_id: str
 ) -> dict[str, int]:
-    """Freeze a real delivery envelope for `batch_events` on `page` and measure
+    """Build a real delivery envelope for `batch_events` on `page` and measure
     its serialized size (exact `json_block.json_block`) broken down by section."""
     with transaction_model.PageTransaction(page) as txn:
         raw_batch = delivery_model.batch_data(page, txn, batch_events)
-    env = delivery_model.freeze_delivery(
-        [raw_batch],
-        delivery_id=delivery_id,
-        created_at=1790096400.0,
+    captured = delivery_model.handled(
+        raw_batch, delivery_model._registry(page), delivery_id, 0
+    )
+    env = delivery_model.DELIVERY.stored(
+        delivery_model.envelope(delivery_id, 1790096400.0, [captured])
     )
     [handled] = env["batches"]
     # Normalize variable-length path, claim id, and timestamps for stable byte counts.
@@ -430,7 +431,7 @@ def test_agent_context_map_matches_code():
         payload = json.loads((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         registered_events.update(payload[key].keys())
     module_text = (_REPO_ROOT / "hooks" / "claude-code.ts").read_text(encoding="utf-8")
-    registered_events.update(re.findall(r'on\("classic\.([^"]+)"', module_text))
+    registered_events.update(re.findall(r'deliver\(\$, "(\w+)"', module_text))
     pi_text = (_REPO_ROOT / "hooks" / "pi.ts").read_text(encoding="utf-8")
     pi_events = set(re.findall(r'pi\.on\("([^"]+)"', pi_text))
     assert pi_events, "expected pi.on(...) registrations in hooks/pi.ts"

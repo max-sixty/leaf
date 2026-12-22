@@ -189,7 +189,7 @@ export const HARNESS_NAMES                                                    = 
 
 
 
-const UNATTACHED_REPO = "Persistent / unattached";
+const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY                                     = {
   needs_attention: 0,
@@ -305,7 +305,9 @@ function waitsOnlyOnReader(page                )          {
   return (
     isTerminalBlocked(page) ||
     (page.on_user_items.length > 0 &&
-      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
+      (page.activity.state === "idle" ||
+        page.activity.intervention === "nudge" ||
+        page.activity.intervention === "relay"))
   );
 }
 

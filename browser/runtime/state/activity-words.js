@@ -78,7 +78,12 @@ const WORK_WORDS                                 = {
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it in the terminal, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
-function activityFacts(get          , { activity }                        ) {
+//   It gives no number, since the server counts the answers owed, and one answer can
+//   serve several updates.
+function activityFacts(
+  get          ,
+  { activity, agent }                                       ,
+) {
   const { counts } = activity;
   const waits = activity.intervention === "terminal";
   return Object.freeze({
@@ -88,9 +93,7 @@ function activityFacts(get          , { activity }                        ) {
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: counts.undelivered
-      ? `${counted(counts.undelivered, "response")} owed on updates awaiting delivery`
-      : "",
+    waiting: counts.undelivered ? `Updates are queued for ${agent}` : "",
   });
 }
 
@@ -110,7 +113,7 @@ const after = (head        , words        , step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS = "Reopening it in a session reconnects this tab.";
+const CLOSED_ADDS = "This tab reconnects when an agent reopens the page.";
 const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
@@ -143,8 +146,8 @@ const appendParts = (parts        , more                 ) => {
 };
 
 // Both levels of wording follow server-owned activity. Short summaries retain the
-// actionable distinction: at work, there, away, or nobody holding the page. How many
-// updates are waiting or saved is the disclosure's; the row counts what waits on each
+// actionable distinction: at work, there, away, or nobody holding the page. Whether
+// updates are queued or saved is the disclosure's; the row counts what waits on each
 // side instead (`onListWords`). The third wording is what the sentence says that the
 // summary does not, for a seat that shows both (`pageStatus`, `adds`), and the fourth
 // whether the words ask the user to act (`pageStatus`, `asks`), which only a wording
@@ -157,11 +160,13 @@ function statusWords({
   presence,
   blocked,
   nudge,
+  relay,
   saved,
   working,
   waits,
   work,
 }
+
 
 
 
@@ -207,7 +212,7 @@ function statusWords({
     return [work, work, ""];
   }
   // The stock words say the agent awaits the user; they report and ask nothing. An
-  // update still on its way says so on its own label and in the explanation's count,
+  // update still on its way says so on its own label and in the explanation,
   // so the line keeps the invitation (the user's choice, over a separate "listening"
   // while one is).
   if (presence === "here" && !blocked) return [invite, invite, ""];
@@ -221,6 +226,12 @@ function statusWords({
         saved,
       ],
     ];
+  // Nothing hands the session what the user sends here, so waiting won't help.
+  if (relay) {
+    const ask = `${saved} In the terminal, ask ${relay} to read them.`;
+    const missed = `Comments aren't reaching ${relay}`;
+    return [missed, `${missed}. ${ask}`, ask, true];
+  }
   // Away is only worth a nudge once an update's task is stranded, which makes the
   // page's next move the user's (`activity.py`): the session's next turn picks up
   // whatever it finds, and Leaf messages a harness it can reach once it has seen the
@@ -254,11 +265,13 @@ function statusWords({
 // Leaf (`summaryParts`, `explanationParts`, `addsParts`). Each reading the user acts on differently
 // has its own `kind`, since a change of kind is what the status announces
 // (panel/page-status.js): a server that went away and then starts refusing this tab's key
-// asks something new of the user.
+// asks something new of the user. `sending` says that something the user did still waits
+// for the log to take it, so no wording calls it saved.
 export function pageStatus(
   get          ,
   state                        ,
   options                                                           = {},
+  sending = false,
 ) {
   const { reach = "reached" } = options;
   if (reach === "broken")
@@ -319,7 +332,7 @@ export function pageStatus(
   }
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
-  const facts = activityFacts(get, state);
+  const facts = activityFacts(get, { activity, agent });
   // A host that answers every comment itself, as Leaf's website does (`leaf_website`),
   // listens whenever its agent isn't working: no session holds a copy until its first
   // comment, and one that has gone quiet since starts again at the next. Its work
@@ -333,7 +346,7 @@ export function pageStatus(
   const detail = onCall ? "" : activity.detail;
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
-  const saved = "Updates are saved.";
+  const saved = sending ? "Updates are still being sent." : "Updates are saved.";
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
     : "Haven't checked in yet";
@@ -351,6 +364,7 @@ export function pageStatus(
     presence,
     blocked: stalled,
     nudge: activity.intervention === "nudge",
+    relay: activity.intervention === "relay" ? agent : "",
     saved,
     working: facts.working,
     waits: facts.waits,

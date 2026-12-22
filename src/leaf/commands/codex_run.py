@@ -4,12 +4,11 @@ delivery into later turns of one Codex task.
 Serving a claimed page, or explicitly running `leaf page claim`, leaves this process
 running behind the turn that started it (`codex_adapter.preparing_adapter`), so a
 user's later updates reach the same Codex task instead of waiting for the agent to ask
-again. It runs the task's session watch (`session.Watch`), as `leaf wait` and a hook
-harness's watch between turns do: it captures each batch into the task's delivery
-record, queues one delivery at a time (`codex_adapter.offer_queued_delivery`), and
-reconciles the ack its page is owed however that delivery was taken
-(`codex.recover_codex_acks`). While a turn runs, it also asks Codex whether that turn
-waits on the user in the terminal (`codex_dialog.py`). It holds the task's
+again. It holds the task's session watch (`session.Watch`), as `leaf wait` and a hook
+harness's watch between turns do, which keeps the pages' servers up and says when a page
+moves, and offers what waits on the pages, one delivery at a time
+(`codex_adapter.Offers`). While a turn runs, it also asks Codex whether that turn waits
+on the user in the terminal (`codex_dialog.py`). It holds the task's
 wait lease and a lease of its own, since a generic wait lease cannot prove its output
 can enter a later Codex turn.
 
@@ -37,21 +36,17 @@ import sys
 import time
 from contextlib import ExitStack
 
-from leaf.agents import codex
-from leaf.agents.codex import retire_gone_task_records
+from leaf.agents.codex import needs_turn
 from leaf.agents.codex_adapter import (
+    Offers,
     adapter_log_path,
     adapter_start_lock_path,
-    capture_batch,
     check_queue_command,
-    offer_queued_delivery,
     start_adapter,
 )
 from leaf.agents.codex_dialog import CodexDialog
 from leaf.base.detached import Handshake, retry_delay
-from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import Harness
-from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import (
     adapter_is_live,
     adapter_lease_path,
@@ -63,11 +58,13 @@ from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.refusals import Refused
 from leaf.base.sessions import note_dialog, session_record, turn_open
 from leaf.base.state import flocked, launcher
-from leaf.commands.session import PageTick, Watch, read_watch_pass
+from leaf.commands.session import Watch
 from leaf.records.transaction import held_pages
 
 
-def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
+def run_adapter(
+    harness: Harness, codex_path: str, handshake: Handshake | None = None
+) -> int:
     """Own the session watch until every claimed page ends or transfers, or another
     copy stands at this one's path (`LoadedCopy.replaced`), in which case the adapter
     first starts its successor from that copy.
@@ -75,9 +72,6 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
     A detached adapter announces its readiness through `handshake` once it holds
     its leases and its queue command answers, and exits if `leaf page claim` left
     without committing that start."""
-    harness = session_harness()
-    if harness is None or harness.name != CodexHarness.name:
-        raise Refused("the Codex adapter needs a Codex task identity")
     with ExitStack() as resources:
         copy = LoadedCopy()
         lease = take_lease(adapter_lease_path(harness.session))
@@ -94,39 +88,25 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
         resources.callback(dialog.close)
         start_lock = adapter_start_lock_path(harness.session)
 
-        def retire() -> None:
-            """Let this adapter's leases go, and with them, once the task owns no page,
-            the log this run wrote. Taken under the start lock, so no successor starts
-            until it is done; a task that still owns a page keeps the log for the next
-            adapter it starts. On the way out it retires every task's delivery records
-            whose pages are gone (`retire_gone_task_records`)."""
-            resources.close()
-            if not held_pages(harness.session):
-                adapter_log_path(harness.session).unlink(missing_ok=True)
-            retire_gone_task_records()
-
-        def capture(tick: PageTick) -> bool:
-            """Capture the batch a pass found on one page into the task's collecting
-            record, which the next offer delivers."""
-            return capture_batch(
-                harness.session, tick.transaction, tick.batch, work=tick.work
-            )
-
         check_queue_command(codex_path)
         if handshake is not None and not handshake.announce():
             return 1
+        offers = Offers(codex_path, harness)
         failures = 0
         while True:
-            if copy.replaced():
+            # What the last offer left unsettled is known to this process alone.
+            if offers.handed is None and copy.replaced():
                 return _hand_over(harness, codex_path, resources)
+            mark = watch.mark()
             try:
-                recovered = codex.recover_codex_acks(harness.session)
-                if not recovered:
-                    with flocked(start_lock):
-                        if not held_pages(harness.session):
-                            retire()
-                            return 0
-                    recovered = offer_queued_delivery(codex_path, harness.session)
+                with flocked(start_lock):
+                    if not held_pages(harness.session):
+                        # No successor starts under the start lock, so the leases and
+                        # this run's log go together.
+                        resources.close()
+                        adapter_log_path(harness.session).unlink(missing_ok=True)
+                        return 0
+                offered = adapter_pass(watch, offers)
             # Transport and page errors belong to this retry boundary; neither
             # may end the adapter and strand the pages it claims.
             except Exception as error:
@@ -147,29 +127,24 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
             else:
                 dialog.close()
                 note_dialog(harness.session, False)
-            if recovered:
-                continue
-
-            mark = watch.mark()
-            reading = read_watch_pass(watch, None, deliver=capture)
-            if reading.delivered:
-                continue
-            if reading.outcome is not None or not reading.live:
-                with flocked(start_lock):
-                    reading = read_watch_pass(watch, None, deliver=capture)
-                    if reading.delivered or (reading.outcome is None and reading.live):
-                        continue
-                    if not held_pages(harness.session):
-                        retire()
-                        return reading.outcome or 0
-                # The adapter belongs to the session's ownership, not its current
-                # authored status. Idle pages deliver nothing; a later status
-                # resumes this same adapter. Wait outside the startup lock.
+            if not offered:
+                # A second a pass, as well as each time a page moves: a turn's end and
+                # an unsettled start answer to Codex, not to the page's files.
                 watch.await_news(mark, timeout=1)
-                continue
-            # A second a pass, as well as each time a page moves: the queued offer
-            # and ack recovery above answer to Codex, not to the page's files.
-            watch.await_news(mark, timeout=1)
+
+
+def adapter_pass(watch: Watch, offers: Offers) -> bool:
+    """Read each page the task holds once, which also serves again one whose server died,
+    then offer what waits there. Return whether Codex took something. A page's status or
+    server ends nothing here: the adapter belongs to the session's ownership, and a page
+    idle now may take input later."""
+    waits = False
+    for tick in watch.tick():
+        if tick.work is not None and needs_turn(
+            tick.transaction, tick.batch, tick.work, offers.session_id
+        ):
+            waits = True
+    return offers.step(waits)
 
 
 def _hand_over(harness: Harness, codex_path: str, resources: ExitStack) -> int:

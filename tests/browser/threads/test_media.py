@@ -438,7 +438,7 @@ def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
     expect(zoom).to_have_text("Fit")
     viewer.get_by_role("button", name="Next image").click()
     stage = viewer.locator(".lf-media-viewer-stage")
-    expect(stage).to_contain_text("Image viewer unavailable")
+    expect(stage).to_contain_text("This image can't be shown")
     expect(stage.get_by_role("link", name="Open original")).to_have_attribute(
         "href", re.compile(re.escape(f"/media/{name}") + "$")
     )
@@ -919,6 +919,27 @@ def test_the_keyboard_moves_resizes_and_attaches_the_area(browser, serve):
     expect(attachment).to_be_visible()
     image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
     assert image.size == (round(moved["width"] * 2), round(moved["height"] * 2))
+
+
+def test_a_capture_of_no_target_opens_its_comment_in_view_and_escape_puts_it_away(
+    browser, serve
+):
+    """A capture whose area holds no target a comment can name opens a comment on the
+    page with the picture, standing at the window's corner, and Escape puts it away."""
+    page = open_page(
+        browser, serve(leaf_page("Capture", "<p>Plain words that no target names.</p>"))
+    )
+    surface = open_capture_area(page)
+    page.keyboard.press("ArrowLeft")
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        page.keyboard.press("Enter")
+    expect(surface).to_be_hidden()
+    field = page.locator(".lf-anchored-comment-box .lf-response-control")
+    expect(field).to_be_focused()
+    expect(field).to_be_in_viewport()
+    expect(page.locator(".lf-compose-media-item img")).to_be_in_viewport()
+    page.keyboard.press("Escape")
+    expect(field).to_have_count(0)
 
 
 # The renderer, failing its first drawing and drawing every later one.

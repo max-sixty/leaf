@@ -65,10 +65,9 @@ import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
-import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/current-target.js";
 import { prepareNavigationStep } from "../records/history.js";
-import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import {
   alreadyShown,
   fitsRun,
@@ -305,13 +304,7 @@ export function createAnchorTravel({
     // Take over any native scroll before placing the destination. Read
     // geometry only after the stopped scroll's last compositor update has passed;
     // another gesture during that wait retains the place it chose.
-    if (initial.scroll.length)
-      await stopBrowserScroll(
-        new Set([
-          pageScroller,
-          ...unconcealedReadingRegions().map((region) => region.body),
-        ]),
-      );
+    if (initial.scroll.length) await stopReadingScrolls();
     if (!intent()) return false;
     const first = resolve();
     if (!first || !intent()) return false;
@@ -424,10 +417,10 @@ export function createAnchorTravel({
   // clearance, disclosure, presentation, caret and reading placement. A materializer
   // may return its keyed focus-handoff release, retired after this landing. Opening
   // supplies geometry without moving the viewport: the final arrival places editor and
-  // passage together, taking over any native smooth travel still in progress. With
+  // passage together, taking over any scroll still in progress. With
   // `onFrame`, the arrival puts the user on the box the editor stands in rather than in
   // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
-  // the editor drops them (annotations/composing/surface.js, `commentOnTarget`), so the box is
+  // the editor drops them (annotations/composing/box-acts.js, `commentOnTarget`), so the box is
   // where the user is and where `c` writes.
   async function arriveEditor(
     resolve                                            ,

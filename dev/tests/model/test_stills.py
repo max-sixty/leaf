@@ -67,7 +67,7 @@ def stills_catalogue(tmp_path, monkeypatch):
     Image.new("RGB", (4, 4), "white").save(white, "PNG")
 
     @contextmanager
-    def tab(browser, window, scheme, *, motion, scale):
+    def tab(browser, window, scheme, *, motion, scale, person):
         windows.append((window, scheme))
         page = SimpleNamespace(
             url="",

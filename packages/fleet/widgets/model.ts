@@ -189,7 +189,7 @@ export type SweepStop = Readonly<{
 
 export type OnMeTotal = Readonly<{ count: number; stranded: boolean }>;
 
-const UNATTACHED_REPO = "Persistent / unattached";
+const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
   needs_attention: 0,
@@ -305,7 +305,9 @@ function waitsOnlyOnReader(page: ServedLivePage): boolean {
   return (
     isTerminalBlocked(page) ||
     (page.on_user_items.length > 0 &&
-      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
+      (page.activity.state === "idle" ||
+        page.activity.intervention === "nudge" ||
+        page.activity.intervention === "relay"))
   );
 }
 

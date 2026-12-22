@@ -352,6 +352,7 @@ lf-playground[controls] {
   }
   :where(lf-playground-output[data-lf-playground-lead]) {
     flex: 999 1 22rem;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   /* Both buttons fill a line of their own, and keep to their words beside the sentence. */
   :where(footer > button) {
@@ -359,6 +360,8 @@ lf-playground[controls] {
     justify-content: center;
     text-align: center;
     background-color: var(--lf-ground);
+    /* The band's green would be lost on the filled face. */
+    --lf-ring-at: var(--lf-focus-ring-gap);
   }
   /* The one press that sends is filled while there is something to send. */
   :where(

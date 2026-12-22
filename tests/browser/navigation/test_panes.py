@@ -260,9 +260,7 @@ def test_the_box_waits_for_the_press_beside_a_pane_the_rail_does_not_stand_by(
             "data-lf-place", "pin"
         )
     page.locator("#left-start").click()
-    expect(
-        page.locator(".lf-anchored-comment-box[data-lf-rest][data-lf-withheld]")
-    ).to_have_count(1)
+    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-rest")).to_be_hidden()
     page.keyboard.press("c")
     expect(page.locator(".lf-response-control")).to_be_focused()

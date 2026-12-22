@@ -1,8 +1,10 @@
 /* Compiled from floating-response.ts by build/typescript.mjs; edit that file. */ /* Floating presentation of the comment box, for as long as the floating comment box stands.
 
    Composition owns its durable target and native editor (annotations/composing/box.js),
-   which this reads; the box the floating home draws (annotations/composing/box-view.js)
-   makes one of these as it stands and lets it go as it goes (`letGo`). This owner chooses its initial
+   which this reads; the box the floating home draws (annotations/composing/box-view.js,
+   `FloatingPlace`) makes one of these as it stands, has it stand afresh in the draw that
+   gives the box another subject (`restart`) or none (`clear`), and lets it go as it goes
+   (`letGo`), so no act tears down the box a draw shows. This owner chooses its initial
    side, measure and CSS attachment. Each scroll around its words solves the box again,
    as it does the card, so the room's edges can hold it in (`scroll-held-in`). Beside
    its words the answer writes nothing, and the browser carries the box by its anchor;
@@ -16,19 +18,19 @@
 
    A detached draft stands beside the words the user selected while the browser Range
    that selected them still holds them (`selectedPassage`), so a refused send's box
-   comes back where it stood; past that, it uses the shared unanchored window posture,
-   preserving its original anchor and native editor. An explicit open uses that same posture while its existing
-   subject is hidden; a seated editor withholds instead. Resume writing can recover it
-   even after that passage is gone.
-   An attached editing field follows its passage out of view. The existing Resume writing route
-   reveals that same field; no window seat or duplicate input stands in for it.
+   comes back where it stood. An open box whose subject the page doesn't draw, as a
+   detached draft's past that, or one in a closed disclosure, stands beside the window's
+   top-left corner (comment-placement.js, `windowCorner`), keeping its anchor and native
+   editor, so it opens and takes the caret whatever became of its passage, and goes back
+   beside its subject once that is drawn again. An attached editing field follows its
+   passage out of view, and Resume writing reveals that same field. An open box never
+   leaves the window for want of room: its placement holds it in, clamped, and sizes it
+   to what room there is.
 
-   The floating comment box shows while a placement stands it (`data-lf-placement`) and no lack of
-   room withholds it (`boxWithheld`, which the box draws as `data-lf-withheld`);
-   annotation-chrome.css hides it otherwise. This presenter writes the placement and sets
-   whether the box is withheld, never the box's visibility, and composition writes only
-   whether the box stands inline (`data-lf-presentation`), so neither leaves a visibility
-   behind for the other to undo.
+   The floating comment box shows while a placement stands it (`data-lf-placement`);
+   annotation-chrome.css hides it otherwise. This presenter writes the placement, never
+   the box's visibility, and composition writes only whether the box stands inline
+   (`data-lf-presentation`), so neither leaves a visibility behind for the other to undo.
 
    The box at rest beside a target (annotations/composing/comment-destination.js, `letBoxRest`)
    stands where its editor will and is carried as its editor is, so opening it moves
@@ -59,7 +61,6 @@ import {
 import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
-import { holdFocus } from "../../../dom/focus-holds.js";
 import { coarsePointer } from "../../../base/pointer.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
@@ -72,6 +73,7 @@ import {
   commentReference,
   commentBoundary,
   commentPlacement,
+  windowCorner,
 } from "../comment-placement.js";
 import { railEdge, railStandsBeside } from "../margin-layout.js";
 import { pointBand } from "../../../readings/pointed-place.js";
@@ -94,12 +96,10 @@ import {
 import {
   box as commentBox,
 
-  boxWithheld,
   placedBy,
   restingOn,
   seatNow,
   stood,
-  waitForRoom,
 } from "../../composing/box.js";
 import {
   boxStands,
@@ -127,14 +127,11 @@ const floats = () => subject() !== null && seatNow() === null;
 const input = () => stood.peek()?.input ?? null;
 
 /** Places the floating box `boxElement` beside its target for as long as it stands. */
-export function placeComment(boxElement             )               {
+export function placeComment(boxElement             ) {
   // The side the box holds and its inline start, by the rule the thread card it becomes
   // stands by too (comment-placement.js).
   const boxPlacement = commentPlacement();
   let boxPositionFrame = 0;
-  // Where the box the user has takes them back to when it stands again, while it waits
-  // out of view for room (`withholdBox`, the box's `boxWithheld`).
-  let boxWithheldFocus                                      = null;
   // What invalidates the placement, a scroll included, invalidates the attachment too.
   const boxPosition = floatingPlacement({
     floating: boxElement,
@@ -159,8 +156,8 @@ export function placeComment(boxElement             )               {
   // The attachment the seated editor last landed on, separate from whichever
   // geometry a later read resolves. Only a completed placement advances this tenure.
   let editingAttachment                                                  = null;
-  // An explicit open on a hidden subject retains a window seat until it returns.
-  let windowPosture = false;
+  // The row inside its target a pointing gesture named, which the box last stood by.
+  let pointedAt                 = null;
   // The attachment node at the box's last placement, whose boundary holds a carry in.
   let boxContext              = null;
   // The element whose box bounds that placement, as a workspace pane does, or the page
@@ -203,8 +200,7 @@ export function placeComment(boxElement             )               {
   // words or Resume writing bring it, stands beside the words it was written on, which
   // a detached anchor alone cannot find again. A revision replacing them retires it;
   // semantic resolution is the only way to identify that passage again after the node
-  // lifetime ends. The detached draft itself remains reachable in the unanchored window
-  // posture.
+  // lifetime ends. The detached draft itself stands at the window's corner then.
   let selectedPassage                                                                  =
     null;
   // The box's frame as its rectangles read, shifted back by `lag`.
@@ -254,18 +250,6 @@ export function placeComment(boxElement             )               {
   // Where the box paints, which a scroll in this task leaves its rectangles behind
   // (floating.js, `lag`). Send opens its card from this frame.
   const boxFrameAt = () => frameShifted(boxPosition.lag());
-  // Where the frame's native rows end. Used grid tracks exclude transformed descendant
-  // paint. Withholding requires only the current controls to fit, so they may borrow the
-  // transparent footer reserved for the future card when space is short.
-  const nativeRowEnd = () => {
-    const style = getComputedStyle(boxElement);
-    const rows = style.gridTemplateRows.split(" ").map(parseFloat);
-    return Math.round(
-      rows.reduce((height, row) => height + row, 0) +
-        parseFloat(style.rowGap) * (rows.length - 1) +
-        parseFloat(style.paddingTop),
-    );
-  };
   // Which side of its field a draft's pictures hang on (annotation-chrome.css). The
   // marks on the pictures' top corners, such as Remove, are what the user presses next.
   // Under the field, those corners face the field and stand inside the reply row the
@@ -302,23 +286,30 @@ export function placeComment(boxElement             )               {
   }
   // The editing observer reports size and horizontal target movement: a target moved
   // without resizing must let the shared placement rule choose its side again, while
-  // one moved only vertically is carried by its anchor. Explicit publication may
-  // replace a target or editor seat; composition stops this owner for that handoff.
-  // Native-seat readiness belongs to composition; stopping this presenter retires
-  // only its observers and geometry, never a handoff waiting for an inline seat.
+  // one moved only vertically is carried by its anchor. A new subject, which the box's
+  // view gives it (box-view.js, `FloatingPlace`), lets go of where the box stood for the
+  // last, so its next placement chooses afresh. The box stands where it stood until that
+  // placement lands: hiding it would drop a user its new field has just taken in the
+  // same draw. Native-seat readiness belongs to composition; neither this nor `clear`
+  // retires a handoff waiting for an inline seat.
   function restart() {
     carry.placed();
     nativeAttachment = false;
     placementLanding = null;
     frameLanding?.resolve(false);
     frameLanding = null;
-    boxPosition.stop();
+    boxPosition.supersede();
     cancelRender(boxPositionFrame);
     boxPositionFrame = 0;
     editingAttachment = null;
+    pointedAt = null;
     boxContext = null;
-    windowPosture = false;
     boxPlacement.forget();
+  }
+  // No subject: the box stands nowhere, and shows nothing, until it has one.
+  function clear() {
+    restart();
+    boxPosition.stop();
     boxElement.removeAttribute("data-lf-placement");
     boxElement.removeAttribute("data-lf-media-side");
     for (const property of ["--lf-float-w", "--lf-float-h"])
@@ -481,9 +472,16 @@ export function placeComment(boxElement             )               {
   // The passage remains the exact anchor, but its resolved place is not spare space: a
   // short selection cannot lend the words around it to the response field. Keep the box
   // beside that whole place, or above/below it when the rail is too narrow.
-  function placeBox({ reveal = false } = {}) {
+  function placeBox() {
     const anchor = subject();
     if (!anchor) return false;
+    // A gesture pointing at another row of the open box's target stands it afresh there.
+    const point = commentBox.peek().on?.point ?? null;
+    if (point !== pointedAt) {
+      pointedAt = point;
+      nativeAttachment = false;
+      boxPlacement.forget();
+    }
     const geometry = anchorGeometry(anchor);
     if (!geometry && !isOpen()) return false;
     // Placement needs the actual block holding the native selection, independently
@@ -494,26 +492,26 @@ export function placeComment(boxElement             )               {
       blockAt(context ?? null) ??
       (context instanceof Element ? context : context?.parentElement) ??
       null;
-    let place = commentAttachment({
-      target: owner,
-      point: pointIn(owner),
-      passage: geometry && {
-        ...geometry,
-        whole: anchor.quote ? Boolean(passageBlock(resolveSubject(anchor))) : false,
-      },
-    });
-    if (place) windowPosture = false;
-    else if (isOpen() && (reveal || windowPosture)) {
-      windowPosture = true;
-      place = commentAttachment({ target: null });
-    } else {
-      withholdBox();
-      return false;
-    }
-    const seatedOwner = windowPosture ? null : owner;
+    const drawnPlace =
+      owner &&
+      commentAttachment({
+        target: owner,
+        point: pointIn(owner),
+        passage: geometry && {
+          ...geometry,
+          whole: anchor.quote ? Boolean(passageBlock(resolveSubject(anchor))) : false,
+        },
+      });
+    // An open box whose subject isn't drawn stands at the window's corner; the box at
+    // rest has nothing to show there.
+    if (!drawnPlace && !isOpen()) return standAside();
+    const place = drawnPlace ?? windowCorner();
+    const seatedOwner = drawnPlace ? owner : null;
     const attachment = { owner: seatedOwner, passage: Boolean(geometry?.attachment) };
+    // A box going to or from the window's corner stands afresh there.
     const changedAttachment =
-      editingAttachment &&
+      editingAttachment?.owner &&
+      attachment.owner &&
       (editingAttachment.owner !== attachment.owner ||
         editingAttachment.passage !== attachment.passage);
     const field = input();
@@ -529,7 +527,7 @@ export function placeComment(boxElement             )               {
         nativeAttachment = false;
       }
     }
-    if (isOpen() && nativeAttachment && geometry && !windowPosture) return true;
+    if (isOpen() && nativeAttachment && geometry) return true;
     const boundary = commentBoundary({
       scroller: place.scroller,
       context: place.contextNode,
@@ -584,10 +582,8 @@ export function placeComment(boxElement             )               {
         seat.side !== "right" ||
         !place.clear ||
         place.clear.right < railEdge() - 1)
-    ) {
-      withholdBox();
-      return false;
-    }
+    )
+      return standAside();
 
     const epoch = boxPosition.begin();
     const stillCurrent = () => boxPosition.current(epoch) && floats();
@@ -610,13 +606,6 @@ export function placeComment(boxElement             )               {
             if (!stillCurrent()) return;
             setWidth(width, scale.x);
             setHeight(room, scale.y);
-            const frame = boxElement.getBoundingClientRect();
-            if (
-              Math.ceil(frame.width) > Math.ceil(room.width) ||
-              Math.ceil(frame.height) > Math.ceil(room.height) ||
-              (isOpen() && nativeRowEnd() > boxElement.clientHeight)
-            )
-              withholdBox();
           },
         });
         return boxPosition.position(
@@ -642,9 +631,6 @@ export function placeComment(boxElement             )               {
         carry.placed();
         nativeAttachment = isOpen() && boxPosition.follows();
         boxStands();
-        // In view again, by whichever placement put it there; the user it held goes back
-        // once the box is drawn again (`shown`).
-        waitForRoom(false);
         return true;
       })
       .catch((error) => {
@@ -656,20 +642,13 @@ export function placeComment(boxElement             )               {
     placementLanding = pending;
     return true;
   }
-  // Withholds the box while the usable window cannot contain it, keeping its draft,
-  // anchor, side, and caret: the box draws itself hidden (anchored-comment-box.js,
-  // `boxWithheld`), which drops a user in it to nowhere in every engine, so the user's
-  // place is held first (`holdFocus`) and returned when room comes back, unless they
-  // focused something else meanwhile. While the box waits, the anchored comment box's
-  // scope and selection rung stand down; `c` brings it back.
-  function withholdBox() {
-    // Keep the target watch and its native frame: hiding retires the solve, not the
-    // subject's lifetime. Its next visibility or geometry change can seat it again.
+  // The box at rest stands nowhere until a placement can stand it beside the rail. It
+  // keeps the watch on its target, whose next change can stand it there.
+  function standAside() {
     nativeAttachment = false;
     boxPosition.supersede();
-    if (boxWithheld.peek()) return;
-    boxWithheldFocus = holdFocus(boxElement);
-    waitForRoom(true);
+    boxElement.removeAttribute("data-lf-placement");
+    return false;
   }
   const listening = new AbortController();
   // Widgets declare moves inside a stable outer box here. Scroll has its own mechanical
@@ -690,7 +669,6 @@ export function placeComment(boxElement             )               {
   // inline, it is in flow and the browser's own reveals reach it.
   const undeclare = declareOffFlowSurface(boxElement, {
     floats,
-    away: () => boxWithheld.peek(),
     standing: landing,
     box: boxField,
     bringBack: () => {
@@ -706,23 +684,19 @@ export function placeComment(boxElement             )               {
       if (target) scrollToElement(target, "nearest");
     },
   });
-  const clear = () => {
-    restart();
-    waitForRoom(false);
-    boxWithheldFocus = null;
-  };
-  const made               = {
+  // What the box's acts ask of its placement.
+  const acts               = {
     place: placeBox,
-    withhold: withholdBox,
+    frame: boxFrameAt,
+    ready: () => boxElement.hasAttribute("data-lf-placement"),
+  };
+  const gone = placedBy(acts);
+  // A box standing on a target places itself there.
+  refreshBox();
+  return {
+    ...acts,
     restart,
     clear,
-    frame: boxFrameAt,
-    ready: () => boxElement.hasAttribute("data-lf-placement") && !boxWithheld.peek(),
-    shown: () => {
-      const returning = boxWithheldFocus;
-      boxWithheldFocus = null;
-      returning?.();
-    },
     letGo: () => {
       clear();
       carry.stop();
@@ -731,8 +705,4 @@ export function placeComment(boxElement             )               {
       gone();
     },
   };
-  const gone = placedBy(made);
-  // A box standing on a target places itself there.
-  refreshBox();
-  return made;
 }

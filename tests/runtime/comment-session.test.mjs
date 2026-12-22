@@ -25,16 +25,7 @@ const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 
 // The overlay's placement of the floating box, which stands it once `placed`.
 let placed = false;
-placedBy({
-  place: () => true,
-  withhold: () => {},
-  restart: () => {},
-  clear: () => {},
-  frame: () => null,
-  ready: () => placed,
-  shown: () => {},
-  letGo: () => {},
-});
+placedBy({ place: () => {}, frame: () => null, ready: () => placed });
 // The page keeps the comment's session for its life
 // (annotations/composing/comment-destination.js, `commentLayer`).
 Effect.runSync(

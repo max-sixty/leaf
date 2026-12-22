@@ -65,13 +65,11 @@ import { threadsHere } from "../../records/thread/thread-keys.js";
 import {
   boxAnchor,
   boxHoldsWork,
-  boxWithheld,
   COMMENT_SESSION,
   commentKeys,
   commentSeatAtom,
   placement,
   responseOffer,
-  restingOn,
   restOn,
   stood,
 } from "./box.js";
@@ -80,7 +78,6 @@ import {
   focusBox,
   letGoOfRest,
   putAway,
-  refreshBox,
   toggleOptions,
 } from "./box-acts.js";
 import { selectsPageWords } from "./capture.js";
@@ -305,7 +302,7 @@ const pageKeys = Atom.make((get)                      => {
 // innermost thing the user is holding, asked first of the box, since a read of the
 // selection after an edit lays the page out.
 const boxKeys = Atom.make((get)                      => {
-  const anchor = get(boxWithheld.atom) ? null : boxAnchor(get);
+  const anchor = boxAnchor(get);
   const options = responseOffer(get);
   const scopes             = [];
   if (anchor)
@@ -401,16 +398,11 @@ const shown = Atom.make((get)        => {
       sameTarget(a.rest, b.rest),
   ),
 );
-// The box at rest beside `next` while the user can see it, else let go of. A move to
-// another target places the box afresh and keeps whether it waits for room, which the new
-// placement answers; only the box going away lets go of that.
+// The box at rest beside `next` while the user can see it, else let go of. The draw that
+// moves it to another target places it there (box-view.js, `FloatingPlace`).
 function letBoxRest(next                           ) {
   if (!next || !seenRect(next.element, new Map())) return letGoOfRest();
-  const was = restingOn.peek();
   restOn(next);
-  if (was && sameAnchor(next.anchor, was.anchor)) return;
-  if (was) placement.peek()?.restart();
-  refreshBox();
 }
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it
  *  enters, which that box's placeholder says (records/comment-field.js,

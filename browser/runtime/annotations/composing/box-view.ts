@@ -44,6 +44,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { anchorKey } from "../../base/anchor-coordinate.js";
 import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
@@ -76,7 +77,6 @@ import { boxChoices, reactOnBox } from "../reactions.js";
 import {
   box,
   boxDraftAtom,
-  boxWithheld,
   closeOptions,
   COMMENT_SESSION,
   commentKeys,
@@ -170,13 +170,17 @@ const openBox = (get: AtomRead) => {
   };
 };
 const boxAtom = Atom.make((get) => {
-  const at = get(box.atom).on ?? get(restingOn.atom);
+  const { on } = get(box.atom);
+  const resting = get(restingOn.atom);
+  const at = on ?? resting;
   const target = at?.anchor?.element ? elementById(at.anchor.element) : null;
   return {
     open: openBox(get),
     rest: restFace(get),
     offer: responseOffer(get),
-    withheld: get(boxWithheld.atom),
+    // What the floating box stands by (`FloatingPlace`): the open box's draft, else the
+    // target it rests at.
+    subject: on ? on.draft : resting ? anchorKey(resting.anchor) : null,
     // The plane the box paints in, its target's.
     plane: at && (target && inChrome(target) ? "chrome" : "page"),
   };
@@ -289,14 +293,15 @@ const StandBox = Mount.make(
       return Component.noop;
     }),
 );
-// The floating box's placement, which the overlay makes for it. It decides when the box
-// waits for room (`boxWithheld`), and the box draws that; once a draw that shows the box
-// again has committed, the placement puts back the user it held while the box waited,
-// since only a drawn field takes focus.
+// The floating box's placement, which the overlay makes for it as the box stands and lets
+// go of as it goes. A draw that gives the box another subject has it stand afresh, which
+// supersedes a placement still under way, and one that leaves it none lets go of where it
+// stood, so the box stands where it stood until the draw that closes or moves it; the same
+// subject drawn again changes nothing.
 const FloatingPlace = Mount.make(
   "AnchoredCommentBox.float",
-  { args: { withheld: Schema.Boolean } },
-  (element: HTMLElement, _first, changes) =>
+  { args: { subject: Schema.NullOr(Schema.String) } },
+  (element: HTMLElement, first, changes) =>
     Effect.gen(function* () {
       if (!overlay) return Component.noop;
       const { placeComment } = overlay;
@@ -304,9 +309,14 @@ const FloatingPlace = Mount.make(
         Effect.sync(() => placeComment(element)),
         ({ letGo }) => Effect.sync(letGo),
       );
-      return yield* Stream.runForEach(changes, ({ withheld }) =>
+      let standing = first.subject;
+      return yield* Stream.runForEach(changes, ({ subject }) =>
         Effect.sync(() => {
-          if (!withheld) placement.shown();
+          if (subject === standing) return;
+          standing = subject;
+          if (subject === null) return placement.clear();
+          placement.restart();
+          placement.place();
         }),
       ).pipe(Effect.as(Component.noop));
     }),
@@ -575,7 +585,7 @@ export const AnchoredCommentBox = Html.component({
   },
   view: (h) => {
     const { surface } = h.props;
-    const { open, rest, offer, withheld, plane } = h.reads.box;
+    const { open, rest, offer, subject, plane } = h.reads.box;
     const floating = surface === "floating";
     const reactions = open?.reactions ?? null;
     const shell = h.div
@@ -592,10 +602,8 @@ export const AnchoredCommentBox = Html.component({
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", floating ? undefined : "inline")
       .attr("data-lf-paint-plane", plane ?? undefined)
-      .attr("data-lf-rest", rest ? "" : undefined)
-      // Floating, hidden while it waits for room (annotation-chrome.css).
-      .attr("data-lf-withheld", floating && withheld ? "" : undefined);
-    return (floating ? shell.onMount(FloatingPlace({ withheld })) : shell).children(
+      .attr("data-lf-rest", rest ? "" : undefined);
+    return (floating ? shell.onMount(FloatingPlace({ subject })) : shell).children(
       open
         ? h.div
             .key(`draft:${open.draft}`)

@@ -498,17 +498,15 @@ def test_the_shim_runs_the_gate_from_anywhere(serve, tmp_path, headless_shell):
 
 
 def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell):
-    """A screenshot pair shot at two viewports is refused only by lf-shot's module, once
-    it has decoded both images; the static check proves the files exist and never
-    opens them. A page with no code of its own and no data widget otherwise takes
+    """A screenshot pair whose focus falls outside its captures is refused only by
+    lf-shot's module, once it has decoded both images; the static check proves the files
+    exist and never opens them. A page with no code of its own and no data widget otherwise takes
     plain `page check` without a browser, so the refusal first reached the user, as an
     error box where the pair should have been. Media an upgraded widget names sends
-    the check to the browser, and the same page passes once the pair shares a width."""
-    narrow = solid_png(500, 300, (235, 215, 205))
-    narrow_src = f"/media/{hashlib.sha256(narrow).hexdigest()[:16]}.png"
+    the check to the browser, and the same page passes once the focus is gone."""
     serve(
-        SHOT_PAGE.replace(SHOT_SRC["after"], narrow_src),
-        media={SHOT_SRC["before"]: SHOTS["before"], narrow_src: narrow},
+        SHOT_PAGE.replace('id="shot-nav"', 'id="shot-nav" focus="500 200 300 300"'),
+        media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
     )
     d = serve.page_dir
 
@@ -526,13 +524,68 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
         return [f["text"] for f in report["findings"] if f["severity"] == "error"]
 
     [error] = check(1)
-    refusal = '<lf-shot id="shot-nav"> failed: before is 600px wide and after is 500px'
+    refusal = (
+        '<lf-shot id="shot-nav"> failed: focus 500,200 300×300 CSS px falls outside'
+    )
     assert refusal in error
 
     (d / "index.html").write_text(SHOT_PAGE)
-    for name, data in SHOTS.items():
-        (d / SHOT_SRC[name].lstrip("/")).write_bytes(data)
     assert check(0) == []
+
+
+def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell):
+    """Only the browser knows which values a slider's step allows, so a playground's
+    module alone refuses a preset the slider can't hold. Native fields in a widget send
+    the check to the browser, so the author hears the refusal, with the value the slider
+    would take instead, before the user meets an error box where the playground should
+    have been."""
+    source = leaf_page(
+        "Line height",
+        """<lf-group id="leading-ask" label="How far apart should lines stand?">
+<h1>How far apart should lines stand?</h1>
+<lf-playground id="leading">
+  <aside><label id="gap">Line height
+    <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label></aside>
+  <lf-playground-preset id="open" label="Open">
+    <lf-playground-setting for="gap" value="1.8"></lf-playground-setting>
+  </lf-playground-preset>
+  <p id="sample">Two lines of the same paragraph.</p>
+  <lf-playground-output>Use line height <output for="gap"></output>.</lf-playground-output>
+</lf-playground></lf-group>""",
+    )
+    serve(source)
+    d = serve.page_dir
+
+    def check(status, text):
+        (d / "index.html").write_text(text)
+        ran = subprocess.run(
+            [*LEAF_COMMAND, "page", "check", str(d)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=unnamed_browser() | {"LEAF_BROWSER_EXECUTABLE": headless_shell},
+        )
+        assert ran.returncode == status, ran.stdout + ran.stderr
+        report = json.loads(ran.stdout)
+        assert report["browser"]["ran"] == ["page code"], report
+        return [f["text"] for f in report["findings"] if f["severity"] == "error"]
+
+    assert check(0, source) == []
+    [preset] = check(1, source.replace('value="1.8"', 'value="1.7"'))
+    assert (
+        "preset Open sets gap to 1.7, which it can't hold; its min, max and step make "
+        "that 1.8" in preset
+    )
+    # Words get no number in reply: a slider given them takes its middle value.
+    [words] = check(1, source.replace('value="1.8"', 'value="wide"'))
+    assert "preset Open sets gap to wide, which it can't hold\n" in words
+    # A slider with no `name` is no field, so what shows its value names none.
+    nameless = (
+        source[: source.index("  <lf-playground-preset")]
+        + source[source.index('  <p id="sample">') :]
+    )
+    errors = check(1, nameless.replace(' name="gap"', ""))
+    assert '<output for="gap"> names no field' in errors[0]
 
 
 def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_shell):
@@ -977,9 +1030,8 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     request, serve, engine
 ):
     """A live shot whose captures and facts a script replaces keeps the reader's
-    inspection: the focused control, the view, the divider and 100%. A pair shot at two
-    viewports, or a focus outside its captures, is refused in the shot with focus kept,
-    and correcting it shows the new pair at its new size, in Firefox too, whose decode
+    inspection: the focused control, the view, the divider and 100%. A focus outside
+    its captures is refused in the shot with the control's focus kept, and correcting it shows the new pair at its new size, in Firefox too, whose decode
     of a reused image can be stale. In Pixels a replaced pair's frames show as they
     load, with no mask until their own is encoded, and a refused pair draws no frames
     beside its refusal."""
@@ -1043,8 +1095,8 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
         "data-lf-position", "1"
     )
 
-    source = restate(serve.page_dir, page, source, {"after": large_src[1]})
-    error = "before is 600px wide and after is 1200px — a pair has to be shot at one viewport"
+    source = restate(serve.page_dir, page, source, {"focus": "500 200 200 200"})
+    error = "focus 500,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
     expect(slider).to_be_focused()
@@ -1054,6 +1106,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
         source,
         {
             "before": large_src[0],
+            "after": large_src[1],
             "density": "2",
             "focus": "300 200 200 200",
         },

@@ -4,7 +4,7 @@
     <title>Release page: checkout v2 canary</title>
     <meta
       name="description"
-      content="Follow an active checkout release through its current state, rollout steps, named checks, live log, rollback evidence, release notes, and code changes."
+      content="A checkout release at 10% of traffic, with its checks, its log and the steps still to come."
     />
     <style>
       #lp-status {
@@ -64,13 +64,13 @@
     <main class="layout-column">
       <h1>Checkout v2 release</h1>
       <p class="lf-lede" id="lp-lede">
-        The production canary has reached 10%. Customer checkout is healthy while
-        release checks collect enough evidence for the next traffic increase.
+        <code>checkout-v2</code> is taking 10% of traffic and customers are checking out
+        normally. Three checks have to finish before it takes more.
       </p>
 
       <div id="lp-status">
         <dl id="lp-k-traffic" class="lf-metric">
-          <dt>candidate traffic</dt>
+          <dt>traffic on v2</dt>
           <dd><strong>10%</strong></dd>
         </dl>
         <dl id="lp-k-checks" class="lf-metric">
@@ -78,25 +78,25 @@
           <dd><strong>2 of 5</strong></dd>
         </dl>
         <dl id="lp-k-observed" class="lf-metric">
-          <dt>last observation</dt>
-          <dd><strong>14:22:24</strong></dd>
+          <dt>last check</dt>
+          <dd><strong>14:03:44</strong></dd>
         </dl>
       </div>
 
       <aside class="lf-callout" id="lp-current-state">
-        <strong>Canary running at 10%</strong>
-        The candidate is serving production checkout traffic. Error rate and latency
-        pass; order, finance-export, and rollback comparisons are still collecting.
+        <strong>Running at 10%</strong>
+        Errors and latency are within their limits. The order, finance and rollback
+        checks are still running.
       </aside>
       <p id="lp-hold-policy">
-        <strong>Next checkpoint: 14:24.</strong> Continue sampling at 10%; stop the
-        rollout immediately if a customer guardrail fails.
+        <strong>Next increase: 14:05.</strong> I’ll roll back at once if errors or
+        latency pass their limits.
       </p>
 
       <div id="lp-evidence">
         <section id="lp-checks">
           <h2>Checks</h2>
-          <p id="lp-checks-note">Two checks pass. Three are still collecting.</p>
+          <p id="lp-checks-note">Two pass. Three are still running.</p>
           <table id="lp-checks-table">
             <thead>
               <tr>
@@ -121,13 +121,13 @@
                 <td><code>184 ms</code> / below <code>300 ms</code></td>
               </tr>
               <tr id="lp-check-orders">
-                <th scope="row">Order parity</th>
+                <th scope="row">Order totals match v1</th>
                 <td>
                   <span class="release-check-result" data-status="pending"
                     >Collecting</span
                   >
                 </td>
-                <td><code>1,204</code> / final count pending</td>
+                <td><code>1,204</code> of 2,000 orders so far</td>
               </tr>
               <tr id="lp-check-finance">
                 <th scope="row">Finance export</th>
@@ -136,34 +136,31 @@
                     >Collecting</span
                   >
                 </td>
-                <td>first complete batch pending</td>
+                <td>waits for the orders</td>
               </tr>
               <tr id="lp-check-rollback">
-                <th scope="row">Rollback target</th>
+                <th scope="row">Rollback rehearsal</th>
                 <td>
                   <span class="release-check-result" data-status="pending">Queued</span>
                 </td>
-                <td>comparison not started</td>
+                <td>not started</td>
               </tr>
             </tbody>
           </table>
         </section>
         <section id="lp-log">
           <h2>Run log</h2>
-          <p id="lp-log-note">
-            Example snapshot ending at 14:22:24. New events append without moving a user
-            who has scrolled back.
-          </p>
+          <p id="lp-log-note">Newest line at the bottom.</p>
           <pre
             data-bound="end"
             id="lp-live-log"
-          ><code>14:18:03 builder   candidate=checkout-v2 digest=4f8b2d1 signed=true
-          14:18:41 verifier  unit=passed integration=passed provenance=recorded
-          14:22:01 deployer  canary started environment=production
-          14:22:08 router    checkout-v2 traffic=5%
-          14:22:12 observer  error_rate=0.11% threshold=0.50%
-          14:22:18 observer  p95=184ms threshold=300ms
-          14:22:24 router    checkout-v2 traffic=10%</code></pre>
+          ><code>13:52:08 builder   candidate=checkout-v2 digest=4f8b2d1 signed=true
+13:55:41 verifier  unit=passed integration=passed
+14:00:17 deployer  canary started environment=production
+14:01:20 router    checkout-v2 traffic=5%
+14:01:56 observer  error_rate=0.11% limit=0.50%
+14:02:50 observer  p95=191ms limit=300ms
+14:03:44 router    checkout-v2 traffic=10%</code></pre>
         </section>
       </div>
 
@@ -172,78 +169,83 @@
         <dl class="lf-facts" id="lp-release-facts">
           <dt>Environment</dt>
           <dd>Production</dd>
-          <dt>Candidate</dt>
+          <dt>New version</dt>
           <dd><code>checkout-v2</code></dd>
-          <dt>Stable</dt>
+          <dt>Current version</dt>
           <dd><code>checkout-v1</code></dd>
-          <dt>Observed</dt>
-          <dd>14:22:24</dd>
+          <dt>Last check</dt>
+          <dd>14:03:44</dd>
         </dl>
         <h3 id="lp-steps-heading">Release steps</h3>
         <ol id="lp-release-steps">
           <li id="lp-step-build">
-            <small class="lf-tag ok">done · 14:18</small>
-            <strong>Build and verify the candidate</strong> Image signed and provenance
-            recorded.
+            <small class="lf-tag ok">done · 13:55</small>
+            <strong>Build and test v2</strong> Tests pass and the image is signed.
           </li>
           <li id="lp-step-canary">
             <small class="lf-tag warn">active · now</small>
-            <strong>Expand the canary</strong> Candidate serving 10% of production
-            checkout traffic.
+            <strong>Send it 25% of traffic</strong> At 10% now.
           </li>
           <li id="lp-step-checks">
             <small class="lf-tag">planned</small>
-            <strong>Pass release checks</strong> Three comparisons are still collecting.
+            <strong>Pass release checks</strong> Three are still running.
           </li>
           <li id="lp-step-promote">
             <small class="lf-tag">planned</small> <strong>Expand to 100%</strong>
           </li>
           <li id="lp-step-observe">
-            <small class="lf-tag">planned</small> <strong>Observe and complete</strong>
+            <small class="lf-tag">planned</small>
+            <strong>Watch for an hour, then retire v1</strong>
           </li>
         </ol>
         <details id="lp-release-notes">
-          <summary>Release notes · 3 changes</summary>
+          <summary>What’s in this release · 3 changes</summary>
           <ul>
-            <li>Keep partial-refund state through checkout retries.</li>
-            <li>Write refund adjustments to the finance export.</li>
-            <li>Add parity checks before production promotion.</li>
+            <li>An order can be partly refunded, and refunded more than once.</li>
+            <li>Partly refunded orders are now in the finance export too.</li>
+            <li>
+              Yesterday’s orders are replayed through a new version before it takes more
+              traffic.
+            </li>
           </ul>
         </details>
         <details id="lp-release-owners">
-          <summary>Release owners · 5</summary>
+          <summary>Agents on this release · 5</summary>
           <section id="lp-owners">
             <section id="lp-agent-deployer">
               <p>working</p>
-              <strong>deployer</strong> Expanding candidate traffic while guardrails
-              stay green.
+              <strong>deployer</strong> Raising traffic in steps.
             </section>
             <section id="lp-agent-ledger">
               <p>working</p>
-              <strong>ledger</strong> Comparing candidate and stable order counts.
+              <strong>ledger</strong> Comparing order totals between the two versions.
             </section>
             <section id="lp-agent-finance">
               <p>waiting</p>
-              <strong>finance</strong> Ready to inspect the first complete export batch.
+              <strong>finance</strong> Waiting for the finance export.
             </section>
             <section id="lp-agent-observer">
               <p>working</p>
-              <strong>observer</strong> Sampling error rate and latency during canary
-              expansion.
+              <strong>observer</strong> Watching errors and latency.
             </section>
             <section id="lp-agent-builder">
               <p>done</p>
-              <strong>builder</strong> Signed the candidate and recorded its provenance.
+              <strong>builder</strong> Built, tested and signed
+              <code>checkout-v2</code>.
             </section>
           </section>
         </details>
 
         <details id="lp-rollback-procedure">
-          <summary>Rollback procedure · 3 steps</summary>
+          <summary>If we roll back · 3 steps</summary>
           <ol>
             <li>Route new checkout sessions to <code>checkout-v1</code>.</li>
-            <li>Drain the candidate after active sessions finish.</li>
-            <li>Verify order counts and finance-export isolation.</li>
+            <li>
+              Let sessions already on <code>checkout-v2</code> finish, then stop it.
+            </li>
+            <li>
+              Check that today’s orders are all in the finance export, with none twice.
+            </li>
           </ol>
         </details>
         <details id="lp-code-changes">

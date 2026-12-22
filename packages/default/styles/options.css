@@ -26,14 +26,14 @@
  *
  * A joined group's cells come from two places: the authored options, which the group's
  * view draws directly in `<lf-options>` as the author wrote them, and the cells it draws
- * beside them, the settled row, the add cell (which creates a real option through `choose`, not a
- * thread) and Done, each a `cell` part with `settled`, `another` or `done` naming
- * which. An option's own controls stand in its own view, as the parts `mark` (with
- * `press` where it takes a pick), `key` and `ref`. This sheet dresses parts by their
- * widget's state and the cells' boxes; how one control stands against another inside a
- * view, which a part can't say, is styles/options-drawn.css. What every cell owes is
- * stated over every child and every cell part; only what one kind alone answers names
- * it.
+ * beside them, the settled row, the add cell (which creates a real option through
+ * `add`, not a thread) and Done, each a `cell` part with `settled`, `another` or `done`
+ * naming which. An option's own controls stand in its own view, as the parts `mark`
+ * (with `press` where it takes a pick), `key` and `ref`. This sheet dresses parts by
+ * their widget's state and the cells' boxes; how one control stands against another
+ * inside a view, which a part can't say, is styles/options-drawn.css. What every cell
+ * owes is stated over every child and every cell part; only what one kind alone answers
+ * names it.
  *
  * A rule that reaches into a group (`lf-options`) is scoped to it and names the group's
  * own children with a child selector (`& > lf-option`, `:scope > [part~="another"]`),
@@ -45,7 +45,7 @@
  * `:scope [data-lf-gen]`. `:scope` stands for the widget's tag, so a
  * rule weighs a class more and an element less than the tag would make it. A `:scope`
  * that asks `:has()` names the tag too, at no weight (`:scope:where(lf-options):has(…)`,
- * `leaf-css/has-named-anchor`). */
+ * `css-has-named-anchor`). */
 /* Whether an option shares a row with its siblings, which it does only in a group laid
  * across that is wide enough to hold them all (`--lf-options-row-width`). Each option
  * computes it against its group's width and names itself `lf-option` so descendants read
@@ -525,8 +525,8 @@ lf-option > [part~="mark"]:focus-visible {
       /* Every cell paints its own ground, joined or apart, and its state changes that
        * ground. The add cell states nothing: it opens at the cells' column (the floor
        * above) and paints the shared `--lf-fill`, so it follows both when they change. A
-       * row stands its ring, and every mark on it, one band inside its edge (base.css,
-       * "Where it stands"), so the joined group's clip leaves it whole. */
+       * row stands its ring, and every mark on it, one band inside its edge
+       * (tokens.css, "Where it stands"), so the joined group's clip leaves it whole. */
       & > lf-option {
         --lf-ring-at: var(--lf-focus-ring-inset);
       }

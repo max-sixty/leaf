@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.files import (
@@ -24,7 +23,13 @@ from leaf.base.files import (
 )
 from leaf.base.findings import Rejected
 from leaf.base.locations import path_is_within
-from leaf.base.schema import CONTENT_TYPES, MEDIA_DIR, REVISION_NAME, SERVED_PATH
+from leaf.base.schema import (
+    CONTENT_TYPES,
+    MEDIA_DIR,
+    MEDIA_TYPES,
+    REVISION_NAME,
+    SERVED_PATH,
+)
 from leaf.log.observation_log import admit_batch, append_observations, client_records
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
@@ -49,6 +54,7 @@ from leaf.source.file_bindings import (
     read_file,
     save_file,
 )
+from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -67,7 +73,6 @@ class EventServer(Protocol):
 class RouteEndpoint(Protocol):
     """The per-request endpoint surface page routes read, update, and answer through."""
 
-    request: Request
     server: EventServer
     path: str
     query: dict[str, list[str]]
@@ -126,7 +131,7 @@ class PostRoute:
 
     handler: Callable[..., Response]
     gates: tuple[Callable[[RouteEndpoint], Response | None], ...] = ()
-    decode: Callable[[bytes | None], tuple[Any, str | None]] = parse_posted_json
+    decode: Callable[[bytes | None, str], tuple[Any, str | None]] = parse_posted_json
     events: bool = False
 
     def answer(self, endpoint: RouteEndpoint, arguments: dict[str, str]) -> Response:
@@ -381,6 +386,13 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         return endpoint.content(204, "image/x-icon", b"")
     if path.startswith("/revisions/") or SERVED_PATH.fullmatch(path):
         if (served := _serve_page_path(endpoint)) is not None:
+            # The one media type that is a document opens as a picture, as a bound
+            # file's neighbors do (`http_assets.serve_file_beside`). A recording's own
+            # player fetches it, which this policy would refuse.
+            if path.startswith(f"/{MEDIA_DIR}/") and served.headers[
+                "Content-Type"
+            ].startswith(MEDIA_TYPES[".svg"]):
+                served.headers["Content-Security-Policy"] = "sandbox"
             return served
     return endpoint.json({"error": "not found"}, 404)
 
@@ -389,6 +401,25 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
     if not endpoint.source.writable:
         return endpoint.refuse("the preview server is read-only", 403)
     return None
+
+
+def capture_gate(endpoint: RouteEndpoint) -> Response | None:
+    """Answer what the runtime sends of its own accord from a page shown from a capture
+    (`page_snapshot.PageSnapshot`), which records nothing, or from one of its samples:
+    an error report with no content, and a bookkeeping event, such as the `read` a page
+    sends once it has shown an agent message whole, as refused for good, so the page
+    doesn't send it again. Neither answer is an error status, because Chrome reports a
+    failed fetch as a console error, which a check of the page would count against it.
+    A page that writes without a gesture still meets `writable_gate`'s refusal."""
+    if endpoint.interaction_owner().source.writable:
+        return None
+    kind = endpoint.posted.get("kind")
+    if kind != "error" and kind not in kinds_declaring("bookkeeping"):
+        return None
+    endpoint.housekeeping = True
+    if kind == "error":
+        return endpoint.content(204, "application/json", b"")
+    return endpoint.refuse("a capture records no reading", 200)
 
 
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:
@@ -416,13 +447,6 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
 def body_gate(endpoint: RouteEndpoint) -> Response | None:
     if endpoint.posted_error:
         return endpoint.refuse(endpoint.posted_error)
-    return None
-
-
-def same_origin_gate(endpoint: RouteEndpoint) -> Response | None:
-    expected_origin = f"{endpoint.request.url.scheme}://{endpoint.request.url.netloc}"
-    if endpoint.headers.get("Origin") != expected_origin:
-        return endpoint.refuse("This request requires this page's origin.", 403)
     return None
 
 
@@ -583,7 +607,7 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 # Every POST a page answers, by path pattern. A route lists its gates in the
 # order they refuse; its body is already read when the first one runs. File
 # writes are mechanical editing, outside event admission and layer vocabulary,
-# so only the mutable, same-origin page writes them. Bound files stand outside
+# so only the mutable page writes them. Bound files stand outside
 # revisions (`page-storage.md`, `files.json`), so a tab yet to take in the
 # newest revision saves as any other does, and the file revision a save names
 # refuses a stale one. A sample allocates an
@@ -592,12 +616,12 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 POST_ROUTES: Mapping[str, PostRoute] = {
     r"/api/connections/(?P<name>[^/]+)": PostRoute(
         fetch_connection,
-        (connection_gate, same_origin_gate, body_gate),
+        (connection_gate, body_gate),
     ),
-    "/api/llm": PostRoute(generate_llm, (llm_gate, same_origin_gate, body_gate)),
+    "/api/llm": PostRoute(generate_llm, (llm_gate, body_gate)),
     r"/api/files/(?P<name>[^/]+)": PostRoute(
         save_file_route,
-        (writable_gate, same_origin_gate, body_gate),
+        (writable_gate, body_gate),
     ),
     "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),
@@ -610,7 +634,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     ),
     "/api/event": PostRoute(
         accept_event_route,
-        (writable_gate, layer_gate, body_gate),
+        (capture_gate, writable_gate, layer_gate, body_gate),
         events=True,
     ),
 }

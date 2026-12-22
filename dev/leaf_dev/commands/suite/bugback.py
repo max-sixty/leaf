@@ -71,7 +71,7 @@ def bugback(selection: tuple[str, ...]) -> None:
             f"since {base[:12]}"
         )
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-bugback-") as directory:
+    with tempfile.TemporaryDirectory(dir=out) as directory:
         candidate, tree = Path(directory) / "snapshot", Path(directory) / "checkout"
         snapshot(candidate)
         checkout(candidate, tree)

@@ -672,8 +672,8 @@ test("typing in a draft's box records its place by the box, however many boxes t
 });
 
 test("a comment draft's words leave the drafts list as it stood, and its drawing or place moves it", () => {
-  // The page's ink follows the list (records/thread/presentation.js), so words typed
-  // here or in another tab repaint none of it.
+  // The page's ink follows the list (annotations/composing/drawing-ink.js), so words
+  // typed here or in another tab redraw none of it.
   const anchor = { element: "ink-list" };
   const ctx = anchoredCommentBoxCtx(anchor);
   /** @param {string} text @param {number[][]} strokes @param {object} [at] */

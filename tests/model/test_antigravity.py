@@ -53,10 +53,10 @@ def _session_record(sid: str) -> dict:
 
 
 def _run_hook(payload: dict, capsys) -> dict:
+    """What the hook handed Antigravity: nothing where it let the event go on."""
     hooks_model.cmd_hook("antigravity", payload)
     out = capsys.readouterr().out
-    assert out.strip(), f"expected JSON hook output for {payload}"
-    return json.loads(out)
+    return json.loads(out) if out else {}
 
 
 class _FakeJsonResponse:
@@ -105,7 +105,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
     assert rec is not None and rec["turn_closed"] is None
     first_turn = rec["turn"]
 
-    # 2. Mid-turn PreInvocation(1) with no new input -> empty `{}` and same turn.
+    # 2. Mid-turn PreInvocation(1) with no new input -> nothing, in the same turn.
     out = _run_hook(
         {
             "hookEventName": "PreInvocation",
@@ -154,7 +154,7 @@ def test_pre_invocation_and_stop_full_turn_lifecycle(agy_claimed, capsys, monkey
         },
         capsys,
     )
-    assert out == {"decision": "allow"}
+    assert out == {}
     assert _session_record(sid)["turn_closed"] is not None
 
 
@@ -203,7 +203,7 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
         },
         capsys,
     )
-    assert out == {"decision": "allow"}
+    assert out == {}
     assert _session_record(sid)["turn_closed"] is not None
     assert nudged == [sid]
 

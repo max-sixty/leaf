@@ -441,7 +441,7 @@ DRAWN_PARTS_PAGE = leaf_page(
 <h1 id="title">Deploy</h1>
 <lf-diagram id="flow"><pre>flowchart LR
   build[Build] --&gt; test[Test] --&gt; ship[Ship]</pre></lf-diagram>
-<lf-timeline id="deploy-order" aria-label="Deploy order">
+<lf-timeline id="deploy-order" label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="deploy-compile" at="0" end="4000" label="Compile"></lf-event>
   </lf-lane>
@@ -637,7 +637,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     state ahead of it. A check comment still returns to its region without creating an
     event merely because the user navigated there."""
     example = named_source("live-progress")
-    quote = "1,998 rows"
+    quote = "1,999 rows"
     url = serve(example, anchored=[("lp-check-finance", quote)])
     page = open_page(browser, live_url(url))
 

@@ -16,7 +16,7 @@ page's directory:
 - `watch PAGE` waits until what waits on the user changes in a row since the agent last
   ordered or kept the order (`waiting_changed`), prints what changed in each such row,
   and exits. Rows of pages the session holding Fleet holds don't count, since it
-  changed them.
+  changed them, and neither do rows of pages no session holds (`changed_rows`).
 - `keep PAGE` records that the agent read the change `watch` woke it for and the order
   stands, so `watch` waits for the next one.
 
@@ -322,15 +322,26 @@ def cmd_set(page: Path) -> None:
         )
 
 
+def unheld(row: dict) -> bool:
+    """Whether no session holds the row's page."""
+    return row["activity"]["presence"] == "gone"
+
+
 def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
     """The page keys of listed rows whose waiting changed since `read`, apart from
-    `own`. A row that leaves the listing moves no other row, since the order names
-    each by its page, and its server's restart, such as each in-place Leaf update
-    brings, takes it out only until the restarted server lists it again."""
+    `own` and from pages no session holds. Fleet's rail puts those in a band of their
+    own, below every held page with something waiting or running (`urgencyRank` in
+    `widgets/model.ts`), so a change there moves no row above them, and agents'
+    previews and test copies come and go there, each with its questions. What changed
+    on such a page stays unread (`unheld`) until a session holds it again. A row that
+    leaves the listing moves no other row, since the order names each by its page,
+    and its server's restart, such as each in-place Leaf update brings, takes it out
+    only until the restarted server lists it again."""
     return [
         row["page_key"]
         for row in sorted(rows, key=lambda row: row["page_key"])
         if row["page_key"] not in own
+        and not unheld(row)
         and waiting_changed(read.get(row["page_key"]), waiting_on(row))
     ]
 
@@ -364,7 +375,9 @@ def cmd_watch(page: Path) -> None:
         rows = listing["pages"]
         if changed := changed_rows(read, rows, own):
             state = read_state(page)
-            state["woke"] = {row["page_key"]: waiting_on(row) for row in rows}
+            state["woke"] = {
+                row["page_key"]: waiting_on(row) for row in rows if not unheld(row)
+            }
             write_state(page, state)
             by_key = {row["page_key"]: row for row in rows}
             print("What waits on the user changed since your last order:")

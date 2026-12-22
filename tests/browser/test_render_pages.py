@@ -375,7 +375,7 @@ def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve)
     )
     assert code, "the summary had no select-mode hint"
     page.keyboard.type(code)
-    expect(page.locator(".lf-live")).to_contain_text("Chosen list: Observed")
+    expect(page.locator(".lf-live")).to_contain_text("Chosen list: Beta")
 
 
 def test_facts_layout_belongs_to_definition_lists(serve, browser):
@@ -1965,7 +1965,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
 <details><summary>More detail</summary><p>Detail copy.</p></details>
 <button id="outer-sticky" type="button">Outer</button>
 <lf-dial id="page-dial">
-<lf-timeline id="timeline" aria-label="Deploy order">
+<lf-timeline id="timeline" label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="compile" at="0" end="2000" label="Start"></lf-event>
     <lf-event id="verify" at="5000" end="9500" label="Verify right edge"></lf-event>
@@ -1986,7 +1986,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
   </lf-playground>
 </lf-group>
 
-<lf-motion id="study" duration="1000" aria-label="Motion study">
+<lf-motion id="study" duration="1000" label="Motion study">
   <div class="stage"><div id="motion-z3" class="lift-3">Motion z-index 3</div></div>
 </lf-motion>
 

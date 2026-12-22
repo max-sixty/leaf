@@ -2,9 +2,9 @@
 
 This command does only what Promptfoo cannot: it builds each Leaf arm (`head` from the
 working tree, and with `--base` a `base` at the merge base or a ref, as
-`choose_arms(payload=True)` copies them), gives each provider a home of its own seeded
-with the harness's login, and expands the catalog's and named case files' task/context
-addresses into Promptfoo tests.
+`choose_arms(payload=True)` copies them), and expands the catalog's and named case
+files' task/context addresses into Promptfoo tests. Each child that authors a page gets
+a home of its own, seeded with the harness's login (`sessions.py`, `eval_codex.py`).
 Short authoring cases (`metadata.authoring: true`) use isolated tool-capable children and
 grade the saved page; complete tasks (`metadata.executor`) run multi-turn workflows.
 Promptfoo owns the rest: repetition, concurrency, assertions, the console table, and

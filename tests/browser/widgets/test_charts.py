@@ -539,10 +539,10 @@ def test_a_chart_that_fails_on_a_redraw_recovers_once_drawn_again(browser, serve
 def test_a_chart_in_a_closed_thread_draws_at_its_visible_width_when_opened(
     browser, serve
 ):
-    """A chart an agent sends in a reply is markup like any other, which is why the body
-    is JSON rather than a script: a message carries no module. While its thread is
-    closed it has no box, and it must draw at its visible width once the user opens the
-    thread in the panel.
+    """A chart an agent sends in a reply is markup like any other: its body is a Plot
+    expression that the widget evaluates, so the message needs no script of its own.
+    While its thread is closed it has no box, and it must draw at its visible width once
+    the user opens the thread in the panel.
 
     Read the visible drawing after the thread opens; an intermediate absence of SVG
     cannot distinguish a closed thread from a drawing that has not finished.

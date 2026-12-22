@@ -174,7 +174,7 @@ def revision_event(page_dir: Path, revision: int) -> dict:
 
 def latest_revision(page_dir: Path) -> int | None:
     """The newest valid revision, or None on a page with none yet."""
-    return next(reversed(revision_events(page_dir)), None)
+    return max(revision_events(page_dir), default=None)
 
 
 def missing_revision(page_dir: Path) -> str:

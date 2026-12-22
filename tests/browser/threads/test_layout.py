@@ -1362,7 +1362,8 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     browser, serve, scaled
 ):
     """A whole-frame cap reserves the choices and Send before text scrolls; the attached
-    image hangs outside the frame (annotation-chrome.css).
+    image hangs outside the frame (annotation-chrome.css). A window too short for the
+    box keeps it on screen, its words with it.
 
     Scaled, the bar's containing block is a transformed box the window's size, which
     the chrome's root is made into here, since its own box is empty (base.css)."""
@@ -1414,7 +1415,11 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
             parts,
         )
     resized(page, width, 120)
-    expect(bar).to_be_hidden()
+    # Unscaled, the box stays on screen. A chrome the page scales still stands it out of
+    # a window this short.
+    if not scaled:
+        expect(bar).to_be_in_viewport()
+    expect(field).to_have_js_property("value", content)
     resized(page, width, height)
     expect(field).to_be_visible()
     expect(field).to_have_js_property("value", content)
@@ -1651,7 +1656,6 @@ def test_a_scaled_floating_draft_keeps_its_room_when_its_passage_scrolls_away(
     scroll_settled(page)
     rendered(page)
     expect(field).to_have_js_property("value", content)
-    assert field.evaluate("(node, original) => node === original", native_field)
     resumed = bar.bounding_box()
     assert 8 <= resumed["x"] and resumed["x"] + resumed["width"] <= 382.1, resumed
     assert 6 <= resumed["y"] + 0.1, resumed

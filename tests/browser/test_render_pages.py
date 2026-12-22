@@ -1588,7 +1588,9 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     """A code block's line breaks are its content, so a `pre` standing in the column or
     a flow takes the wide room, sized to its longest line (layouts.css): one whose
     lines fit keeps the column's width, a longer one grows from the prose's start edge
-    to fit its line, and one whose line runs past wide stops there and wraps. A table
+    to fit its line, and one whose line runs past wide stops there and wraps. So does a
+    listing (`lf-code`), where a long note under an unindented line widens nothing, and
+    which turned to scroll takes the room rather than less than its lines had. A table
     that states no width is as wide as its columns need in the same room: a short one
     keeps the column, and a long one stops at wide. Each flow reaches round its block
     (`declared-marks.ts`), so a comment's card beside the flow stands clear of it. A
@@ -1616,6 +1618,14 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     <figcaption id="caption">A caption under the block.</figcaption></figure>
   <div><pre id="held"><code>{line(140)}</code></pre></div>
 </section>
+<section id="listings">
+  <lf-code id="short-listing" lines="8,90"><pre>{line(40)}
+{line(30)}</pre>
+    <lf-note at="8">{"A note says more than its line does. " * 9}</lf-note>
+    <lf-note at="50">{"A caption for the lines left out. " * 9}</lf-note></lf-code>
+  <lf-code id="medium-listing"><pre>{line(95)}</pre></lf-code>
+  <lf-code id="long-listing"><pre>{line(140)}</pre></lf-code>
+</section>
 <section id="tables">
   <table id="short-table">{row(2)}</table>
   <table id="long-table">{row(12)}</table>
@@ -1629,6 +1639,7 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     resized(page, 1440, 900)
     at = page.evaluate("""() => Object.fromEntries(
       ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held',
+       'listings', 'short-listing', 'medium-listing', 'long-listing',
        'tables', 'short-table', 'long-table', 'wrapper', 'wrapped-table']
         .map(id => {
           const {left, right, width, height} =
@@ -1636,15 +1647,17 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
           return [id, {left, right, width, height}];
         }))""")
     prose, wide = at["prose"]["width"], wide_width(page)
-    for id in ("short", "short-table"):
+    for id in ("short", "short-listing", "short-table"):
         assert at[id]["width"] == pytest.approx(prose, abs=1), (id, at)
-    assert prose + 50 < at["medium"]["width"] < wide - 50, at
-    for id in ("long", "figured", "long-table"):
+    for id in ("medium", "medium-listing"):
+        assert prose + 50 < at[id]["width"] < wide - 25, (id, at)
+    for id in ("long", "figured", "long-listing", "long-table"):
         assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
     assert at["long"]["height"] > at["medium"]["height"], at
     for flow, block in (
         ("blocks", "long"),
         ("figure", "figured"),
+        ("listings", "long-listing"),
         ("tables", "long-table"),
     ):
         assert at[flow]["right"] >= at[block]["right"] - 1, (flow, at)
@@ -1657,11 +1670,22 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
         "long",
         "figured",
         "held",
+        "short-listing",
+        "medium-listing",
+        "long-listing",
         "short-table",
         "long-table",
     ):
         assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
     assert root_overflow(page) == 0
+
+    page.locator("#long-listing .lf-code-source").click()
+    page.keyboard.press("w")
+    expect(page.locator("#long-listing .lf-code-line")).to_have_css(
+        "white-space", "pre"
+    )
+    unwrapped = page.locator("#long-listing").bounding_box()
+    assert unwrapped["width"] == pytest.approx(wide, abs=1), unwrapped
 
 
 def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):

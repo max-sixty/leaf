@@ -15,9 +15,7 @@
 // processes inherit over the driver's own, which each `$.env.set` changes and prints
 // as `{"environ": {<name>: <value or null>}}`; `mode`, the permission mode the
 // engine's state holds, `default` where it isn't given; and `promptId`, the prompt
-// `$.session.info` says the session is on, none where it isn't given; and
-// `clockRate`, how many times as fast as the wall's the clock `$.clock.now` reads
-// runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given;
+// `$.session.info` says the session is on, none where it isn't given;
 // and `pluginOptions`, the values of the plugin's `userConfig` fields that
 // `register` takes, none where it isn't given; and `cwd`, the session's directory,
 // where each `$.process.run` and `$.process.spawn` starts unless it names its own,
@@ -25,12 +23,20 @@
 // `leaf hook --fork` the module runs prints its payload as `{"report"}`, and each
 // `$.command.run` its input as `{"command": <input>}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
-// with the input it reached, and prints `{"event", "result"}` once they resolve. A
+// with the input it reached, and prints `{"event", "result"}` once they resolve. An
+// `e` that is a list runs the event for each side by side, as Claude Code runs the
+// calls of one response, and `result` lists theirs; one with `after`, a path, starts once
+// that file exists. With `behind`, a prompt's id, the session goes on to that prompt as
+// soon as the event's hooks have begun, and `prompt.submit` runs beside them, as Claude
+// Code submits a prompt queued behind a turn that ends. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
 // it does without waiting on anything outside. A line `{"cancel": true}`, read even
 // while an event runs, cancels the events running, as Escape cancels a prompt's
 // hooks: each `next.signal` aborts, and each `$.process.run` still running stops its
-// child and rejects, as Claude Code's does. Each `$.agent.spawn` prints its
+// child and rejects, as Claude Code's does. A line `{"elapse": <ms>}`, read as early,
+// moves the clock `$.clock.now` reads on by that much and stops each `$.process.run`
+// whose timeout it passes in the same way; time alone stops none, so no result rests on
+// how fast a process started. Each `$.agent.spawn` prints its
 // request as `{"spawned": <request>}` and starts an agent whose id is `agent-<n>`,
 // counting from 1; a line emitting that agent's `turn.complete` ends it. A hook
 // registered with a `.catch` handler answers, where it throws, with that handler's
@@ -65,10 +71,11 @@ let conversation = [];
 const environ = { ...options.env };
 // What cancels the events running (`{"cancel": true}`).
 let cancelling = new AbortController();
-// The driver's clock, which `$.clock.now` reads and each `$.process.run`'s timeout
-// runs on, `clockRate` times as fast as the wall's.
-const BEGAN = Date.now();
-const CLOCK_RATE = options.clockRate ?? 1;
+// How far the driver's clock is ahead of the wall's, and each `$.process.run` still
+// running, by when it is due (`{"elapse": <ms>}`).
+let ahead = 0;
+const now = () => Date.now() + ahead;
+const running = new Set();
 // How many agents the module has spawned.
 let agents = 0;
 
@@ -161,6 +168,7 @@ const $ = {
   plugin: { name: "leaf", root: options.pluginRoot ?? ROOT },
   session: {
     id: async () => session,
+    cwd: async () => options.cwd ?? process.cwd(),
     info: async () => ({
       transcriptPath: "",
       ...(options.promptId === undefined ? {} : { promptId: options.promptId }),
@@ -195,7 +203,7 @@ const $ = {
     },
   },
   clock: {
-    now: async () => BEGAN + (Date.now() - BEGAN) * CLOCK_RATE,
+    now: async () => now(),
   },
   ui: {
     // A line for Claude Code's debug log prints as `{"debug": <text>}`.
@@ -309,19 +317,15 @@ const $ = {
         child.stdout.on("data", (text) => (stdout += text));
         child.stderr.on("data", (text) => (stderr += text));
         child.on("error", reject);
-        cancelling.signal.addEventListener("abort", () => {
+        const stop = (why) => {
           child.kill("SIGTERM");
-          reject(new Error(`$.process.run(${argv[0]}) aborted`));
-        });
-        const timer = setTimeout(
-          () => {
-            child.kill("SIGTERM");
-            reject(new Error(`$.process.run(${argv[0]}) timed out`));
-          },
-          (init.timeoutMs ?? 30_000) / CLOCK_RATE,
-        );
-        child.on("close", () => clearTimeout(timer));
+          reject(new Error(`$.process.run(${argv[0]}) ${why}`));
+        };
+        cancelling.signal.addEventListener("abort", () => stop("aborted"));
+        const run = { due: now() + (init.timeoutMs ?? 30_000), stop };
+        running.add(run);
         child.on("close", (code) => {
+          running.delete(run);
           resolve({ exitCode: code ?? 1, stdout, stderr });
         });
       }),
@@ -389,13 +393,28 @@ print({ pid: process.pid });
 
 const lines = readline.createInterface({ input: process.stdin });
 lines.on("line", (line) => {
-  if (!JSON.parse(line).cancel) return;
-  cancelling.abort();
-  cancelling = new AbortController();
+  const { cancel, elapse } = JSON.parse(line);
+  if (cancel) {
+    cancelling.abort();
+    cancelling = new AbortController();
+  }
+  if (elapse) {
+    ahead += elapse;
+    for (const run of running) if (run.due <= now()) run.stop("timed out");
+  }
 });
 for await (const line of lines) {
-  const { emit, e, flush, press, conversation: rows, cancel } = JSON.parse(line);
-  if (cancel) continue;
+  const {
+    emit,
+    e,
+    behind,
+    flush,
+    press,
+    conversation: rows,
+    cancel,
+    elapse,
+  } = JSON.parse(line);
+  if (cancel || elapse) continue;
   if (rows) {
     conversation = rows;
     continue;
@@ -412,17 +431,34 @@ for await (const line of lines) {
   // A streaming event's hook is an async generator over the stream beneath, here
   // one that yields nothing and returns the input it reached.
   const streams = STREAMING.has(emit);
-  const chain = (hooks.get(emit) ?? []).reduceRight(
-    (next, hook) => (input) =>
-      hook($, input, Object.assign(next, { signal: cancelling.signal })),
-    streams
-      ? async function* (input) {
-          yield* [];
-          return input;
-        }
-      : async (input) => input,
-  );
-  let result = chain(e);
+  const chainOf = (event) =>
+    (hooks.get(event) ?? []).reduceRight(
+      (next, hook) => (input) =>
+        hook($, input, Object.assign(next, { signal: cancelling.signal })),
+      STREAMING.has(event)
+        ? async function* (input) {
+            yield* [];
+            return input;
+          }
+        : async (input) => input,
+    );
+  const chain = chainOf(emit);
+  const started = async ({ after, ...input }) => {
+    while (
+      after &&
+      !(await fs.access(after).then(
+        () => true,
+        () => false,
+      ))
+    )
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    return chain(input);
+  };
+  let result = Array.isArray(e) ? Promise.all(e.map(started)) : chain(e);
+  if (behind) {
+    options.promptId = behind;
+    await chainOf("prompt.submit")({ text: "queued" });
+  }
   if (streams) {
     let step;
     do step = await result.next();

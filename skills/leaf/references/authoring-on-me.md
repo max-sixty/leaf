@@ -8,18 +8,20 @@ agent's own list.
 
 ## What a question holds
 
+`leaf page reference <page> lf-options lf-option` says which choices to ask about and when,
+how to find out what an option does, and how to title, recommend and arrange the options.
+
 Say why the choice arises, what each option would change in a case the user can picture,
-and what it costs, with the code's names, line counts and timings behind a disclosure.
-Name a pull request, issue or commit by what it does as well as its number: “Merge #431,
-the retry for dropped uploads?”, rather than “Merge #431?”. `leaf page reference <page>
-lf-options lf-option` says which choices to ask about and when, how to find out what an
-option does, and how to title, recommend and arrange the options.
+and what it costs, so they can decide from the question alone. Name a pull request,
+issue or commit by what it does as well as its number: “Merge #431, the retry for dropped
+uploads?”, rather than “Merge #431?”. Refer to options by what they do, and keep them in
+one order wherever they appear.
 
 Let the user judge each option by its result rather than a description of it, whether
 the change shows on a screen or only in how the code behaves: something to operate, a
 drawing of what happens under each option in the same case, a capture, the wording as it
-would appear, or a diff for someone who works in that code. Put each option's own picture
-inside that option, and vary only what the choice changes.
+would appear, or a diff for someone who works in that code. Vary only what the choice
+changes.
 
 When comparing current behavior against a proposed change (accept-or-reject or a
 recommended fix with alternatives), lead the question's group above the options with one
@@ -38,10 +40,8 @@ preview can then show one option while the record holds another. So when you mak
 existing question's comparison interactive, move the question into the playground under
 the same id rather than adding controls beside its choice widget.
 
-When the page exists to compare approaches, ask the question in the title and headings
-without prejudging it: develop each alternative to the same depth on the same example,
-list its open questions, mark any recommendation as advice, and leave implementation
-details until after the pick.
+When the page exists to compare approaches, compare them on the same example, list each
+one's open questions, and leave implementation details until after the pick.
 
 ## Asking and retiring
 

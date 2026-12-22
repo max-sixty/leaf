@@ -174,19 +174,18 @@ asking widget such as `<lf-options id="…">` with `<lf-option id="…">` childr
 listing options in prose. A press answers faster than typing and waits on On Me by itself.
 Put the question, shared facts, and your reasoning in the message text, and each option's unique
 effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
-what choosing them does, mark your advice with `recommended` (`leaf page reference <page>
-lf-option`), and write in your own voice (“I” = you, “you” = user: “Hold it until you've
-read it”):
+what choosing them does, mark your advice with `recommended`, and write in your own voice
+(“I” = you, “you” = user: “Hold it until you've read it”):
 
 ```bash
 leaf thread reply <answer.ref> --question <<'EOF'
-Which store should own sessions?
+Should signing out on one device sign you out everywhere?
 
-I'd keep the account store, which already expires them.
+I'd keep the others signed in, so that you can carry on working there.
 
-<lf-options id="session-store">
-<lf-option id="session-store-account" label="Keep the account store" recommended><strong>Keep the account store</strong></lf-option>
-<lf-option id="session-store-own" label="Give sessions their own store"><strong>Give sessions their own store</strong> One more service to run.</lf-option>
+<lf-options id="sign-out">
+<lf-option id="sign-out-here" label="Sign out on this device" recommended><strong>Sign out on this device</strong> Whoever has a phone you lost stays signed in on it.</lf-option>
+<lf-option id="sign-out-all" label="Sign out everywhere"><strong>Sign out everywhere</strong> You sign in again on each device you use.</lf-option>
 </lf-options>
 EOF
 ```

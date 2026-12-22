@@ -688,7 +688,7 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     assert all(paragraph in system for paragraph in rules)
     (choice,) = (each for each in rules if each.startswith("When a message asks"))
     assert choice.endswith("</lf-options>\nEOF\n```")
-    assert 'label="Keep the account store" recommended>' in choice
+    assert 'label="Sign out on this device" recommended>' in choice
     assert request["prompt"].startswith(
         "## Ask 1\n\nWorking title: The cache\n\nThe page passage it stands on: "
         "Cache choice\n\nNotes from the session:\n" + ask["text"]

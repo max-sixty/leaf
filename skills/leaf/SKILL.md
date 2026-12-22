@@ -98,9 +98,8 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
 
    Leave a clear line under the button, where Leaf says whether you have the answer and
    offers Undo. After a reload Leaf fills the fields in again, so the page needs no `submit`
-   handler, saved copy or “sent” of its own. `lf-page-interface` comes once Leaf has drawn
-   the page and after each of your saves, which don't run an unchanged script again, so
-   `draw` looks each element up anew.
+   handler, saved copy or “sent” of its own. `lf-page-interface` comes after each of your
+   saves, which don't run an unchanged script again, so `draw` looks each element up anew.
 
    A question the user can answer by itself has a form of its own. Settings that start on
    what you propose share one form, with one button to accept them all. `label` is the

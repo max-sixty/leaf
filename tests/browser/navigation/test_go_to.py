@@ -893,7 +893,9 @@ def test_the_g_chord_opens_an_empty_page_map(browser, serve):
         header_box,
         ink_end,
     )
-    expect(sheet).to_contain_text("Nothing marked on this page yet")
+    expect(sheet).to_contain_text(
+        "No margin controls, status indicators or locations yet"
+    )
     expect(sheet.locator(".lf-page-map-action")).to_have_count(0)
 
 
@@ -925,7 +927,7 @@ def test_an_armed_go_to_is_named_beside_the_way_out_that_closes_it_from_any_step
     # A filter that keeps the link's chip names itself in the mode chip.
     page.keyboard.press("h")
     expect(page.locator(f"{CHIPS}:visible")).to_have_count(1)
-    expect(name).to_have_text("Go to · links")
+    expect(name).to_have_text("Go to · hyperlinks")
     expect(field).not_to_have_attribute("placeholder", re.compile("Close"))
     page.keyboard.press("Escape")
     expect(name).to_have_text("Go to")
@@ -1989,7 +1991,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     # the folded peek), retiring on the next `g`.
     page.keyboard.press("g")
     page.keyboard.press("h")
-    expect(page.locator(".lf-fp-mode")).to_have_text("Go to · links")
+    expect(page.locator(".lf-fp-mode")).to_have_text("Go to · hyperlinks")
     page.keyboard.press("x")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(

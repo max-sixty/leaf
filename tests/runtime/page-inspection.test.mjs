@@ -326,7 +326,7 @@ test("a place gone since the capture is said in the dialog", () => {
       s.click(HtmlLocator.role("button", { name: "Show on page" }))
         .expectExact(CheckShowTarget)
         .resolve(CheckShowTarget, PageInspectionMessage.LocationChanged());
-      assert.match(statuses(s)[0] ?? "", /^This place on the page changed/);
+      assert.match(statuses(s)[0] ?? "", /^This location changed/);
     },
   );
 });

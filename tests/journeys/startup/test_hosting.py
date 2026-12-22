@@ -550,7 +550,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             )
         copy_outcomes.count.wait(child)
         assert copy_outcomes.labels(child) == [
-            "Instruction copied" if clipboard_allowed else "Instruction not copied"
+            "Instruction copied" if clipboard_allowed else "Unable to copy instruction"
         ]
         assert child.evaluate("window.clipboardWrites") == [instruction]
         expect(copy).to_have_accessible_name("Copy instruction")

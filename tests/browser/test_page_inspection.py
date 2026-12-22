@@ -94,7 +94,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     # The same dialog combines the page's identity, which copies as text of its own.
     with subtests.test("Leaf version"):
         version = dialog.get_by_label("Leaf version", exact=True)
-        dirty = version.locator("dt", has_text="Uncommitted changes").locator("+ dd")
+        dirty = version.locator("dt", has_text="Dirty").locator("+ dd")
         if dirty.count():
             assert dirty.text_content() in ("Yes", "No")
         served = version.locator("dt", has_text="Runtime").locator(
@@ -200,7 +200,7 @@ def test_diagnostics_does_not_navigate_a_new_revision(browser, serve):
     )
     show.click()
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("This place on the page changed")
+    expect(dialog).to_contain_text("This location changed")
     expect(show).to_be_focused()
     assert page.evaluate("window.__lfFocusEvents") == []
     page.keyboard.press("Escape")

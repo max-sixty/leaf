@@ -405,14 +405,14 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
         compare_with(page)
         # Compare starts an asynchronous read. Wait for its refusal, which the field says.
         expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-            "placeholder", re.compile("Couldn't load v1 to compare")
+            "placeholder", re.compile("v1 not loaded")
         )
         holding(page, asked, 1, "the refused reading's question to its source")
         panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
         expect(
             page.locator(panel_view("errors"))
             .locator(".lf-fp-error-words b")
-            .filter(has_text="Couldn't load v1 to compare")
+            .filter(has_text="v1 not loaded")
         ).to_have_count(1)
         expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
 

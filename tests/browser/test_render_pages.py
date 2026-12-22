@@ -83,6 +83,7 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
+from leaf.base import schema as schema_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import console_finding
@@ -3590,7 +3591,7 @@ def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
     page = browser.new_page()
     page.goto(url.rsplit("?", 1)[0], wait_until="load")
 
-    expect(page.locator("body")).to_contain_text("the link your agent gave you")
+    assert schema_model.NO_KEY in page.locator("body").inner_text()
     # The refusal is the subject: a user without the key is answered 401.
     consume_browser_errors(page, http_error_console(401))
 

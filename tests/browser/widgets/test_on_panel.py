@@ -480,7 +480,7 @@ WALKED_PAGE = leaf_page(
             "couldn't be loaded",
             ".lf-fp-on-item",
         ),
-        ("threads", "Shift+t", "held", "Loading threads", ".lf-fp-thread"),
+        ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
@@ -1718,7 +1718,7 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
     note = plan.get_by_role("listitem").filter(has_text="Draft the release note")
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
-    expect(plan).to_contain_text("Needs “Check access after a member leaves”")
+    expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
     launch = plan.get_by_role("button", name=re.compile("Start the pilot"))
     expect(launch).to_have_count(0)
     completed = CliRunner().invoke(
@@ -1736,7 +1736,7 @@ def test_goal_steps_keep_plan_order_as_a_check_unlocks_a_decision(browser, serve
     assert completed.exit_code == 0, completed.output
     expect(plan).to_contain_text("1 of 3 done")
     expect(plan).to_contain_text("Access revoked")
-    expect(plan).not_to_contain_text("Needs “Check access")
+    expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")
     launch.click()
     expect(page.locator("#wr-ship")).to_be_visible()

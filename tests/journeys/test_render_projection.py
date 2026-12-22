@@ -1226,7 +1226,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     expect(lines).to_have_count(3)
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "1 call tree · 1 added · 0 removed · 2 calls"
+        "1 call tree · 1 added · 0 removed · 2 items"
     )
     # The counts are this widget's account of the tree, not words the page holds:
     # data-lf-gen is what keeps them out of the version diff, which parses the base.
@@ -1372,7 +1372,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     )
     expect(context).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
-        "Opened gateway/limits.py:38 in the diff"
+        "Opened gateway/limits.py:38 in the exact patch"
     )
     expect(context).to_be_focused()
     summary.click()
@@ -1386,7 +1386,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     added = page.locator('lf-diff [data-lf-datum=\'["gateway/limits.py","new",40]\']')
     expect(added).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
-        "Opened gateway/limits.py:40 in the diff"
+        "Opened gateway/limits.py:40 in the exact patch"
     )
     expect(added).to_be_focused()
     # Each trip lands the user on a line they weren't on, so each is a Back step, as a
@@ -1403,7 +1403,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     root_location.click()
     expect(context).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
-        "Opened gateway/limits.py:38 in the diff"
+        "Opened gateway/limits.py:38 in the exact patch"
     )
 
     # Native tab order exposes source navigation even with the call tree closed.
@@ -1462,7 +1462,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     root_location.click()
     expect(shifted).to_be_in_viewport()
     expect(page.locator(".lf-live")).to_have_text(
-        "Opened gateway/limits.py:102 in the diff"
+        "Opened gateway/limits.py:102 in the exact patch"
     )
 
     # Native trees can contain synthetic nodes without source coordinates.

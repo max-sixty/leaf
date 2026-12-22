@@ -201,10 +201,10 @@ def test_the_page_says_a_change_is_only_proposed(browser, serve):
     })"""
     live = page.evaluate(read, quiet)
     assert [q["word"] for q in live] == [
-        "suggested deletion",
-        "suggested insertion",
-        "suggested insertion",
-        "suggested deletion",
+        "proposed deletion",
+        "proposed insertion",
+        "proposed insertion",
+        "proposed deletion",
     ], live
     for q in live:
         assert q["w"] <= 1 and q["h"] <= 1, (

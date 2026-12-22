@@ -4182,7 +4182,7 @@ def test_a_failed_comparison_clears_its_pending_choice_and_can_retry(browser, se
     holding(page, held, 1, "the replacement comparison")
     expect(page.locator("[data-lf-ins-block]")).to_have_count(0)
     held[0].fulfill(status=500, json={"error": "comparison unavailable"})
-    expect_panel_says(page, "Couldn't load v2 to compare")
+    expect_panel_says(page, "v2 not loaded")
     consume_browser_errors(page, http_error_console(500))
     page.unroute(comparison_view)
 

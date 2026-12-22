@@ -348,7 +348,7 @@ test("ThreadsList shows empty, no-match, loading, and offline states", () => {
     s.expect(Locator.text("Nothing matches.")).toExist();
   });
   scene(ThreadsList, { ...empty, phase: "loading" }, (s) => {
-    s.expect(Locator.text("Loading threads…")).toExist();
+    s.expect(Locator.text("Loading current threads…")).toExist();
     s.expect(
       Locator.text("No open threads. Comment on the page to start one."),
     ).toHaveCount(0);

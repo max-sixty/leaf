@@ -148,7 +148,7 @@ def test_drawing_preview_contains_page_content_and_freezes_it(
         # it, outside this one, and a key pressed there lets go of it
         # (panel/page-keys/controller.js).
         rendered(page)
-    inspect = page.get_by_role("button", name="View drawing, 1 stroke")
+    inspect = page.get_by_role("button", name="Inspect drawing, 1 stroke")
     if touch:
         inspect.tap()
     else:
@@ -251,13 +251,13 @@ def test_drawing_preview_failure_keeps_ink_and_reports_missing_context(browser, 
     expect(preview).to_have_attribute("data-lf-drawing-context", "unavailable")
     expect(page.get_by_text("Page preview unavailable", exact=True)).to_be_visible()
     inspect = page.get_by_role(
-        "button", name="View drawing, 1 stroke; page preview unavailable"
+        "button", name="Inspect drawing, 1 stroke; page preview unavailable"
     )
     expect(inspect).to_be_visible()
     tab_onto(inspect)
     preview_card = page.locator(".lf-preview")
     expect(preview_card).to_be_visible()
-    expect(preview_card).to_contain_text("View drawing")
+    expect(preview_card).to_contain_text("Inspect drawing")
     expect(preview_card).to_contain_text("Capture refused")
     assert "Page preview unavailable" not in preview_card.inner_text()
     inspect.click()
@@ -303,7 +303,7 @@ def test_closing_a_drawing_preview_retires_its_pending_encoding(browser, serve):
           };
         }"""
     )
-    inspect = page.get_by_role("button", name="View drawing, 1 stroke")
+    inspect = page.get_by_role("button", name="Inspect drawing, 1 stroke")
     dialog = page.locator("#lf-media-viewer")
     viewer = page.get_by_role("dialog", name="Image viewer")
     close = viewer.get_by_role("button", name="Close image viewer")
@@ -378,7 +378,7 @@ def test_drawing_preview_captures_one_frame_after_its_renderer_arrives(browser, 
     preview = page.locator(".lf-compose-drawing canvas")
     assert preview.evaluate("canvas => [canvas.width, canvas.height]") == [208, 88]
     pending_picture = preview.evaluate("canvas => canvas.toDataURL()")
-    page.get_by_role("button", name="View drawing, 1 stroke").click()
+    page.get_by_role("button", name="Inspect drawing, 1 stroke").click()
     viewer = page.get_by_role("dialog", name="Image viewer")
     image = viewer.locator("img.pswp__img")
     expect(image).to_be_visible()
@@ -412,7 +412,7 @@ def test_drawing_preview_captures_one_frame_after_its_renderer_arrives(browser, 
         == pending_picture
     ), "late page capture must not replace an open inspection"
     page.keyboard.press("Escape")
-    page.get_by_role("button", name="View drawing, 1 stroke").click()
+    page.get_by_role("button", name="Inspect drawing, 1 stroke").click()
     expect(viewer.locator(".lf-media-viewer-caption")).to_be_hidden()
     expect(image).to_be_visible()
     assert image.evaluate("image => [image.naturalWidth, image.naturalHeight]") == [

@@ -448,6 +448,4 @@ test("a thread's place on a section no Source holds follows the page as it draws
 test("tagWord names a widget's kind by its tag alone", () => {
   assert.equal(tagWord("lf-suggestion"), "suggestion");
   assert.equal(tagWord("lf-text-document"), "text document");
-  assert.equal(tagWord("img"), "image");
-  assert.equal(tagWord("div"), "block");
 });

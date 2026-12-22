@@ -143,7 +143,7 @@ test("failed showComparison aborts the sibling fetch, clears selection, releases
     assert.equal(renderingState().preparationsSettled, true);
     assert.deepEqual(
       readAtom(errorsAtom).map((e) => e.message),
-      ["Couldn't load v1 to compare"],
+      ["v1 not loaded"],
     );
     clearErrors();
   } finally {

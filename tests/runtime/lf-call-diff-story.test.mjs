@@ -113,8 +113,8 @@ test("a location's press travels to its line in the linked diff, taking focus th
           to: {
             reference: "for",
             datum: key,
-            success: "Opened app.py:2 in the diff",
-            missing: "app.py:2 is not in the diff",
+            success: "Opened app.py:2 in the exact patch",
+            missing: "app.py:2 is not present in the exact patch",
             focus: true,
           },
         }),
@@ -281,7 +281,7 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
   try {
     assert.equal(
       mounted.element().querySelector(".lf-call-summary")?.textContent,
-      "1 call tree · 1 added · 1 removed · 5 calls",
+      "1 call tree · 1 added · 1 removed · 5 items",
     );
     assert.deepEqual(
       [...mounted.element().querySelectorAll("[data-lf-datum-label]")].map((row) =>

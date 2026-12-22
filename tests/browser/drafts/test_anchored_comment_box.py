@@ -735,7 +735,7 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
-    expect_panel_says(page, "That draft can't be opened on this version")
+    expect_panel_says(page, "That writing place is unavailable on this version")
     assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
 

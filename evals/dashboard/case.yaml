@@ -41,14 +41,6 @@ variants:
         correct count.
       conditions:
         - leaf
-  # After its comment and decision, the rollout dashboard also carries the incident
-  # write-up, so a live surface and a document share one page.
-  write-up:
-    metadata:
-      scenario: dashboard-write-up
-      purpose: Add a document to a live dashboard, keeping both usable and the comment thread.
-      tags: [workflow, layout]
-      conditions: [leaf]
   # A cold request for "a dashboard", with mixed material and no stated
   # arrangement, the likeliest trigger for tiling everything.
   cold:

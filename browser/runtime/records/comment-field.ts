@@ -1573,7 +1573,7 @@ export const SeatedSend = Component.provide(SeatedSendNoDeps, [fieldServices]);
 // where it stands, and acts there, as the key it shows would, so it is pressed where the
 // user stands (dom/press.js, `standsFor`), and a surface open there, such as a thread's
 // card, isn't put away at its release.
-const StandsWhereTheUserIs = Mount.make(
+export const StandsWhereTheUserIs = Mount.make(
   "CommentField.restPress",
   {},
   (press: HTMLElement) =>

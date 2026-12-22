@@ -17,7 +17,7 @@ import click
 from leaf.base.findings import Finding
 from leaf.source.css_lint import CssLintOptions, lint_css, shipped_motion_vars
 from leaf.source.js_lint import JsLintOptions, lint_js
-from leaf.source.layer import imported_sheets
+from leaf.source.package import read_package
 from leaf.source.package_lint import (
     PackageLintContext,
     package_css_options,
@@ -81,14 +81,8 @@ _BROWSER_PAGE_SIDE_ENTRIES = (
 
 
 def _browser_page_side_sheets(root: Path) -> set[Path]:
-    browser = root / "browser"
-    out: set[Path] = set()
-    for name in _BROWSER_PAGE_SIDE_ENTRIES:
-        entry = browser / name
-        if entry.is_file():
-            out.add(entry.resolve())
-            out.update(p.resolve() for p in imported_sheets(entry, browser))
-    return out
+    browser = read_package(root / "browser", _BROWSER_PAGE_SIDE_ENTRIES, ())
+    return {(browser.root / path).resolve() for path in browser.files}
 
 
 def _authored_files(root: Path) -> list[Path]:
@@ -125,7 +119,9 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
 
     def pkg_ctx(name: str) -> PackageLintContext:
         if name not in pkg_contexts:
-            pkg_contexts[name] = package_lint_context(root / "packages" / name)
+            pkg_contexts[name] = package_lint_context(
+                read_package(root / "packages" / name)
+            )
         return pkg_contexts[name]
 
     if paths is None:
@@ -190,11 +186,12 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                 )
             elif rel.startswith("packages/") and len(parts) >= 3:
                 pkg_name = parts[1]
+                pkg_rel = "/".join(parts[2:])
                 findings.extend(
                     lint_css(
                         path.read_text(encoding="utf-8", errors="replace"),
                         rel,
-                        package_css_options(path, pkg_ctx(pkg_name)),
+                        package_css_options(pkg_rel, pkg_ctx(pkg_name)),
                     )
                 )
             elif rel.startswith(("docs/", "examples/")):

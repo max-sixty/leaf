@@ -108,9 +108,9 @@ def test_a_key_onto_a_control_at_a_scrollers_edge_shows_its_ring(
     does, and neither it nor Leaf's landing knew a box that wears the control's ring.
     So a radio 6px past a bounded log's foot stayed cut in Firefox, and one 2px inside
     it kept its ring cut; a link 6px past a wide table's end stayed cut in both
-    engines; and a joined option group's row and a playground choice's face, each
+    engines; and an option and a playground choice's face, each
     wearing its control's ring, stayed cut in both, the face once its radio stood 7px
-    inside, the row whether Tab or End reached it; and a diff's file filter, holding
+    inside, the option whether Tab or End reached it; and a diff's file filter, holding
     focus in its own shadow tree, stayed cut in both and under the log's fade. `past` is
     how far beyond the edge the box wearing the ring stood before the key; each now
     shows its ring, unfaded."""
@@ -243,7 +243,7 @@ def test_a_press_away_from_the_command_reference_lands_on_its_opener_once(
     door = page.locator("#door")
     door.focus()
     page.keyboard.press("?")
-    reference = page.get_by_role("dialog", name="Command reference")
+    reference = page.get_by_role("dialog", name="Keyboard shortcuts")
     expect(reference).to_be_visible()
     rendered(page)
     controls_focus.listen_to_location(page)

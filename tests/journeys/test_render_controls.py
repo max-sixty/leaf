@@ -406,7 +406,7 @@ RING_CASES = (
         (),
         {
             "current-proposed-comparison": (
-                ("#comparison-policy lf-option .lf-pick", FLOOR_RING),
+                ("#comparison-policy lf-option .lf-pick", FACE_RING),
             )
         },
     ),
@@ -504,7 +504,7 @@ RING_REMOTE_CARRIER = {
 # A surface must open before its sample can count.
 RING_SCOPE_SURFACE = {
     "an inline response": (
-        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft[data-lf-open]'
+        'lf-diff .lf-anchored-comment-box[data-lf-presentation="inline"] .lf-anchored-comment-box-draft'
     ),
     "the Threads view": '.lf-floating-panel[data-lf-open="threads"]',
     "a resolved thread": PANEL_THREAD,
@@ -517,7 +517,7 @@ RING_SCOPE_SURFACE = {
     # rebuilt from nothing on every open, and the bar is in the document from the first
     # frame and shows only for an anchor.
     "target hints": ".lf-select-mode-hint.lf-current",
-    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open]",
+    "the comment box": ".lf-anchored-comment-box .lf-anchored-comment-box-draft",
     "On Me": '.lf-floating-panel[data-lf-open="on-list"]',
     "the Leaf menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
@@ -1989,11 +1989,10 @@ def test_live_samples_keep_real_gestures_and_drafts_inside_the_child(browser, se
     reset = first.get_by_role("button", name="Reset", exact=True)
     expect(reset).to_be_enabled()
     expect(second.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
-    # The host's controls stand with its label, outside the indented child page.
+    # The host's controls stand with its label, above the child page.
     controls = first.locator(".lf-sample-controls").bounding_box()
     frame = first.locator("iframe").bounding_box()
     assert abs(controls["x"] - first.bounding_box()["x"]) < 1
-    assert controls["x"] < frame["x"]
     assert controls["y"] + controls["height"] <= frame["y"]
     child = first.locator("iframe").element_handle().content_frame()
     other = second.locator("iframe").element_handle().content_frame()

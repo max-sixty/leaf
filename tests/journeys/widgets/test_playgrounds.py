@@ -544,6 +544,7 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     choice = events_model.read_events(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {"tile": {"size": 3}},
+        "changed": ["tile"],
         "instruction": "Make tiles 3 units.",
     }
     expect(save).to_have_text("Undo choice")
@@ -605,7 +606,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     assert [
         (event["verb"], event["detail"]["values"])
         for event in events_model.read_events(serve.page_dir)[before:]
-    ] == [("tune", {"radius": 10, "format": "strip"})]
+    ] == [("tune", {"format": "strip"})]
     page.reload()
     wait_until_ready(page)
     expect(page.get_by_role("radio", name="Status strip", exact=True)).to_be_checked()
@@ -622,6 +623,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     choice = events_model.read_events(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
+        "changed": ["format"],
         "instruction": "Build the strip.",
     }
     quoted = source.replace(

@@ -51,6 +51,12 @@ from leaf.source.registry.contract import stamp_grammars
 from leaf.source.registry.storage import layer_record
 from leaf.source.vocabulary import load_registry, page_layer
 
+# What a copy's first command says before uv downloads its environment (`bin/leaf`).
+FIRST_RUN = (
+    "Leaf's first run downloads its environment, "
+    "which can take minutes on a slow line\n"
+)
+
 
 def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_path):
     commit = "4cb17dc60870"
@@ -87,7 +93,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
         check=False,
     )
     assert help_result.returncode == 0, help_result.stderr
-    assert help_result.stderr == ""
+    assert help_result.stderr == FIRST_RUN
     assert (
         "Build and run interactive pages a session shares with its user."
         in help_result.stdout
@@ -146,8 +152,9 @@ def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
     """First-time installation really downloads the payload's dependencies.
 
     An empty cache exercises uv's install summary, which `bin/leaf` must silence
-    on success. The ordinary installed-payload smoke test uses the setup cache;
-    only this test requires an external package index.
+    on success, leaving only its own word that the download can take minutes. The
+    ordinary installed-payload smoke test uses the setup cache; only this test
+    requires an external package index.
     """
     installed = install_payload(tmp_path / "leaf")
     cold = subprocess.run(
@@ -159,7 +166,7 @@ def test_the_launcher_installs_quietly_with_an_empty_cache(tmp_path):
         check=False,
     )
     assert cold.returncode == 0, cold.stderr
-    assert cold.stderr == ""
+    assert cold.stderr == FIRST_RUN
     assert (
         "Build and run interactive pages a session shares with its user." in cold.stdout
     )
@@ -789,9 +796,7 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
     assert layer_model.named_package("callout") == stored
     assert sorted(path.name for path in stored.iterdir()) == [
         "defaults.css",
-        "instructions",
         "registry.json",
-        "vendor",
         "widgets",
     ]
 

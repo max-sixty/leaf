@@ -5,14 +5,14 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import AtlasPlanWidget, {
   AtlasPlan,
   ShowAtlasChildren,
-} from "../../examples/command-hub.page/widgets/lf-atlas-plan.js";
-import { AtlasWorker } from "../../examples/command-hub.page/widgets/lf-atlas-worker.js";
-import { AtlasTree } from "../../examples/command-hub.page/widgets/lf-atlas-tree.js";
+} from "../fixtures/pages/command-hub.page/widgets/lf-atlas-plan.js";
+import { AtlasWorker } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-worker.js";
+import { AtlasTree } from "../fixtures/pages/command-hub.page/widgets/lf-atlas-tree.js";
 import { registerTestWidget } from "./test-widgets.mjs";
 
 registerTestWidget("lf-atlas-plan", AtlasPlanWidget);

@@ -4,6 +4,7 @@ lines, landmarks, active regions, panes and bounded scrollports."""
 import hashlib
 import json
 import re
+import time
 
 import pytest
 from in_page import landing, projection_reading_position
@@ -21,6 +22,8 @@ from render_cases_interaction import (
 from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
+    held_frames,
+    hold_routes,
     holding,
     leaf_page,
     open_page,
@@ -37,7 +40,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -265,6 +268,110 @@ def test_revision_after_revision_keeps_the_reader_on_the_same_line(
         rendered(page)
     after = reading.evaluate("node => node.getBoundingClientRect().top")
     assert after == pytest.approx(before, abs=1), (before, after)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("head", "reader"),
+    [
+        pytest.param("written-by-a-script", "reading", id="script"),
+        pytest.param("written-by-the-revision", "reading", id="revision"),
+        pytest.param("written-by-a-script", "in-a-card-in-a-pinned-panel", id="card"),
+        pytest.param("as-served", "in-a-card-in-a-pinned-panel", id="as-served"),
+    ],
+)
+def test_a_revision_keeps_the_reader_s_place_while_the_page_s_stylesheet_loads(
+    engine, request, serve, head, reader
+):
+    """A page whose head differs from the revision's keeps the reader on their line.
+
+    If the page's stylesheet loaded again, each icon it sizes would be as wide and as
+    tall as the page until it had, and the reader's line would move far off. A page
+    script that draws the tab's icon is enough to make the head differ. `script` and
+    `revision` need no pinned panel, no open card and no change to a commented sentence.
+    `card` has all three. `as-served` has them too, and its head is the one Leaf served.
+    """
+    browser = request.getfixturevalue(engine)
+    said = "Dana has not yet verified the cause."
+    carded = reader != "reading"
+    icon = (
+        '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">'
+        '<path d="M2 2h12v12H2z"/></svg>'
+    )
+    paragraphs = "".join(
+        f'<p id="line-{n}">{icon} Line {n} of the report.</p>' for n in range(45)
+    )
+    script = (
+        "<script>document.querySelector('link[rel=icon]').href = 'data:,drawn';</script>"
+        if head == "written-by-a-script"
+        else ""
+    )
+
+    def source(title, caveat, tab_icon="data:,"):
+        return leaf_page(
+            title,
+            f'<div class="layout"><div>{paragraphs}</div>'
+            f'<aside><p id="caveat">{caveat}</p></aside></div>{script}',
+        ).replace(
+            "</head>",
+            f'<link rel="icon" href="{tab_icon}">'
+            '<link rel="stylesheet" href="/page/style.css"></head>',
+        )
+
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "When will Dana know?",
+        "anchor": {"element": "caveat", "quote": said},
+    }
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                source("Report", said),
+                events=[comment] if carded else [],
+                page_files={
+                    "style.css": ".layout { display: grid;"
+                    " grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }"
+                    " .icon { width: 16px; height: 16px; }"
+                    + (" aside { position: sticky; top: 20px; }" if carded else "")
+                },
+            )
+        ),
+    )
+    resized(page, 1280, 800)
+    if carded:
+        page.keyboard.press("t")
+        expect(page.locator(".lf-margin-preview")).to_be_visible()
+    page.evaluate("document.scrollingElement.scrollTo({top: 172, behavior: 'instant'})")
+    scroll_settled(page)
+    rendered(page)
+    line = page.locator("#line-12")
+    before = line.evaluate("node => node.getBoundingClientRect().top")
+    revised = source(
+        "Report, revised",
+        f"{said} A result is due at 17:30." if carded else said,
+        "data:,revised" if head == "written-by-the-revision" else "data:,",
+    )
+    with hold_routes(page, "**/page/style.css") as asked:
+        (serve.page_dir / "index.html").write_text(revised)
+        while not asked and page.title() != "Report, revised":
+            page.wait_for_timeout(20)
+        # Time for the revision to draw while a stylesheet asked for again is held.
+        page.evaluate(
+            """async () => {
+              for (let n = 0; n < 30; n++) await new Promise(requestAnimationFrame);
+            }"""
+        )
+    told(page)
+    expect(page).to_have_title("Report, revised")
+    page.wait_for_function(
+        "document.querySelector('.icon').getBoundingClientRect().width === 16"
+    )
+    rendered(page)
+    after = line.evaluate("node => node.getBoundingClientRect().top")
+    assert after == pytest.approx(before, abs=4), (before, after)
 
 
 def test_a_revision_keeps_the_pane_read_over_a_pane_holding_offscreen_focus(
@@ -757,18 +864,26 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
           paragraph.getBoundingClientRect().top >= body.getBoundingClientRect().top).id"""
     )
     if newer_reading:
-        # Interleave at the announced handover, before its deferred restoration. The
-        # platform input supersedes that restoration just as a trackpad gesture does.
-        projection_reading_position.scroll_at_handover(page, "reading", 1900)
-
-    resized(page, 520, 900)
+        # The user wheels on as the handover is announced, while what it restores is
+        # still settling.
+        projection_reading_position.await_handover(page, "reading")
+        with held_frames(page) as step:
+            page.set_viewport_size({"width": 520, "height": 900})
+            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
+            while not projection_reading_position.handed_over(page):
+                assert time.monotonic() < deadline, "the pane was never handed over"
+                step()
+            page.mouse.move(260, 450)
+            later = page.evaluate("scrollY") + 700
+            page.mouse.wheel(0, 700)
+            page.wait_for_function("later => scrollY === later", arg=later)
+    else:
+        resized(page, 520, 900)
     pane_scroll_behavior(page, page.locator("#reading"), "flow")
     scroll_settled(page)
 
     expect(control).to_be_focused()
     if newer_reading:
-        later = projection_reading_position.later_reading(page)
-        assert later > 1000
         assert page.evaluate("() => scrollY") == later, (
             "a queued scroll behavior restore must yield to the user's later reading"
         )

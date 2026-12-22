@@ -322,20 +322,24 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        /* A code block that states no width is as wide as its longest line, and a table
-         * that states no width or `wide` is as wide as its columns need, each up to the
-         * wide room, so a line wraps and a table scrolls only past that room. A code
-         * block is never narrower than the prose's measure. Their flow reaches round
-         * them as round a wide block (`declared-marks.ts`), so a comment's card beside
-         * the flow stands clear of the block. A table that states no width sizes so
-         * only in a flow that shares the column's measure (`--lf-prose-measure`), where
-         * the flow face keeps it at least the column wide (prose-face.css); in a
-         * flow a wrapper holds, it keeps its block's width. */
+        /* A code block that states no width, or a widget whose `space` is `content`, is
+         * as wide as its longest line, and a table that states no width or `wide` is as
+         * wide as its columns need, each up to the wide room, so a line wraps and a
+         * table scrolls only past that room. A block sized so is never narrower than the
+         * prose's measure. Their flow reaches round them as round a wide block
+         * (`declared-marks.ts`), so a comment's card beside the flow stands clear of the
+         * block. A table that states no width sizes so only in a flow that shares the
+         * column's measure (`--lf-prose-measure`), where the flow face keeps it at least
+         * the column wide (prose-face.css); in a flow a wrapper holds, it keeps its
+         * block's width. */
         > pre:not([data-lf-space]),
+        > [data-lf-space="content"],
         > table:not([data-lf-space="available"]) {
           max-inline-size: min(var(--lf-wide), 100% + var(--lf-breakout-end));
         }
-        > pre:not([data-lf-space]) {
+        > pre:not([data-lf-space]),
+        > [data-lf-space="content"] {
+          contain: none;
           box-sizing: border-box;
           inline-size: max-content;
           min-inline-size: 100%;
@@ -617,6 +621,22 @@
        * playground's Send. */
       [data-lf-reading-role="pane"]:not([data-lf-generated]) > :not(header, footer) {
         overscroll-behavior: contain;
+      }
+      /* Panes a page stacks share the window's height, so one can be shorter than its
+       * footer. Its body then keeps one line in view, to read by scrolling, and the pane
+       * scrolls to the footer's end. An empty box in the body's cell holds the line: a
+       * least height on the body would stretch a small drawing, and one on the row would
+       * let a body whose page gives it a larger one run over the footer. One line,
+       * because CSS can't cap the height at what the body holds, and more would push the
+       * footer of a pane that just fits its one line out of view. */
+      [data-lf-reading-role="pane"]:not([data-lf-generated]):has(> footer) {
+        overflow: hidden auto;
+        --lf-holds-height: 1;
+        &::before {
+          content: "";
+          grid-area: 2 / 1;
+          block-size: calc(1lh + 2 * var(--lf-pane-inset));
+        }
       }
       /* A named group told it has a definite height, as a question that is the workspace's
        * body is, tells its children, and a child claims a share of what the others leave

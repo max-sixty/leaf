@@ -175,10 +175,15 @@ def item_starts(events: list) -> dict[str, dict]:
     return starts
 
 
-def last_start(events: list) -> str | None:
-    """When the agent last took an item in hand, which renews the turn that did."""
+def last_start(events: list, session: str | None) -> str | None:
+    """When `session` last took an item in hand, which renews the turn that did."""
     return next(
-        (event["ts"] for event in reversed(events) if start_reading(event)), None
+        (
+            event["ts"]
+            for event in reversed(events)
+            if event.get("session") == session and start_reading(event)
+        ),
+        None,
     )
 
 

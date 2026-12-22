@@ -62,10 +62,10 @@ export function createLeaf(field                                ) {
     get(field.reading).says === "selection" &&
     !get(marks).unseen;
 
-  // The Leaf icon unfolds a folded panel (and opens On Me in the same step whenever its
-  // marks point there, whether clicked or pressed with `o`; `.` unfolds only), and
-  // otherwise opens the On view on the tab its marks point at, or puts the view away where
-  // it stands, a view it leads to included. Go-to's doors open their view over the fold.
+  // The Leaf icon unfolds a folded panel, or, where its marks point at On Me, opens On Me
+  // over the fold, as Go-to's doors open their views, so putting it away leaves the panel
+  // folded as it was. Otherwise it opens the On view on the tab its marks point at, or
+  // puts the view away where it stands, a view it leads to included.
   // Menu opens into its combobox search on desktop (where empty ← and → turn the other
   // tabs, and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
   // first, as it reads a thread before the keyboard rises (panel-view.js, `entered`).
@@ -76,13 +76,18 @@ export function createLeaf(field                                ) {
       if (leafCloses) setPanelRest("mark");
       else if (folded && unfolds(readAtom)) setPanelRest("row");
       else openDoor(door);
-    } else if (folded)
-      Atom.batch(() => {
-        restPanel("row");
-        if (door === "user") openDoor(door);
-      });
+    } else if (folded && door !== "user") restPanel("row");
     else if (leafCloses) putPanelAway();
     else openDoor(door);
+  }
+
+  function pressName(get          ) {
+    const { anchored, folded, leafCloses } = panelRow(get);
+    const door = opens(get);
+    if (leafCloses) return "Close";
+    if (folded && (anchored ? unfolds(get) : door !== "user"))
+      return "Unfold the panel";
+    return LEAF_PRESSES[door];
   }
 
   // What the Leaf icon draws. Its name carries the status's summary for a screen reader;
@@ -92,17 +97,12 @@ export function createLeaf(field                                ) {
     const { anchored, folded, leafCloses } = panelRow(get);
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
-    const door = opens(get);
-    const name =
-      anchored && leafCloses
-        ? "Close"
-        : folded && (anchored ? unfolds(get) : door !== "user")
-          ? "Unfold Leaf"
-          : LEAF_PRESSES[door];
+    // Over an open view the icon keeps the view's name, since `expanded` says it is open.
+    const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
     const counts = [
       onUser && `${onUser} waiting on me`,
       news
-        ? `${counted(news, "thread")} with news`
+        ? counted(news, "unread thread")
         : kept && `${counted(kept, "draft")} unsent`,
     ]
       .filter(Boolean)
@@ -110,12 +110,16 @@ export function createLeaf(field                                ) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: anchored ? !folded : folded ? null : leafCloses,
+      expanded: anchored
+        ? !folded
+        : folded && opens(get) !== "user"
+          ? null
+          : leafCloses,
       says:
         folded && passing(get)
           ? null
           : { name, counts, status: folded ? status.explanationParts : null },
     };
   }
-  return { marks, opens, press, face };
+  return { marks, press, pressName, face };
 }

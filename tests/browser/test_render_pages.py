@@ -1588,7 +1588,9 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     """A code block's line breaks are its content, so a `pre` standing in the column or
     a flow takes the wide room, sized to its longest line (layouts.css): one whose
     lines fit keeps the column's width, a longer one grows from the prose's start edge
-    to fit its line, and one whose line runs past wide stops there and wraps. A table
+    to fit its line, and one whose line runs past wide stops there and wraps. So does a
+    listing (`lf-code`), where a long note under an unindented line widens nothing, and
+    which turned to scroll takes the room rather than less than its lines had. A table
     that states no width is as wide as its columns need in the same room: a short one
     keeps the column, and a long one stops at wide. Each flow reaches round its block
     (`declared-marks.ts`), so a comment's card beside the flow stands clear of it. A
@@ -1616,6 +1618,14 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     <figcaption id="caption">A caption under the block.</figcaption></figure>
   <div><pre id="held"><code>{line(140)}</code></pre></div>
 </section>
+<section id="listings">
+  <lf-code id="short-listing" lines="8,90"><pre>{line(40)}
+{line(30)}</pre>
+    <lf-note at="8">{"A note says more than its line does. " * 9}</lf-note>
+    <lf-note at="50">{"A caption for the lines left out. " * 9}</lf-note></lf-code>
+  <lf-code id="medium-listing"><pre>{line(95)}</pre></lf-code>
+  <lf-code id="long-listing"><pre>{line(140)}</pre></lf-code>
+</section>
 <section id="tables">
   <table id="short-table">{row(2)}</table>
   <table id="long-table">{row(12)}</table>
@@ -1629,6 +1639,7 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
     resized(page, 1440, 900)
     at = page.evaluate("""() => Object.fromEntries(
       ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held',
+       'listings', 'short-listing', 'medium-listing', 'long-listing',
        'tables', 'short-table', 'long-table', 'wrapper', 'wrapped-table']
         .map(id => {
           const {left, right, width, height} =
@@ -1636,15 +1647,17 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
           return [id, {left, right, width, height}];
         }))""")
     prose, wide = at["prose"]["width"], wide_width(page)
-    for id in ("short", "short-table"):
+    for id in ("short", "short-listing", "short-table"):
         assert at[id]["width"] == pytest.approx(prose, abs=1), (id, at)
-    assert prose + 50 < at["medium"]["width"] < wide - 50, at
-    for id in ("long", "figured", "long-table"):
+    for id in ("medium", "medium-listing"):
+        assert prose + 50 < at[id]["width"] < wide - 25, (id, at)
+    for id in ("long", "figured", "long-listing", "long-table"):
         assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
     assert at["long"]["height"] > at["medium"]["height"], at
     for flow, block in (
         ("blocks", "long"),
         ("figure", "figured"),
+        ("listings", "long-listing"),
         ("tables", "long-table"),
     ):
         assert at[flow]["right"] >= at[block]["right"] - 1, (flow, at)
@@ -1657,11 +1670,22 @@ def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
         "long",
         "figured",
         "held",
+        "short-listing",
+        "medium-listing",
+        "long-listing",
         "short-table",
         "long-table",
     ):
         assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
     assert root_overflow(page) == 0
+
+    page.locator("#long-listing .lf-code-source").click()
+    page.keyboard.press("w")
+    expect(page.locator("#long-listing .lf-code-line")).to_have_css(
+        "white-space", "pre"
+    )
+    unwrapped = page.locator("#long-listing").bounding_box()
+    assert unwrapped["width"] == pytest.approx(wide, abs=1), unwrapped
 
 
 def test_a_boards_minimum_keeps_the_room_the_column_can_grant(browser, serve):
@@ -2341,7 +2365,7 @@ def test_a_comparison_grid_aligns_matching_rows_across_columns(request, serve, e
     """`.lf-compare` keeps matching child bands level across columns when one side wraps,
     even with `align-items: start` on the grid or inside an enclosing frame, ignores
     non-rendered children such as `<template>` and `[hidden]` siblings without adding an
-    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` gutters at their own size,
+    empty trailing row, keeps `.lf-tag` pills and `<lf-sample>` frames at their own size,
     falls back cleanly at seven or more children, and stacks to one column when narrow."""
     body = """<h1>Comparison</h1>
 <div id="pair" class="lf-compare">
@@ -3249,7 +3273,7 @@ def test_a_message_carries_the_marks_a_page_would_except_its_room(browser, serve
 
 def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     """The room is the page's to give, and a widget inside a box that paints is not held
-    by the page. A quoted board that took the window would stand outside the gutter
+    by the page. A quoted board that took the window would stand outside the frame
     marking it as quoted — the exhibit escaping its own exhibit — while a diagram in an
     option card is worse for being invisible: a live option group clips to its own cells,
     so the widest part of the evidence an option argued on would be cut off at the card's
@@ -3266,17 +3290,10 @@ def test_a_wide_widget_stays_inside_a_box_that_frames_it(browser, serve):
     `.nested-frame > .nested-frame` only where it is nested, and a code note's box
     drawn where the code block docks an `lf-note` among its lines.
 
-    The row form is the declaration's limit, and the reason the sizing is asserted
-    too. A row option is a table hugging its words, and legacy table sizing answers
-    to content where every modern layout clamps a scroll container — so even with the
-    frame declared, a diagram in a row would grow the row, the row would grow the
-    shared track, and the group's clip would cut the evidence off at its border. And a
-    separated table adds its padding outside the width it is given, so every row on
-    every joined group would stand past its group, diagram or no diagram, the clip
-    spending the overhang out of the pick's word-room. The box a wide widget gets
-    answers to the room and never to its content (contain: inline-size, layouts.css),
-    and the row keeps its reservation inside the width it states (box-sizing:
-    border-box, packages/default/styles/options.css)."""
+    The box a wide widget gets answers to the room and never to its content (contain:
+    inline-size, layouts.css), so a diagram in an option grows neither the option nor
+    the track it shares, and the option keeps its padding inside the width it states
+    (box-sizing: border-box, packages/default/styles/options.css)."""
     source = FRAMED_WIDE_PAGE
     page = open_page(browser, serve(source))
     # Wide enough that the column and the rail leave the loose board room.

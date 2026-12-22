@@ -26,7 +26,7 @@
      under its own scopes (`PanelThread`). An answer to the user's last turn shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
-     in a box of the reader's.
+     where the reader's view draws its part.
 
    The card's Mount measures each reading as it comes against what the card draws, since
    only the drawn transcript says whether the news would move what the reader sees: the
@@ -714,7 +714,6 @@ const CardWork = Mount.makeStream(
               ),
               (stop) => Effect.sync(stop),
             );
-            decideFor(args);
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
         );

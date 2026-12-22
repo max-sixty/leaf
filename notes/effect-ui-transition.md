@@ -52,8 +52,7 @@ that module's header:
   (static export waits on `pending-task`; page scripts that write code call `dressCode`).
 - Keyboard `?` lists only commands that work where it opened; Leaf dialogs are native
   modals (`records/dialog-opening.ts`); one Mount per enrolled root hears page layers.
-- Each surface draws a fresh anchored comment box
-  (`annotations/composing/anchored-comment-box.ts`).
+- Each surface draws a fresh anchored comment box (`annotations/composing/box-view.ts`).
 - `leaf page check --render` checks once the tree draws with no busy widget and again
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint`: typed words return into
@@ -241,11 +240,12 @@ of lines where porting each piece removed hundreds, and the maintainer chose Mil
 
 ### Milestone 3 — Rebuild each remaining chrome area whole
 
-The maintainer chose on 21 Dec to rebuild every remaining area, one landing after
-another, with no decision between them; the escalation triggers and zoomed-out reviews
-below still stop dispatch. Each landing rebuilds its area around Effect UI state and
-commands, moves every caller with it and deletes the owners it replaces, and replaces
-its entry here with what now holds. Give no credit for code removed by leaving
+The maintainer chose on 21 Dec to rebuild every remaining area with no decision between
+them, and to run work concurrently by default: landings are built side by side unless
+there is a reason not to (execution rules below). The escalation triggers and zoomed-out
+reviews below still stop dispatch. Each landing rebuilds its area around Effect UI state
+and commands, moves every caller with it and deletes the owners it replaces, and
+replaces its entry here with what now holds. Give no credit for code removed by leaving
 behavior out.
 
 Every landing keeps these rules:
@@ -298,6 +298,30 @@ Every landing keeps these rules:
   committed reading. `createStateAtom` adds no derived hop of its own: it exposes its
   writable atom as a read-only type (`base/state-atom.ts`, #10486).
 
+**Thread ownership.** 3c, 3d and 3d′ finish against one contract: each fact about a
+thread's opening, drawing and landing is reported once, by the owner that knows it, and
+one owner composes them. No owner adds a promise, resolver, callback slot or second
+cancellation for a fact another reports, and no general landing service stands between
+them.
+
+| Fact                                                                         | Reported by                                                                                                                                                                | Read by                                                                                                                                             |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which thread is open, and the reader the user asked for                      | the opening (`records/thread/destination.ts`): routes `record`, views `release`, `advance`, `leave`                                                                        | every reader, travel                                                                                                                                |
+| A reader can draw a thread now                                               | each reader for its own life: the primary (`attachPrimary`, `released`), seats (`outlets.ts`), the margin's card (`supplyCard`)                                            | the opening                                                                                                                                         |
+| Where the open thread is drawn, and which reader stands it                   | the opening composes it (`drawn`, `openingMoves`); 3d moves the card's close and advance choice into it                                                                    | every view of the thread; travel's passive moves                                                                                                    |
+| Which thread the user is at                                                  | the opening's readings, provided once (`ThreadsHere`, `records/thread/thread-keys.ts`)                                                                                     | `c` and a drawn thread's keys alike                                                                                                                 |
+| The rail's homes committed (#6)                                              | the rail, from its own Mount as the draw that moved them commits, naming the homes; unchanged homes complete at once                                                       | what reads a row's box after a pass                                                                                                                 |
+| A card's placement for a request (#5)                                        | the card, synchronously from its own flush, with the opening or placement request it satisfies (no PubSub hop: 3193b00f7e)                                                 | travel waits for its own request's placement or its replacement; the transcript takes each placement; geometry asks the mounted card to place again |
+| Which navigation is current, and the right to focus, scroll and step history | travel (`features/anchor-travel.ts`, `navigations`): one `FiberHandle` runs each route, the next run interrupts it, and only the latest navigation's intent commits a step | every route; passive moves defer to a navigation still landing (`travellingTo`)                                                                     |
+
+A route is an Effect: its waits on readers, seats and arrivals interrupt with it, and a
+reader's open takes a signal that ends with the route or the reader. A passive move runs
+in travel's `switchMap`; one that opens the thread records the opening, which changes
+the reading under it, so its route outlives the move in travel's scope. A repeated
+placement at the same key is its own request, so a wait on `standsAt.key` alone, which
+the last placement already satisfies, is no wait. Callers made before the root reach
+travel's navigations through the root's services until they run inside Effect.
+
 The landings, in order:
 
 - **3a. Floating panel: done (#10488).** Each module of `panel/` writes its own state
@@ -316,47 +340,59 @@ The landings, in order:
   Readers of `notifications.ts` take the atoms the service sets. Gone: the `boxMotion()`
   slot, the opening record, `arriving`, the `places` WeakMap, the page box's promise,
   the field's `leftReply`, the four pass-through hops and the panel's `PanelFlush`.
-- **3b. Comment box** (`annotations/composing/`), from the trial `735870df62` rebased
-  onto 3a. Each piece of the box's state is private to the module that writes it,
-  readers get a read-only `StateReading`, and the box's second copy of the draft
-  store's record goes, as do the trial's slots and late lookups (`standOverlay`,
-  `box-acts.ts`'s `ThreadActions`, `getService(PageField)`). It weighs mounting
-  CodeMirror with a `Mount` in place of the `<leaf-text>` shim (`text-field.ts`). The
-  trial measured against the panel's earlier head `7836cb8857`, so 3b measures again
-  against landed 3a.
-- **3c. Opening and moving a thread** (`records/thread/`, `features/anchor-travel.ts`).
-  One destination owns the opening and decides how it changes: on a gesture, when the
-  readers that can draw it change, when the margin's entries change, and on restoration
-  across a revision. The margin supplies its entries, their geometry and the opener;
-  presentation supplies mounted readers. An entries change and its consequence for the
-  opening commit together: yield keeps the opening for another reader, close releases
-  it, advance changes the thread. The margin's install-in-place keeper
-  (`captureCurrentLocation`, `restoreCard`) retires into `carry`. Every entry point moves
-  with this decision: the panel, the card, a seat, the question walk, Resume writing,
-  history and revision restoration. Anchor travel becomes the surviving navigation owner
-  above, ordering reveal, presentation, handover, focus and history; passive moves and
-  restoration keep their scroll and history behavior. It removes the wiring that runs
-  both ways in `application.ts` (`threadFocusTarget`, `scrollToThread`,
-  `revealThread`, `arrive`, `primaryPresentation`, `primaryChanged`, `openInPanel`,
-  `clearFor`, `arriveEditor`, `focusForNavigation`). Proof: the existing reader-transfer,
-  editor Undo and history tests (`tests/browser/threads/test_threads_in_panel.py`,
-  `test_navigation.py`), the hidden-passage revision case
-  (`test_a_card_open_across_a_revision_opens_where_its_passage_stands`), a widget seat
-  and a package's primary reader, plus forced return after the available readers change
-  and a second navigation started during the first. It precedes 3d so that the margin's
-  rebuild reads the destination 3c leaves, a call the maintainer may reverse. The
-  primary reader's own root (`primary-reader.ts:partView`) goes with this landing, with
-  its `mountChrome`, `relayedKeyboard` and `afterDraw` boundary and the props its `draw`
-  writes in from outside.
+- **3b. Comment box: done (#10631).** The box's state lives in `annotations/composing/box.ts`
+  alone, changed through its operations and read elsewhere as a `StateReading`. The draft
+  store is the one copy of the box's words, mode and drawing (`boxDraftAtom`). What a
+  gesture does to the box is `box-acts.ts`, where `c` goes is `comment-destination.ts`,
+  and the selection gesture is `page-selection.ts`. `box-view.ts` draws the box and runs
+  its events through one Command service (`boxActsLayer`). The aim, Design mode, Select
+  mode, drawing, capture and page geometry are modules. The margin reaches them through
+  `supplyMargin` (`annotations/overlay.ts`), which the overlay's own Layer writes. Where
+  the user is among threads (`ThreadsHere`) and the page's field (`PageField`) are
+  services the comment Layer acquires as it builds. Gone: `surface.ts`,
+  `anchored-comment-box.ts`, `selection.ts`, the factories those modes were built by,
+  their forward declarations in `application.ts`, and the `standOverlay` slot.
+  CodeMirror stays behind `<leaf-text>` (`text-field.ts`), whose textarea-like host 25
+  runtime modules and 150 test files address.
+- **3c. Opening and moving a thread: done (#10667).** One opening
+  (`records/thread/destination.ts`) holds the open thread and the reader asked for, and
+  what each reader reports it can draw, each registered for its supplier's life: the
+  margin's card (`supplyCard`, `MarginCard`: its entries, their geometry, the opener)
+  and the page's primary reader (`attachPrimary`). Where the open thread is drawn is
+  one reading of those (`drawn`), which decides the yield: a card stands its thread
+  only while its passage is drawn. The margin still picks close and advance, through the
+  opening's acts (`release`, `advance`) in its own batch; that choice moves into the
+  opening in 3d. Anchor travel is the one navigation owner above it
+  (`features/anchor-travel.ts`, `features/thread-routes.ts`): every route to a thread,
+  Open in panel and Show on page (`moveThread`), Show in message, and the passive moves
+  that carry a user in a thread, on the same part with their words and caret, to where
+  it is drawn as the readers change, across a revision and a replaced primary reader
+  too, each user navigation superseding the one before (`navigations`). The floating panel
+  and the margin supply what they do as an arrival lands (`supplyClearance`,
+  `supplyFocus`). `c` and a drawn thread's keys read the opening's own readings
+  (`ThreadsHere`). A
+  package's primary reader draws its parts in the page's tree (`ThreadPart`); one drawn
+  inside a package's own shadow root went (Max, 22 Dec). Gone: `application.ts`'s
+  two-way wiring, `readThreadsFrom`, travel's `travelling` map and intent counter, its
+  navigation atom holding an `AbortController`, the routes' `Promise.race`, never-aborted
+  passive signal and `runWait` slot, thread keys' `threadAtPlace` slot, the primary's open controller, the panel's and
+  margin's location keepers with `patchLocations`, `continueReply` and
+  `replyDestination`, the panel's reading landing, the primary reader's own roots, and the
+  tests' own roots in the runtime (`mountChrome`, `afterDraw`) with the keyboard's relay
+  for them.
 - **3d. Margin overlay** (`annotation-overlay/`, with the margin card and projection),
   around 3c's destination. The margin reports what it can present and draws the result,
   and makes no second decision about which thread stays open (`followCard`'s choice
   moves into 3c). `syncOpener` and `refreshHighlight` make decisions the user needs
   (carrying the opener across a replaced node; choosing among hover, focus and the
-  current trace), so they move rather than go.
+  current trace), so they move rather than go. The card still grows out of the comment
+  box on Send (the maintainer, 21 Dec), rebuilt as an Effect UI step view transition
+  with one `viewTransitionName` for the box and its card, so the `SendFrame` that every
+  opening carries as `origin` and the box's room reserved in the card's shape go.
 - **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
   Revision admission and continuity rebuild around Effect state, a thread is restored
   through 3c's decision, and the construction cycles left in `application.ts` go.
+  Admission starts beside 3c; continuity follows from 3c's branch.
 
 Not rebuilt: the algorithms for authored readings (`readings/`), CodeMirror's editing,
 floating placement, the selection gesture and search slicing. Their view lifetimes,
@@ -430,20 +466,22 @@ without one before the transition is called complete.
   can reach, fixing any new over-limit reading or raised order before landing (root
   `AGENTS.md`, "Responsiveness"). Tend does routine PR review; cross-harness Codex
   review is reserved for contract moves and the zoomed-out review below.
+- **Concurrent by default.** Builders run side by side unless there is a reason not to
+  (the maintainer, 21 Dec). A builder whose area needs a contract another builder is
+  still writing starts from that builder's branch once the contract is written, and
+  merges after it; it doesn't build against a guess at the contract. No two builders
+  own one transition.
 - **Stop and escalate to the maintainer immediately when any trigger fires:**
-  1. **Before the second dependent port:** Do not dispatch parallel builders on a shared
-     interaction until the first interaction works end-to-end on the candidate head, its
-     old owner is deleted, and existing consumers pass.
-  2. **A settled contract becomes unsettled:** Any port that would reopen a recorded
+  1. **A settled contract becomes unsettled:** Any port that would reopen a recorded
      maintainer pick or merged contract (such as `#9669`'s forced thread return).
-  3. **Framework friction or scanner edits:** Any missing Effect capability, proposed
+  2. **Framework friction or scanner edits:** Any missing Effect capability, proposed
      patch in `build/vendor.mjs`, new `Works around Effect:` entry, or edit to
      `dev/leaf_dev/commands/effect_census.*` in a builder PR. Require a minimal
      reproduction and the user-visible cost of keeping the existing owner.
-  4. **Double ownership or weakened checks:** Any port that leaves two owners for one
+  3. **Double ownership or weakened checks:** Any port that leaves two owners for one
      transition, weakens a behavioral test, or needs more than one corrective attempt on
      the same failing invariant.
-  5. **Scope boundary:** Before dispatch, name the owner being deleted, every affected
+  4. **Scope boundary:** Before dispatch, name the owner being deleted, every affected
      subsystem, surviving consumers and permitted shared-contract changes. Stop for
      overlap with another active builder or if landing needs a change outside that
      scope.

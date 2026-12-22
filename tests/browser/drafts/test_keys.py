@@ -16,6 +16,7 @@ from render_harness import (
     open_page,
     panel_view,
     round_trip,
+    scroll_settled,
     sending,
 )
 
@@ -115,12 +116,10 @@ def test_global_shortcuts_leave_other_browser_navigation_keys_alone(browser, ser
     the browser when focus is in the authored page
     rather than a widget control.
 
-    Observe `defaultPrevented` on real key events instead of asserting that Chrome
-    happened to scroll: scrolling depends on viewport and focus geometry, while
-    canceling the event is the runtime decision under test. `?` is the positive
-    control proving the observer sees a key the dispatcher intentionally consumes.
-    Observe every key on the window, after focused content and Leaf's own listener on
-    the document have had a chance to cancel it."""
+    Observe real key events on the window instead of asserting that Chrome happened to
+    scroll: scrolling depends on viewport and focus geometry, while taking the key is the
+    runtime decision under test. A key Leaf leaves reaches the window with its default
+    standing. `?` is the positive control, a key Leaf takes, which never reaches it."""
     page = open_page(browser, serve(KEYS_PAGE))
     keys = [
         "Space",
@@ -152,11 +151,8 @@ def test_global_shortcuts_leave_other_browser_navigation_keys_alone(browser, ser
     for key in keys:
         page.keyboard.press(key)
 
+    expect(page.locator(".lf-command-reference")).to_be_visible()
     observed = page.evaluate("() => window.lfObservedKeys")
-    assert observed.pop("?") is True, (
-        "the positive-control shortcut was not consumed, so the probe did not "
-        "observe the runtime dispatcher"
-    )
     assert observed == dict.fromkeys(keys[:-1], False)
 
 
@@ -242,7 +238,7 @@ def test_keys_typed_into_leaf_fields_never_bubble_to_the_page(browser, serve):
 
 @pytest.mark.parametrize("motion", ["reduce", "no-preference"])
 def test_the_reading_keys_accumulate_and_reverse(browser, serve, motion):
-    """Steps land before the next key even on a page with smooth scrolling."""
+    """Quick presses add up, whether each step glides or lands at once."""
     page = open_page(browser, serve(SMOOTH_LONG_PAGE))
     page.emulate_media(reduced_motion=motion)
     for down, up in (("d", "u"), ("j", "k")):
@@ -262,6 +258,10 @@ def reading_keys_walk(page, down, up):
     step = 60 if down == "j" else page_step(page)
 
     def check(expected):
+        page.wait_for_function(
+            "expected => Math.abs(scrollY - expected) <= 1", arg=expected
+        )
+        scroll_settled(page)
         assert page.evaluate("scrollY") == pytest.approx(expected, abs=1)
 
     page.keyboard.press(down)

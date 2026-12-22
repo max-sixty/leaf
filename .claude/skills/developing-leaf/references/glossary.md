@@ -15,7 +15,7 @@ stable identity.
 Where an existing name disagrees with its row, rename it rather than adding an alias.
 Change the row, then every layer, then prose, CLI help and visible copy. Search with
 `rg --hidden`, and cover hand-written JavaScript in examples, page widgets, tests and
-dev tools, and in Python `evaluate` strings (`.name`, `name:` and `["name"]`).
+dev tools, and in Python `evaluate` strings.
 
 ## Reader-facing words
 
@@ -37,10 +37,12 @@ only the size, so the face tells the user who is speaking (`base/voice.ts`):
   don't use the first person. Don't narrate what the user saw, decided or is doing.
   Instructions to the agent, and the website's prose to visitors, say *you*.
 - **Visible copy speaks of the user, the agent and the page** (“Moved to Done”). Name the
-  machinery, such as sending, storing or retrying, only where the user must act on it.
+  machinery, such as sending, storing or retrying, only where the user must act on it or
+  could think their words were lost.
 - **Name an update by its kind where the kind is known**: a comment, reply, choice or
-  reaction. For several of mixed kinds say *updates*. *Input* is a mass noun. What the
-  agent owes on input whose kind isn't known is a *response*.
+  reaction. For several of mixed kinds, the page says *answers and comments*, or
+  *answers* where room is short; guidance and code say *updates*. *Input* is a mass
+  noun. What the agent owes on input whose kind isn't known is a *response*.
 - **A label for an On list is in title case** (“Next On Me”, “On Claude”), while a phrase
   about what waits on the user keeps *me* in lower case (“Nothing waiting on me”). A
   waiting status names what it waits on. Prose about no particular agent writes
@@ -84,7 +86,7 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; On *agent*'s “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting in the terminal”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
+| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, have it read what Leaf can't bring it, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
 | **Start** | The agent's word that it has an item in hand, standing until it says otherwise | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |
@@ -99,7 +101,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No session holding page”, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
 | **Delivery** | The envelope that hands an agent its pages' new updates, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up; “Delivered” doesn't mean that work has begun | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
@@ -121,15 +123,15 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” | *user session*, *browser session*, *view session*, *session* |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | `page list` | *own* |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “Not on this page right now”, and “Page closed — the agent left” once the server is gone too | |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent; answers saved”, and “Page offline — ask Claude for it” once the server is gone too | |
 | **Harness turn** | One turn of a session's harness, from its prompt to its end | `turn`, `live_turn` | |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` | *background agent*, *delegate* |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | | |
 
 ## Threads
 
-`src/leaf/events.md` owns threads, anchors and messages, and
-`skills/leaf/references/threads.md` says what each thread command does for the user.
+`src/leaf/events.md` owns threads, anchors and messages, and `leaf thread --help`
+documents each thread command.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -160,6 +162,8 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
+| **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” | |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number | *Draft is ready*, *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 
 ## Versions and identities
@@ -191,10 +195,10 @@ protocol and each record's format.
 |---|---|---|---|
 | **Update** | One input the user sends the agent, of any kind; the agent's and a worker's writes aren't updates | `comment`, `reply`, `edit`, `action`, `Workflow.input` | *move*, *feedback*, *gesture*, an *input* |
 | **Action** | A user's update through a widget | `action`, `verb` | *gesture* |
-| **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report`, `page report` | |
+| **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report`, `page report`; “Agent's change” | |
 | **Gesture** | Pointer or key input, in the platform's sense | | |
 | **In force** | An event that no undo, restating revision or version note has taken back (`events.InForce`) | `in_force` | *stands* |
-| **Withdrawn** | An event the user's undo took back, which the log keeps | `withdrawn`; “Deleted”, “withdrawn” | *undone*, *taken back* |
+| **Withdrawn** | An event the user's undo took back, which the log keeps | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused | *taken back* |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” | |
 
 ## Pages, packages and layers
@@ -240,7 +244,7 @@ page's own boxes.
 | **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` | |
 | **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` | *content frame* |
 | **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width and trims their outer margins | `--lf-block-frame` | |
-| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `wide`, `available` | *surface* |
+| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` | *surface* |
 | **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` | |
 | **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` | |
 | **Workspace** | A page on `main.layout-workspace`, which keeps task regions together | | |

@@ -89,7 +89,7 @@
  * name only what the arriving document draws.
  *
  * Chrome's native restoration can lose the saved offset when Back interrupts a smooth
- * arrival; its pending compositor update can also overwrite an immediate restoration.
+ * scroll; its pending compositor update can also overwrite an immediate restoration.
  * A traversal cancels the outgoing placement, waits for that cancellation's rendering
  * update, then places the page. The browser applies the traversal some time after its
  * navigate event, and Firefox and WebKit change the page as they do, even though the
@@ -142,7 +142,20 @@
  * fragment placement rule once travel has cleared and revealed the way; any other fragment
  * keeps native landing. An entry this document writes through `pushEntry` or
  * `replaceEntry`, as travel and a switch between the page's views do, is not a fragment
- * navigation and is never claimed. */
+ * navigation and is never claimed.
+ *
+ * A page that shows a view for each address draws it on `hashchange`, which engines
+ * leave out of most steps Leaf intercepts (Playwright's Chromium 160, Firefox 162 and
+ * WebKit 27.2):
+ *
+ *                             Chromium      Firefox                   WebKit
+ *     Back, Forward           popstate      popstate, hashchange      popstate
+ *     a followed fragment     popstate      neither                   neither
+ *
+ * So Leaf fires `hashchange` for each, and stops the one Firefox adds, without which a
+ * page there would draw every Back and Forward twice. A page that draws on `popstate`
+ * alone still misses a followed fragment in Firefox and WebKit: firing that one too
+ * means stopping Chromium's. */
 
 import {
   drawnEnds,
@@ -164,7 +177,7 @@ import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { targetShown } from "../readings/landing-scroll.js";
-import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stopReadingScrolls } from "../readings/reading-regions.js";
 import {
   capturePlace,
   hasLandmark,
@@ -172,7 +185,7 @@ import {
   readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
-import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
 import {
@@ -592,10 +605,6 @@ function passageReading([head, ...rest]: readonly Segment[]) {
 const placesPage = (page: ReadingPlace) =>
   Boolean(page.start) || hasLandmark(page) || rawOffsetFits(page, pageScroller);
 
-// Whether this document is writing an entry itself. The Navigation API fires `navigate`
-// synchronously inside `pushState` and `replaceState`, and those events look like a
-// press on a link to the fragment the page already shows: both are a same-document
-// `replace` or `push` with no hash change. Only the writer can tell them apart.
 let writing = false;
 function write(
   method: "pushState" | "replaceState",
@@ -994,9 +1003,28 @@ export function mountHistory({
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();
   });
+  // The addresses of the last traversal Leaf told the page of. Firefox's own `hashchange`
+  // for it comes after, in a task queued as the step applies, and stops here, ahead of the
+  // page's listeners, since Leaf mounts before any script of the page runs. It goes by the
+  // addresses, since a page may answer the step by moving on, and hears of that step too.
+  let told = "";
+  addEventListener(
+    "hashchange",
+    (event) => {
+      if (event.isTrusted && told === `${event.oldURL} ${event.newURL}`)
+        event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
   window.navigation.addEventListener("navigate", (event) => {
     if (!event.destination.sameDocument || !event.canIntercept) return;
     const url = new URL(event.destination.url);
+    // False for `pushState` and `replaceState`, for which no browser fires `hashchange`.
+    const { hashChange, signal } = event;
+    const step = { oldURL: location.href, newURL: url.href };
+    const tellHash = () =>
+      window.dispatchEvent(new window.HashChangeEvent("hashchange", step));
+    if (hashChange) told = "";
     if (event.navigationType !== "replace")
       window.navigation.updateCurrentEntry({ state: leaving ?? readRecord() });
     // Any navigation but this document's own rename ends the restoration under way.
@@ -1024,11 +1052,7 @@ export function mountHistory({
         // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
-        const scrollers = new Set([
-          pageScroller,
-          ...unconcealedReadingRegions().map((region) => region.body),
-        ]);
-        await stopBrowserScroll(scrollers);
+        await stopReadingScrolls();
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport
@@ -1094,20 +1118,29 @@ export function mountHistory({
           );
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
+      // Every engine fires `popstate` as it applies the step, before any `hashchange`.
+      const tellTraversal = () => {
+        tellHash();
+        told = `${step.oldURL} ${step.newURL}`;
+      };
+      if (hashChange)
+        addEventListener("popstate", tellTraversal, { once: true, signal });
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash
     // change, and still a navigation step: its target may have been shut since.
-    if (writing || event.formData || !url.hash) return;
+    if (event.formData || !(hashChange || event.sourceElement)) return;
     const handler = followFragment(url);
-    if (handler)
-      event.intercept({
-        scroll: "manual",
-        focusReset: "manual",
-        handler: async () => {
-          await handler();
-        },
-      });
+    if (!handler) return;
+    event.intercept({
+      scroll: "manual",
+      focusReset: "manual",
+      handler: async () => {
+        // The browser's own waits for the script that set the address, so this does too.
+        if (hashChange) queueMicrotask(tellHash);
+        await handler();
+      },
+    });
   });
 }
 

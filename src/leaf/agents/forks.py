@@ -3,8 +3,8 @@ one-line progress message in a thread as soon as the user writes there. The sess
 own answer can take tens of seconds, and a fork, which resends the session's last
 request with one more message (`$.model.fork`), answers in a few. Only Claude Code
 sessions have one, made by Leaf's hooks module (`hooks/claude-code.ts`). The Forks tab
-of the "How it works" page (`docs/how-it-works.html`) draws the design, and
-`notes/fork-replies.md` holds the measurements.
+of `docs/internals.html` draws the design, and `notes/fork-replies.md` holds the
+measurements.
 
 A round is the user's messages and rewrites in one thread that the agent owes an answer.
 It awaits a line until the agent has said something after the oldest of them
@@ -238,7 +238,11 @@ def thread_json(data: dict) -> str:
             "page": data["page"],
             "threads": data["threads"],
             "events": [
-                {key: value for key, value in event.items() if key != "answer"}
+                {
+                    key: value
+                    for key, value in event.items()
+                    if key not in {"answer", "handling"}
+                }
                 for event in data["events"]
             ],
         }

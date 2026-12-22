@@ -51,7 +51,6 @@ from leaf.base.schema import ANSWER_INSTRUCTION, SERVER_LOCK, SERVICE_FILE
 from leaf.base.server import (
     SERVICE,
     host_key,
-    loopback_only,
     page_access,
     page_origin,
     page_url,
@@ -73,7 +72,8 @@ from leaf.base.service import (
 )
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
-from leaf.records.transaction import PageTransaction, held_pages
+from leaf.log.observation_log import expire_observations
+from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
@@ -123,6 +123,9 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     def bound(family: int, host: str) -> socket.socket:
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
+            # Accepted connections inherit it. asyncio sets it only on a socket whose
+            # `proto` names TCP, and one accepted on macOS never does.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:
@@ -209,6 +212,9 @@ class LeafHTTPServer:
             ws="none",
             # `http_security.apply_loopback_proxy_headers` owns loopback proxy headers.
             proxy_headers=False,
+            # uvicorn would date answers from its tick (`_page_uvicorn`), so each dates
+            # itself (`http.PageEndpoint.__call__`).
+            date_header=False,
         )
         config.load()
         config.get_loop_factory()
@@ -252,14 +258,15 @@ class LeafHTTPServer:
 
 @functools.cache
 def _page_uvicorn():
-    """Uvicorn's server, stopping when asked rather than on its next poll, and
-    never waiting on a client for longer than `STOP_GRACE_SECONDS`.
+    """Uvicorn's server, asleep until a request or a stop, and never waiting on a
+    client for longer than `STOP_GRACE_SECONDS`.
 
-    Uvicorn notices `should_exit` on a 0.1 s tick, then sleeps a fixed 0.1 s after
-    asking each connection to finish and polls every 0.1 s until they have. A page
-    server that has nothing in flight therefore took ~0.18 s to stop, and the browser
-    suite stops one per test. Here the tick also wakes on `wake()`, and the stop polls
-    at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
+    Uvicorn ticks every 0.1 s for as long as it serves, to notice `should_exit` and
+    keep its `Date` header current, then sleeps a fixed 0.1 s after asking each
+    connection to finish and polls every 0.1 s until they have. A page's server runs
+    all day, mostly with nobody reading, and the browser suite stops one per test. So
+    here it ticks once, whatever sets `should_exit` also calls `wake()`, and the stop
+    polls at 5 ms. The order is uvicorn's: close the listeners, ask each connection to
     finish, and wait for the connections and their requests, unless a second signal
     forces the exit.
 
@@ -294,15 +301,17 @@ def _page_uvicorn():
         async def main_loop(self) -> None:
             self._woken = asyncio.Event()
             self._loop = asyncio.get_running_loop()
-            counter = 0
-            while not await self.on_tick(counter):
-                counter = (counter + 1) % 864000
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._woken.wait(), 0.1)
+            # The tick sets the headers every answer carries.
+            if not await self.on_tick(0):
+                await self._woken.wait()
+
+        def handle_exit(self, sig, frame) -> None:
+            super().handle_exit(sig, frame)
+            self.wake()
 
         def wake(self) -> None:
             if self._loop is None or self._woken is None:
-                return  # not serving yet; the first tick reads `should_exit`
+                return  # not serving yet; the tick reads `should_exit`
             # A loop that already closed has already stopped: nothing to wake.
             with contextlib.suppress(RuntimeError):
                 self._loop.call_soon_threadsafe(self._woken.set)
@@ -465,11 +474,6 @@ def server_reading(page_dir: Path) -> dict:
 
 
 def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) -> dict:
-    """A started server's URL and reading (`server_reading`) as one object, noting
-    an address that stays on this machine (`server.loopback_only`), and adding the
-    harness's sidecar URL where one embeds the page (`Harness.sidecar_url`)."""
-    if loopback_only(page_dir):
-        note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
     if sidecar:
@@ -626,13 +630,12 @@ def preparing_delivery(
     harness: Harness, deadline: float | None = None
 ) -> contextlib.AbstractContextManager:
     """Prepare `harness`'s watcher before the caller publishes its page, and retain
-    it until then. A harness whose delivery travels through the detached adapter's
-    record (`Harness.delivery_ack == "record"`) starts or joins it
+    it until then. A harness with a detached adapter (`Harness.adapter`) starts or joins it
     (`codex_adapter.preparing_adapter`, which a hook's `deadline` bounds); hooks,
     push wakes, or a host own every other harness's delivery, which needs no
     process of its own. It comes before the page's serving lock
     (`leases.serving_locked`), since the adapter takes that lock under its own."""
-    if harness.delivery_ack != "record":
+    if not harness.adapter:
         return contextlib.nullcontext()
     from leaf.agents.codex_adapter import preparing_adapter
 
@@ -653,12 +656,24 @@ def claim_for_harness(page_dir: Path, harness: Harness) -> None:
         pass
 
 
+def hide_from_git(page_dir: Path) -> None:
+    """Keep a page in a project's `.leaf/` out of the project's Git. An agent whose
+    sandbox lets it write only the project keeps its pages there
+    (`skills/leaf/SKILL.md`, "Author the page"). Each page ignores itself, as a
+    virtual environment does, so Git never offers the user's comments for a commit,
+    and lists the user's own files in `.leaf/` as before."""
+    ignore = page_dir / ".gitignore"
+    if ".leaf" in page_dir.parts and not ignore.exists(follow_symlinks=False):
+        ignore.write_text("*\n")
+
+
 def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`.
 
-    Updates still owed an answer are noted with the command that answers each.
+    Updates still owed an answer are noted with the command that answers each, and so
+    is a session nothing hands its input (`Harness.hooks_silent`).
     Returns an empty dict when this Leaf cannot write the page (for example,
     when `page claim` takes an older-protocol page whose renewal failed so the
     caller can repair it with `page init`)."""
@@ -668,9 +683,13 @@ def handoff_page(page_dir: Path) -> dict:
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
+    if (harness := session_harness()) is not None and harness.hooks_silent():
+        note(Finding("hooks-silent", values={"page": str(page_dir)}))
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
+    # A page the agent moved here since `page init` isn't hidden yet.
+    hide_from_git(page_dir)
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
         context = read_page(page_dir, page.events)
@@ -720,10 +739,19 @@ def _refuse_other_owned(
 
 
 def cmd_claim(page_dir: Path, *, alongside: bool = False) -> dict:
-    """Connect delivery before publishing ownership, without starting a server."""
+    """Connect delivery before publishing ownership, without starting a server.
+
+    Refuses a page a newer Leaf made, which this one, and so a session whose hooks
+    run it, can't read. An older page passes, since the claim's caller renews it."""
+    from leaf.records.event_contracts import write_refusal
+    from leaf.source.registry.storage import IncompatibleLayer
+
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session can claim a page")
+    refusal = write_refusal(page_dir)
+    if refusal is not None and refusal.code == "newer-layer":
+        raise IncompatibleLayer([refusal])
     if not alongside:
         _refuse_other_owned(page_dir, harness)
     claim_for_harness(page_dir, harness)
@@ -760,7 +788,6 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import reading_page
     from leaf.log.event_log import read_events
     from leaf.records.activity import unanswered
 
@@ -813,7 +840,7 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
-    from leaf.base.refusals import PageUnreadable, reading_page
+    from leaf.base.refusals import PageUnreadable
     from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 
@@ -857,7 +884,8 @@ def cmd_serve(
     privately with its server incarnation and starts only after commitment,
     outside the page lock. The live lease names this exact HTTP incarnation;
     private preparation cannot advertise a retained service or page listing.
-    A revival takes no acquisition.
+    A revival takes no acquisition; every other serve that takes the page for
+    `harness` passes the claim its starter prepared (`prepared_claim`).
 
     A detached serve acts under the serving lock and delivery its starter holds
     (`_starting_server`). `server run`, with no `handshake`, is its own starter, and
@@ -872,11 +900,9 @@ def cmd_serve(
     httpd = None
     held = contextlib.ExitStack()
     try:
-        if acquire and not persistent and harness is not None:
-            prepared_claim = prepared_claim or prepare_claim(harness, page_dir)
-            if handshake is None:
-                held.enter_context(preparing_delivery(harness))
         if handshake is None:
+            if harness is not None and prepared_claim is not None:
+                held.enter_context(preparing_delivery(harness))
             held.enter_context(serving_locked(page_dir))
             existing = running_server(page_dir) if acquire else None
             if existing is not None and _reuse_differs(
@@ -902,12 +928,16 @@ def cmd_serve(
                 token = host_key()
                 endpoint = page_endpoint(page_dir, token)
                 lease = _take_server_lease(page_dir)
+                address = (access["bind"], access.get("port", 0))
                 try:
-                    httpd = LeafHTTPServer(
-                        (access["bind"], access.get("port", 0)), endpoint
-                    )
+                    httpd = LeafHTTPServer(address, endpoint)
                 except OSError as error:
-                    raise Refused(f"can't serve {page_dir}: {error}") from error
+                    raise Refused(
+                        f"can't serve {page_dir} at {page_origin(*address)}: {error}. "
+                        "`leaf server start` serves it elsewhere with `--port PORT`, or "
+                        "with `--host NAME` where this machine no longer has the "
+                        "address; the user then needs the URL it prints"
+                    ) from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
                 publisher = PageListingPublisher(page_dir, httpd.server_id)
@@ -974,9 +1004,12 @@ def cmd_serve(
         if httpd is None or not announced:
             return
         threading.Thread(target=publisher.run, daemon=True).start()
-        threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
+        threading.Thread(
+            target=HandoverPass(page_dir).run, args=(publisher.moved,), daemon=True
+        ).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
         threading.Thread(target=retire_dead_sessions, daemon=True).start()
+        threading.Thread(target=expire_observations, daemon=True).start()
         threading.Thread(
             target=stop_when_service_ends,
             args=(page_dir,),
@@ -1129,8 +1162,10 @@ def start_page(
     *,
     port: int | None = None,
     alongside: bool = False,
+    claim: dict | None,
 ) -> PageStart:
-    """`leaf server start`: take and serve the page with this Leaf, restarting
+    """`leaf server start`: take the page by the prepared `claim`, or for a persistent
+    server or no session take none, and serve it with this Leaf, restarting
     in place when another Leaf started the running server
     (`layer.other_serving_leaf`) or when `--host`, `--port`, or
     `--lifetime persistent` asks to change how it serves (`_reuse_differs`).
@@ -1144,12 +1179,10 @@ def start_page(
     server is ready. The recorded address and lifetime carry over unless the
     flags change them (`page_access`, `_service_record`)."""
     harness = session_harness()
-    claim = None
     delivery = contextlib.nullcontext()
-    if harness is not None and not persistent:
+    if harness is not None and claim is not None:
         if not alongside:
             _refuse_other_owned(page_dir, harness, offer_persistent=True)
-        claim = prepare_claim(harness, page_dir)
         delivery = preparing_delivery(harness)
     with delivery, serving_locked(page_dir):
         existing = running_server(page_dir)

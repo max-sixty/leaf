@@ -1,4 +1,4 @@
-/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/surface.js)
+/* Floating UI for the page's floating surfaces: the comment box (annotations/composing/box-acts.js)
    and the inline thread card (margin-card.js).
 
    Each places a box beside something on the page, and each leaves the browser's

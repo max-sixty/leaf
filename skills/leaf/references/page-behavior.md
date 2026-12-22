@@ -14,10 +14,11 @@ relative files inside `page/`. Every non-hidden file under `page/` is captured w
 revision. Any script fetches a data file there by the path the page would name it by, as
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
-Content- and style-only revisions update the open page in place (preserving untouched DOM
-nodes and control state); JavaScript or registry changes reload the page (preserving
-reading position, drafts, focus, and state on elements that keep their `id` and tag, while
-resetting module memory).
+Content- and style-only revisions update the open page in place. A JavaScript or registry
+change reloads it, which clears script variables but keeps reading position, drafts, focus,
+and the state of each `<details>` and form control, hidden inputs included, that keeps its
+`id` in your markup. That state is back before your script runs, so keep what the reader
+sets in those elements and draw from them.
 
 ## A page script
 
@@ -93,8 +94,7 @@ When dynamic labels or preview states shift controls or trigger `preview-shift`,
 questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).
 
-`leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or
-browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected
+`leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally
 samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
 check --render`, which exercises every widget control (`extending-leaf.md`, "Checking
@@ -116,12 +116,11 @@ browser APIs without turning their contents into source code or markup.
 ## Follow widget state
 
 When a page script derives markup from a widget's state, read the widget's documented
-reflected attributes rather than listening for `click` or `input`. That keeps the markup
-in sync across clicks, keyboard shortcuts, presets, Reset, Undo, reload, and other browser
-tabs. Reuse one `MutationObserver` and re-attach it inside an `lf-page-interface` listener
-alongside the initial draw so it survives in-place revisions without duplicating callbacks
-(register the listener before any top-level `await`, since Leaf fires `lf-page-interface`
-without waiting for top-level `await`):
+reflected attributes rather than listening for `click` or `input`, so the markup follows
+clicks, keyboard shortcuts, presets, Reset, Undo, reload, and other browser tabs. Watch them
+with one `MutationObserver`, started and drawn from an `lf-page-interface` listener, since a
+revision can draw the widget anew (observing the same element again adds no second
+callback). Register the listener before any top-level `await`, which Leaf doesn't wait for:
 
 ```html
 <p id="fired-count"></p>
@@ -130,27 +129,20 @@ without waiting for top-level `await`):
   const host = () => document.getElementById("alert-playground");
 
   function draw() {
-    const el = host();
-    const target = document.getElementById("fired-count");
-    if (!el || !target) return;
-    const count = FIRED[el.getAttribute("data-lf-playground-field-5xx-threshold")];
-    target.textContent = count === undefined ? "" : `Would have fired ${count} times`;
+    const threshold = host().getAttribute("data-lf-playground-field-5xx-threshold");
+    document.getElementById("fired-count").textContent =
+      `Would have fired ${FIRED[threshold]} times`;
   }
 
   const observer = new MutationObserver(draw);
   document.addEventListener("lf-page-interface", () => {
-    observer.disconnect();
-    const el = host();
-    if (!el) return;
-    observer.observe(el, { attributes: true });
+    observer.observe(host(), { attributes: true });
     draw();
   });
 </script>
 ```
 
-Pass `{ attributes: true }` (with `attributeFilter` when watching specific names) when the
-widget writes attributes onto its own host, as above. Pass
-`{ subtree: true, childList: true, attributeFilter }` when the reflected attribute sits on
-descendant elements that Leaf may add or update, such as `selected` on each `lf-option`
-inside an `lf-options` (keep the script's output element outside the observed subtree, or
-skip unchanged writes, so `childList` updates do not trigger a loop).
+Where the attribute sits on elements inside the widget, such as `selected` on each
+`lf-option`, observe the widget, or an element around several widgets, with
+`{ subtree: true, childList: true, attributeFilter: ["selected"] }`, and keep the script's
+output outside it, since `childList` also hears the script's own writes.

@@ -234,7 +234,7 @@ async function boot() {
           // A page surface asks for the page's drawing first, whatever the panel
           // shows, with the panel as the last resort where the page draws no view.
           return Boolean(
-            await app.threadDestinations.openPageThread(id, {
+            await app.openPageThread(id, {
               focus: false,
               travel: false,
               intent,
@@ -247,7 +247,7 @@ async function boot() {
 
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(offlineInteractive ? [] : [...annotationSheets, chromeSheet]),
+      ...(offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
       marksSheet,
     ];
 

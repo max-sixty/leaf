@@ -48,15 +48,15 @@
    acknowledgement does. Ending a step above a user's later message changes earlier
    content and uses the ordinary reading hold. A step itself is no reply: it is the
    thread's working message while the work runs, not one of its replies
-   (transcript.js). The working message's arrival, its departure, and a new step
-   whose words wrap to another height change the thread's height, so a seat holds any change of its words
-   when that growth would move the reader. Its notice doesn't say that change (the
-   user's choice): progress never counts as unread, and the receipt on the
-   user's message, such as "On it", already says the agent is working, so a red
-   "1 new message" over a draft announces news the user owes nothing. Held alone, it
-   shows by any route below but the notice. Rejected: counting each held step as
-   "1 new message", and "Work in progress" or "Work
-   changed" where the working message changes alone, which repeat that receipt.
+   (transcript.js). The working message's arrival, its departure, and a new step taller
+   than those before it (transcript.js, `holdStepRoom`) change the thread's height, so a
+   seat holds any change of its words when that growth would move the reader. Its notice
+   doesn't say that change (the user's choice): progress never counts as unread, and the
+   receipt on the user's message, such as "On it", already says the agent is working, so
+   a red "1 new message" over a draft announces news the user owes nothing. Held alone,
+   it shows by any route below but the notice. Rejected: counting each held step as "1
+   new message", and "Work in progress" or "Work changed" where the working message
+   changes alone, which repeat that receipt.
    A step goes when the message that ended it shows. Changes to other existing
    messages, reactions, folds and resolution use the same hold as a seat in page flow,
    and a notice calls a changed message an edit.
@@ -87,7 +87,7 @@
    - opening the thread: the floating panel's view opening it, which shows it in the
      card the view draws (panel/thread.js, `showOpened`), or a
      package's reader changing what it shows, which shows it in the places that reader
-     draws (primary-reader.js, `release`);
+     draws (primary-reader.js, `showReaderHeld`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, a question, a link, Tab, whatever route took them (focus.js,
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
@@ -762,7 +762,7 @@ export type Measure = Readonly<{
  *    (null where it draws the thread as it stands), whose news is `change`;
  *  - `Released`: a gesture that takes the user to the thread shows what every place
  *    holds, or each place `places` names where it names some, as a primary reader's
- *    layout shows its own (primary-reader.js, `release`);
+ *    layout shows its own (primary-reader.js, `showReaderHeld`);
  *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
 export type PlaceNews =
   | Readonly<{
@@ -906,21 +906,23 @@ export function decide(state: Places, news: PlaceNews, facts: Facts): Places {
       : null;
   const entry = state.places[place];
   const { kept, seen } = measure;
-  if (
-    entry?.standing === reading &&
-    entry.by === by &&
-    entry.shown.held === Boolean(held) &&
-    sameIds(entry.kept, kept) &&
-    entry.seen === seen
-  )
-    return state;
+  // The same reading decided again, held again or shown again.
+  const again =
+    entry !== undefined &&
+    entry.standing === reading &&
+    entry.shown.held === Boolean(held);
+  const keepsOpen = entry !== undefined && sameIds(entry.kept, kept);
+  if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
     places: Object.freeze({
       ...state.places,
       [place]: Object.freeze({
-        // A hold decided again for the same reading keeps what it draws.
+        // A decision that leaves what the place draws as it was keeps the object it
+        // draws, so a change of who measured or whether the user saw it draws nothing:
+        // a hold decided again for the same reading, or the reading shown again with
+        // the same summaries kept open.
         shown:
-          entry?.standing === reading && entry.shown.held && held
+          again && (held !== null || keepsOpen)
             ? entry.shown
             : (held ?? plain(reading, kept)),
         standing: reading,

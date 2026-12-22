@@ -1,6 +1,6 @@
 {
   "$public-modules": {
-    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md describes the capabilities of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
+    "description": "The module paths a page or package may import. Admission, linting and bundling read `paths` together with every `.js` module directly under each directory in `prefixes`. extending-leaf.md names the source that describes each of Leaf's own modules. `/runtime/lib/` is the library of shared web code, each module described in its own header (browser/runtime/AGENTS.md, \"The library of shared web code\").",
     "paths": [
       "/vendor/effect-ui.js",
       "/runtime/widget-api.js",
@@ -245,7 +245,7 @@
       "figcaption",
       "summary"
     ],
-    "why-blocks": "The browser treats a text block as the unit of prose a reader is in, and a revision diff compares blocks. None is phrasing, so a text block's words stand apart from the words beside it (`why-phrasing`): `<p>a</p><p>b</p>` reads \"a b\".",
+    "why-blocks": "The browser treats a text block as the unit of prose a reader is in. None is phrasing, so a text block's words stand apart from the words beside it (`why-phrasing`): `<p>a</p><p>b</p>` reads \"a b\".",
     "phrasing": [
       "a",
       "abbr",
@@ -304,7 +304,7 @@
       "video",
       "wbr"
     ],
-    "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.mjs`). Both readings read it (`enter` in readings/passages.js, `passages.py`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves.",
+    "why-phrasing": "HTML's phrasing content, the elements a line of words runs through, less the autonomous custom elements, which stand in a line only where their widget declares `inline`. A suggestion's slot holding an element outside it is a block (`base.css`, held to this list by `build/registry.test.mjs`). Both readings read it (`enter` in readings/passages.js, `passages.py`): an element outside it, a text block or a widget among them, starts words of its own, parted from those around it by a space, while two runs of words that meet where an element in it starts or ends meet at an edge, a place a word may end, so the browser finds `<span>one</span><span>two</span>` quoted as one word or as two. So it decides the words a capture writes to the log and whether a logged quote still resolves. It also decides what a version comparison marks: the element that changed words are read in, whatever its tag.",
     "context": 24,
     "why-context": "How many characters of context a selection's anchor keeps on each side of its quote at first. The browser knows which occurrence the user selected, and widens the context until the resolver finds that one. An agent's quote carries the context around the one copy the page's files hold, and none where they hold the words zero or several times, so then only a sole copy answers it.",
     "closing": ".,;:!?…)]}'’”»",
@@ -631,7 +631,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\"; add `--resolve` with either to close the thread."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then update the page with what shows the result and answer with `leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two (or answer at once if no work is needed). The reply checks your saved source and activates it before posting. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply on On Me even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours beyond this turn, with `--running \"<line>\"` to start now, `--later` for deferred work, or `--on-hold \"<what>\"` if blocked externally. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
         },
         {
           "when": { "required": ["discussed"] },
@@ -663,7 +663,7 @@
       ],
       "status": [
         {
-          "text": "It answers a question on the page and opens a task on you, which waits until you end it with `leaf task status <page> <event-id> done`. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Update the page with what came of it (`references/authoring-revisions.md`, \"Keep the current page current\"), such as marking a decided `lf-options` `settled` while leaving the pick in the log, and end it with `leaf task status <page> <event-id> done` (pass `--text \"<line>\"` to note where the result is)."
+          "text": "It answers a page question and opens a task on you. The user is usually still reading and may choose again: rewriting the page around the answer moves their place and can show a choice they dropped. Until they say they are done or move on, keep the headline, evidence and question, and put what you did under the question as “For <their answer>: …”. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
         },
         {
           "when": { "required": ["on_hold"] },

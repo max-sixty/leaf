@@ -47,6 +47,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
@@ -71,7 +72,7 @@ from leaf_dev.example_data import catalog_sources, document_metadata, published_
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import prepare_page, read_fixture
 from leaf_dev.website import asset_site, install_tree, site_lock
-from leaf_website import SITE_MANIFEST
+from leaf_website import HOSTED_PACKAGE, SITE_MANIFEST
 from leaf_website.live_shell import write_live_shell
 from leaf_website.server import (
     SITE_ORIGIN,
@@ -288,9 +289,10 @@ def publish_pages(
     pages = {}
 
     def publish(source: Path, target: Path, root: str) -> None:
+        fixture = read_fixture(source)
         prepare_page(
             target,
-            read_fixture(source),
+            replace(fixture, packages=(*fixture.packages, HOSTED_PACKAGE)),
             run,
             current_note="As published",
             assets=assets,
@@ -353,7 +355,7 @@ def publish_live_shells(
         # The active revision comes last, so its initial state supplies the manifest.
         for revision in revisions:
             state_path = f"/_leaf/state/{key}--r{revision}.json"
-            state = initial_state(page_dir, page_root, release, revision)
+            state = initial_state(page_dir, release, revision)
             state_file = assets / state_path.lstrip("/")
             state_file.parent.mkdir(parents=True, exist_ok=True)
             state_file.write_text(

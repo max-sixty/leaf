@@ -2,11 +2,12 @@
 # The one launcher. Claude Code appends plugin bin/ directories to its Bash tool's
 # PATH; hooks and Codex resolve this launcher from the plugin or skill directory.
 #
-# That PATH entry gives agents a bare `leaf`, which the skill's `Bash(leaf:*)`
-# pre-approves, and only a top-level bin/ gets one: the plugin manifest has no
-# field naming another directory. claude.ai and Cowork, including distribution
-# through claude.ai organization settings, refuse to install a plugin with a
-# top-level bin/ (https://code.claude.com/docs/en/plugins/components#executables).
+# That PATH entry gives agents a bare `leaf`, whose everyday commands the skill's
+# `allowed-tools` pre-approves, and only a top-level bin/ gets one: the plugin
+# manifest has no field naming another directory. claude.ai and Cowork, including
+# distribution through claude.ai organization settings, refuse to install a plugin
+# with a top-level bin/
+# (https://code.claude.com/docs/en/plugins/components#executables).
 # Leaf keeps bin/ because it ships to Claude Code through its own marketplace. To
 # reach those surfaces, first check that Leaf runs there at all, since it serves
 # pages from a local process. Then move this launcher out of bin/ and have the
@@ -95,7 +96,7 @@ if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
 fi
 uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
-    why="Leaf needs uv and can't find it. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    why="Leaf needs uv, which isn't in ~/.local/bin or on the PATH your agent started with. This installs it in ~/.local/bin: curl -LsSf https://astral.sh/uv/install.sh | sh"
     case "$*" in
     "hook --harness codex"*)
         case "$(cat)" in
@@ -115,6 +116,15 @@ case "$*" in
         echo "Leaf's first run downloads its environment, which can take minutes on a slow line" >&2
     ;;
 esac
+# Codex, Antigravity and Pi replace a copy in place while its sessions run this
+# launcher. A `uv run` that had already checked the old copy's `.venv` then installs
+# into the new copy's, which gets packages without the `pyvenv.cfg` that makes them an
+# environment. uv refuses to run in that directory or rebuild it, so every later
+# command would fail. `uv venv --allow-existing` adds the missing files and deletes
+# nothing, so launchers that repair the same copy at once leave each other's work.
+if [ -d "$root/.venv/lib" ] && [ ! -e "$root/.venv/pyvenv.cfg" ]; then
+    "$uv" venv -q --allow-existing --project "$root" "$root/.venv"
+fi
 set -- python -P -m leaf "$@"
 if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then
     set -- env "UV_PROJECT_ENVIRONMENT=$UV_PROJECT_ENVIRONMENT" "$@"

@@ -47,6 +47,7 @@ const applicationState = [
   "state/thread/model.js",
   "state/thread/identity.js",
   "state/kernel-facts.js",
+  "state/unheld.js",
   "state/registry-contract.js",
   "base/anchor-coordinate.js",
 ];
@@ -112,7 +113,7 @@ const forbiddenClosures = Object.fromEntries([
     "features/anchor-travel.js",
     "annotations/composing/drawing-ink.js",
     "annotations/annotation-overlay/margin-layout.js",
-    "panel/page-geometry.js",
+    "annotations/page-geometry.js",
   ].map((root) => [root, [...applicationOwners, "records/thread/presentation.js"]]),
 ]);
 

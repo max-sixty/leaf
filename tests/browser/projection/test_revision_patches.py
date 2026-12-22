@@ -210,6 +210,44 @@ def test_a_revision_keeps_what_a_script_changed_on_the_roots(browser, serve):
     assert page.evaluate(ROOTS) == [again, again]
 
 
+def test_a_section_an_author_names_keeps_what_the_page_s_script_drew(browser, serve):
+    """A page's script holds the elements it found as it started. An author who names a
+    section, and adds one above it, in a later save leaves those elements in place, so
+    the script's sums still stand and still answer the user."""
+    script = """<script>
+      const hours = document.getElementById("hours");
+      const total = document.getElementById("total");
+      const draw = () => {
+        total.textContent = "$" + hours.value / 2;
+      };
+      hours.addEventListener("input", draw);
+      draw();
+    </script>"""
+
+    def revision(opening, words):
+        doc = leaf_page(
+            "Cost",
+            f"""<h1 id="title">Cost</h1>{opening}<h2>{words}</h2>
+              <label>Hours <input id="hours" type="number" value="420"></label>
+              <output id="total"></output></section>""",
+        )
+        assert doc.count("</body>") == 1
+        return doc.replace("</body>", f"{script}</body>")
+
+    page = open_page(browser, live_url(serve(revision("<section>", "Work it out"))))
+    expect(page.locator("#total")).to_have_text("$210")
+    (serve.page_dir / "index.html").write_text(
+        revision(
+            '<section id="short"><p>Go.</p></section><section id="sums">', "The sums"
+        )
+    )
+    told(page)
+    expect(page.locator("#sums h2")).to_have_text("The sums")
+    expect(page.locator("#total")).to_have_text("$210")
+    page.locator("#hours").fill("500")
+    expect(page.locator("#total")).to_have_text("$250")
+
+
 def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     browser, serve
 ):
@@ -466,6 +504,76 @@ def test_a_revision_leaves_the_page_everything_it_did_not_write(browser, serve):
         "twinKept": True,
         "twinConnected": True,
     }, f"the revision did not reach what it rewrote in place: {rewritten}"
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_revision_of_the_head_swaps_only_the_nodes_it_changes(engine, request, serve):
+    """The author's sheets stand in the revision's order, which decides the cascade, and
+    a sheet the revision leaves as it was keeps its node and doesn't load again. A sheet
+    the page's own script added is left alone. An authored node that script changed goes
+    back to what the author wrote."""
+
+    def source(title, *head):
+        return leaf_page(
+            title,
+            '<p id="first">First</p><p id="second">Second</p>'
+            "<script>document.querySelector('meta[name=theme-color]').content = 'red';"
+            "document.head.append(Object.assign(document.createElement('style'),"
+            " {id: 'scripted', textContent: '#second { color: rgb(9, 9, 9); }'}));"
+            "</script>",
+            head="".join(head),
+        )
+
+    def sheet(name):
+        return f'<link rel="stylesheet" href="/page/{name}.css">'
+
+    theme = '<meta name="theme-color" content="blue">'
+    inline = "<style>#first {{ outline-width: {}px; }}</style>".format
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                source("One", theme, sheet("a"), inline(1), sheet("b"), sheet("c")),
+                page_files={
+                    f"{name}.css": f"#first {{ color: rgb(0, 0, {n}); }}"
+                    for n, name in enumerate("abc", 1)
+                },
+            )
+        ),
+    )
+    first = page.locator("#first")
+    expect(first).to_have_css("color", "rgb(0, 0, 3)")
+    expect(page.locator("meta[name=theme-color]")).to_have_attribute("content", "red")
+    page.evaluate(
+        """() => {
+          window.kept = Object.fromEntries(['a', 'b', 'c'].map((name) =>
+            [name, document.querySelector(`link[href$="/${name}.css"]`)]));
+          window.kept.scripted = document.getElementById('scripted');
+        }"""
+    )
+    asked = []
+    page.on("request", lambda r: r.url.endswith(".css") and asked.append(r.url))
+
+    # `b` moves below `c`, and the inline sheet between them changes.
+    (serve.page_dir / "index.html").write_text(
+        source("Two", theme, sheet("a"), inline(2), sheet("c"), sheet("b"))
+    )
+    told(page)
+    expect(page).to_have_title("Two")
+    expect(first).to_have_css("color", "rgb(0, 0, 2)")
+    expect(page.locator("meta[name=theme-color]")).to_have_attribute("content", "blue")
+    expect(page.locator("#second")).to_have_css("color", "rgb(9, 9, 9)")
+    assert page.evaluate(
+        """() => ({
+          kept: Object.values(window.kept).every((node) => node.isConnected),
+          order: [...document.head.querySelectorAll('link[href*="/page/"], style')]
+            .filter((node) => !node.hasAttribute('data-lf-runtime') &&
+              node.id !== 'scripted')
+            .map((node) => node.href?.match(/(\\w)\\.css$/)[1] ?? node.textContent),
+        })"""
+    ) == {"kept": True, "order": ["a", "#first { outline-width: 2px; }", "c", "b"]}
+    # A sheet that moves may load again where the engine has no `moveBefore`.
+    assert not [url for url in asked if not url.endswith("/b.css")], asked
 
 
 def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serve):

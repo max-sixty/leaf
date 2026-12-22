@@ -2,9 +2,18 @@
    the page as an owner draws it: the owner keeps the words the field edits in the
    field's draft (records/drafts.js), as every owner does, draws the box's send before
    it where it seats it (`SeatedSend`), and hears what else the user asks of it. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import {
   CommentField,
   CommentFieldProps,
@@ -43,22 +52,49 @@ const FieldOwner = Html.component({
     ),
 });
 
+let fields = 0;
+// The field `given` describes, as its owner draws it, telling `hear` what the user asked
+// of it: a view drawn with no props, which a keyboard can stand beside (`withKeyboard`).
+export const fieldRoot = (given, hear) => {
+  const Given = UiAtom.share(given.atom, { name: "FieldProps" });
+  const Hear = Command.make(
+    `FieldOwner.hear.${++fields}`,
+    { args: { event: Schema.Any } },
+    ({ event }) => Effect.sync(() => (hear(event), Component.noop)),
+  );
+  return Html.component({
+    name: "FieldRoot",
+    model: Schema.Null,
+    message: Heard,
+    reads: { props: Given },
+  }).make({
+    init: () => null,
+    update: { Heard: ($, { event }) => $.run(Hear.make({ event })) },
+    view: (h) =>
+      FieldOwner(h, {
+        key: "owner",
+        props: h.reads.props,
+        onEmit: ({ event }) => Heard.Heard({ event }),
+      }),
+  });
+};
+
 /** Draw the field `props` describe in a box on the page, until the test ends or the
- *  box goes (`remove`). Gives the box, the field's editor and Send as they stand, what
- *  the field told its owner (`heard`), and a way to give it new props (`setProps`), each
- *  over those it was drawn with. */
-export function mountField(t, props) {
+ *  box goes (`remove`), beside the keyboard where it is to run its keys (`keys`). Gives
+ *  the box, the field's editor and Send as they stand, what the field told its owner
+ *  (`heard`), and a way to give it new props (`setProps`), each over those it was drawn
+ *  with. */
+export function mountField(t, props, keys = false) {
   const box = document.createElement("div");
   document.body.append(box);
   const given = createStateAtom(props);
   /** @type {any[]} */
   const heard = [];
-  const view = mountChrome(FieldOwner, box, given.atom, {
-    onEmit: ({ event }) => {
-      heard.push(event);
-      if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
-    },
+  const root = fieldRoot(given, (event) => {
+    heard.push(event);
+    if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
   });
+  const view = mountChrome(keys ? withKeyboard(root) : root, box, Atom.make({}));
   let standing = true;
   const remove = () => {
     if (!standing) return;

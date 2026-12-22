@@ -2,7 +2,47 @@
 name: leaf
 description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page.
 allowed-tools:
-  - Bash(leaf:*)
+  - Bash(leaf --help)
+  - Bash(leaf --root)
+  - Bash(leaf --version)
+  - Bash(leaf connection --help)
+  - Bash(leaf connection bind --help)
+  - Bash(leaf connection unbind:*)
+  - Bash(leaf data:*)
+  - Bash(leaf delivery:*)
+  - Bash(leaf file --help)
+  - Bash(leaf file bind --help)
+  - Bash(leaf file unbind:*)
+  - Bash(leaf package --help)
+  - Bash(leaf package check:*)
+  - Bash(leaf package init --help)
+  - Bash(leaf package install --help)
+  - Bash(leaf package list:*)
+  - Bash(leaf package run --help)
+  - Bash(leaf page --help)
+  - Bash(leaf page check:*)
+  - Bash(leaf page claim:*)
+  - Bash(leaf page close:*)
+  - Bash(leaf page events:*)
+  - Bash(leaf page export --help)
+  - Bash(leaf page init:*)
+  - Bash(leaf page inspect:*)
+  - Bash(leaf page list:*)
+  - Bash(leaf page media:*)
+  - Bash(leaf page observations:*)
+  - Bash(leaf page picture:*)
+  - Bash(leaf page reference:*)
+  - Bash(leaf page release:*)
+  - Bash(leaf page report:*)
+  - Bash(leaf page stamp:*)
+  - Bash(leaf page state:*)
+  - Bash(leaf server --help)
+  - Bash(leaf server run:*)
+  - Bash(leaf server start:*)
+  - Bash(leaf server stop:*)
+  - Bash(leaf task:*)
+  - Bash(leaf thread:*)
+  - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
 ---
@@ -39,7 +79,8 @@ Leaf is a platform with several levels, and one page can draw on all of them:
   package if later pages would use it.
 - **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
   arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
-  page script").
+  page script"). Leaf records what the user enters in an ordinary field, as in a form
+  or a quiz, only inside a widget such as `lf-playground`.
 
 Choose the level for each part by what it gives the user and what it takes to build. Look
 first for a widget that does the job. Where none fits the design, your own HTML is better
@@ -60,6 +101,13 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 For work that runs past the current turn (background work, external waits, or multi-step
 work that continues after the user answers), record it with tasks or a plan
 (`references/conversation-loop.md`, "When to write").
+
+Keep the page's directory where it lasts, since it holds the user's comments and
+decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at
+`~/.local/state/leaf/pages/<slug>/`. In a sandbox that can't write there, such as
+Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git deletes
+hidden files without a warning when it removes a worktree or runs `clean -x`, so first
+export or copy anything that must outlive the page's directory.
 
 Packages add themes and widgets. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
@@ -94,9 +142,13 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 ## Check and review
 
-Before the first handoff, run `leaf page check <page>` and fix every failure. A revision
-answering a user's message goes straight to the reply, which checks the saved source and
-refuses errors, since a separate check delays the answer the user is waiting for.
+Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
+picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
+they would notice there, such as an empty chart or a decision pushed out of view. After a
+fix to wording or spacing, serve the page rather than check it again: `leaf server start`
+checks the saved source and prints an error in it as `source_error`. A revision answering
+a user's message goes straight to the reply, which checks the saved source and refuses
+errors, since a separate check delays the answer the user is waiting for.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
@@ -116,19 +168,22 @@ Read `references/handoff.md` to serve and hand over the page.
 
 ## Respond to input
 
-Read `references/conversation-loop.md` ("Delivered event batches"),
-`references/harnesses.md`, `references/handoff.md` (for the final chat reply if it is no
-longer in context), and, for user messages, `references/threads.md`. Answer every
-event as they say. Say what you are doing before you do it
-(`references/conversation-loop.md`, "When to write").
-Continue the existing page; it needs no new initialization or handoff.
+An update arrives as a delivery. Each event's `handling` says how to answer it, with the
+commands to run, and a command's `--help` gives its flags. Those are enough to start on
+most updates, so begin with what they ask and open a reference when its condition under
+**Continue after input** arises. Continue the existing page; it needs no new
+initialization or handoff.
+
+An answer the user gives in chat or another thread leaves the page asking its question,
+so settle that before you start the work (`references/authoring-revisions.md`, "Honor
+user state").
 
 Whenever the user returns, the page should be the one you would write today for the
-work as it now stands. Each time the work moves on, as when the user redirects it,
-work lands, a decision is acted on or your understanding changes, reread the whole
+work as it now stands. Each time the work moves on, as when the user redirects it
+or is done with a question, work lands or your understanding changes, reread the whole
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
-decisions you have acted on become settled records, and finished work shrinks to
+answered questions become settled records, and finished work shrinks to
 its outcome out of the way.
 Keep open only the material a reader arriving now needs for the work as it now
 stands, however true the rest remains, and show each result on something that still
@@ -160,9 +215,8 @@ results and work continuing beyond your turn.
 
 Run commands as `leaf` when the harness puts its launcher on `PATH`. Otherwise
 use `../../bin/leaf` from the directory holding this `SKILL.md`. If the file is
-missing, report that the plugin payload is incomplete. Pages usually live at
-`~/.local/state/leaf/pages/<slug>/`, but every command takes the directory explicitly;
-export or copy anything that must outlive the page directory.
+missing, report that the plugin payload is incomplete. Every command takes the page's
+directory explicitly.
 
 ## Follow the user's preferences
 
@@ -220,13 +274,10 @@ summary from before a compaction, doesn't carry its rules.
 - `references/conversation-loop.md`: when starting work that runs past the current turn
   (background work, external waits, or multi-step work that continues after the user
   answers), updating an existing task or plan, delegating work, asking the user to do
-  something no widget answers, processing a delivered event batch, reading what the
-  user has seen and the browser tabs they have open, or showing several contributors'
-  activity.
-- `references/harnesses.md`: when a delivery arrives, when a sandbox blocks `leaf`, or
-  when handing a thread message or page work to a subagent.
-- `references/threads.md`: before opening, naming, replying to, editing,
-  summarizing or resolving a thread.
+  something no widget answers, or showing several contributors' activity.
+- `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
+  message or page work to a subagent.
+- `references/threads.md`: before opening, editing, summarizing or resolving a thread.
 - `references/page-checkpoints.md`: before a pre-handover review, stamping,
   or ending a page.
 

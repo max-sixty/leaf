@@ -37,7 +37,6 @@ type HandBackStep =
   | "body"
   | "shown by the next frame"
   | "user moved on"
-  | "user pressed another key"
   | "user landed and let go";
 
 /** Close a layer the user stands in and hand them back (dom/focus-layers.ts,
@@ -77,11 +76,6 @@ export async function handBackAfter(step: HandBackStep): Promise<string> {
   if (step === "user moved on") {
     handBack(shut);
     open.focus();
-    shut.hidden = false;
-  }
-  if (step === "user pressed another key") {
-    handBack(shut);
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
     shut.hidden = false;
   }
   if (step === "user landed and let go") {

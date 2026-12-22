@@ -33,6 +33,8 @@
 import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
+  glideGoal,
+  glideTo,
   readerScrolls,
   scrollDrawn,
   setScroll,
@@ -45,6 +47,7 @@ import {
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
+import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
@@ -61,8 +64,8 @@ export const pageScroller = nativeScroller;
 // followed one of the keys the browser scrolls with, which Leaf leaves to it
 // (panel/navigation.js), rather than a hand (`afterBrowserScroll`). Only the inputs that set
 // the browser scrolling decide which: a pointer, a wheel or a touch, or one of those
-// keys. Any other key, such as Leaf's `d`, moves nothing the browser drives, so a `d`
-// pressed during PageDown leaves PageDown's scroll a key's, and a second `d` waits too.
+// keys. Any other key, such as Leaf's `d`, leaves that as it was, so a `d` pressed during
+// PageDown leaves PageDown's scroll a key's, and a second `d` waits too.
 const started = new WeakSet         ();
 const starts = new WeakMap                 ();
 const keyScrolled = new WeakSet         ();
@@ -391,12 +394,14 @@ export const atScrollEnd = (box         ) =>
   scrollLimit(box) - box.scrollTop <= SCROLL_SLACK;
 export const scrollToEnd = (box         ) => setScroll(box, { top: scrollLimit(box) });
 
-// A reading step or jump to an edge takes over native motion.
-export function stepTo(box         , top        ) {
-  if (browserScrolls(box)) stopWhereItStands(box);
+// A reading step or jump to an edge takes over native motion, at once or in a glide.
+export function stepTo(box         , top        , { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
   const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
-  if (setScroll(box, { top: goal })) startScroll(box);
+  if (browserScrolls(box)) stopWhereItStands(box);
+  if (glides && motionPlays()) glideTo(box, goal, null);
+  else if (!setScroll(box, { top: goal })) return;
+  startScroll(box);
 }
 
 // Apply a relative movement to the scroller the caller resolved. Keeping the box explicit
@@ -569,7 +574,10 @@ export function keepFoot(box             )             {
 // or, where layout carried it up with entries a log lost, from its end. A reader
 // heading down still stands at the end, and the keeper's write takes them where they
 // were going, so a log a reader wheels down at its end keeps following its entries
-// through the wheel. Layout may carry the box the other way in the change itself, as
+// through the wheel. During a glide of Leaf's own, the reader stands at the end if the
+// glide is headed there (arrivals.js, `glideGoal`): an entry drawn before `u` has moved
+// the box doesn't take them back, and one drawn while `d` takes them to the end brings
+// them to the new one. Layout may carry the box the other way in the change itself, as
 // Chromium's scroll anchoring did by 58px as a shorter window shrank a card's
 // transcript, and that reader still stands at the end. A box the browser doesn't draw,
 // as in a hidden tab or a shut disclosure, is read only once it is drawn again: its
@@ -620,9 +628,10 @@ export function followEnd(
   const drawn = () => box.checkVisibility({ contentVisibilityAuto: true });
   // The reader may have moved back before the next scroll event.
   const atStoodEnd = () => {
-    if (!stood?.end) return false;
-    const back = stood.top - SCROLL_SLACK;
-    return box.scrollTop >= back;
+    if (!stood) return false;
+    const goal = glideGoal(box);
+    if (goal !== null) return goal >= stood.limit - SCROLL_SLACK;
+    return stood.end && box.scrollTop >= stood.top - SCROLL_SLACK;
   };
   // Whether the reader's input heads the box up or across (`readerScroll`).
   const leaving = () => (readerScroll(box)?.heads ?? "down") !== "down";

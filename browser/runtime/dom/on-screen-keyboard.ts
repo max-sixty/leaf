@@ -29,7 +29,11 @@ const stateKeyboard = (visual: VisualViewport) => {
 export function watchOnScreenKeyboard() {
   const visual = window.visualViewport;
   if (!visual) return;
-  visual.addEventListener("scroll", () => stateKeyboard(visual));
+  // The page's scroll too: Safari moves what is fixed as it scrolls to a field, and tells
+  // the visible viewport of the last of it only sometimes.
+  for (const type of ["scroll", "scrollend"])
+    for (const target of [visual, document])
+      target.addEventListener(type, () => stateKeyboard(visual), { passive: true });
   visual.addEventListener("resize", () => {
     stateKeyboard(visual);
     announceRoom();

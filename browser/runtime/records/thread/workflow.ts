@@ -75,20 +75,21 @@ const UNHELD_RECEIPT = leafSays("No session holding page");
 export const RESOLVED = leafSays("Resolved");
 
 // A workflow's word, or null where it says none. An update still waiting past the
-// pickup grace (`activity.PICKUP_GRACE`) says so, a turn waiting on the user in its
-// own window says so, one a harness gave up on says it wasn't answered, and an unpicked
-// update on an unheld local page says no session holds the page.
+// pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
+// in the agent's own window says so, whether the agent has started it or not, one a
+// harness gave up on says it wasn't answered, and an unpicked update on an unheld local
+// page says no session holds the page.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
   const { state, reason } = workflow;
+  if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
         ? UNHELD_RECEIPT
         : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
-  if (state === "running")
-    return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
+  if (state === "running") return agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
   return workflow.taken_in
     ? leafSays("Delivered")

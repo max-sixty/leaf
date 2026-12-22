@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Accessibility findings on the booking form</title>
+    <meta
+      name="description"
+      content="Eight findings in a table, each answered from the agent's proposal and sent together."
+    />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Eight things stop people booking a table</h1>
+      <p class="lf-lede">
+        I went through the restaurant's booking form with a keyboard, a screen reader
+        and a phone at 200% text.
+      </p>
+      <lf-group id="findings-ask">
+        <h2>What should I do about each?</h2>
+        <p>
+          A fix now goes out with Thursday's release. Later means a ticket for January.
+        </p>
+        <lf-table id="findings" answers="Fix now, Later, Leave">
+          <table>
+            <thead>
+              <tr>
+                <th>What goes wrong</th>
+                <th>Who it stops</th>
+                <th>Work</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th colspan="3" scope="rowgroup">They can't finish a booking</th>
+              </tr>
+              <tr id="finding-date" data-answer="Fix now">
+                <td>The date picker can't be opened with a key</td>
+                <td>Anyone without a mouse</td>
+                <td>2 hours</td>
+              </tr>
+              <tr id="finding-error" data-answer="Fix now">
+                <td>A full evening says so only by turning red</td>
+                <td>Screen reader and colour-blind users</td>
+                <td>30 minutes</td>
+              </tr>
+              <tr id="finding-timeout">
+                <td>The held table is lost after 4 minutes, with no warning</td>
+                <td>Slow typists; the kitchen asked for the 4 minutes</td>
+                <td>1 day</td>
+              </tr>
+            </tbody>
+            <tbody>
+              <tr>
+                <th colspan="3" scope="rowgroup">They finish, with trouble</th>
+              </tr>
+              <tr id="finding-labels" data-answer="Fix now">
+                <td>Party size is read out as “combo box”</td>
+                <td>Screen reader users</td>
+                <td>10 minutes</td>
+              </tr>
+              <tr id="finding-zoom" data-answer="Later">
+                <td>At 200% text, Book sits under the cookie notice</td>
+                <td>Low-vision users on a phone</td>
+                <td>3 hours</td>
+              </tr>
+              <tr id="finding-focus" data-answer="Later">
+                <td>Focus jumps to the top after a time is picked</td>
+                <td>Keyboard users</td>
+                <td>2 hours</td>
+              </tr>
+              <tr id="finding-contrast" data-answer="Later">
+                <td>The hint under Allergies is pale grey, 3.1:1</td>
+                <td>Low-vision users</td>
+                <td>5 minutes</td>
+              </tr>
+              <tr id="finding-motion" data-answer="Leave">
+                <td>The header photo drifts as the page scrolls</td>
+                <td>Nobody: it stops when motion is reduced</td>
+                <td>None</td>
+              </tr>
+            </tbody>
+          </table>
+        </lf-table>
+      </lf-group>
+    </main>
+  </body>
+</html>

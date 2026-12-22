@@ -2488,8 +2488,9 @@ def test_check_advises_on_an_id_containing_whitespace(page_dir):
 def test_any_id_names_one_subject_for_every_command(page_dir):
     """A page widget names itself, and a message, a widget in one, or any
     other event a thread holds names that thread, for `page state`, `status --on`
-    and the thread commands alike. Narrowed to a widget, the reading holds what
-    stands inside it: the question carries the pick on its choice."""
+    and the thread commands alike, and a task names what it stands on. Narrowed to a
+    widget, the reading holds what stands inside it: the question carries the pick on
+    its choice."""
     live = OPTIONS.format(a="", b="", shim="Keep the old API.", stage="Two.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live)
@@ -2571,6 +2572,14 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
         json.loads(tasked.output)["id"],
         {"kind": "thread", "id": opened["id"]},
     )
+    # A task names what it stands on, whichever command opened it.
+    for subject in ("g1", opened["id"]):
+        made = run("task", "create", subject, "--title", "Compare them")
+        assert made.exit_code == 0, made.output
+        read = run("page", "state", json.loads(made.output)["id"])
+        assert read.exit_code == 0, read.output
+        [standing] = json.loads(read.output).keys() & {"widget", "thread"}
+        assert json.loads(read.output)[standing]["id"] == subject
 
     not_a_thread = run("thread", "resolve", "g1")
     assert not_a_thread.exit_code != 0
@@ -3024,6 +3033,17 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     broken = read_page_data(page_dir)["sources"]["deployments"]
     assert broken["error"] == error and "value" not in broken
 
+    # Each write is news, one of the same value too, and a copy of the page holds it.
+    rewritten = leaf("data", "set", page_dir, "deployments", input='["api", "worker"]')
+    assert rewritten.exit_code == 0, rewritten.output
+    again = read_page_data(page_dir)
+    receipts = [reading["sources"]["deployments"] for reading in (first, again)]
+    assert receipts[0]["revision"] == receipts[1]["revision"]
+    assert receipts[0]["run"] != receipts[1]["run"]
+    copied = page_dir.with_name("copied-page")
+    shutil.copytree(page_dir, copied)
+    assert read_page_data(copied) == again
+
     cleared = leaf("data", "clear", page_dir, "deployments")
     assert cleared.exit_code == 0, cleared.output
     assert not stored.exists()
@@ -3042,61 +3062,42 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
 
 
 def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(page_dir):
-    """`--contract` publishes a source before markup binds it (giving `<lf-num>` its
-    `run` receipt on the first HTML write) and refuses a mismatch once bound."""
+    """`--contract` publishes a source before markup binds it, and refuses a mismatch
+    once bound."""
+    declare_data_input(
+        page_dir, "deployments", {"type": "array"}, contract="rows", activate=False
+    )
 
     def set_data(source, *args):
         return leaf("data", "set", page_dir, source, *args)
 
-    published_num = set_data(
-        "import-latency", "--contract", "measured-scalar", "--text", "184"
-    )
-    assert published_num.exit_code == 0, published_num.output
-    receipt = json.loads(published_num.stdout)
-    assert receipt["contract"] == "measured-scalar"
-    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 184
+    published = set_data("builds", "--contract", "rows", "--text", '["api"]')
+    assert published.exit_code == 0, published.output
+    assert json.loads(published.stdout)["contract"] == "rows"
+    assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["api"]
 
-    # Writing `<lf-num>` once with the returned `run` passes `page check` with no lag.
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "</main>",
-            f'<p><lf-num source="import-latency" run="{receipt["run"]}">'
-            "184 ms</lf-num></p></main>",
-        )
+    authored = page_dir / "index.html"
+    authored.write_text(
+        authored.read_text().replace('source="deployments"', 'source="builds"')
     )
-    status, findings = check_findings(page_dir)
-    assert status == 0, findings
-    assert not found(findings, "measurement-lag")
-
-    matched = set_data(
-        "import-latency", "--contract", "measured-scalar", "--text", "190"
-    )
+    matched = set_data("builds", "--contract", "rows", "--text", '["worker"]')
     assert matched.exit_code == 0, matched.output
-    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+    assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["worker"]
 
-    mismatch = set_data(
-        "import-latency", "--contract", "text-document", "--text", '"nope"'
-    )
+    mismatch = set_data("builds", "--contract", "text-document", "--text", '"nope"')
     assert mismatch.exit_code != 0
-    assert (
-        "already bound to contract 'measured-scalar', not 'text-document'"
-        in mismatch.output
-    )
-    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+    assert "already bound to contract 'rows', not 'text-document'" in mismatch.output
+    assert read_page_data(page_dir)["sources"]["builds"]["value"] == ["worker"]
 
-    undeclared = set_data(
-        "other-metric", "--contract", "no-such-contract", "--text", "1"
-    )
+    undeclared = set_data("other", "--contract", "no-such-contract", "--text", "1")
     assert undeclared.exit_code != 0
     assert "undeclared contract 'no-such-contract'" in undeclared.output
-    assert "other-metric" not in read_page_data(page_dir)["sources"]
+    assert "other" not in read_page_data(page_dir)["sources"]
 
-    invalid_payload = set_data(
-        "other-metric", "--contract", "measured-scalar", "--text", "[]"
-    )
+    invalid_payload = set_data("other", "--contract", "rows", "--text", "1")
     assert invalid_payload.exit_code != 0
-    assert "source 'other-metric' value is invalid" in invalid_payload.output
-    assert "other-metric" not in read_page_data(page_dir)["sources"]
+    assert "source 'other' value is invalid" in invalid_payload.output
+    assert "other" not in read_page_data(page_dir)["sources"]
 
 
 def test_data_set_raw_stores_utf8_text_without_json_encoding(page_dir, tmp_path):
@@ -3234,8 +3235,7 @@ def test_data_set_reads_a_structured_value_from_a_file(page_dir, tmp_path):
 
     assert result.exit_code == 0, result.output
     source = read_page_data(page_dir)["sources"]["builds"]
-    # The printed run receipt is the one an author pins, so it is the stored one;
-    # the value is the writer's own, so it does not come back.
+    # The value is the writer's own, so it does not come back.
     assert json.loads(result.output) == {
         "source": "builds",
         **{key: source[key] for key in ("contract", "revision", "run", "updated")},
@@ -4238,21 +4238,9 @@ def test_page_inspection_places_cards_among_identified_siblings(page_dir):
     ]
 
 
-@pytest.mark.parametrize(
-    ("files", "refusal"),
-    [
-        ([], "should be non-empty"),
-        (
-            [{"path": path} for path in ["a,b", "a", "b", "a,b", "a", "b"]],
-            'record keys must be unique; repeated ["a", "a,b", "b"]',
-        ),
-    ],
-)
-def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(
-    page_dir, files, refusal
-):
-    """A manifest needs a nonempty list of unique file keys, and a refusal names each
-    repeated key once, whatever characters it holds."""
+def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(page_dir):
+    """A manifest's file keys are unique, and a refusal names each repeated key once,
+    whatever characters it holds."""
     (page_dir / "index.html").write_text(
         before_choice(
             PAGE,
@@ -4265,9 +4253,17 @@ def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(
         "set",
         page_dir,
         "reading-patch",
-        input=json.dumps({"files": [{**file, "patch": patch} for file in files]}),
+        input=json.dumps(
+            {
+                "files": [
+                    {"path": path, "patch": patch}
+                    for path in ["a,b", "a", "b", "a,b", "a", "b"]
+                ]
+            }
+        ),
     )
     assert written.exit_code == 1
+    refusal = 'record keys must be unique; repeated ["a", "a,b", "b"]'
     assert refusal in json.loads(written.output)["error"]
 
 
@@ -5152,6 +5148,72 @@ def test_native_git_file_operations_survive_capture_without_invented_hunks(
     for value in (manifest, empty, binary):
         page_data_model.cmd_data_set(page_dir, "native-patch", value)
         assert read_page_data(page_dir)["sources"]["native-patch"]["value"] == value
+
+
+def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
+    """Given `git diff`'s arguments, `patch_manifest.py` builds one manifest under each
+    setting that changes what a piped `git diff` prints. It takes a comparison whose exit
+    status reports differences, and passes on Git's own refusal."""
+    repository = tmp_path / "configured"
+    (repository / "src").mkdir(parents=True)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(repository), *args], check=True)
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (repository / "src/app.py").write_text("one\ntwo\n")
+    (repository / "old name.txt").write_text("kept\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    (repository / "src/app.py").write_text("one\n2\n")
+    git("mv", "old name.txt", "new name.txt")
+    (repository / "new.py").write_text("new\n")
+
+    def run(*args: str, setting: str | None = None, patch: str = ""):
+        key, _, value = (setting or "").partition("=")
+        chosen = {"GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": value}
+        return subprocess.run(
+            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.py", *args],
+            cwd=repository,
+            env={**os.environ, **({"GIT_CONFIG_COUNT": "1"} | chosen if key else {})},
+            input=patch,
+            text=True,
+            capture_output=True,
+        )
+
+    plain = run("HEAD")
+    files = json.loads(plain.stdout)["files"]
+    assert [file["path"] for file in files] == ["new name.txt", "src/app.py"]
+    assert files[1]["before"] == "one\ntwo\n"
+    for setting in (
+        "diff.mnemonicPrefix=true",
+        "diff.noprefix=true",
+        "diff.external=echo",
+        "color.ui=always",
+    ):
+        assert run("HEAD", setting=setting).stdout == plain.stdout, setting
+
+    outside = json.loads(run("--no-index", "src/app.py", "new.py").stdout)["files"]
+    assert "+new" in outside[0]["patch"]
+    assert json.loads(run("HEAD", "HEAD").stdout) == {"files": []}
+
+    # Git exits 1 for a path it can't read, as it does for two files that differ.
+    for unreadable in (("absent",), ("--no-index", "new.py", "absent")):
+        refused = run(*unreadable)
+        assert refused.returncode and not refused.stdout, unreadable
+        assert "absent" in refused.stderr, unreadable
+    # A piped patch that lost its form, or never arrived, is refused rather than taken
+    # for a comparison with no changes.
+    for piped in (
+        "\x1b[1mdiff --git a/app.py b/app.py\x1b[m\n",
+        "app.py --- Python\n",
+        "",
+    ):
+        unread = run(patch=piped)
+        assert unread.returncode and not unread.stdout, piped
+        assert "diff --git" in unread.stderr, piped
 
 
 def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(

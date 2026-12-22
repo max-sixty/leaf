@@ -271,9 +271,6 @@ DATA_INPUTS_SCHEMA = {
             # The element property the runtime sets to the delivered value
             # (host/widget-seat.js).
             "property": _SET_PROPERTY,
-            # The widget attribute holding the receipt of the source's run that
-            # produced the value written in the element's content.
-            "measured": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         },
         "required": ["contract"],
         "anyOf": [{"required": [key]} for key in INPUT_BINDINGS],
@@ -589,6 +586,7 @@ MEDIA_TYPES = {
 # browser and the Worker know the directory and never the name.
 MEDIA_DIGEST = 16
 NO_KEY = "open the link your agent gave you; it carries the key"
+ANOTHER_PAGE = "another page is served at this address now"
 FILE_BINDINGS_FILE = "files.json"
 DATA_DIR = "data"
 # The page's copies of the packages it selects by path (`vendoring`), which every

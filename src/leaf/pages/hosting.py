@@ -73,6 +73,7 @@ from leaf.base.service import (
 )
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
+from leaf.log.observation_log import expire_observations
 from leaf.records.transaction import PageTransaction, held_pages
 from leaf.serving.server_lifetime import (
     exit_serving,
@@ -653,6 +654,17 @@ def claim_for_harness(page_dir: Path, harness: Harness) -> None:
         pass
 
 
+def hide_from_git(page_dir: Path) -> None:
+    """Keep a page in a project's `.leaf/` out of the project's Git. An agent whose
+    sandbox lets it write only the project keeps its pages there
+    (`skills/leaf/SKILL.md`, "Author the page"). Each page ignores itself, as a
+    virtual environment does, so Git never offers the user's comments for a commit,
+    and lists the user's own files in `.leaf/` as before."""
+    ignore = page_dir / ".gitignore"
+    if ".leaf" in page_dir.parts and not ignore.exists():
+        ignore.write_text("*\n")
+
+
 def handoff_page(page_dir: Path) -> dict:
     """Activate the saved source and return a compact summary of where the page
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
@@ -671,6 +683,8 @@ def handoff_page(page_dir: Path) -> dict:
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
+    # A page the agent moved here since `page init` isn't hidden yet.
+    hide_from_git(page_dir)
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
         context = read_page(page_dir, page.events)
@@ -902,12 +916,16 @@ def cmd_serve(
                 token = host_key()
                 endpoint = page_endpoint(page_dir, token)
                 lease = _take_server_lease(page_dir)
+                address = (access["bind"], access.get("port", 0))
                 try:
-                    httpd = LeafHTTPServer(
-                        (access["bind"], access.get("port", 0)), endpoint
-                    )
+                    httpd = LeafHTTPServer(address, endpoint)
                 except OSError as error:
-                    raise Refused(f"can't serve {page_dir}: {error}") from error
+                    raise Refused(
+                        f"can't serve {page_dir} at {page_origin(*address)}: {error}. "
+                        "`leaf server start` serves it elsewhere with `--port PORT`, or "
+                        "with `--host NAME` where this machine no longer has the "
+                        "address; the user then needs the URL it prints"
+                    ) from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
                 publisher = PageListingPublisher(page_dir, httpd.server_id)
@@ -977,6 +995,7 @@ def cmd_serve(
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
         threading.Thread(target=retire_dead_sessions, daemon=True).start()
+        threading.Thread(target=expire_observations, daemon=True).start()
         threading.Thread(
             target=stop_when_service_ends,
             args=(page_dir,),

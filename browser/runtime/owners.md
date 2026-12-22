@@ -150,7 +150,7 @@ where a package answers with the browser's own call instead.
 | Write a DOM value only when it changed; a style property needs no guard (`lib/keeps.js` header)       | `lib/keeps.js` `keeps`                                                                 |
 | A number that names an object in a key built of strings, the same at every ask                        | `base/ids.js` `objectIds`                                                              |
 | Threads, workflow, leading record, questions, tasks, and whether they are answered                    | the server's state, with this tab's gestures' word, under "One writer for each fact"   |
-| What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `FIELD_READINGS`, `readField`                                |
+| What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `readField`                                                  |
 | Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                    | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |
 | Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                 | `lib/inline.js` `inlineFromHtml`, `drawInline`, `inlineText`                           |
@@ -158,6 +158,7 @@ where a package answers with the browser's own call instead.
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether the page can copy here, with or without the Clipboard API                                     | `transport/copy-control.js` `canCopy`                                                  |
+| How the runtime asks the page's server for anything                                                   | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through       |
 | A workflow's word, and its progress face on a control; an open task's word                            | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`             |
 | Whose turn a thread is, where it stands and its leading record's word                                 | `records/thread/workflow.js` `threadLeading`                                           |
 | A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadWord`                                              |

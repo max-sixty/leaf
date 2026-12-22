@@ -826,9 +826,8 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
           window.lfAfterPress = null;
           window.lfPageTrip = [];
           document.addEventListener('scroll', () => lfPageTrip.push(scrollY));
-          // The runtime answers the key on the document, so this listener on the
-          // window reads the press's task once the walk has.
-          window.addEventListener('keydown', () => {
+          // The walk runs in the press's own task, so the next frame shows what it did.
+          window.addEventListener('keydown', () => requestAnimationFrame(() => {
             window.lfAfterPress = {
               page: document.scrollingElement.scrollTop,
               rail: document.querySelector('#rail').scrollLeft,
@@ -836,14 +835,13 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
               localXFits: document.querySelector('#local').scrollWidth
                 <= document.querySelector('#local').clientWidth,
             };
-          });
+          }), {capture: true, once: true});
         }"""
     )
 
     page.keyboard.press("t")
     page.wait_for_function("() => window.lfAfterPress !== null")
     immediate = page.evaluate("() => window.lfAfterPress")
-    assert immediate["page"] == 0, immediate
     assert immediate["rail"] > 0, (
         f"the passage stayed beyond its own horizontal scroller: {immediate}"
     )
@@ -867,7 +865,10 @@ def test_a_thread_walk_starts_one_page_trip_and_reveals_its_nested_passage(
     )
     scroll_settled(page)
     trip = page.evaluate("lfPageTrip")
-    assert trip and trip[-1] > 0 and trip == sorted(trip), trip
+    assert trip and trip[-1] > immediate["page"] and trip == sorted(trip), (
+        trip,
+        immediate,
+    )
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 

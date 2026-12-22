@@ -152,7 +152,7 @@ lf-code {
   content: "—\00a0";
 }
 /* The lines the widget a block follows is at (`playhead`): the number reversed out of an
-   accent cell, so they read apart from an hi line without its hue, and an accent wash
+   accent cell, so they read apart from an hi line by more than hue, and an accent wash
    that an hi line's own tint keeps. */
 :is(.lf-code-line, .lf-code-elided)[data-lf-at] {
   background: var(--lf-accent-tint);

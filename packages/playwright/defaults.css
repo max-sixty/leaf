@@ -300,9 +300,13 @@ lf-trace {
   border: 1px solid var(--lf-border);
   font-weight: 600;
 }
-/* Near the end of the scale a label points back from its time. */
+/* Near the end of the scale a label points back from its time, and a moment's arrow
+   says which edge that is. */
 :is(.lf-trace-moment-pin, .lf-trace-input-label)[data-lf-flip] {
   translate: -100% 0;
+}
+.lf-trace-moment-pin[data-lf-flip] .lf-trace-moment-flag::after {
+  content: " ↓" / "";
 }
 .lf-trace-input-label[data-lf-flip] {
   padding-inline: 4px 0;

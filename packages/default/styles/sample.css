@@ -78,18 +78,12 @@ lf-sample {
   border-radius: var(--lf-r);
   --lf-block-frame: 1;
 }
-/* A quoted sample's note, "quoted", says it takes no input. It takes the label font
- * (elements.css, `.lf-label`), stated here since a pseudo-element can't wear the class. A
- * sample that works, interactive or live, wears none, since its frame already
- * marks it a sample. The user chose that over opening with "interactive sample" or
- * "live sample", a word whose one distinction, this page's log or the sample's own, the
- * note doesn't draw; a live sample's Reset and Full view set it apart. A sample's
+/* A quoted sample's note, "quoted", says it takes no input, and an interactive one's
+ * says "sample", since its frame alone reads as the page's own question. It takes the
+ * label font (elements.css, `.lf-label`), stated here since a pseudo-element can't wear
+ * the class. A live sample wears none: its Reset and Full view mark it. A sample's
  * `label` draws nothing (lf-sample.js). */
-lf-sample:not(
-    [interactive],
-    :has(> template[data-sample]),
-    :has(> .lf-sample-view)
-  )::before {
+lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::before {
   content: "quoted";
   display: table-caption;
   margin-bottom: var(--lf-sp-1);
@@ -97,6 +91,9 @@ lf-sample:not(
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lf-muted);
+}
+lf-sample[interactive]::before {
+  content: "sample";
 }
 /* Like the note, host controls describe the exhibit; they stand outside its frame. A
  * live sample's frame is its page's own, and the controls stand in the cell above it.
@@ -201,6 +198,9 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
 @media (forced-colors: active) {
   .lf-sample-exhibit[data-lf-holds-keys] > .lf-sample-frame {
     border-color: Highlight;
+    &:not([data-lf-shows-focus]) {
+      outline: 1px solid Highlight;
+    }
   }
 }
 /* A window sample keeps its outer height rather than its page's, and scrolls inside.

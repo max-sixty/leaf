@@ -42,6 +42,7 @@ def test_the_frame_shows_while_keys_go_to_the_sample(browser, serve):
 
     child.locator("#child-heading").click()
     expect(edge).to_have_css("border-left-color", ring_ink)
+    expect(edge).not_to_have_css("box-shadow", "none")
     rendered(page)
     assert current_location_ring(page) is None
     page.locator("#host-heading").click()

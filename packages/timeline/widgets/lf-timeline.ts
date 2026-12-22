@@ -235,11 +235,11 @@ export function readTimeline(source: {
 }
 
 /** The ruler's width and the labels' widest font determine geometry, independently
- * of the selected step. A label's words start or end at its event's moment, so the label
+ * of the selected step. A label's edge stands at its event's moment, so the label
  * reads on from its mark where it fits, back from it where it fits, and otherwise
  * toward the roomier side, its words cut short at the ruler's edge. A label moved
- * clear of its mark to show every word would stand at a time the event isn't; the step list below the chart gives every label
- * whole. `rows` is how many rows of labels each line of each lane takes. */
+ * clear of its mark to show every word would stand at a time the event isn't; the
+ * step list below the chart gives every label whole. `rows` is how many rows of labels each line of each lane takes. */
 export function timelineLayout(reading: TimelineReading, width: number, font: string) {
   const span = Math.max(1, width - 2 * EDGE);
   const placed = new Map<string, { place: "start" | "flip"; row: number }>();

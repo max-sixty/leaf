@@ -1,5 +1,5 @@
 """An authored timeline steps through its events by every route, lays its labels out
-clear of one another at any width with each label's words at its event's moment, and
+clear of one another at any width with each label's edge at its event's moment, and
 prints whole. The step is tab-local view state."""
 
 from playwright.sync_api import expect
@@ -51,8 +51,8 @@ HANDOVER = """<h1>Handover</h1>
   </lf-lane>
 </lf-timeline>"""
 
-# Each lane's labels, and the chart's track, in viewport pixels. A label's words start at
-# its event's moment, or end there where it is flipped; the moment is an instant mark's
+# Each lane's labels, and the chart's track, in viewport pixels. A label starts at its
+# event's moment, or ends there where it is flipped; the moment is an instant mark's
 # centre or a span mark's start.
 LABEL_BOXES = """(timeline) => {
   const host = document.querySelector(timeline);
@@ -70,7 +70,7 @@ LABEL_BOXES = """(timeline) => {
         left: box.left,
         right: box.right,
         top: box.top,
-        edge: words.getBoundingClientRect()[label.dataset.lfPlace === 'flip' ? 'right' : 'left'],
+        edge: label.dataset.lfPlace === 'flip' ? box.right : box.left,
         moment: mark.dataset.lfKind === 'instant' ? (markBox.left + markBox.right) / 2 : markBox.left,
         // The label at full length, with its padding. Only its words are cut.
         whole: box.width + words.scrollWidth - words.clientWidth,
@@ -88,7 +88,7 @@ NEXT_FRAME = "() => new Promise((done) => requestAnimationFrame(() => requestAni
 
 def assert_labels_clear(page, timeline="#race"):
     """Every label stands inside the track and clear of the others in its row, its
-    words at its event's moment, and whole unless neither side of its mark has room
+    edge at its event's moment, and whole unless neither side of its mark has room
     for all its words. Returns each label's reading by event id."""
     reading = page.evaluate(LABEL_BOXES, timeline)
     for lane in reading["lanes"]:
@@ -273,9 +273,9 @@ def test_time_runs_left_to_right_on_a_right_to_left_page(browser, serve):
     assert labels["a-read"]["moment"] < labels["a-write"]["moment"], labels
 
 
-def test_a_label_with_no_room_beside_its_mark_keeps_its_words_there(browser, serve):
+def test_a_label_with_no_room_beside_its_mark_keeps_its_edge_there(browser, serve):
     """A label too long to read either way from its mark cuts its words short and keeps
-    its length, its words still at its event's moment, rather than move clear of the
+    its length, its edge still at its event's moment, rather than move clear of the
     mark to a time the event isn't."""
     page = open_page(
         browser, serve(leaf_page("Handover", HANDOVER), packages=("timeline",))

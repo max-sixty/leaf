@@ -127,7 +127,7 @@ page and never in a tooltip alone.
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
   alone. A line that draws structure stays, such as a quotation's rule, a tree's
-  branches, a divider between columns or the current row's mark in a menu.
+  branches, a patch's gutter, a divider between columns or the current row's mark in a menu.
 - **A box inside a frame either meets its edge or stands clear of it.** One that meets
   the edge takes the frame's rounding at the corners they share and is square at the
   others. One that stands clear does so by `--lf-clear` or more.

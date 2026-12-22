@@ -682,6 +682,9 @@ def test_a_drag_past_an_edge_keeps_scrolling(browser, serve, subtests):
     y = centre(page.locator("#sq-card-0 .lf-grip"))[1]
     with subtests.test("beside the board"):
         hold(page, "sq-card-0", width - 1, y, f"{left} > 40")
+    # Playwright's Firefox lets go of the button once the pointer leaves the window.
+    if browser.browser_type.name == "firefox":
+        return
     page = open_page(browser, serve(TALL_BOARD_PAGE))
     resized(page, 900, 400)
     with subtests.test("above the window"):

@@ -68,7 +68,7 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
   assert.deepEqual(said({ ...work, counts: { undelivered: 1 } }), [
     "revising the plan",
-    "revising the plan (just now). Updates are queued for Claude.",
+    "revising the plan (just now). Answers and comments are queued for Claude.",
   ]);
   assert.deepEqual(said({ ...work, ts: minutesAgo(5) }), [
     "revising the plan",
@@ -143,7 +143,7 @@ test("a step the transport watched names the work and stands beside the agent's 
     }),
     [
       "revising the plan",
-      "revising the plan (just now) · in the background. Updates are queued for Claude.",
+      "revising the plan (just now) · in the background. Answers and comments are queued for Claude.",
     ],
   );
 });
@@ -183,7 +183,7 @@ test("ready says the agent awaits, with input on its way counted after", () => {
   assert.equal(said({ ...READY, detail: "" })[0], "Claude awaits");
   assert.deepEqual(said({ ...READY, detail: "", counts: { undelivered: 1 } }), [
     "Claude awaits",
-    "Claude awaits. Updates are queued for Claude.",
+    "Claude awaits. Answers and comments are queued for Claude.",
   ]);
   // Before the server names its agent, the line names none.
   const unnamed = pageStatus(readAtom, { activity: servedActivity(READY) });
@@ -198,15 +198,15 @@ test("a quiet claim is dated by its last word, and a dropped one by the turn's e
   };
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(20) }), [
     "Last checked in 20m ago",
-    "Last checked in 20m ago: revising the plan. Updates are saved.",
+    "Last checked in 20m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...quiet, ts: minutesAgo(5), reason: "stopped" }), [
     "Stopped 5m ago",
-    "Stopped 5m ago: revising the plan. Updates are saved.",
+    "Stopped 5m ago: revising the plan. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...QUIET, detail: "", ts: null }), [
     "Haven't checked in yet",
-    "Haven't checked in yet. Updates are saved.",
+    "Haven't checked in yet. Answers and comments are saved.",
   ]);
 });
 
@@ -217,25 +217,25 @@ test("nothing the user did is called saved while any of it is still being sent",
   };
   for (const activity of [QUIET, STRANDED, AWAY, GONE]) {
     assert.doesNotMatch(words(activity), /saved/u);
-    assert.match(words(activity), /Updates are still being sent\./u);
+    assert.match(words(activity), /Answers and comments are still being sent\./u);
   }
 });
 
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
-    "Away right now. Updates are saved. They're picked up next turn.",
+    "Away right now. Answers and comments are saved. They're picked up next turn.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
     "Not answering — nudge the terminal",
-    "Stopped 5m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+    "Stopped 5m ago. Answers and comments are saved. Nothing is answering them, so nudge the terminal.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
       "Not answering — nudge the terminal",
-      "Last checked in 20m ago. Updates are saved. Nothing is answering them, so nudge the terminal.",
+      "Last checked in 20m ago. Answers and comments are saved. Nothing is answering them, so nudge the terminal.",
     ],
   );
 });
@@ -264,13 +264,16 @@ test("a page nobody holds says so without the agent", () => {
   assert.deepEqual(
     [idle.summary, idle.explanation, idle.adds],
     [
-      "Not on this page right now",
-      "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
-      "Updates are saved. Ask an agent session to claim this page.",
+      "No agent; answers saved",
+      "No agent is on this page. Answers and comments are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
+      "Go back to the agent's session, or start a new one, and ask it to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
   assert.equal(idle.asks, false);
+  const sending = pageStatus(readAtom, state(GONE), {}, true);
+  assert.equal(sending.summary, "No agent");
+  assert.match(sending.adds, /^Answers and comments are still being sent\./);
 
   // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
@@ -280,7 +283,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
+    "No agent is on this page. Answers and comments are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),
@@ -323,13 +326,13 @@ test("only words the agent wrote are in its voice", () => {
       ["Last checked in 5m ago", "leaf"],
       [": ", "leaf"],
       ["revising the plan", "agent"],
-      [". Updates are saved.", "leaf"],
+      [". Answers and comments are saved.", "leaf"],
     ],
     [
       ["Last said: ", "leaf"],
       ["revising the plan", "agent"],
       [". ", "leaf"],
-      ["Updates are saved.", "leaf"],
+      ["Answers and comments are saved.", "leaf"],
     ],
   ]);
   // A wait in the terminal leads the agent's line in Leaf's words: only the line's
@@ -451,7 +454,7 @@ test("the explanation names what waits on each side", () => {
   assert.match(long.explanation, /Waiting on Codex Research Agent: 1 reply/);
   assert.equal(
     model.explanation,
-    "Agent awaits. Waiting on me: 2 to answer, 2 updates to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
+    "Agent awaits. Waiting on me: 2 to answer, 2 to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
   );
   // An own task's title is the agent's words; the count around it is Leaf's.
   assert.deepEqual(
@@ -541,11 +544,11 @@ test("what the disclosure adds to the row says only what the row does not", () =
   );
   assert.equal(
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
-    "Updates are queued for Claude.",
+    "Answers and comments are queued for Claude.",
   );
   assert.equal(
     adds({ ...AWAY, detail: "" }),
-    "Updates are saved. They're picked up next turn.",
+    "Answers and comments are saved. They're picked up next turn.",
   );
   assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
 });
@@ -580,6 +583,6 @@ test("the status says that comments don't reach the agent, and what to do", () =
   assert.deepEqual([asks, tone], [true, "away"]);
   assert.deepEqual(said(RELAY), [
     "Comments aren't reaching Claude",
-    "Comments aren't reaching Claude. Updates are saved. In the terminal, ask Claude to read them.",
+    "Comments aren't reaching Claude. Answers and comments are saved. In the terminal, ask Claude to read them.",
   ]);
 });

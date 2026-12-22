@@ -321,7 +321,7 @@
             <h3>It replies</h3>
             <p>
               The edit removed the words you commented on, so Leaf rejects a reply that
-              doesn’t quote the new words that answer you. The reply below quotes “moved
+              doesn’t say where your comment belongs now. The reply below quotes “moved
               to a dead-letter queue”, and your comment moves there.
             </p>
             <pre><code class="language-json">{"kind": "reply", "author": "agent", "text": "Nowhere, as written. They now go to a dead-letter queue for 14 days, and you can replay them from there.", "anchor": {"element": "policy", "quote": "moved to a dead-letter queue", …}}</code></pre>
@@ -554,7 +554,7 @@
           </li>
           <li id="tokens-extra">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
-            With every agent, one short call gives each new comment a title. In Claude
+            With every agent, one short call names each thread you start. In Claude
             Code there are more, each of which sends the whole conversation to the model
             again. One writes the line saying what the agent is doing, one summarizes a
             long exchange, and one checks the page after each turn. Most of the

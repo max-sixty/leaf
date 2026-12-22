@@ -187,8 +187,6 @@ end edge past `wide`, up to the full available margin. Breakout
 follows "Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
 scrolling.
 
-A widget that takes `data-height` says in its instructions what the height sets.
-
 ## The rail and the margin
 
 Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),

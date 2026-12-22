@@ -580,8 +580,8 @@ def test_late_scroll_surfaces_gain_continuation_marks_and_native_keyboard_reach(
 
 
 # Controls to Tab onto at a scroller's edge. Each wears its ring on a different box:
-# the radio on itself, a playground choice on its face, a joined option group's pick on
-# its row.
+# the radio on itself, a playground choice on its face, an option's pick on
+# its option.
 EDGE_CONTROLS = {
     "radio": '<p><label><input id="at" type="radio" name="r" checked> Pick</label></p>',
     "playground": (

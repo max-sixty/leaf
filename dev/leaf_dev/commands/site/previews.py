@@ -2,8 +2,8 @@
 
 The public gallery shows a real first viewport for each example, and the README and
 site card show the demo scene, while the site build deliberately needs no browser.
-The catalog JPEGs live under `examples/` and the demo GIF, README stills, and site
-card live under `demo/` in max-sixty/leaf-assets (`leaf_dev.leaf_assets`). This
+The catalog JPEGs live under `examples/` and the demo GIF and site card
+live under `demo/` in max-sixty/leaf-assets (`leaf_dev.leaf_assets`). This
 command captures both in isolation, builds the site from the draft assets, then
 publishes one asset commit and moves Leaf's exact pin. Host pages are not part of
 the captured scene.

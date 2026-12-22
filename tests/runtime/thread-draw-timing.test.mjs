@@ -13,7 +13,7 @@ import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { mountChrome } = await import("/runtime/readings/effect-root.js");
+const { mountChrome } = await import("./chrome-root.mjs");
 const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
 const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
 const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");

@@ -76,7 +76,7 @@ Recorded by Leaf itself, as author `page`:
   moved ("Revisions").
 - <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
-  where they stay unread until a turn reads them,
+  or the website's host did, and they wait there for a turn to read them,
   `opened` that they were handed into the context of the turn it names, and `failed`
   that the harness gave up on them. `refs` holds, for each input owed an answer, the
   reference the delivery gave it (`answer.ref`), under which the agent answers it. An
@@ -295,10 +295,12 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest, and restating the whole widget leaves the pick whole. Any other
-   decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives.
+   and keeps the rest, and restating the whole widget leaves the pick whole, along with
+   each child the user added to it (`creates`). Any other decision resting on it stops
+   applying. No decision the user had already replaced comes back. An action from a tab
+   still showing the old revision is read the same way when it arrives, and one that
+   would stop applying at once is refused (`event_contracts.stale_decision_error`), so
+   the tab gives the user back what they did.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

@@ -22,6 +22,7 @@ from render_harness import (
     heard_draft,
     heard_draft_settled,
     held_stale,
+    hide_and_show,
     hold_routes,
     holding,
     http_error_console,
@@ -32,7 +33,6 @@ from render_harness import (
     post_event,
     press_draft_control,
     refuse,
-    reopen_news,
     resized,
     restarting,
     round_trip,
@@ -1422,7 +1422,7 @@ def deafen(page):
     news of a drafts store the test is about to replace."""
     refused = []
     page.route("**/api/news", lambda route: (refused.append(route), refuse(route)))
-    reopen_news(page)
+    hide_and_show(page)
     holding(page, refused, 1, "the news the page asked for as it showed")
 
 

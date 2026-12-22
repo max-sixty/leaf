@@ -164,11 +164,9 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
     comparison stays inside the group: every option's `.lf-facts` list docks right
     at one fixed width, so scalars align down the page like that table's column.
 
-    The chip band is the one part no form places, and the reason is that its words
-    are the author's: an attribute pair the theme knew the names of could be
-    pinned to two corners and reserved room for, and `chips` can be any length at
-    all. So it goes in flow ahead of the title, where a card gives it the width it
-    has and it wraps inside that rather than over the card's edge."""
+    The author's chips can be any length, so a card reserves them no room: they share
+    the title's line where the card is wide enough, clear of the title, and wrap inside
+    the card rather than over its edge."""
     page = open_page(browser, serve(STACKED_OPTIONS_PAGE))
 
     sd = page.locator("#st-sd").bounding_box()
@@ -210,14 +208,17 @@ def test_substantial_options_stack_and_align_their_facts(browser, serve):
         f"{tints} vs {wanted}"
     )
     band = [chips.nth(i).bounding_box() for i in range(2)]
-    for chip in band:
-        assert chip["y"] + chip["height"] <= title["y"] + 1, (
-            "the chips read before the title"
-        )
-    assert abs(band[0]["x"] - title["x"]) < 1, "and start where the title does"
-    assert band[0]["x"] + band[0]["width"] <= band[1]["x"], (
-        "in the author's order, not overlapping"
+    words = page.locator("#st-sd strong").evaluate(
+        """el => { const range = document.createRange(); range.selectNodeContents(el);
+                    return range.getBoundingClientRect().right; }"""
     )
+    for chip in band:
+        assert abs(chip["y"] - title["y"]) < 6, "the chips share the title's line"
+        assert chip["x"] > words, "the chips stand clear of the title"
+    assert (
+        band[0]["x"] + band[0]["width"] <= band[1]["x"]
+        or band[1]["x"] + band[1]["width"] <= band[0]["x"]
+    ), "the chips overlap"
 
     paper = page.locator("#t-paper").bounding_box()
     gps = page.locator("#t-gps").bounding_box()
@@ -331,7 +332,7 @@ def test_a_live_card_pick_shows_the_check_and_remains_pressable(browser, serve):
 @pytest.mark.parametrize("cards", [False, True], ids=["rows", "cards"])
 def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     """A question's options, their add field and Done own working digits, aligned
-    down their form's badge column."""
+    down one column."""
     one = ' label="One">First choice.' if cards else ">One"
     two = ' label="Two">Second choice.' if cards else ">Two"
     page = open_page(
@@ -574,21 +575,6 @@ def test_question_addresses_are_screen_only_apparatus(browser, serve):
     expect(badges.first).to_be_hidden()
 
 
-# Whether a cell stands within the joined group's hairline: the group's ground shows in
-# the gap around the cell, which paints a ground of its own over the rest. Read with
-# colours, since a transparent ground on either side draws no line at all.
-HAIRLINED = r"""el => {
-  const s = getComputedStyle(el);
-  // The group's grid, whichever tree holds the cell: its own children, and the cells
-  // its shadow root draws.
-  const group = getComputedStyle(el.closest('lf-options') ?? el.getRootNode().host);
-  const clear = (c) => c === 'transparent' || /rgba\([^)]*,\s*0\)/.test(c);
-  return parseFloat(group.rowGap) >= 1 && parseFloat(group.columnGap) >= 1
-    && !clear(group.backgroundColor) && !clear(s.backgroundColor)
-    && group.backgroundColor !== s.backgroundColor;
-}"""
-
-
 def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     """The offer is the group's, made once, rather than a word written on every member.
 
@@ -661,9 +647,9 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert washed, "nothing says which cell the keyboard is on"
     badge = option.locator(".lf-key-badge")
     expect(badge).to_be_visible()
-    expect(mark).to_have_css("opacity", "1")
-    assert abs(badge.bounding_box()["x"] - mark.bounding_box()["x"]) < 0.5, (
-        "the binding badge does not stand in the mark's own box, beside its ring"
+    seat = badge.bounding_box()
+    assert seat["x"] + seat["width"] <= mark.bounding_box()["x"], (
+        "the binding badge covers the ring"
     )
 
     page.evaluate("() => document.activeElement.blur()")
@@ -676,15 +662,9 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert option.bounding_box() == before, "the selected header state resized its card"
 
     state = mark.bounding_box()
-    title_end = option.locator("strong").evaluate(
-        """el => { const range = document.createRange();
-                    range.selectNodeContents(el);
-                    return Math.max(...[...range.getClientRects()].map(r => r.right)); }"""
-    )
-    assert state["x"] >= title_end, "the generated header state covers the option title"
-    assert state["x"] + state["width"] <= before["x"] + before["width"], (
-        "the generated header state hangs outside the card"
-    )
+    title = option.locator("strong").bounding_box()
+    assert before["x"] < state["x"], "the mark hangs outside the card"
+    assert state["x"] + state["width"] <= title["x"], "the mark covers the option title"
 
 
 @pytest.mark.parametrize("color_scheme", ["light", "dark"])
@@ -751,7 +731,7 @@ def test_a_picked_options_muted_words_stay_aa_under_the_pointer(
 ):
     """A picked option's § reference is muted ink, which `tokens.css` holds at 4.5:1
     on every ground the layer paints; the pointer resting on the pick, in a live
-    joined cell or an opened settled group, leaves it there."""
+    card or an opened settled group, leaves it there."""
     page = open_page(browser, serve(PICKED_REFERENCES_PAGE), color_scheme=color_scheme)
     page.locator("#done .lf-settled").click()
     contrast = """option => {
@@ -815,13 +795,11 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
         # Read over the option cells, the user's own and the full-width Done control.
         #
         # A live group lays its cells in one grid, and the grid's gap is the whole of
-        # what separates a cell from the next: the hairline a group of rows joins its
-        # cells with, or the space a group of cards stands its cards apart by. Two
-        # things follow for every option cell, and the question was simply the child
-        # that had neither. A margin beside the gap is a second way to say what the gap
-        # already says, and under rows draws a rule floating in a band of nothing. Each
-        # option cell holds its words off its edge at the column the group reserves, so
-        # one that opens on the edge hangs out of the column its own neighbours share.
+        # what separates a cell from the next. Two things follow for every option cell,
+        # and the question was simply the child that had neither. A margin beside the
+        # gap is a second way to say what the gap already says. Each option cell holds
+        # its words off its edge at the column the group reserves, so one that opens on
+        # the edge hangs out of the column its own neighbours share.
         #
         # Here rather than in the render check, on the line tests/AGENTS.md draws: a
         # property caused by a particular page belongs to the gate, which must report it
@@ -831,14 +809,12 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
         # a clip, a stacked pair), and that fingerprint is worn by a board column, a
         # framed scroller, an authored row-gap and a framed `<details>`, none of which
         # is wrong; it also never saw the same defect written as `border-top` on the
-        # lower cell. Asked here, of the widget itself, both forms are visible and
-        # nothing correct is accused.
+        # lower cell. Asked here, of the widget itself, nothing correct is accused.
         #
         # Every child stands one gap from the next; option cells share a text column.
         # The authored options are the author's, the option the user writes is the
         # module's, the question and the Done press are the runtime's, and each arrived
-        # carrying the spacing it wears standing alone. Both forms, cards and rows,
-        # stand on one page.
+        # carrying the spacing it wears standing alone.
         for group in ("cards", "rows"):
             cells = page.locator(f"#{group}").evaluate(
                 r"""el => {
@@ -854,11 +830,18 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
                        // own, and that is how an unpicked option is filled.
                        const clear = (v) => !v || v === 'transparent'
                                 || /rgba\(0,\s*0,\s*0,\s*0\)/.test(v);
+                       // The field's words stand in its own box, which fills the cell.
+                       const field = c.querySelector(':scope .lf-compose-field leaf-text');
+                       const held = field && getComputedStyle(field);
                        return {
                          kind: c.tagName.toLowerCase(),
                          what: c.tagName.toLowerCase()
                                 + (c.className ? '.' + c.className.trim().split(/\s+/)[0] : ''),
-                         opens: px(s.paddingInlineStart) + px(s.borderInlineStartWidth),
+                         opens: field
+                           ? Math.round(field.getBoundingClientRect().left - r.left
+                               + px(held.paddingInlineStart) + px(held.borderInlineStartWidth))
+                           : Math.round(px(s.paddingInlineStart) + px(s.borderInlineStartWidth)),
+                         edge: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`,
                          ground: clear(s.backgroundColor)
                            ? getComputedStyle(el).backgroundColor : s.backgroundColor,
                          picked: c.hasAttribute('selected'),
@@ -873,26 +856,24 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
                 f"a control of {len(cells)} cells proves little: {cells}"
             )
 
-            # The grid's gap is the only space between cells: the rows' 1px hairline, or
-            # the cards' space apart. A cell further from its neighbour brings a margin.
+            # The grid's gap is the only space between cards. Names alone, and the field
+            # that adds one, share an edge.
             gap = page.locator(f"#{group}").evaluate(
                 "el => parseFloat(getComputedStyle(el).rowGap)"
             )
-            if group == "rows":
-                assert gap == 1, f"#rows draws no hairline between its cells: {gap}"
-            apart = [
-                c for c in cells if c["gap"] is not None and abs(c["gap"] - gap) > 0.5
-            ]
-            assert not apart, (
-                f"cells of #{group} stand further apart than the group's gap: {apart}"
-            )
-
-            # Done spans the control and centers its label, apart from the option text column.
+            # Done is a button of its own, apart from the option text column.
             done_cells = [c for c in cells if c["kind"] == "lf-options-done"]
             assert len(done_cells) <= 1
             if done_cells:
                 assert cells[-1] is done_cells[0], "Done should close the group"
             option_cells = [c for c in cells if c["kind"] != "lf-options-done"]
+            between = gap if group == "cards" else -1
+            assert [c["gap"] for c in option_cells[:-1]] == pytest.approx(
+                [between] * (len(option_cells) - 1), abs=0.5
+            ), cells
+            if done_cells:
+                assert option_cells[-1]["gap"] == pytest.approx(gap, abs=0.5), cells
+
             bare = [c for c in option_cells if c["opens"] < 0.5]
             assert not bare, (
                 f"cells of #{group} open on their edge while their neighbours hold off it: "
@@ -912,32 +893,23 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
                 "the option the user writes read as more than one column"
             )
 
-            # And the user's own option is filled the way an option nobody has picked is
-            # filled, which is the other half of what says it is one of the answers. A pick
-            # colours the cell that holds it and nothing else does, so any other ground here is
-            # a state the group hasn't got: the cell wore --lf-field, a tinted band that in this
-            # theme means a detail or a note, and a band under the answers is a footer whatever
-            # else is written in it.
-            open_option = next(
-                c["ground"]
+            # And the user's own option is framed and filled as an option nobody has picked
+            # is, so it reads as one of the answers.
+            face = [
+                (c["ground"], c["edge"])
                 for c in cells
-                if c["what"] == "lf-option" and not c["picked"]
-            )
-            user = next(c for c in cells if "lf-another" in c["what"])
-            assert user["ground"] == open_option, (
-                f"#{group}'s user-written option stands on {user['ground']} where an "
-                f"unpicked option stands on {open_option}, so it reads as apparatus under the "
-                "answers rather than as one of them"
-            )
+                if "lf-another" in c["what"]
+                or (c["kind"] == "lf-option" and not c["picked"])
+            ]
+            assert len(set(face)) == 1, f"#{group}'s field and options differ: {face}"
 
     with subtests.test(
-        "picked card keeps interior wash and neutral border; multiple bare rows show checkbox only"
+        "a picked card wears its wash and a thin edge; multiple bare names show the checkbox only"
     ):
-        # Tier 3 (Chosen) stays strictly interior so chosen state never competes with
-        # the Tier 1 focus ring: titled cards stand on `--lf-ok-wash` with a filled green
-        # mark and neutral border (no `--lf-ok` perimeter); multiple-choice bare-label
-        # rows show selection in their filled green check on neutral `--lf-card` ground
-        # and still take the hover wash.
+        # A picked card stands on `--lf-ok-wash` with a filled green mark, and its own 1px
+        # edge turns green, thinner than the focus ring. A list of names that takes
+        # several answers shows its picks in the filled green check alone, on neutral
+        # `--lf-card` ground, and still takes the hover wash.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
@@ -1001,8 +973,8 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
             return top, bottom, left, right
 
         top, bottom, left, right = measure_edges("#c-redis")
-        assert top == bottom == left == right == 0, (
-            f"picked card #c-redis drew a green perimeter: {(top, bottom, left, right)}"
+        assert top == bottom == left == right == 1, (
+            f"picked card #c-redis's edge isn't one green pixel: {(top, bottom, left, right)}"
         )
         assert page.locator("#c-redis").evaluate(
             "el => getComputedStyle(el).backgroundColor"
@@ -1275,25 +1247,24 @@ WIDE_QUESTION_PAGE = leaf_page(
 
 def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
     """A group's cells take the group's width, so on a page wider than the column every
-    cell, with the hairline or frame that bounds it, reaches the group's edge, however
+    cell, with the frame that bounds it, reaches the group's edge, however
     wide the box the page stands the group in. Declared a group of members instead, it
     would pass the measure through: the group would take the grid cell's or the page's
-    whole width while each option stopped at the measure, so every mark and every edge
-    between options would end short of the group's right edge, over an empty strip.
+    whole width while each option stopped at the measure, so every option would end short
+    of the group's right edge, over an empty strip.
 
-    In a grid cell and straight on a wide page, and in both forms: the frame is what
-    differs between a grid cell and the page, a row has the hairline without the
-    trailing mark, and a card has its own frame."""
+    In a grid cell and straight on a wide page, for titled options and bare names."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = open_page(browser, serve(WIDE_QUESTION_PAGE), context=context)
     readings = page.evaluate(
         """() => ['cell-cards', 'cell-rows', 'page-cards'].map((id) => {
-          const hairlined = HAIRLINED_PLACEHOLDER;
           const group = document.getElementById(id);
           const box = group.getBoundingClientRect();
           const inner = box.right - parseFloat(getComputedStyle(group).borderRightWidth);
           const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
-          const cells = flat(group).filter((cell) => cell.checkVisibility());
+          // Done is a button, as wide as its word.
+          const cells = flat(group).filter(
+            (cell) => cell.checkVisibility() && cell.localName !== 'lf-options-done');
           const prose = group.closest('lf-group').querySelector(':scope > p');
           return {
             id,
@@ -1301,36 +1272,23 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
             holder: group.parentElement.getBoundingClientRect().width,
             prose: prose ? prose.getBoundingClientRect().width : null,
             cells: cells.map((cell) => {
-              const mark = cell.localName === 'lf-option' ? cell.querySelector('.lf-pick') : null;
               return {
                 what: cell.id || cell.className || cell.tagName.toLowerCase(),
                 short: inner - cell.getBoundingClientRect().right,
-                divider: hairlined(cell),
                 edge: parseFloat(getComputedStyle(cell).borderTopWidth),
-                mark: mark ? inner - mark.getBoundingClientRect().right : null,
               };
             }),
           };
-        })""".replace("HAIRLINED_PLACEHOLDER", HAIRLINED)
+        })"""
     )
     for group in readings:
         # The premise: the frame the group stands in is wider than the measure, which
         # is the only place the two readings of a group can differ.
         assert group["holder"] > group["prose"] + 100, group
-        options = [cell for cell in group["cells"] if cell["mark"] is not None]
-        assert len(options) == 2 and len(group["cells"]) > 2, group
+        assert len(group["cells"]) == 3, group
+        assert all(cell["edge"] > 0 for cell in group["cells"]), group
         short = [cell for cell in group["cells"] if abs(cell["short"]) > 0.5]
         assert not short, f"#{group['id']}'s cells stop short of its edge: {short}"
-        # A card hangs its mark at the group's end and draws its own frame; a row hangs
-        # its mark at the leading edge
-        # (test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words), so
-        # only its hairline has the group's end to reach.
-        if "cards" in group["id"]:
-            assert all(cell["edge"] > 0 for cell in group["cells"]), group
-            far = [cell for cell in options if cell["mark"] > 16]
-            assert not far, f"#{group['id']}'s marks stand in from its edge: {far}"
-        else:
-            assert all(cell["divider"] for cell in group["cells"][1:]), group
 
 
 def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
@@ -1413,17 +1371,8 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert page.locator("#live-board .lf-grip").count() == 1
     assert suggestion_control(page, "live-suggestion", visible=False).count() == 2
 
-    # Nor the room for one. A quoted card stands at the height of a live titled card:
-    # neither carries the old footer strip, and the live card's header state is out of
-    # flow. Reserving that strip would leave every exhibit trailing empty space.
-    pad = "el => getComputedStyle(el).paddingBottom"
-    assert page.locator("#q-shim").evaluate(pad) == page.locator("#l-shim").evaluate(
-        pad
-    )
-
     # Nor in paint or live-state layout, which is the theme's own half of the promise
-    # rather than the module's. The hand, a list's joined box, and a card's reserved
-    # header slot are all withheld by affordance rules excluding what stands inside a
+    # rather than the module's. The hand and the mark's column are both withheld by affordance rules excluding what stands inside a
     # painted exhibit (data-lf-exhibit), so a rule that lost its exclusion shows here
     # while every handler stays unwired. The live pair is the control — without it a
     # theme that had stopped drawing the offer at all would read exactly like one that
@@ -1445,30 +1394,14 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert quoted_card["cursor"] != "pointer", (
         f"a quoted card invites the pointer: {quoted_card['cursor']}"
     )
-    # A list of bare labels is the other form, and its shape is the offer too: the
-    # live rows share hairlines inside one edge, and the quoted rows wear neither.
-    frame = "el => getComputedStyle(el).borderTopWidth"
-    assert page.locator("#live-rows").evaluate(frame) != "0px"
-    assert page.locator("#l-row-drop").evaluate(HAIRLINED)
-    assert page.locator("#quoted-rows").evaluate(frame) == "0px", (
-        "a quoted list with no pick to take was drawn as a control anyway"
-    )
-    assert not page.locator("#q-row-drop").evaluate(HAIRLINED), (
-        "a quoted row nobody can press draws cell edges anyway"
-    )
-    # The live card's mark is the float that reserves one header slot for either its
-    # chosen state or keyboard binding badge. An exhibit can grow neither, so its title
-    # keeps that room.
+    # A card that takes a press holds a column for its mark. A quoted one draws no
+    # mark, so its title keeps that room.
     assert quoted_card["stateRoom"] == 0 and live_card["stateRoom"] > 0, (
-        "the exhibit reserves the live card's header state slot: "
+        "the exhibit reserves the live card's mark column: "
         f"{quoted_card['stateRoom']} vs {live_card['stateRoom']}"
     )
 
-    # And under the pointer: both forms answer with a wash without moving their words.
-    # Both forms anyway, and the second is not the first repeated: a row has a wash rule of
-    # its own with its own exclusion, outranked by the joined group's wherever that one
-    # applies, so it is the quoted read that answers for it. Withdraw its exclusion and the
-    # quoted row takes --lf-chip where it wore nothing.
+    # And under the pointer: a live option answers with a wash, titled or a name alone.
     #
     # The live twin goes first, and is both the control and the edge the quoted read is
     # anchored on. Its rest value is read while the pointer is on the other one, and the
@@ -1495,10 +1428,6 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert page.locator("#quoted-settled lf-option:visible").count() == 0
     page.locator("#quoted-settled .lf-settled").click()
     assert page.locator("#quoted-settled lf-option:visible").count() == 3
-
-    # The exception, once that group is open: the card the document marks carries its
-    # inert check below the prose. It needs the strip a live header state doesn't.
-    assert page.locator("#q-lax").evaluate(pad) != page.locator("#l-shim").evaluate(pad)
 
     # Standalone cards also answer with a wash, while quoted cards remain inert. A
     # chosen card keeps its picked ground under the pointer, live or quoted, since a
@@ -1561,17 +1490,17 @@ def test_one_band_says_where_the_user_is_located(browser, serve):
     ), "moving focus removed the card's permanent frame"
 
 
-def test_a_pick_keeps_the_group_frame_visually_stable(browser, serve):
-    """Pending state does not become a transient second border around options.
+def test_a_pick_draws_no_frame_round_the_group(browser, serve):
+    """Pending state does not become a transient border around options.
 
-    The projection still carries `data-lf-user-override`; the selected row's check and tint
-    show the choice while the group's permanent frame stays visually unchanged.
+    The projection still carries `data-lf-user-override`; the selected option's check, edge
+    and tint show the choice, and the group stays unframed.
     """
     page = open_page(browser, serve(SAMPLE_PAGE))
     group = page.locator("#live-rows")
     frame = "el => [getComputedStyle(el).border, getComputedStyle(el).outlineStyle]"
     before = group.evaluate(frame)
-    assert before[0].startswith("1px"), f"the rows draw no frame to keep: {before}"
+    assert before[0].startswith("0px"), f"the group draws a frame: {before}"
     mark = page.locator("#l-row-drop .lf-pick")
     mark.click()
     expect(group).to_have_attribute("data-lf-user-override", "1")
@@ -1580,52 +1509,42 @@ def test_a_pick_keeps_the_group_frame_visually_stable(browser, serve):
 
 
 def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serve):
-    """Which form a group takes is a fact about its options rather than an attribute
-    saying so, and the whole of that fact is whether an option leads with a title. So
-    one page carries both and neither knows about the other: the labels lay out as
-    compact rows and the titled pair as full-width cards stacked down the page.
+    """One page carries a question whose options are names alone and one whose options are
+    titled, and both lay out as full-width cards down the page.
 
-    Two things the lint cannot see. A resting mark shows no word in either form, because
-    an offer states nothing a user could disagree with. The forms differ in how they
-    make that offer visible: a compact row needs its leading mark to declare its target,
-    while a titled single-choice card is already one framed, divided, hoverable target
-    and reserves a corner for its mark. A picked row and a picked card both keep a
-    compact check without a visible status caption.
-    (`multiple` keeps boxes in both forms, because that shape is what says several
+    Two things the lint cannot see. A resting mark shows no word, because an offer states
+    nothing a user could disagree with, and a picked option keeps a compact check without
+    a visible status caption.
+    (`multiple` draws boxes, because that shape is what says several
     answers may stand.) A row's name is
     what the author wrote in it: the mark that lands inside the row once it is picked is
     the page speaking (`says`) and must stay out of the row's own name (`wrote`), or a
     question answered reads its answer back as part of what was asked."""
     page = open_page(browser, serve(QUESTION_PAGE))
 
-    # One row per option in both forms where nothing lays the group across, so the
-    # group is a list whatever the options hold: every cell spans the group, the
-    # options and the cells the group draws in its shadow root alike.
+    # One row per option where nothing lays the group across, so the group is a list
+    # whatever the options hold: every option spans the group, and so does the field.
     one_per_row = """el => {
       const s = getComputedStyle(el);
       const inner = el.getBoundingClientRect().width
         - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
       const flat = (n) => [...n.children].flatMap((c) => getComputedStyle(c).display === 'contents' ? flat(c) : [c]);
-      const cells = flat(el).filter((c) => c.checkVisibility());
+      // Done is a button, as wide as its word.
+      const cells = flat(el).filter(
+        (c) => c.checkVisibility() && c.localName !== 'lf-options-done');
       return cells.length > 2
         && cells.every((c) => Math.abs(c.getBoundingClientRect().width - inner) < 0.5);
     }"""
     assert page.locator("#jobs").evaluate(one_per_row)
     assert page.locator("#bracket").evaluate(one_per_row)
 
-    # A live group shows each option's bounds at rest in every form, and the list was
-    # the form that went without: rows draw no border, no fill and no rule between them,
-    # so at rest the only thing that ever drew a row's own box was the hover wash —
-    # which arrives after the user has already had to guess where to aim. The group's
-    # edge and the cells' hairlines are what a user sees before committing the pointer,
-    # as a card's own frame is.
+    # A live group shows each option's bounds at rest, whatever it holds. A name with no
+    # box of its own would show one only as the hover wash, which arrives after the user
+    # has already had to guess where to aim.
     edge = """el => { const s = getComputedStyle(el);
                       return s.borderTopStyle === 'none' ? 0 : parseFloat(s.borderTopWidth); }"""
-    assert page.locator("#jobs").evaluate(edge) > 0, (
-        "a list offering a pick draws no edge, so nothing says the rows are answerable"
-    )
-    assert page.locator("#job-heater").evaluate(HAIRLINED), (
-        "a row draws no box of its own, so its bounds show only under the pointer"
+    assert page.locator("#job-heater").evaluate(edge) > 0, (
+        "a name alone draws no box, so its bounds show only under the pointer"
     )
 
     # The block a row is about, reachable as a link and named by the block's own words
@@ -1644,9 +1563,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     page.mouse.move(0, 0)
     assert page.locator("#job-camera .lf-ref").count() == 0
 
-    # No open mark says its word in either form. The compact row draws its target; the
-    # titled single-choice card draws its target in the corner. Both forms keep the
-    # selected word for the accessible name and draw a compact check when picked.
+    # No mark says its word, which is its accessible name.
     hidden = "el => getComputedStyle(el).fontSize"
     dot = "el => getComputedStyle(el, '::before').visibility"
     assert page.locator("#job-mounts .lf-pick").evaluate(hidden) == "0px"
@@ -2236,14 +2153,10 @@ SELECT_ROW_WORDS = """el => {
 
 
 def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve):
-    """A row's digit stands in a column of its own, before the control it labels, and
-    takes no pointer. A press anywhere in that column, from the row's top to its foot,
-    is the control's, as a press on a card's digit is its mark's. In an option's column
-    it picks the row and leaves the user on the row's mark, in the group whose digits
-    they were reading; a press that landed on the row would take them out of the group,
-    and its digits with them. On the add field's digit it puts the user in the field.
-    The press here stands below the digit of a row of several lines, where the digit and
-    mark align to the first line rather than centring vertically in the stretched row."""
+    """An option's digit stands inside its start edge, before the control it labels, and
+    takes no pointer, so a press on any of it is the option's and picks it. On the add
+    field's digit it puts the user in the field. In an option of several lines the digit
+    and mark align to the first line rather than centring vertically."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     day = page.locator("#wh-day")
     night = page.locator("#wh-night")
@@ -2279,15 +2192,14 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     assert row["y"] + row["height"] - (seat["y"] + seat["height"]) > seat["height"], (
         "the row isn't several lines tall"
     )
-    page.mouse.click(seat["x"] + seat["width"] / 2, row["y"] + row["height"] - 4)
+    page.mouse.click(seat["x"] + 1, seat["y"] + seat["height"] / 2)
     expect(night).to_have_attribute("selected", re.compile(".*"))
-    expect(mark).to_be_focused()
-    expect(digit).to_have_text(re.compile(r"\S"))
 
+    day.locator(".lf-pick").focus()
     add = page.locator("#when .lf-another > .lf-key-badge")
     expect(add).to_have_text(re.compile(r"\S"))
     seat = add.bounding_box()
-    page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
+    page.mouse.click(seat["x"] + 1, seat["y"] + seat["height"] / 2)
     expect(page.locator("#when .lf-another leaf-text")).to_be_focused()
 
     round_trip(page)
@@ -2295,11 +2207,33 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
         e["detail"]["value"]
         for e in events_model.read_events(serve.page_dir)
         if e["kind"] == "action"
-    ] == [["wh-night"]], "the press in the row's digit column picked it other than once"
+    ] == [["wh-night"]], "the press on the option's digit picked it other than once"
+
+
+def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "padded options",
+                '<lf-group id="ask" label="Which one?"><lf-options id="picks">'
+                '<lf-option id="titled" label="One"><strong>One</strong> Today.</lf-option>'
+                '<lf-option id="other" label="Two"><strong>Two</strong> Later.</lf-option>'
+                "</lf-options></lf-group>",
+                head="<style>lf-option { padding: 1rem }</style>",
+            )
+        ),
+    )
+    option, mark, name = (
+        page.locator(at).bounding_box()
+        for at in ("#titled", "#titled > .lf-pick", "#titled > strong")
+    )
+    assert option["x"] < mark["x"]
+    assert mark["x"] + mark["width"] < name["x"]
 
 
 def test_a_cards_mark_stays_put_and_in_sight_beside_its_digit(browser, serve):
-    """Coming into a question draws each card's digit beside its mark, which stays where
+    """Coming into a question draws each card's digit before its mark, which stays where
     it was and shows whether the card is picked."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     marks = page.locator("#storage-options lf-option > .lf-pick")
@@ -2307,12 +2241,9 @@ def test_a_cards_mark_stays_put_and_in_sight_beside_its_digit(browser, serve):
     page.locator("#storage-heading").click()
     digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
-    # Each mark's drawn ring, which its box holds at its end edge.
     drawn = """marks => marks.map((mark) => {
-      const style = getComputedStyle(mark), ring = getComputedStyle(mark, '::before');
-      const right = mark.getBoundingClientRect().right - parseFloat(style.paddingRight);
-      return {left: right - parseFloat(ring.width), right, opacity: style.opacity,
-              position: ring.position};
+      const {left, right} = mark.getBoundingClientRect();
+      return {left, right, opacity: getComputedStyle(mark).opacity};
     })"""
     at_rest = marks.evaluate_all(drawn)
     page.locator("#storage-evict").click(position={"x": 100, "y": 16})
@@ -2411,48 +2342,51 @@ def test_a_user_goes_on_from_the_option_whose_words_they_clicked(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_drag_from_a_rows_digit_over_its_words_keeps_the_answer(
+def test_a_drag_over_an_options_words_from_its_digit_or_circle_keeps_the_answer(
     engine, request, serve
 ):
-    """A drag to select an answer's words often begins left of them, where the row's digit
-    stands after a click. It changes no answer."""
+    """A drag to select an answer's words often begins left of them, on the circle or on
+    the digit that stands after a click. It changes no answer."""
     page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
     resized(page, 900, 900)
     chosen = page.locator("#row-tue")
     chosen.click(position={"x": 100, "y": 16})
     expect(chosen.locator(".lf-key-badge")).to_have_text("2")
-    digit, row = chosen.locator(".lf-key-badge").bounding_box(), chosen.bounding_box()
+    row = chosen.bounding_box()
     y = row["y"] + 16
-    page.mouse.move(digit["x"] + digit["width"] / 2, y)
-    page.mouse.down()
-    expect(chosen.locator(".lf-pick")).to_be_focused()
-    page.mouse.move(row["x"] + 200, y, steps=5)
-    page.mouse.up()
-    round_trip(page)
-    expect(chosen).to_have_attribute("selected", "")
+    for part in (".lf-key-badge", ".lf-pick"):
+        start = chosen.locator(part).bounding_box()
+        page.mouse.move(start["x"] + start["width"] / 2, y)
+        page.mouse.down()
+        page.mouse.move(row["x"] + 200, y, steps=5)
+        rendered(page)
+        page.mouse.up()
+        round_trip(page)
+        expect(chosen).to_have_attribute("selected", "")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     engine, request, serve
 ):
-    """The row whose mark the keyboard is on wears the focus ring one band inside its
-    edge, all four sides of it."""
+    """The option whose mark the keyboard is on wears the focus ring one band inside its
+    edge, all four sides of it, clear of its digit."""
     page = open_page(request.getfixturevalue(engine), serve(ROW_OPTIONS_PAGE))
     page.locator("#wh-day .lf-pick").focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(page.locator("#wh-day .lf-pick")).to_be_focused()
     expect(page.locator("#wh-day")).to_have_css("outline-style", "solid")
+    expect(page.locator("#wh-day .lf-key-badge")).to_have_text(re.compile(r"\S"))
     rendered(page)
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)
     assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
-def test_a_single_pick_bare_row_marks_selection_inside_only(browser, serve):
-    """A single-pick joined bare-label row marks selection with its `--lf-ok-wash` fill
-    and filled green mark alone — no `--lf-ok` perimeter that competes with focus."""
+def test_a_picked_name_wears_the_wash_the_check_and_a_thin_edge(browser, serve):
+    """An option that is a name alone shows a pick as a titled one does: its `--lf-ok-wash`
+    fill, its filled green mark and a 1px green edge, thinner than the focus ring."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     page.locator("#wh-day .lf-pick").click()
     expect(page.locator("#wh-day")).to_have_attribute("selected", "")
@@ -2464,7 +2398,7 @@ def test_a_single_pick_bare_row_marks_selection_inside_only(browser, serve):
     assert_selected_mark(page.locator("#wh-day .lf-pick"))
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)
-    assert all(max(widths) == 0 for widths in edges.values()), edges
+    assert all(max(widths) == 1 for widths in edges.values()), edges
 
 
 def test_a_rows_block_reference_never_costs_its_words_a_line(browser, serve, subtests):
@@ -3212,10 +3146,8 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
 
 
 def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
-    """A titled card's pick mark and its digit stand side by side in the card's corner, and
-    a margin pin standing in that corner steps below the controls it finds there. The
-    mark's box holds the digit's seat, so the pin clears both, and every card wears its
-    own digit. A chosen card is filled
+    """A margin pin on a card stands clear of its mark and its digit, and every card wears
+    its own digit, the picked one included. A chosen card is filled
     in the tint of an ok chip, so its "recommended" chip keeps a ground of its own there."""
     url = serve(named_source("alert-review"))
     record_claim(serve.page_dir)
@@ -3258,14 +3190,12 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     seats = page.evaluate(
         """() => [...document.querySelectorAll('#ar-canary-choice lf-option')].map((o) => {
           const badge = o.querySelector('.lf-key-badge');
-          const pick = o.querySelector('.lf-pick').getBoundingClientRect();
           const box = badge.getBoundingClientRect();
           return {worn: badge.textContent !== '',
-                  top: box.top - o.getBoundingClientRect().top,
-                  seat: Math.abs(pick.height - box.height) < 1.5};
+                  top: box.top - o.getBoundingClientRect().top};
         })"""
     )
-    assert all(seat["worn"] and seat["seat"] for seat in seats), seats
+    assert all(seat["worn"] for seat in seats), seats
     assert len({round(seat["top"]) for seat in seats}) == 1, seats
     expect(
         page.locator(".lf-command-binding-badges .lf-command-binding-badge")
@@ -3275,7 +3205,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     expect(chosen).to_have_attribute("selected", "")
     grounds = chosen.evaluate(
         """o => [getComputedStyle(o).backgroundColor,
-                 getComputedStyle(o, '::before').backgroundColor]"""
+                 getComputedStyle(o.querySelector('strong'), '::after').backgroundColor]"""
     )
     assert grounds[0] != grounds[1], grounds
 
@@ -3391,11 +3321,10 @@ def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
         assert gaps[shape] == pytest.approx(gaps["sentence"], abs=1), gaps
 
 
-def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, serve):
-    """Bare-label `<lf-options across>` gives each option its intrinsic column share so
-    a longer recommended label fits on one line beside short options, while still
-    stacking all-or-nothing below `--lf-options-row-width` and keeping spanning cells
-    full width; titled cards laid `across` keep equal column widths."""
+def test_options_laid_across_share_one_row_or_stack(browser, serve):
+    """Options laid `across` share one row of equal columns where each gets its least
+    width, whether they are names alone or titled, and otherwise stack all together. An
+    option the user adds, the field and Done never disturb the row."""
     source = leaf_page(
         "proportional options across",
         '<div id="pane">'
@@ -3440,23 +3369,15 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
       const innerWidth = gr.width - parseFloat(gs.borderLeftWidth) - parseFloat(gs.borderRightWidth);
       const opts = [...group.querySelectorAll(':scope > lf-option:not([data-lf-added])')].map((el) => {
         const r = el.getBoundingClientRect();
-        const s = getComputedStyle(el);
-        const text = el.querySelector(':scope > [data-lf-authored="text"]')?.firstChild
-          ?? [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-        const range = document.createRange();
-        range.selectNodeContents(text);
         return {
           id: el.id,
           x: Math.round(r.x),
           y: Math.round(r.y),
           width: Math.round(r.width),
           height: Math.round(r.height),
-          lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size,
-          radii: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius]
-            .map((v) => parseFloat(v)),
         };
       });
-      const spanning = [...group.querySelectorAll(':scope > lf-option[data-lf-added], :scope > [part~="cell"]')]
+      const spanning = [...group.querySelectorAll(':scope > lf-option[data-lf-added], :scope > [part~="another"]')]
         .map((el) => Math.round(el.getBoundingClientRect().width));
       return { innerWidth: Math.round(innerWidth), opts, spanning };
     }"""
@@ -3467,20 +3388,12 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
     assert [o["x"] for o in bare["opts"]] == sorted({o["x"] for o in bare["opts"]}), (
         bare
     )
-    fix, escalate, refund, close = bare["opts"]
-    assert escalate["lines"] == 1, bare
-    assert escalate["height"] == pytest.approx(fix["height"], abs=1), bare
-    assert (
-        escalate["width"] > max(fix["width"], refund["width"], close["width"]) + 50
-    ), bare
-    # Joined corners in a row: first owns start corners, last owns end corners.
-    assert fix["radii"][0] > 0 and fix["radii"][3] > 0, fix
-    assert fix["radii"][1] == 0 and fix["radii"][2] == 0, fix
-    assert close["radii"][1] > 0 and close["radii"][2] > 0, close
-    assert close["radii"][0] == 0 and close["radii"][3] == 0, close
+    widths = [o["width"] for o in bare["opts"]]
+    assert max(widths) - min(widths) <= 2, bare
+    assert len({o["height"] for o in bare["opts"]}) == 1, bare
 
-    # Spanning cells (Another option, Done, and a long user-added option) stay full width
-    # and never disturb the authored options' column widths.
+    # Another option and a long user-added option stay full width and never disturb the
+    # authored options' column widths.
     open_before = page.evaluate(read_group, "open")
     for width in open_before["spanning"]:
         assert width == pytest.approx(open_before["innerWidth"], abs=2), open_before
@@ -3494,7 +3407,7 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
     page.keyboard.press("Enter")
     round_trip(page)
     open_after = page.evaluate(read_group, "open")
-    assert len(open_after["spanning"]) == 3, open_after
+    assert len(open_after["spanning"]) == 2, open_after
     for width in open_after["spanning"]:
         assert width == pytest.approx(open_after["innerWidth"], abs=2), open_after
     assert [(o["x"], o["width"]) for o in open_after["opts"]] == [
@@ -3516,8 +3429,8 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
     for opt in seven["opts"]:
         assert opt["width"] == pytest.approx(seven["innerWidth"], abs=2), opt
 
-    # Below 44rem (~704px), all 4 bare-label options stack all-or-nothing into 1 column
-    # (at 600px, 3 of 4 would fit if columns wrapped piecemeal).
+    # Where the row can't hold all 4, they stack together into 1 column (at 600px, 3 of 4
+    # would fit if columns wrapped piecemeal).
     resized(page, 600, 900)
     narrow_bare = page.evaluate(read_group, "bare")
     assert len({o["x"] for o in narrow_bare["opts"]}) == 1, narrow_bare
@@ -3526,21 +3439,13 @@ def test_bare_label_options_laid_across_size_columns_to_their_labels(browser, se
     ), narrow_bare
     for opt in narrow_bare["opts"]:
         assert opt["width"] == pytest.approx(narrow_bare["innerWidth"], abs=2), opt
-    # Stacked corners: first owns top corners, last owns bottom corners.
-    first_radii = narrow_bare["opts"][0]["radii"]
-    last_radii = narrow_bare["opts"][-1]["radii"]
-    assert first_radii[0] == first_radii[1] > 0, first_radii
-    assert first_radii[2] == 0 and first_radii[3] == 0, first_radii
-    assert last_radii[0] == 0 and last_radii[1] == 0, last_radii
-    assert last_radii[2] == last_radii[3] > 0, last_radii
-
     narrow_open = page.evaluate(read_group, "open")
     assert len({o["x"] for o in narrow_open["opts"]}) == 1, narrow_open
     for width in narrow_open["spanning"]:
         assert width == pytest.approx(narrow_open["innerWidth"], abs=2), narrow_open
 
 
-def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
+def test_the_recommendation_follows_the_name_and_a_printed_pick_keeps_its_check(
     browser, serve
 ):
     """Bare-label `recommended` options render their chip via `::after` on screen so
@@ -3586,7 +3491,8 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
 <section id="sec-a"><h3>Stall</h3><p>Details.</p></section>
 <section id="sec-b"><h3>Plan</h3><p>Details.</p></section>""",
         head="""<style>
-.opt-line { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.opt-line { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  font: var(--lf-font-widget); }
 #tight-wrap { width: 580px; }
 </style>""",
     )
@@ -3627,21 +3533,23 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
         range.selectNodeContents(text);
         const words = range.getBoundingClientRect();
         const after = getComputedStyle(el, '::after');
-        const chipRight = words.right + parseFloat(after.marginLeft) + parseFloat(after.width);
+        // The chip is inline text, whose width no style reports, so it is measured as drawn.
+        const ruler = document.createElement('canvas').getContext('2d');
+        ruler.font = after.font;
+        const chipRight = words.right + parseFloat(after.marginLeft)
+          + ruler.measureText(after.content.slice(1, -1)).width;
         return { chipRight, refLeft: ref.left, sameLine: Math.abs(words.top - ref.top) < 6 };
       };
-      const cardBefore = () => {
-        const el = document.getElementById('c-rec');
-        const tag = el.querySelector('small.lf-tag').getBoundingClientRect();
-        const title = el.querySelector('strong').getBoundingClientRect();
-        return { tagAboveTitle: tag.bottom <= title.top + 1 };
+      const cardTitle = () => {
+        const title = document.querySelector('#c-rec > strong');
+        return { title: { content: getComputedStyle(title, '::after').content } };
       };
       return {
         plain: Object.fromEntries(['p-rec', 'p-other', 'p-both'].map((id) => [id, firstWord(id)])),
         rich: Object.fromEntries(['r-rec', 'r-other'].map((id) => [id, { ...firstWord(id), ...richLine(id) }])),
         tight: Object.fromEntries(['t-rec', 't-other'].map((id) => [id, { ...firstWord(id), ...richLine(id) }])),
         refs: { ...Object.fromEntries(['ref-rec', 'ref-other'].map((id) => [id, firstWord(id)])), overlap: refOverlap('ref-rec') },
-        card: { ...firstWord('c-rec'), ...cardBefore() },
+        card: { ...firstWord('c-rec'), ...cardTitle() },
       };
     }"""
 
@@ -3657,7 +3565,7 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
     for opt_id in ("p-rec", "p-both"):
         opt = screen["plain"][opt_id]
         assert opt["before"]["content"] == "none", (opt_id, opt)
-        assert opt["after"]["content"] == '"recommended"', (opt_id, opt)
+        assert "recommended" in opt["after"]["content"], (opt_id, opt)
         assert opt["after"]["bg"] != "rgba(0, 0, 0, 0)", (opt_id, opt)
 
     # Rich inline-flex bare-label options align on x, stay on line 1, and fit beside ::after.
@@ -3670,7 +3578,7 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
         "rich"
     ]
     assert r_rec["before"]["content"] == "none", r_rec
-    assert r_rec["after"]["content"] == '"recommended"', r_rec
+    assert "recommended" in r_rec["after"]["content"], r_rec
 
     # When the container holds the inline-flex span on one line but not the chip beside
     # it, the inline-flex span stays on one line aligned with its sibling while only the
@@ -3690,7 +3598,7 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
         screen["refs"]["ref-other"]["x"], abs=1
     ), screen["refs"]
     assert screen["refs"]["ref-rec"]["before"]["content"] == "none", screen["refs"]
-    assert screen["refs"]["ref-rec"]["after"]["content"] == '"recommended"', screen[
+    assert "recommended" in screen["refs"]["ref-rec"]["after"]["content"], screen[
         "refs"
     ]
     assert screen["refs"]["overlap"]["sameLine"], screen["refs"]["overlap"]
@@ -3698,13 +3606,13 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
         screen["refs"]["overlap"]["chipRight"] < screen["refs"]["overlap"]["refLeft"]
     ), screen["refs"]["overlap"]
 
-    # Titled cards keep `recommended` on `::before` in the chip band above `<strong>`.
-    assert screen["card"]["before"]["content"] == '"recommended"', screen["card"]
+    # A titled card draws it after the title's last word.
+    assert screen["card"]["before"]["content"] == "none", screen["card"]
     assert screen["card"]["after"]["content"] == "none", screen["card"]
-    assert screen["card"]["tagAboveTitle"], screen["card"]
+    assert "recommended" in screen["card"]["title"]["content"], screen["card"]
 
-    # `@media print` keeps `recommended` on `::before` and the plain `✓` on `::after`
-    # with no chip background or padding leaking onto the check.
+    # Paper keeps both the recommendation and a plain `✓` for the pick, the check clear of
+    # the chip's ground.
     page.emulate_media(media="print")
     printed = page.evaluate("""() => Object.fromEntries(
       ['p-rec', 'p-other', 'p-both', 'c-rec'].map((id) => {
@@ -3713,24 +3621,19 @@ def test_bare_label_recommended_chip_trails_on_screen_and_keeps_print_check(
         const a = getComputedStyle(el, '::after');
         return [id, {
           before: { content: b.content, bg: b.backgroundColor },
-          after: { content: a.content, bg: a.backgroundColor, pad: a.padding, display: a.display, weight: a.fontWeight },
+          after: { content: a.content, bg: a.backgroundColor },
         }];
       })
     )""")
-    assert printed["p-rec"]["before"]["content"] == '"recommended"', printed["p-rec"]
-    assert printed["p-rec"]["before"]["bg"] != "rgba(0, 0, 0, 0)", printed["p-rec"]
-    assert printed["p-rec"]["after"]["content"] == "none", printed["p-rec"]
-    assert printed["p-rec"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["p-rec"]
+    assert printed["p-rec"]["before"]["content"] == "none", printed["p-rec"]
+    assert "recommended" in printed["p-rec"]["after"]["content"], printed["p-rec"]
     assert printed["p-other"]["before"]["content"] == "none", printed["p-other"]
     assert printed["p-other"]["after"]["content"] == "none", printed["p-other"]
-    assert printed["p-both"]["before"]["content"] == '"recommended"', printed["p-both"]
-    assert printed["p-both"]["after"]["content"] == '"✓"', printed["p-both"]
-    assert printed["p-both"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["p-both"]
-    assert printed["p-both"]["after"]["pad"] == "0px", printed["p-both"]
-    assert printed["p-both"]["after"]["display"] == "inline", printed["p-both"]
-    assert printed["p-both"]["after"]["weight"] == "600", printed["p-both"]
-    assert printed["c-rec"]["before"]["content"] == '"recommended"', printed["c-rec"]
+    assert printed["p-both"]["before"]["content"] == '"✓"', printed["p-both"]
+    assert printed["p-both"]["before"]["bg"] == "rgba(0, 0, 0, 0)", printed["p-both"]
+    assert "recommended" in printed["p-both"]["after"]["content"], printed["p-both"]
     assert printed["c-rec"]["after"]["content"] == '"✓"', printed["c-rec"]
+    assert printed["c-rec"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["c-rec"]
 
 
 @pytest.mark.watch_shifts

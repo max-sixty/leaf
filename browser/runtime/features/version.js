@@ -37,8 +37,8 @@
  * native editor, or a selected passage or open comment whose complete authored anchor
  * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
  * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types anywhere
- * (`dom/focus.js`, `typing`). Runtime chrome stands through a revision and follows its
+ * `planRevision`). A fresh document also waits while the user types or presses anywhere
+ * (`dom/focus.js`, `typingOrPressing`). Runtime chrome stands through a revision and follows its
  * own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, this controller's
  * Layer follows (`heldBy`), so the revision installs as the hold ends. A revision whose
@@ -69,11 +69,10 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { typing } from "../dom/focus.js";
+import { typingOrPressing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -98,7 +97,6 @@ import {
 
 } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
-
 import { placeAgain } from "../records/thread/anchor-placement.js";
 import {
   drawDescriptors,
@@ -713,21 +711,15 @@ export function comparisonChanges(
   });
 }
 
-
-
 export function createVersionController({
   initialDocument,
-  openThread,
   midComposition,
   hasPending,
   readAndApply,
   syncLayout,
-  patchLocations,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
 }
-
-
 
 
 
@@ -749,7 +741,6 @@ export function createVersionController({
   const heldBy = createStateAtom                           (null);
 
   const continuity = createVersionContinuity({
-    openThread,
     captureQuestionCurrentLocation,
     restoreQuestionCurrentLocation,
   });
@@ -786,9 +777,6 @@ export function createVersionController({
     forceActivation = false;
     const currentIntent = retainUserIntent();
     const view = continuity.captureView();
-    const restoreLocations = patchLocations
-      .map((keep) => keep())
-      .filter((restore) => restore !== null);
     const editingContinuity = continuity.captureEditingContinuity();
     const live = pageDocument();
     const outgoing = authoredSource;
@@ -896,8 +884,6 @@ export function createVersionController({
           if (currentIntent()) {
             continuity.restoreView(view, currentIntent);
             restoreCarryScroll();
-            for (const restore of restoreLocations)
-              void continuity.landContinuity(() => restore(currentIntent));
             await continuity.restoreEditingContinuity(editingContinuity, currentIntent);
           }
           const widgets = readApplication().effective.widgets;
@@ -962,7 +948,7 @@ export function createVersionController({
     if (!servedExecutable || target.executable !== servedExecutable)
       return () =>
         admitted(
-          (get) => midComposition(get) || typing(get),
+          (get) => midComposition(get) || typingOrPressing(get),
           () => reloadInto(target),
         );
     let arrived                ;

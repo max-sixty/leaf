@@ -1173,6 +1173,28 @@ def test_a_frame_trims_its_first_and_last_blocks(browser, serve):
     assert second == pytest.approx(6, abs=0.5)
 
 
+def test_a_grip_s_tooltip_leaves_its_card_as_it_was(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Hovered grip",
+                """<lf-board id="board">
+  <lf-column id="col-a" label="Open">
+    <lf-card id="card-a" label="Report 1"><p id="card-first"><strong>Report 1</strong></p><p>The warden heard it.</p></lf-card>
+  </lf-column>
+</lf-board>""",
+            )
+        ),
+    )
+    boxes = """() => ["card-a", "card-first"].map(
+      (id) => document.getElementById(id).getBoundingClientRect().toJSON())"""
+    before = page.evaluate(boxes)
+    page.locator("#card-a > .lf-grip").hover()
+    expect(page.locator("#card-a > .lf-preview")).to_be_visible()
+    assert page.evaluate(boxes) == before
+
+
 def test_an_option_card_trims_its_paragraphs_and_spaces_its_reference(browser, serve):
     """An option card's first and last paragraphs stand at its padding, as in any frame,
     though its mark stands before them. Where the option names the block it is about,

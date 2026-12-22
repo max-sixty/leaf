@@ -212,6 +212,17 @@ def test_each_harness_registration_names_its_harness():
     assert set(re.findall(r'"--harness",\s*"([\w-]+)"', module)) == {"claude-code"}
 
 
+def test_codex_names_each_hook_it_asks_the_user_to_trust():
+    """Codex titles a hook on its trust screen with its `statusMessage`, or "Unnamed
+    hook" without one, and shows the same text after "Working (4s • esc to
+    interrupt) · " while the hook runs. A name over 38 characters wraps there in an
+    80-column terminal once a turn has run ten minutes."""
+    for event, registrations in _registrations("codex").items():
+        for hook in (h for entry in registrations for h in entry["hooks"]):
+            name = hook.get("statusMessage", "")
+            assert name.startswith("Leaf: ") and len(name) <= 38, (event, name)
+
+
 def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
     """Every harness whose hooks carry input gives its prompt and Stop hooks
     HOOK_TIMEOUT_S, the time Leaf counts on: a hook confirms an inline delivery

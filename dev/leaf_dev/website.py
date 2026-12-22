@@ -61,6 +61,7 @@ from leaf.source.render_probes import (
 )
 from leaf_dev import ROOT
 from leaf_dev.arms import copy_working, environment, run_directory
+from leaf_dev.browser import stand_for_person
 from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin
 from leaf_dev.startup import observe_startup as record_startup
 from leaf_website import SITE_MANIFEST
@@ -424,6 +425,7 @@ def user_session(
 ) -> AgentSession | str:
     """One activated user session, or why this allocation cannot admit a turn."""
     context = open_render_context(browser)
+    stand_for_person(context)
     page = open_render_page(context)
     failures, _ = load_presented(page, url, f"{url} did not load for its agent")
     passive = read_state(context.request, state_url)

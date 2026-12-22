@@ -23,6 +23,7 @@ from render_harness import (
     open_page,
     panel_field,
     resized,
+    scroll_settled,
     select_words,
     show_changes,
     stamp_page,
@@ -120,6 +121,18 @@ def test_a_change_walk_brings_the_focused_block_into_view(browser, serve):
     page.keyboard.press("h")
     expect(delta).to_be_focused()
     expect(delta).to_be_in_viewport()
+    scroll_settled(page)
+    landing = page.evaluate("scrollY")
+
+    # Pressed while PageDown scrolls the page, `h` lands where it lands alone.
+    page.keyboard.press("Home")
+    scroll_settled(page)
+    page.keyboard.press("PageDown")
+    page.wait_for_function("scrollY > 0")
+    page.keyboard.press("h")
+    expect(delta).to_be_focused()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == pytest.approx(landing, abs=2)
 
 
 def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, serve):

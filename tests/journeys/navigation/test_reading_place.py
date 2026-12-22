@@ -110,7 +110,6 @@ def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request,
             if when != "after":
                 page.keyboard.press(follow)
         if when == "after":
-            scroll_settled(page)
             rendered(page)
             page.keyboard.press(follow)
         scroll_settled(page)

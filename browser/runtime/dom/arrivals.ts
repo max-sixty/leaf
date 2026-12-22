@@ -482,14 +482,14 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
   announceScroll(box);
   return true;
 }
-// Scroll `box` to `top` over a few frames, for a reading step or a walk. These keys are
-// pressed in runs, so a glide takes the time the browser's own PageDown does. A script's
-// smooth scroll takes two to four times as long, no script can set its length or say
-// where it has got to, and a busy browser can begin it after the next key. A glide holds
-// the distance it has still to go, so whatever else moves the box meanwhile, as scroll
-// anchoring does when content above draws at another height, moves its goal as far. Its
-// clock starts at its first frame, so a key whose work holds that frame back still shows
-// the whole glide. A new goal for a glide under way keeps the stop it takes focus to.
+// Scroll `box` to `top` over a few frames, for a reading step or a walk. Leaf draws the
+// glide itself because these keys are pressed in runs, and a script can neither set how
+// long the browser's smooth scroll takes nor tell when a busy browser will begin it. A
+// glide is about as long as the browser's own PageDown. Its clock starts at its first
+// frame, so a key whose work holds that frame back still shows the whole glide. It holds
+// the distance still to go, so whatever else moves the box meanwhile moves its goal as
+// far, as scroll anchoring does when content above draws at another height. A new goal
+// for a glide under way keeps the stop it takes focus to.
 const GLIDE_MS = 150;
 export function glideTo(
   box: Element,
@@ -771,12 +771,12 @@ const awaitsReader = (box: Element) => {
 };
 // Whether a scroll sequence is under way anywhere in the page.
 export const scrolling = () => sequences.size > 0;
-// Whether a scroll moves `box`, rather than the runtime's own placing of it (`setScroll`):
-// a sequence under way in it that has taken the box from where the runtime last put it,
-// as a browser's scroll or a glide of Leaf's does, or that the reader's input has just
-// asked of it (`startReaderScroll`). The runtime's last write keeps the sequence open
-// while it settles (`inSequence`), and that settling is still the runtime's. Another
-// script's write is the browser's (the header).
+// Whether a scroll is taking `box` somewhere, so that whoever keeps its position leaves
+// it alone: the browser's, from the reader's input that asks for it
+// (`startReaderScroll`), or a glide of Leaf's (`glideTo`), from before its first move.
+// The runtime's own placing of the box (`setScroll`) keeps a sequence open while it
+// settles (`inSequence`) and is no such scroll. Another script's write counts as the
+// browser's (the header).
 export const browserScrolls = (box: Element) => {
   if (!sequences.has(box)) return false;
   const at = placed.get(box);

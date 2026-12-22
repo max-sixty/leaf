@@ -1644,7 +1644,7 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
 
 @pytest.mark.parametrize(
     ("source", "words"),
-    [("extending", "window The workspace"), ("how-it-works", "there The quote")],
+    [("extending", "window The workspace"), ("internals", "there The quote")],
 )
 def test_page_search_reads_a_docs_captions_title_apart_from_its_text(
     browser, source, words, serve

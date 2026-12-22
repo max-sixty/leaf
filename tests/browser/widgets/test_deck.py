@@ -544,7 +544,8 @@ def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     page.wait_for_function(
         "() => !document.querySelector('lf-deck [data-lf-deck-settling]')"
     )
-    page.evaluate("() => new Promise((then) => setTimeout(then))")
+    # Firefox draws the wheel's scroll over several frames, which can outlast the landing.
+    scroll_settled(page)
     assert page.evaluate("() => scrollY") == 0
 
 

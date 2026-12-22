@@ -39,7 +39,7 @@ import {
   viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { radioGroup } from "/runtime/lib/controls.js";
+import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -349,8 +349,7 @@ export const TraceComparison = Html.component({
         .onMount(FollowViews({}))
         .children(
           h.div
-            .class("lf-trace-compare-controls")
-            .attr("data-lf-gen", "1")
+            .attrs(offerAttributes("div", "lf-trace-compare-controls"))
             .onMount(MeasureHeader({}))
             .children(
               radioGroup(h, {

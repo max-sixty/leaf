@@ -131,7 +131,8 @@ import type {
   createThreadDestinations,
   MarginCard,
   OpeningReading,
-  SendFrame,
+  OpenThread,
+  OpenThreadOptions,
   ThreadCardOpen,
   ThreadDrawn,
   ThreadPart,
@@ -180,20 +181,9 @@ export function createThreadRoutes(
   // What `onPage` returns where nothing on the page shows the thread.
   const DECLINED = Symbol("declined");
 
-  type OpenThreadOptions = {
-    part?: "thread" | "reply" | "message" | null;
-    focus?: boolean;
-    travel?: boolean;
-    history?: boolean;
-    scroll?: boolean;
-    intent?: ReturnType<typeof retainUserIntent>;
-    origin?: SendFrame | null;
-    reader?: ThreadReader | "standing";
-  };
-
   // A route the user's gesture starts is a navigation of its own (`navigate`), which a
   // newer one supersedes.
-  async function openPageThread(id: string, options: OpenThreadOptions = {}) {
+  const openPageThread: OpenThread = async (id, options = {}) => {
     const { intent: retained = retainUserIntent() } = options;
     if (!retained()) return null;
     const navigation = navigate(retained, threadId(id));
@@ -202,7 +192,7 @@ export function createThreadRoutes(
     } finally {
       navigation.end();
     }
-  }
+  };
   // A route inside `navigation`, as `showElement`'s opening of the message it shows is.
   function openIn(
     navigation: Navigation,

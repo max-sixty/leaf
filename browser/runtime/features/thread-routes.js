@@ -140,6 +140,7 @@ import { ServerClient } from "../transport/server-client.js";
 
 
 
+
 /** A navigation the user's gesture started (anchor-travel.js, `navigate`): its intent,
  *  which a newer navigation or newer input ends, the signal its being superseded aborts,
  *  and its end, after which a passive move no longer waits on it. */
@@ -180,20 +181,9 @@ export function createThreadRoutes(
   // What `onPage` returns where nothing on the page shows the thread.
   const DECLINED = Symbol("declined");
 
-
-
-
-
-
-
-
-
-
-
-
   // A route the user's gesture starts is a navigation of its own (`navigate`), which a
   // newer one supersedes.
-  async function openPageThread(id        , options                    = {}) {
+  const openPageThread             = async (id, options = {}) => {
     const { intent: retained = retainUserIntent() } = options;
     if (!retained()) return null;
     const navigation = navigate(retained, threadId(id));
@@ -202,7 +192,7 @@ export function createThreadRoutes(
     } finally {
       navigation.end();
     }
-  }
+  };
   // A route inside `navigation`, as `showElement`'s opening of the message it shows is.
   function openIn(
     navigation            ,

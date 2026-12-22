@@ -37,10 +37,10 @@ When the user reads a copy, ask them in the chat what the page would ask.
 ## Exported files
 
 When `$ARGUMENTS` asks for `--export`, build the page as a finished record, reviewed and
-stamped (`page-checkpoints.md`, "Review a record"), then run `leaf page export <page> -o
-<file>`, writing the file where the project keeps user files. Hand back the `file://` URL
-without starting a server or waiting. Exporting a live page does not end its loop, and a
-page with a live sample cannot be exported.
+stamped (`page-checkpoints.md`, "Review a record"), then run
+`leaf page export <page> -o <file>`, writing the file where the project keeps user files.
+Hand back the `file://` URL without starting a server or waiting. Exporting a live page does
+not end its loop, and a page with a live sample cannot be exported.
 
 The default export has no script, so its controls don't respond, and it shows every tab,
 under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the

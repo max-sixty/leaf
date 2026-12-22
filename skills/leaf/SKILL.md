@@ -153,16 +153,16 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 
 3. **Look at it once,** since the user is waiting. Run `leaf page check <page>`, fix every
    failure, and open all the pictures it saves (`browser.screens`) in one step. Fix in one save
-   what would stop or mislead them, such as an empty chart or a decision out of view, and leave
-   the other words and the layout as they are. Then run `leaf server start <page>` and give the
-   user the `url` it prints, before you do anything else to the page. Try its controls after
-   that, in the file opened from disk, since Leaf records a press on the served page as the
-   user's.
+   what would stop or mislead them, such as an empty chart, a decision out of view or a result
+   you haven't seen yourself, and leave the other words and the layout as they are. Then run
+   `leaf server start <page>` and give the user the `url` it prints, before you do anything else
+   to the page. Try its controls after that, in the file opened from disk, since Leaf records a
+   press on the served page as the user's.
 
 4. **End your turn** with the page's address and anything you need from the user. Their
    input wakes you, and so does anything that breaks as Leaf then loads the page itself at other
-   widths. First review and stamp a page they will use beyond this conversation
-   (`references/page-checkpoints.md`, "Review a record").
+   widths. First review and stamp, once, a page that outlives this conversation, such as a
+   dashboard or a shared report (`references/page-checkpoints.md`, "Review a record").
 
 ## When the user writes back
 
@@ -171,7 +171,8 @@ objection, say it where they wrote, before you write the edit it calls for: in c
 ahead of your next command. A change they asked for is its own answer, so save it as soon as
 it is written. Tests, checks and further digging come after that, and only where they could
 change what you gave them. Input from the page comes with its `handling`, which says how to
-answer it. Your answer is then on the page, so end the turn in chat with a line.
+answer it. They have the page open, so end the turn with its address and a line on what
+neither it nor your first words say.
 
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs

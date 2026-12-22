@@ -1,7 +1,6 @@
 # Conversation loop
 
-Keep the user informed on the page and answer their updates there. Chat replies do not
-change the page.
+Answer each message where the user wrote it, and keep the page true to what you said.
 
 ## What the user sees
 

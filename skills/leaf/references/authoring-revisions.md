@@ -1,12 +1,5 @@
 # Live revisions and user state
 
-## Answer first
-
-As soon as you know the answer to a question or an objection, say it where they wrote, chat
-included, and only then write the edit it calls for. A change they asked for is its own
-answer, so save it to their page as soon as it is written. Tests, checks and further digging
-come after that, and only where they could change what you gave them.
-
 ## Read before editing
 
 Run `leaf page state <page>` and read it beside the active revision's HTML, the file

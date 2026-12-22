@@ -154,7 +154,7 @@ before you try its controls or do anything else to it: each later save reaches t
 tab.
 
 A revision that answers a message needs a look only where it rebuilt something they look
-at, such as a chart or a table (`references/authoring-revisions.md`, "Answer first").
+at, such as a chart or a table ("Respond to input").
 
 A page used beyond this conversation is a record. Once the user has its URL, and before you
 end the turn, review and stamp it (`references/page-checkpoints.md`, "Review a record"). Do
@@ -164,11 +164,18 @@ Read `references/handoff.md` to serve the page and end that turn.
 
 ## Respond to input
 
-An update arrives as a delivery. Each event's `handling` says how to answer it, with the
-commands to run, and a command's `--help` gives its flags. Those are enough to start on
-most updates, so begin with what they ask and open a reference when its condition under
-**Continue after input** arises. Continue the existing page; it needs no new
-initialization or handoff.
+The user waits for your words first, and an edit takes minutes to write. So as soon as you
+know the answer to a question or an objection, say it where they wrote, before you design or
+write the edit it calls for: in chat, as text ahead of your next command. Say what you have
+found, and leave what the edit may turn up for your last words. A change they asked for is
+its own answer, so save it to their page as soon as it is written. Tests, checks and further
+digging come after that, and only where they could change what you gave them.
+
+A comment or a press on the page arrives as a delivery. Each event's `handling` says how
+to answer it, with the commands to run, and a command's `--help` gives its flags. Those
+are enough to start on most updates, so begin with what they ask and open a reference when
+its condition under **Continue after input** arises. Continue the existing page; it needs
+no new initialization or handoff.
 
 An answer the user gives in chat or another thread leaves the page asking its question,
 so settle that before you start the work (`references/authoring-revisions.md`, "Honor

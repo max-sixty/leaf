@@ -48,10 +48,11 @@ itself, or a figure is your own estimate, say so there, since a choice you make 
 reads as a fact.
 
 Write `<page>/index.html` as a complete HTML document, with a `<title>` of about 24
-characters, which a browser tab shows whole. Your own HTML, CSS and scripts work as on any
-page. Files it loads go in `<page>/page/`, which the page names as `/page/…`; put long CSS
-or script there, so a later edit touches that file alone. Leaf adds comments on every
-passage and the user's answers, and asks two things for them:
+characters, which a browser tab shows whole, and a meta description, which a link's preview
+shows. Your own HTML, CSS and scripts work as on any page. Files it loads go in
+`<page>/page/`, which the page names as `/page/…`; put long CSS or script there, so a later
+edit touches that file alone. Leaf adds comments on every passage and the user's answers,
+and asks two things for them:
 
 - Give each section, and each thing the user might comment on or link to, an `id`, and
   keep it through your revisions.

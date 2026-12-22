@@ -245,6 +245,7 @@ WRITING = (
     ("conversation-loop.md", "For an action you take once the user agrees"),
     ("authoring-on-me.md", "Say why the choice arises"),
     ("authoring-on-me.md", "Let the user judge each option by its result"),
+    ("authoring-on-me.md", "When comparing current behavior"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
     ("threads.md", "When a message asks the user to choose among answers"),
     ("threads.md", "A thread shows in a narrow card"),

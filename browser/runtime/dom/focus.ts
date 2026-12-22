@@ -67,7 +67,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import type { Caret } from "../base/held-place.js";
-import { onPress, pressing, startPressTracking } from "./press.js";
+import { onPress, pressHeld, pressing, startPressTracking } from "./press.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import {
   activeIn,
@@ -1123,9 +1123,12 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     { capture: true, passive: true },
   );
 
-// Whether the user is typing: where they are takes printed keys as text
-// (dom/focus-targets.js, `typesText`), read through `get`. A forced reload, and a
-// revision that replaces the document, wait while it holds (transport/server-client.js,
-// features/version.js). An IME composition needs no reading of its own: it runs only in
-// the editor that holds focus, and Chromium and Firefox both end it as focus leaves.
-export const typing = (get: AtomRead) => typesText(focused(get));
+// Whether the user is typing, where they are taking printed keys as text
+// (dom/focus-targets.js, `typesText`), or pressing, read through `get`. A forced reload,
+// and a revision that replaces the document, wait while it holds
+// (transport/server-client.js, features/version.js). A press on a control outside the
+// field takes focus as it goes down, and clicks only at its release. An IME composition
+// needs no reading of its own: it runs only in the editor that holds focus, and
+// Chromium and Firefox both end it as focus leaves.
+export const typingOrPressing = (get: AtomRead) =>
+  typesText(focused(get)) || pressHeld(get);

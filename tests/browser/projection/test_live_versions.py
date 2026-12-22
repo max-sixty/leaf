@@ -26,6 +26,7 @@ from render_harness import (
     is_problem,
     latest_press,
     leaf_page,
+    nudge,
     open_page,
     open_threads,
     page_comment,
@@ -321,10 +322,11 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
 ):
     """A forced fresh-document reload for changed executable identity defers while
     focus is inside an anchored comment box or authored text input, lets the user finish typing,
-    and reloads once focus leaves — restoring draft, form value, and focus by id."""
+    and reloads once focus leaves — restoring draft, form value, and focus by id. A press
+    that takes focus out of the field does what it says before the reload."""
     form = (
         '<p><label>Note <input id="note" autocomplete="off"></label> '
-        '<button id="done" type="button">Done</button></p>'
+        '<label><input id="done" type="checkbox"> Done</label></p>'
     )
     first = executable_revision(LIVE_V1.replace("</main>", f"{form}</main>"), "one")
     second = executable_revision(LIVE_V2.replace("</main>", f"{form}</main>"), "two")
@@ -363,13 +365,21 @@ def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     page.keyboard.type("note")
     expect(note).to_have_value("Author note")
 
+    done = page.locator("#done")
+    done.hover()
+    page.mouse.down()
+    expect(done).to_be_focused()
+    nudge(serve.page_dir)
+    told(page)
+    assert page.evaluate("performance.timeOrigin") == second_document
     with page.expect_event("load"):
-        page.locator("#done").click()
+        page.mouse.up()
     wait_until_ready(page)
     assert page.evaluate("performance.timeOrigin") != second_document
     expect(page).to_have_title("Live third")
     expect(note).to_have_value("Author note")
-    expect(page.locator("#done")).to_be_focused()
+    expect(done).to_be_checked()
+    expect(done).to_be_focused()
     expect(general).to_have_js_property("value", "Keep these words")
 
 

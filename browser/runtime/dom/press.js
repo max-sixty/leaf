@@ -20,6 +20,7 @@
    ancestry. */
 import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { createStateAtom,               } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
 
@@ -64,6 +65,11 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // widget's listener runs first.
 let press               = null;
 export const pressing = () => press;
+const held = createStateAtom(false);
+/** Whether the user is pressing, a mouse release's click included, read through `get`.
+ *  It ends at a finger's release, since a browser can owe a tap no click: Safari on an
+ *  iPhone sends none for a tap on plain words. */
+export const pressHeld = (get          ) => get(held.atom);
 const pressReaders
 
 
@@ -108,6 +114,7 @@ export const pressHolds = (event              ) =>
 function overPress(ended       ) {
   if (press !== ended) return;
   press = null;
+  held.set(false);
   for (const over of ended.overs) over();
 }
 const overSoon = (ended       ) => setTimeout(() => overPress(ended));
@@ -180,6 +187,7 @@ function endPress(event       , completed         ) {
   }
   if (!completed || ("pointerType" in event && event.pointerType === "mouse"))
     overSoon(ended);
+  else held.set(false);
 }
 
 let started = false;
@@ -252,6 +260,7 @@ export function startPressTracking(hooks                     ) {
         clickClaimed: false,
       };
       press = begun;
+      held.set(true);
       const firstEnd = hooks.onBegin(event, path);
       if (firstEnd) begun.ends.push(firstEnd);
       for (const read of pressReaders) {

@@ -4499,18 +4499,19 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
     assert "- `mine` (installed by the user): Weekly notes.\n" in others
     assert "`instructed`" not in others and "`ui`" in others
 
+    finer = "Choose the owner's inputs before composing it."
+    assert finer not in guide.output
     named = leaf("page", "reference", instruction_page, "lf-instruction-owner")
     assert named.exit_code == 0, named.output
-    assert "Choose the owner's inputs before composing it." in named.output
+    assert finer in named.output
     assert declared_in_reference(instruction_page, "$instructions") == {
         "author": {"instructed": "Shared composition instructions.\n"},
         "coordinator": {"instructed": "Assign the selected work.\n"},
     }
     # A selector's entry answers to any word of it.
-    word = leaf("page", "reference", instruction_page, "video", "data-bound")
-    assert (
-        "## `img, video, audio`" in word.output and "## `[data-bound]`" in word.output
-    )
+    word = leaf("page", "reference", instruction_page, "video", ".lf-radio-group")
+    assert "## `img, video, audio`" in word.output
+    assert "## `fieldset.lf-radio-group`" in word.output
     # A package's name gives its part of the guide, and an element of a package the page
     # doesn't select is read from that package, with the shape of the data it reads.
     package = leaf("page", "reference", instruction_page, "instructed")
@@ -4532,16 +4533,20 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
 
 
 @pytest.mark.parametrize(
-    "added", sorted(set(layer_model.selectable_packages()) - {"default", "ui", "fleet"})
+    "added",
+    sorted(
+        {path.name for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()}
+        - {"default", "ui", "fleet"}
+    ),
 )
 def test_an_author_reads_a_pages_reference_in_one_command(added, tmp_path):
     """An author reads the reference as one Bash result, which Claude Code cuts to a
     2 KB preview past 30,000 characters, so it stays under that for the `ui` theme with
-    any other bundled package, and with the two a review takes together, with 1,000 left
-    for the user's instructions and what `server start` prints. A Fleet page is its own
-    script's to make rather than an author's."""
+    any other bundled package, and with the three a review takes together, with 1,000
+    left for the user's instructions and what `server start` prints. A Fleet page is its
+    own script's to make rather than an author's."""
     page = tmp_path / "page"
-    packages = ("ui", added, *(("playground",) if added == "diff" else ()))
+    packages = ("ui", added, *(("diagram", "playground") if added == "diff" else ()))
     selected = [option for name in packages for option in ("--package", name)]
     initialized = leaf("page", "init", *selected, page)
     assert initialized.exit_code == 0, initialized.output

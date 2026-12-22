@@ -1,10 +1,10 @@
 A patch with commentable lines (`lf-diff`), a rendered Markdown diff, the call-tree diff of
 a change, or a set of worktree snapshots.
 
-Bind a patch to a source through this package's script. It keeps the whole Git patch, a
-record for each file, so one file `lf-diff` can't draw doesn't hold back the rest, and
-brings the text around each hunk for the reader to expand. A patch the user is reviewing
-should hold still, so give a later one a source of its own.
+Bind a patch to a source through this package's script, which brings the text around each
+hunk for the reader to expand, and holds each file apart, so one `lf-diff` can't draw
+doesn't hold back the rest. A patch the user is reviewing should hold still, so give a
+later one a source of its own.
 
 ```bash
 git diff <base>...<head> | leaf package run diff patch_manifest.py | leaf data set <page> review-patch

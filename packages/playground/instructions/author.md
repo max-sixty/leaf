@@ -15,8 +15,8 @@ sample data, and are never sent. Show every design in the same scene, at the sam
 with the same content, with the real component and its assets where you can.
 
 An existing design stands beside the alternatives as **Existing**, or under its branch's
-name, the version that follows the choices is **Proposed**, and a preset called **Match
-existing** brings the current one back. Set alternatives side by side in a `.lf-compare`,
+name, and the version that follows the choices is **Proposed**. A preset that brings the
+current one back is called **Match existing**. Set alternatives side by side in a `.lf-compare`,
 each with its own radio in its card, and mark the pick with `:has(:checked)`. Where they are
 tall, let the reader switch between a scaled overview and actual size.
 
@@ -31,9 +31,10 @@ reader can comment on it.
 A tool that is the whole page goes, in its `lf-group`, in `<main class="layout-workspace">`,
 and one inside a longer page takes `data-width="available"`.
 
-Only what the reader submits reaches you. Write the task to carry out in
-`lf-playground-output`, so that it reads on its own: what to do, where the result belongs
+Submitting records the choice and sends you what `lf-playground-output` says. Write the task
+to carry out there, so that it reads on its own: what to do, where the result belongs
 and how to check it. Once you have applied a choice, make it the fields' default.
 
 A script that computes from the settings reads `data-lf-playground-field-NAME` on the
-`lf-playground`, and watches it with a `MutationObserver` given `{ attributes: true }`.
+`lf-playground`, and watches it with a `MutationObserver` on `document.body` given
+`{ subtree: true, attributeFilter: ["data-lf-playground-field-NAME"] }`.

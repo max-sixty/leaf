@@ -100,8 +100,8 @@ leaf page export <page> --draft --runtime -o try.html
 Open its `file://` URL at the user's window size with Playwright, which
 `"$(leaf --root)/.venv/bin/python"` has (`channel="chrome"`). The copy submits nothing
 and an option in it takes no pick, so set `selected` on one to try a script that follows
-it. Fix what you found in one edit, and leave it there: when your turn ends, Leaf reads
-the page as drawn at every width, and wakes you if something on it fails.
+it. Fix what you found in one edit, and leave it there: when your turn ends, Leaf draws
+the page at widths from a phone's to a desktop's, and wakes you if something fails.
 
 End this turn, and each later one, with the page's URL and what you need from the user.
 Ask it on the page first, since they look to its list for what waits on them
@@ -109,8 +109,8 @@ Ask it on the page first, since they look to its list for what waits on them
 the page wakes you, so there is nothing to wait for. Where your harness shows pages
 beside the chat, as Claude Desktop's Browser pane and Codex's `open_in_codex` do, open
 the URL there too. In Claude Code, make the last line `needs input: <what you need>`
-while the page asks the user anything and `result: <what you delivered>` once it
-doesn't, since the session list sorts by it.
+while the page asks the user anything and `result: <what you delivered>` once nothing
+waits on them or on running work, since the session list sorts by it.
 
 ## When the user responds
 

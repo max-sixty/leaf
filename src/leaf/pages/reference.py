@@ -8,22 +8,29 @@ would escape them.
 
 An entry's `instructions` cover what an example can't show. They are most of the
 registry's bulk and matter only to a page using that entry, so naming the entry prints
-them, with the contract of any data it reads. A package's name prints that package's
-part of the guide. A `$` key or a data contract, which only a widget's author or a data
-source's producer reads, prints as the registry's own JSON.
+them, with the rest of its declaration and the contract of any data it reads. A
+package's name prints that package's part of the guide. A `$` key or a data contract,
+which only a widget's author or a data source's producer reads, prints as the registry's
+own JSON.
 """
 
 import json
 import re
 from pathlib import Path
 
-from leaf.base.locations import paths_same
 from leaf.base.refusals import Refused
-from leaf.base.schema import BUNDLED_PACKAGES, DEFAULT_PACKAGE, INSTRUCTIONS_DIR
-from leaf.source.layer import selectable_packages, selected_vocabulary
+from leaf.pages.packages import cmd_package_list
+from leaf.source.layer import (
+    LayerVocabulary,
+    selectable_packages,
+    selected_vocabulary,
+)
 from leaf.source.registry.contract import read_registry_declarations
 from leaf.source.registry.storage import require_layer
 from leaf.source.vocabulary import require_candidate
+
+# What an entry's heading, prose and example already say of its declaration.
+SPOKEN = ("attributes", "description", "example", "instructions")
 
 
 def cmd_reference(page_dir: Path, names: tuple[str, ...]) -> str:
@@ -31,14 +38,15 @@ def cmd_reference(page_dir: Path, names: tuple[str, ...]) -> str:
     packages `names` gives in full."""
     registry = require_candidate(page_dir).registry
     record = require_layer(page_dir)
+    layer = selected_vocabulary(record, page_dir)
     if names:
         sections = [
             section
             for name in names
-            for section in _named(name, registry, record, page_dir)
+            for section in _named(name, registry, layer, record, page_dir)
         ]
         return "\n\n".join(dict.fromkeys(sections))
-    advice = selected_vocabulary(record, page_dir).instructions.get("author", {})
+    advice = layer.instructions.get("author", {})
     return "\n\n".join(
         [
             *(_guide(name, text) for name, text in advice.items()),
@@ -57,19 +65,19 @@ def _guide(package: str, text: str) -> str:
     return f"# Package `{package}`\n\n{text.strip()}"
 
 
-def _named(name: str, registry: dict, record: dict, page_dir: Path) -> list[str]:
+def _named(
+    name: str, registry: dict, layer: LayerVocabulary, record: dict, page_dir: Path
+) -> list[str]:
     """`name` in full. A name the page's layer doesn't declare is read from the package
     that would add it, so an author can read of an element before choosing its package."""
-    layer = selected_vocabulary(record, page_dir)
-    here = _sections(name, registry, layer.instructions)
-    if name in registry or name in layer.instructions.get("author", {}):
+    here = _sections(name, registry, layer)
+    if name in registry or name in [root.name for root in layer.roots]:
         return here
     package = next(
         (
             package
             for package, root in selectable_packages().items()
-            if package not in (DEFAULT_PACKAGE.name, *record["packages"])
-            and (name == package or name in _declared(root))
+            if root not in layer.roots and (name == package or name in _declared(root))
         ),
         None,
     )
@@ -80,7 +88,7 @@ def _named(name: str, registry: dict, record: dict, page_dir: Path) -> list[str]
         return [
             *here,
             f"This page doesn't select the package `{package}`, which would add:",
-            *_sections(name, wider.registry, wider.instructions),
+            *_sections(name, wider.registry, wider),
         ]
     if not here:
         raise Refused(
@@ -94,13 +102,12 @@ def _declared(root: Path) -> dict:
     return read_registry_declarations(root / "registry.json") or {}
 
 
-def _sections(name: str, registry: dict, instructions: dict) -> list[str]:
+def _sections(name: str, registry: dict, layer: LayerVocabulary) -> list[str]:
     contracts = registry["$data"]["contracts"]
-    entries = {**contracts, **registry, "$instructions": instructions}
-    guide = instructions.get("author", {}).get(name)
-    if guide is not None and name not in entries:
-        root = selectable_packages().get(name)
-        added = _elements(_declared(root)) if root else []
+    entries = {**contracts, **registry, "$instructions": layer.instructions}
+    if name not in entries and (at := [r for r in layer.roots if r.name == name]):
+        guide = layer.instructions.get("author", {}).get(name, "")
+        added = _elements(_declared(at[-1]))
         return [_guide(name, guide), *(_element(key, entries[key]) for key in added)]
     return [
         section for key in _answering(entries, name) for section in _whole(key, entries)
@@ -112,21 +119,33 @@ def _whole(name: str, entries: dict) -> list[str]:
     entry as the registry's JSON."""
     entry = entries[name]
     if name.startswith("$") or "schema" in entry:
-        return [f"## `{name}`\n```json\n{json.dumps(entry, ensure_ascii=False)}\n```"]
+        return [f"## `{name}`\n{_json(entry)}"]
+    declared = {key: value for key, value in entry.items() if key not in SPOKEN}
     reads = [binding["contract"] for binding in entry.get("inputs", {}).values()]
     return [
         _element(name, entry),
         *filter(None, [entry.get("instructions")]),
+        *([f"It declares:\n{_json(declared)}"] if declared else []),
         *(section for contract in reads for section in _whole(contract, entries)),
     ]
 
 
 def _answering(entries: dict, name: str) -> list[str]:
-    """The keys `name` asks for: the entry of that name, or each selector it is a word
-    of, as `img` is of `img, video, audio`."""
+    """The keys `name` asks for: the entry of that name, or each selector that has its
+    words, as `img, video, audio` has `img` and `fieldset.lf-radio-group` has
+    `.lf-radio-group`."""
     if name in entries:
         return [name]
-    return [key for key in entries if name in re.findall(r"[\w-]+", key)]
+    words = _words(name)
+    return [key for key in entries if words and words <= _words(key)]
+
+
+def _words(selector: str) -> set[str]:
+    return set(re.findall(r"[\w-]+", selector))
+
+
+def _json(value) -> str:
+    return f"```json\n{json.dumps(value, ensure_ascii=False)}\n```"
 
 
 def _element(name: str, entry: dict) -> str:
@@ -152,21 +171,16 @@ def _values(schema: dict) -> str:
 
 
 def _unselected(selected: set[str]) -> str:
-    """Each other package with the sentence that opens its author instructions, the
-    user's own first."""
+    """Each other package with the first sentence it says of itself, the user's own
+    first."""
     others = [
-        (paths_same(root, BUNDLED_PACKAGES / name), name, author)
-        for name, root in selectable_packages().items()
-        if name not in selected
-        and (author := root / INSTRUCTIONS_DIR / "author.md").is_file()
+        package
+        for package in cmd_package_list()["packages"]
+        if package["description"] and package["name"] not in selected
     ]
     return "\n".join(
-        f"- `{name}`{'' if bundled else ' (installed by the user)'}:"
-        f" {_opening(author.read_text(encoding='utf-8'))}"
-        for bundled, name, author in sorted(others)
+        f"- `{package['name']}`"
+        f"{' (installed by the user)' if package['installed'] else ''}:"
+        f" {package['description'].split('. ', 1)[0].rstrip('.')}."
+        for package in sorted(others, key=lambda package: not package["installed"])
     )
-
-
-def _opening(text: str) -> str:
-    paragraph = " ".join(text.strip().split("\n\n", 1)[0].split())
-    return paragraph.split(". ", 1)[0].rstrip(".") + "."

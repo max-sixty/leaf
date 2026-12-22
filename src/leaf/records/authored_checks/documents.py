@@ -21,12 +21,14 @@ state store: subsequent updates use the ordinary log.
 """
 
 import json
+import re
 from collections.abc import Callable, Iterable, Iterator
 from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from pathlib import Path
 
 import turbohtml
+from turbohtml.clean import Policy, sanitize_report_node
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.schema import MEDIA_DIR
@@ -66,6 +68,7 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     is_plain_text_script_attrs,
+    script_kind,
 )
 
 
@@ -201,6 +204,37 @@ def message_script_bodies(frag: SourceDocument, registry: dict) -> list[Finding]
     return findings
 
 
+def message_markup_removed(frag: SourceDocument) -> list[Finding]:
+    """Refuse markup turbohtml's sanitizer removes under every policy. A message often
+    quotes markup, which Markdown draws rather than shows as words.
+
+    The policy here allows every element, attribute and address scheme the message holds,
+    so what the sanitizer still removes is its fixed baseline, which none relaxes. It
+    reads the markup as the browser parses it, in a template
+    (`browser/runtime/records/thread/messages.ts`), less a live sample's template, whose
+    child has a frame of its own, and a script of data."""
+    tree = turbohtml.parse_fragment(frag.html, context="template", scripting=True)
+    for template in tree.find_all("template"):
+        if "data-sample" in template.attrs:
+            template.decompose()
+    for script in tree.find_all("script"):
+        if script_kind(element_attrs(script)) == "data":
+            script.decompose()
+    policy = Policy(
+        tags=frozenset(element.tag for element in tree.find_all(True)),
+        attributes={"*": frozenset({"*"})},
+        url_schemes=frozenset(re.findall(r"[a-z][a-z0-9+.-]*(?=:)", frag.html.lower())),
+    )
+    _, removed = sanitize_report_node(tree, policy)
+    return [
+        Finding(
+            "message-markup",
+            f"<{' '.join(filter(None, [item.tag, item.attribute]))}>",
+        )
+        for item in dict.fromkeys(removed)
+    ]
+
+
 def message_markup_findings(
     page_dir: Path,
     frag: SourceDocument,
@@ -250,7 +284,11 @@ def message_static_stages(
     """The lease-free static stages shared by `message_markup_findings` and
     `render_check.messages.message_check`: Markdown-body traps first, then the shared
     markup and vocabulary gate (`markup_findings`, which includes `repair_errors`)."""
-    yield [*split_preformatted(frag), *message_script_bodies(frag, registry)]
+    yield [
+        *split_preformatted(frag),
+        *message_script_bodies(frag, registry),
+        *message_markup_removed(frag),
+    ]
     yield markup_findings(frag, registry, own)
 
 

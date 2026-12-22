@@ -123,9 +123,29 @@ def new_event_id(events: list[dict]) -> str:
             return candidate
 
 
+def only_newline_missing(f) -> bool:
+    """Whether the log ends in a whole record that a crash cut off from its newline,
+    which a transaction ends before it reads the log (`transaction.PageTransaction`).
+
+    A fragment is left as it stands until an append ends it. Ending one needs room,
+    and a page has to open on the full disk that tore its log."""
+    if not f.seek(0, os.SEEK_END):
+        return False
+    f.seek(-1, os.SEEK_END)
+    if f.read(1) == b"\n":
+        return False
+    f.seek(0)
+    try:
+        json.loads(f.read().rpartition(b"\n")[2])
+    except ValueError:
+        return False
+    return True
+
+
 def end_last_line(f) -> None:
     """End the log's last line, under its exclusive lease, before an append and
-    before a transaction reads the log (`transaction.PageTransaction`).
+    before a transaction reads a log with only a newline missing
+    (`only_newline_missing`).
 
     A crash can tear an append mid-line: SIGKILL under a buffered flush, a full
     disk. The line discipline is the writer's, so the lease holder restores it.
@@ -163,9 +183,10 @@ def append_records_unlocked(
             stored["context"] = session
         lines.append(jsonl_line(stored) + "\n")
     f.write("".join(lines).encode())
-    # To the platter before the caller is told it landed: an event is a
-    # decision, the sender's 200 (or a CLI exit 0) is the claim it is kept,
-    # and events are rare enough that a flush per append costs nothing.
+    # Synced before the caller is told it landed: an event is a decision, the
+    # sender's 200 (or a CLI exit 0) is the claim it is kept, and events are rare
+    # enough that a sync per append costs nothing. On macOS the sync ends in the
+    # drive's cache, so a power cut can still lose the last events (fsync(2)).
     f.flush()
     os.fsync(f.fileno())
     # The records as every reader reads them back: seq is the line number, which the

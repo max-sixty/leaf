@@ -42,6 +42,7 @@ from leaf.log.event_log import (
     append_records_unlocked,
     end_last_line,
     initialized,
+    only_newline_missing,
     session_context,
 )
 
@@ -77,7 +78,8 @@ class PageTransaction:
         self._lock = flocked(self.page_dir / EVENTS_FILE, deadline=self.deadline)
         self._log = self._lock.__enter__()
         try:
-            end_last_line(self._log)
+            if only_newline_missing(self._log):
+                end_last_line(self._log)
         except BaseException:
             self._lock.__exit__(*sys.exc_info())
             raise

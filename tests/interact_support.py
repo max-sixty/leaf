@@ -128,7 +128,7 @@ BUNDLED_PACKAGE_ROOTS = [
     *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
 COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" on="goal"><strong>Worker</strong>'
+    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
     '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
     "</lf-test-worker>"
 )

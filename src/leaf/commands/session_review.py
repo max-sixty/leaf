@@ -305,9 +305,7 @@ def _read_page(
                     counts["design_comments"] += 1
             elif kind == "error":
                 counts["page_errors"] += 1
-            counts["detached_threads"] += list(ev.get("moved", {}).values()).count(
-                None
-            )
+            counts["detached_threads"] += list(ev.get("moved", {}).values()).count(None)
         elif rtype in ("tab_start", "click", "wheel"):
             tab = row.get("tab")
             if tab and tab not in headless:

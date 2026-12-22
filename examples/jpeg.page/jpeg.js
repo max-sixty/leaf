@@ -233,8 +233,8 @@ export function roundTrip(a, quality) {
     cb = quantise(a.cb, cq),
     cr = quantise(a.cr, cq);
 
-  let bits = 0,
-    last = [0, 0, 0];
+  let bits = 0;
+  const last = [0, 0, 0];
   const code = (p, done, r, c, which) => {
     const dc = which ? DC1 : DC0,
       ac = which ? AC1 : AC0;

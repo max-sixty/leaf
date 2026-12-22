@@ -161,7 +161,7 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     assert.equal(s.model.values.tone, "bold");
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: { tone: "bold" },
+      values: { title: "Field note", tone: "bold" },
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));

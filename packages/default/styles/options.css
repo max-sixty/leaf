@@ -197,6 +197,9 @@ lf-option > dl.lf-facts {
     clear: right;
     width: 9.5em;
     margin-inline-start: var(--lf-sp-3);
+    :is(strong:first-of-type, .lf-tag) + & + p {
+      margin-block-start: 0;
+    }
   }
   & dt {
     padding: 0;

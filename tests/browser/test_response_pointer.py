@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
+from render_cases_navigation import pending_text
 from render_harness import leaf_page, open_page, rendered, selection_field, write
 
 from browser.test_render_reactions import select_paragraph
@@ -112,3 +113,41 @@ def test_response_picker_keeps_the_comment_in_place(
     trigger.tap() if touch else trigger.click()
     expect(bar.locator(".lf-response-options")).to_be_hidden()
     expect(field).to_have_js_property("value", "")
+
+
+# What Safari on iOS 27 tells a page of a tap made after it held back an earlier finger's
+# release: a pointer that isn't primary, no release of its own, and a selection already let
+# go when the click comes.
+HELD_RELEASE = """(() => {
+  const touch = (event) => event.pointerType === "touch";
+  const drop = (event) => touch(event) && event.stopImmediatePropagation();
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, drop, true);
+  addEventListener("touchend", (event) => event.stopImmediatePropagation(), true);
+  addEventListener("pointerdown", (event) => {
+    if (window.__held && touch(event))
+      Object.defineProperty(event, "isPrimary", { value: false });
+  }, true);
+  addEventListener("mouseup", () => getSelection().removeAllRanges(), true);
+})()"""
+
+
+def test_a_tap_comments_on_the_offered_words_without_the_fingers_release(iphone, serve):
+    """The words the panel's field quotes as a finger lands on it are the ones the tap
+    comments on, whether or not the browser says the finger lifted."""
+    page = open_page(
+        None,
+        serve(leaf_page("Harbour", '<p id="passage">The ferry leaves at noon.</p>')),
+        context=iphone,
+        init_script=HELD_RELEASE,
+    )
+    page.evaluate("""() => {
+      const words = document.querySelector("#passage").firstChild;
+      getSelection().setBaseAndExtent(words, 4, words, 16);
+    }""")
+    expect(selection_field(page)).to_be_visible()
+    page.evaluate("window.__held = true")
+    selection_field(page).tap()
+    expect(
+        page.locator(".lf-anchored-comment-box .lf-response-control")
+    ).to_be_focused()
+    assert pending_text(page) == "ferry leaves"

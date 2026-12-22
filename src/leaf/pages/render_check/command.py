@@ -6,7 +6,7 @@ are where they become the JSON document `page check` and `package check` print."
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import groupby
 from pathlib import Path
 
@@ -151,20 +151,19 @@ class BrowserCheck:
     """What the browser gates read of the candidate: `gates` names those asked for,
     and `browser` the browser that ran them. Where none could, each gate's reading is
     the one finding that says why (`no-browser`), so a host with no browser reads as
-    one whose browser crashed (`findings.Finding.unread`). Page code that fails ends
-    the check before the render reading, so `render` is None there as well as where
-    it was not asked for, and `ran` names only the gates that read the page.
-    `screens` is the directory and each saved screen with what it shows, including
-    when the render check found failures, and None where the page was not ready for
-    them (`browser_check`). `desktop` is the window the render check reads the desktop
-    at, where it was asked for."""
+    one whose browser crashed (`findings.Finding.unread`). `render` is None where it
+    was not asked for, and where the page's code kept it from getting ready, so `ran`
+    names only the gates that read the page. `screens` is the directory and each saved
+    screen with what it shows, including where a gate found failures, and None where
+    none was asked for or the page never got ready for one (`browser_check`).
+    `desktop` is the reader's window, which the gates read the page at."""
 
     gates: list[str]
+    desktop: Desktop
     browser: str | None = None
-    page_code: list[Finding] | None = None
+    page_code: list[Finding] = field(default_factory=list)
     render: RenderReading | None = None
     screens: tuple[Path, list[tuple[Path, str]]] | None = None
-    desktop: Desktop | None = None
 
     @property
     def status(self) -> int:
@@ -175,7 +174,7 @@ class BrowserCheck:
         return list(
             dict.fromkeys(
                 [
-                    *(self.page_code or []),
+                    *self.page_code,
                     *(self.render.findings if self.render else []),
                 ]
             )
@@ -196,15 +195,19 @@ class BrowserCheck:
         ]
 
     def json(self) -> dict:
-        reading = {"asked": self.gates, "ran": self.ran, "browser": self.browser}
-        if self.render is not None:
-            assert self.desktop is not None
-            reading["desktop"] = self.desktop.json()
+        reading = {
+            "asked": self.gates,
+            "ran": self.ran,
+            "browser": self.browser,
+            "desktop": self.desktop.json(),
+        }
         if self.screens is not None:
             reading["screens"] = {
                 **_screens_json(self.screens),
                 "next": (
                     'before handover, follow page-checkpoints.md, "Pre-handover review"'
+                    if "render check" in self.gates
+                    else "look at it as the page's reader would before you serve the page"
                 ),
             }
         return reading
@@ -227,42 +230,38 @@ def browser_check(
     page_dir: Path,
     snapshot: PageSnapshot,
     *,
-    page_code: bool,
     render: bool,
     screens: bool = True,
 ) -> BrowserCheck:
     """Serve the candidate source once and, in one browser, the one `user_engine`
-    chooses, drawing in the scheme `user_scheme` chooses, run the page's own code
-    (`page_code` says which run and which errors fail it), then the render invariants
-    at the desktop window `desktop_viewport` chooses, saving the screens the author
-    reads where `screens` asks, including when there are findings. Page code that
-    fails ends the check before the render reading.
+    chooses, drawing in the scheme `user_scheme` chooses at the window
+    `desktop_viewport` chooses, run the page's own code (`page_code` says which errors
+    fail it), then, with `render`, the render invariants, saving the screens the author
+    reads where `screens` asks, including when there are findings. Each gate reads what
+    it can of a page an earlier one failed, so one check names every fault it can see.
 
-    A screen is taken of a ready page. A render reading that stopped early
-    (`RenderReading.complete`), or that reported the page never got ready
-    (`not-ready`), ends the check before the screens, since the page would be no
-    readier for them and the check would only wait for it again. A page that is not
-    ready, or reports an error, when opened for a screen, as one with a widget whose
-    module fails only on a phone, fails the check: the reading gains findings that say
-    which screens, and no screens are saved."""
+    A screen is taken of a ready page. A page that never got ready, for its code or for
+    the render reading (`RenderReading.complete`, `not-ready`), ends the check before
+    the screens, since it would be no readier for them and the check would only wait for
+    it again. A page that is not ready, or reports an error it hadn't at the desktop
+    window, when opened for a screen, as one with a widget whose module fails only on a
+    phone, fails the check: the reading gains findings that say which screens, and the
+    screens taken before it are saved."""
     artifact = snapshot.artifact(snapshot.active_revision())
-    gates = [
-        gate
-        for gate, wanted in (("page code", page_code), ("render check", render))
-        if wanted
-    ]
-    desktop = desktop_viewport(page_dir) if render else None
+    gates = ["page code", "render check"] if render else ["page code"]
+    desktop = desktop_viewport(page_dir)
     scheme = user_scheme(page_dir)
 
     def read(browser, url: str):
-        if not render:
-            code = run_page_code(browser, url, scheme) if page_code else None
-            return code, None, None
-        assert desktop is not None
-        # The render's page takes the page-code reading and the desktop's screens, so
-        # the page loads once for all three.
-        errors = [] if page_code else None
         with PageScreens(page_dir, desktop.viewport, scheme) as shots:
+            if not render:
+                code = run_page_code(
+                    browser, url, scheme, desktop.viewport, shots if screens else None
+                )
+                return code, None, shots.save()
+            # The render's page takes the page-code reading and the desktop's screens,
+            # so the page loads once for all three.
+            errors: list[Finding] = []
             reading = render_revision(
                 browser,
                 url,
@@ -272,20 +271,19 @@ def browser_check(
                 page_code=errors,
                 screens=shots if screens else None,
             )
-            if errors:
+            if errors and not reading.complete:
                 return errors, None, None
-            saved = None
             ready = reading.complete and not any(
                 found.code == "not-ready" for found in reading.findings
             )
             if screens and ready:
                 try:
-                    saved = shots.save(browser, url)
+                    shots.others(browser, url, quiet=not errors)
                 except ScreenFailed as failed:
                     reading = replace(
                         reading, findings=[*reading.findings, *failed.findings]
                     )
-        return errors, reading, saved
+            return errors, reading, shots.save()
 
     with preview_server(page_dir, snapshot) as url:
         try:
@@ -296,11 +294,11 @@ def browser_check(
             missed = [Finding("no-browser", values={"error": str(error)})]
             return BrowserCheck(
                 gates,
-                page_code=missed if page_code else None,
+                desktop,
+                page_code=missed,
                 render=RenderReading(missed, complete=False) if render else None,
-                desktop=desktop,
             )
-    return BrowserCheck(gates, browser_name, errors, reading, saved, desktop=desktop)
+    return BrowserCheck(gates, desktop, browser_name, errors, reading, saved)
 
 
 @dataclass(frozen=True, slots=True)

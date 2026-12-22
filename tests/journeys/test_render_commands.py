@@ -500,10 +500,9 @@ def test_the_shim_runs_the_gate_from_anywhere(serve, tmp_path, headless_shell):
 def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell):
     """A screenshot pair shot at two viewports is refused only by lf-shot's module, once
     it has decoded both images; the static check proves the files exist and never
-    opens them. A page with no code of its own and no data widget otherwise takes
-    plain `page check` without a browser, so the refusal first reached the user, as an
-    error box where the pair should have been. Media an upgraded widget names sends
-    the check to the browser, and the same page passes once the pair shares a width."""
+    opens them. Plain `page check` runs the page, so the author hears the refusal
+    before the user meets an error box where the pair should have been, and the same
+    page passes once the pair shares a width."""
     narrow = solid_png(500, 300, (235, 215, 205))
     narrow_src = f"/media/{hashlib.sha256(narrow).hexdigest()[:16]}.png"
     serve(
@@ -535,6 +534,56 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
     assert check(0) == []
 
 
+def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
+    serve, headless_shell
+):
+    """The author looks at the page before serving it, so plain `page check` saves one
+    picture of the reader's window as the page opens, whatever else it finds. Here the
+    markup asks a question with no words, which refuses the source, and a chart's body
+    throws: one check names both, and its picture shows the drawn page. The next check
+    replaces the picture. Markup that leaves nothing to draw is reported alone."""
+    asked = '<lf-options id="pick"><lf-option id="a">One</lf-option></lf-options>'
+    broken = leaf_page(
+        "Two faults",
+        f'{asked}<lf-diagram id="flow"><pre>not a diagram</pre></lf-diagram>'
+        '<p style="block-size: 3000px">Long.</p>',
+    )
+    serve(leaf_page("Clean", '<p id="words">Words.</p>'))
+    d = serve.page_dir
+
+    def check(html, status):
+        (d / "index.html").write_text(html)
+        ran = subprocess.run(
+            [*LEAF_COMMAND, "page", "check", str(d)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=unnamed_browser()
+            | {"LEAF_BROWSER_EXECUTABLE": headless_shell, PIN_VARIABLE: "fixed"},
+        )
+        assert ran.returncode == status, ran.stdout + ran.stderr
+        report = json.loads(ran.stdout)
+        errors = [f["code"] for f in report["findings"] if f["severity"] == "error"]
+        return report["browser"], errors
+
+    browser, errors = check(broken, 1)
+    assert errors == ["unnamed-question", "page-report"]
+    [view] = browser["screens"]["views"]
+    assert view["shows"].startswith("desktop, the first of the page's "), view
+    picture = Path(browser["screens"]["directory"]) / view["files"][0]
+    with Image.open(picture) as drawn:
+        assert drawn.size == (1280, 720)
+        assert len(drawn.convert("L").getcolors()) > 1
+
+    browser, errors = check(leaf_page("Clean", '<p id="words">Words.</p>'), 0)
+    [view] = browser["screens"]["views"]
+    assert (errors, view["shows"]) == ([], "desktop")
+
+    browser, errors = check("<title>No head</title><p>Words.</p>", 1)
+    assert "head-count" in errors
+    assert (browser["ran"], "screens" in browser) == ([], False)
+
+
 def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_shell):
     """A quick page takes plain `page check` and nothing else, so that is the check
     that has to run the page's own code: a widget that throws on its first paint, or
@@ -543,10 +592,9 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     them — the painter's throw names the module under `page/` that threw, not the
     widget that called it — and passes the same page once its modules run clean.
 
-    A page without code of its own is still checked without a browser: the missing
-    executable named below is never launched. A host with no browser at all, as
-    leaf.page's container is, skips the run with a note rather than refusing the page,
-    since the same errors reach the author as `error` events once a browser draws it."""
+    A host with no browser at all, as leaf.page's container is, skips the run with a
+    note rather than refusing the page, since the same errors reach the author as
+    `error` events once a browser draws it."""
     serve(
         LONG_PAGE,
         page_files={
@@ -570,9 +618,6 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
         assert ran.returncode == status, ran.stdout + ran.stderr
         return json.loads(ran.stdout)
 
-    unbrowsed = check(0, LEAF_BROWSER_EXECUTABLE=str(tmp_path / "not-a-browser"))
-    assert unbrowsed["browser"] is None
-
     (d / "index.html").write_text(FILM_PAGE)
     broken = check(1, LEAF_BROWSER_EXECUTABLE=headless_shell)
     errors = [f["text"] for f in broken["findings"] if f["severity"] == "error"]
@@ -584,11 +629,19 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     assert "/page/film.js:2:" in errors
     assert "Error: the trace never loaded" in errors
     assert f"/page/widgets/lf-loader.js:{REJECTED_AT}" in errors
-    # The render check reads page code on its first page, and reads no further.
+    # The page got ready all the same, so the render check reads the rest of it and
+    # says each of those errors no second time.
     rendered = check(1, "--render", LEAF_BROWSER_EXECUTABLE=headless_shell)
-    codes = [f["code"] for f in broken["findings"]]
-    assert [f["code"] for f in rendered["findings"]] == codes
-    assert rendered["browser"]["ran"] == ["page code"]
+    failed = [f["code"] for f in broken["findings"] if f["severity"] == "error"]
+    assert [f["code"] for f in rendered["findings"] if f["severity"] == "error"] == (
+        failed
+    ), rendered
+    assert rendered["browser"]["ran"] == ["page code", "render check"]
+    shown = {
+        view["shows"].partition(",")[0]
+        for view in rendered["browser"]["screens"]["views"]
+    }
+    assert {"desktop", "phone"} <= shown, rendered
 
     unrun = check(0, LEAF_BROWSER_EXECUTABLE=str(tmp_path / "not-a-browser"))
     assert (unrun["browser"]["asked"], unrun["browser"]["ran"]) == (["page code"], [])

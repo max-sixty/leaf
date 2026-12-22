@@ -3,10 +3,13 @@
 `page check` returns one JSON object, which the CLI prints and exits with its status
 (`cli.Reported`): `status`, the exit status; `findings`, every finding as
 `findings.Finding.json` gives it, the markup checks' first; and `browser`, the browser
-gates `asked` for and those that `ran` (failing page code ends the check before the
-render check reads anything), in which browser or why none could, with the render
-check's margin widths and saved screens even when it reports findings, unless the page
-was not ready for them. `browser` is null where no gate needed one. The agent's render
+gates `asked` for and those that `ran`, in which browser or why none could, at which
+window, with the saved screens even where a gate reports findings, unless the page
+was not ready for them: the window as the page opens, and with `--render` the render
+check's. Each gate runs on a page an earlier one failed where the page can still be
+drawn, so one check names every fault it can see. Markup that leaves no capture to
+serve, such as a file the page names and lacks, ends the check, and `browser` is null.
+The agent's render
 check leaves its reading (`render_reading`) for `page state` and for the page's server
 (`handover_pass`), which runs the same check without its screens
 (`check_page`) and keeps its own reading. The render check's findings include each
@@ -33,7 +36,6 @@ from leaf.records.authored_checks.source import (
 from leaf.records.revision_activation import prospective_activation
 from leaf.serving.handover_pass import remember_reading
 from leaf.source.anchor_capture import undrawn_threads
-from leaf.source.browser_judged import needs_browser
 from leaf.source.layer import selected_layer
 from leaf.source.package_lint import lint_page_packages
 from leaf.source.registry.contract import RegistryError
@@ -65,8 +67,9 @@ def other_version_drafts(page_dir: Path) -> list[Finding]:
 
 
 def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
-    """`page check`'s report, and where a render check ran, the digest of the revision
-    it read and the version of the data it read it with (`data.data_version`), with what
+    """`page check`'s report, and where a render check read a source that can go live,
+    the digest of the revision it read and the version of the data it read it with
+    (`data.data_version`), with what
     the browser read (`render_check.command.BrowserCheck`), else None. Freezes the
     checked source and data before running slow, read-only browser work."""
 
@@ -98,12 +101,11 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             *(lint_page_packages(page_dir) if result.registry is not None else ()),
             *other_version_drafts(page_dir),
         ]
-        if result.errors:
+        # A refused source is drawn for its author, whose next look then has every
+        # fault in it. The page's server, which asks for no screens, reads only what it
+        # serves, and a refused source never goes live.
+        if result.artifact is None or (result.errors and not screens):
             return reported(1, found), None
-        assert result.artifact is not None
-        runs_code = needs_browser(result.document, result.artifact)
-        if not (runs_code or render):
-            return reported(0, found), None
         from leaf.pages.page_snapshot import capture_page_snapshot
 
         # The candidate shows as putting it live would leave the page: with the
@@ -123,7 +125,6 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     browser = browser_check(
         page_dir,
         snapshot,
-        page_code=runs_code,
         render=render,
         screens=screens,
     )
@@ -136,6 +137,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             browser.render, findings=[*browser.render.findings, *undrawn]
         )
         browser = replace(browser, render=render_reading)
-    report = reported(browser.status, [*found, *browser.findings()], browser)
+    status = 1 if result.errors else browser.status
+    report = reported(status, [*found, *browser.findings()], browser)
     read = (result.artifact.digest, snapshot.context.data["version"], browser)
-    return report, read if render else None
+    return report, read if render and not result.errors else None

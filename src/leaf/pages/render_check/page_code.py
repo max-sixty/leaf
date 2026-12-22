@@ -1,10 +1,11 @@
-"""The run plain `page check` gives what only a browser can judge.
+"""The one browser run every `page check` gives a page.
 
-Wherever a page carries what only a browser can judge (`browser_judged`, which says
-what that is and why), the check runs the exact candidate once: through upgrade,
-authoritative presentation, and one rendering frame after it, in the reader's color
-scheme (`command.user_scheme`), at the render viewport, or with `--render` on the
-render check's page, at its desktop window (`PageCode`).
+The check runs the exact candidate once: through upgrade, authoritative presentation,
+and one rendering frame after it, in the reader's color scheme (`command.user_scheme`)
+at the reader's window (`command.desktop_viewport`), and photographs the window as the
+page opens (`screens.PageScreens.opening`). A page with no code of its own is run for
+its picture, which costs the run whatever the page holds. With `--render` the render
+check's page takes this reading (`PageCode`), and its screens include the picture.
 
 A thread message takes the same run before it posts, where
 `browser_judged.places_judged_widget` selects its markup (`messages.py`).
@@ -33,7 +34,11 @@ controls (`preview-shift`), while plain `page check` presses nothing.
 from urllib.parse import parse_qsl, quote_plus, urlsplit, urlunsplit
 
 from leaf.base.findings import Finding
-from leaf.pages.render_check.scheme import served, unready_finding
+from leaf.pages.render_check.scheme import (
+    served,
+    stand_in_other_pages,
+    unready_finding,
+)
 from leaf.source.render_probes import (
     ADDRESS_MARKS,
     RENDER_VIEWPORT,
@@ -73,6 +78,18 @@ class PageCode:
 
         page.on("console", console)
         self.network_errors = _failed_requests(page)
+
+    def said(self, found: Finding) -> bool:
+        """Whether a console line or a native exception (`scheme.console_finding`,
+        `scheme.exception_finding`) says again what a report here says: the runtime
+        writes each report to the console, and hears each uncaught error itself."""
+        text = found.values.get("text", "")
+        if found.code == "console-error":
+            return text.startswith(REPORTED)
+        return found.code == "page-exception" and any(
+            text.partition("\n")[0] in report.values.get("text", "")
+            for report in self.reports
+        )
 
     def findings(self, page, unready: PageNotReady | None = None) -> list[Finding]:
         """The reports, each in the words the runtime gave it, then the stage the page
@@ -149,6 +166,17 @@ def _failed_requests(page) -> list[Finding]:
     return network_errors
 
 
+def unserved(response) -> Finding | None:
+    """The document a navigation was refused, or None where it was served. A refused one
+    has no probe to run, and only some browsers also report the status on the console,
+    where page code can print the same words. The preview server refuses a source whose
+    markup leaves it nothing to serve, as one with no `<head>`."""
+    if response is None or response.status < 400:
+        return None
+    error = f"the document request returned HTTP {response.status}"
+    return Finding("browser-error", values={"error": error})
+
+
 def frame_address(url: str) -> str:
     """A document's address as the user sees it: without the marks the bootstrap takes
     off the address bar as the document starts (`ADDRESS_MARKS`). A request can fail
@@ -175,18 +203,28 @@ def _form_encoded(text: str) -> str:
     return quote_plus(text, safe="*").replace("~", "%7E")
 
 
-def run_page_code(browser, url: str, scheme: str = "light") -> list[Finding]:
+def run_page_code(
+    browser,
+    url: str,
+    scheme: str = "light",
+    window: dict = RENDER_VIEWPORT,
+    screens=None,
+) -> list[Finding]:
     """Every error the served page reports while it upgrades and first presents, in a
-    page of its own, drawn in `scheme`.
+    page of its own at `window`, drawn in `scheme`. `screens`, where given, takes the
+    window as the page opened (`screens.PageScreens`), failures and all, so long as the
+    page got ready.
 
     Returns the reports, each in the words the runtime gave it, then any stage the page
     never reached; [] is a pass."""
     from playwright.sync_api import Error as PlaywrightError
 
-    page = open_render_page(browser, viewport=RENDER_VIEWPORT, color_scheme=scheme)
+    page = open_render_page(browser, viewport=window, color_scheme=scheme)
+    stand_in_other_pages(page)
     code = PageCode(page)
     try:
-        page.goto(asked_again(url))
+        if refused := unserved(page.goto(asked_again(url))):
+            return [refused]
         unready = None
         try:
             state = served(page, url, "/api/state").json()
@@ -197,7 +235,10 @@ def run_page_code(browser, url: str, scheme: str = "light") -> list[Finding]:
             rendered(page)
         except PageNotReady as error:
             unready = error
-        return code.findings(page, unready)
+        found = code.findings(page, unready)
+        if screens is not None and unready is None:
+            screens.opening(page)
+        return found
     except PlaywrightError as error:
         # A wait that timed out names what never arrived; any other browser error
         # is as much a failed run, and the reports already taken still stand.

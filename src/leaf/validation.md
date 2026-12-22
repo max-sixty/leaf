@@ -14,7 +14,8 @@ directly:
 - a layer at `registry.validation.incoming_registry`, wherever a Leaf composes its
   files: `page init`, `page check`, serving and export, but not reading the page
   ([layer-registry.md](layer-registry.md));
-- what only a browser can see at `page check --render` ("Browser validation").
+- the page's code, and its picture, at `page check` ("Page code"), and what else only a
+  browser can see at `page check --render` ("Browser validation").
 
 ## Static validation
 
@@ -82,15 +83,24 @@ successful reply activates the source it checked (`thread._compose_and_append`, 
 `revision_activation.py`'s header for how an activation and its anchor moves land
 together).
 
-### Page code
+### Page code and the page's picture
 
-Plain `page check` runs one browser reading as well. A page that runs code of its own,
-or places a data widget or a widget naming page media, is run once, and fails on each
-`error` event its runtime posts, the same events `leaf wait` delivers
-(`pages/render_check/page_code.py`). A thread command runs message markup placing one of those
-widgets the same way before it posts, apart from the page lease, and refuses it on the
-same reports (`pages/render_check/messages.message_check`); markup without one waits on no
-browser.
+Plain `page check` runs one browser reading as well. Every page is run once at its
+reader's window, and fails on each `error` event its runtime posts, the same events
+`leaf wait` delivers (`pages/render_check/page_code.py`). The same run saves one screen,
+the window as the page opens (`screens.PageScreens.opening`). Most faults a reader meets
+first, such as a chart with no line or a decision pushed off the window, break no rule a
+check states, and the author sees them in the picture before serving the page. A thread
+command runs message markup placing a data widget, a page widget or a widget naming page
+media the same way before it posts, with no screen, apart from the page lease, and
+refuses it on the same reports (`pages/render_check/messages.message_check`); markup
+without one waits on no browser.
+
+A gate that fails leaves the later ones to run wherever the page can still be drawn, so
+one check names every fault it can see. Markup the check refuses is drawn from its
+capture, and only a source with no capture, such as one naming a file the page lacks,
+stops at the markup. Page code that fails is followed by the render check, unless it kept
+the page from getting ready.
 
 Leaf runs without a browser. Where the host has none, every browser gate (this run,
 `--render` and `package check --render`) is skipped with a note and leaves the status
@@ -160,8 +170,8 @@ description (`pages/render_check/command.py`). A screen is taken of a ready page
 stopped early, as at a page that cannot start, or that found the page never got ready,
 gets none, because the page would be no readier for a screen. A page that is not ready
 when the check opens it for a screen, as one whose module fails only on a phone, fails
-the check with a `not-ready` finding, and the check saves no screens. Screens are the
-command's, so the suite takes none.
+the check with a `not-ready` finding, and the check saves the screens it had taken by
+then. Screens are the command's, so the suite takes none.
 
 The gate serves its probe modules and the runtime they import from the Leaf running
 the command (`runtime_selection.py`), so the probes always meet the runtime they were

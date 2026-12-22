@@ -1,8 +1,10 @@
-"""The screens `page check --render` and `package check --render` save for the author
-to read.
+"""The screens `page check` and `package check --render` save for the author to read.
 
 The gate's findings say what is broken; they cannot say whether the page reads well,
-which is the author's judgment of a picture. The page check takes its desktop screens of
+which is the author's judgment of a picture. Plain `page check` takes one, of the page
+its code ran in (`page_code.run_page_code`): the reader's window as the page opens
+(`PageScreens.opening`), so its author sees the page before serving it. With `--render`,
+the check takes its desktop screens of
 the page its render reading drives (`version._render_revision_attempt`), each at the step
 where the reading leaves the page as the screen needs it (`PageScreens`): the page as it
 opened, then the resized desktop at the widest window the sweep reaches and at the
@@ -102,13 +104,21 @@ class ScreenFailed(Exception):
 
 
 def _open(
-    browser, url: str, viewport: dict, scheme: str, which: str, phone: bool = False
+    browser,
+    url: str,
+    viewport: dict,
+    scheme: str,
+    which: str,
+    phone: bool = False,
+    quiet: bool = True,
 ):
     """A context and its page, ready at `viewport` in `scheme`, opened as a phone
     where `phone`, for the screens `which` names. A page that is not ready there, or
     that reports an error on its way to ready, as a widget whose module fails only on
-    a phone does, raises `ScreenFailed`. The render reading found the page ready and
-    quiet at the desktop window, so its author needs to know where it was not."""
+    a phone does, raises `ScreenFailed`. The render reading found the page ready at the
+    desktop window, and `quiet` where `quiet`, so its author needs to know where it was
+    not. One that reported errors there has said what it would say again here, so its
+    errors raise nothing."""
     context = open_render_context(
         browser,
         viewport=viewport,
@@ -134,7 +144,7 @@ def _open(
                 )
             ]
         ) from error
-    if errors:
+    if quiet and errors:
         context.close()
         raise ScreenFailed(
             [
@@ -152,14 +162,15 @@ def _open(
     return context, page
 
 
-def _down_the_page(page, into: Path, stem: str) -> tuple[list[Path], int]:
-    """The page's first screens, and how many screens the whole page takes."""
+def _down_the_page(page, into: Path, stem: str, most: int) -> tuple[list[Path], int]:
+    """The page's first screens, `most` of them at most, and how many screens the whole
+    page takes."""
     height = page.viewport_size["height"]
     tall = page.evaluate("document.documentElement.scrollHeight")
     step = int(height * 0.85)
     total = 1 + max(0, tall - height + step - 1) // step
     shots = []
-    for k in range(min(MOST_SCREENS, total)):
+    for k in range(min(most, total)):
         page.evaluate("top => window.scrollTo(0, top)", k * step)
         rendered(page)
         shot = into / f"{stem}-{k + 1}.png"
@@ -284,9 +295,10 @@ class PageScreens:
     `page_dir` in `scheme`, with desktop and arrangement screens at the `desktop`
     window's height and the widest-window screen at least `WIDEST_MIN_HEIGHT` tall.
 
-    The render reading hands its settled page to `arrival`, `expansions` and
-    `questions` in turn, and `save` opens the pages the reading has none of and
-    replaces the last check's screens. A reading that never got that far saves none."""
+    Plain `page check` hands the page its code ran in to `opening`. The render reading
+    hands its settled page to `arrival`, `expansions` and `questions` in turn, and
+    `others` opens the pages the reading has none of. `save` replaces the last check's
+    screens. A page that never got ready saves none."""
 
     def __init__(self, page_dir: Path, desktop: dict, scheme: str):
         self.final = screens_dir(page_dir)
@@ -321,15 +333,21 @@ class PageScreens:
             f" every other screen prefers {self.scheme}",
         )
 
-    def _whole(self, view: str, page) -> None:
+    def _whole(self, view: str, page, most: int = MOST_SCREENS) -> None:
         shots, total = _down_the_page(
-            page, self.into, f"{view}-{page.viewport_size['width']}px"
+            page, self.into, f"{view}-{page.viewport_size['width']}px", most
         )
         label = view
         if total > len(shots):
-            label = f"{label}, the first {len(shots)} of the page's {total} screens"
+            first = "first" if len(shots) == 1 else f"first {len(shots)}"
+            label = f"{label}, the {first} of the page's {total} screens"
         label = _with_overflowing(page, label)
         self.views[view] = [(shot, label) for shot in shots]
+
+    def opening(self, page) -> None:
+        """The desktop window as the page opens, for plain `page check`."""
+        finish_at_top(page)
+        self._whole("desktop", page, most=1)
 
     def arrival(self, page) -> None:
         """The page as it opened, at the desktop window and standing at its top."""
@@ -380,20 +398,29 @@ class PageScreens:
             label = f"{label}, the first {len(shots)} of the page's open questions"
         self.views["questions"] = [(shot, label) for shot in shots]
 
-    def save(self, browser, url: str) -> tuple[Path, list[tuple[Path, str]]]:
-        """Take the phone's screens and put the directory in place of the last check's;
-        return it and each file with what it shows. Raises `ScreenFailed` where the
-        page fails when opened for a screen (`_open`)."""
+    def others(self, browser, url: str, *, quiet: bool) -> None:
+        """Take the phone's screens, and the other scheme's where the reading's engine
+        couldn't. Raises `ScreenFailed` where the page fails when opened for a screen
+        (`_open`), which on a page that isn't `quiet` at the desktop window means only
+        that it never got ready there."""
         if self.both_schemes and not self.views["scheme"]:
             which = f"{self.other} desktop screen"
-            context, page = _open(browser, url, self.desktop, self.other, which)
+            context, page = _open(
+                browser, url, self.desktop, self.other, which, quiet=quiet
+            )
             self._shoot_scheme(page)
             context.close()
         context, page = _open(
-            browser, url, PHONE, self.scheme, "phone screens", phone=True
+            browser, url, PHONE, self.scheme, "phone screens", phone=True, quiet=quiet
         )
         self._whole("phone", page)
         context.close()
+
+    def save(self) -> tuple[Path, list[tuple[Path, str]]] | None:
+        """Put the directory in place of the last check's, and return it and each file
+        with what it shows; None, leaving the last check's, where nothing was taken."""
+        if not any(self.views.values()):
+            return None
         _put(self.into, self.final)
         return self.final, [
             (self.final / shot.name, label)

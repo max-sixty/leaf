@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
 from leaf.base.findings import Finding
-from leaf.pages.render_check.page_code import PageCode
+from leaf.pages.render_check.page_code import PageCode, unserved
 from leaf.pages.render_check.readings import (
     SWEEP_WIDTHS,
     DevtoolsIssues,
@@ -100,9 +100,10 @@ def _render_page(
     `then`, when given, is handed the settled page, its registry and `screens` after
     every reading here, for additional revision-level readings before the page closes.
     `page_code`, when given, is a list this page's page-code reading
-    (`page_code.PageCode`) fills once the page is ready; where it fails the page,
-    nothing more is read. `screens`, when given, takes the screens the author reads
-    (`screens.PageScreens`) of a page that got ready."""
+    (`page_code.PageCode`) fills once the page is ready. Page code that fails leaves the
+    rest of the page to read, so the readings go on past it, and only a page that never
+    got ready is read no further. `screens`, when given, takes the screens the author
+    reads (`screens.PageScreens`) of a page that got ready."""
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -128,7 +129,7 @@ def _render_page(
         # An attempt that stops early says why with a finding that fails the check or
         # leaves the page unread, which `render_revision` keeps in place of a notice it
         # can't confirm.
-        assert complete or any(f.refuses or f.unread for f in found), found
+        assert complete or page_code or any(f.refuses or f.unread for f in found), found
         close_render_page(page)
         return list(found), list(notices), complete
 
@@ -146,7 +147,7 @@ def _render_page(
         # fails it, and the revision is read no further.
         if code is not None and page_code is not None:
             page_code.extend(code.findings(page, error))
-            return ended([], complete=True)
+            return ended([])
         # A page that declared it cannot start never started, whichever wait read the
         # declaration: a widget module that fails to link declares it just after the
         # runtime's chrome stands, so either wait may be the one to see it.
@@ -159,20 +160,11 @@ def _render_page(
     install_window_errors(page, window_error)
     try:
         observe_outputs(page)
-        response = page.goto(asked_again(url))
-        # A refused document has no probe to run. Only some browsers also report
-        # the status on the console, and page code can print the same words.
-        if response is not None and response.status >= 400:
-            return ended(
-                [
-                    Finding(
-                        "browser-error",
-                        values={
-                            "error": f"the document request returned HTTP {response.status}"
-                        },
-                    )
-                ]
-            )
+        if refused := unserved(page.goto(asked_again(url))):
+            if page_code is None:
+                return ended([refused])
+            page_code.append(refused)
+            return ended([])
         wait_for_probe(page, "runtimeStarted", fixed_server=True)
     except PageNotReady as error:
         return never_ready(error, "no-runtime")
@@ -262,8 +254,9 @@ def _render_page(
             # callback throws there, so every callback it queued has run first.
             rendered(page)
         page_code.extend(code.findings(page, unready))
-        if page_code:
-            return ended([], complete=True)
+        if unready is not None:
+            return ended([])
+        errors[:] = [error for error in errors if not code.said(error)]
     if unready is not None and unready.stage == "rendering":
         # Every reading below waits for the page's rendering to settle (`rendered`),
         # which this page's never does, so it is read no further.
@@ -413,8 +406,7 @@ def _render_revision_attempt(
         advice.extend(preview_shift_advice(page, registry=registry))
 
     try:
-        # The page is also the page-code reading's, where one is asked for, and a page
-        # whose code fails is read no further.
+        # The page is also the page-code reading's, where one is asked for.
         found, notices, complete = _render_page(
             browser,
             url,
@@ -433,8 +425,6 @@ def _render_revision_attempt(
             if not page.is_closed():
                 close_render_page(page)
         raise
-    if page_code:
-        return RenderReading([]), []
     reading = RenderReading(
         [*dict.fromkeys(found), *swept_faults(samples), *advice],
         complete,
@@ -459,9 +449,8 @@ def render_revision(
     it refuses nothing, so a confirmation has nothing to say about it.
 
     `page_code`, where given, is a list the first attempt's page fills with its
-    page-code reading (`page_code.PageCode`); where that fails the page, the reading
-    stops there and holds nothing. `screens`, where given, takes the first attempt's
-    page's screens (`screens.PageScreens`).
+    page-code reading (`page_code.PageCode`). `screens`, where given, takes the first
+    attempt's page's screens (`screens.PageScreens`).
 
     Chrome can emit the notice once under load, while a layout feedback loop emits it
     on every rendering. The unit here is the whole gate, including its replay probes: a
@@ -470,7 +459,8 @@ def render_revision(
     retained. A notice no complete attempt confirms or pardons is dropped: the attempt
     that didn't complete holds what stopped it, either a finding the browser couldn't
     read the page by, which leaves the reading unread, or the page's own failure, which
-    stands.
+    stands. A page whose code failed has failed already, and a second load would report
+    that again as console errors, so its notices go unconfirmed.
     """
     served_timeout_ms = (
         SERVED_TIMEOUT_MS if served_timeout_ms is None else served_timeout_ms
@@ -499,15 +489,13 @@ def render_revision(
             return RenderReading([failure], complete=False), []
 
     first, notices = attempt(page_code, screens)
-    if page_code:
-        return first
     retain(first.failures)
 
     def reading():
         # Advice and the other readings are the first attempt's; failures accumulate.
         return replace(first, findings=[*failures, *first.advice])
 
-    if not (first.complete and notices):
+    if page_code or not (first.complete and notices):
         return reading()
 
     confirming, confirming_notices = attempt()

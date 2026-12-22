@@ -95,7 +95,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
     snapshot = capture_page_snapshot(
         page_dir, document, revision, url="/", artifact=artifact, log=[]
     )
-    ran = browser_check(page_dir, snapshot, page_code=True, render=False)
+    ran = browser_check(page_dir, snapshot, render=False, screens=False)
     # What explains a failure without deciding one, such as a request that failed,
     # and a run the browser couldn't finish, which posts the message as a host with
     # no browser does, go beside the result.

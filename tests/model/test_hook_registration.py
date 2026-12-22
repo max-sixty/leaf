@@ -567,16 +567,6 @@ def test_a_session_holding_a_page_loads_only_the_dependencies_each_step_uses(
     assert {m: imported[m] for m in UNASKED if m in imported} == {}
 
 
-def test_a_page_check_with_nothing_a_browser_must_judge_loads_no_browser_run(page_dir):
-    """An agent checks its page after each edit. A page that runs no code of its own
-    and places no widget only a browser can judge needs no browser
-    (`browser_judged.needs_browser`), so its check loads none of the browser run, and
-    none of the Codex transport."""
-    printed, imported = fresh_imports(leaf_main("page", "check", str(page_dir)))
-    assert json.loads(printed)["browser"] is None, printed
-    assert {m: imported[m] for m in UNASKED if m in imported} == {}
-
-
 @pytest.mark.parametrize(
     ("native_session", "started"),
     [("dispatched-chat", True), ("dispatched-chat", False), ("another-chat", True)],

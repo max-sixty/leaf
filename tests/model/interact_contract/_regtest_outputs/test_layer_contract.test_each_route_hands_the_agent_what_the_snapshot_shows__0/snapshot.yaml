@@ -119,9 +119,7 @@ leaf wait:
             or should have told them, say so and declare that edit with `--task
             "<the edit>" --running "<line>"`, even when the reply also asks them
             to choose. Make the edit in your next command, and end that command
-            with `leaf page check <page> && leaf task status <page> <reply-id> done`;
-            if the check says that the edit dropped the words this thread is on,
-            move the thread (`references/threads.md`, "Preserve revised anchors").
+            with `leaf page check <page> && leaf task status <page> <reply-id> done`.
             Anything else a change needs comes after the reply too, such as a look
             at its layout (`leaf page check <page> --render`) or a new copy for
             someone who reads the page as a file (`leaf page export`). The declaration
@@ -213,9 +211,7 @@ Claude Code hook:
               with `--task "<the edit>" --running "<line>"`, even when the reply
               also asks them to choose. Make the edit in your next command, and
               end that command with `leaf page check <page> && leaf task status
-              <page> <reply-id> done`; if the check says that the edit dropped the
-              words this thread is on, move the thread (`references/threads.md`,
-              "Preserve revised anchors"). Anything else a change needs comes after
+              <page> <reply-id> done`. Anything else a change needs comes after
               the reply too, such as a look at its layout (`leaf page check <page>
               --render`) or a new copy for someone who reads the page as a file
               (`leaf page export`). The declaration says whose turn your answer
@@ -306,9 +302,7 @@ Codex queue:
             or should have told them, say so and declare that edit with `--task
             "<the edit>" --running "<line>"`, even when the reply also asks them
             to choose. Make the edit in your next command, and end that command
-            with `leaf page check <page> && leaf task status <page> <reply-id> done`;
-            if the check says that the edit dropped the words this thread is on,
-            move the thread (`references/threads.md`, "Preserve revised anchors").
+            with `leaf page check <page> && leaf task status <page> <reply-id> done`.
             Anything else a change needs comes after the reply too, such as a look
             at its layout (`leaf page check <page> --render`) or a new copy for
             someone who reads the page as a file (`leaf page export`). The declaration
@@ -404,13 +398,11 @@ Codex App Server:
                   them, say so and declare that edit with `--task "<the edit>" --running
                   "<line>"`, even when the reply also asks them to choose. Make
                   the edit in your next command, and end that command with `leaf
-                  page check <page> && leaf task status <page> <reply-id> done`;
-                  if the check says that the edit dropped the words this thread
-                  is on, move the thread (`references/threads.md`, "Preserve revised
-                  anchors"). Anything else a change needs comes after the reply
-                  too, such as a look at its layout (`leaf page check <page> --render`)
-                  or a new copy for someone who reads the page as a file (`leaf
-                  page export`). The declaration says whose turn your answer leaves,
+                  page check <page> && leaf task status <page> <reply-id> done`.
+                  Anything else a change needs comes after the reply too, such as
+                  a look at its layout (`leaf page check <page> --render`) or a
+                  new copy for someone who reads the page as a file (`leaf page
+                  export`). The declaration says whose turn your answer leaves,
                   which completing what was asked doesn't settle. `--question` when
                   it is the user's (a decision, something to try or review before
                   deciding, or an answer or permission) — puts the reply on On Me

@@ -13,25 +13,18 @@ In `leaf page state <page>`, `viewed` is when a browser tab last showed the page
 
 A delivery holds a batch for each page, and a batch its `events` in order. An event's
 `handling` lists clause ids, and the batch's `handling` gives each clause's text, with the
-commands to run. Work through the events in order, and read current state again where
-a later one could change the work. An event delivered a second time may be work you have
+commands to run. Work through the events in order, and read current state again where a
+later one could change the work. An event delivered a second time may be work you have
 already done, so check before you repeat an edit or an outside action.
 
-- `next`, in a large delivery that comes in parts, is the command that reads the following
-  part.
-- `acknowledge`, where it isn't `null`, is the command to run once you have every part. It
-  marks the updates **Delivered**, which doesn't answer them.
-- `answer` is what you owe for an event. For `kind: "reply"`, run
-  `leaf thread reply <answer.ref>`. For `kind: "status"`, run
-  `leaf task status <page> <answer.action> done`, since a reply doesn't settle that one. An
-  event without `answer` owes nothing.
+- An event without `answer` owes nothing.
 - `says` holds the words of each element the event names, as they stood on the revision
   the user saw.
 - `elided` counts the messages left out of a long thread. `leaf page state <page>
   <message>`, with the id of any message in it, reads the thread whole.
 
 When no delivery is at hand, such as after a compaction, `activity.answers` in
-`leaf page state` lists each answer you owe with its `ref`.
+`leaf page state` lists each answer you owe, with its `ref` or the action to settle.
 
 ## When to write
 

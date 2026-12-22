@@ -1888,17 +1888,18 @@ def _send_note(page, words):
     expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent")
 
 
-def _next_dinner(page, serve, source, revision, *, spent=None):
-    """The next version, once the user has left the field. The words they sent (`spent`)
-    leave with their form, which the watch of typed words reports."""
+def _next_dinner(page, serve, source, revision, *, left=None):
+    """The next version, once the user has left the field. The watch of typed words
+    reports those that left the screen with their form (`left`), whether they are spent
+    or now in Leaf's own box."""
     page.get_by_role("heading", name="Dinners").click()
     place = page.locator("[name=note]").evaluate("field => window.lfPlace(field)")
     stamp_page(serve.page_dir, source, f"version {revision}")
     wait_for_revision(page, revision)
     round_trip(page)
-    if spent:
+    if left:
         consume_browser_errors(
-            page, {"code": "words-left-screen", "words": spent, "place": place}
+            page, {"code": "words-left-screen", "words": left, "place": place}
         )
 
 
@@ -1921,17 +1922,17 @@ def test_only_unsent_words_outlive_their_form(browser, serve, field, words, then
         note.fill(typed)
         expect(page.locator(".lf-playground-note")).to_contain_text("Changes not sent")
     rendered(page)
+    unsent = "" if words == "sent" else typed
+    in_field = {"reload": typed, "no form": None}.get(
+        then, unsent if field == "id" else ""
+    )
     if then == "reload":
         page.reload()
         wait_until_ready(page)
         round_trip(page)
     else:
         source = _dinner("second" if then == "next form" else "", field)
-        _next_dinner(page, serve, source, 2, spent=typed if words == "sent" else None)
-    unsent = "" if words == "sent" else typed
-    in_field = {"reload": typed, "no form": None}.get(
-        then, unsent if field == "id" else ""
-    )
+        _next_dinner(page, serve, source, 2, left=None if in_field == typed else typed)
     if in_field is not None:
         expect(note).to_have_value(in_field)
     draft = panel_field(page).evaluate("box => box.value")
@@ -1941,9 +1942,9 @@ def test_only_unsent_words_outlive_their_form(browser, serve, field, words, then
 def test_words_sent_from_one_field_in_two_versions_are_both_gone(browser, serve):
     page = open_page(browser, live_url(serve(_dinner("first"))))
     _send_note(page, "Curry on Friday")
-    _next_dinner(page, serve, _dinner("second"), 2, spent="Curry on Friday")
+    _next_dinner(page, serve, _dinner("second"), 2, left="Curry on Friday")
     _send_note(page, "No mushrooms")
-    _next_dinner(page, serve, _dinner(""), 3, spent="No mushrooms")
+    _next_dinner(page, serve, _dinner(""), 3, left="No mushrooms")
     expect(panel_field(page)).to_have_js_property("value", "")
 
 

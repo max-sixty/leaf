@@ -301,7 +301,8 @@ export function splitEdges() {
 // stands beside it, since only those siblings' rules change.
 // Content a widget generates inside itself (`data-lf-gen` without `.lf-ui`), such as the
 // column a table gains for its answers, is what the author put the widget there to draw,
-// and its instructions say where it goes. Leaf's chrome (`.lf-ui`) counts there too.
+// and its instructions say where it goes. Leaf's chrome (`.lf-ui`) beside the page's
+// elements still counts there.
 // An inline box's children are its run of words, where the question is not which block
 // comes first or next, so a code block's highlighting or the mark ending a link's words
 // is not this.

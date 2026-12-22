@@ -15,7 +15,7 @@ import RepoFeedWidget, {
   CollectStories,
   RepoFeed,
   StoryAges,
-} from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";
+} from "../fixtures/pages/github-discoveries.page/widgets/lf-repo-feed.js";
 import { registerTestWidget } from "./test-widgets.mjs";
 
 registerTestWidget("lf-repo-feed", RepoFeedWidget);

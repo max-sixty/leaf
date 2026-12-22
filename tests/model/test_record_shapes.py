@@ -6,7 +6,6 @@ any shape of it stands, and the agent learns what an update left in a page
 import json
 import os
 import re
-import subprocess
 import threading
 
 import pytest
@@ -201,17 +200,16 @@ def test_a_watch_keeps_its_page_through_a_change_of_the_claims_shape(
         "resumed",
     ],
 )
-def test_a_session_takes_back_no_page_it_may_not_hold(claimed, monkeypatch, moved):
+def test_a_session_takes_back_no_page_it_may_not_hold(
+    claimed, dead_pid, monkeypatch, moved
+):
     """A hook claims again only a page the session's claim of another shape still
     holds: none that another session took under either Leaf, or took and released, or
     that a developer preview's own command serves. Nor does it claim for a session
     still living in another process. One that ended, or whose process exited, waits
     for its prompt, since a claim opens a turn."""
     if moved == "resumed":
-        # The claiming process has exited.
-        exited = subprocess.Popen(["true"])
-        exited.wait()
-        record_claim(claimed, pid=exited.pid)
+        record_claim(claimed, pid=dead_pid)
     claim_at_another_shape(claimed)
     if moved == "taken-here":
         record_claim(claimed, id="other")

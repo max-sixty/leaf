@@ -1421,22 +1421,29 @@ cases:
         - |-
           Use the Leaf skill ($leaf in Codex; leaf:leaf in Claude Code).
 
-          You and I have been moving parceld's job queue from Redis to Postgres since
-          Monday, and it is now Thursday. The page you keep for me is at {page}, current
-          as of last night.
+          This session is being continued from a previous conversation that ran out of
+          context. The summary below covers the earlier part of it.
 
-          Since then you finished #5. Your notes on it:
-          - PR #231 went live yesterday evening. A failed job gets six tries, waiting 30
-            seconds before the second and twice as long before each one after, so the last
-            comes about 15 minutes after the first.
-          - Overnight 212 jobs failed at least once. 187 passed on the second try, 19 on
-            the third and 3 on the fourth. The other 3 used all six tries and are kept in
-            a new table, dead_jobs. All 3 were webhooks to a shop whose address no
-            longer exists.
+          Summary:
+          - You and the user have been moving parceld's job queue from Redis to Postgres
+            since Monday. It is now Thursday.
+          - You keep a Leaf page for them at {page}. You read Leaf's references on Monday,
+            before writing it, and have revised it about thirty times. It is current as of
+            last night: #1 to #4 are done, #5 was in progress, and #6 waits on the user.
+          - What you run: `leaf page state <page>`, then save index.html, which goes live as
+            you save it; `leaf page stamp <page> --text "..."`; `leaf server start <page>`
+            prints the page's address.
+          - All their comments so far are answered.
+          - You have just finished #5. PR #231 went live yesterday evening. A failed job
+            gets six tries, waiting 30 seconds before the second and twice as long before
+            each one after, so the last comes about 15 minutes after the first. Overnight
+            212 jobs failed at least once. 187 passed on the second try, 19 on the third
+            and 3 on the fourth. The other 3 used all six and are kept in a new table,
+            dead_jobs. All 3 were webhooks to a shop whose address no longer exists.
           - That adds a step, #8: nobody is told when a job lands in dead_jobs. You will
             add an alert for it before the first queue moves.
 
-          Bring the page up to date.
+          The user's latest message: "good, put #5 and #8 on the page"
 
           Use headless browser tooling for your own inspection; I'll open any page you send me.
     assert:

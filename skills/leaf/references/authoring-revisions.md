@@ -68,10 +68,20 @@ heading. Remove those marks in the next revision you hand over.
 
 [SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
 goal: the page is the one you would write now for a reader arriving now. That reader
-needs one line from a finished step or an answered question, its outcome. Move any fact
-the open work rests on into that work, then delete the rest, including what earlier
-revisions folded away or put in a tab. The event log and earlier revisions keep it, and
-text left out of sight on the page still has to be kept true.
+needs one line from a finished step or an answered question, its outcome. The rest,
+folded text included, comes off the page, and the line links to a stamped version that
+still shows it:
+
+```html
+<li id="rehearsal">
+  Import rehearsal: 4.3 million rows in 3 h 05 min
+  (<a href="/versions/v4.html#rehearsal">both runs, in v4</a>).
+</li>
+```
+
+Stamped versions stay readable at their addresses and in the page's Versions list, so
+the reader loses nothing; stamp the page before cutting what no version shows yet. A
+fact the open work rests on moves into that work.
 
 Restructuring the page is an ordinary revision. Threads and user state follow ids
 (`page-authoring.md`, "Stable anchors"), so a passage you keep keeps its id wherever it

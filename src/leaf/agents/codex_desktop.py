@@ -22,22 +22,14 @@ ten-second discovery timeout on a client that doesn't reply. So `OWNER_TIMEOUT` 
 silence as no owner, and the adapter's queue carries that delivery without the wait.
 
 The start keeps the App Server delivery contract (`codex.start_app_server_delivery`),
-so the same input never runs twice. Leaf reserves the start (`codex.StartingOffer`)
-only once the app has named the chat's owner, and only a refusal made before the owner
-ran the request releases it: the router's `no-client-found`, which a version it doesn't
-know also gives, and the owner's `no-handler-for-request` and
+so the same input never runs twice. Only a refusal made before the owner ran the request
+leaves the delivery to the queue: the router's `no-client-found`, which a version it
+doesn't know also gives, and the owner's `no-handler-for-request` and
 `request-version-mismatch` (`REFUSALS`). Any other answer, a lost or unreadable one
 included, may follow a started turn, even the owner's own five-second
 `thread-follower-start-turn-timeout`, after which its start runs on. The chat's
-transcript settles such a start (`settle_desktop_start`), since the app records each
-turn's `leaf_delivery` tool output there (`codex.transcript_delivery_turn`). Leaf
-accepts the delivery in the turn that took it, or, once the page reads no turn of the
-chat as running (`codex_state.delivery_turn`, whose dated reading ages out a turn a
-crash left open) and `SETTLE_WINDOW` has passed with none, abandons it as unconfirmed
-(`codex.abandon_uncertain_delivery`) and doesn't send it again. Any adapter of the chat
-settles it, one a terminal resume started outside the app included. A reservation's
-record is written once, as the start is reserved, so its file's modification time
-dates it.
+transcript settles such a start (`codex_adapter.Offers`), since the app records each
+turn's `leaf_delivery` tool output there (`harnesses.codex.codex_entered`).
 
 This is the app's private protocol, and each request names the version the app's table
 gives its method. A message is a little-endian 32-bit length and then that much JSON.
@@ -62,30 +54,12 @@ import time
 import uuid
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
-from pathlib import Path
 
 from leaf.agents.app_server import START_TIMEOUT, AppServerRequestRejected
-from leaf.agents.codex import (
-    RECORD,
-    StartingOffer,
-    abandon_uncertain_delivery,
-    accept_codex_delivery,
-    begin_delivery_start,
-    delivery_records,
-    release_delivery_start,
-    start_app_server_delivery,
-    transcript_delivery_turn,
-)
-from leaf.agents.codex_state import delivery_lock_path, delivery_turn
-from leaf.agents.delivery import read_delivery
+from leaf.agents.codex import start_app_server_delivery
 from leaf.base.harnesses.codex import codex_home
-from leaf.base.sessions import session_record
-from leaf.base.state import flocked
 
 OWNER_TIMEOUT = 1
-# Longer than the router waits on a start (`START_TIMEOUT`), with room for the app to
-# load the chat first.
-SETTLE_WINDOW = 60
 REFUSALS = {"no-client-found", "no-handler-for-request", "request-version-mismatch"}
 
 
@@ -206,20 +180,17 @@ def _router() -> Generator[_Router]:
             yield router
 
 
-def start_desktop_delivery(session_id: str, payload: dict) -> None:
-    """Start `payload`'s turn in the desktop chat `session_id` and accept it there.
+def start_desktop_delivery(session_id: str, payload: dict) -> str:
+    """Start `payload`'s turn in the desktop chat `session_id` and return the turn's id.
 
-    Raise `DesktopUnavailable` where the app can't, leaving the offer for the queue,
-    and `codex.AppServerDeliveryUncertain` where a turn may have started, leaving the
-    start reserved for `settle_desktop_start`."""
+    Raise `DesktopUnavailable` where the app can't, leaving the delivery for the queue,
+    and `codex.AppServerDeliveryUncertain` where a turn may have started."""
     with ExitStack() as stack:
         try:
             router = stack.enter_context(_router())
             owner = router.owner(session_id)
         except (OSError, ValueError) as error:
             raise DesktopUnavailable(f"the app's router failed: {error!r}") from error
-        if not begin_delivery_start(session_id, payload["id"]):
-            return
         try:
             admitted = start_app_server_delivery(
                 lambda _method, params: router.start(owner, session_id, params),
@@ -227,35 +198,5 @@ def start_desktop_delivery(session_id: str, payload: dict) -> None:
                 payload,
             )
         except AppServerRequestRejected as error:
-            release_delivery_start(session_id, payload["id"])
             raise DesktopUnavailable(f"the app refused the start: {error}") from error
-    accept_codex_delivery(session_id, payload["id"], admitted["turn"])
-
-
-def settle_desktop_start(session_id: str) -> bool:
-    """Settle each start the chat reserved from its transcript, and return whether one
-    still stands unsettled, before which nothing else is offered."""
-    with flocked(delivery_lock_path(session_id)):
-        starting = [
-            (path, record)
-            for path, record in delivery_records(session_id)
-            if isinstance(record, StartingOffer)
-        ]
-    standing = False
-    for path, record in starting:
-        session = session_record(session_id)
-        transcript = (session or {}).get("transcript_path")
-        turn = (
-            transcript_delivery_turn(Path(transcript), path.stem, record.created_at)
-            if transcript
-            else None
-        )
-        if turn is not None:
-            accept_codex_delivery(session_id, path.stem, turn)
-        elif delivery_turn(session_id) is None and (
-            time.time() - RECORD.file(path).stat().st_mtime > SETTLE_WINDOW
-        ):
-            abandon_uncertain_delivery(session_id, read_delivery(path.stem))
-        else:
-            standing = True
-    return standing
+    return admitted["turn"]

@@ -493,12 +493,12 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
 
     # Only what the filter shows, and the field's Tab order reaches the press.
     editor.fill("f1")
-    expect(press).to_have_accessible_name("Collapse all files")
+    expect(press).to_have_accessible_name("Collapse the files shown")
     editor.press("Tab")
     expect(press).to_be_focused()
     page.keyboard.press("Enter")
     expect(folds.nth(1)).not_to_have_attribute("open", "")
-    expect(press).to_have_accessible_name("Expand all files")
+    expect(press).to_have_accessible_name("Expand the files shown")
     # A filter that shows nothing to open idles the press in its room, so the count
     # beside it does not move.
     count = diff.locator(".lf-diff-progress")

@@ -87,8 +87,8 @@ main :is(h1, h2, h3) {
   padding: 0;
   font-weight: 600;
 }
-/* A column for each number of heads, in the shaded part where it is at least as extreme
-   as the reader's coin, whose mark stands over its own column. */
+/* One column per number of heads, shaded where it is at least as extreme as the reader's
+   coin. The reader's mark stands over its own column. */
 #chart {
   position: relative;
   padding-block-start: 1.5rem;
@@ -183,7 +183,7 @@ main :is(h1, h2, h3) {
 }
 #coins .head {
   background: var(--ordinary);
-  color: var(--lf-card);
+  color: #111;
 }
 #readout {
   grid-column: 1 / -1;
@@ -226,11 +226,9 @@ main :is(h1, h2, h3) {
   margin-block: 0 var(--lf-sp-2);
 }
 .claim legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  margin-block-end: var(--lf-sp-2);
+  color: inherit;
+  font: inherit;
 }
 .claim .why {
   margin-block: var(--lf-sp-2) 0;

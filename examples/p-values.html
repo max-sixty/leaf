@@ -181,9 +181,8 @@
         <lf-playground id="quiz" submit-label="Send my answers">
           <div id="claims">
             <div class="claim" id="claim-chance" data-truth="false">
-              <p>p = 0.03 means there’s a 3% chance that H₀ is true.</p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>p = 0.03 means there’s a 3% chance that H₀ is true.</legend>
                 <label><input type="radio" name="chance" value="true" /> True</label>
                 <label><input type="radio" name="chance" value="false" /> False</label>
               </fieldset>
@@ -194,12 +193,11 @@
               </p>
             </div>
             <div class="claim" id="claim-definition" data-truth="true">
-              <p>
-                p = 0.03 means that if H₀ were true, results at least this extreme would
-                turn up 3% of the time.
-              </p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>
+                  p = 0.03 means that if H₀ were true, results at least this extreme
+                  would turn up 3% of the time.
+                </legend>
                 <label
                   ><input type="radio" name="definition" value="true" /> True</label
                 >
@@ -213,9 +211,8 @@
               </p>
             </div>
             <div class="claim" id="claim-proof" data-truth="false">
-              <p>p = 0.30 proves H₀ is true.</p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>p = 0.30 proves H₀ is true.</legend>
                 <label><input type="radio" name="proof" value="true" /> True</label>
                 <label><input type="radio" name="proof" value="false" /> False</label>
               </fieldset>
@@ -226,9 +223,8 @@
               </p>
             </div>
             <div class="claim" id="claim-size" data-truth="false">
-              <p>p = 0.001 means the effect is large.</p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>p = 0.001 means the effect is large.</legend>
                 <label><input type="radio" name="size" value="true" /> True</label>
                 <label><input type="radio" name="size" value="false" /> False</label>
               </fieldset>
@@ -239,11 +235,10 @@
               </p>
             </div>
             <div class="claim" id="claim-levels" data-truth="true">
-              <p>
-                With p = 0.03, you reject H₀ at the 5% level but not at the 1% level.
-              </p>
               <fieldset class="lf-radio-group">
-                <legend>Is it true?</legend>
+                <legend>
+                  With p = 0.03, you reject H₀ at the 5% level but not at the 1% level.
+                </legend>
                 <label><input type="radio" name="levels" value="true" /> True</label>
                 <label><input type="radio" name="levels" value="false" /> False</label>
               </fieldset>

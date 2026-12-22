@@ -115,8 +115,8 @@
         text-decoration: line-through;
       }
 
-      /* A year of one shift, a step a week, as tall as its takings: in a cell and large.
-         Both are drawn on one scale, £0 to £1,000. */
+      /* A year, a step a week. The shift charts, in a cell and large, share one scale, £0
+         to £1,000. */
       .weeks {
         display: block;
         width: 100%;
@@ -214,7 +214,7 @@
         const less = all.filter((input) => takes(input) < takes(pick)).length;
         const say = {
           name: `${name}${name.endsWith("lunch") ? "es" : "s"}`,
-          loss: `${pounds(takes(pick))} a week less`,
+          loss: `${pounds(takes(pick))} a week less.`,
           share: `${Math.round((100 * takes(pick)) / week)}%`,
           rank:
             less === 0
@@ -253,9 +253,9 @@
         <lf-playground id="shift" submit-label="Cut this shift" data-width="wide">
           <div id="week">
             <div>
-              <p id="loss" aria-live="polite">
+              <p id="loss" aria-live="polite" aria-atomic="true">
                 Without <span data-say="name">Wednesday afternoons</span> you’d take
-                <strong data-say="loss">£140 a week less</strong> That’s
+                <strong data-say="loss">£140 a week less.</strong> That’s
                 <span data-say="share">2%</span> of all you take.
                 <span data-say="rank">No other shift takes less.</span>
               </p>
@@ -277,6 +277,7 @@
                           type="radio"
                           name="shift"
                           value="Monday morning"
+                          aria-label="Monday morning, £367"
                           data-year="19179"
                           data-coffee="60"
                           data-drinks="12"
@@ -300,6 +301,7 @@
                           type="radio"
                           name="shift"
                           value="Monday lunch"
+                          aria-label="Monday lunch, £350"
                           data-year="23372"
                           data-coffee="26"
                           data-drinks="18"
@@ -323,6 +325,7 @@
                           type="radio"
                           name="shift"
                           value="Monday afternoon"
+                          aria-label="Monday afternoon, £179"
                           data-year="8918"
                           data-coffee="21"
                           data-drinks="9"
@@ -349,6 +352,7 @@
                           type="radio"
                           name="shift"
                           value="Tuesday morning"
+                          aria-label="Tuesday morning, £398"
                           data-year="20771"
                           data-coffee="63"
                           data-drinks="14"
@@ -372,6 +376,7 @@
                           type="radio"
                           name="shift"
                           value="Tuesday lunch"
+                          aria-label="Tuesday lunch, £374"
                           data-year="25398"
                           data-coffee="29"
                           data-drinks="19"
@@ -395,6 +400,7 @@
                           type="radio"
                           name="shift"
                           value="Tuesday afternoon"
+                          aria-label="Tuesday afternoon, £239"
                           data-year="12340"
                           data-coffee="28"
                           data-drinks="13"
@@ -421,6 +427,7 @@
                           type="radio"
                           name="shift"
                           value="Wednesday morning"
+                          aria-label="Wednesday morning, £385"
                           data-year="20781"
                           data-coffee="62"
                           data-drinks="12"
@@ -444,6 +451,7 @@
                           type="radio"
                           name="shift"
                           value="Wednesday lunch"
+                          aria-label="Wednesday lunch, £364"
                           data-year="24939"
                           data-coffee="27"
                           data-drinks="20"
@@ -467,6 +475,7 @@
                           type="radio"
                           name="shift"
                           value="Wednesday afternoon"
+                          aria-label="Wednesday afternoon, £140"
                           data-year="7515"
                           data-coffee="16"
                           data-drinks="7"
@@ -494,6 +503,7 @@
                           type="radio"
                           name="shift"
                           value="Thursday morning"
+                          aria-label="Thursday morning, £439"
                           data-year="22282"
                           data-coffee="71"
                           data-drinks="15"
@@ -517,6 +527,7 @@
                           type="radio"
                           name="shift"
                           value="Thursday lunch"
+                          aria-label="Thursday lunch, £425"
                           data-year="27439"
                           data-coffee="31"
                           data-drinks="22"
@@ -540,6 +551,7 @@
                           type="radio"
                           name="shift"
                           value="Thursday afternoon"
+                          aria-label="Thursday afternoon, £251"
                           data-year="12862"
                           data-coffee="29"
                           data-drinks="13"
@@ -566,6 +578,7 @@
                           type="radio"
                           name="shift"
                           value="Friday morning"
+                          aria-label="Friday morning, £446"
                           data-year="24592"
                           data-coffee="71"
                           data-drinks="15"
@@ -589,6 +602,7 @@
                           type="radio"
                           name="shift"
                           value="Friday lunch"
+                          aria-label="Friday lunch, £429"
                           data-year="30247"
                           data-coffee="32"
                           data-drinks="22"
@@ -612,6 +626,7 @@
                           type="radio"
                           name="shift"
                           value="Friday afternoon"
+                          aria-label="Friday afternoon, £260"
                           data-year="14373"
                           data-coffee="29"
                           data-drinks="14"
@@ -638,6 +653,7 @@
                           type="radio"
                           name="shift"
                           value="Saturday morning"
+                          aria-label="Saturday morning, £660"
                           data-year="33454"
                           data-coffee="104"
                           data-drinks="23"
@@ -661,6 +677,7 @@
                           type="radio"
                           name="shift"
                           value="Saturday lunch"
+                          aria-label="Saturday lunch, £854"
                           data-year="42494"
                           data-coffee="57"
                           data-drinks="38"
@@ -684,6 +701,7 @@
                           type="radio"
                           name="shift"
                           value="Saturday afternoon"
+                          aria-label="Saturday afternoon, £386"
                           data-year="19457"
                           data-coffee="45"
                           data-drinks="21"
@@ -763,8 +781,8 @@
           Your weekday lunches are a bigger problem than which shift to drop. Until 10
           October you sold about 45 items of food at lunch on a weekday, and since
           Monday 12 October it has been about 30. Together the five lunches now take
-          £700 a week less, five times what a Wednesday afternoon brings in, and £7,000
-          less so far.
+          £700 a week less. That’s five times what a Wednesday afternoon brings in, and
+          it comes to £7,000 so far.
         </p>
         <figure id="lunch-figure">
           <figcaption>

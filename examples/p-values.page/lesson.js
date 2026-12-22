@@ -21,6 +21,9 @@ const keepsHtml = (node, html) => {
 };
 const count = (n) => n.toLocaleString("en-GB");
 
+/* What the page says before enough coins are tossed, as its markup words it. */
+const opening = $("say").innerHTML;
+
 /* How many coins landed on each number of heads, and the tosses of the latest one. */
 let tally;
 let last;
@@ -77,10 +80,7 @@ function drawLab() {
   /* The p-value comes with enough coins to see it in, and then follows the slider. */
   if (coins < 100) {
     keepsText($("pval"), "p = ?");
-    keepsHtml(
-      $("say"),
-      "What share of fair coins lands in the shaded part, at least as extreme as yours? Toss enough of them and that share settles at the <strong>p-value</strong>.",
-    );
+    keepsHtml($("say"), opening);
     return;
   }
   const p = sum(chance.filter((_, heads) => isExtreme(heads)));

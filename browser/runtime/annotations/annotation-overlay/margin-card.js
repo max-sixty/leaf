@@ -470,9 +470,6 @@ export function createMarginCard({
 
 
 
-
-
-
  ) {
   // Where the card stands for the thread the opening puts in it (margin-place.js,
   // `CardIntent`): the row and index it stands at, and how it was opened, kept for the
@@ -1876,21 +1873,5 @@ export function createMarginCard({
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector             (".lf-page-thread") ?? null,
-    replying: () => {
-      const card = cardElement();
-      return (
-        under(focused(readAtom), card) &&
-        Boolean(closestAcross(focused(readAtom), REPLY_BOX))
-      );
-    },
-    hasPlacement: () => {
-      const shown = readAtom(shownCardAtom);
-      const control = openerControl(readAtom);
-      return Boolean(
-        shown &&
-        control &&
-        threadCardPlace(shown.entry, shown.item.thread, control).place,
-      );
-    },
   };
 }

@@ -42,6 +42,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
+import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
@@ -184,7 +185,7 @@ export const pageStartup = ({
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
         const openThreadAtom: Atom.Atom<OpenThread | null> = Atom.make((get) => {
-          const open = threadDestinations.drawn(get);
+          const open = whereDrawn(get);
           return open?.at === "primary" || open?.at === "card"
             ? { id: open.id, reader: open.at }
             : null;

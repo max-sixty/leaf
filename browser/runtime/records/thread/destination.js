@@ -77,7 +77,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Context, Layer, Schema } from "/vendor/effect-ui.js";
+import { Atom, Layer, Schema } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
@@ -91,7 +91,12 @@ import { renderedUnder } from "../../lib/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";
-import {                createStateAtom, readAtom, stateOf } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  readAtom,
+  stateOf,
+} from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
 
@@ -359,16 +364,9 @@ export const openingMoves = Atom.make((get)                 => ({
   seats: get(seatedThreadsAtom),
 })).pipe(Atom.withEquality                (sameFields));
 
-/** The page's thread opening with the readings that need the page's inventory
- *  (`createThreadDestinations`), which the application makes before its owners and
- *  provides at the root, so a Layer acquires it as it is built. */
-export class ThreadOpening extends Context.Service
-
-
- ()("leaf/ThreadOpening") {}
 /** The readings of the opening that need where placement puts a thread (`placedAt`,
  *  `placeFirst`, which a test replaces) and the threads at a page node (`threadIdsAt`,
- *  the inventory's), with the opening's acts beside them. */
+ *  the inventory's), which the application makes before its owners. */
 export function createThreadDestinations({
   placedAt = placedThread,
   placeFirst = placeUnread,
@@ -508,21 +506,6 @@ export function createThreadDestinations({
 
   return {
     layer,
-    drawn,
-    drawnNow,
-    handedOn,
-    moves: openingMoves,
-    attachPrimary,
-    supplyCard,
-    primaryNow,
-    card: marginCardNow,
-    primaryOwner,
-    primaryTakes,
-    record,
-    release,
-    leave,
-    advance,
-    handOn,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer
     // resolves, and for one Leaf placed in the primary while the page draws its place

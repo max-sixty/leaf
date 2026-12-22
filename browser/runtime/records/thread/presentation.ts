@@ -162,7 +162,6 @@ export function createThreadPresentation({
   // a second while one holds it (records/thread/destination.js, `attachPrimary`).
   attachPrimary: (presentation: PrimaryPresentation) => () => void;
 }) {
-
   declareOutletSide(surfaceView.composition);
 
   // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own

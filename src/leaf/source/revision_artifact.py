@@ -47,6 +47,7 @@ from leaf.base.files import (
     revision_event,
 )
 from leaf.base.findings import Finding, note
+from leaf.base.locations import located, location_is_within, path_location
 from leaf.base.page_memory import Slot, Stamped, memo, once
 from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import (
@@ -668,11 +669,26 @@ def manifest_path(page_dir: Path, name: str) -> Path:
     return page_dir / REVISIONS_DIR / (name.partition("-")[2] + ".json")
 
 
+def _refuse_outside(page_dir: Path, name: str, files) -> None:
+    """Refuse a page whose revision `name` reaches any of `files` outside its
+    `revisions/`, by what the log or a manifest names or through a symlink, since the
+    page's directory may have been edited by hand."""
+    root = path_location(page_dir / REVISIONS_DIR)
+    for file, at in located(files):
+        if not location_is_within(at, root):
+            raise PageUnreadable(
+                f"{name}, a revision its log names, holds {file}, which leads out of"
+                f" its `{REVISIONS_DIR}/`",
+                page_dir,
+            )
+
+
 def _read_stored(page_dir: Path, name: str, path: Path) -> bytes:
     """What the revision the log names `name` holds in the file `path`. A page without
     it, as one copied without its `revisions/`, is unreadable rather than gone, which is
     how a reader of all a session's pages takes a missing file
     (`refusals.reading_page`)."""
+    _refuse_outside(page_dir, name, [path])
     try:
         return path.read_bytes()
     except FileNotFoundError as error:
@@ -904,7 +920,7 @@ def latest_title(page_dir: Path) -> tuple[int | None, str]:
     revision = latest_revision(page_dir)
     if revision is None:
         return None, ""
-    return revision, read_revision(page_dir, revision).document.authoring.title.strip()
+    return revision, read_revision(page_dir, revision).document.title
 
 
 class _Readings:
@@ -1042,16 +1058,16 @@ def _materialize(page_dir: Path, name: str) -> RevisionArtifact:
     """Read one immutable revision's manifest and retain its exact resource paths."""
     manifest_bytes = _read_stored(page_dir, name, manifest_path(page_dir, name))
     manifest = json.loads(manifest_bytes)
+    resources = {
+        logical: Resource(_stored(page_dir, digest, logical), resource_type(logical))
+        for logical, digest in manifest["resources"].items()
+    }
+    _refuse_outside(
+        page_dir, name, [resource.content for resource in resources.values()]
+    )
     return RevisionArtifact(
         _read_stored(page_dir, name, _stored(page_dir, manifest["html"], "index.html")),
-        MappingProxyType(
-            {
-                logical: Resource(
-                    _stored(page_dir, digest, logical), resource_type(logical)
-                )
-                for logical, digest in manifest["resources"].items()
-            }
-        ),
+        MappingProxyType(resources),
         manifest_bytes,
         page_dir,
     )

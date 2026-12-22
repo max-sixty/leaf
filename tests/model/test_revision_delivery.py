@@ -718,7 +718,7 @@ def test_a_host_marks_the_delivered_document_where_it_asks(explicit_html):
     assert find_result_7 is not None
     assert "data-lf-contained" in find_result_7.attrs
     assert "inert" in find_result_7.attrs
-    assert served.authoring.title == "T" and "<p>Text.</p>" in delivered
+    assert served.title == "T" and "<p>Text.</p>" in delivered
 
 
 def test_stylesheet_cors_mark_preserves_an_unquoted_trailing_slash():

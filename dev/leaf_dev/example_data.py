@@ -117,7 +117,7 @@ def catalog_sources(root: Path = ROOT) -> list[Path]:
 def document_metadata(source: Path) -> tuple[str, str]:
     """The authored title and description a page's link card and catalog caption show."""
     parsed = SourceDocument(source.read_text(encoding="utf-8"))
-    title = parsed.authoring.title.strip()
+    title = parsed.title
     description = next(
         (
             (meta["content"] or "").strip()

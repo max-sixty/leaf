@@ -15,8 +15,8 @@ from stat import S_ISDIR, S_ISREG
 from leaf.base.event_reader import revision_events
 from leaf.base.locations import path_location
 from leaf.base.refusals import Refused
-from leaf.base.schema import VERSION_NAME
-from leaf.base.state import replace_bytes
+from leaf.base.schema import PAGE_WRITTEN, VERSION_NAME
+from leaf.base.state import record_name, replace_bytes
 
 # The name an atomic write stages under, beside its target, for the moment before the
 # rename (`replace_files` below). A reader of the directory looks past it: it is not yet
@@ -188,6 +188,33 @@ def require_revision(page_dir: Path) -> int:
     if revision is None:
         raise Refused(missing_revision(page_dir))
     return revision
+
+
+def stray_link(page_dir: Path) -> Path | None:
+    """A symbolic link in a page's directory under a name Leaf alone writes
+    (`schema.PAGE_WRITTEN`), or None. Leaf makes none, and what it wrote through one
+    would go wherever the link leads, so a command naming the page refuses it, as does
+    whatever writes the page's layer record (`refuse_stray_link`)."""
+    try:
+        with os.scandir(page_dir) as entries:
+            return next(
+                (
+                    page_dir / entry.name
+                    for entry in entries
+                    if entry.is_symlink() and record_name(entry.name) in PAGE_WRITTEN
+                ),
+                None,
+            )
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def refuse_stray_link(page_dir: Path) -> None:
+    if link := stray_link(page_dir):
+        raise Refused(
+            f"{link} is a symbolic link, and Leaf keeps the page's own files there;"
+            " put what it leads to in its place, or remove it"
+        )
 
 
 def version_revisions(events: list) -> dict[int, int]:

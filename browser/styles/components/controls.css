@@ -1471,11 +1471,11 @@ input[data-lf-voice="leaf"]::placeholder {
   /* The raised face a pressable entry wears, beneath any pulse that rings it. */
   --lf-entry-lift: 0 1px 0 var(--lf-border), var(--lf-raise-1);
 }
-/* A margin entry carries one of three promises on the same paper surface.
-   An action's heavier ring and lower shadow say this press acts now; a disclosure's
-   firmer single ring says it opens context; read-only status keeps only the page's
-   ghost hairline. All three keep one silhouette and one place in the cluster,
-   while the static status alone has no raised or responsive material. */
+/* A margin entry carries one of three promises. An action's heavier ring and lower
+   shadow say this press acts now; a disclosure's firmer single ring says it opens
+   context. A status presses nothing, so it wears no control's outline, which would
+   read as a press still owed: its symbol stands bare in the entry's place, as a
+   status icon does beside a list row. */
 .lf-margin-face[data-lf-behavior="action"] {
   border-width: 2px;
   color: var(--lf-entry-ink, var(--lf-ink));
@@ -1496,7 +1496,8 @@ input[data-lf-voice="leaf"]::placeholder {
   box-shadow: var(--lf-entry-lift);
 }
 .lf-margin-face[data-lf-behavior="status"] {
-  border-color: var(--lf-rule);
+  border-color: transparent;
+  background: transparent;
   color: var(--lf-entry-ink, var(--lf-ink-2));
   box-shadow: none;
   cursor: default;
@@ -1510,8 +1511,7 @@ input[data-lf-voice="leaf"]::placeholder {
   > :is(.lf-margin-entry-icon, .lf-margin-entry-glyph) {
   color: var(--lf-danger-ink);
 }
-/* Pointer and hover feedback belong to interactive offers. A status keeps its ghost
-   ring in the page-map walk, while its hand and hover response go. */
+/* Pointer and hover feedback belong to interactive offers, so a status has neither. */
 .lf-margin-face:is(button, [role="button"]):not([data-lf-behavior="status"]):not(
     :disabled
   ):not([aria-disabled="true"]) {
@@ -1671,12 +1671,14 @@ input[data-lf-voice="leaf"]::placeholder {
    The pin is where the row stands, which margin-layout.js writes on it
    (`data-lf-place`), rather than a look an entry chooses.
    Shape and face identify placement, not whether a press acts, opens context, or does
-   nothing, so one edge and one ink serve every behavior. Glyphs and labels retain each
-   entry's meaning. Overflow and revealed actions use this same face. The pin supplies
-   its ink through --lf-entry-ink, so the shared entry states retain it. */
+   nothing, so one edge, one ground and one ink serve every behavior, a bare status's
+   included. Glyphs and labels retain each entry's meaning. Overflow and revealed
+   actions use this same face. The pin supplies its ink through --lf-entry-ink, so the
+   shared entry states retain it. */
 [data-lf-place="pin"] .lf-margin-face {
   border-radius: var(--lf-r) var(--lf-r) var(--lf-r) 0;
   border: 1px solid var(--lf-border);
+  background: var(--lf-entry-tint, var(--lf-paper));
   --lf-entry-ink: var(--lf-ink-2);
   box-shadow: var(--lf-raise-1);
 }

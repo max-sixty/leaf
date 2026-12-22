@@ -174,9 +174,9 @@ asking widget such as `<lf-options id="…">` with `<lf-option id="…">` childr
 listing options in prose. A press answers faster than typing and waits on On Me by itself.
 Put the question, shared facts, and your reasoning in the message text, and each option's unique
 effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
-what choosing them does, mark your advice with `recommended` (`authoring-on-me.md`, "What
-a question holds"), and write in your own voice (“I” = you, “you” = user: “Hold it until
-you've read it”):
+what choosing them does, mark your advice with `recommended` (`leaf page reference <page>
+lf-option`), and write in your own voice (“I” = you, “you” = user: “Hold it until you've
+read it”):
 
 ```bash
 leaf thread reply <answer.ref> --question <<'EOF'

@@ -240,12 +240,13 @@ it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `worker/README.md` for `leaf.page`).
 
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
-`notes/` holds research the work draws on and plans for designs under way; once a design
-lands, its contract moves beside the code and its note is deleted. Open work, parked
-designs included, lives in GitHub issues. Keep tool config under `.config/` unless a
-tool requires a root file. Commit no binary or large file apart from generated `vendor/`
-bundles; publish images to `max-sixty/leaf-assets` as part of the change, without
-separate approval (`dev/leaf_dev/leaf_assets.py`).
+`notes/` holds research the work draws on and plans for designs under way. Work being
+built on a branch keeps its contract in its own code rather than in a note, and a
+design's note is deleted once the design lands. Open work, parked designs included,
+lives in GitHub issues. Keep tool config under `.config/` unless a tool requires a root
+file. Commit no binary or large file apart from generated `vendor/` bundles; publish
+images to `max-sixty/leaf-assets` as part of the change, without separate approval
+(`dev/leaf_dev/leaf_assets.py`).
 
 ### Where instructions live
 
@@ -284,9 +285,11 @@ In shipped text and agent instructions, a review reports these defects:
   change;
 - a sentence its reader can parse only on a second read (undefined coined terms, vague
   pronouns, or a rule joined to its mechanism and exceptions);
-- how a rule came to be;
-- on the site's pages (`docs/`), a story or thesis heading where a topic's name belongs,
-  or an opening sentence that restates its heading.
+- how a rule came to be.
+
+On the site's pages (`docs/`), a review reports a sentence that takes a second read, a
+story or thesis heading where a topic's name belongs, and an opening sentence that
+restates its heading.
 
 ## Cross-runtime invariants
 
@@ -330,13 +333,13 @@ declared fact, and name a package's widget only as an example. Packages, tests a
 ### Keep the package interface small
 
 Bundled packages use only the public package interface (`packages/AGENTS.md`, "The
-package interface"); `browser/runtime/lib/` is shared web code outside it. The interface
-sprawls through additions that each look reasonable alone. Prioritize parsimony of the
-interface; keep its cardinality low. Adding one name with which Leaf does some work
-itself can leave authors less to learn than a rule that every widget needing the work
-must follow. Meet each widget need with the smallest interface possible
-(`packages/AGENTS.md`, "A widget's need of Leaf"); a smaller interface is worth a small
-visible difference.
+package interface"); `browser/runtime/lib/` is shared web code outside the interface, so
+adding a module there needs no approval. The interface sprawls through additions that
+each look reasonable alone. Prioritize parsimony of the interface; keep its cardinality
+low. Adding one name with which Leaf does some work itself can leave authors less to
+learn than a rule that every widget needing the work must follow. Meet each widget need
+with the smallest interface possible (`packages/AGENTS.md`, "A widget's need of Leaf");
+a smaller interface is worth a small visible difference.
 
 ### Wait for the event that ends the work
 

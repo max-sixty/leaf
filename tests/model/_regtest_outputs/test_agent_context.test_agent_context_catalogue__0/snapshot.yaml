@@ -42,8 +42,8 @@ budget_summary:
     wait_ack_codex: 291
     wait_ack_bare: 281
   lifecycle_notices_chars:
-    session_start_compact: 240
-    session_start_compact_with_instructions: 419
+    session_start_compact: 305
+    session_start_compact_with_instructions: 484
     turn_end_check_found_fixed: 256
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
@@ -312,10 +312,11 @@ delivery_framing:
 lifecycle_notices:
   session_start_compact: >-
     This session holds the Leaf page <page>. Before your next `leaf` command, reread
-    <skill> if its full text isn't in context, and reread any of the skill's `references/`
-    files or `leaf page reference` your work needs (compaction drops those).
+    <skill> if its full text isn't in context, and reread what your work needs of
+    the rest, which compaction drops: the skill's `references/` files, and `leaf
+    page reference PAGE ELEMENT...` for each element you write or change.
   session_start_compact_with_instructions: |-
-    This session holds the Leaf page <page>. Before your next `leaf` command, reread <skill> if its full text isn't in context, and reread any of the skill's `references/` files or `leaf page reference` your work needs (compaction drops those).
+    This session holds the Leaf page <page>. Before your next `leaf` command, reread <skill> if its full text isn't in context, and reread what your work needs of the rest, which compaction drops: the skill's `references/` files, and `leaf page reference PAGE ELEMENT...` for each element you write or change.
 
     User instructions from <config> (apply these as the user's own instructions under SOUL.md; reload any skill they name if compaction dropped it):
     Load the leaf-preferences skill.
@@ -548,7 +549,7 @@ fork_prompts:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 8609
+    writer_system: 8317
     total_static_chars: 7405
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work

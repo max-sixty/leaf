@@ -3971,14 +3971,11 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
 
     reading = leaf("page", "reference", page)
     assert reading.exit_code == 0, reading.output
-    vocab_instructions = json.loads(reading.output)["$instructions"]
-    assert list(vocab_instructions) == ["author", "reviewer", "worker"]
-    assert list(vocab_instructions["author"]) == ["solo", "night"]
-    assert vocab_instructions == {
-        "author": instructions,
-        "reviewer": {"night": "Check the contrast.\n"},
-        "worker": {"solo": "Report the result.\n"},
-    }
+    solo, night = (
+        "# The `solo` package\n\nUse one",
+        "# The `night` package\n\nUse after",
+    )
+    assert 0 <= reading.output.index(solo) < reading.output.index(night)
 
     revendored = leaf("page", "init", page)
     assert revendored.exit_code == 0, revendored.output

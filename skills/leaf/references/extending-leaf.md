@@ -48,7 +48,7 @@ Every file is optional: `registry.json`, `theme.css`, `defaults.css`,
 `widget-shadow.css`, `overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top
 heading; `author.md`'s first paragraph is `leaf package list`'s summary), `widgets/`,
 `vendor/`, and `scripts/`. `--package` takes a bare name or a relative/`~` path (copied
-into `<page>/packages/`). Registries merge in order (kernel, `default`, selected; later
+into `<page>/packages/`). A theme built on another is selected after it. Registries merge in order (kernel, `default`, selected; later
 entries replace whole; `$` maps merge one level; `null` deletes).
 
 ### Declaring a widget
@@ -57,11 +57,11 @@ Non-`$` keys in `registry.json` declare `lf-*` tags with `description`, a valid
 `example`, and optional `attributes` (boolean attributes use HTML presence; others are
 strings), `owners`, `content` (`"markup"`, `"members"`, `"data"`, `"markdown"`,
 `"empty"`), `verbs`, `awaits`, `inputs`, `outputs`, `views`, `bound`, `visual`,
-`refers`, or `instructions`, whose first paragraph every author of a page reads and whose
-others print when they name the tag (`leaf page reference PAGE lf-signoff`). Leaf supplies `"type": "object"`,
-`"additionalProperties": false`, standard global attributes, and `id` as a string, and
-auto-requires `id` on any tag declaring `verbs`, `awaits`, `views`, `reading-role`, or
-`visual`.
+`refers`, or `instructions` (what every use needs first, then a paragraph for each
+rarer one, which prints only for an author who names the tag). Leaf supplies
+`"type": "object"`, `"additionalProperties": false`, standard global attributes, and
+`id` as a string, and auto-requires `id` on any tag declaring `verbs`, `awaits`,
+`views`, `reading-role`, or `visual`.
 
 - **CSS-only widgets** need only `registry.json` and CSS — omit `widgets/<tag>.js` and
   omit `verbatim` (comments already quote across un-upgraded markup).
@@ -453,9 +453,6 @@ outlet an `id`.
 
 ### Cascade layers, sheets, and tokens
 
-A theme that builds on a bundled one is selected after it (`--package ui --package
-./brand`) and states only what it changes.
-
 Stylesheets apply in cascade layers (`lf-theme` for `theme.css`, `lf-base` for
 `defaults.css` and `widget-shadow.css`, `lf-layouts`, `lf-overrides`, `lf-state`; shadow
 trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`,
@@ -479,8 +476,7 @@ light-DOM stylesheets omit `outline`. `--lf-block-frame` trims first and last ch
 authored blocks trims the adjacent top margin itself
 (`lf-tag > .part + * { margin-block-start: 0 }`). Disable hover and active styles under
 `[data-lf-exhibit]`. When a theme supports both colour schemes, check both in
-`page check --render` screenshots
-([page-checkpoints.md](page-checkpoints.md#a-longer-review)).
+`page check --render` screenshots.
 
 ### Leaf's chrome
 

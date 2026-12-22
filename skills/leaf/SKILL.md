@@ -126,12 +126,11 @@ Read `references/handoff.md` to serve and hand over the page.
 
 ## Respond to input
 
-Read `references/conversation-loop.md` ("Delivered event batches"),
-`references/harnesses.md`, `references/handoff.md` (for the final chat reply if it is no
-longer in context), and, for user messages, `references/threads.md`. Answer every
-event as they say. Say what you are doing before you do it
-(`references/conversation-loop.md`, "When to write").
-Continue the existing page; it needs no new initialization or handoff.
+An update arrives as a delivery. Each event's `handling` says how to answer it, with the
+commands to run, and a command's `--help` gives its flags. Those are enough to start on
+most updates, so begin with what they ask and open a reference when its condition under
+**Continue after input** arises. Continue the existing page; it needs no new
+initialization or handoff.
 
 Whenever the user returns, the page should be the one you would write today for the
 work as it now stands. Each time the work moves on, as when the user redirects it,
@@ -229,13 +228,10 @@ summary from before a compaction, doesn't carry its rules.
 - `references/conversation-loop.md`: when starting work that runs past the current turn
   (background work, external waits, or multi-step work that continues after the user
   answers), updating an existing task or plan, delegating work, asking the user to do
-  something no widget answers, processing a delivered event batch, reading what the
-  user has seen and the browser tabs they have open, or showing several contributors'
-  activity.
-- `references/harnesses.md`: when a delivery arrives, when a sandbox blocks `leaf`, or
-  when handing a thread message or page work to a subagent.
-- `references/threads.md`: before opening, naming, replying to, editing,
-  summarizing or resolving a thread.
+  something no widget answers, or showing several contributors' activity.
+- `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
+  message or page work to a subagent.
+- `references/threads.md`: before opening, editing, summarizing or resolving a thread.
 - `references/page-checkpoints.md`: before a pre-handover review, stamping,
   or ending a page.
 

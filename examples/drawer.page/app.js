@@ -79,6 +79,11 @@ function trace({ open, curve: [x1, y1, x2, y2] }) {
   return `${d}L240 24`;
 }
 
+function plot(selector, d) {
+  const path = document.querySelector(selector);
+  if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+}
+
 // Restored settings also change the fields on load; only a hand on the controls replays.
 let touched = false;
 for (const kind of ["pointerdown", "keydown"])
@@ -99,8 +104,8 @@ function draw() {
   const slow = field("speed") === "quarter" ? 4 : 1;
   style("frame-existing", slow === 1 ? "" : css(EXISTING, slow));
   style("frame-proposed", css(now, slow));
-  document.querySelector("#curve .was").setAttribute("d", trace(EXISTING));
-  document.querySelector("#curve .now").setAttribute("d", trace(now));
+  plot("#curve .was", trace(EXISTING));
+  plot("#curve .now", trace(now));
   // Replay when the opening changes, once the hand pauses.
   const key = JSON.stringify([now.open, now.curve, now.scrim]);
   if (touched && last && key !== last) {

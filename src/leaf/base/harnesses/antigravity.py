@@ -92,7 +92,9 @@ class AntigravityHarness(EnvironmentHarness):
     start, `> 0` after tool calls), runs outside the terminal sandbox, and injects
     context via `injectSteps`. `Stop` fires on turn completion and can continue the
     turn via `{"decision": "continue", "reason": ...}` (non-`NO_TOOL_CALL` endings
-    such as `USER_CANCELED` map to `Interrupt` so Leaf never fights cancellation).
+    such as `USER_CANCELED` map to `Interrupt` so Leaf never fights cancellation). A
+    hook that prints nothing lets either go on, as `{"decision": "allow"}` does a Stop
+    (measured at agy 1.5.25).
 
     In Antigravity App, `product.v1.ConversationService/GetConversation` reports the
     conversation's own turn state and title (`session_name`), while
@@ -224,12 +226,6 @@ class AntigravityHarness(EnvironmentHarness):
         if event == "Stop":
             return {"decision": "continue", "reason": message}
         return {"injectSteps": [{"systemMessage": {"systemMessage": message}}]}
-
-    @classmethod
-    def hook_empty(cls, event: str) -> dict | None:
-        if event in ("Stop", "Interrupt"):
-            return {"decision": "allow"}
-        return {}
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "Leaf's Antigravity hooks put them in your context at your next turn."

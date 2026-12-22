@@ -508,7 +508,7 @@ def margin_entries(base) -> None:
     """Draw every margin entry's face, and write a Leaf page of them side by side."""
     os.environ.update(linux_font_environment())
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-margin-entries-") as built:
+    with tempfile.TemporaryDirectory(dir=out) as built:
         scratch = Path(built)
         source = scratch / "entries.html"
         source.write_text(fixture(), encoding="utf-8")

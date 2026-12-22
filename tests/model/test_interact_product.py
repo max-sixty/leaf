@@ -834,9 +834,9 @@ def test_a_refusal_survives_a_result_thrown_away(tmp_path, redirect, refusal):
     # A pipeline exits as its last command does.
     assert done.returncode == (0 if "|" in redirect else 1), shown
     if refusal == "json":
-        assert "is not an initialized page" in json.loads(shown)["error"]
+        assert "no page at" in json.loads(shown)["error"]
     elif refusal == "words":
-        assert f"leaf: {page} is not an initialized page" in shown
+        assert f"leaf: no page at {page}" in shown
     else:
         assert shown == ""
 

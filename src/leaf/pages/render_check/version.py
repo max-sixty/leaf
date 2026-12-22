@@ -22,7 +22,6 @@ from leaf.pages.render_check.readings import (
     thread_findings,
 )
 from leaf.pages.render_check.scheme import (
-    answer_reports,
     collect_page_exceptions,
     console_finding,
     rendered_revision,
@@ -42,7 +41,7 @@ from leaf.source.render_probes import (
     close_render_page,
     evaluate_probe,
     install_window_errors,
-    observe_output_documents,
+    observe_outputs,
     one_frame,
     open_render_page,
     output_values,
@@ -160,15 +159,11 @@ def _render_page(
 
     page.on("console", console_message)
     collect_page_exceptions(page, errors)
-    # The runtime writes each report to the console too, which is where this reading
-    # takes it, unless it is the page-code reading's too.
     code = PageCode(page) if page_code is not None else None
-    if code is None:
-        answer_reports(page)
     devtools = DevtoolsIssues(page)
     install_window_errors(page, window_error)
     try:
-        observe_output_documents(page)
+        observe_outputs(page)
         response = page.goto(asked_again(url))
         # A refused document has no probe to run. Only some browsers also report
         # the status on the console, and page code can print the same words.

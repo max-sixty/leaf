@@ -6,7 +6,8 @@ state projection. Each unguessable child path is a capability for that child's
 ordinary document, captured dependencies, and APIs. It grants no parent routes.
 Browser updates enter the ordinary page event door. Each page owns its child
 capabilities; releasing one drops its whole subtree. Admitted requests retain their
-samples until delivery ends, and the last reference cleans each temporary directory.
+samples until delivery ends, and the last reference cleans each temporary directory, as
+does the server's end (`server_lifetime.exit_serving`).
 Nothing reads one after a crash, so revisions are staged without fsync
 (`revision_artifact.Disposable`).
 """

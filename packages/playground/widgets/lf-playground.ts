@@ -87,7 +87,7 @@ import {
 type Json = Schema.Json;
 type Configuration = Readonly<Record<string, Json>>;
 
-const NAME = /^[\w-]+$/;
+const CSS_NAME = /^[\w-]+$/;
 const PAUSE_MS = 1000;
 const ONE_PRESS = [
   ".lf-playground-preset",
@@ -585,17 +585,9 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
       form === sent && isField(node) ? [node.attrs.name!] : [],
     ),
   );
-  const readable = (name: string) => {
-    if (!NAME.test(name))
-      throw new Error(
-        `field name ${name} needs letters, digits, hyphens and underscores alone`,
-      );
-  };
   for (const { node } of submitting) {
     const { name } = node.attrs;
-    if (!name) continue;
-    readable(name);
-    if (names.has(name))
+    if (name && names.has(name))
       throw new Error(`${name} names both a field and a submit button`);
   }
   for (const { node, form } of owned) {
@@ -603,7 +595,6 @@ function readForms(children: readonly SourceNode[]): ParsedForms {
     if (form === sent && name && attrOf(node, "type") === "file")
       throw new Error(`field ${name} is a file, which a choice can't hold`);
     if (!isField(node) || (form !== sent && names.has(name))) continue;
-    readable(name);
     controls.set(name, [...(controls.get(name) ?? []), node]);
   }
   const fields = [...controls].map(([name, each]) =>
@@ -892,19 +883,16 @@ function restore(model: Model, fields: readonly Field[], props: Props) {
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
   const local = unrecorded(props, model);
   const adopted = keptKey !== model.keptKey && !same(local, kept);
-  const candidate: Record<string, unknown> = { ...recorded };
-  const retained: Record<string, boolean> = {};
-  for (const [name, value] of Object.entries(adopted ? kept : local)) {
-    if (!sent.includes(name)) {
-      candidate[name] = value;
-      continue;
-    }
-    // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
-    const needsSend = adopted || model.retained[name] === true;
-    if (needsSend && same(recorded[name], value)) continue;
-    candidate[name] = value;
-    retained[name] = needsSend;
-  }
+  // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
+  const needsSend = (name: string) => adopted || model.retained[name] === true;
+  const edits = Object.entries(adopted ? kept : local).filter(
+    ([name, value]) =>
+      !(sent.includes(name) && needsSend(name) && same(recorded[name], value)),
+  );
+  const candidate = { ...recorded, ...Object.fromEntries(edits) };
+  const retained = Object.fromEntries(
+    edits.flatMap(([name]) => (sent.includes(name) ? [[name, needsSend(name)]] : [])),
+  );
   // Each field's value, or its default where that holds none the field can.
   const values = Object.fromEntries(
     fields.map((field) => {
@@ -1922,6 +1910,7 @@ export const Playground = Html.component({
     const attributes: Record<string, string> = {};
     const properties: Record<string, string> = {};
     for (const field of fields) {
+      if (!CSS_NAME.test(field.name)) continue;
       const held = model.values[field.name];
       const value = words(held === undefined ? field.initial : held);
       const property = `--lf-playground-field-${field.name}`;

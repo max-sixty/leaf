@@ -3,6 +3,7 @@ drafts, sending a choice, quoted playgrounds, and their layout in a workspace.""
 
 import json
 import re
+from html import escape
 
 import pytest
 from in_page import on_lists, reading_regions, widgets_playgrounds
@@ -1931,20 +1932,27 @@ def test_a_setting_added_after_the_choice_is_sent_once_the_reader_moves_it(
     expect(note).to_contain_text("✓ Sent to Claude")
 
 
+NOTE_NAME = 'Thursday: what can "he" cook?'
+
+
 def _dinner(ask, field="id"):
     """A page whose question `ask` takes a note, or with none, the page that follows it."""
-    note = f'<textarea name="note"{" id=note" if field == "id" else ""}></textarea>'
+    named = f'name="{escape(NOTE_NAME)}"{" id=note" if field == "id" else ""}'
     return leaf_page(
         "Dinners",
         f"""<h1>Dinners</h1><lf-playground id="{ask}" label="Which dinners?"><form>
-<label>Anything else? {note}</label><button>Save</button></form></lf-playground>"""
+<label>Anything else? <textarea {named}></textarea></label><button>Save</button></form></lf-playground>"""
         if ask
         else "<h1>Dinners</h1><p>Curry is on Friday.</p>",
     )
 
 
+def _note(page):
+    return page.get_by_role("textbox", name="Anything else?")
+
+
 def _send_note(page, words):
-    page.locator("[name=note]").fill(words)
+    _note(page).fill(words)
     with sending(page, "the choice"):
         page.get_by_role("button", name="Save").click()
     expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent")
@@ -1955,7 +1963,7 @@ def _next_dinner(page, serve, source, revision, *, left=None):
     reports those that left the screen with their form (`left`), whether they are spent
     or now in Leaf's own box."""
     page.get_by_role("heading", name="Dinners").click()
-    place = page.locator("[name=note]").evaluate("field => window.lfPlace(field)")
+    place = _note(page).evaluate("field => window.lfPlace(field)")
     stamp_page(serve.page_dir, source, f"version {revision}")
     wait_for_revision(page, revision)
     round_trip(page)
@@ -1973,7 +1981,7 @@ def test_only_unsent_words_outlive_their_form(browser, serve, field, words, then
     Leaf's own box. Words it doesn't have do, in one place, and a reload keeps either in
     their field alone."""
     page = open_page(browser, live_url(serve(_dinner("first", field))))
-    note = page.locator("[name=note]")
+    note = _note(page)
     typed = "Curry on Friday"
     if words == "never sent":
         note.fill(typed)
@@ -2006,6 +2014,9 @@ def test_words_sent_from_one_field_in_two_versions_are_both_gone(browser, serve)
     _send_note(page, "Curry on Friday")
     _next_dinner(page, serve, _dinner("second"), 2, left="Curry on Friday")
     _send_note(page, "No mushrooms")
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        NOTE_NAME: "No mushrooms"
+    }
     _next_dinner(page, serve, _dinner(""), 3, left="No mushrooms")
     expect(panel_field(page)).to_have_js_property("value", "")
 

@@ -94,7 +94,7 @@ Where the answers are a few buttons, such as Approve and Hold, give each a `name
 them. Put settings that change only the conditions the preview is seen in, such as a
 sample journey while the reader sets fares, in a second form with no submit button.
 
-A field's `name` is what sends it, in letters, digits, hyphens and underscores. Range and number inputs send
+A field's `name` is what sends it. Range and number inputs send
 numbers, a checkbox sends a boolean, several checkboxes with one name and multiple selects
 send arrays, and other fields send strings. An empty number and a radio group with no
 selection send `null`. The browser holds back a form with a number outside its `min` and

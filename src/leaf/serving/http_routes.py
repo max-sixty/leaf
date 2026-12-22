@@ -471,10 +471,10 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     rather than judged in a vocabulary the tab no longer speaks; the body was already
     read, so the connection stays reusable. The answer is a success that names the
     identity the tab should speak (`Leaf-Layer`), on which the tab reloads
-    (`transport/server-client.js`). The
-    revision it held the write to is `layer_revision`, which a handler reads
-    rather than resolving the active revision again after an activation may have
-    moved it, and the identity is resolved from that same reading."""
+    (`transport/server-client.js`). The revision it held the write to is
+    `layer_revision`, which a handler reads rather than resolving the active revision
+    again after an activation may have moved it, and the identity is resolved from that
+    same reading."""
     try:
         endpoint.layer_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source

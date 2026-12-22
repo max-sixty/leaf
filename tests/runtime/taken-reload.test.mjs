@@ -51,7 +51,7 @@ test("a reload the user takes while typing still waits for what they sent", asyn
   );
 
   // With nothing owed there is nothing to take.
-  serverClient.takeReload();
+  assert.equal(serverClient.takeReload(), false);
   assert.equal(owed(), false);
   serverClient.admitResponse(
     new Response("{}", {
@@ -59,7 +59,7 @@ test("a reload the user takes while typing still waits for what they sent", asyn
     }),
   );
   assert.equal(owed(), true);
-  serverClient.takeReload();
+  assert.equal(serverClient.takeReload(), true);
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(reload.mock.callCount(), 0);
 

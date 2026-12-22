@@ -16,9 +16,6 @@ print the same shape.
 Imports nothing from Leaf, so the lowest module can raise it.
 """
 
-import traceback
-from collections.abc import Generator
-from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -46,40 +43,26 @@ class Refused(Exception):
 
 
 class PageUnreadable(Refused):
-    """A page this Leaf can't read, as an update that changed how an event is logged
-    leaves one an earlier Leaf wrote: a log line of a shape this Leaf doesn't
-    expect, which fails the reading (`reading_page`), or of a type it doesn't know,
-    which renewal finds (`vendoring._init_page`). A reader of all the session's
-    pages skips this one, so the hooks, the watch and the pages follower keep
-    running for the others, and the prompt hook names it to the agent."""
+    """A page this Leaf can't read. Either one of its packages broke after `page init`
+    (`damaged`), or its log holds what this Leaf doesn't expect, as an update that
+    changed how an event is logged leaves a page an earlier Leaf wrote: a line of
+    another shape, which fails the reading (`transaction.reading_page`), or of a type
+    it doesn't know, which renewal finds (`vendoring._init_page`). A reader of all the
+    session's pages skips this one, so the hooks, the watch and the pages follower keep
+    running for the others, and the prompt hook names it to the agent. Its log keeps
+    the user's input, which the next hook that can read the page hands over."""
 
-    def __init__(self, reason: str, page_dir: Path | None = None):
-        target = str(page_dir) if page_dir is not None else "<page>"
+    def __init__(self, reason: str, page_dir: Path, *, damaged: bool = False):
+        repair = (
+            "The next hook after the repair hands over what the user said there."
+            if damaged
+            else "If an earlier Leaf wrote the events this one can't read, write the "
+            "page into a new directory, restating what its log leaves open, hand over "
+            f"that page's URL, and run `leaf page release {page_dir}` so the session "
+            "stops holding it."
+        )
         super().__init__(
             f"Leaf can't read the page: {reason}. "
-            f"`leaf page events {target}` still prints its log. "
-            "If an earlier Leaf wrote the events this one can't read, write the page "
-            "into a new directory, restating what its log leaves open, hand over that "
-            f"page's URL, and run `leaf page release {target}` so the session stops "
-            "holding it."
+            f"`leaf page events {page_dir}` still prints its log. {repair}"
         )
-
-
-@contextmanager
-def reading_page(page_dir: Path | None = None) -> Generator[None]:
-    """Refuse the page a reader of all the session's pages reads in this block as
-    unreadable (`PageUnreadable`) where the reading fails, whichever of its readings
-    fails. A refusal, or a page whose files went while it was read, passes as it
-    came."""
-    try:
-        yield
-    except (Refused, FileNotFoundError):
-        raise
-    except Exception as error:
-        frames = traceback.extract_tb(error.__traceback__)
-        at = (
-            f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
-        )
-        raise PageUnreadable(
-            f"{type(error).__name__}: {error}{at}", page_dir
-        ) from error
+        self.page_dir = page_dir

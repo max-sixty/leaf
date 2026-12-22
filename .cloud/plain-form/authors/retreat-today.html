@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autumn retreat</title>
+    <meta
+      name="description"
+      content="Six questions about the choir’s autumn retreat, before the house is booked."
+    />
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        background: #eef1f8;
+        color: #1c2340;
+        font:
+          17px/1.55 "Gill Sans",
+          "Trebuchet MS",
+          sans-serif;
+      }
+      header {
+        padding: 64px 24px 88px;
+        background: #26306b;
+        color: #fff;
+      }
+      header h1 {
+        max-width: 620px;
+        margin: 0 auto;
+        font-size: 40px;
+        line-height: 1.1;
+      }
+      header p {
+        max-width: 620px;
+        margin: 12px auto 0;
+        color: #c5cdf5;
+      }
+      main {
+        max-width: 620px;
+        margin: -48px auto 80px;
+      }
+      ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: q;
+      }
+      li {
+        position: relative;
+        margin-bottom: 14px;
+        padding: 24px 28px 24px 72px;
+        background: #fff;
+        border-radius: 4px;
+        counter-increment: q;
+      }
+      li::before {
+        content: counter(q);
+        position: absolute;
+        left: 26px;
+        top: 18px;
+        color: #e8604c;
+        font-size: 30px;
+        line-height: 1.2;
+      }
+      li > label:first-child,
+      legend {
+        display: block;
+        margin-bottom: 10px;
+        padding: 0;
+        font-weight: 700;
+      }
+      fieldset {
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      fieldset label {
+        display: block;
+      }
+      input[type="text"],
+      input[type="date"],
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 0;
+        border: 0;
+        border-bottom: 2px solid #c6cde6;
+        border-radius: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+      }
+      :is(input, select, textarea):focus {
+        outline: 0;
+        border-color: #e8604c;
+      }
+      @media (max-width: 560px) {
+        header {
+          padding: 40px 18px 76px;
+        }
+        header h1 {
+          font-size: 32px;
+        }
+        main {
+          margin-inline: 10px;
+        }
+        li {
+          padding: 20px 18px 20px 52px;
+        }
+        li::before {
+          left: 16px;
+          top: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Before I book the house</h1>
+      <p>
+        Six questions about the choir’s autumn retreat. The booking has to be in by
+        Friday.
+      </p>
+    </header>
+    <main>
+      <lf-group id="retreat" label="Before I book the house"
+        ><lf-playground id="answers" submit-label="Send my answers">
+          <ol>
+            <li>
+              <label for="leader">Who leads the workshops?</label
+              ><input type="text" id="leader" name="leader" required />
+            </li>
+            <li>
+              <fieldset>
+                <legend>Which house?</legend>
+                <label
+                  ><input type="radio" name="house" value="Ardmay" required /> Ardmay,
+                  by the loch</label
+                >
+                <label
+                  ><input type="radio" name="house" value="Crossways" /> Crossways, ten
+                  minutes from the station</label
+                >
+              </fieldset>
+            </li>
+            <li>
+              <label for="arrive">When do we arrive?</label
+              ><input type="date" id="arrive" name="arrive" value="2026-10-16" />
+            </li>
+            <li>
+              <label for="nights">How many nights?</label>
+              <select id="nights" name="nights">
+                <option>2</option>
+                <option selected>3</option>
+                <option>4</option>
+              </select>
+            </li>
+            <li>
+              <fieldset>
+                <legend>What should the kitchen cook for?</legend>
+                <label><input type="checkbox" name="vegan" /> Vegans</label>
+                <label><input type="checkbox" name="gluten-free" /> No gluten</label>
+              </fieldset>
+            </li>
+            <li>
+              <label for="notes">Anything else I should ask the house?</label
+              ><textarea id="notes" name="notes" rows="3"></textarea>
+            </li>
+          </ol>
+          <lf-playground-output>
+            <p>
+              Book the house for the choir’s autumn retreat by Friday, using these
+              answers. If the workshop leader or the house is blank, ask me before
+              booking.
+            </p>
+            <p>
+              Workshop leader: <output for="leader"></output><br />
+              House: <output for="house"></output><br />
+              Arrive: <output for="arrive"></output><br />
+              Nights: <output for="nights"></output><br />
+              Cook for vegans: <output for="vegan"></output><br />
+              Cook without gluten: <output for="gluten-free"></output><br />
+              Also ask the house: <output for="notes"></output>
+            </p>
+            <p>Then update this page with what was booked and what the house said.</p>
+          </lf-playground-output>
+        </lf-playground></lf-group
+      >
+    </main>
+  </body>
+</html>

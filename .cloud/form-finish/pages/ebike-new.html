@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>E-bike for work</title>
+    <meta
+      name="description"
+      content="Seven e-bikes compared for riding to work, narrowed by distance, height, charging and budget."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/app.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <lf-group id="choose">
+        <hgroup data-width="available">
+          <h1>Which e-bike should you ride to work?</h1>
+          <p id="lede">
+            On your notes alone, I’d buy the <strong>Marlin &amp; Rye Commuter</strong>.
+            It’s the one with no serious drawback: a removable battery, a mid motor, a
+            small size, and a shop behind it. Your notes don’t cover your commute,
+            though, and that could change the answer. Set what you know and the list
+            updates.
+          </p>
+        </hgroup>
+        <lf-playground id="ride" controls="rail" data-width="available">
+          <form id="ride-form">
+            <label id="q-miles"
+              ><span>Miles to work, one way: <output for="miles"></output></span>
+              <input type="range" name="miles" min="1" max="20" value="5"
+            /></label>
+            <fieldset id="q-height">
+              <legend>Your height</legend>
+              <label id="height-unsaid"
+                ><input type="radio" name="height" value="unsaid" checked /> Not
+                said</label
+              ><label id="height-under-5-1"
+                ><input type="radio" name="height" value="under-5-1" /> Under
+                5′1″</label
+              ><label id="height-5-1-to-5-3"
+                ><input type="radio" name="height" value="5-1-to-5-3" /> 5′1″ to
+                5′3″</label
+              ><label id="height-5-4-plus"
+                ><input type="radio" name="height" value="5-4-plus" /> 5′4″ or
+                over</label
+              >
+            </fieldset>
+            <fieldset id="q-charging">
+              <legend>Where you’d charge</legend>
+              <label id="charging-unsaid"
+                ><input type="radio" name="charging" value="unsaid" checked /> Not
+                said</label
+              ><label id="charging-beside-bike"
+                ><input type="radio" name="charging" value="beside-bike" /> Socket by
+                the bike</label
+              ><label id="charging-indoors"
+                ><input type="radio" name="charging" value="indoors" /> Battery
+                indoors</label
+              >
+            </fieldset>
+            <fieldset id="q-work">
+              <legend>Can you charge at work?</legend>
+              <label id="work-no"
+                ><input type="radio" name="work" value="no" checked /> No</label
+              ><label id="work-yes"
+                ><input type="radio" name="work" value="yes" /> Yes</label
+              >
+            </fieldset>
+            <fieldset id="q-stairs">
+              <legend>Carry it up stairs?</legend>
+              <label id="stairs-no"
+                ><input type="radio" name="stairs" value="no" checked /> No</label
+              ><label id="stairs-yes"
+                ><input type="radio" name="stairs" value="yes" /> Yes</label
+              >
+            </fieldset>
+            <fieldset id="q-hills">
+              <legend>Steep hills?</legend>
+              <label id="hills-no"
+                ><input type="radio" name="hills" value="no" checked /> No</label
+              ><label id="hills-yes"
+                ><input type="radio" name="hills" value="yes" /> Yes</label
+              >
+            </fieldset>
+            <label id="q-budget"
+              ><span>Most you’d spend: £<output for="budget"></output></span>
+              <input
+                type="range"
+                name="budget"
+                min="1300"
+                max="2500"
+                step="50"
+                value="2500"
+            /></label>
+            <footer>
+              <lf-playground-output
+                ><p>
+                  Bike I’m leaning towards: <output for="bike"></output> (blank means
+                  undecided).
+                </p>
+                <p>
+                  My ride: <output for="miles"></output> miles each way. Height:
+                  <output for="height"></output>. Charging:
+                  <output for="charging"></output>. Charge at work:
+                  <output for="work"></output>. Carry up stairs:
+                  <output for="stairs"></output>. Steep hills:
+                  <output for="hills"></output>. Budget: £<output for="budget"></output
+                  >.
+                </p>
+                <p>
+                  Update the recommendation on the page for these answers and tell me
+                  what to check before I buy.
+                </p></lf-playground-output
+              >
+              <button>Send my answers and pick</button>
+            </footer>
+          </form>
+          <div id="stage">
+            <div id="advice" role="status"></div>
+            <p id="key">
+              <span><i class="k real"></i>likely range</span>
+              <span><i class="k claim"></i>maker’s best claim</span>
+              <span><i class="k need"></i>distance between charges</span>
+            </p>
+            <div id="bikes">
+              <article
+                class="bike"
+                id="osk"
+                data-price="1395"
+                data-kg="23.1"
+                data-real="27.9"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="osk" /> Osk
+                    City</label
+                  >
+                </h3>
+                <p class="price"><b>£1,395</b></p>
+                <p class="kg"><b>23.1</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 80%"></i
+                    ><i class="real" style="width: 37.2%"></i><i class="need"></i>
+                  </div>
+                  <small>about 28 miles; they claim up to 60</small>
+                </div>
+                <p class="about">
+                  Hub motor, 45Nm. Step-through frame, two sizes. Mudguards, rack and
+                  lights included. 2-year warranty. Reviews you saw call the brakes a
+                  bit weak.
+                </p>
+                <div class="fit" id="osk-fit"></div>
+              </article>
+              <article
+                class="bike"
+                id="fold"
+                data-price="1650"
+                data-kg="17.9"
+                data-real="20.0"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="fold" />
+                    Hestra Fold E</label
+                  >
+                </h3>
+                <p class="price">
+                  <b>£1,650</b><small>your notes don’t mention mudguards</small>
+                </p>
+                <p class="kg"><b>17.9</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 46.7%"></i
+                    ><i class="real" style="width: 26.7%"></i><i class="need"></i>
+                  </div>
+                  <small>about 20 miles; they claim up to 35</small>
+                </div>
+                <p class="about">
+                  Hub motor, 35Nm. Folds, with small wheels, one size. Rack and lights
+                  included. Battery comes out.
+                </p>
+                <div class="fit" id="fold-fit"></div>
+              </article>
+              <article
+                class="bike"
+                id="swift"
+                data-price="1964"
+                data-kg="16.8"
+                data-real="16.7"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="swift" />
+                    Pellow Swift 2</label
+                  >
+                </h3>
+                <p class="price">
+                  <b>£1,964</b><small>£1,899 + £65 rack and mudguards</small>
+                </p>
+                <p class="kg"><b>16.8</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 60%"></i
+                    ><i class="real" style="width: 22.2%"></i><i class="need"></i>
+                  </div>
+                  <small>about 17 miles; they claim up to 45</small>
+                </div>
+                <p class="about">
+                  Hub motor, 40Nm. Online only: you fit the front wheel and handlebars.
+                  The battery is fixed in the bike. Your notes don’t mention lights.
+                </p>
+                <div class="fit" id="swift-fit"></div>
+              </article>
+              <article
+                class="bike"
+                id="plus"
+                data-price="2134"
+                data-kg="17.9"
+                data-real="24.0"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="plus" />
+                    Pellow Swift 2 Plus</label
+                  >
+                </h3>
+                <p class="price"><b>£2,134</b><small>£2,099 + £35 rack</small></p>
+                <p class="kg"><b>17.9</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 80%"></i
+                    ><i class="real" style="width: 32%"></i><i class="need"></i>
+                  </div>
+                  <small>about 24 miles; they claim up to 60</small>
+                </div>
+                <p class="about">
+                  Like the Swift 2, with a bigger battery, a belt instead of a chain,
+                  and mudguards included. The battery is fixed here too.
+                </p>
+                <div class="fit" id="plus-fit"></div>
+              </article>
+              <article
+                class="bike"
+                id="marlin"
+                data-price="2190"
+                data-kg="19.6"
+                data-real="26.7"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="marlin" />
+                    Marlin &amp; Rye Commuter</label
+                  >
+                </h3>
+                <p class="price"><b>£2,190</b><small>£2,150 + £40 rack</small></p>
+                <p class="kg"><b>19.6</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 80%"></i
+                    ><i class="real" style="width: 35.6%"></i><i class="need"></i>
+                  </div>
+                  <small>about 27 miles; they claim up to 60</small>
+                </div>
+                <p class="about">
+                  Mid motor, 55Nm. Mudguards and lights included. Small fits from 5′1″.
+                  Battery comes out. Free first service; shop is 20 minutes by train.
+                </p>
+                <div class="fit" id="marlin-fit"></div>
+              </article>
+              <article
+                class="bike"
+                id="atlas"
+                data-price="2199"
+                data-kg="25.4"
+                data-real="41.7"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="atlas" />
+                    Corvane Atlas</label
+                  >
+                </h3>
+                <p class="price"><b>£2,199</b></p>
+                <p class="kg"><b>25.4</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 100%"></i
+                    ><i class="real" style="width: 55.6%"></i><i class="need"></i>
+                  </div>
+                  <small>about 42 miles; they claim up to 75</small>
+                </div>
+                <p class="about">
+                  Mid motor, 75Nm. Everything included, sizes S, M, L. 2-year warranty.
+                  Sold by the shop in town, and Jen has one.
+                </p>
+                <div class="fit" id="atlas-fit"></div>
+              </article>
+              <article
+                class="bike"
+                id="tarn"
+                data-price="2205"
+                data-kg="21.2"
+                data-real="33.3"
+              >
+                <h3>
+                  <label
+                    ><input type="radio" name="bike" form="ride-form" value="tarn" />
+                    Tarn Valley 500</label
+                  >
+                </h3>
+                <p class="price">
+                  <b>£2,205</b><small>with 10% off; £2,450 without</small>
+                </p>
+                <p class="kg"><b>21.2</b> kg</p>
+                <div class="range">
+                  <div class="bar" aria-hidden="true">
+                    <i class="claim" style="width: 93.3%"></i
+                    ><i class="real" style="width: 44.4%"></i><i class="need"></i>
+                  </div>
+                  <small>about 33 miles; they claim up to 70</small>
+                </div>
+                <p class="about">
+                  Mid motor, 65Nm. Everything included. 5-year warranty. Smallest size
+                  starts at 5′4″.
+                </p>
+                <div class="fit" id="tarn-fit"></div>
+              </article>
+            </div>
+          </div>
+        </lf-playground>
+      </lf-group>
+
+      <section id="close" data-width="available">
+        <h2>What would change my mind</h2>
+        <ul>
+          <li id="why-osk">
+            <strong>Osk City, to save £795.</strong> It comes fully equipped and has
+            slightly more battery than the Marlin &amp; Rye. Try the brakes first, on a
+            wet day if you can. If they feel fine and you don’t have to lift it, it’s
+            the better value.
+          </li>
+          <li id="why-tarn">
+            <strong
+              >Tarn Valley 500, if you’re 5′4″ or over and the discount is real.</strong
+            >
+            At £2,205 it costs £15 more than the Marlin &amp; Rye, with a bigger battery
+            and a 5-year warranty. At £2,450 I wouldn’t stretch to it.
+          </li>
+          <li id="why-atlas">
+            <strong>Corvane Atlas, for a long or hilly ride.</strong> It has the biggest
+            battery, the strongest motor and the nearest shop. It’s also the heaviest.
+            Ask Jen for a go on theirs.
+          </li>
+          <li id="why-plus">
+            <strong>Pellow Swift 2 Plus, if you have to carry it.</strong> It’s 1.7 kg
+            lighter than the Marlin &amp; Rye, and the fixed battery matters less if the
+            bike comes indoors with you. I’d skip the plain Swift 2: £170 more buys 44%
+            more battery and the belt.
+          </li>
+        </ul>
+      </section>
+
+      <section id="ask" data-width="available">
+        <h2>Before you pay</h2>
+        <ul>
+          <li id="ask-ride">
+            <strong>Ride it.</strong> The Marlin &amp; Rye is worth the 20-minute train
+            trip. Ask whether they’d service it nearer you, because that trip comes
+            round again with every repair.
+          </li>
+          <li id="ask-battery">
+            <strong>Ask if the battery comes out</strong> on the Atlas, Tarn Valley and
+            Osk City. Your notes don’t say.
+          </li>
+          <li id="ask-tarn">
+            <strong>Get the Tarn Valley discount in writing,</strong> with its end date.
+            If it ends this month, that’s 31 December.
+          </li>
+          <li id="ask-work">
+            <strong>Ask about Cycle to Work</strong> if your employer offers it. It
+            could cut the price of any of these, but check which shops accept it.
+          </li>
+        </ul>
+      </section>
+
+      <details id="method" data-width="available">
+        <summary>Where the numbers come from</summary>
+        <p>
+          Prices, weights, batteries and claimed ranges are from your
+          <code>bikes.txt</code>. Prices include a rack and mudguards where you noted
+          the cost. I searched for reviews of the Marlin &amp; Rye, Tarn Valley, Osk
+          City and Pellow Swift 2 and found none, so nothing here has been checked
+          independently.
+        </p>
+        <p>
+          Likely range is battery size divided by 15 Wh a mile,
+          <a
+            href="https://electrek.co/2023/05/04/you-cant-trust-electric-bike-companies-battery-range/"
+            >Electrek’s rule of thumb</a
+          >
+          for medium pedal assist. Treat it as a rough guide: cold, hills, headwinds and
+          heavier loads shorten it, and low assist stretches it.
+        </p>
+        <p>
+          A bike is ruled out if one charge is unlikely to cover the round trip (or one
+          way, if you can charge at work), it’s over your budget, the smallest size is
+          too big, a fixed battery can’t be charged where you need, or it weighs over 20
+          kg and you’d carry it upstairs. The 20 kg line is my judgement.
+        </p>
+      </details>
+    </main>
+  </body>
+</html>

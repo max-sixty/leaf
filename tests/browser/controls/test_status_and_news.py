@@ -90,7 +90,7 @@ def test_the_neighbour_reading_detects_a_whole_row_moving_on_press(browser):
     page = browser.unwatched.new_page()
     page.set_viewport_size({"width": 800, "height": 600})
     page.set_content("""
-      <div class="lf-playground-actions">
+      <div class="lf-margin-cluster">
         <button id="move" onclick="this.parentElement.style.transform =
           this.parentElement.style.transform ? 'translate(2000px, 24px)' :
             'translate(32px, 24px)'">Move row</button>

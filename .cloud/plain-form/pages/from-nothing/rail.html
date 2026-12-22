@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Programme</title>
+    <meta name="description" content="The playground package’s own example." />
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1>Open day</h1>
+      <style>
+        #programme .talk {
+          margin: 0 0 0.5rem;
+          padding: 1.25rem;
+          background: var(--lf-paper);
+          border: 1px solid var(--lf-rule);
+          border-radius: calc(var(--lf-playground-field-radius) * 1px);
+        }
+        #programme[data-lf-playground-field-surface="plain"] .talk {
+          background: transparent;
+          border-color: transparent;
+        }
+        #programme[data-lf-playground-field-compact="true"] .talk {
+          padding: 0.5rem;
+        }
+        #programme time {
+          color: var(--lf-accent);
+          font-weight: bold;
+        }
+      </style>
+      <lf-group id="talks">
+        <h2>How should talks look in the programme?</h2>
+        <lf-playground id="programme" controls="rail">
+          <form>
+            <fieldset id="surface">
+              <legend>Surface</legend>
+              <label id="surface-card"
+                ><input type="radio" name="surface" value="card" checked /> Card</label
+              >
+              <label id="surface-plain"
+                ><input type="radio" name="surface" value="plain" /> Plain</label
+              >
+            </fieldset>
+            <label id="corners"
+              ><span>Corner radius, <output for="radius"></output> px</span>
+              <input type="range" name="radius" min="0" max="24" value="12" />
+            </label>
+            <label id="density"><input type="checkbox" name="compact" /> Compact</label>
+            <button type="reset">Reset</button>
+            <button>Use this design</button>
+          </form>
+          <div>
+            <article class="talk" id="ink">
+              <time>10:30</time> · Print studio<br /><strong
+                >Screenprinting with two inks</strong
+              >
+            </article>
+            <article class="talk" id="paper">
+              <time>11:15</time> · Courtyard<br /><strong
+                >Making paper from old jeans</strong
+              >
+            </article>
+          </div>
+          <lf-playground-output
+            >Use a <output for="surface"></output> surface with
+            <output for="radius"></output> px corners in the programme, then show me the
+            first day’s talks.</lf-playground-output
+          >
+        </lf-playground>
+      </lf-group>
+    </main>
+  </body>
+</html>

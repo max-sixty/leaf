@@ -1004,14 +1004,14 @@ IN_FORCE_PAGE = leaf_page(
   <lf-option id="ab-capacity" label="Partition capacity"><strong>Partition capacity</strong></lf-option>
 </lf-options></lf-group>
 <lf-group id="ab-card-decision" label="How should the cutover note look?"><h2 id="ab-card-decision-h">How should the cutover note look?</h2>
-<lf-playground id="ab-card" submit-label="Use these settings">
-  <aside>
+<lf-playground id="ab-card" controls="top">
+  <form>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <fieldset id="tone"><legend>Tone</legend>
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <div id="ab-card-preview">
     <article id="ab-card-note"><strong>The cutover lands on Friday</strong><p>Read the migration notes before the freeze.</p></article>
   </div>

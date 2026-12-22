@@ -593,12 +593,13 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
         "Line height",
         """<lf-group id="leading-ask" label="How far apart should lines stand?">
 <h1>How far apart should lines stand?</h1>
-<lf-playground id="leading">
-  <aside><label id="gap">Line height
-    <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label></aside>
+<lf-playground id="leading" controls="top">
+  <form>
   <lf-playground-preset id="open" label="Open">
     <lf-playground-setting for="gap" value="1.8"></lf-playground-setting>
   </lf-playground-preset>
+<label id="gap">Line height
+    <input type="range" name="gap" min="1.2" max="2" step="0.2" value="1.6"></label><button>Use these settings</button></form>
   <p id="sample">Two lines of the same paragraph.</p>
   <lf-playground-output>Use line height <output for="gap"></output>.</lf-playground-output>
 </lf-playground></lf-group>""",
@@ -632,7 +633,7 @@ def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell
     # A slider with no `name` is no field, so what shows its value names none.
     nameless = (
         source[: source.index("  <lf-playground-preset")]
-        + source[source.index('  <p id="sample">') :]
+        + source[source.index('<label id="gap">') :]
     )
     errors = check(1, nameless.replace(' name="gap"', ""))
     assert '<output for="gap"> names no field' in errors[0]

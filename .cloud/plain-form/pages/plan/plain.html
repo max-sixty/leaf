@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pick a studio plan</title>
+    <meta
+      name="description"
+      content="Choose the pottery studio’s booking plan, with its price as you go."
+    />
+    <style>
+      :root {
+        color-scheme: light;
+        --clay: #b4532a;
+        --ink: #33241c;
+        --soft: #7a665a;
+        --paper: #fbf5ee;
+        --rule: #e6d7c8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 56px 20px;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.5 Georgia,
+          "Times New Roman",
+          serif;
+      }
+      main > h1 {
+        margin: 0 auto 8px;
+        max-width: 720px;
+        text-align: center;
+        font-size: 38px;
+        font-weight: 400;
+        line-height: 1.15;
+      }
+      main > p {
+        margin: 0 auto 36px;
+        max-width: 32em;
+        text-align: center;
+        color: var(--soft);
+      }
+      main > form {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 32px;
+        border-radius: 20px;
+        background: #fff;
+        box-shadow:
+          0 1px 2px rgb(80 40 20 / 0.12),
+          0 18px 48px rgb(80 40 20 / 0.1);
+      }
+      fieldset {
+        margin: 0 0 24px;
+        padding: 0;
+        border: 0;
+      }
+      legend {
+        margin-bottom: 10px;
+        padding: 0;
+        color: var(--soft);
+        font-style: italic;
+      }
+      .plans {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      .plan {
+        display: block;
+        padding: 18px;
+        border: 2px solid var(--rule);
+        border-radius: 14px;
+        cursor: pointer;
+      }
+      .plan:has(:checked) {
+        border-color: var(--clay);
+        background: #fdf3ec;
+      }
+      .plan input {
+        position: absolute;
+        opacity: 0;
+      }
+      .plan:has(:focus-visible) {
+        outline: 3px solid #e9a883;
+        outline-offset: 2px;
+      }
+      .plan b {
+        display: block;
+        font-size: 20px;
+        font-weight: 400;
+      }
+      .plan span {
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+      input[type="number"] {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--rule);
+        border-radius: 10px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+      }
+      .billing label,
+      .extras label {
+        display: block;
+        padding: 4px 0;
+      }
+      input {
+        accent-color: var(--clay);
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        margin-top: 8px;
+        padding-top: 24px;
+        border-top: 1px solid var(--rule);
+      }
+      .total {
+        font-size: 34px;
+        line-height: 1.1;
+      }
+      .total small {
+        display: block;
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .foot button {
+        padding: 14px 28px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--clay);
+        color: #fff;
+        font: inherit;
+        font-size: 17px;
+        cursor: pointer;
+      }
+      @media (max-width: 640px) {
+        body {
+          padding: 32px 14px;
+        }
+        main > h1 {
+          font-size: 30px;
+        }
+        main > form {
+          padding: 20px;
+        }
+        .plans,
+        .row {
+          grid-template-columns: 1fr;
+        }
+        .row {
+          gap: 0;
+        }
+        .foot {
+          flex-direction: column;
+          align-items: stretch;
+          text-align: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Which booking plan suits the studio?</h1>
+      <p>
+        Every plan takes bookings and payments. The bigger ones add wheels, kilns and a
+        waiting list.
+      </p>
+      <form id="plan-form">
+        <fieldset>
+          <legend>Plan</legend>
+          <div class="plans">
+            <label class="plan"
+              ><input type="radio" name="plan" value="hobby" /><b>Hobby</b
+              ><span>One room, 4 wheels</span></label
+            >
+            <label class="plan"
+              ><input type="radio" name="plan" value="studio" checked /><b>Studio</b
+              ><span>Three rooms, a kiln diary</span></label
+            >
+            <label class="plan"
+              ><input type="radio" name="plan" value="school" /><b>School</b
+              ><span>Courses and a waiting list</span></label
+            >
+          </div>
+        </fieldset>
+        <div class="row">
+          <fieldset>
+            <legend><label for="teachers">Teachers</label></legend>
+            <input
+              type="number"
+              id="teachers"
+              name="teachers"
+              min="1"
+              max="40"
+              value="3"
+              required
+            />
+          </fieldset>
+          <fieldset class="billing">
+            <legend>Billing</legend>
+            <label
+              ><input type="radio" name="billing" value="monthly" checked />
+              Monthly</label
+            >
+            <label
+              ><input type="radio" name="billing" value="yearly" /> Yearly, two months
+              free</label
+            >
+          </fieldset>
+        </div>
+        <fieldset class="extras">
+          <legend>Extras</legend>
+          <label
+            ><input type="checkbox" name="kiln-alerts" /> Kiln alerts by text, £6</label
+          >
+          <label
+            ><input type="checkbox" name="gift-cards" checked /> Gift cards, £4</label
+          >
+        </fieldset>
+        <div class="foot">
+          <div class="total"><span id="price"></span><small id="terms"></small></div>
+          <button>Choose this plan</button>
+        </div>
+      </form>
+    </main>
+    <script>
+      const form = document.querySelector("#plan-form");
+      const PRICE = { hobby: 12, studio: 29, school: 64 };
+      const total = () => {
+        const { plan, teachers, billing } = form.elements;
+        let month = PRICE[plan.value] + Math.max(0, teachers.valueAsNumber - 1) * 5;
+        if (form.elements["kiln-alerts"].checked) month += 6;
+        if (form.elements["gift-cards"].checked) month += 4;
+        const yearly = billing.value === "yearly";
+        document.querySelector("#price").textContent = Number.isFinite(month)
+          ? `£${yearly ? month * 10 : month}`
+          : "–";
+        document.querySelector("#terms").textContent = yearly
+          ? "a year, plus VAT"
+          : "a month, plus VAT";
+      };
+      form.addEventListener("input", total);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        fetch("/api/subscribe", { method: "POST", body: new FormData(form) });
+      });
+      total();
+    </script>
+  </body>
+</html>

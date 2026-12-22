@@ -283,51 +283,6 @@ def test_instance_contracts_read_the_sending_revision_and_recheck_changed_domain
     assert refused_on(refused.value).code == "invalid-detail"
 
 
-def test_two_playgrounds_on_one_page_validate_their_own_values(instance_input_registry):
-    registry = deepcopy(model_layer("playground"))
-    registry["$data"]["contracts"].update(instance_input_registry["$data"]["contracts"])
-    page = ModelPage(
-        '<lf-playground id="small" contract="small"></lf-playground>'
-        '<lf-playground id="large" contract="large"></lf-playground>',
-        registry=registry,
-    )
-    log = []
-    for seq, (widget, count) in enumerate((("small", 2), ("large", 7)), 1):
-        log.append(
-            event_contracts_model.admitted_event(
-                page,
-                log,
-                {
-                    **STATED_PICK,
-                    "id": f"e{seq}",
-                    "seq": seq,
-                    "widget": widget,
-                    "detail": {
-                        "values": {"count": count},
-                        "instruction": "Use this count.",
-                    },
-                    "answered": True,
-                },
-            )
-        )
-    with pytest.raises(events_model.EventRefused) as refused:
-        event_contracts_model.admitted_event(
-            page,
-            log,
-            {
-                **STATED_PICK,
-                "widget": "small",
-                "detail": log[-1]["detail"],
-                "answered": True,
-            },
-        )
-    assert refused_on(refused.value).code == "invalid-detail"
-    assert [(e["widget"], e["detail"]["values"]) for e in log] == [
-        ("small", {"count": 2}),
-        ("large", {"count": 7}),
-    ]
-
-
 def test_instance_contracts_follow_the_widget_in_thread_markup(
     instance_input_registry,
 ):

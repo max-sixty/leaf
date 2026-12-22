@@ -629,7 +629,6 @@ def test_a_stop_hook_that_hands_a_delivery_over_fails_the_step(hand_over):
     the turn already holds, and a prompt hook's delivery, continue nothing."""
     delivery = {
         "id": "0123456789abcdef",
-        "format": "leaf-delivery/15",
         "batches": [{"page": "p", "events": [{"kind": "resolve", "id": "f4a21046"}]}],
     }
 

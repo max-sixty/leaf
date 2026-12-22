@@ -4,16 +4,24 @@
 #
 #     claude-hook Stop hook --harness claude-code --if-claimed
 #
-# Claude Code runs these in every session with the plugin installed, and most hold no
-# page, so an `--if-claimed` hook ends here, before uv starts, where the session has no
-# claims directory (`claims.session_claims`, whose path this repeats; a test runs both).
-# Where no `sha256sum` names that directory, Leaf looks for itself.
+# Claude Code runs these in every session with the plugin installed, and most never use
+# Leaf, so each hook that has nothing to do there ends here, before uv starts: the one
+# before a shell command where the command doesn't run `leaf`, and an `--if-claimed` one
+# where the session has no claims directory (`claims.session_claims`, whose path this
+# repeats; a test runs both). Where no `sha256sum` names that directory, Leaf looks for
+# itself.
 #
 # A hook that fails costs Leaf that one event: Claude Code shows its stderr in the
 # conversation and goes on, and the next event's hook tries again. A launcher that
 # can't start fails the same way at every prompt, tool batch and Stop, so each error is
 # shown once a session: a directory in the temporary one, named by the error's digest,
-# says it was. `background-watch.py` names its own errors' the same way.
+# says it was. `claude-watch.py` names its own errors' the same way.
+#
+# The watch wakes the session for input that the next prompt's hook hands over. Where
+# that hook last failed, each wake would open a turn, which the user pays for, only to
+# end with the input still waiting and the next watch waking again. So `$undelivered`
+# stands from a prompt hook that fails to the next that works, and no watch wakes the
+# session meanwhile; the user's own next prompt tries again.
 event=$1
 shift
 
@@ -24,6 +32,16 @@ digest() { printf %.32s "$(printf %s "$1" | sha256sum 2>/dev/null)"; }
 # session's directory from the payload (`hooks.py`).
 cd "$CLAUDE_PLUGIN_ROOT" || exit 0
 
+if [ "$event" = PreToolUse ]; then
+    # `leaf`, by name or by path, where a command starts, as `claude-code.ts` finds it
+    # to start the pages follower, here in the payload's one line of JSON. Claude Code's
+    # own `if` rules also match every command they can't parse, such as a loop.
+    payload=$(grep -E '("command": ?"|\\n|[;&|(`]) *(\\"|'\'')?([^] ;&|()"'\''`\\]*/)?leaf(\\"|'\'')?( |"|\\n)') || exit 0
+    exec <<EOF
+$payload
+EOF
+fi
+
 case " $* " in
     *" --if-claimed "*)
         key=$(digest "$CLAUDE_CODE_SESSION_ID")
@@ -32,16 +50,22 @@ case " $* " in
 esac
 
 shown=${TMPDIR:-/tmp}/leaf-shown-$CLAUDE_CODE_SESSION_ID
+undelivered=${TMPDIR:-/tmp}/leaf-undelivered-$CLAUDE_CODE_SESSION_ID
 if [ "$event" = watch ]; then
     # A copy that no hook has run yet has no Python. The hook beside this watch builds
     # it, and the next event's watch runs.
-    [ -x .venv/bin/python ] || exit 0
-    LEAF_SHOWN=$shown exec .venv/bin/python hooks/scripts/background-watch.py "$@"
+    [ -x .venv/bin/python ] && [ ! -e "$undelivered" ] || exit 0
+    LEAF_SHOWN=$shown LEAF_UNDELIVERED=$undelivered \
+        exec .venv/bin/python hooks/scripts/claude-watch.py "$@"
 fi
 
 # The hook's stdout, its output to the turn, goes straight to Claude Code.
 exec 3>&1
-error=$(bin/leaf "$@" 2>&1 >&3 3>&-) && exit 0
+if error=$(bin/leaf "$@" 2>&1 >&3 3>&-); then
+    [ "$event" != UserPromptSubmit ] || [ ! -e "$undelivered" ] || rm "$undelivered"
+    exit 0
+fi
+[ "$event" != UserPromptSubmit ] || : > "$undelivered"
 
 # Where no directory can be kept, each failure shows.
 shown=$shown-$(digest "$error")

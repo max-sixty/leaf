@@ -23,9 +23,8 @@ own processes can read: neither another user on the machine nor a page in a
 browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
 confined command through Leaf's MCP server instead (`mcp_tool.py`).
 
-A session that runs no `leaf` command starts no bridge and no hook for one: the
-hook's `if` rules (`hooks/hooks.json`) have Claude Code start it only before a command
-it reads as running `leaf` by name or by path, or one whose commands it can't read.
+A session that runs no `leaf` command starts no bridge: `hooks/scripts/claude-hook`
+starts Leaf only before a command that runs `leaf`, by name or by path.
 
 One bridge serves every copy of Leaf that ships this file (`KEY`), and runs each
 command on the interpreter of the copy whose client sent it. Claude Code installs a

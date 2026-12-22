@@ -832,7 +832,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "hooks/hooks.json",
         "hooks/claude-code.ts",
         "hooks/codex.json",
-        "hooks/scripts/background-watch.py",
+        "hooks/scripts/claude-watch.py",
         ".antigravity-plugin/plugin.json",
         "hooks.json",
         "sidecars/leaf/sidecar.json",

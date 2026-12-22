@@ -7,13 +7,6 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(leaf *)",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" PreToolUse hook --harness claude-code",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "if": "Bash(*/leaf *)",
             "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" PreToolUse hook --harness claude-code",
             "timeout": 20
           }

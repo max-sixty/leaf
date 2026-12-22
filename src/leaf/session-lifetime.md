@@ -164,7 +164,7 @@ comparing the name. A watcher is one of:
 
 - **A hook watch under Claude Code**: a second Stop registration (`--watch`) that
   Claude Code keeps in the background (`asyncRewake`), which wakes the session by
-  exiting 2 (`hooks/scripts/background-watch.py`). It is a hook because Claude Code
+  exiting 2 (`hooks/scripts/claude-watch.py`). It is a hook because Claude Code
   bounds a background command at two hours and a hook only by its `timeout`.
   `session.watch_between_turns` says what it wakes for and when, and
   `Harness.watches_between_turns` why plain `--print` has none.
@@ -317,7 +317,9 @@ In Claude Code, a hook that fails costs Leaf that one event. The next event's ho
 tries again, so delivery comes back with whatever broke it, and nothing the user does
 or forgets to do keeps it stopped. The conversation shows each error once a session
 (`hooks/scripts/claude-hook`), and the line above the prompt shows the pages
-follower's until one works (`hooks/claude-code.ts`). A page whose log
+follower's until one works (`hooks/claude-code.ts`). While the prompt hook fails, no
+watch wakes the session, since nothing would hand over what it wakes for, and each wake
+is a turn the user pays for (`hooks/scripts/claude-hook`). A page whose log
 this Leaf can't read fails none of them: the hooks, the watch and the follower skip it,
 and the prompt hook names it to the agent (`refusals.PageUnreadable`).
 

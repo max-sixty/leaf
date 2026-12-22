@@ -39,8 +39,9 @@ def failed(said: str, error: str) -> None:
 
 def watch(args: list[str], payload: str) -> None:
     """Run the watch, and wake the session, by exiting 2 with it on stderr, only
-    with what the watch printed on a clean exit. uv and Python spend exit 2 on their
-    own failures, so the status alone would wake the session with an error at
+    with what the watch printed on a clean exit, and only while the prompt hook that
+    would hand the input over works (`claude-hook`). uv and Python spend exit 2 on
+    their own failures, so the status alone would wake the session with an error at
     every turn's end."""
     children = []
     cancelled = False
@@ -82,7 +83,8 @@ def watch(args: list[str], payload: str) -> None:
         return
     if child.returncode != 0:
         failed(f"Its watch exited with code {child.returncode}: ", errors.rstrip("\n"))
-    if woke.strip():
+    # A prompt's watch starts beside that prompt's hook, which may have failed since.
+    if woke.strip() and not Path(os.environ["LEAF_UNDELIVERED"]).exists():
         sys.stderr.write(woke)
         sys.exit(2)
 

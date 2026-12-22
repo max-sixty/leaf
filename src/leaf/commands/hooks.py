@@ -44,9 +44,7 @@ and every Claude Code hook but PreToolUse, which `hooks/scripts/claude-hook` end
 before this process starts. Codex's other hooks record the provider
 turn a later claim rests on, so they always run. Claude Code's PreToolUse runs
 before each `leaf` command, and in an unclaimed session opens the turn the
-skipped prompt hook would have, so a claim that command makes joins it. A command whose
-parts Claude Code can't tell apart matches both of its registrations, and the second run
-finds that turn open. Hooks that
+skipped prompt hook would have, so a claim that command makes joins it. Hooks that
 do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
 reach `hook_transport`; Codex's tool and Stop hooks reach its delivery records in
 `codex`. Claude Code's background Stop and prompt hooks and Pi's extension watch
@@ -640,7 +638,7 @@ def main(
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:
         # Hooks run outside the harness's sandbox and shell commands inside it.
-        # Claude Code's registration runs this only before a command naming `leaf`, so a
+        # `hooks/scripts/claude-hook` runs this only before a command that runs `leaf`, so a
         # session that never runs one opens no road out (`bridge.py`).
         hooked = hook_harness(harness, sid)
         if hooked.sandbox_bridge:

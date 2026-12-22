@@ -959,11 +959,7 @@ export const register: Register = (on, options) => {
       return h(
         Box,
         { flexDirection: "column" },
-        h(
-          Text,
-          { color: "warning" },
-          failing,
-        ),
+        h(Text, { color: "warning" }, failing),
         beneath,
       ) as RenderElement;
     if (e.surface === "terminal") remote ??= Boolean(await $.env.get("SSH_CONNECTION"));

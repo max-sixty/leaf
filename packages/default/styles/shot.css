@@ -41,7 +41,11 @@ lf-shot {
    Fit never draws a capture past the size it was captured at. */
 .lf-shot-toolbar,
 .lf-shotstage {
-  --lf-shot-toolbar-height: calc(var(--lf-chooser) + 2 * var(--lf-shot-toolbar-pad));
+  /* Its tallest control, the views or the Comment button. */
+  --lf-shot-controls-height: max(var(--lf-chooser), var(--lf-margin-entry));
+  --lf-shot-toolbar-height: calc(
+    var(--lf-shot-controls-height) + 2 * var(--lf-shot-toolbar-pad)
+  );
   --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));
   --lf-shot-down: calc(
     var(--lf-shot-height-room) - var(--lf-shot-toolbar-height) - 2 *
@@ -219,7 +223,7 @@ lf-shot {
   .lf-shot-toolbar,
   .lf-shotstage {
     --lf-shot-toolbar-height: calc(
-      var(--lf-chooser) + var(--lf-sp-1) + var(--lf-shot-label-height) + 2 *
+      var(--lf-shot-controls-height) + var(--lf-sp-1) + var(--lf-shot-label-height) + 2 *
         var(--lf-shot-toolbar-pad)
     );
   }
@@ -608,7 +612,9 @@ lf-shot {
 .lf-shotview[data-lf-shot-layout="own"] {
   > :is(.lf-shot-toolbar, .lf-shotstage) {
     --lf-shot-stacked: 1px;
-    --lf-shot-toolbar-height: calc(var(--lf-line) + 2 * var(--lf-shot-toolbar-pad));
+    --lf-shot-toolbar-height: calc(
+      var(--lf-margin-entry) + 2 * var(--lf-shot-toolbar-pad)
+    );
     --lf-shot-canvas-width: 100%;
   }
   /* Nothing here switches a name between the header and its frame, so a narrow header
@@ -701,6 +707,7 @@ lf-shot {
 }
 @media print {
   lf-shot {
+    container-type: inline-size;
     block-size: auto;
     overflow: visible;
   }

@@ -146,18 +146,6 @@ lf-filter lf-options {
     padding-block: 0 !important;
     border-block-width: 0 !important;
   }
-
-  /* Joined lf-options is a 1px-gap CSS Grid; pull hidden options out of grid flow so
-     filtered items leave zero gap tracks while keeping hidden="until-found" searchable. */
-  lf-option[data-lf-filter-hidden][hidden="until-found"] {
-    position: absolute !important;
-    inline-size: 0 !important;
-    overflow: hidden;
-    padding: 0 !important;
-    margin: 0 !important;
-    border: 0 !important;
-    pointer-events: none;
-  }
 }
 @media print {
   .lf-filter-tools {

@@ -1,12 +1,10 @@
-/* Compiled from lf-options.ts by build/typescript.mjs; edit that file. */ /* lf-options: a question the user answers. The theme draws both of its forms and
- * this module makes them answerable — without it the markup still reads as a decision,
- * and nothing here is load-bearing on the look.
+/* Compiled from lf-options.ts by build/typescript.mjs; edit that file. */ /* lf-options: a question the user answers. The theme draws its options and this module
+ * makes them answerable — without it the markup still reads as a decision, and nothing
+ * here is load-bearing on the look (styles/options.css).
  *
- * Which form a group takes is a fact about its options, decided in CSS and never here:
- * an option with a `label` argues its own case and is a card on a row of its own, and a
- * group whose options are bare labels is a question *about* the page, drawn as
- * compact rows. A card's `label` is its name and nothing draws it: the card shows the
- * title its author writes in it, as a group shows the heading written in it.
+ * An option's `label` is its name where Leaf calls it something, such as On Me, and
+ * nothing draws it: the option shows the title its author writes in it, as a group shows
+ * the heading written in it. An option without one is named by its words.
  *
  * How it is drawn (single-tree Effect UI):
  * - The group draws its own `<lf-options>`, which holds the settled row, every authored
@@ -91,6 +89,11 @@ import { SettledRow } from "./lf-options-settled.js";
 // The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
+const SAYS = {
+  asked: "One press sends your answer. You can change it.",
+  sending: "Sending…",
+  sent: "Sent. Press another to change it.",
+};
 
 function choiceIds(value         )                    {
   if (!Array.isArray(value))
@@ -183,13 +186,30 @@ const optionValue = (option               )         =>
 
 
 
-// Narrow boolean projection of whether the page currently asks this group's question, so
-// answering an unrelated question stops propagating at `boolean === boolean`.
-const askingAtom = Atom.family((id        ) =>
-  Atom.make((get)          => {
+
+
+// Where the page has this group's question. One word, so answering an unrelated question
+// stops propagating here.
+const standingAtom = Atom.family((id        ) =>
+  Atom.make((get)           => {
     const record = readWork(get).byId.get(`widget:${id}`);
-    return record !== undefined && record.state !== "ended";
+    if (record && record.state !== "ended") return "asked";
+    return record?.answer ? (record.answer.event ? "sent" : "sending") : null;
   }),
+);
+
+// The page's first question that one press answers, which says so.
+const firstAtom = Atom.make(
+  (get) =>
+    readWork(get).all.find(({ source, thread }) => {
+      if (source.kind !== "widget" || source.tag !== "lf-options" || thread)
+        return false;
+      // A revision's questions arrive before its source.
+      const { attrs } = (sourceById(get, source.id) ?? {})                          ;
+      return (
+        attrs && !Object.hasOwn(attrs, "multiple") && !Object.hasOwn(attrs, "settled")
+      );
+    })?.source.id,
 );
 
 /** What a group's page facts read: its id, whether it is `settled`, whether its
@@ -205,7 +225,8 @@ const askingAtom = Atom.family((id        ) =>
 
 const pageFactsOf = Atom.family((key          ) =>
   Atom.make((get)             => {
-    const asking = key.checkAsking && key.id ? get(askingAtom(key.id)) : false;
+    const standing = key.checkAsking && key.id ? get(standingAtom(key.id)) : null;
+    const first = key.checkAsking && key.id === get(firstAtom);
     const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
     const refs                           = {};
     for (const target of key.targets) {
@@ -226,7 +247,7 @@ const pageFactsOf = Atom.family((key          ) =>
         if (id && !option.attrs.label?.trim()) labels[id] = named(get, option);
       }
     }
-    return { asking, changes, refs, labels };
+    return { standing, first, changes, refs, labels };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 
@@ -269,7 +290,6 @@ const OptionsMessage = UiSchema.TaggedEnum({
 
 
 
-
 const groupConfig = (props              )              => {
   const attrs = props.attrs ?? {};
   const id = props.id ?? attrs.id ?? "";
@@ -287,7 +307,6 @@ const groupConfig = (props              )              => {
     settled,
     choosable,
     offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "closed"),
-    card: authored.some((option) => Object.hasOwn(option.attrs, "label")),
     authored,
     forTargets,
   };
@@ -623,7 +642,8 @@ export const Options = Html.component({
       // While a single choice's question is asked, a press on the pick it shows answers
       // with that pick rather than taking it back: a revision that asks again keeps the
       // user's pick, as an authored default is shown picked.
-      const dropped = was.includes(id) && (config.multiple || !$.reads.facts.asking);
+      const dropped =
+        was.includes(id) && (config.multiple || $.reads.facts.standing !== "asked");
       if (!dropped) next.push(id);
       const says = !next.length
         ? "Cleared selection"
@@ -676,8 +696,8 @@ export const Options = Html.component({
     const props = h.props;
     const config = groupConfig(props);
     const { state } = props;
-    const { id: groupId, multiple, settled, choosable, offered, card } = config;
-    const { changes } = h.reads.facts;
+    const { id: groupId, multiple, settled, choosable, offered } = config;
+    const { changes, first, standing } = h.reads.facts;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -689,7 +709,9 @@ export const Options = Html.component({
     const answered = isAnswered(state);
     const canChoose = available(state, "choose");
     const canAdd = available(state, "add");
-    const form = card ? "card" : "row";
+    const takesOne = canChoose && !multiple && !settled;
+    const said = standing ?? "asked";
+    const says = said === "asked" && !first ? "" : SAYS[said];
     const drawnOptions                = options.map((option, index) => {
       const checked = picked.has(option.id);
       const word = checked ? SELECTED : OPEN[multiple ? "any" : "one"];
@@ -705,8 +727,6 @@ export const Options = Html.component({
             : `${SELECTED}: ${option.name}`,
           available: canChoose,
           ref: option.ref,
-          form,
-          settled,
         },
       };
     });
@@ -714,6 +734,8 @@ export const Options = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(OptionsRoot)
+        .attr("role", takesOne ? "group" : undefined)
+        .attr("aria-description", (takesOne && says) || undefined)
         .onMount(ShowChoice({ onPage: props.surface === "page" }))
         .children(
           OptionsReport(h, {
@@ -741,6 +763,13 @@ export const Options = Html.component({
                     toggled: OptionsMessage.ToggledSettled(),
                   })
                 : null,
+              takesOne
+                ? h.div
+                    .key("says")
+                    .attrs(offerAttributes("div"))
+                    .attr("part", standing === "sent" ? "cell says sent" : "cell says")
+                    .children(says)
+                : null,
               ...renderGroupChildren(
                 h,
                 keys,
@@ -755,7 +784,6 @@ export const Options = Html.component({
                     .ref(AnotherForm)
                     .attrs(offerAttributes("form", "lf-another"))
                     .attr("part", "cell another")
-                    .attr("data-lf-form", form)
                     .attr("data-lf-focus-face", "")
                     .attr("hidden", collapsed ? "" : undefined)
                     // The field's digit, ahead of its editor.
@@ -780,12 +808,6 @@ export const Options = Html.component({
                     .el("lf-options-done")
                     .attrs(offerAttributes("lf-options-done", "lf-options-done"))
                     .attr("part", "cell done")
-                    .attr("data-lf-form", form)
-                    .attr("data-lf-joined", "")
-                    .attr(
-                      "data-lf-focus-face",
-                      !settled && form !== "card" ? "" : undefined,
-                    )
                     .attr("hidden", collapsed ? "" : undefined)
                     .children(
                       actionPress(
@@ -797,10 +819,6 @@ export const Options = Html.component({
                         (press) =>
                           keys
                             .control(press, "option.done")
-                            .attr(
-                              "data-lf-focus-face",
-                              !settled && form !== "card" ? "control" : undefined,
-                            )
                             .attr(
                               "aria-label",
                               answered

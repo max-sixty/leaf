@@ -1717,7 +1717,7 @@ def test_a_stroke_in_empty_space_belongs_to_the_nearest_element(browser, serve):
 
 
 def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
-    """Joined option seams use the target under the pointer when the stroke starts."""
+    """Neighbouring options use the target under the pointer when the stroke starts."""
     page = open_page(browser, serve(MAP_CHOICE_PAGE))
     trail = page.locator("#map-trail")
     trail.scroll_into_view_if_needed()

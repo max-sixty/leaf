@@ -50,10 +50,11 @@ const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
 /** @param {object} given @param {(s: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    const { asking = false, ...rest } = /** @type {any} */ (given);
+    const { standing = null, ...rest } = /** @type {any} */ (given);
     const s = yield* Story.make(Options, makeProps(rest));
     s.shared(GroupPageFacts, {
-      asking,
+      standing,
+      first: false,
       changes: 0,
       refs: {},
       labels: { ship: "Ship it", hold: "Hold it" },
@@ -83,7 +84,7 @@ test("picking the one option in force again clears the pick", () =>
   ));
 
 test("picking the shown option while a single-choice question is asked answers with it", () =>
-  tell({ asking: true, state: reading(["ship"]) }, (s) =>
+  tell({ standing: "asked", state: reading(["ship"]) }, (s) =>
     s
       .send({ _tag: "Picked", id: "ship" })
       .expectExact(chose(["ship"], "Chose “Ship it”"))

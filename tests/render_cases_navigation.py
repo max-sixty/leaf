@@ -165,14 +165,11 @@ OVER_WORDS = """(el, id) => {
 # thing this measurement is not about.
 #
 # Every reading is stated from the option's padding box, because that is where the chip is
-# placed from and where the option's own room starts: a joined cell wears the hairline
-# below it as its own border, so measured from the border box, the last cell of every
-# group would sit one pixel apart from the rest while the page shows them level.
+# placed from and where the option's own room starts.
 #
 # The option's width and the opening of its prose come back with the chip, because where
-# the chip belongs is a relation rather than a pinned number. A compact row keeps its
-# binding badge before that opening; a titled card puts it after the opening in the trailing
-# header-state slot. Both keep it inside the cell and off the authored words.
+# the chip belongs is a relation rather than a pinned number: astride the option's start
+# edge, before its mark and off the authored words.
 #
 # `first` is the chip's middle against the middle of the first rendered line of the
 # option's own words, which is where a card centres its digit: level with its title.

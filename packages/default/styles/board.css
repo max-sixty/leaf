@@ -212,7 +212,7 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  lf-card > :not([data-lf-gen], :nth-child(1 of :not([data-lf-gen]))) {
+  lf-card > :nth-child(n + 2 of :not([data-lf-gen], .lf-ui)) {
     clear: right;
   }
 }

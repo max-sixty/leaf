@@ -1657,7 +1657,7 @@ def test_g_b_goes_back_to_the_last_thread_and_a_second_press_comes_back(browser,
         expect(card).to_have_attribute("data-lf-thread", there)
         expect(card).to_be_focused()
     page.keyboard.press("Escape")
-    expect(card).not_to_be_focused()
+    expect(page.locator("body")).to_be_focused()
     page.keyboard.press("g")
     page.keyboard.press("b")
     expect(card).to_have_attribute("data-lf-thread", second)

@@ -225,7 +225,10 @@ the page transaction's lease. A transport decides only which kinds and fields it
 
 A browser retries a post whose answer it lost, so each carries an `attempt`. An attempt
 the log already holds returns the stored record and appends nothing, and the same
-attempt with another payload is refused. A refusal carries one finding and `final: true`
+attempt with another payload is refused. A draft keeps one attempt in every tab that
+shows it and across a reload, so the same message sent again from another
+revision, or with other sections in view, is the attempt the log holds
+(`event_log._attempt_payload`). A refusal carries one finding and `final: true`
 (400, or 409 for a reused attempt). An unexpected fault answers 500 without `final`,
 since the append may have happened, and the browser sends the same attempt again.
 
@@ -397,9 +400,10 @@ Reading is separate from whose turn it is, and settles nothing. Each wording of 
 agent's message, the original and each `edit`, is unread until a `read` event names it
 or the user acts in the thread after it (`read_state.py`). `seen` does the same for the
 page: it names the newest live revision a visible, focused tab showed the user, posted
-as they leave. Neither reaches the agent. A page has one user, so neither names an
-account. A hosted copy is viewed by someone else, so it leaves `seen` out of what it
-serves.
+as they leave. A browser that a script drives posts neither
+(`browser/runtime/transport/person-reading.ts`). Neither reaches the agent. A page has
+one user, so neither names an account. A hosted copy is viewed by someone else, so it
+leaves `seen` out of what it serves.
 
 ### Messages
 

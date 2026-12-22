@@ -105,6 +105,21 @@ function modelRequestFields(request: Request, containerId: string): ModelRequest
   };
 }
 
+/** What OpenAI lets the site's account ask for in a minute, and what is left of it. */
+function accountLimits(headers: Headers): Record<string, number> {
+  const limits: Record<string, number> = {};
+  for (const [name, header] of [
+    ["requestLimit", "x-ratelimit-limit-requests"],
+    ["requestsLeft", "x-ratelimit-remaining-requests"],
+    ["tokenLimit", "x-ratelimit-limit-tokens"],
+    ["tokensLeft", "x-ratelimit-remaining-tokens"],
+  ] as const) {
+    const value = headers.get(header);
+    if (value !== null) limits[name] = Number(value);
+  }
+  return limits;
+}
+
 function modelLog(
   event: string,
   request: ModelRequestFields,
@@ -248,6 +263,7 @@ export async function proxyModelRequest(
     durationMs: Date.now() - started,
     status: response.status,
     upstreamRequestId,
+    ...accountLimits(response.headers),
   });
   if (response.body === null) {
     modelLog("model_response_completed", modelRequest, {

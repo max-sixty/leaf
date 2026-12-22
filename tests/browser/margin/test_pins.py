@@ -336,8 +336,8 @@ def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, optio
 
 
 def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
-    """An option card draws its key in the seat of its own mark (options-drawn.css),
-    which a pin keeps clear of as a control, so the keys showing as focus enters the
+    """An option card draws its key on its start edge, before its mark, which a pin
+    keeps clear of as a control, so the keys showing as focus enters the
     options leave every pin where it stood and under none of them. Read as cover, a
     shown key would move each pin beside the options a few pixels whenever focus
     entered or left them."""

@@ -375,7 +375,8 @@ def copy_working(paths: Iterable[str], dest: Path) -> None:
 
 
 def copy_committed(paths: Iterable[str], dest: Path, ref: str) -> None:
-    """Extract the requested paths present at `ref` into an existing destination."""
+    """Extract the requested paths present at `ref` into an existing destination, the
+    ones `.gitattributes` leaves out of an install included."""
     present = subprocess.run(
         ["git", "-C", ROOT, "ls-tree", "--name-only", ref, *paths],
         capture_output=True,
@@ -383,7 +384,9 @@ def copy_committed(paths: Iterable[str], dest: Path, ref: str) -> None:
         check=True,
     ).stdout.split()
     archive = subprocess.run(
-        ["git", "-C", ROOT, "archive", ref, *present],
+        ["git", f"--git-dir={ROOT / '.git'}", "archive", "--worktree-attributes"]
+        + [ref, *present],
+        cwd=dest,
         capture_output=True,
         check=True,
     ).stdout

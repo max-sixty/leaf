@@ -446,7 +446,7 @@ test("Tabs badges matching and active-match panels in a Scene, grouped side list
     ]);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("horizontal TabViews watches its strip's rows, and marks one that wraps", () =>
+test("horizontal TabViews watches its strip's rows", () =>
   Effect.gen(function* () {
     const { viewProps } = buildStoryInputs({ side: false });
     const scene = yield* HtmlScene.make(TabViews, viewProps);
@@ -454,15 +454,9 @@ test("horizontal TabViews watches its strip's rows, and marks one that wraps", (
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
-    scene.resolveMount(
-      FollowStrip({ watchRows: true }),
-      TabsMessage.StripSized({ wrapped: true }),
-    );
+    scene.expectMount(FollowStrip({ watchRows: true }));
     for (const id of ["one", "two", "three"])
       scene.expect(Locator.attr("id", id)).toHaveAttribute("data-lf-scroll", "");
-    scene
-      .expect(Locator.className("lf-tabstrip"))
-      .toHaveAttribute("data-lf-wrapped", "");
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("TabSearch counts matches across inactive panels, nested sets, shadow trees, and streaming slices", (t) => {

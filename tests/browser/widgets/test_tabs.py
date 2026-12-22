@@ -934,21 +934,21 @@ def test_a_scrolling_queue_brings_a_group_s_heading_in_with_its_first_item(
 def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
     browser, serve
 ):
-    """A key's step along a strip that runs past the window says its place in Leaf's
-    panel, "Tab 2 of 24", for the step's moment. A pointer press on another tab takes
+    """A key's step along a list that runs past the window says its place in Leaf's
+    panel, "Tab 2 of 40", for the step's moment. A pointer press on another tab takes
     the user off the tab that step landed on, so the panel stops saying the place at
     once, where it would otherwise name a tab the user has left for the rest of the
-    moment. The strip says nothing of the press: Leaf sees focus leave the stop the
+    moment. The list says nothing of the press: Leaf sees focus leave the stop the
     place was said on (records/walk-position.js). The page's clock stands still from the step
     on, so the moment can't end the place here."""
     views = "".join(
         f'<lf-tab id="view-{n}" label="View {n}"><p id="view-{n}-p">Words of view {n}.'
         "</p></lf-tab>"
-        for n in range(1, 25)
+        for n in range(1, 41)
     )
     source = leaf_page(
-        "a long tab strip",
-        f'<h1 id="t">Views</h1><lf-tabs id="views">{views}</lf-tabs>',
+        "a long list of tabs",
+        f'<h1 id="t">Views</h1><lf-tabs id="views" list="side">{views}</lf-tabs>',
     )
     page = open_page(clocked(browser), serve(source))
     tabs = page.locator("#views [role=tab]")
@@ -960,11 +960,11 @@ def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
     page.keyboard.press("ArrowRight")
     page.clock.run_for(100)
     expect(tabs.nth(1)).to_be_focused()
-    assert "Tab 2 of 24" in panel_says(page)
+    assert "Tab 2 of 40" in panel_says(page)
     tabs.nth(3).click()
     page.clock.run_for(100)
     expect(tabs.nth(3)).to_have_attribute("aria-selected", "true")
-    assert "Tab 2 of 24" not in panel_says(page), (
+    assert "Tab 2 of 40" not in panel_says(page), (
         "the panel names the tab the keys left the user on, with another tab pressed"
     )
 
@@ -1058,12 +1058,12 @@ def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
     opens."""
     source = leaf_page(
         "Long queue",
-        '<h1 id="title">Queue</h1><section id="before"><p>'
-        + "Words over the queue. " * 40
-        + '</p></section><lf-tabs id="queue" list="side">'
+        '<h1 id="title">Queue</h1><div style="height:560px"></div>'
+        '<lf-tabs id="queue" list="side">'
         + "".join(
             f'<lf-tab id="queue-{i}" label="View queue {i}"'
-            f' summary="sev {i} · suggested fix"><p>View queue {i}.</p></lf-tab>'
+            f' summary="sev {i} · suggested fix"><p>View queue {i}.</p>'
+            '<div style="height:900px"></div></lf-tab>'
             for i in range(12)
         )
         + "</lf-tabs>",
@@ -1082,6 +1082,7 @@ def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
     expect(queue_strip).to_have_attribute("aria-orientation", "vertical")
     # Growing the open panel's height must not resize the observed bar or reset the
     # user's scroll position in the sticky side rail.
+    grown = page.locator("#queue-11").bounding_box()["height"]
     page.evaluate("""() => {
       const strip = document.querySelector('#queue > .lf-tabstrip');
       strip.scrollTop = 0;
@@ -1091,11 +1092,13 @@ def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
       document.querySelector('#queue-11').append(spacer);
     }""")
     page.wait_for_function(
-        "() => document.querySelector('#queue-11').getBoundingClientRect().height > 400"
+        "grown => document.querySelector('#queue-11').offsetHeight > grown + 300",
+        arg=grown,
     )
     assert queue_strip.evaluate("el => el.scrollTop") == 0
     page.evaluate("document.querySelector('#panel-growth').remove()")
     resized(page, 390, 844)
+    page.locator("#queue").evaluate("queue => queue.scrollIntoView()")
     # A side list collapses to its thin-width queue bar and keeps its selected tab in
     # view vertically when opened as a drawer.
     queue_bar = page.locator("#queue > .lf-tabbar")
@@ -1108,9 +1111,8 @@ def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
     page.keyboard.press("Escape")
     expect(queue_strip).to_be_hidden()
     # When the queue bar sits near the bottom of the viewport, the popover drawer flips
-    # cleanly above it instead of collapsing below. A shorter window puts it there: a
-    # resize is the user's own, where a box a script inserts moves the bar with no input.
-    resized(page, 390, 360)
+    # cleanly above it instead of collapsing below.
+    page.evaluate("scrollTo(0, 0)")
     queue_bar.locator(".lf-tabbar-toggle").click()
     expect(queue_strip).to_be_visible()
     flipped = page.evaluate("""() => {

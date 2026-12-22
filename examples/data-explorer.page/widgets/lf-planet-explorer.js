@@ -12,8 +12,11 @@
  *
  * Each row is a datum, and so is the count of the planets showing, keyed by the spelling
  * of the filters: Ask opens Leaf's comment box on either, and a link or a thread on
- * either brings its filters or its row back (`WidgetReveal`). The filters and the order
- * of the rows are this tab's (`kept`). */
+ * either brings its filters or its row back (`WidgetReveal`). While they are away, a
+ * thread rests on the count of every planet, which always shows (`standIn`). Leaf rests
+ * one that names its data's source on the whole widget instead, where its card opens
+ * over the filters at each Tab, so the data here name none. The filters and the order of
+ * the rows are this tab's (`kept`). */
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   datumMarks,
@@ -427,7 +430,6 @@ const Explorer = Html.component({
   },
   view: (h, model) => {
     const planets = planetsOf(h.props);
-    const origin = h.props.catalogue?.origin ?? null;
     const reading = readingOf(planets, model.filters);
     if (!planets.length)
       return drawRoot(h, (root) =>
@@ -436,10 +438,10 @@ const Explorer = Html.component({
     return drawRoot(h, (root) =>
       root.children(
         chart(h, model, reading, planets),
-        summary(h, model, reading, planets, origin),
+        summary(h, model, reading, planets),
         filters(h, model, reading),
         reading.shown.length
-          ? table(h, model, reading, origin)
+          ? table(h, model, reading)
           : nothing(h, model.filters, reading),
       ),
     );
@@ -457,7 +459,14 @@ const datumLabel = (key) => {
   return on.length ? `Planets: ${on.map(lower).join(", ")}` : "Every planet";
 };
 
-function summary(h, { filters }, { shown, without }, planets, origin) {
+// The words that count a set of planets, which a comment on the set stands on.
+const count = (h, key, ...words) =>
+  h.span
+    .key(key)
+    .attrs(datumMarks(key, null, { identity: key, label: datumLabel(key) }))
+    .children(words);
+
+function summary(h, { filters }, { shown, without }, planets) {
   const key = spell(filters);
   const on = filterWords(filters);
   return h.div
@@ -467,10 +476,13 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
       h.p
         .class("count")
         .attr("aria-live", "polite")
-        .attrs(datumMarks(key, origin, { identity: key, label: datumLabel(key) }))
         .children(
-          h.strong.children(number(shown.length)),
-          on.length ? ` of ${counted(planets.length)}` : " planets",
+          on.length
+            ? [
+                count(h, key, h.strong.children(number(shown.length))),
+                count(h, ALL, ` of ${counted(planets.length)}`),
+              ]
+            : count(h, ALL, h.strong.children(number(shown.length)), " planets"),
         ),
       on.length
         ? h.ul
@@ -881,7 +893,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
 
 // ---- Rows ----------------------------------------------------------------------------
 
-function table(h, { sort, rows, picked, aimed }, { shown }, origin) {
+function table(h, { sort, rows, picked, aimed }, { shown }) {
   const value = sortValue(sort.by);
   const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const sorted = shown.toSorted(
@@ -917,7 +929,7 @@ function table(h, { sort, rows, picked, aimed }, { shown }, origin) {
                 h.span.key(name).attr("role", "columnheader").children(name),
               ),
             ),
-          drawn.map((planet) => row(h, planet, { picked, aimed, origin })),
+          drawn.map((planet) => row(h, planet, { picked, aimed })),
         ),
       h.p
         .key("foot")
@@ -937,13 +949,13 @@ function table(h, { sort, rows, picked, aimed }, { shown }, origin) {
     );
 }
 
-function row(h, { row, name, values }, { picked, aimed, origin }) {
+function row(h, { row, name, values }, { picked, aimed }) {
   const [star, how] = values;
   return h.div
     .key(name)
     .class(`row${picked === name ? " picked" : ""}${aimed === name ? " aimed" : ""}`)
     .attr("role", "row")
-    .attrs(datumMarks(name, origin, { identity: name, label: name }))
+    .attrs(datumMarks(name, null, { identity: name, label: name }))
     .on("pointerenter", ({ pointerType }) =>
       pointerType === "touch" ? undefined : Msg.PointedRow({ name }),
     )
@@ -1029,4 +1041,5 @@ function nothing(h, filters, reading) {
 export default defineWidget("lf-planet-explorer", Explorer, {
   kept: ["filters", "sort"],
   datumLabel,
+  standIn: () => [ALL],
 });

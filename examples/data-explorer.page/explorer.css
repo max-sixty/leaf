@@ -253,8 +253,10 @@ lf-planet-explorer .summary {
   background: var(--lf-paper);
 }
 /* A link to a set of filters lands on its count, with the chart still in view above. */
-lf-planet-explorer .count {
+lf-planet-explorer .count span {
   scroll-margin-top: calc(var(--plot) + 90px);
+}
+lf-planet-explorer .count {
   color: var(--quiet);
   white-space: nowrap;
 }

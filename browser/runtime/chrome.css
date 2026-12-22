@@ -17,13 +17,14 @@
    each surface.
 
    Every rule that draws a focus ring draws it with `--lf-focus-ring` or `--lf-focus-shadow`
-   (base.css) and names nothing; the suite asks the browser which rule drew it. The ring is drawn outside its box, so every scroll region of the chrome that a ringed box can land in
-   pads its edges by the room of the widest ring it holds: a control's
-   (`--lf-focus-ring-room`), or a region's (`--lf-focus-region-room`) where it holds a block of
-   the page or of a message, as a margin card's transcript does. A landing keeps that room
-   too (`--lf-focus-ring-landing`, tokens.css), and a sticky row keeps it as its own
-   padding; a box whose edge touches something that paints draws its ring inset.
-   A page's bounded block pads nothing at its sides, so it cuts a ring there
+   (tokens.css) and names nothing; the suite asks the browser which rule drew it. The
+   ring is drawn outside its box, so every scroll region of the chrome that a ringed box
+   can land in pads its edges by the room of the widest ring it holds: a control's
+   (`--lf-focus-ring-room`), or a region's (`--lf-focus-region-room`) where it holds a
+   block of the page or of a message, as a margin card's transcript does. A landing
+   keeps that room too (`--lf-focus-ring-landing`, tokens.css), and a sticky row keeps
+   it as its own padding; a box whose edge touches something that paints draws its ring
+   inset. A page's bounded block pads nothing at its sides, so it cuts a ring there
    (tokens.css, "Where it stands").
 
    The comment box (`.lf-anchored-comment-box`): its field (`.lf-response-control`) and every
@@ -1361,12 +1362,12 @@ html[data-lf-draw-mode] {
   }
 
   /* Design mode shows the page's bones: every item (a widget, a section, a heading with
-     an id) wears a dashed legend box drawn from its geometry like the aim's (paintLegend),
-     one pixel outside its border box. Every item but a widget's parts (`owners`) also
-     wears its tag and id above the corner; parts are named under the pointer. Dashed,
-     because a legend is structural and a solid contour is a gesture's. Under the pointer
-     the aim marks one item (`[data-lf-aimed]`) with its full name (.lf-inspect). No pointer
-     events, so a click lands on the item. */
+     an id) wears a dashed legend box drawn from its geometry like the aim's
+     (`legendPlacement`), one pixel outside its border box. Every item but a widget's
+     parts (`owners`) also wears its tag and id above the corner; parts are named under
+     the pointer. Dashed, because a legend is structural and a solid contour is a
+     gesture's. Under the pointer the aim marks one item (`[data-lf-aimed]`) with its
+     full name (.lf-inspect). No pointer events, so a click lands on the item. */
   /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
@@ -1579,8 +1580,8 @@ html[data-lf-draw-mode] {
     border: 1px solid color-mix(in srgb, var(--lf-accent) 55%, transparent);
     border-bottom: 0;
   }
-  /* Select mode's keys name the legend's corners while it stands (aim.js,
-     `armChanged`). */
+  /* Select mode's keys name the legend's corners while it stands
+     (annotations/design.js, `picking`). */
   .lf-legend.lf-picking .lf-legend-tag {
     visibility: hidden;
   }

@@ -24,9 +24,9 @@ export default {
     "browser/types/contract.d.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",
-    // Padding the glossary's table cells would take each file past the harness's
+    // Padding the glossary's table cells would take the file past the harness's
     // 30,000-character single-read limit.
-    ".claude/skills/developing-leaf/references/glossary*.md",
+    ".claude/skills/developing-leaf/references/glossary.md",
     // Package locks, Tend workflows, recorded test output and the protocol baseline
     // keep their producers' bytes.
     "**/pnpm-lock.yaml",

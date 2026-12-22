@@ -3,8 +3,8 @@
    holds the port and the settings the host offered with it, and is undefined in a
    document no host frames.
 
-   The document root provides `SamplePort` (document-root.js): its `messages` start the
-   port as the Subscription of the page the host frames starts reading them
+   The host's layer provides `SamplePort` (host/sample-child.js): its `messages` start
+   the port as the Subscription of the page the host frames starts reading them
    (host/sample-child.js, `HostedSample`), and a transferred port holds what the host
    sent until then, in order (HTML's channel messaging), so nothing the host says is
    dropped before the page can hear it. The page's Commands send through the service,

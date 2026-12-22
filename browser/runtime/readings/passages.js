@@ -163,6 +163,7 @@ import {
 import { LAYOUT } from "../lib/widget-events.js";
 import { afterScript } from "../base/rendering.js";
 import { objectIds } from "../base/ids.js";
+import { elementsIn } from "../base/elements-in.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -175,13 +176,7 @@ import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";
-import {
-  CLOSING,
-  CONTEXT,
-  OPENING,
-  PHRASING,
-  TEXT_BLOCK,
-} from "../state/kernel-facts.js";
+import { CONTEXT, PHRASING, TEXT_BLOCK } from "../state/kernel-facts.js";
 import {
   EDGE,
   cut,
@@ -203,7 +198,7 @@ import {
 
 
 } from "../lib/inline.js";
-import { hasFormulaClass, isFormula } from "../lib/formulas.js";
+import { isFormula } from "../lib/formulas.js";
 import { keptQuotes, spellingOf,              } from "./quote-search.js";
 
 
@@ -239,6 +234,10 @@ import { keptQuotes, spellingOf,              } from "./quote-search.js";
 
 
 
+
+
+
+/** A document's headings, each in the order the walk reads them. */
 
 
 
@@ -375,8 +374,8 @@ export const headingRank = (heading         ) => Number(heading.localName.slice(
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
 export const DATUM = "[data-lf-projection][data-lf-datum]";
-// A part of the page's reading, read apart from the rest (`collect`): a datum whose words
-// are parted from those around it, and which heads nothing outside it.
+// A part of the page's words, which its prose leaves out: a datum whose words are parted
+// from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
 const isPart = (element         ) => element.matches(PART) && !phrasing(element);
 // The Leaf surface a node stands in, wherever it is seated: the chrome root, or a
@@ -531,6 +530,7 @@ const NO_CONTEXT                 = Object.freeze({
   words: null,
   island: null,
   cells: null,
+  part: null,
 });
 // The markers are the selectors the point readings climb with — `UI_MARKS` and `SAID`
 // (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `ISLAND`, `TEXT_BLOCK` — and
@@ -675,6 +675,7 @@ function enter(
     words: apart ? el : ctx.words,
     island: marked && el.matches(ISLAND) ? el : ctx.island,
     cells: cell ? { el, editing, up: ctx.cells } : ctx.cells,
+    part: ctx.part ?? (block && isPart(el) ? el : null),
   };
 }
 // The tree-local facts start over inside a declared shadow root, as `closest` does.
@@ -713,6 +714,8 @@ const segmentIn = (node      , ctx                , breakBefore         )       
   textBlock: ctx.textBlock ?? (ctx.island ? upFrom(ctx.island) : null),
   words: ctx.words,
   gen: ctx.gen,
+  cells: ctx.cells,
+  part: ctx.part,
   breakBefore,
 });
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
@@ -814,8 +817,13 @@ function walk(
       // an ordinary element, and its children are what it draws.
       passed.set(child, inner);
       onElement?.(child, inner, true);
-      // In its light context, but read among the words where the slot draws it.
-      const drawn = (node      ) => ({ ...contextOver(node), words: inner.words });
+      // In its light context, but read among the words, and in the part, where the slot
+      // draws it.
+      const drawn = (node      ) => ({
+        ...contextOver(node),
+        words: inner.words,
+        part: inner.part,
+      });
       const assignedNodes = child.assignedNodes({ flatten: true });
       if (backwards) assignedNodes.reverse();
       for (const assigned of assignedNodes)
@@ -1162,51 +1170,26 @@ const beforePoint = (node      , container      , offset        ) => {
     : readingUnder(node, container) || readingOrder(node, container) < 0;
 };
 
-// The page reading's segments a range covers, in reading order, clipped to where it
-// starts and ends: in each piece it touches, from the first segment that is not before
-// its start up to the first that is not before its end, and that one too where it is
-// the end's own text node. A range with both ends in one part touches that part alone,
-// as a passage in a datum is captured in its datum's words (anchor-resolution.js), so
-// selecting a line of one document reads that document. Any other touches the frame and
-// the parts it covers, with the parts its start and end stand in. The frame's marks are
-// in reading order, so the parts it covers run from the first mark not before its start
-// to the first not before its end. The start's part is the mark just before them. The
-// end's part is the mark they stop at where the range ends at an offset of that part's
-// own root, as a range over a whole part does. Finding them costs a binary search
-// however many parts the page holds. A walk from the range's
-// own root reads whatever that root holds: select-all beside a `shadow` widget
+// The page's segments a range covers, in reading order, clipped to where it starts and
+// ends: from the first that is not before its start up to the first that is not before
+// its end, and that one too where it is the end's own text node. A walk from the range's
+// own root would read whatever that root holds: select-all beside a `shadow` widget
 // composes a range over <html>, and the reading has no position for its <title>.
 export function segmentsIn(range               ) {
   const { startContainer, startOffset, endContainer, endOffset } = range;
-  const fromStart = (node      ) => !beforePoint(node, startContainer, startOffset);
-  const fromEnd = (node      ) => !beforePoint(node, endContainer, endOffset);
-  const spanOf = (segments                    )                   => {
-    const first = firstPassing(segments, ({ node }) => fromStart(node));
-    const stop = firstPassing(segments, ({ node }) => fromEnd(node), first);
-    return [first, segments[stop]?.node === endContainer ? stop + 1 : stop];
-  };
-  const clipped = (segments                    ) => segments.slice(...spanOf(segments));
-  const head = inPage(startContainer) ? readingPart(startContainer) : null;
-  const tail = inPage(endContainer) ? readingPart(endContainer) : null;
-  let segments           ;
-  if (head && head === tail) segments = clipped(collect(head, false).segments);
-  else {
-    const { segments: own, marks } = pageWalk().page().frame;
-    const lo = firstPassing(marks, ({ root }) => fromStart(root));
-    const hi = firstPassing(marks, ({ root }) => fromEnd(root), lo);
-    const [first, stop] = spanOf(own);
-    const runs = [];
-    let at = first;
-    const from = marks[lo - 1]?.root === head ? lo - 1 : lo;
-    for (const mark of marks.slice(from, marks[hi]?.root === tail ? hi + 1 : hi)) {
-      runs.push(own.slice(at, mark.at), clipped(collect(mark.root, false).segments));
-      at = Math.max(at, mark.at);
-    }
-    runs.push(own.slice(at, stop));
-    segments = runs.flat();
-  }
+  const { segments } = pageWalk().page();
+  const first = firstPassing(
+    segments,
+    ({ node }) => !beforePoint(node, startContainer, startOffset),
+  );
+  const stop = firstPassing(
+    segments,
+    ({ node }) => !beforePoint(node, endContainer, endOffset),
+    first,
+  );
+  const past = segments[stop]?.node === endContainer ? stop + 1 : stop;
   const covered = [];
-  for (const segment of segments) {
+  for (const segment of segments.slice(first, past)) {
     const { node } = segment;
     const start = node === startContainer ? startOffset : 0;
     const end = node === endContainer ? endOffset : segment.end;
@@ -1235,7 +1218,7 @@ export const blockAt = (node             ) => {
 };
 // The unit a segment's words are read as part of: its block as the walk carried it,
 // else the element holding the text (the walk refuses text with none).
-export const segmentBlock = (segment         ) =>
+export const segmentBlock = (segment            ) =>
   segment.block ?? segment.node.parentElement;
 
 export const quoteFrom = (segments                    , visit        ) =>
@@ -1456,206 +1439,42 @@ export function drawsWithin(element         , visibility          = true) {
   }
   return false;
 }
-const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
-
-// An element's edge outside any text block, where the page reading reads a space unless
-// a closing or opening mark stands beside it (segment-text.js, `shownApart`), as a chip
-// meets the title after it.
-
-
-
-
-
-
-
-
-
-function markupInline(node               )         {
-  const scratch = document.createElement(node.tag);
-  scratch.innerHTML = node.markup ?? "";
-  return inlineOfSegments(textNodesUnder(scratch, "named"), scratch);
-}
-
-// Resolve every contiguous run of element-edge markers against the surrounding text
-// characters across tree boundaries: insert a single space at the shallowest edge in the
-// run unless whitespace, an opening mark before it, or a closing mark after it already
-// governs the boundary.
-function resolveEdges(raw                    )         {
-
-
-
-  const events          = [];
-  const collect = (nodes                    ) => {
-    for (const node of nodes) {
-      if (typeof node === "string") {
-        const collapsed = node.replace(/\s+/g, " ");
-        if (collapsed)
-          events.push({
-            kind: "text",
-            first: collapsed[0] ,
-            last: collapsed.at(-1) ,
-          });
-      } else if (node.kind === "edge") {
-        events.push(node);
-      } else {
-        collect(node.children);
-      }
-    }
-  };
-  collect(raw);
-
-  for (let i = 0; i < events.length;) {
-    if (events[i] .kind !== "edge") {
-      i += 1;
-      continue;
-    }
-    let j = i;
-    while (j < events.length && events[j] .kind === "edge") j += 1;
-    const prev = i > 0 ? (events[i - 1]                     ).last : "";
-    const next = j < events.length ? (events[j]                      ).first : "";
-    if (
-      prev &&
-      next &&
-      prev !== " " &&
-      next !== " " &&
-      !OPENING.has(prev) &&
-      !CLOSING.has(next)
-    ) {
-      let best = events[i]            ;
-      for (let k = i + 1; k < j; k += 1) {
-        const candidate = events[k]            ;
-        if (candidate.depth < best.depth) best = candidate;
-      }
-      best.keep = true;
-    }
-    i = j;
-  }
-
-  const material = (nodes                    )               => {
-    const out               = [];
-    for (const node of nodes) {
-      if (typeof node === "string") out.push(node);
-      else if (node.kind === "edge") {
-        if (node.keep) out.push(" ");
-      } else {
-        const children = material(node.children);
-        if (children.length > 0)
-          out.push(inlineElement(node.tag, children, node.attrs));
-      }
-    }
-    return out;
-  };
-  return normalizeInline(material(raw));
-}
-
-// The single Source walker for both `named` (following settlements, dropping `.lf-tag`
-// chips, and spacing abutting labels outside text blocks) and `sourceInline` (pure
-// authored prose fragments, preserving inline phrasing adjacency while separating
-// blocks).
-function sourceInlineOf(
-  target                                    ,
+// `Source` as inert elements, which the walk reads as it reads a drawn one, less the slots
+// a decision retired (`settled`).
+function sourceElement(
+  { tag, attrs, children, markup }               ,
   settled                    ,
-  dropTagChips         ,
-  applyEdges         ,
-)         {
-  if (typeof target === "string") return normalizeInline([target]);
-  if (!Array.isArray(target) && (target                 ).markup !== undefined)
-    return markupInline(target                 );
-
-  const visit = (
-    child            ,
-    activeRetired                          ,
-    inTextBlock         ,
-    depth        ,
-  )            => {
-    if (typeof child === "string") return child ? [child] : [];
-    const { tag, attrs } = child;
-    if (
-      SKIP_TAGS.has(tag) ||
-      Object.hasOwn(attrs, "popover") ||
-      (dropTagChips && (attrs.class ?? "").split(/\s+/).includes("lf-tag")) ||
-      Object.hasOwn(attrs, "data-lf-gen") ||
-      CHROME_CLASS.test(attrs.class ?? "") ||
-      activeRetired?.includes(tag)
-    )
-      return [];
-    if (tag === "br" || tag === "hr") return [" "];
-    const block = !phrasing(child);
-    const edge = ()                 =>
-      block ? " " : inTextBlock ? null : { kind: "edge", depth, keep: false };
-    const inlineTag = INLINE_TAGS.has(tag);
-    const childDepth = inlineTag ? depth + 1 : depth;
-    let inner           ;
-    if (child.markup !== undefined) {
-      if (tag === "code" && hasFormulaClass(attrs.class)) {
-        const scratch = document.createElement("code");
-        scratch.innerHTML = child.markup;
-        const latex = scratch.textContent ?? "";
-        inner = latex.trim() ? [latex] : [];
-      } else {
-        const parsed = markupInline(child);
-        const wrapInline = (node            )          =>
-          typeof node === "string"
-            ? node
-            : {
-                kind: "el",
-                tag: node.tag,
-                children: node.children.map(wrapInline),
-                attrs: node.attrs,
-              };
-        inner = !parsed
-          ? []
-          : typeof parsed === "string"
-            ? [parsed]
-            : parsed.map(wrapInline);
-      }
-    } else {
-      const own = settled && attrs.id ? settled.get(attrs.id) : undefined;
-      const nextRetired = own && own.tag === tag ? own.retires : activeRetired;
-      const within = inTextBlock || TEXT_BLOCK_TAGS.has(tag);
-      inner = [];
-      for (const grand of child.children)
-        inner.push(...visit(grand, nextRetired, within, childDepth));
-    }
-    if (inner.length === 0) return [];
-    const out            = [];
-    const before = edge();
-    if (before !== null) out.push(before);
-    if (inlineTag) {
-      out.push({
-        kind: "el",
-        tag,
-        children: inner,
-        attrs: safeInlineAttrs(Object.entries(attrs), tag),
-      });
-    } else {
-      out.push(...inner);
-    }
-    const after = edge();
-    if (after !== null) out.push(after);
-    return out;
-  };
-
-  const raw            = [];
-  if (Array.isArray(target)) {
-    for (const child of target                         )
-      raw.push(...visit(child, null, !applyEdges, 0));
-  } else {
-    const node = target                 ;
-    const own = settled && node.attrs.id ? settled.get(node.attrs.id) : undefined;
-    const startRetired = own && own.tag === node.tag ? own.retires : null;
-    const inTextBlock = !applyEdges || TEXT_BLOCK_TAGS.has(node.tag);
-    for (const child of node.children)
-      raw.push(...visit(child, startRetired, inTextBlock, 0));
+  inert = document.implementation.createHTMLDocument(""),
+)          {
+  const element = inert.createElement(tag);
+  for (const [name, value] of Object.entries(attrs))
+    if (SOURCE_READ.has(name)) element.setAttribute(name, value);
+  if (markup !== undefined) {
+    element.innerHTML = markup;
+    return element;
   }
-  return resolveEdges(raw);
+  const own = attrs.id ? settled?.get(attrs.id) : undefined;
+  const retires = own?.tag === tag ? own.retires : [];
+  for (const child of children)
+    if (typeof child === "string") element.append(child);
+    else if (!SKIP_TAGS.has(child.tag) && !retires.includes(child.tag))
+      element.append(sourceElement(child, settled, inert));
+  return element;
 }
+const SOURCE_READ = new Set(["class", "popover", "data-lf-gen", "dir", "lang"]);
 
 /** Pure inline reading of authored `Source` prose (for a widget echoing its own
- *  `children`, such as a gloss's phrase/card or an option's description), preserving
- *  phrasing adjacency while separating blocks and skipping popovers/chrome. */
-export const sourceInline = (target                                    )         =>
-  sourceInlineOf(target, null, false, false);
+ *  `children`, such as a gloss's phrase/card or an option's description), read as one
+ *  text block, so phrasing keeps its adjacency. */
+export const sourceInline = (target                                    )         => {
+  const nodes = typeof target === "string" ? [target] : target;
+  const element = sourceElement(
+    "tag" in nodes ? nodes : { tag: "span", key: "", attrs: {}, children: nodes },
+    null,
+  );
+  element.ownerDocument.createElement("p").append(element);
+  return inlineOfSegments(textNodesUnder(element), element);
+};
 
 // The words that name an element, preserving safe inline markup: what the author wrote
 // there, less a popover's, such as a gloss's explanation, and a tag chip's. A widget
@@ -1665,9 +1484,10 @@ export const sourceInline = (target                                    )        
 // through `get`: a Source element's follow the settlements, and a drawn element's what
 // `saysWith` follows.
 export const named = (get          , el                      )         => {
-  if (!("nodeType" in el)) return sourceInlineOf(el, settlementsWith(get), true, true);
-  followWords(get, el);
-  return inlineOfSegments(textNodesUnder(el, "named"), el);
+  const drawn = "nodeType" in el;
+  if (drawn) followWords(get, el);
+  const node = drawn ? el : sourceElement(el, settlementsWith(get));
+  return inlineOfSegments(textNodesUnder(node, "named"), node);
 };
 
 // The page's reading is a function of its document and the user's settlements, so those
@@ -1829,12 +1649,7 @@ const markerMoves = (record                ) => {
 const declaresHost = (host                ) =>
   host !== null && declaredRoot(host) !== null;
 
-// Where a part stands in a reading's words.
-
-// A part a walk left out where it stands (`collect`), with how far through the outline
-// the walk had come.
-
-
+// What one walk of the page's words records (`collect`).
 
 
 
@@ -1850,86 +1665,16 @@ export function readingPart(node      )                 {
     if (isElement(at) && isPart(at)) part = at;
   return part;
 }
-// The parts under `element`, each once and in document order: the outermost part over
-// each datum the element holds, so it costs what the element holds.
-export function partsUnder(element         ) {
-  const found = new Set         ();
-  for (const datum of queryAllUnder(element, PART)) {
-    const part = readingPart(datum);
-    if (part && part !== element && under(part, element)) found.add(part);
-  }
-  return found;
-}
-// Asks whether one of `nodes` stands over a node, climbing by `up`: each node a climb
-// passes is answered once for all the asks, so asking it of a batch costs the batch.
-function overOneOf(nodes                   , up                             ) {
-  const answered = new Map               ();
-  return (node      ) => {
-    const climbed         = [];
-    let over = false;
-    for (let at = up(node); at; at = up(at)) {
-      const known = answered.get(at);
-      if (known !== undefined) {
-        over = known;
-        break;
-      }
-      climbed.push(at);
-      if ((over = nodes.has(at))) break;
-    }
-    for (const at of climbed) answered.set(at, over);
-    return over;
-  };
-}
+// The parts under `element`, in document order, so it costs what the element holds.
+export const partsUnder = (element         ) =>
+  queryAllUnder(element, PART).filter((datum) => readingPart(datum) === datum);
 const holdsSlot = (node      ) =>
   isHTML(node, "slot") || (isElement(node) && node.querySelector("slot") !== null);
 // Whether a record changes an element's id or an attribute a part is named by.
 const renames = (record                ) =>
   record.attributeName === "id" ||
   NAMING_ATTRIBUTES.includes(record.attributeName ?? "");
-// A widget's data items change where one of an item's marks does, or where an item
-// comes or goes, as itself or among what came or went, the declared shadow stages
-// there included (`dataUnder`).
 const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
-// Where `node`, come or gone, changed a widget's data, found in one visit of its tree
-// and the declared stages under it: the widgets under it, itself included, whose tags
-// declare bound data, every place it came or went, and every place anything under it
-// came from (`moved`), since where that now stands the visit covers; null where it
-// holds no item and nothing under it was one as the batch began, as an item whose
-// marks the batch changed (`marked`) may have been.
-function dataUnder(
-  node         ,
-  moved                                       ,
-  marked                   ,
-) {
-  let holds = false;
-  const places         = [];
-  treesUnder(node, (element) => {
-    holds ||=
-      marked.has(element) ||
-      (element.hasAttribute("data-lf-datum") &&
-        element.hasAttribute("data-lf-projection"));
-    if (registry[element.localName]?.inputs) places.push(element);
-    const { parentNode } = element;
-    const here =
-      element === node
-        ? null
-        : parentNode && isShadowRoot(parentNode)
-          ? parentNode.host
-          : parentNode;
-    for (const place of moved.get(element) ?? [])
-      if (place !== here) places.push(place);
-    return stageOf(element);
-  });
-  return holds ? places : null;
-}
-// What holds `node` in the trees the data walk enters: its parent, or the host of the
-// declared stage it tops.
-const dataParent = (node      ) =>
-  isShadowRoot(node)
-    ? stageOf(node.host) === node
-      ? node.host
-      : null
-    : node.parentNode;
 // What the readers that follow the page's filings (`followFiling`) read of its
 // elements: the ids things are found by, and the outline's parts, its headings and what
 // names a container (`NAMES`). A place found by
@@ -2002,10 +1747,9 @@ function drawnData(source         )            {
 
 
 
-// What the walk keeps of the page's reading until it hears the page change (`Walk`):
-// the frame's walk, which is the page's words outside its parts with a mark where each
-// part stands (`collect`), and what readings made of it, each made as first asked.
-
+// What the walk keeps of the page's words until it hears the page change (`Walk`): what
+// one walk of the page recorded (`collect`), and what readings made of it, each made as
+// first asked.
 
 
 
@@ -2088,22 +1832,37 @@ function hear(walker      , records                           ) {
   // Whether it changed something the words around it don't show: an element's own id,
   // or which slot shows a node.
   let unseen = false;
-  const addedIds = new Set         ();
-  const removedIds = new Set         ();
-  // The ids an element and what it holds bear, where an id is looked for
-  // (`elementById`), scanning only outermost roots per batch.
-  const idsUnder = (node         ) => {
-    if (node.id) ids.add(node.id);
-    for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
-  };
   // Whether the page changed what its filings read (`refiles`).
   let refiled = false;
-  // Where a widget's data items changed, the items whose marks changed, and the
-  // elements that came or went with each place they came or went, a move both, which
-  // may hold some (`dataUnder`).
+  // Where a widget's data items changed, and the items whose marks changed.
   const data = new Set      ();
-  const marked = new Set      ();
-  const cameOrWent = new Map                 ();
+  const marked = new Set(
+    records
+      .filter(({ attributeName }) => DATA_ATTRIBUTES.includes(attributeName ?? ""))
+      .map(({ target }) => target),
+  );
+  for (const at of marked) data.add(isShadowRoot(at) ? at.host : at);
+  // What `node` brought to `at` or took from it: its ids, where an id is looked for
+  // (`elementById`), and its data, told at the widget it came or went with, else at `at`.
+  const take = (node         , at      ) => {
+    const trees = treesUnder(node, stageOf);
+    if (!leafSurface(at))
+      for (const tree of trees)
+        for (const named of elementsIn(tree, "[id]")) ids.add(named.id);
+    if (marked.has(node)) data.add(at);
+    for (const tree of trees)
+      for (const datum of elementsIn(tree, DATUM)) {
+        const owner = dataOwner(datum);
+        data.add(owner && under(owner, node) ? owner : at);
+      }
+  };
+  // Nodes put one inside another in a batch are taken once, with the highest.
+  const taken = new Set      ();
+  const takenOver = (node      ) => {
+    for (let at = composedParentNode(node); at; at = composedParentNode(at))
+      if (taken.has(at)) return true;
+    return false;
+  };
   // Where the batch changed what a reading of an element reads, in any document: its
   // words and their shape, the attributes that name it, or its data's marks.
   const touched         = [];
@@ -2120,20 +1879,12 @@ function hear(walker      , records                           ) {
       !textNoneRead(record) &&
       !surfacesOnly(record);
     if (reads) touched.push(at);
-    if (
-      record.type === "attributes" &&
-      DATA_ATTRIBUTES.includes(record.attributeName ?? "")
-    ) {
-      data.add(at);
-      marked.add(at);
-    }
-    if (record.type === "childList")
-      for (const node of [...record.addedNodes, ...record.removedNodes]) {
-        if (!isElement(node)) continue;
-        const places = cameOrWent.get(node);
-        if (places) places.push(at);
-        else cameOrWent.set(node, [at]);
+    for (const node of record.addedNodes)
+      if (isElement(node) && !taken.has(node) && !takenOver(node)) {
+        taken.add(node);
+        take(node, at);
       }
+    for (const node of record.removedNodes) if (isElement(node)) take(node, at);
     if (
       renames(record) &&
       isElement(target) &&
@@ -2142,17 +1893,14 @@ function hear(walker      , records                           ) {
       filedHere(target)
     )
       refiled = true;
-    if (!leafSurface(target)) {
-      if (record.attributeName === "id" && isElement(target)) {
-        if (record.oldValue) ids.add(record.oldValue);
-        if (target.id) ids.add(target.id);
-        unseen = true;
-      }
-      if (record.type === "childList") {
-        for (const node of record.addedNodes) if (isElement(node)) addedIds.add(node);
-        for (const node of record.removedNodes)
-          if (isElement(node)) removedIds.add(node);
-      }
+    if (
+      record.attributeName === "id" &&
+      isElement(target) &&
+      !leafSurface(target)
+    ) {
+      if (record.oldValue) ids.add(record.oldValue);
+      if (target.id) ids.add(target.id);
+      unseen = true;
     }
     if (reading !== page || !moves || !reads) continue;
     // The text taken out, or whose element's reading an attribute changed, in the
@@ -2183,23 +1931,6 @@ function hear(walker      , records                           ) {
       (some(record.addedNodes, refiles) || some(record.removedNodes, refiles))
     )
       refiled = true;
-  }
-  // Looked under from the highest of them, across the stages the walk enters, so a
-  // batch of nodes put one inside another costs what it holds rather than its square.
-  // The widgets under the highest, and the places what it covers came or went, changed
-  // too.
-  const within = overOneOf(new Set(cameOrWent.keys()), dataParent);
-  for (const node of cameOrWent.keys()) {
-    const places = within(node) ? null : dataUnder(node, cameOrWent, marked);
-    for (const place of places ?? []) data.add(place);
-  }
-  for (const batch of [addedIds, removedIds]) {
-    if (!batch.size) continue;
-    const covered = overOneOf(batch, (at) => {
-      const host = shadowHost(at);
-      return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
-    });
-    for (const node of batch) if (!covered(node)) idsUnder(node);
   }
   if (moved) forgetPage(walker);
   else if (data.size) walker.data.clear();
@@ -2361,27 +2092,18 @@ function drain(walker      ) {
 // made by one walk of the page where a change forgot it.
 function pageState(walker      )            {
   drain(walker);
-  return (walker.page ??= {
-    frame: collect(pageDocument(), true),
-    reading: null,
-    runs: null,
-    outline: null,
-    parts: null,
-  });
+  return (walker.page ??= collect(pageDocument()));
 }
-// The words under `within`, the frame's where none is named, as one reading with a way
-// back to the nodes it came from (`indexed`).
+// The words under `within`, the page's prose where none is named, as one reading with a
+// way back to the nodes it came from (`indexed`).
 function textOf(walker      , within                )              {
   if (!within) {
     const page = pageState(walker);
-    return (page.reading ??= indexed(
-      page.frame.segments,
-      page.frame.chains,
-      page.frame.marks,
-    ));
+    return (page.prose ??= indexed(page.segments, "prose"));
   }
-  const { segments, chains } = collect(within, false);
-  return indexed(segments, chains);
+  if (within !== pageDocument()) return indexed(collect(within).segments, "cells");
+  const page = pageState(walker);
+  return (page.whole ??= indexed(page.segments, "cells"));
 }
 
 
@@ -2636,21 +2358,14 @@ export function runReading(first         , last         )              {
       endOffset: last.childNodes.length,
     }),
   );
-  return indexed(
-    segments,
-    segments.map(() => null),
-  );
+  return indexed(segments, "one cell");
 }
 // The words of a message's body (`authoredScope`), a document of its own, read by the
 // page's rules for words (`textNodesUnder`) as one passage cell: the reading a passage
 // in the message is told apart from its other copies in (`passageIn`, `findQuote`). It
 // is read afresh each time it is asked.
 export function messageReading(body         )              {
-  const segments = textNodesUnder(body);
-  return indexed(
-    segments,
-    segments.map(() => null),
-  );
+  return indexed(textNodesUnder(body), "one cell");
 }
 // The words on each side of the passage `segments` that tell it apart in `reading`:
 // the context a short unique quote keeps, widened until `find`, given it, finds this
@@ -2708,10 +2423,7 @@ export function passageIn(reading             , from        , to        ) {
   return detached ? null : { quote, ...context, at: spanIn(reading, find(context))[0] };
 }
 // The roots of the page's parts, in reading order.
-export function readingParts() {
-  const page = pageWalk().page();
-  return (page.parts ??= Object.freeze(page.frame.marks.map(({ root }) => root)));
-}
+export const readingParts = ()                     => pageWalk().page().parts;
 /** One element's words in `reading`, read through `get`, which follows what they are read
  * from besides the element's nodes (`followWords`); code that reads once passes
  * `readAtom`. Each read walks the element. */
@@ -2732,275 +2444,141 @@ export const elementInlineReading = (
   return inlineOfSegments(textNodesUnder(element, reading), element);
 };
 // The walk itself, over the page's words under `root`, by the page's rules for any root
-// the page reading reaches (`walk`, `frame`): each word's segment, with its cell chain and
-// whether a break stood before it, and the outline the walk records. A root outside the
-// page, such as a widget in a message the panel shows, holds none of the page's words.
-// With `marksParts`, as the frame is read, each part is left out where it stands, marked
-// with how far through the words and the outline the walk had come. A root starts in the
-// context the page reads it in, a popover over it included, so a part read alone says
-// what the whole says there.
-function collect(root         , marksParts         )            {
-  const segments            = [];
-  const chains                       = []; // the cell candidates over each segment, nearest first
-  const marks         = [];
-  const keeps = READINGS.says;
+// the page reading reaches: each word's segment, the parts and the headings. A root
+// outside the page, such as a widget in a message the panel shows, holds none of the
+// page's words. A root starts in the context the page reads it in, a popover over it
+// included, so an element read alone says what the page says there.
+function collect(root         )            {
+  const collected            = { segments: [], parts: [], headings: [] };
+  if (!inPage(root)) return collected;
+  const { segments, parts, headings } = collected;
   let breakBefore = false;
-  const outline = outlineFold();
-  const start = inPage(root) ? contextAt(root, null) : null;
-  if (start)
-    walk(
-      root,
-      (node, ctx) => {
-        if (!keeps(ctx)) return;
-        segments.push(segmentIn(node, ctx, breakBefore));
-        breakBefore = false;
-        chains.push(ctx.cells);
-      },
-      (child, ctx) => {
-        if (child.matches(LEAF_SURFACE)) return true;
-        if (!marksParts || !isPart(child)) return false;
-        const inner = enter(ctx, child);
-        outline.enter(child, inner, true);
-        marks.push({ root: child, at: segments.length, heading: outline.count() });
-        outline.enter(child, inner, false);
-        return true;
-      },
-      (ctx) => {
-        if (keeps(ctx)) breakBefore = true;
-      },
-      outline.enter,
-      null,
-      start,
-    );
-  return { segments, chains, marks, outline: outline.read() };
+  const keeps = READINGS.says;
+  walk(
+    root,
+    (node, ctx) => {
+      if (!keeps(ctx)) return;
+      segments.push(segmentIn(node, ctx, breakBefore));
+      breakBefore = false;
+    },
+    (child) => child.matches(LEAF_SURFACE),
+    (ctx) => {
+      if (keeps(ctx)) breakBefore = true;
+    },
+    (element, ctx, entering) => {
+      if (!entering) return;
+      if (ctx.part === element) parts.push(element);
+      if (isHeading(element, ctx)) headings.push(element);
+    },
+    null,
+    contextAt(root, null),
+  );
+  return collected;
 }
+// A segment's cell: the nearest candidate over it that fences. Generated page-words are
+// their own cells: the generated element a word of the reading stands in (`own`), since
+// its module may rewrite them (`opaque`). The chain crosses the shadow boundary (upFrom),
+// which keeps a `shadow` widget fenced, whose lines would else read as page prose.
+const cellOf = ({ cells }         , own                             ) => {
+  for (let at = cells; at; at = at.up)
+    if (opaque(at.el) || at.editing || own.has(at.el)) return at.el;
+  return null;
+};
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage cell
-// they stand in changes, and where a part the frame leaves out stands (`marks`).
+// they stand in changes. The page's `prose` leaves out the words of its parts, with a
+// fence where they stood, and a run read only to find a selection of it again is `one
+// cell`.
 function indexed(
   segments                    ,
-  chains                               ,
-  marks                      = [],
+  read                                ,
 )              {
-  // Generated page-words are their own passage cells: the generated element a word of
-  // the reading stands in, since its module may rewrite them (`opaque`).
-  const dynamicWords = new Set();
-  for (const { gen } of segments) if (gen) dynamicWords.add(gen);
-  // A segment's cell is the nearest candidate over it that fences. The chain crosses
-  // the shadow boundary (upFrom), and that is what keeps a `shadow` widget fenced.
-  // The parts were remembered off the light DOM before any module ran, so nothing
-  // inside a shadow tree is among them; a chain that stopped at the root would put a
-  // diff's lines in no cell at all, which reads as ordinary page prose and lets a quote
-  // run from the paragraph above straight into the first changed line. One move further
-  // up finds the host, which is the opaque root it always was.
-  const cellOf = (chain                              ) => {
-    for (let at = chain; at; at = at.up)
-      if (opaque(at.el) || at.editing || dynamicWords.has(at.el)) return at.el;
-    return null;
-  };
-
+  const own = new Set(segments.map(({ gen }) => gen));
   const texts           = [];
-  const indexed                   = [];
-  const positions = new WeakMap(); // text node -> its offset-zero position in raw
-  const fences = new Set        ();
+  const placed                   = [];
+  const positions = new WeakMap              (); // text node -> its offset-zero position in raw
+  const fences           = [];
   let length = 0;
   let previousCell                 = null;
-  const parted = new Set(marks.map(({ at }) => at));
-  for (const [k, seg] of segments.entries()) {
-    const cell = cellOf(chains[k]);
-    if (k === 0) {
-      if (cell || parted.has(0)) fences.add(0);
-    } else {
-      if ((cell !== previousCell && (cell || previousCell)) || parted.has(k))
-        fences.add(length);
-      // A space where the reading reads one (`readSegments`), else an edge.
-      const previous = segments[k - 1]           ;
-      const spaced = spacedFrom(seg, previous);
-      texts.push(spaced ? " " : EDGE);
+  let passedPart = false;
+  for (const segment of segments) {
+    if (read === "prose" && segment.part) {
+      passedPart = true;
+      continue;
+    }
+    const cell = read === "one cell" ? null : cellOf(segment, own);
+    if (cell !== previousCell || passedPart) fences.push(length);
+    const previous = placed.at(-1);
+    if (previous) {
+      texts.push(spacedFrom(segment, previous) ? " " : EDGE);
       length += 1;
     }
-    // The walk's segment takes its place in `raw` itself, so a reading holds one object
-    // for each of its text nodes rather than two: Chromium's heap held 5 MB less for
-    // each 4.6 MB text document opened.
-    const placed = seg                  ;
-    placed.rawStart = length;
-    indexed.push(placed);
-    positions.set(seg.node, length - seg.start);
-    texts.push(seg.node.data);
-    length += seg.end - seg.start;
+    placed.push({ ...segment, rawStart: length });
+    positions.set(segment.node, length - segment.start);
+    texts.push(segment.node.data);
+    length += segment.end - segment.start;
     previousCell = cell;
+    passedPart = false;
   }
-  if (previousCell || parted.has(segments.length)) fences.add(length);
-  return {
-    raw: texts.join(""),
-    positions,
-    fences: [...fences].sort((a, b) => a - b),
-    segments: indexed,
-  };
+  if (previousCell || passedPart) fences.push(length);
+  return { raw: texts.join(""), positions, fences, segments: placed };
 }
-// A document's outline, recorded by the walk that reads it, in composed reading order:
-// its headings, Leaf's chrome aside, so a slot's fallback replaced by what is assigned
-// to it is none; and, for each element the walk enters, what stood over it as the walk
-// reached it (`Over`): for each container out from it, the last heading met so far that
-// heads that container (`headed`). Each container's record is replaced, never changed,
-// when a heading arrives in it, and so is the record of each container still open inside
-// it, as a header is around the title that heads what holds the header, so what an
-// element was given stays as it was and what comes after stands under the heading. And for
-// each heading, the nearest heading of a higher rank before it in the same container
-// (`above`), as a reader takes a flow of h2s to stand under the h1 over them.
-// records/thread/placement.js reads names and parts from it (`partOver`, `partTrail`).
-const outlineFold = () => {
-  const outline            = [];
-  const at = new Map                 ();
-  const over = new Map                      ();
+// A heading of the outline: Leaf's chrome holds none, and a slot's fallback replaced by
+// what is assigned to it is never reached.
+const isHeading = (element         , ctx                ) =>
+  element.matches(HEADING) && !ctx.chrome;
+/** The outline of the document `scope` (`authoredScope`): the page's, kept with its
+ * words, or a message's, walked as it is asked. */
+export function documentOutline(scope         )          {
+  if (scope === pageDocument(scope.ownerDocument)) {
+    const page = pageWalk().page();
+    return (page.outline ??= outlineFrom(page.headings));
+  }
+  const headings            = [];
+  walk(
+    scope,
+    () => {},
+    null,
+    null,
+    (element, ctx, entering) => {
+      if (entering && isHeading(element, ctx)) headings.push(element);
+    },
+  );
+  return outlineFrom(headings);
+}
+function outlineFrom(headings                    )          {
+  const heads = new Map                           ();
   const above = new Map                         ();
-  // Each container's headings still open to a later one of a lower rank, highest first.
-  const ranks = new Map                           ();
-  const open                                      = [];
-  return {
-    enter(element         , ctx                , entering         ) {
-      if (!entering) {
-        open.pop();
-        return;
-      }
-      over.set(element, open.at(-1)?.state ?? null);
-      if (element.matches(HEADING) && !ctx.chrome) {
-        at.set(element, outline.length);
-        outline.push(element);
-        const container = headed(element);
-        const holder = open.findLastIndex((frame) => frame.element === container);
-        for (let depth = holder; depth >= 0 && depth < open.length; depth++) {
-          const frame = open[depth]                                     ;
-          frame.state =
-            depth === holder
-              ? { ...frame.state, heading: element }
-              : { ...frame.state, up: open[depth - 1]?.state ?? null };
-        }
-        const higher = ranks.get(container) ?? [];
-        while (
-          higher.length &&
-          headingRank(higher.at(-1)           ) >= headingRank(element)
-        )
-          higher.pop();
-        above.set(element, higher.at(-1) ?? null);
-        higher.push(element);
-        ranks.set(container, higher);
-      }
-      const up = open.at(-1)?.state ?? null;
-      open.push({ element, state: { container: element, heading: null, up } });
-    },
-    read: ()                => ({ outline: Object.freeze(outline), at, over, above }),
-    // How many headings the walk has recorded so far.
-    count: () => outline.length,
-  };
-};
-/** The outline of the document `scope` (`authoredScope`): the page's, put together from
- * the frame's walk and its parts' (`wholeOutline`) and kept with the page's reading, or
- * a message's, walked as it is asked. */
-export function documentOutline(scope         )                 {
-  if (scope !== pageDocument(scope.ownerDocument)) return outlineReading(scope);
-  const page = pageWalk().page();
-  return (page.outline ??= wholeOutline(page.frame));
-}
-function outlineReading(root         )                 {
-  const outline = outlineFold();
-  walk(root, () => {}, null, null, outline.enter);
-  return outline.read();
-}
-// The page's outline, put together from the frame's walk and its parts': the frame's,
-// with the headings of each part holding one spliced in at its mark. What stood over an
-// element in a part is the part's own walk's record of it under what stood over the
-// part's root in the frame (`joined`), so a part is walked for its outline only where it
-// holds a heading or someone asks what stands over an element in it, and at most once
-// for the outline, which keeps each part's walk with it (`walked`). A part's headings
-// head nothing outside it, since no part is a heading or a header (`PART`), and none
-// outside it stands in a container inside it, so the walks record what one walk of the
-// page would.
-function wholeOutline(frame           )                 {
-  const walked = new Map                    ();
-  const partWalk = (root         ) => {
-    let part = walked.get(root);
-    if (!part) walked.set(root, (part = collect(root, false)));
-    return part;
-  };
-  const outline            = [];
-  let from = 0;
-  for (const { root, heading } of frame.marks) {
-    if (!holdsHeading(root)) continue;
-    const headings = partWalk(root).outline.outline;
-    if (!headings.length) continue;
-    outline.push(...frame.outline.outline.slice(from, heading));
-    from = heading;
-    outline.push(...headings);
+  for (const heading of headings) {
+    const container = headed(heading);
+    const before = heads.get(container);
+    let over = before?.at(-1) ?? null;
+    while (over && headingRank(over) >= headingRank(heading))
+      over = above.get(over) ?? null;
+    above.set(heading, over);
+    if (before) before.push(heading);
+    else heads.set(container, [heading]);
   }
-  outline.push(...frame.outline.outline.slice(from));
-  const spliced = outline.length > frame.outline.outline.length;
-  const overIn = (element         )                          => {
-    const part = readingPart(element);
-    if (!part || part === element) return frame.outline.over.get(element);
-    return joined(
-      partWalk(part).outline.over.get(element),
-      part,
-      frame.outline.over.get(part) ?? null,
-    );
-  };
-  const aboveIn = (heading         ) => {
-    const part = readingPart(heading);
-    return part ? partWalk(part).outline.above : frame.outline.above;
-  };
-  return {
-    outline: spliced ? Object.freeze(outline) : frame.outline.outline,
-    at: spliced
-      ? new Map(outline.map((heading, index) => [heading, index]))
-      : frame.outline.at,
-    over: { get: overIn },
-    above: {
-      has: (heading) => aboveIn(heading).has(heading),
-      get: (heading) => aboveIn(heading).get(heading),
-    },
-  };
+  const at = new Map(headings.map((heading, index) => [heading, index]));
+  return { headings, at, heads, above };
 }
-// A record a part's own walk made, which started at its root with nothing
-// over it, standing under what stood over the root in the walk that reached it (`top`).
-const joined = (
-  state                         ,
-  root         ,
-  top             ,
-)                          =>
-  state && {
-    ...state,
-    up: state.container === root ? top : (joined(state.up, root, top) ?? null),
-  };
-// Whether a heading stands in a part, in a declared shadow tree under it, or among what a
-// slot in either shows, found natively: most parts of data hold none, and need no walk
-// for the outline. One that does holds a heading of the outline as its walk records.
-function holdsHeading(root         ) {
-  const heading = (element         ) =>
-    element.matches(HEADING) || element.querySelector(HEADING);
-  const holds = (scope                      ) =>
-    scope.querySelector(HEADING) !== null ||
-    [...scope.querySelectorAll("slot")].some((slot) =>
-      slot.assignedElements({ flatten: true }).some(heading),
-    );
-  return partScopes(root).some(holds);
+/** The last heading the page reads before `node` that heads `container`, or null. */
+export function headingBefore({ heads }         , container         , node      ) {
+  const headings = heads.get(container) ?? [];
+  const stop = firstPassing(headings, (heading) => readingOrder(heading, node) >= 0);
+  return headings[stop - 1] ?? null;
 }
-// The trees a part's words stand in, found natively rather than walked: the part's own
-// and each declared shadow tree under it. What a slot in either shows belongs to the part
-// too, wherever that node sits in the light tree.
-const partScopes = (root         )                           => [
-  root,
-  ...liveStages().filter(
-    (stage) => declaredRoot(stage.host) === stage && readingUnder(stage.host, root),
-  ),
-];
-/** The elements `selector` names in the page's trees (`partScopes`), in reading order.
+/** The elements `selector` names in the page's trees, in reading order.
  * A climb from each element keeps it only where the page reading reaches it and reads
  * its words there (`walkedTo`, `readsIn`), so an element in a Leaf surface is left out.
  * Each call queries the page afresh. */
 export function readingElements(selector        )            {
   const root = pageDocument();
   const reads = readsIn(root);
-  return partScopes(root)
+  const stages = liveStages().filter(
+    (stage) => declaredRoot(stage.host) === stage && readingUnder(stage.host, root),
+  );
+  return [root, ...stages]
     .flatMap((scope) => [...scope.querySelectorAll(selector)])
     .filter(
       (element) => !leafSurface(element) && walkedTo(element, root) && reads(element),
@@ -3025,7 +2603,7 @@ const walkedTo = (node      , root         ) => {
 // outline came down from (`readingParent`): a slot for a heading assigned to one, so a
 // heading a widget's tree draws in its slot heads what is drawn after it there, and a
 // declared root's host for a heading at the top of that root.
-const holder = (node         )                 => {
+export const holder = (node      )                 => {
   const at = readingParent(node);
   return shadowHost(at) ?? (isElement(at) ? at : null);
 };
@@ -3034,41 +2612,25 @@ export const headed = (heading         ) => {
   while (at?.matches(HEADERS)) at = holder(at);
   return at;
 };
-// The page's text blocks in reading order, each with the run of the reading's segments it
-// holds there, from the frame and from each part `reads` answers true for: a reader of
-// what the user sees reads no part they can't see. A datum splits its parent's words, so
-// a block can hold a run on each side of one. The frame's are kept with the page's
-// reading, and each part's are read as they are asked.
+// The page's text blocks in reading order, each with the run of segments it holds there,
+// leaving out the parts `reads` answers false for: a reader of what the user sees asks no
+// part they can't see. A datum splits its parent's words, so a block can hold a run on
+// each side of one.
 export function pageRuns(reads                            )             {
   const page = pageWalk().page();
-  const own = (page.runs ??= runsOf(page.frame.segments, page.frame.marks));
-  return own.flatMap((run) =>
-    !("root" in run)
-      ? [run]
-      : reads(run.root)
-        ? (runsOf(collect(run.root, false).segments, [])              )
-        : [],
-  );
+  page.runs ??= runsOf(page.segments);
+  return page.runs.filter(({ part }) => !part || reads(part));
 }
-function runsOf(segments                    , marks                     ) {
-  const runs                          = [];
-  let run                  = null;
-  let m = 0;
-  segments.forEach((segment, at) => {
-    for (let mark = marks[m]; mark && mark.at <= at; mark = marks[++m]) {
-      runs.push(mark);
-      run = null;
-    }
-    if (!run || run.block !== segment.block)
-      runs.push((run = { block: segment.block, segments: [] }));
-    run.segments.push(segment);
-  });
-  runs.push(...marks.slice(m));
+function runsOf(segments                    ) {
+  const runs             = [];
+  for (const segment of segments) {
+    const { block, part } = segment;
+    const run = runs.at(-1);
+    if (run && run.block === block && run.part === part) run.segments.push(segment);
+    else runs.push({ block, part, segments: [segment] });
+  }
   return runs;
 }
-// The frame's part marks in reading order, for readers that interleave parts with the
-// frame's words (`pageMatches` in passage-search.js).
-export const framePartMarks = ()                      => pageWalk().page().frame.marks;
 
 // Where a passage's segments start and stop in that reading, as [start, stop). A passage
 // is `{node, start, end}` segments and every question about the region it covers is asked

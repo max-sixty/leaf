@@ -21,8 +21,10 @@ import {
   documentOutline,
   followFiling,
   headed,
+  headingBefore,
   HEADING,
   headingRank,
+  holder,
   inPage,
   leafSurface,
   pageDocument,
@@ -379,9 +381,9 @@ export function readThreads(
 const outlineOf = (node      ) => documentOutline(authoredScope(node));
 /** The heading after `heading` in its document's outline, or null. */
 export function headingAfter(heading         ) {
-  const { outline, at } = outlineOf(heading);
+  const { headings, at } = outlineOf(heading);
   const index = at.get(heading);
-  return index === undefined ? null : (outline[index + 1] ?? null);
+  return index === undefined ? null : (headings[index + 1] ?? null);
 }
 
 // What names the part of the page, or of a message's markup, a node stands in: the
@@ -429,16 +431,12 @@ export function headingAfter(heading         ) {
 // or the id it is found by.
 export function partOver(get          , node         ) {
   followFiling(get);
-  const { over } = outlineOf(node);
-  let state = over.get(node);
-  for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
-    const outer = over.get(at);
-    if (outer !== undefined) state = { container: at, heading: null, up: outer };
-  }
+  const outline = outlineOf(node);
   const scope = authoredScope(node);
-  for (let at = state ?? null; at; at = at.up) {
-    if (at.heading) return at.heading;
-    const { container } = at;
+  for (let at = holder(node); at; at = at === scope ? null : holder(at)) {
+    const container = at;
+    const heading = headingBefore(outline, container, node);
+    if (heading) return heading;
     if (!namesWhatItHolds(container, scope)) continue;
     const naming = ownNamingWith(get, container);
     if (!naming) continue;

@@ -18,6 +18,8 @@ import {
   elementByIdWith,
   elementReading,
   findQuote,
+  headingBefore,
+  holder,
   PageWalk,
   pageRuns,
   pageText,
@@ -167,16 +169,21 @@ const assertWords = (what) => {
 };
 // What the outline says of every element, the chain of what stands over it included.
 const outlineOf = () => {
-  const { outline, at, over, above } = documentOutline(document.body);
-  const chain = (state) =>
-    state ? [state.container, state.heading, ...chain(state.up)] : [];
+  const outline = documentOutline(document.body);
   const read = elements();
   return {
-    outline: [...outline],
-    at: outline.map((heading) => at.get(heading)),
-    over: read.map((element) => chain(over.get(element))),
-    above: read.map((element) => [above.has(element), above.get(element)]),
+    headings: outline.headings,
+    at: outline.headings.map((heading) => outline.at.get(heading)),
+    over: read.map((element) => standsOver(outline, element)),
+    above: read.map((element) => outline.above.get(element)),
   };
+};
+// Each container over `element` up to the page's body, with the heading over it there.
+const standsOver = (outline, element) => {
+  const chain = [];
+  for (let at = holder(element); at; at = at === document.body ? null : holder(at))
+    chain.push([at, headingBefore(outline, at, element)]);
+  return chain;
 };
 // The outline put together from kept pieces must say what one walk of the page read
 // afresh says, with no module drawing, so the frame is one walk. Reading afresh forgets
@@ -294,15 +301,9 @@ test("the frame holds the page's words outside its parts, and each part its own"
   // The outline one walk of `main` records, past which the page's goes on to the body.
   const main = document.querySelector("main");
   const walked = documentOutline(main);
-  const { outline, over } = documentOutline(document.body);
-  assert.deepEqual([...outline], [...walked.outline]);
+  const { headings: outline } = documentOutline(document.body);
+  assert.deepEqual(outline, walked.headings);
   assert.ok(outline.some((heading) => heading.textContent === "Slotted heading"));
-  const chain = (state) =>
-    state && state.container !== main
-      ? [state.container, state.heading, ...chain(state.up)]
-      : [];
-  for (const element of main.querySelectorAll("*"))
-    assert.deepEqual(chain(over.get(element)), chain(walked.over.get(element)));
   // The elements that match, in the order the page reads them, as its outline is.
   const headings = readingElements("h1, h2, h3, h4");
   assert.equal(headings.length, outline.length);
@@ -370,9 +371,9 @@ test("a part's headings join the outline where no heading comes before them", ()
   freshVocabulary();
   document.body.innerHTML =
     "<main>" + datum("a", "<h2>Only heading</h2><p>Alpha</p>") + "<p>After</p></main>";
-  const { outline, at } = documentOutline(document.body);
+  const { headings, at } = documentOutline(document.body);
   const heading = document.querySelector("h2");
-  assert.deepEqual([...outline], [heading]);
+  assert.deepEqual(headings, [heading]);
   assert.equal(at.get(heading), 0);
 });
 
@@ -811,7 +812,7 @@ test("widgets nested twice as deep cost a reading twice as much", () => {
       () => true,
       () => {
         readingElements("p");
-        documentOutline(document.body).over.get(words);
+        standsOver(documentOutline(document.body), words);
       },
     );
   };
@@ -1199,7 +1200,7 @@ test("a message's reading follows a change anywhere in it", () => {
     Object.assign(document.createElement("h3"), { textContent: text });
   shadowStage(by("a"), [heading("In chrome")]);
   const stage = shadowStage(by("b"), [heading("Before")]);
-  const names = () => documentOutline(message).outline.map((h) => h.textContent);
+  const names = () => documentOutline(message).headings.map((h) => h.textContent);
   assert.deepEqual(names(), ["Message", "In chrome", "Before"]);
   by("a").remove();
   assert.deepEqual(names(), ["Message", "Before"], "a stage taken out of its chrome");

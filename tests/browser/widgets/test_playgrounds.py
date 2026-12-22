@@ -1869,6 +1869,58 @@ def test_a_setting_added_after_the_choice_is_sent_once_the_reader_moves_it(
     expect(note).to_contain_text("✓ Sent to Claude")
 
 
+@pytest.mark.parametrize("then", ["next form", "no form", "reload"])
+@pytest.mark.parametrize("words", ["sent", "edited since", "never sent"])
+@pytest.mark.parametrize("field", ["id", "name alone"])
+def test_only_unsent_words_outlive_their_form(browser, serve, field, words, then):
+    """Words the agent has don't come back in the next form's field of the same id, nor in
+    Leaf's own box. Words it doesn't have do, in one place, and a reload keeps either in
+    their field alone."""
+
+    def source(ask):
+        note = f'<textarea name="note"{" id=note" if field == "id" else ""}></textarea>'
+        return leaf_page(
+            "Dinners",
+            f"""<h1>Dinners</h1><lf-playground id="{ask}" label="Which dinners?"><form>
+<label>Anything else? {note}</label><button>Save</button></form></lf-playground>"""
+            if ask
+            else "<h1>Dinners</h1><p>Curry is on Friday.</p>",
+        )
+
+    page = open_page(browser, live_url(serve(source("first"))))
+    note = page.locator("[name=note]")
+    typed = "Curry on Friday"
+    note.fill(typed)
+    if words != "never sent":
+        with sending(page, "the choice"):
+            page.get_by_role("button", name="Save").click()
+        expect(page.locator(".lf-playground-note")).to_contain_text("✓ Sent")
+    if words == "edited since":
+        typed = "Curry on Saturday"
+        note.fill(typed)
+        expect(page.locator(".lf-playground-note")).to_contain_text("Changes not sent")
+    rendered(page)
+    if then == "reload":
+        page.reload()
+        wait_until_ready(page)
+    else:
+        stamp_page(
+            serve.page_dir, source("second" if then == "next form" else ""), "next"
+        )
+        wait_for_revision(page, 2)
+    unsent = "" if words == "sent" else typed
+    in_field = {"reload": typed, "no form": None}.get(
+        then, unsent if field == "id" else ""
+    )
+    if in_field is not None:
+        expect(note).to_have_value(in_field)
+    round_trip(page)
+    draft = panel_field(page).evaluate("box => box.value")
+    assert draft.count(typed) == (1 if unsent and in_field != typed else 0), draft
+    if in_field is not None:
+        expect(note).to_have_value(in_field)
+
+
 def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
     """On Me lists each answer of a form in its order, and a digit there gives that one.
     A form whose fields start with values the reader can't see there, and an action that

@@ -1392,10 +1392,6 @@ const showing = (
           const aimed = next.aimed?.[field.name];
           const differs = aimed !== undefined && !same(aimed, value);
           for (const control of held) {
-            // The playground keeps this field's words, so a redraw or a reload needn't
-            // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
-            if (!control.id && held.length === 1)
-              keeps(control, "data-lf-carry", field.name);
             // What the preset under the pointer or the keys would change.
             control.toggleAttribute(
               "data-lf-playground-aimed",
@@ -1404,8 +1400,14 @@ const showing = (
           }
           const was = next.sent?.[field.name];
           const moved = field.sent && was !== undefined && !same(was, value);
-          for (const control of held)
+          // Leaf carries what the user has not sent past the form, and nothing they have.
+          const sent = field.sent && was !== undefined && !moved;
+          for (const control of held) {
             control.toggleAttribute("data-lf-playground-changed", moved);
+            const part =
+              held.length > 1 ? `${field.name}=${control.value}` : field.name;
+            keeps(control, "data-lf-carry", sent ? part : null);
+          }
           if (!held.length) continue;
           if (!same(read(field, held), value)) write(field, held, value);
           const told = telling.told.has(field.name)

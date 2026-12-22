@@ -1,0 +1,199 @@
+:root {
+  --lf-paper: light-dark(#f5f8f7, #141a19);
+  --lf-accent: light-dark(#14625a, #7cc7bb);
+  --extreme: light-dark(#c2410c, #ff9466);
+  --extreme-ground: light-dark(#fdeadf, #43261a);
+  --ordinary: light-dark(#8b98a5, #77838f);
+}
+main :is(h1, h2, h3) {
+  font-family: var(--lf-sans);
+  letter-spacing: -0.015em;
+}
+hgroup > p.asked {
+  max-width: 60ch;
+  color: var(--lf-ink-2);
+  font: var(--lf-t-5) / 1.5 var(--lf-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.key {
+  color: var(--extreme);
+  font-weight: 700;
+}
+
+/* The simulator: what a fair coin does, the controls that ask it, and the p-value they
+   make. In a narrow window the picture stands over the controls that change it. */
+#lab {
+  box-sizing: border-box;
+  display: grid;
+  grid-template: "plot" "controls" "readout" / minmax(0, 1fr);
+  gap: var(--lf-sp-4) var(--lf-sp-5);
+  margin-block: var(--lf-sp-4);
+  padding: var(--lf-sp-4);
+  border: 1px solid var(--lf-rule);
+  border-radius: 10px;
+  background: var(--lf-card);
+  font: 0.9rem / 1.45 var(--lf-sans);
+}
+@media (width >= 50rem) {
+  #lab {
+    grid-template:
+      "controls plot"
+      "readout readout" / 15rem minmax(0, 1fr);
+  }
+}
+#lab .plot {
+  grid-area: plot;
+}
+#lab .controls {
+  grid-area: controls;
+  display: grid;
+  align-content: start;
+  gap: var(--lf-sp-4);
+}
+#lab .tosses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-2);
+  margin-block-start: var(--lf-sp-2);
+}
+#lab [data-toss="1000"] {
+  border-color: var(--lf-ink);
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+}
+#lab label b {
+  color: var(--extreme);
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+#lab input[type="range"] {
+  width: 100%;
+  margin-block: var(--lf-sp-1) 0;
+  accent-color: var(--extreme);
+}
+#lab fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#lab legend {
+  padding: 0;
+  font-weight: 600;
+}
+#lab fieldset label {
+  display: flex;
+  gap: var(--lf-sp-2);
+  align-items: baseline;
+  padding-block: 3px;
+}
+#chart {
+  min-height: 250px;
+}
+#chart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+#chart text {
+  fill: var(--lf-ink-2);
+  font: 12px var(--lf-sans);
+}
+#chart .ordinary .bar {
+  fill: var(--ordinary);
+}
+#chart .ordinary .ground {
+  fill: transparent;
+}
+#chart .extreme .bar {
+  fill: var(--extreme);
+}
+#chart .extreme .ground {
+  fill: var(--extreme-ground);
+}
+#chart .axis {
+  stroke: var(--lf-ink-2);
+}
+#chart line.yours {
+  stroke: var(--extreme);
+  stroke-width: 2;
+}
+#chart text.yours {
+  fill: var(--extreme);
+  font-weight: 600;
+}
+#coins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  min-height: 1.6rem;
+  margin: var(--lf-sp-2) 0 0;
+  font-size: 0.8rem;
+}
+#coins i {
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid var(--ordinary);
+  border-radius: 50%;
+  font: 600 0.62rem var(--lf-sans);
+}
+#coins .head {
+  background: var(--ordinary);
+  color: var(--lf-card);
+}
+#readout {
+  grid-area: readout;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-1) var(--lf-sp-5);
+  align-items: center;
+  padding-block-start: var(--lf-sp-4);
+  border-block-start: 1px solid var(--lf-rule);
+}
+#pval {
+  min-width: 8.6rem;
+  color: var(--extreme);
+  font-size: 2.3rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+#say {
+  flex: 1 1 20rem;
+  min-height: 4.4em;
+  margin: 0;
+}
+
+.claim {
+  padding-block: var(--lf-sp-4);
+  border-block-end: 1px solid var(--lf-rule);
+}
+.claim p {
+  margin-block: 0 var(--lf-sp-2);
+}
+.claim legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.claim .why {
+  margin-block: var(--lf-sp-2) 0;
+}
+.claim .why strong {
+  color: var(--lf-warn-ink);
+}
+.claim .why[data-right="true"] strong {
+  color: var(--lf-ok-ink);
+}
+#own-words {
+  padding-block: var(--lf-sp-4) var(--lf-sp-2);
+}
+#own-words textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-block-start: var(--lf-sp-2);
+}

@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <title>P-values, by coin toss</title>
+    <meta
+      name="description"
+      content="A lesson for a student whose statistics exam is two weeks away. Toss a fair coin a thousand times and watch a p-value appear, then find out which statements about it you get right."
+    />
+    <link rel="stylesheet" href="/page/styles.css" />
+    <script type="module" src="/page/lesson.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <hgroup id="top">
+        <p class="asked">
+          You asked: “I’ve got a statistics exam on 8 January and I still don’t get
+          p-values and hypothesis testing. Can you teach me?”
+        </p>
+        <h1>Is this coin fair, or were you just lucky?</h1>
+      </hgroup>
+      <p id="opening">
+        You toss a coin 20 times and get 15 heads. Suspicious? To judge, find out what a
+        <em>fair</em> coin does. Press <strong>1,000 runs</strong>, then move the
+        slider.
+      </p>
+
+      <div id="lab" data-width="wide">
+        <div class="plot">
+          <div id="chart"></div>
+          <p id="coins"></p>
+        </div>
+        <div class="controls">
+          <div>
+            <strong>Toss a fair coin 20 times</strong>
+            <div class="tosses">
+              <button type="button" data-toss="1">1 run</button>
+              <button type="button" data-toss="1000">1,000 runs</button>
+              <button type="button" id="clear">Clear</button>
+            </div>
+          </div>
+          <div>
+            <label for="heads">Your coin’s heads, out of 20 <b id="k">15</b></label>
+            <input id="heads" type="range" min="0" max="20" value="15" />
+          </div>
+          <fieldset>
+            <legend>What counts as “as extreme”?</legend>
+            <label
+              ><input type="radio" name="tail" id="two" checked /> Lopsided either way
+              (two-tailed)</label
+            >
+            <label
+              ><input type="radio" name="tail" id="one" /> Too many heads only
+              (one-tailed)</label
+            >
+          </fieldset>
+        </div>
+        <div id="readout">
+          <strong id="pval"></strong>
+          <p id="say" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <section id="definition">
+        <h2>The shaded share is the p-value</h2>
+        <p>
+          A <strong>p-value</strong> is the probability of getting a result
+          <span class="key">at least as extreme as yours</span>,
+          <strong>if the null hypothesis is true</strong>. Here the null hypothesis is
+          “the coin is fair”.
+        </p>
+        <ul>
+          <li>
+            <strong>Small p:</strong> a fair coin rarely does this, so “it’s fair” looks
+            doubtful.
+          </li>
+          <li>
+            <strong>Large p:</strong> a fair coin does this often, so you have no good
+            reason to doubt it.
+          </li>
+        </ul>
+        <p>
+          Try 12 heads, then 17. As your result moves away from 10, the shaded area
+          shrinks and p falls. Then switch to one-tailed at 15 heads: p halves, because
+          you’ve stopped counting the other side.
+        </p>
+      </section>
+
+      <section id="test">
+        <h2>A hypothesis test adds a decision rule</h2>
+        <p>
+          You settle in advance how small p must be before you stop believing the null.
+          That cut-off is the <strong>significance level, α</strong>, usually 0.05.
+          Every test you meet follows these five steps.
+        </p>
+        <table class="steps" id="steps">
+          <thead>
+            <tr>
+              <th scope="col">Step</th>
+              <th scope="col">The coin, 15 heads in 20</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">1. Hypotheses</th>
+              <td>H₀: P(heads) = 0.5. H₁: P(heads) ≠ 0.5.</td>
+            </tr>
+            <tr>
+              <th scope="row">2. Choose α</th>
+              <td>α = 0.05, before looking at the data.</td>
+            </tr>
+            <tr>
+              <th scope="row">3. Test statistic</th>
+              <td>The number of heads, 15. Under H₀ it follows Binomial(20, 0.5).</td>
+            </tr>
+            <tr>
+              <th scope="row">4. p-value</th>
+              <td>P(5 or fewer, or 15 or more) = 0.041.</td>
+            </tr>
+            <tr>
+              <th scope="row">5. Decide, in context</th>
+              <td>
+                0.041 &lt; 0.05, so reject H₀. There is evidence at the 5% level that
+                the coin is biased.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          If p is above α, write “<strong>fail to reject H₀</strong>: there is not
+          enough evidence that…”. Avoid “accept H₀”.
+        </p>
+        <p>
+          <strong>One tail or two?</strong> Read the question. “Has it changed?” or “is
+          it different?” is two-tailed. “Has it increased?” or “is it lower?” is
+          one-tailed.
+        </p>
+      </section>
+
+      <lf-group id="quiz-q">
+        <h2>Which of these statements are true?</h2>
+        <p>
+          Each one says whether you were right as soon as you press, and why. Send me
+          your answers when you’ve done all five and I’ll go over any that caught you
+          out.
+        </p>
+        <lf-playground id="quiz" submit-label="Send my answers">
+          <div id="claims">
+            <div class="claim" id="claim-chance" data-truth="false">
+              <p>p = 0.03 means there’s a 3% chance that H₀ is true.</p>
+              <fieldset class="lf-radio-group">
+                <legend>Is it true?</legend>
+                <label><input type="radio" name="chance" value="true" /> True</label>
+                <label><input type="radio" name="chance" value="false" /> False</label>
+              </fieldset>
+              <p class="why" role="status" hidden>
+                <strong></strong> The calculation <em>starts</em> by assuming H₀ is
+                true, so it can’t tell you how likely H₀ is. It tells you how unusual
+                the data would be if H₀ held.
+              </p>
+            </div>
+            <div class="claim" id="claim-definition" data-truth="true">
+              <p>
+                p = 0.03 means that if H₀ were true, results at least this extreme would
+                turn up 3% of the time.
+              </p>
+              <fieldset class="lf-radio-group">
+                <legend>Is it true?</legend>
+                <label
+                  ><input type="radio" name="definition" value="true" /> True</label
+                >
+                <label
+                  ><input type="radio" name="definition" value="false" /> False</label
+                >
+              </fieldset>
+              <p class="why" role="status" hidden>
+                <strong></strong> This is the definition. Both halves matter: “if H₀
+                were true” and “at least this extreme”.
+              </p>
+            </div>
+            <div class="claim" id="claim-proof" data-truth="false">
+              <p>p = 0.30 proves H₀ is true.</p>
+              <fieldset class="lf-radio-group">
+                <legend>Is it true?</legend>
+                <label><input type="radio" name="proof" value="true" /> True</label>
+                <label><input type="radio" name="proof" value="false" /> False</label>
+              </fieldset>
+              <p class="why" role="status" hidden>
+                <strong></strong> It only says the data are unremarkable under H₀. For
+                your coin, 13 heads gives p = 0.263, but plenty of biased coins also
+                give 13 heads. You “fail to reject” H₀, and never prove it.
+              </p>
+            </div>
+            <div class="claim" id="claim-size" data-truth="false">
+              <p>p = 0.001 means the effect is large.</p>
+              <fieldset class="lf-radio-group">
+                <legend>Is it true?</legend>
+                <label><input type="radio" name="size" value="true" /> True</label>
+                <label><input type="radio" name="size" value="false" /> False</label>
+              </fieldset>
+              <p class="why" role="status" hidden>
+                <strong></strong> A tiny effect in a huge sample can give a tiny p. For
+                the size of the effect, look at the estimate itself or a confidence
+                interval.
+              </p>
+            </div>
+            <div class="claim" id="claim-levels" data-truth="true">
+              <p>
+                With p = 0.03, you reject H₀ at the 5% level but not at the 1% level.
+              </p>
+              <fieldset class="lf-radio-group">
+                <legend>Is it true?</legend>
+                <label><input type="radio" name="levels" value="true" /> True</label>
+                <label><input type="radio" name="levels" value="false" /> False</label>
+              </fieldset>
+              <p class="why" role="status" hidden>
+                <strong></strong> 0.03 is below 0.05 but above 0.01. That’s why α has to
+                be chosen before you see the data.
+              </p>
+            </div>
+            <div id="own-words">
+              <label for="own-words-text"
+                >Now say it yourself, as if to a friend who has never taken statistics:
+                “I got 15 heads in 20 tosses, and p = 0.041. That means…”</label
+              >
+              <textarea id="own-words-text" name="own-words" rows="3"></textarea>
+            </div>
+          </div>
+          <lf-playground-output
+            >Go over the statements I got wrong, and tell me which parts of my own
+            explanation are right.</lf-playground-output
+          >
+        </lf-playground>
+      </lf-group>
+
+      <section id="means">
+        <h2>Testing a mean is the same idea with a different curve</h2>
+        <p id="means-q">
+          Crisp packets claim a mean weight of 150 g. The standard deviation is known to
+          be 5.4 g. A sample of 36 packets has mean 148 g. Test at the 5% level whether
+          the mean differs from 150 g.
+        </p>
+        <ol id="means-steps">
+          <li><strong>Hypotheses:</strong> H₀: μ = 150. H₁: μ ≠ 150.</li>
+          <li><strong>Level:</strong> α = 0.05, two-tailed.</li>
+          <li>
+            <strong>Test statistic:</strong> sample means typically wander by the
+            standard error, 5.4 ÷ √36 = 0.9 g. Yours is 2 g low, so z = (148 − 150) ÷
+            0.9 = −2.22.
+          </li>
+          <li>
+            <strong>p-value:</strong> P(Z ≤ −2.22) = 0.013. Double it for two tails: p =
+            0.026.
+          </li>
+          <li>
+            <strong>Decision:</strong> 0.026 &lt; 0.05, so reject H₀. There is evidence
+            that the mean weight differs from 150 g.
+          </li>
+        </ol>
+        <p>
+          The z-score says how many standard errors your result is from what H₀
+          predicts. It plays the same part as “how far from 10 heads”.
+        </p>
+        <details id="z-or-t">
+          <summary>When is it t instead of z?</summary>
+          <p>
+            When you don’t know the population standard deviation and use the sample’s
+            instead. The formula has the same shape, but you look the answer up in a
+            t-distribution with n − 1 degrees of freedom. If 5.4 g had come from the
+            sample, t = −2.22 with 35 degrees of freedom, and p = 0.033.
+          </p>
+        </details>
+        <details id="critical">
+          <summary>What if my exam uses critical values?</summary>
+          <p>
+            It’s the same decision by another route. Instead of comparing p with 0.05,
+            compare z with the value that cuts off 5%: ±1.96 for two tails, 1.645 for an
+            upper tail. Here −2.22 is beyond −1.96, so you reject H₀.
+          </p>
+        </details>
+      </section>
+
+      <section id="errors">
+        <h2>A test can be wrong in two ways</h2>
+        <table id="error-table">
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">H₀ is really true</th>
+              <th scope="col">H₀ is really false</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">You reject H₀</th>
+              <td><strong>Type I error</strong> (false alarm)</td>
+              <td>Correct. The chance of this is the test’s <strong>power</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">You fail to reject H₀</th>
+              <td>Correct</td>
+              <td><strong>Type II error</strong> (missed it)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          In the coin test at α = 0.05, you reject with 5 or fewer, or 15 or more,
+          heads.
+        </p>
+        <ul>
+          <li>
+            A <strong>fair</strong> coin lands there 4.1% of the time. That’s the Type I
+            error rate. It isn’t exactly 5% because heads come in whole numbers.
+          </li>
+          <li>
+            A coin that lands heads <strong>70%</strong> of the time gets there only 42%
+            of the time. You’d miss the bias 58% of the time: Type II.
+          </li>
+          <li>
+            With 100 tosses instead of 20, you’d catch that same coin about 98% of the
+            time. More data means more power.
+          </li>
+        </ul>
+      </section>
+
+      <section id="practice">
+        <h2>Three exam-style questions</h2>
+        <p>Work each one on paper through all five steps, then open the answer.</p>
+        <section id="q1">
+          <h3>1. Interpret a result</h3>
+          <p>
+            A trial compares a new painkiller with a placebo and reports p = 0.03. Say
+            what 0.03 means here, then give the conclusion at the 5% and 1% levels.
+          </p>
+          <details>
+            <summary>Show answer</summary>
+            <p>
+              If the painkiller worked no better or worse than placebo, a difference at
+              least as large as the one observed would occur about 3% of the time
+              (taking the test as two-tailed). At 5%, reject H₀: there is evidence of a
+              difference. At 1%, fail to reject H₀: there is not enough evidence of one.
+            </p>
+          </details>
+        </section>
+        <section id="q2">
+          <h3>2. Test a mean</h3>
+          <p>
+            A machine should fill bottles with a mean of 500 ml, with known standard
+            deviation 8 ml. A manager suspects it is overfilling. A sample of 64 bottles
+            has mean 502.3 ml. Test at the 5% level.
+          </p>
+          <details>
+            <summary>Show answer</summary>
+            <ol>
+              <li>H₀: μ = 500. H₁: μ &gt; 500. “Overfilling” makes it one-tailed.</li>
+              <li>α = 0.05.</li>
+              <li>Standard error = 8 ÷ √64 = 1, so z = 2.3 ÷ 1 = 2.30.</li>
+              <li>p = P(Z ≥ 2.30) = 0.011.</li>
+              <li>
+                0.011 &lt; 0.05, so reject H₀. There is evidence that the machine is
+                overfilling. (At the 1% level you wouldn’t reject.)
+              </li>
+            </ol>
+          </details>
+        </section>
+        <section id="q3">
+          <h3>3. Test a proportion</h3>
+          <p>
+            A seed company claims 80% of its seeds germinate. You plant 20 and 13
+            germinate. Test at the 5% level whether the true rate is lower than claimed.
+            For X ~ Binomial(20, 0.8), P(X ≤ 13) = 0.087.
+          </p>
+          <details>
+            <summary>Show answer</summary>
+            <ol>
+              <li>H₀: P(germinate) = 0.8. H₁: P(germinate) &lt; 0.8. One-tailed.</li>
+              <li>α = 0.05.</li>
+              <li>The test statistic is 13 germinated.</li>
+              <li>
+                p = P(X ≤ 13) = 0.087. Include everything <em>at least as low</em> as
+                13, not just 13 itself.
+              </li>
+              <li>
+                0.087 &gt; 0.05, so fail to reject H₀. There is not enough evidence that
+                the rate is below 80%. That doesn’t prove the company right.
+              </li>
+            </ol>
+          </details>
+        </section>
+      </section>
+
+      <lf-group id="syllabus-q">
+        <h2>Which tests are on your exam?</h2>
+        <p>
+          Pick all that apply and I’ll build the next practice around them. If you have
+          a syllabus or a past paper, add what it says as another option.
+        </p>
+        <lf-options id="syllabus" multiple>
+          <lf-option id="s-one">One sample: a mean or proportion (z or t)</lf-option>
+          <lf-option id="s-binomial">Binomial tests and critical regions</lf-option>
+          <lf-option id="s-two">Comparing two groups, including paired data</lf-option>
+          <lf-option id="s-chi">Chi-squared tests</lf-option>
+          <lf-option id="s-anova">ANOVA, correlation or regression</lf-option>
+          <lf-option id="s-unsure">I’m not sure yet</lf-option>
+        </lf-options>
+      </lf-group>
+    </main>
+  </body>
+</html>

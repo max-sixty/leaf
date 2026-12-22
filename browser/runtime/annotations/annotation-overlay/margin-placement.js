@@ -199,7 +199,8 @@ export const inSeatingOrder =                (rows              ) =>
 // whether another block stands across a rect (pin-seating.js, `coverIn`). `lane` is where
 // the target's bars stand (features/margin-bars.js, `barLane`): a seat beside the subject
 // that would meet it stands `gap` beyond it instead, whether or not a bar stands there,
-// and is offered only where no other block stands in the room it passes.
+// and is offered only where no other block stands in the room it passes (`outsideLeft`
+// says what a gutter with no room there does).
 //
 // A seat outside the subject, beside its corner or its last word, is offered only where
 // no other block stands level with the part it stands by: a pin in a neighbour's box
@@ -317,10 +318,13 @@ export function seatsBy(
     aboveCorner;
   // A seat outside the target's left edge, or beyond the lane there, offered when no
   // neighbour block stands level with it: lets a crowded row use a left gutter beside
-  // itself without sliding across the viewport away from the target.
+  // itself without sliding across the viewport away from the target. In a gutter with no
+  // room past the lane it stands in the lane: `seatRow` asks for this seat only when no
+  // other is clear, and a bar behind the pin costs less than a pin over the row.
   const outsideLeft = (() => {
     const near = box.left - gap - size;
-    const left = meetsLane(near) ? lane.left - gap - size : near;
+    const beyond = lane.left - gap - size;
+    const left = meetsLane(near) && beyond >= bounds.left ? beyond : near;
     const seat = { left, right: left + size, top: home.top, bottom: home.top + height };
     const level = {
       ...seat,

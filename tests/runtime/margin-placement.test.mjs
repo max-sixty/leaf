@@ -704,18 +704,23 @@ test("a seat before its target stands clear of the bars' lane", () => {
   // A 32px price, its pin 31px wide, with the lane 14px off its start edge.
   const price = [box(340, 145, 372, 172)];
   const home = box(338, 145, 369, 171);
-  const seats = (lane, { right = 800, passage = false, standing } = {}) =>
+  const seats = (lane, { edge = 4, right = 800, passage = false, standing } = {}) =>
     seatsBy(
       price,
       home,
       false,
       passage,
       { cover: [], beside: (rect) => Boolean(standing && overlaps(standing, rect)) },
-      { size: 31, gap: 5, inset: 0, bounds: box(4, 0, right, 400), lane },
+      { size: 31, gap: 5, inset: 0, bounds: box(edge, 0, right, 400), lane },
     );
   const left = seats({ left: 323, right: 326 });
   assert.deepEqual(left.outsideLeft, box(287, 145, 318, 171));
   assert.deepEqual(left.before, [box(377, 145, 408, 171)]);
+  // A gutter with no room past the lane keeps the seat by its words.
+  assert.deepEqual(
+    seats({ left: 323, right: 326 }, { edge: 290 }).outsideLeft,
+    box(304, 145, 335, 171),
+  );
   // In right-to-left text the lane stands past the right edge.
   const right = seats({ left: 386, right: 389 });
   assert.deepEqual(right.outsideLeft, box(304, 145, 335, 171));
@@ -735,8 +740,8 @@ test("a seat before its target stands clear of the bars' lane", () => {
     null,
   ]);
   // A passage's seat the window's edge would hold on the lane isn't offered.
-  const edge = seats({ left: 386, right: 389 }, { right: 410, passage: true });
-  assert.deepEqual(edge.before, [null]);
+  const cut = seats({ left: 386, right: 389 }, { right: 410, passage: true });
+  assert.deepEqual(cut.before, [null]);
 });
 
 test("a pin sliding left past a corner control vertically aligns with that control", () => {

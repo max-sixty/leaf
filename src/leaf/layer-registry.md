@@ -136,11 +136,10 @@ each document and each answer about the page (`Leaf-Runtime`), except on leaf.pa
 where the site's release does that job (`Leaf-Release`). A tab opened before a restart
 under another Leaf rejects the new server's state and reloads, rather than read a newer
 server's state with older code. The new server still admits the tab's events, so the
-reload waits until each has its answer, and while the user is typing.
-A page that failed to start can't do that, so
-`runtime/bootstrap.js` asks the server once a second and reloads the page when the
-server, its layer or the site's release is a new one. If something the page needs didn't
-load, it also reloads once from the same server.
+reload first waits for each to be answered, and for the user to stop typing. A page that
+failed to start can't do that, so `runtime/bootstrap.js` asks the server once a second
+and reloads the page when the server, its layer or the site's release is a new one. If
+something the page needs didn't load, it also reloads once from the same server.
 
 ## Composition stamps
 

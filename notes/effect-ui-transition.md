@@ -318,7 +318,7 @@ A route is an Effect: its waits on readers, seats and arrivals interrupt with it
 reader's open takes a signal that ends with the route or the reader. A passive move runs
 in travel's `switchMap`; one that opens the thread records the opening, which changes
 the reading under it, so its route outlives the move in travel's scope. A repeated
-placement at the same key is its own request, so a wait on `standsAt.key` alone, which
+placement at the same key is its own request, so a wait on its key alone, which
 the last placement already satisfies, is no wait. Callers made before the root reach
 travel's navigations through the root's services until they run inside Effect.
 
@@ -386,8 +386,8 @@ The landings, in order:
   the thread the user is in, painted from the margin's chrome Layer
   (`margin-projection.ts`, `trace`). Each landing of the card's placement reports one fact, with the request it
   answers (`margin-card.ts`, `landed`): its thread takes it in the task it lands in,
-  and a route or the off-flow judge waits for its own request's placement or its
-  replacement's. Gone: `decideCardTransition`, the opening's `advance`,
+  and a route or the off-flow judge waits for its own request's placement or a
+  later one's. Gone: `decideCardTransition`, the opening's `advance`,
   `refreshHighlight` and its closure state, and the card's route resolver
   (`pending`), its ask slot (`asked`), its placement slot and stream (`stood`,
   `placements`) and `standsAt`. The Send growth keeps its

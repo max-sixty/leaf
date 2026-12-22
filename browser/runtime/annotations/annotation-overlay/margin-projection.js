@@ -166,7 +166,8 @@ import { questionNodeHere } from "../../records/questions/view.js";
 import {
   createStateAtom,
   eventInvalidation,
-  stateOf,
+  followKeys,
+  invalidateKeys,
   readAtom,
 
 } from "../../base/state-atom.js";
@@ -378,11 +379,8 @@ export function createMarginProjection({
 
   // The rail's own controls, by row and id, as each one's Mount draws or lets it go,
   // which the card's opener reads (`openerControl`).
-  const drawnControl = Atom.family((_key        ) =>
-    Atom.make                    (null).pipe(Atom.keepAlive),
-  );
-  const controlNow = (entry        , id        ) =>
-    stateOf(drawnControl(`${entry}|${id}`)).peek();
+  const controls                           = new Map();
+  const controlKey = (entry        , id        ) => `margin-control:${entry}|${id}`;
 
   // Whether the row shows the control `id`: the marker as it stands, an option while the
   // options stand open.
@@ -420,7 +418,8 @@ export function createMarginProjection({
     const thread = threadControl(entry, rowFaces(reading));
     const control = (id               ) => {
       if (id === null) return null;
-      const node = get(drawnControl(`${entry.key}|${id}`));
+      followKeys(get, [controlKey(entry.key, id)]);
+      const node = controls.get(`${entry.key}|${id}`);
       return node?.isConnected ? node : null;
     };
     const owner = control(thread);
@@ -466,7 +465,7 @@ export function createMarginProjection({
     if (outlet) return markControl(null, outlet);
     const faces = facesOf(entry);
     const id = faces && threadControl(entry, faces);
-    return id ? controlNow(entry.key, id) : null;
+    return id ? (controls.get(`${entry.key}|${id}`) ?? null) : null;
   }
 
   // A margin cluster is hoisted away from the page target it belongs to, so ancestry
@@ -945,7 +944,7 @@ export function createMarginProjection({
       : ref.outlet !== undefined
         ? markControl(null, ref.outlet)
         : ref.id !== null
-          ? controlNow(ref.entry, ref.id)
+          ? (controls.get(`${ref.entry}|${ref.id}`) ?? null)
           : null;
   const syncOpener = () => {
     lastOpener = openerNow(readAtom);
@@ -1005,7 +1004,7 @@ export function createMarginProjection({
     const currentLocationShown =
       !marker &&
       entry &&
-      marksFor(currentLocation).length > 0 &&
+      marksFor(get, currentLocation).length > 0 &&
       threadReading(entry)?.items.some((item) => item.thread.id === currentLocation);
     const target = targetFor(entry) ?? null;
     // An entry about a part of a picture traces that part, not the picture
@@ -1025,7 +1024,7 @@ export function createMarginProjection({
     // mark.
     const opened = reading?.kind === "comment" ? threadIdOf(reading) : null;
     const markerThread = opened === currentLocation ? null : opened;
-    const pointedShown = marksFor(markerThread).length > 0;
+    const pointedShown = marksFor(get, markerThread).length > 0;
     const changeItem = marker
       ? (choice?.items ?? entry?.items ?? []).find((item) => item.act.kind === "change")
       : null;
@@ -1793,9 +1792,10 @@ export function createMarginProjection({
     },
     landing$: (entry) => landing.peek()?.asked.entry === entry,
     drew: (entry, id, node, drawn) => {
-      const control = stateOf(drawnControl(`${entry}|${id}`));
-      if (drawn) control.set(node);
-      else if (control.peek() === node) control.set(null);
+      const key = `${entry}|${id}`;
+      if (drawn) controls.set(key, node);
+      else if (controls.get(key) === node) controls.delete(key);
+      invalidateKeys([controlKey(entry, id)]);
     },
   });
   // What follows the page's readings for the margin's chrome, from its layer: the

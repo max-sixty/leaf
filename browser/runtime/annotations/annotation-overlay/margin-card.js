@@ -538,11 +538,16 @@ export function createMarginCard({
   // A request the card's placement answers (`ask`), each its own though it asks for
   // the thread the card already stands for: placed at once, in the next frame
   // (`CardMount`), or by the next placement the card begins anyway, as the draw that
-  // changes what it shows begins one.
+  // changes what it shows begins one. Each counts one past the last (`turn`), so a
+  // placement answers every request asked before it began.
 
-  const requested = createStateAtom              ({ when: "next" });
+
+
+
+  let turn = 0;
+  const requested = createStateAtom              ({ turn, when: "next" });
   const ask = (when                      ) => {
-    const request               = { when };
+    const request               = { turn: ++turn, when };
     requested.set(request);
     return request;
   };
@@ -554,17 +559,14 @@ export function createMarginCard({
 
 
            (null);
-  // Whether the card stands for `key` by a placement that answers `request` or the
-  // request that replaced it, as a route and the off-flow judge wait for: false once
-  // the reading puts another thread or none in the card.
+  // Whether the card stands for `key` by a placement begun since `request` was asked,
+  // as a route and the off-flow judge wait for: false once the reading puts another
+  // thread or none in the card.
   const answered = (request              , key        ) =>
     until((get) => {
       if (get(placedAtom)?.threadKey !== key) return false;
       const stood = get(landed.atom);
-      return stood?.key === key &&
-        (stood.request === request || stood.request === get(requested.atom))
-        ? true
-        : null;
+      return stood?.key === key && stood.request.turn >= request.turn ? true : null;
     });
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made

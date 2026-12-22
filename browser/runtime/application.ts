@@ -399,7 +399,7 @@ function createApplication({
     openPageThread,
     openPageMap,
     pageMapDialogContains,
-    marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
+    marksFor: (get, id) => getService(CommentMarkSurface).marksFor(get, id),
     openInPanel: (id) => moveThread(id, "panel"),
     drawn,
     opening: { record, release, supplyCard },

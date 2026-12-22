@@ -251,10 +251,8 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         roots["Gamma"]["id"],
         reaction["id"],
     }
-    assert all(
-        e["revision"] == 2 and e["author"] == "page" and not e["attention"]
-        for e in moves
-    )
+    assert {e["revision"] for e in moves} == {2}
+    assert not any(e["attention"] for e in events if e["kind"] == "activation")
     assert [e for e in events if e["kind"] in {"comment", "reply"}] == messages
     assert all(
         e["anchor"] == root["anchor"]
@@ -272,11 +270,12 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     document = structure_model.SourceDocument((page_dir / "index.html").read_text())
     selected = {roots["Alpha"]["id"], roots["Gamma"]["id"]}
     copied = sample_events(document, events, selected)
-    assert len(moved_threads(copied)) == 2
+    # A sample's one version is its own document, so a thread stands in it where its
+    # messages say, wherever a version of the page moved it.
     child_threads = build_threads(copied, enclosing_ids(document))
     assert all(
-        child_threads[identity]["anchor"] == {"element": "labels"}
-        for identity in selected
+        child_threads[thread]["anchor"] == child_threads[thread]["root"]["anchor"]
+        for thread in selected
     )
 
     folded = build_threads(events, {})

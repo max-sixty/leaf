@@ -68,7 +68,8 @@ def sample_events(
         if event["kind"] == "action" and selected.intersection(memberships[event["id"]])
     }
     # The child has one revision, this document, so every copied event is made on
-    # it. A revision's retractions are applied here rather than copied: what a later
+    # it, and a thread stands where its messages say, wherever a revision of the page
+    # moved it. A revision's retractions are applied here rather than copied: what a later
     # revision took out of force stays behind, with the activations that took it and
     # anything undoing it, and the rest stands in the child as it stands in the log: a
     # pick a revision took an option out of is copied without it (`InForce`). An

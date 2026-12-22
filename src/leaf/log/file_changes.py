@@ -6,8 +6,7 @@ installed before its constructor returns, and a generation taken before an
 observation retains writes arriving during it. Clock-only lifetime and activity
 transitions still have bounded timed reads. A page's subscription watches the
 directories that report the inputs its reading stamps, and accepts exactly those
-inputs (`page_inputs`), so diagnostics never wake it and the history under
-`revisions/` costs it nothing.
+inputs (`page_inputs`), so neither diagnostics nor what `revisions/` holds wake it.
 
 A process holds one watchdog observer. Each directory its subscriptions want is
 scheduled on it once per recursion mode, however many subscriptions want it, and

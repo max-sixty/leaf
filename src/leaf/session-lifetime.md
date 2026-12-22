@@ -157,9 +157,10 @@ environment of another harness, as when one was started from inside the other.
 Claude Code raises for every user's plugins. Its Stop only closes the turn, since none
 of those events continues one: the watch opens the next turn for what waits. Where the
 module paused after a failure, or Claude Code never loaded it, nothing hands input over.
-Then no watch runs, taking a page tells the agent to run `leaf wait`
-(`Harness.hooks_silent`), and the page tells the user that comments don't reach the
-agent (`activity.py`, `relay`).
+Then no watch runs, and taking a page tells the agent to run `leaf wait`
+(`Harness.hooks_silent`). Where Claude Code never loaded the module, the page tells the
+user that comments don't reach the agent (`activity.py`, `relay`); a pause shows only in
+the terminal, in the band above the prompt.
 
 **When Stop keeps a turn going.** Elsewhere it does so for a page whose layer
 record could not be renewed, or whose source fails the checks once it was

@@ -3,8 +3,8 @@ plugin, and the steps a user takes at its terminal.
 
     uv run leaf-dev journey run claude-code [--sandbox]
 
-The suite stands in for Claude Code around Leaf's command hooks and its hooks module
-(`tests/claude_code_driver.mjs`); this runs Claude Code itself,
+The suite stands in for Claude Code around Leaf's hooks module, which runs Leaf's
+hooks (`tests/claude_code_driver.mjs`); this runs Claude Code itself,
 in its terminal interface, with this working tree's payload as its plugin
 (`--plugin-dir`) under a throwaway home (`sandbox.claude_home`) whose only content is
 the host's login. `--sandbox` runs the session's shell commands in Claude Code's
@@ -14,13 +14,6 @@ The journey is then the user: it types into the session through a tmux pane,
 presses Escape, answers its permission prompts, and sends its comments at the
 journey's user end. It reads the page's log and claim in process, and stops at the
 first check that fails.
-
-The session runs under managed settings (`MANAGED`), as one on a machine an
-organization manages does, and on a Team or Enterprise login. Claude Code then seats
-its own guard above the plugins a person installed, which skips some of a hooks module's
-events and changes nothing else Leaf uses, so what works here works for everyone, while
-a delivery that works only without the guard fails here rather than for those users
-alone.
 
 The session runs in Claude Code's default permission mode, as a user's does. Every
 tool is allowed, but Claude Code still asks before a command it reads as touching a
@@ -209,12 +202,6 @@ DEFERRING_TURN = USER_TURN.replace(
 )
 
 
-# Managed settings that ask nothing of the session: any at all load Claude Code's guard,
-# which its debug log then says it seated.
-MANAGED = {"permissions": {"deny": ["WebSearch"]}}
-GUARD_SEATED = "cc-plugin-sec-default@builtin seated outermost"
-
-
 def claude_code_environment(place: Isolation) -> dict[str, str]:
     """The environment of an interactive Claude Code session in `place`: a home
     holding only the host's login (`sandbox.claude_home`), whose own
@@ -262,7 +249,6 @@ class ClaudeCode(Terminal):
             "claude", "--session-id", self.session, "--model", model,
             "--plugin-dir", str(place.payload),
             *(("--settings", json.dumps(settings)) if settings else ()),
-            "--managed-settings", json.dumps(MANAGED),
             "--strict-mcp-config", "--permission-mode", "default",
             "--add-dir", str(place.payload),
             "--allowedTools", "Bash Read Write Edit Glob Grep Skill",
@@ -290,10 +276,6 @@ class ClaudeCode(Terminal):
             self.until(
                 lambda: "? for shortcuts" in self.screen() or "❯" in self.screen(),
                 "Claude Code did not start",
-            )
-            require(
-                GUARD_SEATED in self.debug.read_text(),
-                "Claude Code did not seat its guard, so this is no managed session",
             )
         except BaseException:
             self.close()

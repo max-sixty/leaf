@@ -1,13 +1,15 @@
 """Captured dependency addresses are independent of the document's public URL."""
 
+import errno
 import json
+import os
 from urllib.parse import urljoin, urlsplit
 
 import pytest
 import tinycss2
 from interact_support import PAGE, leaf, package_path, page_packages
 
-from leaf.base.files import revision_path
+from leaf.base.files import list_revisions, revision_path
 from leaf.base.schema import ASSETS
 from leaf.pages.exporting import AssetInliner, ReadableAssets
 from leaf.records import revisioning as revisioning_model
@@ -254,6 +256,26 @@ def test_stylesheets_rebase_nested_imports_urls_and_preserve_inert_values():
     )
 
 
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        r"p { background: u\72l(img.png) }",
+        r"p { background: image\-set('img.png' 1x) }",
+        r"@\69mport 'img.png.css';",
+        "p { background: url(' img.png') }",
+    ],
+)
+def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet):
+    """A browser decodes an escape in `url` or `@import` and trims the space in a quoted
+    URL, then loads the file, so delivery re-addresses each, and export finds the same
+    file to embed."""
+    asked = []
+    rewritten = rewrite_css(sheet, lambda url: asked.append(url) or "/v1/a.png")
+
+    assert [url.strip() for url in asked] in (["img.png"], ["img.png.css"])
+    assert "/v1/a.png" in rewritten
+
+
 def test_an_unavailable_url_drops_its_declaration_beside_one_the_browser_drops():
     """A sheet the capture accepts may hold a declaration the browser ignores; omitting
     an unavailable URL beside it keeps the rest of the rule instead of failing."""
@@ -371,6 +393,28 @@ def test_a_revision_shares_the_files_it_captured_unchanged(page_dir):
     assert shared == set(first) - changed
     assert second["/page/style.css"].read_text() == "main { color: blue; }"
     assert first["/page/style.css"].read_text() == "main { color: red; }"
+
+
+def test_a_page_makes_versions_on_a_disk_without_hard_links(page_dir, monkeypatch):
+    """An exFAT disk or a network share may have no hard links. A page kept there
+    still goes live and is revised, each version holding its own files."""
+
+    def refuse(source, target):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(os, "link", refuse)
+    kept = page_dir / "page" / "kept.css"
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text("main { margin: 0; }")
+    for text in ("Ship dark.", "Ship it dark."):
+        (page_dir / "index.html").write_text(PAGE.replace("Ship dark.", text))
+        activated = revisioning_model.activate_source(page_dir)
+        assert activated.error is None, activated.error
+        assert activated.revision is not None
+        artifact = read_artifact(page_dir, activated.revision)
+        assert text.encode() in artifact.html
+        assert artifact.resources["/page/kept.css"].data == b"main { margin: 0; }"
+    assert list_revisions(page_dir) == [1, 2]
 
 
 def test_page_widget_alias_uses_its_captured_path_for_import_resolution():

@@ -6,7 +6,14 @@ import re
 from types import SimpleNamespace
 
 import pytest
-from interact_support import PAGE, ROOT, append_command, fresh_process, stamp_version
+from interact_support import (
+    PAGE,
+    ROOT,
+    append_command,
+    fresh_process,
+    model_layer,
+    stamp_version,
+)
 
 from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import lock_is_held
@@ -33,8 +40,33 @@ from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
+from leaf.source.browser_judged import places_judged_widget
 from leaf.source.structure import SourceDocument
 from model.test_reader import CHROME, snapshot
+
+
+@pytest.mark.parametrize(
+    ("controls", "judged"),
+    [
+        ('<input type="range" name="warmth">', True),
+        ('<input type="range">', True),
+        ('Warmth <output for="warmth"></output>', True),
+        ("Warmth", False),
+    ],
+)
+def test_a_native_control_in_a_widget_needs_a_browser(controls, judged):
+    """Only a widget's module says whether the native controls it holds make sense
+    together, so any of them sends the page to the browser: a slider that lacks its
+    `name`, and an `<output for>` left with no field, as much as a field written right.
+    The same control outside a widget is the page's own."""
+    registry = model_layer("playground")
+
+    def judges(markup):
+        return places_judged_widget(SourceDocument(markup), registry)
+
+    aside = f"<aside><p>{controls}</p></aside>"
+    assert judges(f'<lf-playground id="pg">{aside}</lf-playground>') is judged
+    assert not judges(f"<main>{aside}</main>")
 
 
 def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
@@ -868,6 +900,31 @@ def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatc
         "dark-1280px.png",
         "phone-390px-1.png",
     ]
+
+
+def test_a_frame_taken_away_while_its_outputs_are_awaited_leaves_the_check_running():
+    """A page can swap one of its frames out at any time, such as a rotating embed, so
+    a frame that goes while the check waits for its outputs costs the check nothing
+    already reported, and a frame still on the page that fails the wait stops it."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    page = SimpleNamespace(_leaf_output_values=["kept"])
+
+    def frame(detached):
+        def wait_for_function(*args, **kwargs):
+            raise PlaywrightError("Frame was detached")
+
+        return SimpleNamespace(
+            page=page,
+            wait_for_function=wait_for_function,
+            is_detached=lambda: detached,
+        )
+
+    page.frames = [frame(detached=True)]
+    assert render_probes.output_values(page) == ["kept"]
+    page.frames = [frame(detached=False)]
+    with pytest.raises(PlaywrightError):
+        render_probes.output_values(page)
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,6 @@ from interact_support import (
     append_carried_log_record,
     append_command,
     claim_page,
-    command_notes,
     fresh_imports,
     leaf_main,
     record_claim,
@@ -31,7 +30,6 @@ from interact_support import (
     wait_for,
 )
 
-from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -112,7 +110,7 @@ def _registrations(harness):
     return raw["hooks"]
 
 
-def registered_hook_command(harness, event):
+def _registered_hook_command(harness, event):
     """The synchronous command the installed harness runs for this event."""
     [hook] = [
         hook
@@ -123,27 +121,9 @@ def registered_hook_command(harness, event):
     return hook["command"]
 
 
-def claude_code_payload(event, session, command="leaf page state p"):
-    """The payload Claude Code gives `event`'s hook, one line of JSON as it writes it,
-    with the shell `command` a PreToolUse runs before."""
-    tool = {"tool_name": "Bash", "tool_input": {"command": command, "description": "x"}}
-    return json.dumps(
-        {
-            "session_id": session,
-            "cwd": "/work/leaf",
-            "hook_event_name": event,
-            **(tool if event == "PreToolUse" else {}),
-        },
-        separators=(",", ":"),
-    )
-
-
 def _registered_hook_arguments(harness, event):
     """The `leaf` arguments the synchronous registration for this event passes."""
-    command = registered_hook_command(harness, event)
-    if harness == "claude-code":
-        words = shlex.split(command)
-        return words[words.index(event) + 1 :]
+    command = _registered_hook_command(harness, event)
     return shlex.split(command.split(" || ", 1)[0])[1:]
 
 
@@ -164,7 +144,7 @@ def test_each_harness_registration_names_its_harness():
     `leaf hook` a harness's file registers passes that harness's name, the
     manifest of each harness names only its own file, and only Claude Code's
     holds the background watch: Codex ignores `asyncRewake` and would wait on
-    it. Claude Code's module names it to the processes it starts too."""
+    it. Claude Code's module runs its other hooks, naming it too."""
     assert set(REGISTRATIONS) | {"pi"} == set(harness_model.HOOK_HARNESSES)
     codex_manifest = json.loads((PLUGIN_ROOT / ".codex-plugin/plugin.json").read_text())
     assert codex_manifest["hooks"] == "./hooks/codex.json"
@@ -197,7 +177,7 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
     HOOK_TIMEOUT_S, the time Leaf counts on: a hook confirms an inline delivery
     only within half of it (CONFIRM_WITHIN), and a turn-end watch gives the Stop
     hook all of it to close the turn before waking for pending input."""
-    for harness in ("claude-code", "codex", "antigravity"):
+    for harness in ("codex", "antigravity"):
         events = (
             ("PreInvocation", "Stop")
             if harness == "antigravity"
@@ -214,25 +194,25 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
                 harness,
                 event,
             )
-    # Pi's extension runs the hook itself, and bounds it with its own copy.
-    [timeout] = re.findall(
-        r"const HOOK_TIMEOUT_MS = ([\d_]+);?$",
-        (PLUGIN_ROOT / "hooks" / "pi.ts").read_text(),
-        re.MULTILINE,
-    )
-    assert int(timeout.replace("_", "")) == harness_base_model.HOOK_TIMEOUT_S * 1000
+    # Pi's extension and Claude Code's module run the hook themselves, and bound it
+    # with their own copy.
+    for runner in ("pi.ts", "claude-code.ts"):
+        [timeout] = re.findall(
+            r"const HOOK_TIMEOUT_MS = ([\d_]+);?$",
+            (PLUGIN_ROOT / "hooks" / runner).read_text(),
+            re.MULTILINE,
+        )
+        assert int(timeout.replace("_", "")) == harness_base_model.HOOK_TIMEOUT_S * 1000
 
 
 def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
-    """Claude Code's background Stop registration runs the watch, and its exit 2 with
-    stderr is the whole wake. Driven the way Claude Code drives it, through a shell with
-    the payload on stdin, because the wiring (the watch supervisor, uv, the exit status
-    it passes through) is the subject."""
+    """Claude Code's background Stop registration runs the watch on a payload Leaf's
+    hooks module passed on, and its exit 2 with stderr is the whole wake. Driven the
+    way Claude Code drives it, through a shell with the payload on stdin, because the
+    wiring (the watch supervisor, uv, the exit status it passes through) is the
+    subject."""
     command = _registered_watch()["command"]
-    env = os.environ | {
-        "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT),
-        "CLAUDE_CODE_SESSION_ID": "s1",
-    }
+    env = os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}
     sessions_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
     serving(claimed, 1)
     sessions_model.close_session_turn("s1")
@@ -240,10 +220,16 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
 
-    def run(env, command=command):
+    def run(env, marked=True):
         return subprocess.run(
             ["sh", "-c", command],
-            input=json.dumps({"hook_event_name": "Stop", "session_id": "s1"}),
+            input=json.dumps(
+                {
+                    "hook_event_name": "Stop",
+                    "session_id": "s1",
+                    **({"leaf_module": True} if marked else {}),
+                }
+            ),
             env=env,
             capture_output=True,
             text=True,
@@ -255,156 +241,33 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (woke.returncode, woke.stdout) == (2, ""), woke.stderr
     assert woke.stderr.startswith(f"{claimed} has new input")
 
+    # Where Claude Code didn't load the module, or the module paused its launches,
+    # nothing marks the payload, and the watch stands down.
+    unmarked = run(env, marked=False)
+    assert (unmarked.returncode, unmarked.stdout, unmarked.stderr) == (0, "", "")
+
     # uv and Python spend exit 2 on startup failures too. Report the error as a
     # nonblocking failure, distinct from the successful delivery wake.
     broken = tmp_path / "plugin"
     (broken / "hooks" / "scripts").mkdir(parents=True)
     (broken / "pyproject.toml").write_text("not a project")
-    for script in ("claude-hook", "claude-watch.py"):
-        shutil.copy(PLUGIN_ROOT / "hooks/scripts" / script, broken / "hooks/scripts")
+    shutil.copy(
+        PLUGIN_ROOT / "hooks" / "scripts" / "background-watch.py",
+        broken / "hooks" / "scripts",
+    )
     (broken / "bin").mkdir()
     shutil.copy(PLUGIN_ROOT / "bin/leaf", broken / "bin/leaf")
     # The interpreter of the environment its first run built.
     (broken / ".venv" / "bin").mkdir(parents=True)
     (broken / ".venv" / "bin" / "python").symlink_to(sys.executable)
-    unbuilt = env | {"CLAUDE_PLUGIN_ROOT": str(broken), "TMPDIR": str(tmp_path)}
-    failed = run(unbuilt)
+    failed = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
     assert (failed.returncode, failed.stdout) == (1, "")
-    assert failed.stderr.startswith("Leaf can't wake this session"), failed.stderr
+    assert failed.stderr.startswith("Leaf watch failed"), failed.stderr
     assert "pyproject.toml" in failed.stderr
-    # Claude Code shows it at the next prompt, so a watch that keeps failing says so
-    # once, and so does the hook at the same event, whose launcher fails alike.
-    hook = registered_hook_command("claude-code", "Stop")
-    for quiet in (command, hook):
-        again = run(unbuilt, quiet)
-        assert (again.returncode, again.stdout, again.stderr) == (0, "", "")
-    # A copy whose first hook has yet to build its Python says nothing.
-    (broken / ".venv" / "bin" / "python").unlink()
-    fresh = run(unbuilt | {"CLAUDE_CODE_SESSION_ID": "s1", "TMPDIR": str(broken)})
-    assert (fresh.returncode, fresh.stdout, fresh.stderr) == (0, "", "")
 
     # An install Claude Code deleted under a running session wakes nothing.
     gone = run(env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path / "deleted")})
     assert (gone.returncode, gone.stdout, gone.stderr) == (0, "", "")
-
-
-def test_a_comment_costs_one_turn_while_leaf_cannot_deliver_it(claimed, tmp_path):
-    """A wake opens a turn, which the user pays for, and that turn's prompt hook hands
-    over the comment it was for. While the hooks fail (#8229's traceback ran for days),
-    each such turn ends with the comment still waiting and starts another watch. So this
-    plays every turn Leaf starts until no watch is left that could start one, and counts
-    them. The user's next prompt that works delivers the comment, and Leaf wakes the
-    session again."""
-    plugin = tmp_path / "plugin"
-    (plugin / "bin").mkdir(parents=True)
-    for name in ("hooks", ".venv"):
-        (plugin / name).symlink_to(PLUGIN_ROOT / name)
-    broken = tmp_path / "broken"
-    (plugin / "bin/leaf").write_text(
-        f"#!/bin/sh\n[ ! -e '{broken}' ] || {{ echo 'KeyError: 1' >&2; exit 1; }}\n"
-        f"exec '{PLUGIN_ROOT}/bin/leaf' \"$@\"\n"
-    )
-    (plugin / "bin/leaf").chmod(0o755)
-
-    def run(command, event):
-        return subprocess.run(
-            ["sh", "-c", command],
-            input=claude_code_payload(event, "s1"),
-            env=os.environ
-            | {
-                "CLAUDE_PLUGIN_ROOT": str(plugin),
-                "CLAUDE_CODE_SESSION_ID": "s1",
-                "TMPDIR": str(tmp_path),
-            },
-            capture_output=True,
-            text=True,
-            timeout=COMPOSITE_TIMEOUT,
-            check=False,
-        )
-
-    def hook(event):
-        return run(registered_hook_command("claude-code", event), event)
-
-    def wakes():
-        """Whether the watch a Stop starts wakes the session, once it ends."""
-        return run(_registered_watch()["command"], "Stop").returncode == 2
-
-    def comment():
-        append_carried_log_record(
-            claimed, {"kind": "comment", "author": "user", "text": "hi"}
-        )
-
-    serving(claimed, 1)
-    assert hook("Stop").returncode == 0
-    broken.touch()
-    comment()
-    turns = 0
-    while wakes() and turns < 10:
-        turns += 1
-        # The watch script is the tree's own, so only what delivers fails.
-        for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
-            assert hook(event).returncode in (0, 1)
-    assert turns == 1
-
-    broken.unlink()
-    assert "hi" in hook("UserPromptSubmit").stdout
-    assert hook("Stop").returncode == 0
-    comment()
-    assert wakes()
-
-
-def test_only_a_command_that_runs_leaf_starts_leaf_before_it(tmp_path):
-    """Claude Code runs Leaf's hook before every shell command of every session, which
-    waits on it, so Leaf starts only where the command runs `leaf`, by name or by path,
-    where a command starts. A search or a commit message that names Leaf doesn't, nor
-    does a command Claude Code can't parse, which its own `if` rules would match."""
-    plugin = tmp_path / "plugin"
-    (plugin / "hooks/scripts").mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "hooks/scripts/claude-hook", plugin / "hooks/scripts")
-    (plugin / "bin").mkdir()
-    (plugin / "bin/leaf").write_text("#!/bin/sh\ncat\n")
-    (plugin / "bin/leaf").chmod(0o755)
-
-    def started(command):
-        """The payload Leaf was started with before `command`, if it was."""
-        ran = subprocess.run(
-            ["sh", "-c", registered_hook_command("claude-code", "PreToolUse")],
-            input=claude_code_payload("PreToolUse", "s1", command),
-            env=os.environ
-            | {"CLAUDE_PLUGIN_ROOT": str(plugin), "CLAUDE_CODE_SESSION_ID": "s1"},
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-        assert (ran.returncode, ran.stderr) == (0, "")
-        return ran.stdout
-
-    runs = [
-        "leaf page state x",
-        "cd /x && leaf page claim p",
-        "cd /x\nleaf page claim p",
-        '"$CLAUDE_PLUGIN_ROOT/bin/leaf" page state p',
-        "x=$(leaf page state p)",
-        "echo a | leaf wait",
-        "leaf",
-        "leaf thread reply r --done --text '" + "long \\n words " * 20_000 + "'",
-    ]
-    for command in runs:
-        given = started(command)
-        assert json.loads(given)["tool_input"]["command"] == command
-    others = [
-        "ls",
-        "rg leaf src",
-        'git commit -m "fix leaf hook"',
-        "git -C /work/leaf status",
-        "leafy",
-        "for f in *; do echo $f; done",
-        "while read -r x; do echo $x; done < <(ls)",
-        "case $x in a) echo $(date) ;; esac",
-        "xs=(a b); f() { echo ${xs[@]}; }; f",
-    ]
-    assert [command for command in others if started(command)] == []
 
 
 def test_cancelling_the_background_registration_never_wakes_the_session(
@@ -412,9 +275,9 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
 ):
     """Cancellation stays quiet even if the child catches SIGTERM and exits zero."""
     project = tmp_path / "plugin"
-    supervisor = project / "hooks/scripts/claude-watch.py"
+    supervisor = project / "hooks/scripts/background-watch.py"
     supervisor.parent.mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "hooks/scripts/claude-watch.py", supervisor)
+    shutil.copy(PLUGIN_ROOT / "hooks/scripts/background-watch.py", supervisor)
     launcher = project / "bin/leaf"
     launcher.parent.mkdir()
     launcher.write_text(
@@ -433,16 +296,12 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     ready = tmp_path / "ready"
     watching = spawn(
         [sys.executable, str(supervisor), str(ready)],
-        env=os.environ
-        | {
-            "LEAF_SHOWN": str(tmp_path / "shown"),
-            "LEAF_UNDELIVERED": str(tmp_path / "undelivered"),
-        },
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
+    watching.stdin.write(json.dumps({"leaf_module": True}))
     watching.stdin.close()
     watching.stdin = None
     wait_for(ready.exists, bool, failure="the child watch never started")
@@ -451,152 +310,13 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     assert (watching.returncode, out, err) == (0, "", "")
 
 
-# How a Claude Code launch has failed in recorded sessions (#8229): a launcher that
-# can't start, a traceback in one event's hook, and a copy whose launcher was removed.
-FAILURES = {
-    "cannot-start": "exec uv-is-missing run",
-    "one-event": "case $(cat) in *Prompt*)"
-    " printf 'Traceback (most recent call last):\\nKeyError: 1\\n' >&2;"
-    " exit 1;; esac",
-    "removed": None,
-}
-
-
-@pytest.mark.parametrize("failure", FAILURES)
-def test_claude_code_hooks_report_a_failure_once_and_try_every_event(failure, tmp_path):
-    """Claude Code shows a failed hook's stderr in the conversation, so a launcher that
-    fails at every event reports once, not at each prompt, tool batch and Stop. Each
-    event still tries it, so the first one after the launcher works delivers, with
-    nothing asked of the user. An error the session hasn't shown is shown, whatever
-    failed before it, as a compaction's hook that never runs again. In a session that
-    holds no page only the hook before a `leaf` command starts Leaf, so the others cost
-    the user's turn a shell."""
-    plugin = tmp_path / "plugin"
-    (plugin / "hooks/scripts").mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "hooks/scripts/claude-hook", plugin / "hooks/scripts")
-    launcher = plugin / "bin/leaf"
-    launcher.parent.mkdir()
-
-    def launches(body):
-        launcher.write_text(f"#!/bin/sh\n{body}\n")
-        launcher.chmod(0o755)
-
-    def fire(event):
-        done = subprocess.run(
-            ["/bin/sh", "-c", registered_hook_command("claude-code", event)],
-            input=claude_code_payload(event, "s1"),
-            env=os.environ
-            | {
-                "CLAUDE_PLUGIN_ROOT": str(plugin),
-                "CLAUDE_CODE_SESSION_ID": "s1",
-                "TMPDIR": str(tmp_path),
-            },
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
-        )
-        # Exit 2 would block the prompt or hold the turn.
-        assert done.returncode == (1 if done.stderr else 0), done
-        return done
-
-    turn = ("UserPromptSubmit", "PreToolUse", "PostToolBatch", "Stop")
-    launches("echo started")
-    assert [fire(event).stdout for event in turn] == ["", "started\n", "", ""]
-    launcher.unlink()
-    claims_model.session_claims("s1").mkdir(parents=True)
-    if (body := FAILURES[failure]) is not None:
-        launches(body)
-    [reported, *quiet] = [fire(event).stderr for event in turn * 2]
-    [said, *_rest] = reported.splitlines()
-    assert said.startswith("Leaf failed, and tries again"), reported
-    assert ("KeyError: 1" if failure == "one-event" else "bin/leaf") in said
-    assert not any(quiet), quiet
-
-    launches("echo delivered")
-    assert [fire(event).stdout for event in turn] == ["delivered\n"] * len(turn)
-    launches("echo broken at a compaction >&2; exit 1")
-    assert "broken at a compaction" in fire("SessionStart").stderr
-    launches("echo broken again >&2; exit 2")
-    assert "broken again" in fire("Stop").stderr
-
-
-def test_a_claude_code_session_runs_the_whole_hook_once_it_claims(
-    page_dir, monkeypatch, tmp_path
-):
-    """Claude Code runs Leaf's turn and tool hooks in every session the plugin is
-    installed in, and most never use Leaf, so they return early until the session
-    claims. The hook before a `leaf` command opens the turn the skipped prompt hook
-    would have, a claim joins it, and the session's Stop hook then runs in full and
-    closes it. They do so wherever the session runs, a directory the agent has removed
-    included, as merging a worktree from inside it leaves."""
-    session = "cc-claims"
-    removed = tmp_path / "merged-worktree"
-    removed.mkdir()
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
-    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-
-    def fire(event):
-        done = subprocess.run(
-            ["/bin/sh", "-c", registered_hook_command("claude-code", event)],
-            input=claude_code_payload(event, session),
-            # The agent removed the directory the session runs in.
-            cwd=removed,
-            preexec_fn=removed.rmdir,
-            env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
-            capture_output=True,
-            text=True,
-            timeout=COMPOSITE_TIMEOUT,
-            check=False,
-        )
-        removed.mkdir()
-        # The shell itself may complain of the directory, which Claude Code keeps out
-        # of the conversation where the hook succeeds.
-        assert done.returncode == 0, done.stderr
-
-    for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
-        fire(event)
-    assert sessions_model.session_record(session) is None
-
-    fire("PreToolUse")
-    opened = sessions_model.session_record(session)
-    assert opened is not None and opened["turn_closed"] is None
-    claim_page(page_dir)
-    claim = service_model.page_claim(page_dir)
-    assert claim is not None
-    assert (claim["id"], claim["turn_closed"]) == (session, None)
-
-    fire("Stop")
-    closed = sessions_model.session_record(session)
-    assert closed is not None and closed["turn_closed"] is not None
-
-
-def test_taking_a_page_says_where_no_leaf_hook_runs(page_dir, monkeypatch):
-    """Settings can turn off every hook of a plugin the user installed, and then only a
-    `leaf wait` the agent runs brings it a comment, so taking a page says so. Claude
-    Code runs Leaf's hook before each `leaf` command, so where that hook ran the
-    agent hears nothing of it."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-silent")
-    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-
-    def noted():
-        return [note.code for note in command_notes("page", "claim", str(page_dir))]
-
-    assert noted() == ["hooks-silent"]
-    harness = harness_model.session_harness()
-    assert "leaf wait" in harness.input_unpicked(page_dir, listening=False)
-    sessions_model.record_hook_seen("cc-silent")
-    assert noted() == []
-    assert "leaf wait" not in harness.input_unpicked(page_dir, listening=False)
-
-
 @pytest.mark.parametrize("harness", ["codex", "antigravity"])
 def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_path):
     """A failed application retains its diagnostics without blocking a turn."""
 
     def run(payload, env=None):
         return subprocess.run(
-            ["/bin/sh", "-c", registered_hook_command(harness, "Stop")],
+            ["/bin/sh", "-c", _registered_hook_command(harness, "Stop")],
             input=payload,
             cwd=PLUGIN_ROOT,
             env=(env or os.environ)
@@ -634,10 +354,10 @@ def without_uv(tmp_path):
 def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     tmp_path, without_uv
 ):
-    """A command, and Claude Code's hooks and pages follower, refuse, naming uv's
-    installer. The
-    same process's next launch finds what that installer puts in `~/.local/bin`,
-    which no PATH set before the install names, so a retry needs no restart."""
+    """A command and each launch of Claude Code's module, which reports the first to
+    fail, refuse naming uv's installer. The same process's next launch finds what that
+    installer puts in `~/.local/bin`, which no PATH set before the install names, so a
+    retry needs no restart."""
 
     def leaf(*arguments):
         return subprocess.run(
@@ -650,7 +370,6 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
             check=False,
         )
 
-    cleanup_model.state_home()  # Leaf has run here, so no hook skips uv.
     hook = ("hook", "--harness", "claude-code", "--if-claimed")
     for refused in (leaf("--version"), leaf(*hook), leaf(*hook, "--pages")):
         assert (refused.returncode, refused.stdout) == (127, "")
@@ -663,10 +382,12 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     assert (started.returncode, started.stdout) == (0, "started\n"), started.stderr
 
 
-def test_a_host_without_uv_hears_of_it_once_a_session_from_its_hooks(without_uv):
+def test_without_uv_a_harness_hears_why_from_its_hooks(without_uv):
     """Codex shows a failed hook's status at every event and never its reason, and
     shows a `systemMessage` whole. So its hooks name uv's installer as the session
-    starts, and no harness's hooks fail or say more after that."""
+    starts, and say nothing after that. Antigravity has no such message, so its hooks
+    fail with the installer on stderr, and a page the user has open doesn't go quiet
+    without a word."""
     cleanup_model.state_home()  # Leaf has run here, so no hook skips uv.
     said = {}
     for harness in ("codex", "antigravity"):
@@ -674,7 +395,7 @@ def test_a_host_without_uv_hears_of_it_once_a_session_from_its_hooks(without_uv)
             if event == "SessionEnd":
                 continue
             ran = subprocess.run(
-                ["/bin/sh", "-c", registered_hook_command(harness, event)],
+                ["/bin/sh", "-c", _registered_hook_command(harness, event)],
                 input=json.dumps({"hook_event_name": event, "session_id": "s"}),
                 cwd=PLUGIN_ROOT,
                 env=without_uv,
@@ -683,33 +404,109 @@ def test_a_host_without_uv_hears_of_it_once_a_session_from_its_hooks(without_uv)
                 timeout=STATED_TIMEOUT,
                 check=False,
             )
-            assert (ran.returncode, ran.stderr) == (0, ""), event
-            said[harness, event] = ran.stdout
-    [message] = json.loads(said.pop(("codex", "SessionStart"))).items()
-    assert message[0] == "systemMessage" and INSTALL_UV in message[1]
-    assert len(said) == 6 and set(said.values()) == {""}
+            said[harness, event] = (ran.returncode, ran.stdout, ran.stderr)
+    status, printed, errors = said.pop(("codex", "SessionStart"))
+    [message] = json.loads(printed).items()
+    assert (status, errors, message[0]) == (0, "", "systemMessage")
+    assert INSTALL_UV in message[1]
+    for event in _registrations("antigravity"):
+        status, printed, errors = said.pop(("antigravity", event))
+        assert (status, printed) == (1, "") and INSTALL_UV in errors
+    assert len(said) == 4 and set(said.values()) == {(0, "", "")}
+
+
+def test_a_command_says_that_it_starts_the_first_download(tmp_path):
+    """uv is silent through a download that can outlast an agent's limit on a command,
+    so the command says what it waits on, until the environment stands. What a harness
+    runs says nothing, since it reads the output of its own launches."""
+    project = tmp_path / "plugin"
+    (project / "bin").mkdir(parents=True)
+    shutil.copy(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
+    (project / "pyproject.toml").touch()
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\n")
+    uv.chmod(0o755)
+    cleanup_model.state_home()  # Leaf has run here before, from another copy.
+
+    def said(*arguments):
+        ran = subprocess.run(
+            [str(project / "bin/leaf"), *arguments],
+            input="{}",
+            env=os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (ran.returncode, ran.stdout) == (0, "")
+        return ran.stderr
+
+    hook = ("hook", "--harness", "claude-code", "--if-claimed")
+    for launch in (hook, (*hook, "--pages"), ("session-end",), ("mcp",)):
+        assert said(*launch) == ""
+    assert "first run downloads its environment" in said("page", "list")
+    built = project / ".venv/bin/leaf"
+    built.parent.mkdir(parents=True)
+    built.write_text("")
+    built.chmod(0o755)
+    assert said("page", "list") == ""
+
+
+def test_leaf_runs_in_its_own_environment_and_hands_the_users_back(tmp_path):
+    """UV_PROJECT_ENVIRONMENT names the user's project's environment, which Leaf
+    neither builds in nor hides from what it starts, such as a session that runs uv in
+    that project."""
+    theirs = tmp_path / "their-project-env"
+
+    def run(path, **env):
+        ran = subprocess.run(
+            [str(PLUGIN_ROOT / "bin/leaf"), "--version"],
+            env={k: v for k, v in os.environ.items() if k != "UV_PROJECT_ENVIRONMENT"}
+            | {"PATH": path, **env},
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert ran.returncode == 0, ran.stderr
+        return ran.stdout
+
+    set_by_user = {"UV_PROJECT_ENVIRONMENT": str(theirs)}
+    assert run(os.environ["PATH"], **set_by_user).startswith("leaf ")
+    assert not theirs.exists()
+    # uv, saying where it would build, and then the command it runs: Leaf's Python,
+    # saying what Leaf's own children would inherit.
+    for tool, script in {
+        "uv": 'echo "builds ${UV_PROJECT_ENVIRONMENT-unset}"; shift 5; exec "$@"',
+        "python": 'echo "runs ${UV_PROJECT_ENVIRONMENT-unset}"',
+    }.items():
+        (tmp_path / tool).write_text(f"#!/bin/sh\n{script}\n")
+        (tmp_path / tool).chmod(0o755)
+    path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
+    assert run(path, **set_by_user) == f"builds {PLUGIN_ROOT}/.venv\nruns {theirs}\n"
+    assert run(path) == "builds unset\nruns unset\n"
 
 
 @pytest.mark.parametrize(
     "arguments,waits",
     [
-        # What holds the user's turn, and acts only for a session holding a page.
+        # What a harness runs at an event, holding the turn while it does.
         (["hook", "--harness", "claude-code", "--if-claimed"], False),
+        (["hook", "--harness", "claude-code"], False),
+        (["hook", "--harness", "codex"], False),
         (["hook", "--harness", "antigravity", "--if-claimed"], False),
-        # What nothing waits on.
+        (["hook", "--harness", "claude-code", "--if-claimed", "--watch"], False),
+        # What holds up nothing, and what the agent asked for.
         (["hook", "--harness", "claude-code", "--if-claimed", "--pages"], True),
-        (["hook", "--harness", "claude-code", "--if-claimed", "--watch"], True),
         (["mcp"], True),
-        # What the agent asked for, and what a first claim rests on.
-        (["hook", "--harness", "codex"], True),
         (["page", "list"], True),
     ],
 )
 def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, waits):
     """Leaf's first run downloads its environment, which on an ordinary line takes
-    longer than a hook has. A hook that would act only for a page held leaves that to
-    the other launches, until a Leaf has made the state home, which keeps every
-    claim."""
+    longer than a hook has. Until a Leaf has run and made the state home, which keeps
+    every session and claim, no hook has anything to act on, so each leaves the
+    download to the other launches."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -738,8 +535,6 @@ def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, 
 @pytest.mark.parametrize(
     "harness,event",
     [
-        ("claude-code", "PostToolBatch"),
-        ("claude-code", "SessionEnd"),
         ("codex", "SessionStart"),
         ("codex", "Stop"),
         ("codex", "UserPromptSubmit"),
@@ -763,10 +558,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
     launcher.chmod(0o755)
     (project / "pyproject.toml").touch()
-    (project / "hooks/scripts").mkdir(parents=True)
-    shutil.copy(PLUGIN_ROOT / "hooks/scripts/claude-hook", project / "hooks/scripts")
-    # The session holds a page, so none of its hooks ends before uv.
-    claims_model.session_claims("hook-harness").mkdir(parents=True)
+    cleanup_model.state_home()  # Leaf has run here before.
     tools = tmp_path / "tools"
     tools.mkdir()
     uv = tools / "uv"
@@ -781,7 +573,7 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     called, received = tmp_path / "uv-called", tmp_path / "uv-input"
     payload = json.dumps({"hook_event_name": event, "session_id": "hook-harness"})
     done = subprocess.run(
-        ["/bin/sh", "-c", registered_hook_command(harness, event)],
+        ["/bin/sh", "-c", _registered_hook_command(harness, event)],
         input=payload,
         cwd=project,
         env=os.environ
@@ -792,7 +584,6 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
             "PYTHON_CALLED": str(python_called),
             "UV_CALLED": str(called),
             "UV_INPUT": str(received),
-            "CLAUDE_CODE_SESSION_ID": "hook-harness",
         },
         capture_output=True,
         text=True,

@@ -1062,7 +1062,7 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
 # size: the diagram swaps its two boxes, and the timeline moves an event to its other
 # lane. Each names the part, the element that draws it, and the two versions.
 LANES = (
-    '<lf-timeline id="steps" aria-label="Steps">'
+    '<lf-timeline id="steps" label="Steps">'
     '<lf-lane label="First"><lf-event id="steps-a" at="0" label="Starts"></lf-event>{}'
     "</lf-lane>"
     '<lf-lane label="Second"><lf-event id="steps-c" at="4000" label="Ends"></lf-event>{}'

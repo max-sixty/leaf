@@ -25,7 +25,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
   media references, and the layer selection its manifest names. The serving Leaf
   supplies the runtime and the layer (`runtime_selection.py`). Identical artifacts
   reuse a revision, and a bundle hard-links the resources whose bytes the previous
-  revision captured, so no file is written in place (`revision_artifact.py`).
+  revision captured, where the filesystem has hard links, so no file is written in place
+  (`revision_artifact.py`).
 
 - `/versions/v1.html…` — virtual addresses. Each `version` event maps a stamped
   version to its immutable revision, which the server renders at the version's URL, so a pinned
@@ -174,8 +175,8 @@ assembles from the reading `/api/state` serves. It doesn't repeat the document: 
 agent reads the HTML at `active.file` beside its `state`, which lists each user action
 in force. `event_seq` is the last event the reading folded, which
 `leaf page events --after` takes, and is not the acknowledgement cursor. Page ids and
-event ids share one address space, so `page check` refuses an authored id shaped like
-an event id.
+event ids share one address space, so `page check` refuses an authored id that an
+event in the log already has.
 
 Deliveries live outside page directories, at `<state-home>/deliveries/<id>.json`,
 because one envelope can hold batches from several pages and must resolve the same in

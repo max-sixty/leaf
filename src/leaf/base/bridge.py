@@ -2,15 +2,16 @@
 
 Claude Code's sandbox refuses what a `leaf` command needs: writes to the state home,
 a port the user's browser reaches, Chrome for render checks, and on Linux the
-session's process and a server that outlives the command. Its hooks run
-outside the sandbox, so the hook Claude Code runs before a shell command naming `leaf`
+session's process and a server that outlives the command. Leaf's hooks module runs
+outside the sandbox, so the hook it runs before a shell command naming `leaf`
 (`ensure`) starts a bridge there, and `bin/leaf` hands each
 command confined by Claude Code's sandbox (`SANDBOX_RUNTIME`) to it (`run`). The command then runs as an unsandboxed one
 would, with its arguments, working directory and environment. Its output and exit
 status pass as they come, and so does its stdin, read beside the command, so a
-command that never reads a stdin that never ends still finishes. The command reads
-that stdin through a pipe, so it learns from the client whether the caller's own
-was piped (`piped_input`).
+command that never reads a stdin that never ends still finishes. The command's
+streams are pipes of the bridge's, so it learns from the client whether the caller's
+own stdin was piped (`piped_input`) and whether its stderr is apart from its stdout
+(`output_streams`).
 
 The only road out of that sandbox a command can take without settings is Claude
 Code's network proxy, which every sandboxed command's `HTTP_PROXY` names: a direct
@@ -23,8 +24,9 @@ own processes can read: neither another user on the machine nor a page in a
 browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
 confined command through Leaf's MCP server instead (`mcp_tool.py`).
 
-A session that runs no `leaf` command starts no bridge: `hooks/scripts/claude-hook`
-starts Leaf only before a command that runs `leaf`, by name or by path.
+A session that runs no `leaf` command starts no bridge and no hook for one: the
+module (`hooks/claude-code.ts`) starts it only before a command that names `leaf` as
+a word or as the last part of a path.
 
 One bridge serves every copy of Leaf that ships this file (`KEY`), and runs each
 command on the interpreter of the copy whose client sent it. Claude Code installs a
@@ -80,6 +82,7 @@ from urllib.parse import unquote, urlsplit
 
 from leaf.base.leases import lock_is_held, release_lease, take_lease
 from leaf.base.machine import SANDBOX_DOCS
+from leaf.base.output_streams import STDERR_APART, apart
 from leaf.base.piped_input import STDIN_PIPED, piped
 from leaf.base.sessions import session_record
 from leaf.base.state import (
@@ -455,6 +458,10 @@ def run(argv: list[str]) -> int:
         env[STDIN_PIPED] = "1" if piped(0) else "0"
     except OSError:
         env[STDIN_PIPED] = "0"
+    try:
+        env[STDERR_APART] = "1" if apart(1, 2) else "0"
+    except OSError:
+        env[STDERR_APART] = "0"
     request = {"argv": argv, "cwd": os.getcwd(), "env": env, "python": sys.executable}
     # A bridge a hook has just started publishes its address once it has loaded,
     # however long that takes on a loaded machine, and holds the lease meanwhile;

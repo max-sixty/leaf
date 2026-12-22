@@ -28,7 +28,6 @@ import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
-import { observePublishedOutputs } from "/runtime/state/widget-output.js";
 
 document.documentElement.setAttribute("data-lf-interactive", "1");
 
@@ -896,12 +895,12 @@ test("the page stands presented after a publication only once a consumer that an
   // What the consumer showed when the page next stood presented after the producer
   // published "Published", which a wait started as it published reads.
   let presentedShowing = null;
-  const stop = observePublishedOutputs(({ widget, outputs }) => {
+  window.lfOutputPublished = ({ widget, outputs }) => {
     if (widget !== "feed" || outputs.rows?.[0]?.value !== "Published") return;
     void whenApplicationPresented().then(() => {
       presentedShowing = host.querySelector(consumer.tag)?.textContent ?? null;
     });
-  });
+  };
   try {
     await settle();
     await deliverRow("Published");
@@ -911,7 +910,7 @@ test("the page stands presented after a publication only once a consumer that an
     await settle();
     assert.equal(presentedShowing, "Published");
   } finally {
-    stop();
+    delete window.lfOutputPublished;
     tree.close();
     host.remove();
   }

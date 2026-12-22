@@ -233,17 +233,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
         minutes, the hook still running)."""
         return pid_alive(int(os.environ["CLAUDE_PID"]))
 
-    def hooks_silent(self) -> bool:
-        """The user's settings or their organization's can turn off every hook of a
-        plugin a person installed while its skill and `bin/leaf` still load
-        (`disableAllHooks`, `allowManagedHooksOnly`), as `claude --safe-mode` does.
-        Otherwise the PreToolUse hook (`hooks/hooks.json`) has run before this command,
-        unless a script ran it, which Claude Code can't see."""
-        return not self.hooks_carry()
-
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
-        if self.hooks_silent():
-            return "Run `leaf wait`, which prints them, since no Leaf hook runs here."
         return "Leaf's hook puts them in your context at your next turn."
 
     def live_turn(self) -> dict | None:

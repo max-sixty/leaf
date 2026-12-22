@@ -303,8 +303,9 @@ const codemirrorAdaptations = (fullViewport = false) => [
  * license notices. Rows give esbuild either `entry`, a module's source, or their own
  * entry points, and may add `adapt`ations, esbuild options, and a `place` for an
  * output committed outside the build's directory, and name in `inlined` the packages
- * a prebuilt input carries inside it, which no input names (`bundledPackages`). A
- * `copy` row takes a published file as it stands instead, and may `finish` it.
+ * a prebuilt input carries inside it, which no input names (`bundledPackages`), and
+ * in `notice` the license file of an input no package ships. A `copy` row takes a
+ * published file as it stands instead, and may `finish` it.
  */
 const bundles = {
   // Browser-native DOM rasterization, loaded only when capturing a page region.
@@ -703,6 +704,30 @@ const bundles = {
               'if(e.document)return e.document.createElement("canvas").getContext("2d");if(e.OffscreenCanvas)return new e.OffscreenCanvas(1,1).getContext("2d")',
               "Pele text measurer",
             ],
+            // Pele fills each line of a wrapped label before starting the next, so a
+            // label a word too long for its box ended in a line of one word. Draw the
+            // narrowest label that takes no more lines, as CSS's `text-wrap: balance`
+            // does (https://github.com/obsidianmd/pele/issues/145).
+            [
+              "function Dg(e,t,n,r,i,s){",
+              `function Dg(e,t,n,r,i,s){
+                const wrap = (width) => {
+                  const lines = [], widths = [];
+                  greedyLines(e, t, n, width, lines, widths);
+                  return { lines, widths };
+                };
+                let label = wrap(r);
+                for (let low = 0, high = r; label.lines.length > 1 && high - low > 1; ) {
+                  const middle = (low + high) / 2, narrower = wrap(middle);
+                  if (narrower.lines.length > label.lines.length) low = middle;
+                  else [high, label] = [middle, narrower];
+                }
+                i.push(...label.lines);
+                s.push(...label.widths);
+              }
+              function greedyLines(e,t,n,r,i,s){`,
+              "Pele balanced label lines",
+            ],
             // Pele's flowchart renderers write an edge's classes on its group, but
             // its converters replace the authored classes with fixed ones, and an
             // edge label's group takes none. Carry the authored classes to both, as
@@ -815,22 +840,29 @@ const bundles = {
   // browser draws itself (`runtime/lib/formulas.js`). Its sheet travels in the module as
   // text, as PhotoSwipe's does, so only a page that shows a formula loads it, and the
   // font that sheet names for primes and script capitals travels inside the sheet, so
-  // an export needs no file beside the module.
+  // an export needs no file beside the module. The font is one made from KaTeX's, as its
+  // notice describes, because the file Temml ships says it may not be used commercially.
+  // TODO: embed Temml's own `Temml.woff2` again, and delete the notice and the font, once
+  // a release replaces it (https://github.com/ronkok/Temml/issues/165).
   temml: () => ({
     out: `${assets}/vendor/temml.esm.js`,
+    notice: input("entries/temml/leaf-math-script.LICENSE.txt"),
     entryPoints: [input("entries/temml/entry.mjs")],
     loader: { ".css": "text" },
-    banner: { js: `/*! Temml ${version("temml")} — MIT — temml.org */` },
+    banner: {
+      js: `/*! Temml ${version("temml")} — MIT; its font OFL-1.1 — licenses: temml.LICENSES.txt */`,
+    },
     adapt: [
       {
         file: /temml\/dist\/Temml-Local\.css$/,
-        edit: (source, at) =>
+        edit: (source) =>
           seam(
             source,
             "url('Temml.woff2')",
             `url(data:font/woff2;base64,${readFileSync(
-              path.join(path.dirname(at), "Temml.woff2"),
-            ).toString("base64")})`,
+              input("entries/temml/leaf-math-script.woff2.base64"),
+              "utf8",
+            ).trim()})`,
             "Temml font",
           ),
       },
@@ -1178,6 +1210,7 @@ async function bundle(spec) {
     finish = (source) => source,
     adapt: adaptations = [],
     inlined = [],
+    notice,
     place = {},
     plugins = [],
     ...options
@@ -1231,7 +1264,8 @@ async function bundle(spec) {
   outputs.set(
     notices,
     Buffer.from(
-      licenseNotices(path.posix.basename(notices, ".LICENSES.txt"), packages),
+      licenseNotices(path.posix.basename(notices, ".LICENSES.txt"), packages) +
+        (notice ? `\n${readFileSync(notice, "utf8")}` : ""),
     ),
   );
   return outputs;

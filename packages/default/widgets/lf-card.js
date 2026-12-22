@@ -7,7 +7,7 @@
    card its pure-data `CardFace` (title, column, movability, held state, key availability,
    and phone destination buttons), receives what the user does with the card's controls
    via `$.send(BoardCardShare, ...)`, and collects the card's bound `choice` input (when
-   the card carries `shows`). A card records nothing itself.
+   the card carries `for`). A card records nothing itself.
 
    The grip's own events carry a pointer's press: a press captures its pointer
    (`capturePointer`), so the grip hears the press's moves and its release wherever the

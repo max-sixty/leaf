@@ -1,52 +1,12 @@
 {
   "modules": ["./claude-code.ts"],
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" PreToolUse hook --harness claude-code",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
-    "PostToolBatch": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" PostToolBatch hook --harness claude-code --if-claimed",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" SessionStart hook --harness claude-code --if-claimed",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" Stop hook --harness claude-code --if-claimed",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" watch hook --harness claude-code --if-claimed --watch",
+            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; python=\"$CLAUDE_PLUGIN_ROOT/.venv/bin/python\"; [ ! -r \"$watch\" ] || [ ! -x \"$python\" ] || exec \"$python\" \"$watch\" hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf wake",
@@ -60,27 +20,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" UserPromptSubmit hook --harness claude-code --if-claimed",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" watch hook --harness claude-code --if-claimed --watch",
+            "command": "watch=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/background-watch.py\"; python=\"$CLAUDE_PLUGIN_ROOT/.venv/bin/python\"; [ ! -r \"$watch\" ] || [ ! -x \"$python\" ] || exec \"$python\" \"$watch\" hook --harness claude-code --if-claimed --watch",
             "asyncRewake": true,
             "rewakeMessage": "Leaf:",
             "rewakeSummary": "Leaf wake",
             "timeout": 604800
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "hook=\"$CLAUDE_PLUGIN_ROOT/hooks/scripts/claude-hook\"; [ ! -r \"$hook\" ] || exec sh \"$hook\" SessionEnd session-end",
-            "timeout": 3
           }
         ]
       }

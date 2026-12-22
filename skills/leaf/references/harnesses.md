@@ -70,7 +70,7 @@ These settings are the user's to make. When a sandbox blocks `leaf`, tell the us
 settings below would let it run in your harness, and what each allows; don't edit these
 files yourself.
 
-**Claude Code:** Leaf's hooks bridge sandboxed `leaf` commands over loopback, and
+**Claude Code:** Leaf's hooks module bridges sandboxed `leaf` commands over loopback, and
 Claude Code asks once a session whether to allow that connection. To allow it without
 asking, the user can add `127.0.0.1` to `~/.claude/settings.json`. Every sandboxed command
 can then reach any loopback server, and through Leaf's bridge run `leaf` commands with the

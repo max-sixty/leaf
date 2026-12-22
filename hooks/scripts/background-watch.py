@@ -4,18 +4,21 @@ This supervisor calls `bin/leaf` with its own arguments, which the registration
 states (`hook --harness claude-code --if-claimed --watch`). Claude's asyncRewake registration
 wakes on exit 2, a status uv can also use for startup failures, so only a clean
 Leaf return with a nonempty result becomes stderr and exit 2 here. A failure exits 1
-with its error, which Claude Code shows at the next prompt (measured at 2.1.354), once
-a session (`failed`); cancellation stays quiet.
+with its diagnostic, which Claude Code keeps out of the conversation; cancellation
+stays quiet. The watch runs only on a payload Leaf's hooks module marked
+(`leaf_module`): where Claude Code didn't load the module, or the module paused its
+launches, nothing delivers what the watch would wake for, so it stands down without
+starting Leaf.
 The harness's timeout signal is forwarded to the child, allowing the watch to
 release its lease. Only Claude Code's registrations run it: Codex
 ignores asyncRewake and would wait on this long-running command.
 
-They run it on the Python of Leaf's own environment, so it needs none on the host.
+They run it on the Python of Leaf's own environment, so it needs none on the host,
+where Claude Code would show nothing of its failure and the session would never wake.
 Until that environment stands no Leaf has run from this copy, and nothing is watched.
 """
 
-import hashlib
-import os
+import json
 import signal
 import subprocess
 import sys
@@ -24,25 +27,21 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[2]
 
 
-def failed(said: str, error: str) -> None:
-    """Exit with `error` where the session hasn't shown it or can't keep that it has,
-    and quietly otherwise (`claude-hook`)."""
-    named = hashlib.sha256(error.encode()).hexdigest()[:32]
+def marked(payload: str) -> bool:
+    """Whether a running Leaf hooks module passed the payload on."""
     try:
-        Path(f"{os.environ['LEAF_SHOWN']}-{named}").mkdir()
-    except FileExistsError:
-        sys.exit(0)
-    except OSError:
-        pass
-    sys.exit(f"Leaf can't wake this session for a comment. {said}{error}")
+        return json.loads(payload).get("leaf_module") is True
+    except (ValueError, AttributeError):
+        return False
 
 
 def watch(args: list[str], payload: str) -> None:
     """Run the watch, and wake the session, by exiting 2 with it on stderr, only
-    with what the watch printed on a clean exit, and only while the prompt hook that
-    would hand the input over works (`claude-hook`). uv and Python spend exit 2 on
-    their own failures, so the status alone would wake the session with an error at
+    with what the watch printed on a clean exit. uv and Python spend exit 2 on their
+    own failures, so the status alone would wake the session with an error at
     every turn's end."""
+    if not marked(payload):
+        return
     children = []
     cancelled = False
 
@@ -60,10 +59,7 @@ def watch(args: list[str], payload: str) -> None:
     try:
         children.append(
             subprocess.Popen(
-                # Relative, as `claude-hook` runs it, so one broken launcher gives
-                # both the same error.
-                ["bin/leaf", *args],
-                cwd=PROJECT,
+                [str(PROJECT / "bin" / "leaf"), *args],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -71,7 +67,7 @@ def watch(args: list[str], payload: str) -> None:
             )
         )
     except OSError as error:
-        failed("", str(error))
+        sys.exit(f"Leaf watch could not start: {error}")
     [child] = children
     woke, errors = child.communicate(payload)
     if cancelled or child.returncode in (
@@ -82,9 +78,8 @@ def watch(args: list[str], payload: str) -> None:
     ):
         return
     if child.returncode != 0:
-        failed(f"Its watch exited with code {child.returncode}: ", errors.rstrip("\n"))
-    # A prompt's watch starts beside that prompt's hook, which may have failed since.
-    if woke.strip() and not Path(os.environ["LEAF_UNDELIVERED"]).exists():
+        sys.exit(f"Leaf watch failed (exit {child.returncode}): {errors}".rstrip())
+    if woke.strip():
         sys.stderr.write(woke)
         sys.exit(2)
 

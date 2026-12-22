@@ -28,8 +28,9 @@ from leaf.base.sessions import hooks_ran
 DeliveryAck = Literal["none", "on_return", "transcript", "record"]
 
 # The time every harness gives the prompt and Stop hooks: each registration's
-# `timeout` (`hooks/hooks.json`, `hooks/codex.json`, `hooks.json`) and the bound Pi's
-# extension sets (`hooks/pi.ts`), which `test_hook_registration` holds to this.
+# `timeout` (`hooks/codex.json`, `hooks.json`) and the bound Pi's extension and
+# Claude Code's module set (`hooks/pi.ts`, `hooks/claude-code.ts`), which
+# `test_hook_registration` holds to this.
 HOOK_TIMEOUT_S = 20
 # What opens every nudge Leaf sends a session (`wake.wake_page`); the hooks module
 # draws the nudge's row by it.
@@ -143,13 +144,6 @@ class Harness:
             self.session
         )
 
-    def hooks_silent(self) -> bool:
-        """Whether this command shows that the harness runs none of Leaf's hooks in the
-        session: it runs one before each `leaf` command, and none has run. Nothing then
-        carries the page's input to the agent but a `leaf wait` it runs itself, which
-        taking a page says (`hosting.handoff_page`)."""
-        return False
-
     def turn_takes_input(self) -> bool:
         """Whether an open turn of this session takes new input before it ends: its
         hooks hand pending input into the turn between steps and as it would end.
@@ -208,12 +202,6 @@ class Harness:
         """A hook's payload as `hooks` reads it, with the harness's own name for the
         turn under `turn_id`, where it names one."""
         return payload
-
-    @classmethod
-    def hook_empty(cls, event: str) -> dict | None:
-        """The JSON output a hook prints when it has nothing to inject into `event`,
-        or None where empty stdout is the harness's no-op."""
-        return None
 
     def reconcile_turn(self, payload: dict, expected: dict | None) -> dict | None:
         """The session's lifecycle as a hook goes on to read it, from `expected`, the

@@ -186,8 +186,8 @@ test("a draw's promise settles once its Mounts have written what it gave them", 
   await view.committed();
   const words = () => [...box.querySelectorAll("p")].map((p) => p.textContent);
   // A Mount given new args, and one a new row starts, as a thread's message words are
-  // written (records/thread/transcript.ts, `Words`), have written by then, so what
-  // reads the draw reads their words.
+  // written (records/thread/transcript.ts, `MarkdownWords`), have written by then, so
+  // what reads the draw reads their words.
   props.set({ words: ["second"] });
   await view.committed();
   assert.deepEqual(words(), ["second"]);

@@ -832,7 +832,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "hooks/hooks.json",
         "hooks/claude-code.ts",
         "hooks/codex.json",
-        "hooks/scripts/claude-watch.py",
+        "hooks/scripts/background-watch.py",
         ".antigravity-plugin/plugin.json",
         "hooks.json",
         "sidecars/leaf/sidecar.json",
@@ -1027,7 +1027,9 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
         check=False,
     )
     assert launched.returncode == 0, launched.stdout + launched.stderr
-    assert launched.stderr == ""
+    # Only the launcher speaks, saying what a copy's first command waits on.
+    [said] = launched.stderr.splitlines()
+    assert "first run downloads its environment" in said
     assert launched.stdout.strip() == "mirror-ok hello"
 
 
@@ -2263,7 +2265,7 @@ def test_reading_a_page_composes_only_its_layers_vocabulary(
     monkeypatch.setattr(
         layer_model,
         "_composition",
-        lambda *args: composed.append(args) or composition(*args),
+        lambda *args, **kwargs: composed.append(args) or composition(*args, **kwargs),
     )
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "go"}
     hooks_model.cmd_hook("claude-code", prompt)
@@ -2431,6 +2433,35 @@ def test_packages_may_import_earlier_composed_packages_only(tmp_path):
         match="not provided by this package, any earlier composed package, or the kernel",
     ):
         compose_layer(layer_inputs(("./alpha", "./beta"), tmp_path))
+
+
+def test_a_page_serves_a_package_that_replaces_a_helper_a_bundled_widget_imports(
+    tmp_path,
+):
+    """`lf-options.js` imports `lf-options-settled.js`, which no tag declares, so a
+    package that ships its own copy gives the page a module that is loaded. Another of
+    its modules that nothing declares or imports is still refused by name."""
+    from leaf.source.layer import selected_layer
+    from leaf.source.registry.contract import RegistryError
+
+    helper = "widgets/lf-options-settled.js"
+    bundled = (PLUGIN_ROOT / "packages/default" / helper).read_text()
+
+    def package(name, *modules):
+        (tmp_path / name / "widgets").mkdir(parents=True)
+        (tmp_path / name / "registry.json").write_text("{}")
+        for module in modules:
+            (tmp_path / name / module).write_text(f"{bundled}// The package's own.\n")
+
+    package("own", helper)
+    layer = selected_layer({"packages": ["./own"]}, tmp_path)
+    assert layer.files[f"/{helper}"].endswith(b"// The package's own.\n")
+
+    package("misnamed", helper, "widgets/lf-options-setled.js")
+    with pytest.raises(RegistryError, match="nothing loads these modules") as refused:
+        selected_layer({"packages": ["./misnamed"]}, tmp_path)
+    assert "widgets/lf-options-setled.js" in str(refused.value)
+    assert helper not in str(refused.value)
 
 
 def test_every_test_runs_against_a_throwaway_state_home(tmp_path_factory):
@@ -4159,7 +4190,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     while a surface standing over it claims every key, as Go-to does. Escape's
     last step comes from the platform's close request, which a browser without
     CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
-    modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
+    modifier observer (lib/keys.js, `watchModifier`), which the aim uses, is not a
     binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
     what a modified click would take, and its keyup half has no place in a table of
     presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
@@ -4378,7 +4409,9 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     assert installed.exit_code == 0, installed.output
     shutil.rmtree(source)
     # uv names itself to what it runs, so one the launcher found outside PATH serves.
-    outside_path = {"UV": shutil.which("uv"), "PATH": "/usr/bin:/bin"}
+    uv = shutil.which("uv")
+    assert uv is not None
+    outside_path = {"UV": uv, "PATH": "/usr/bin:/bin"}
 
     def run(*arguments):
         return subprocess.run(

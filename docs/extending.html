@@ -398,9 +398,9 @@
           widgets, a theme or both to the pages an agent writes.
         </p>
         <p id="extending-scope">
-          The first four tabs are for writing a package, and Registry keys lists every
-          fact a widget can declare. The Pages and Layout tabs cover what one page can
-          hold without a package. <a href="/how-it-works/">How it works</a> reads a
+          The first four tabs cover writing a package. The Pages and Layout tabs cover
+          what one page can hold without a package.
+          <a href="/how-it-works/">How it works</a> reads a
           <a href="/how-it-works/#package-interface">whole widget</a> line by line, and
           <a href="/using/">Using</a> covers working on a page.
         </p>
@@ -582,7 +582,7 @@ packages/signoff/
                 <tr>
                   <td>Draw what the author wrote inside it</td>
                   <td>
-                    <code>h.props.children.map((node) => drawSource(h, node))</code>
+                    <code>drawSource(h, h.props.children)</code>
                   </td>
                 </tr>
                 <tr>
@@ -1817,7 +1817,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                       ></lf-gloss
                     >
                   </td>
-                  <td><code>lf-diff</code>, wide diagrams</td>
+                  <td><code>lf-diff</code>, <code>lf-text-document</code></td>
                 </tr>
                 <tr id="width-available">
                   <th scope="row"><code>available</code></th>
@@ -1830,7 +1830,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                       ></lf-gloss
                     >
                   </td>
-                  <td><code>lf-board</code></td>
+                  <td><code>lf-board</code>, <code>lf-diagram</code></td>
                 </tr>
               </tbody>
             </table>

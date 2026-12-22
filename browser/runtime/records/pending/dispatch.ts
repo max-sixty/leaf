@@ -7,8 +7,10 @@
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
+import { isReaction } from "../../state/thread/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
+import { isClosed } from "../../state/page-closed.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
@@ -16,6 +18,7 @@ import { ServerClock } from "../../state/clock.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
+import { Notifications } from "../../transport/notifications.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../questions/answer.js";
 import type { Event, PendingCommand } from "../../../types/domain.js";
@@ -91,6 +94,12 @@ export function createCommandDispatch() {
       return null;
     }
     afterEnqueue(entry);
+    // A message's receipt says when it goes (records/thread/workflow.js), and a reaction
+    // draws none.
+    const sent = entry.event;
+    const receipted = isThreadEvent(sent) ? !isReaction(sent) : sent.kind === "edit";
+    if (isClosed(readApplication()) && !receipted)
+      getService(Notifications).notice("Kept in this tab until the page reopens");
     return entry;
   };
   const post = (event: PendingCommand) =>

@@ -388,13 +388,14 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 });
 
 test("an unreachable unheld local page reports closure calmly without On lists", () => {
+  const closedLine =
+    "Page closed — ask Claude for it. Start Claude, ask for this page, and this tab reconnects. Keep it open so changes made here go through.";
   assert.deepEqual(pageStatus(readAtom, state(GONE), { reach: "unreachable" }), {
     kind: "closed",
     tone: "",
-    summary: "Page closed — the agent left",
-    explanation:
-      "Page closed — the agent left. This tab reconnects when an agent reopens the page.",
-    adds: "This tab reconnects when an agent reopens the page.",
+    summary: "Page closed — ask Claude for it",
+    explanation: closedLine,
+    adds: "Start Claude, ask for this page, and this tab reconnects. Keep it open so changes made here go through.",
   });
   assert.equal(
     pageStatus(
@@ -418,10 +419,7 @@ test("an unreachable unheld local page reports closure calmly without On lists",
     publishedOnLists(reading),
     reading.agent,
   );
-  assert.equal(
-    closed.explanation,
-    "Page closed — the agent left. This tab reconnects when an agent reopens the page.",
-  );
+  assert.equal(closed.explanation, closedLine.replaceAll("Claude", reading.agent));
 });
 
 test("a status asks the user to act only where its words do", () => {

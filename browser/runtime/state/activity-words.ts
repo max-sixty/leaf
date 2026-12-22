@@ -15,6 +15,7 @@ import type {
   ServedWorkKind,
 } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
+import { isClosed } from "./page-closed.js";
 import type { CurrentOnListItem, Reach } from "./semantic-application.js";
 import type { Said as VoiceSaid } from "../base/voice.js";
 
@@ -113,8 +114,6 @@ const after = (head: string, words: string, step = false) =>
 // "Reader-facing words").
 const OFFLINE_LINE =
   "Lost the connection — reconnecting. Keep this tab open so changes made here go through.";
-const CLOSED_ADDS = "This tab reconnects when an agent reopens the page.";
-const CLOSED_LINE = `Page closed — the agent left. ${CLOSED_ADDS}`;
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
 // next request carries, so its pending changes send without a reload.
@@ -307,21 +306,21 @@ export function pageStatus(
   }
   // An unreachable server is reported, not asked about: the page retries on its own, the
   // words being written are kept as drafts, and a change the user sends meanwhile says
-  // itself that it is waiting (host/delivery.js). When the last reading was an unheld
-  // local page (`presence: "gone"` and no `publication`, as after a session-lifetime
-  // server's `ORPHAN_GRACE_SECS` or when an unheld persistent server stops), report a
-  // calm closure instead of an alarmed reconnect loop; hosted copies (`publication`) stay
-  // on call while idle and still report a lost connection. Otherwise the Leaf icon turns red
-  // and the words stay a report (floating-panel.css).
+  // itself that it is waiting. The Leaf icon turns red and the words stay a report
+  // (floating-panel.css), except on a closed page, which reports itself calmly.
   if (reach !== "reached") {
-    if (state && !state.publication && state.activity.presence === "gone")
+    if (isClosed({ reach: options, authoritative: state })) {
+      const agent = state?.agent ?? "the agent";
+      const summary = `Page closed — ask ${agent} for it`;
+      const adds = `Start ${agent}, ask for this page, and this tab reconnects. Keep it open so changes made here go through.`;
       return {
         kind: "closed",
         tone: "",
-        summary: "Page closed — the agent left",
-        explanation: CLOSED_LINE,
-        adds: CLOSED_ADDS,
+        summary,
+        explanation: `${summary}. ${adds}`,
+        adds,
       };
+    }
     return {
       kind: "unreachable",
       tone: "blocked",

@@ -18,6 +18,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
+import { isClosed } from "../state/page-closed.js";
+import { readApplication } from "../state/semantic-state.js";
 import { isReaction } from "../state/thread/model.js";
 import {
   ServerClient,
@@ -130,11 +132,14 @@ function createDelivery({
         Effect.tapError(() =>
           Effect.sync(() => {
             // A refused key ends only when the user opens the link, so say that rather
-            // than promising a retry that cannot succeed on its own.
+            // than promising a retry that cannot succeed on its own. A closed page is no
+            // error: its status and the gesture itself say when the gesture goes.
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${through}`
-                : `Lost the connection — keep this tab open so ${through}`,
+                : isClosed(readApplication())
+                  ? null
+                  : `Lost the connection — keep this tab open so ${through}`,
             );
           }),
         ),
@@ -298,6 +303,19 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           errors,
           runDrain,
         });
+        // While the server is out of reach, gestures wait in this document alone, so
+        // leaving it asks first.
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+          if (
+            readApplication().reach.reach === "unreachable" &&
+            options.ledger.nextSending()
+          )
+            event.preventDefault();
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
+        );
         return {
           drain,
           drainEffect,

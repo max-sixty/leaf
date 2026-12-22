@@ -551,10 +551,17 @@ def panel_errors(page: Page) -> None:
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
 
 
+def without_news(page: Page) -> None:
+    """Reload the page without its news stream. A route can't end a stream the page
+    already holds, so one set after this reaches everything the page asks."""
+    page.route("**/api/news*", lambda route: route.abort())
+    page.reload()
+
+
 def panel_unreachable(page: Page) -> None:
     """The panel's status once the server of a page its agent holds stops answering, a
     report that the page is reconnecting on its own. An unheld page reports instead that
-    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
+    it is closed (activity-words.js, `pageStatus`), so the page first reads its agent
     as here."""
 
     def held(route):
@@ -566,23 +573,40 @@ def panel_unreachable(page: Page) -> None:
     state = PageClient(served_page.get().address).state()
     state["activity"]["presence"] = "here"
     page.route("**/api/state*", held)
-    page.reload()
+    without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "Lost the connection"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("Lost the connection")
     )
+
+
+def panel_closed(page: Page) -> None:
+    """A comment sent once the page has closed, its server having stopped after no
+    session held it, which leaves the comment waiting in this tab."""
+    without_news(page)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    page.route("**/api/**", lambda route: route.abort())
+    field = page.locator(".lf-fp-field leaf-text")
+    expect(field).to_have_attribute("placeholder", re.compile("Page closed"))
+    field.click()
+    page.keyboard.insert_text("Could the second phase start in March?")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_be_visible()
+    settle(page)
 
 
 def panel_refused(page: Page) -> None:
     """The panel's status once the server refuses this tab's key, which asks the user
     to open the page's link again."""
+    without_news(page)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route(
         "**/api/**",
         lambda route: route.fulfill(status=401, json={"error": "Key refused"}),
     )
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "This tab lost access"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("This tab lost access")
     )
 
 
@@ -4272,6 +4296,7 @@ STATES = (
     State("panel-status-cut", "review-a-plan", panel_status_cut),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
+    State("panel-closed", "review-a-plan", panel_closed, region=PANEL),
     State("panel-refused", "review-a-plan", panel_refused, region=PANEL),
     State(
         "panel-errors-list",

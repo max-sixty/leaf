@@ -79,9 +79,9 @@ protocol.
 ## Page lifetime
 
 The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it. A page served with `--lifetime persistent` is held by no session, so
-its input reaches no agent, and it runs until `leaf server stop <page>`. Tell the user
-when you hand one over.
+session holds it. A page served with `--lifetime persistent` runs until `leaf server stop
+<page>`. Serving it so claims nothing, so its input reaches no agent unless a session
+already holds it or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

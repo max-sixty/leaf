@@ -20,14 +20,14 @@
    it for the passes written in JavaScript.
 
    `aimedAt` answers what a click on a container that takes a gesture on its whole box
-   was for: the container, something working inside it or pressed around it, or the
-   selection of words the click ended. It treats platform interactive elements, inside
-   the container or pressed around it, as their own controls and uses `owners` to
-   distinguish a container's declared member widgets from nested widgets that own their
-   own interaction (`worksInside`). What it cannot know is which of the controls it
-   finds the container's own module put there — an option's pick mark, a gloss's own
-   mark — so the caller names that apparatus, which is the container's to press. The
-   answer otherwise fails closed: declining one ambiguous container gesture is safer
+   was for: the container, something working inside it or pressed around it, or a drag
+   the click ended, whether or not it selected words. It treats platform interactive
+   elements, inside the container or pressed around it, as their own controls and uses
+   `owners` to distinguish a container's declared member widgets from nested widgets
+   that own their own interaction (`worksInside`). What it cannot know is which of the
+   controls it finds the container's own module put there — an option's pick mark, a
+   gloss's own mark — so the caller names that apparatus, which is the container's to
+   press. The answer otherwise fails closed: declining one ambiguous container gesture is safer
    than recording a choice while the user operates nested evidence. */
 import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
@@ -41,7 +41,7 @@ import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
-import { onPress, pressRecords } from "./press.js";
+import { onPress, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
 import {
   closestAcross,
@@ -186,12 +186,9 @@ export function reveal(el                , mayReveal               ) {
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).
 //
-// Holding while a pointer is down anywhere would need no declaration, and is done only
-// for a reload, which would lose the press (dom/focus.js, `typingOrPressing`). A grab
-// by keyboard has no pointer; a press whose release the window never hears stays down
-// until the next press (dom/press.js, `pressing`), which would hold every revision on a
-// page the user is only reading; and Undo's availability follows these hands as a
-// signal, so a pointer's would drop its chip at every press.
+// A pointer held down is not a hand here, though a revision waits for it too
+// (press.js, `pressHeld`). A grab by keyboard has no pointer, and Undo's availability
+// follows these hands as a signal, so a pointer's would drop its chip at every press.
 //
 // Held is half of records/undo.js's `unaccountedGesture`, so taking it up or putting it
 // down moves core's ⌘Z row — a row no widget declares. The hands are an
@@ -279,16 +276,21 @@ export function worksInside(node         , container         ) {
 // checks and their order. A click that landed on something working inside or around
 // the container is that thing's (`worksInside`); where that is a control, the click
 // guard below has already asked whether the click ended a selection. A click elsewhere
-// in the container that ended a selection of its words is the selection's, and the
-// answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
-// Any other click is the container's. Asking about the selection first would deaden an
-// option's own pick mark whenever words in the option were selected.
+// in the container that ended a selection of its words (`reachedForWords`) or a drag
+// (`endedDrag`) is not the container's, and the answer is null; a click made with Enter
+// or Space never ends one. Any other click is the container's. Asking about the
+// selection first would deaden an option's own pick mark whenever words in the option
+// were selected.
 export function aimedAt(event            , container         )                 {
   const { target } = event;
   if (!isElement(target)) return null;
   const inner = worksInside(target, container);
   if (inner) return inner;
-  if (!pressIsKeyboardActivation(event) && reachedForWords(container)) return null;
+  if (
+    !pressIsKeyboardActivation(event) &&
+    (endedDrag(event) || reachedForWords(container))
+  )
+    return null;
   return container;
 }
 
@@ -457,6 +459,22 @@ function selectionFocus() {
   const range = pageRange(sel);
   if (range.collapsed) return null;
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;
+}
+
+// How far apart, in CSS pixels, a mouse's or pen's press and release are before the two
+// are a drag: GTK's drag threshold, the widest of the desktop platforms', so an unsteady
+// hand still presses. The browser itself judges how far a finger's tap may slide.
+const DRAG_THRESHOLD = 8;
+
+// A drag can end with no words selected, as one across a drawing does.
+function endedDrag(event            ) {
+  const start = pressing()?.start;
+  return (
+    start !== undefined &&
+    start.pointerType !== "touch" &&
+    Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >
+      DRAG_THRESHOLD
+  );
 }
 
 function reachedForWords(el         ) {

@@ -49,8 +49,9 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // hears it end, as `end(event, completed)`, which may in turn return what hears it be
 // over. Only an unclaimed release completes it, or its click where Safari on iOS 27
 // holds a finger's release back until the next finger lands. A touch scroll can cancel a
-// press, a native menu can swallow its release, and the window can lose the press
-// altogether.
+// press, and one whose release never comes, as when a native menu takes it or it is let go
+// off the window, ends as its pointer moves on with no button down, or as the next press
+// begins.
 // A gesture judged where it starts and acted on where it ends reads both from one press.
 //
 // An ended press is `released` and still the one `pressing()` returns until the browser
@@ -100,7 +101,7 @@ export function pressRecords   ()                  {
   const records = new WeakMap           ();
   return {
     keep(event, value) {
-      if (press?.pointerId === event.pointerId && !press.released)
+      if (press?.start.pointerId === event.pointerId && !press.released)
         records.set(press, value);
       return value;
     },
@@ -111,7 +112,7 @@ export function pressRecords   ()                  {
 // down, and the release or cancel that ends it, but not that pointer hovering on after.
 export const pressHolds = (event              ) =>
   press !== null &&
-  press.pointerId === event.pointerId &&
+  press.start.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !press.released);
 function overPress(ended       ) {
   if (press !== ended) return;
@@ -255,8 +256,8 @@ export function startPressTracking(hooks                     ) {
       }
       const path = event.composedPath();
       const begun        = {
-        pointerId: event.pointerId,
         path,
+        start: event,
         ends: [],
         overs: [],
         released: false,
@@ -282,10 +283,20 @@ export function startPressTracking(hooks                     ) {
       type,
       (event) => {
         hooks.onPointerEnd(event, type);
-        if (event.pointerId === press?.pointerId) endPress(event, type === "pointerup");
+        if (event.pointerId === press?.start.pointerId)
+          endPress(event, type === "pointerup");
       },
       { capture: true, passive: true },
     );
+  addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.buttons || !pressHolds(event)) return;
+      hooks.onCancel();
+      endPress(event, false);
+    },
+    { capture: true, passive: true },
+  );
   addEventListener(
     "contextmenu",
     (event) => {

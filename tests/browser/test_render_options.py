@@ -76,7 +76,7 @@ from leaf.agents import delivery as delivery_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import text_field
+from leaf_dev.browser import devtools, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -2363,6 +2363,120 @@ def test_a_drag_over_an_options_words_from_its_digit_or_circle_keeps_the_answer(
         page.mouse.up()
         round_trip(page)
         expect(chosen).to_have_attribute("selected", "")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
+    """A drag across an option's empty end takes no words, and is no press on the option
+    either. A press whose hand moved a little is one."""
+    page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
+    resized(page, 900, 900)
+    option = page.locator("#card-memory")
+    box = option.bounding_box()
+    x, y = box["x"] + box["width"] * 0.7, box["y"] + 16
+    select(page, (x, y), (x + 2, y + 1))
+    expect(option).to_have_attribute("selected", "")
+    select(page, (x, y), (x + 60, y))
+    assert page.evaluate("() => getSelection().toString()") == ""
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["card-memory"]]
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_version_arriving_under_a_press_waits_for_its_release(engine, request, serve):
+    """A version that moves the options down arrives once as the user drags over the
+    picked option's title and once as they press another option. The drag takes the
+    words it ran over and keeps the pick, the press picks the option it began on, and
+    each version shows once the button is up."""
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(CLICKED_OPTIONS_PAGE))
+    )
+    resized(page, 900, 900)
+    disk, memory = page.locator("#card-disk"), page.locator("#card-memory")
+    disk.click(position={"x": 200, "y": 16})
+    expect(disk).to_have_attribute("selected", "")
+    source = CLICKED_OPTIONS_PAGE
+
+    def arrives(version):
+        nonlocal source
+        source = source.replace("</h1>", f"</h1><p>Paragraph {version}.</p>")
+        stamp_page(serve.page_dir, source, f"Paragraph {version}")
+        told(page)
+        rendered(page)
+
+    words = disk.locator("strong").evaluate(
+        """el => { const range = document.createRange(); range.selectNodeContents(el);
+                   const {left, right, top, height} = range.getBoundingClientRect();
+                   return {left, right, y: top + height / 2}; }"""
+    )
+    page.mouse.move(int(words["left"]) + 1, words["y"])
+    page.mouse.down()
+    arrives(2)
+    page.mouse.move(words["right"] - 1, words["y"], steps=5)
+    page.mouse.up()
+    wait_for_revision(page, 2)
+    assert page.evaluate("() => getSelection().toString()").strip() == "On disk"
+    expect(page.locator(".lf-response-control")).to_be_visible()
+    expect(disk).to_have_attribute("selected", "")
+
+    page.keyboard.press("Escape")
+    box = memory.bounding_box()
+    page.mouse.move(box["x"] + 200, box["y"] + 16)
+    page.mouse.down()
+    arrives(3)
+    page.mouse.up()
+    expect(memory).to_have_attribute("selected", "")
+    wait_for_revision(page, 3)
+    round_trip(page)
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["card-disk"], ["card-memory"]]
+
+
+def test_a_press_whose_release_never_arrives_holds_no_version(browser, serve):
+    """A native menu can take a press's release. The version a press holds shows once the
+    pointer moves on with no button down."""
+    page = open_page(browser, live_url(serve(CLICKED_OPTIONS_PAGE)))
+    page.mouse.move(300, 60)
+    page.mouse.down()
+    source = CLICKED_OPTIONS_PAGE.replace("</h1>", "</h1><p>A paragraph.</p>")
+    stamp_page(serve.page_dir, source, "A paragraph")
+    told(page)
+    expect(page.locator("h1 + p")).to_have_count(0)
+    devtools(page).send(
+        "Input.dispatchMouseEvent",
+        {"type": "mouseMoved", "x": 320, "y": 80, "button": "none", "buttons": 0},
+    )
+    wait_for_revision(page, 2)
+
+
+def test_a_finger_that_lifts_without_a_click_holds_no_version(browser, serve):
+    """A slide on a range input ends with no click. The next version shows without
+    waiting for another input."""
+    source = CLICKED_OPTIONS_PAGE.replace(
+        "</h1>", '</h1><input id="size" type="range" aria-label="Size">'
+    )
+    context = browser.new_context(has_touch=True)
+    page = open_page(browser, live_url(serve(source)), context=context)
+    box = page.locator("#size").bounding_box()
+    y = box["y"] + box["height"] / 2
+    session = devtools(page)
+    for kind, across in (("touchStart", 0.3), ("touchMove", 0.7), ("touchEnd", None)):
+        points = [{"x": box["x"] + box["width"] * across, "y": y}] if across else []
+        session.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+    assert page.locator("#size").input_value() != "50"
+    stamp_page(
+        serve.page_dir,
+        source.replace("</h1>", "</h1><p>A paragraph.</p>"),
+        "A paragraph",
+    )
+    wait_for_revision(page, 2)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

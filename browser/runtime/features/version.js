@@ -32,13 +32,14 @@
  * revision, which Leaf's root draws; changed executable inputs require a fresh document.
  * Prose, styles, and media can change without reloading.
  *
- * A revision waits while the user is mid-gesture in what it would replace: an active
- * native editor, or a selected passage or open comment whose complete authored anchor
- * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
- * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types or presses anywhere
- * (`dom/focus.js`, `typingOrPressing`). Runtime chrome stands through a revision and follows its
- * own editor continuation. Unresolved delivery holds either install. Each candidate's
+ * A revision waits while a pointer is down, so it moves nothing under a drag or a mouse's
+ * press, and while the user is mid-gesture in what it would replace: an active native
+ * editor, or a selected passage or open comment whose complete authored anchor scope it
+ * changes (annotations/composing/engagement.js, `midComposition`). What it would replace
+ * is read from the plan its install draws (records/leaf-root.js, `planRevision`). A fresh
+ * document also waits while the user types anywhere (`dom/focus.js`,
+ * `typingOrPressing`). Runtime chrome stands through a revision and follows its own
+ * editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
  * document failed to load waits for the clock's next tick (state/clock.js). Open latest,

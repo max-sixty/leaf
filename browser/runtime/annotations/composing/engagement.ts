@@ -6,6 +6,7 @@ import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { getService } from "../../base/document-context.js";
 import { UserInputs } from "../../dom/user-inputs.js";
 import { typesText } from "../../dom/focus-targets.js";
+import { pressHeld } from "../../dom/press.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
 import { selectionAtom } from "../../dom/native-selection.js";
@@ -59,6 +60,7 @@ export function midComposition(
     ((on || anchors.length > 0) && !keptPassages) ||
     pageModeStands(get, "select-mode") ||
     dragHeld(get) ||
+    pressHeld(get) ||
     replyDraftsHold(get, intact) ||
     (active?.matches(TEXT_BOX) &&
       !intact(active) &&

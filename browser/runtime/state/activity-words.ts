@@ -15,7 +15,7 @@ import type {
   ServedWorkKind,
 } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
-import { isClosed } from "./semantic-application.js";
+import { isClosed } from "./page-closed.js";
 import type { CurrentOnListItem, Reach } from "./semantic-application.js";
 import type { Said as VoiceSaid } from "../base/voice.js";
 

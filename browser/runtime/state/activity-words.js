@@ -15,7 +15,7 @@ import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
 
-import { isClosed } from "./semantic-application.js";
+import { isClosed } from "./page-closed.js";
 
 
 

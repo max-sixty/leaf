@@ -19,6 +19,7 @@ import {
   type Task,
 } from "./work/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
+import { isClosed, isUnheld } from "./page-closed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
@@ -740,21 +741,6 @@ function widgetReading(
 // published root: for a root a transition is still computing (`WidgetWord`).
 export const widgetReadingIn = (root: SemanticRoot, descriptor: WidgetDescriptor) =>
   widgetReading(widgetParts(root), descriptor);
-
-type HeldReading = {
-  readonly activity: { readonly presence: string };
-  readonly publication?: unknown;
-};
-/** Whether no session holds the local page `state` reads. A hosted copy (`publication`)
- * stays on call while idle. */
-export const isUnheld = (state: HeldReading | null) =>
-  state !== null && !state.publication && state.activity.presence === "gone";
-/** Whether the page is closed: no session held it when its server last answered, and
- * nothing answers now. */
-export const isClosed = (root: {
-  readonly reach: { readonly reach?: string };
-  readonly authoritative: HeldReading | null;
-}) => root.reach.reach === "unreachable" && isUnheld(root.authoritative);
 
 export function createSemanticApplication({
   registry = AtomRegistry.make(),

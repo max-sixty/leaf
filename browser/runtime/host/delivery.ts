@@ -17,9 +17,9 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
-import { readAtom } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
-import { pageClosedAtom, reachAtom } from "../state/semantic-state.js";
+import { isClosed } from "../state/page-closed.js";
+import { readApplication } from "../state/semantic-state.js";
 import { isReaction } from "../state/thread/model.js";
 import {
   ServerClient,
@@ -137,7 +137,7 @@ function createDelivery({
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${through}`
-                : readAtom(pageClosedAtom)
+                : isClosed(readApplication())
                   ? null
                   : `Lost the connection — keep this tab open so ${through}`,
             );
@@ -307,14 +307,14 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         // leaving it asks first.
         const onBeforeUnload = (event: BeforeUnloadEvent) => {
           if (
-            readAtom(reachAtom).reach === "unreachable" &&
+            readApplication().reach.reach === "unreachable" &&
             options.ledger.nextSending()
           )
             event.preventDefault();
         };
-        addEventListener("beforeunload", onBeforeUnload);
+        window.addEventListener("beforeunload", onBeforeUnload);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => removeEventListener("beforeunload", onBeforeUnload)),
+          Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
         );
         return {
           drain,

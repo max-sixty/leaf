@@ -1067,11 +1067,15 @@ class LeafText extends HTMLElement {
     const onSlot = [this.#start, this.#end].some((slot) =>
       slot.assignedElements().some((control) => control.contains(target)),
     );
-    // An empty field has no editor yet, and the browser's own press focuses the empty
-    // line's place, which builds it. The caret stands at the start wherever the press
-    // lands. Safari on iOS 26 leaves a field that a script focused with `preventScroll`
-    // behind the on-screen keyboard, and lifts one the press focused.
-    if (event.button !== 0 || onSlot || !this.#view) return;
+    if (event.button !== 0 || onSlot) return;
+    if (!this.#view) {
+      // The field is empty, so wherever the press lands the caret stands at its start.
+      // Another button's press focuses the empty line's place natively, which builds the
+      // editor before the press's own action, such as a context menu's, reads its target.
+      event.preventDefault();
+      this.focus({ preventScroll: true });
+      return;
+    }
     const area = this.#view.scrollDOM.getBoundingClientRect();
     const { clientX: x, clientY: y } = event;
     if (x >= area.left && x < area.right && y >= area.top && y < area.bottom) return;

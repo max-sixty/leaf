@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -82,11 +83,14 @@ STILLS = (
 
 
 def revised_demo_source(original: str) -> str:
-    if DEMO_ORIGINAL_SENTENCE not in original:
+    # The source may wrap its lines inside the sentence.
+    sentence = r"\s+".join(map(re.escape, DEMO_ORIGINAL_SENTENCE.split()))
+    revised, found = re.subn(sentence, DEMO_REVISED_SENTENCE, original, count=1)
+    if not found:
         raise RuntimeError(
             f"{DEMO_SOURCE.name} no longer contains {DEMO_ORIGINAL_SENTENCE!r}"
         )
-    return original.replace(DEMO_ORIGINAL_SENTENCE, DEMO_REVISED_SENTENCE, 1)
+    return revised
 
 
 def select_text(page: Page, selector: str, text: str) -> None:

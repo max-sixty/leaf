@@ -28,7 +28,8 @@
    recording gets the browser's controls, since no script is left to play it, and a
    canvas becomes an image of the pixels a script drew on it. Each object URL becomes
    a data URL of its bytes, so images, fonts and recordings show wherever the markup
-   and its CSS name them.
+   and its CSS name them. No browser lets a link open a data URL, so a link to one of
+   the page's own files saves that file instead.
 
    Some of what the page shows lives outside its markup, and goes into the markup
    first. Serializing writes attributes, not the properties a script set, so a
@@ -234,6 +235,15 @@
   async function staticDocument() {
     // The page's runtime module, by the name the export's import map gives it.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
+    // The name of the page file behind each object URL, from the bundle's own table,
+    // which leaves out scripts and stylesheets.
+    const bundled = document.querySelector("script[data-lf-offline]");
+    if (!bundled) throw new Error("The export carries no resource table");
+    /** @type {[string, string][]} */
+    const files = Object.entries(JSON.parse(bundled.textContent).resources);
+    const names = new Map(
+      files.map(([path, url]) => [url, path.slice(path.lastIndexOf("/") + 1)]),
+    );
     for (const node of document.querySelectorAll(
       `.lf-chrome, body [data-lf-runtime], ${IDLE}`,
     ))
@@ -254,6 +264,11 @@
       for (const media of tree.querySelectorAll("video, audio"))
         media.setAttribute("controls", "");
       for (const canvas of tree.querySelectorAll("canvas")) pictureCanvas(canvas);
+      for (const link of tree.querySelectorAll("a[href], area[href]")) {
+        const [url = ""] = (link.getAttribute("href") ?? "").split("#");
+        if (url.startsWith("blob:") && !link.getAttribute("download"))
+          link.setAttribute("download", names.get(url) ?? "");
+      }
       for (const input of tree.querySelectorAll("input"))
         if (input.type === "checkbox" || input.type === "radio")
           input.toggleAttribute("checked", input.checked);
@@ -281,7 +296,8 @@
     /** @param {string} url */
     const body = (url) => {
       let read = bodies.get(url);
-      if (!read) bodies.set(url, (read = fetch(url).then((answer) => answer.blob())));
+      if (!read)
+        bodies.set(url, (read = window.fetch(url).then((answer) => answer.blob())));
       return read;
     };
     // The stylesheets object URLs hold, which the markup or another of them imports.

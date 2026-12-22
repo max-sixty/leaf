@@ -12,7 +12,7 @@ Your agent gives every plan, review and design an interface of its own. Explore 
 question any part, decide on the page, and watch the work change in response. Leaf works
 with Claude Code, Codex and Antigravity.
 
-![A sentence is selected and commented on, the agent answers beside it and revises the sentence, and an option is picked](https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/demo/demo.gif)
+![A sentence is selected and commented on, the agent answers beside it and revises the sentence, and an option is picked](https://raw.githubusercontent.com/max-sixty/leaf-assets/f0fe67aaec46cc48af733fc0d7dc6e2e0067fe9f/demo/demo.gif)
 
 [Try it on the home page](https://leaf.page/): comment on a sentence there, and a small
 demo agent revises your own copy in about half a minute. The
@@ -21,15 +21,15 @@ demo agent revises your own copy in about half a minute. The
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-notification-playground.jpg"></a><br>
+      <a href="https://leaf.page/examples/notification-playground/"><img alt="Interactive deployment notification playground with live presets and sliders" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f0fe67aaec46cc48af733fc0d7dc6e2e0067fe9f/examples/example-notification-playground.jpg"></a><br>
       Move the sliders on two notification designs and send the agent the settings you chose
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-wt-merge.jpg"></a><br>
+      <a href="https://leaf.page/examples/wt-merge/"><img alt="Interactive git merge explainer with commit graph, simulated terminal, and live flag toggles" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f0fe67aaec46cc48af733fc0d7dc6e2e0067fe9f/examples/example-wt-merge.jpg"></a><br>
       Flip the flags of a merge command and replay each step it runs
     </td>
     <td width="33%" valign="top">
-      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/70ed30f97ad9654d99ea2c4807aab31c57b1d1ec/examples/example-pr-walkthrough.jpg"></a><br>
+      <a href="https://leaf.page/examples/pr-walkthrough/"><img alt="Pull request review page with findings, status pills, and approval decision" src="https://raw.githubusercontent.com/max-sixty/leaf-assets/f0fe67aaec46cc48af733fc0d7dc6e2e0067fe9f/examples/example-pr-walkthrough.jpg"></a><br>
       Review a pull request with the findings, the diff and the approval on one page
     </td>
   </tr>
@@ -58,12 +58,13 @@ later:
 <summary>Codex</summary>
 
 ```
-codex plugin marketplace add max-sixty/leaf
+git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
+codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”. Until you do, it doesn't pass
-your comments to the agent.
+When Codex next starts, choose “Trust all and continue”, so that Leaf can pass on your
+comments while the agent works.
 
 </details>
 

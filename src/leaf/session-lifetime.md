@@ -262,6 +262,17 @@ read from that session's own record, by the same rule for every harness.
 hook or writing command of the session that holds it, or as its server moves to the new
 copy (`layer-registry.md`, "Page protocol"). Until then its input waits.
 
+**When a command's protocol is later than the hooks'.** Hooks hand over nothing the user
+writes on a page at a later protocol than their own. So each hook records the root of
+the copy it runs (`sessions.record_hook_seen`), and a copy at another root and a later
+protocol, such as a checkout's or a newer installed one run by its path, neither renews
+a page the session holds nor takes one for it. The refusal comes before the page
+changes, and names the launcher of the copy the hooks run (`service.refuse_past_hooks`).
+Copies at one protocol share pages freely, any copy may change or serve a page no
+session holds, and a developer preview is exempt. Nothing is refused in a session whose
+hooks have recorded no root, as Antigravity's record none before its first claim, or
+whose hooks' record is at another shape.
+
 **When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
 at the shapes it writes (`layer-registry.md`, "Page protocol"). It treats a page as held
 while a claim of another shape stands. Where it can read the claim, it still treats the

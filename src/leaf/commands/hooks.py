@@ -68,7 +68,7 @@ records the ack of what its transcript shows entered the model's context
 Before it opens its turn, the prompt hook serves again each page the session still
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
-turn and claims nothing; after a compaction it tells an agent holding a page which of
+turn and serves nothing; after a compaction it tells an agent holding a page which of
 Leaf's instructions the compaction removed (`reload_skill`). Claude Code runs
 Leaf's start hook only then (`hooks/hooks.json`), since a resumed session's
 first reply waits for its start hooks.
@@ -146,11 +146,12 @@ def cmd_hook(
     # where nothing hands over input, as Claude Code's after a compaction does without
     # Leaf's module, is no such evidence.
     moved = not hooked.hooks_silent() and record_hook_seen(sid)
-    # After the root is on record, so that the claims aren't refused as a copy's the
-    # hooks don't run (`service.refuse_past_hooks`).
-    renew_claims(hooked, started, payload)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
+    if event != "Interrupt":  # Codex gives it too little time (`hooks/codex.json`).
+        # After the root is on record, so that the claims aren't refused as a copy's
+        # the hooks don't run (`service.refuse_past_hooks`).
+        renew_claims(hooked, started, payload)
     if moved and event != "UserPromptSubmit":
         # A prompt moves them after serving the session's pages again.
         follow_session_copy(hooked, started)

@@ -3,6 +3,7 @@ a record a Leaf of another shape wrote; one that arbitrates between Leaves holds
 any shape of it stands, and the agent learns what an update left in a page
 (`layer-registry.md`, "Page protocol")."""
 
+import contextlib
 import json
 import os
 import re
@@ -32,6 +33,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as state_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import DRAFTS_FILE, FILE_BINDINGS_FILE
+from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.commands.cli import cli
@@ -171,6 +173,51 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     [batch] = inlined(context["additionalContext"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]
+
+
+def test_a_page_moved_after_a_renewal_renews_for_its_new_holder(claimed, monkeypatch):
+    """A session that renewed its claim and then lost the page to a session of the
+    other Leaf leaves no doubt who holds it, so that session's update renews it too."""
+    claim_at_another_shape(claimed)
+    run_hook(monkeypatch, "Stop")
+    record_claim(claimed, id="other")
+    claim_at_another_shape(claimed)
+
+    assert claims_model.pages_at_another_shape("other") == [claimed]
+    assert claims_model.pages_at_another_shape("s1") == []
+
+
+@pytest.mark.parametrize("meanwhile", ["ended", "unreadable", "locked"])
+def test_a_renewal_that_cant_finish_leaves_the_claim_to_a_later_hook(
+    claimed, monkeypatch, meanwhile
+):
+    """A hook neither fails nor runs past its deadline over a page whose log it can't
+    read or lock, and a session that ends while the hook waits for the page stays
+    ended."""
+    claim_at_another_shape(claimed)
+    serving_locked = leases_model.serving_locked
+
+    def ends_first(*args, **kwargs):
+        sessions_model.end_session("s1")
+        return serving_locked(*args, **kwargs)
+
+    log = claimed / state_model.EVENTS_FILE
+    held = contextlib.nullcontext()
+    if meanwhile == "ended":
+        monkeypatch.setattr(leases_model, "serving_locked", ends_first)
+    elif meanwhile == "unreadable":
+        with log.open("a") as events:
+            events.write("[]\n")
+    else:
+        monkeypatch.setattr(hook_transport_model, "CONFIRM_WITHIN", 0.2)
+        held = state_model.flocked(log)
+
+    with held:
+        run_hook(monkeypatch, "Stop")
+    assert transaction_model.held_pages("s1") == []
+    assert claims_model.pages_at_another_shape("s1") == [claimed]
+    if meanwhile == "ended":
+        assert not sessions_model.session_live(sessions_model.session_record("s1"))
 
 
 def test_a_watch_keeps_its_page_through_a_change_of_the_claims_shape(

@@ -4,8 +4,9 @@
 live flat under `<state-home>/claims/` by page key, and each session keeps a
 directory of symlink locators (`session_claims`) so a session can discover its own
 pages without scanning unrelated claims. Every Leaf reads a locator at every shape
-(`pages_at_another_shape`), so its name and its target, the page directory, keep their
-meanings through any change to `CLAIM`. `claims_lock` serializes payload and locator
+(`pages_at_another_shape`), so its directory (`session_claims`), its name (`page_key`,
+`Record.file`) and its target, the page directory, stay as they are through any change to
+`CLAIM`. `claims_lock` serializes payload and locator
 updates together. Higher-level claim reading, liveness, ownership arbitration and
 publication live in `service.py`."""
 
@@ -24,7 +25,6 @@ from leaf.base.state import (
     object_schema,
     page_key,
     pages_gone,
-    record_name,
     session_file,
     state_home,
 )
@@ -137,19 +137,23 @@ def pages_at_another_shape(session_id: str) -> list[Path]:
     and by which payloads stand, with no payload of that shape read.
 
     A takeover or release removes the page's payload at every shape, so a locator it
-    left behind names none. Where two sessions have a locator for the payload, or this
-    shape has a claim of its own, the session may not be the holder, so the page is
-    left out."""
+    left behind names none. Where two sessions have a locator for the payload, or the
+    page has a claim of a second shape, the session may not be the holder, so the page
+    is left out."""
     home = claims_home()
-    return [
-        page
-        for locator in CLAIM.others(session_claims(session_id) / "*.json")
-        if (home / locator.name).exists()
-        and len(list(home.glob(f"*/{locator.name}"))) == 1
-        and (payload := claim_path(page := locator.readlink())).name
-        == record_name(locator.name)
-        and CLAIM.read(payload) is None
-    ]
+    pages = []
+    for locator in CLAIM.others(session_claims(session_id) / "*.json"):
+        # An older Leaf may be removing the locator.
+        with contextlib.suppress(FileNotFoundError):
+            page = locator.readlink()
+            payload = claim_path(page)
+            if (
+                CLAIM.read(payload) is None
+                and CLAIM.others(payload) == [home / locator.name]
+                and list(home.glob(f"*/{locator.name}")) == [locator]
+            ):
+                pages.append(page)
+    return pages
 
 
 def known_pages() -> list[Path]:

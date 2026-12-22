@@ -56,6 +56,7 @@ from leaf.agents import codex_desktop as codex_desktop_model
 from leaf.agents import codex_state as codex_state_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
+from leaf.agents.presence import read_work
 from leaf.base import codex_transcript as codex_transcript_model
 from leaf.base import files as files_model
 from leaf.base import harness as harness_model
@@ -277,19 +278,17 @@ def test_a_saved_draft_s_mark_says_what_became_of_its_codex_delivery(page_dir, o
         codex_model.accept_codex_delivery("hosted", offer["id"], None)
     else:
         codex_model.abandon_uncertain_delivery("hosted", offer)
-    [pickup] = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "pickup"
-    ]
+    events = events_model.read_events(page_dir)
+    [pickup] = [event for event in events if event["kind"] == "pickup"]
     assert pickup["phase"] == ("queued" if outcome == "queued" else "failed")
     assert pickup["events"] == [saved["id"], asked["id"]]
+    # What the mark's word follows (`activity._stand_workflows`).
     [mark] = [
-        workflow
-        for workflow in page_state(page_dir)["workflows"]
+        workflow["pickup"]
+        for workflow in read_work(page_dir, events).durable.workflows
         if workflow["input"] == saved["id"]
     ]
-    assert (mark["queued"], mark["taken_in"]) == (outcome == "queued", False)
+    assert mark == ("queued" if outcome == "queued" else None)
 
     again = comment()
     with transaction_model.PageTransaction(page_dir) as page:

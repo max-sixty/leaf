@@ -436,7 +436,7 @@ def test_worktree_disclosures_keep_diff_reading_state_and_unknown_totals(
     expect(overview).to_contain_text("2 files")
     expect(overview).to_contain_text("+2")
     expect(overview).to_contain_text("−2")
-    expect(overview).to_contain_text("1 unavailable")
+    expect(overview).to_contain_text("1 not counted")
     expect(page.locator("#empty").get_by_text("No worktrees supplied")).to_be_visible()
     expect(
         page.locator("#empty").get_by_text("0 files", exact=True)

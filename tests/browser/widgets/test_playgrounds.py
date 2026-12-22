@@ -183,6 +183,7 @@ def test_playground_contributor_needs_no_field(browser, serve):
         playground.get_by_role("button", name="Use these settings").click()
     assert actions(serve.page_dir)[-1]["detail"] == {
         "values": {"filters": {"region": "ap-south-1"}},
+        "changed": ["filters"],
         "instruction": instruction,
     }
     playground.get_by_role("button", name="Undo choice").click()
@@ -679,6 +680,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
             "title": "Ridge note; alert",
             "tone": "bold",
         },
+        "changed": ["radius", "compact", "tone", "accent", "title"],
         "instruction": (
             "Use a 17px radius, compact spacing set to true, a bold tone, #8b4a5f accents, "
             "and the title Ridge note; alert."
@@ -789,8 +791,68 @@ Affected 43 customer workspaces.</textarea>
     assert action["verb"] == "choose"
     assert action["detail"] == {
         "values": {"reply": "Affected 34 customer workspaces."},
+        "changed": [],
         "instruction": "Record: Affected 34 customer workspaces.",
     }
+
+
+def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
+    """The agent can tell the proposals the user left alone from those they changed. Each
+    send is compared with the page, not with the send before it. A value a page script
+    writes without an `input` event is no answer of the user's."""
+
+    def menu(tart):
+        dishes = "".join(
+            f'<label id="{name}"><input type="checkbox" name="{name}"{checked}> '
+            f"{name.title()}</label>"
+            for name, checked in (
+                ("soup", " checked"),
+                ("squid", " checked"),
+                ("tart", tart),
+            )
+        )
+        return leaf_page(
+            "Winter menu",
+            f"""<lf-group id="menu-q"><h2 id="menu-h">Which dishes stay?</h2>
+<lf-playground id="menu"><aside>{dishes}
+<fieldset id="cheese"><legend>Cheese</legend>
+<label id="cheese-keep"><input type="radio" name="cheese" value="keep"> Keep</label>
+<label id="cheese-drop"><input type="radio" name="cheese" value="drop"> Drop</label>
+</fieldset><label id="covers">Covers <input name="covers"></label></aside>
+<lf-playground-preset id="as-planned" label="Soup as planned">
+<lf-playground-setting for="soup" value="true"></lf-playground-setting>
+</lf-playground-preset><p>Preview</p>
+<lf-playground-output>Print the menu.</lf-playground-output></lf-playground></lf-group>""",
+        )
+
+    page = open_page(browser, live_url(serve(menu(""))))
+    playground = page.locator("#menu")
+    page.evaluate("""() => {
+      document.querySelector('#covers input').value = '40';
+      document.querySelector('#menu aside').insertAdjacentHTML(
+        'beforeend', '<input type="hidden" name="added" value="1">');
+    }""")
+
+    def sent():
+        with sending(page, "the menu"):
+            playground.locator(".lf-playground-submit").click()
+        return actions(serve.page_dir)[-1]["detail"]
+
+    untouched = sent()
+    assert untouched["changed"] == []
+    assert untouched["values"]["cheese"] is None
+    page.get_by_role("checkbox", name="Soup").click()
+    assert sent()["changed"] == ["soup"]
+    page.get_by_role("checkbox", name="Tart").click()
+    assert sent()["changed"] == ["soup", "tart"]
+    playground.get_by_role("button", name="Soup as planned", exact=True).click()
+    assert sent()["changed"] == ["tart"]
+
+    # The agent takes the user's answer into the page, so it is the page's value now.
+    (serve.page_dir / "index.html").write_text(menu(" checked"))
+    expect(page.locator("#tart input[checked]")).to_be_attached()
+    page.get_by_role("radio", name="Keep").click()
+    assert sent()["changed"] == ["cheese"]
 
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
@@ -2806,6 +2868,82 @@ def test_explore_playground_syncs_locally_without_actions_or_questions(browser, 
     round_trip(page)
     after = events_model.read_events(serve.page_dir)[before:]
     assert not any(e.get("verb") in ("tune", "choose") for e in after), after
+
+
+def _ring_explorers(script, key, points):
+    """Two explorers of the same fields, and a page script that says which key it finds
+    in each as it runs."""
+    explorers = "".join(
+        f"""<lf-playground id="{ring}" explore><aside>
+  <label><input type="checkbox" name="replica"> Replica</label>
+  <fieldset><legend>Load</legend>
+    <label><input type="radio" name="load" value="even" checked> Even</label>
+    <label><input type="radio" name="load" value="skewed"> Skewed</label>
+  </fieldset>
+  <label>Key <input name="key" value="{key}"></label>
+  <label>Hash <select name="hash"><option>md5</option><option>fnv</option></select></label>
+  <label>Points <input type="number" name="points" value="{points}"></label>
+  <label>Servers <input type="number" name="servers" value="4"></label>
+</aside>
+<lf-playground-preset id="{ring}-busy" label="Busy">
+  <lf-playground-setting for="servers" value="9"></lf-playground-setting>
+</lf-playground-preset>
+<p>Ring {ring}</p></lf-playground>"""
+        for ring in ("first", "second")
+    )
+    return leaf_page(
+        "Rings",
+        f"""<h1>Rings</h1>{explorers}<p id="drawn"></p><script>
+  document.getElementById("drawn").textContent = "{script}: " +
+    [...document.querySelectorAll("lf-playground")]
+      .map(ring => ring.getAttribute("data-lf-playground-field-key")).join(", ");
+</script>""",
+    )
+
+
+def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve):
+    """What a user sets in an explorer, by hand or with a preset, stands after a reload
+    and after a revision that changes the page's script, which finds it there as it runs.
+    A control they left alone takes the revision's value, each explorer keeps its own
+    settings, and nothing is recorded or asked."""
+    page = open_page(browser, live_url(serve(_ring_explorers("one", "user:1", 128))))
+    before = len(events_model.read_events(serve.page_dir))
+    first, second = page.locator("#first"), page.locator("#second")
+    first.get_by_role("checkbox", name="Replica").check()
+    first.get_by_role("radio", name="Skewed").check()
+    first.get_by_label("Key").fill("cart:42")
+    first.get_by_label("Hash").select_option("fnv")
+    first.get_by_role("button", name="Busy").click()
+    second.get_by_label("Key").fill("cart:7")
+    settings = {
+        "replica": True,
+        "load": "skewed",
+        "key": "cart:42",
+        "hash": "fnv",
+        "points": 128,
+        "servers": 9,
+    }
+    others = {"replica": False, "load": "even", "hash": "md5", "servers": 4}
+    assert _field_values(first) == settings
+
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#drawn")).to_have_text("one: cart:42, cart:7")
+    assert _field_values(first) == settings
+    assert _field_values(second) == {**others, "key": "cart:7", "points": 128}
+
+    # A revision waits while the user is in a field.
+    page.get_by_role("heading", name="Rings").click()
+    stamp_page(serve.page_dir, _ring_explorers("two", "user:2", 16), "an answer")
+    wait_for_revision(page, 2)
+    expect(page.locator("#drawn")).to_have_text("two: cart:42, cart:7")
+    assert _field_values(first) == {**settings, "points": 16}
+    assert _field_values(second) == {**others, "key": "cart:7", "points": 16}
+
+    round_trip(page)
+    after = events_model.read_events(serve.page_dir)[before:]
+    assert not [event for event in after if event.get("verb") in ("tune", "choose")]
+    assert on_lists.on_lists(page)["onUser"] == []
 
 
 def test_wrapped_top_bar_measures_its_sticky_height_for_stage_headers(browser, serve):

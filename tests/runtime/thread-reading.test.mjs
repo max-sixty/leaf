@@ -418,9 +418,9 @@ test("the leading record names the outstanding question rather than the latest m
   };
   const said = (record, workflows = []) =>
     threadLeading({ ...thread, leading: record, workflows }, "Claude").word.text;
-  for (const [id, subject, word] of [
-    ["send", { kind: "thread", id: "question" }, "Send it again"],
-    ["move", { kind: "widget", id: "choice" }, "Try it again"],
+  for (const [id, subject] of [
+    ["send", { kind: "thread", id: "question" }],
+    ["move", { kind: "widget", id: "choice" }],
   ])
     assert.equal(
       said(updateTask(id, subject, handedBack), [
@@ -433,7 +433,7 @@ test("the leading record names the outstanding question rather than the latest m
           taken_in: true,
         }),
       ]),
-      word,
+      "Send it again",
     );
   // Owed by the agent with no workflow in the thread to say how it stands.
   const inThread = { kind: "thread", id: "question" };

@@ -219,7 +219,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       unfocused: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold Leaf", tone: "working", expanded: null },
+      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));

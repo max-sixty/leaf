@@ -661,7 +661,7 @@ const panelScope = (
             },
             {
               command: LATEST_VERSION_COMMAND,
-              title: "latest version",
+              title: "open latest",
               keys: ["l"],
               does: there(latestOffered(versions)),
             },

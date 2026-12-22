@@ -70,18 +70,20 @@ open -n -g -j --env CODEX_HOME="$home" --env CODEX_ELECTRON_USER_DATA_PATH="$dat
 ### The transcript record that settles a start
 
 When Leaf can't read the app's answer to a start, it settles the start from the chat's
-transcript (`codex.transcript_delivery_turn`). Codex 0.166.0-alpha.6, the app's bundled
+transcript (`harnesses.codex.codex_entered`). Codex 0.166.0-alpha.6, the app's bundled
 binary, wrote this for a tool output a probe sent, so its text is the probe's own:
 
 ```text
 {"timestamp":"2026-11-05T06:37:47.820Z","ordinal":24,"type":"event_msg","payload":{"type":"item_completed","thread_id":"01a1aa6d-7a33-7b10-bfa5-4abf3d94c58c","turn_id":"01a1aa6d-8980-78a3-a770-578d863dcacd","item":{"type":"FunctionCallOutput","id":"fco_01a1aa6d-8980-78a3-a770-579bc2e71e00","name":"leaf_delivery","output":"{\"id\": \"probe0001\", \"note\": \"Leaf probe baseline. Reply with exactly the word: baseline\"}"},"started_at_ms":1793860667820,"completed_at_ms":1793860667820}}
 ```
 
-Leaf envelopes of 55 bytes, 60 KB and 400 KB were each stored verbatim. In 711
-transcripts, Codex wrote every record in timestamp order, which lets the reader stop at
-the first record older than the delivery. No record was captured from a turn that a
-window of the app started, though the app's own chats record every completed item in the
-same envelope.
+Leaf envelopes of 55 bytes, 60 KB and 400 KB were each stored verbatim. No record was
+captured from a turn that a window of the app started, though the app's own chats record
+every completed item in the same envelope.
+
+Codex 0.177.4 runs no `UserPromptSubmit` hook for a turn that starts on a tool output,
+and its transcript already holds the output when that turn's other hooks run. So no hook
+hands the turn the input it started with.
 
 To capture the record again, run the app's binary
 (`Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex app-server`) on stdio

@@ -60,6 +60,7 @@ from pathlib import Path
 
 from leaf.base import state
 from leaf.base.detached import StillStarting
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import ServerChanging
@@ -134,6 +135,8 @@ def serve_again(
             try:
                 if unready := renew_layer(page_dir, harness, deadline=deadline):
                     found.append(unready)
+                with reading_page(page_dir):
+                    read_events(page_dir)
                 start_server(page_dir, revive=True, harness=harness, deadline=deadline)
             except (StillStarting, ServerChanging):
                 # It comes up by itself, or whatever holds the page's serving lock,

@@ -97,6 +97,7 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
     it was and tells the turn which page and why. The next prompt tries again, and
     serves the page once the cause is gone."""
     record_claim(page_dir)
+    why = "server was down and did not start again: "
     with contextlib.ExitStack() as cause_stands:
         if cause == "newer Leaf":
             fixture_service(page_dir, available_loopback_port(), "session")
@@ -114,7 +115,8 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
             kept = log.read_bytes()
             log.write_bytes(kept + b"[]\n")
             cause_stands.callback(log.write_bytes, kept)
-            reason = "Error"
+            # Named once, as every page Leaf can't read is, and not again as a start.
+            why, reason = "", "Leaf can't read the page: TypeError"
         else:
             holder = cause_stands.enter_context(socket.socket())
             holder.bind(("127.0.0.1", 0))
@@ -128,9 +130,8 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
         ]
         opening, refused, *_ = context.split("\n")
         assert opening == hook_transport_model.ATTENTION_OPENING
-        assert refused.startswith(
-            f"- {page_dir.resolve()}: server was down and did not start again: "
-        )
+        assert refused.startswith(f"- {page_dir.resolve()}: {why}")
+        assert context.count("Leaf can't read the page") <= 1
         assert reason in refused
         assert server_model.running_server(page_dir) is None
         assert read_record(page_dir / "service.json")["enabled"] is True

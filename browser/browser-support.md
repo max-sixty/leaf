@@ -9,8 +9,7 @@ the gaps found so far, so a feature that isn't here may still differ.
 
 ## Differences you may notice
 
-- **Chrome and Edge.** Where option cards stand side by side and one card's labels wrap,
-  its title can sit a line lower than the others'. In version 132 itself, pointing at a
+- **Chrome and Edge.** In version 132 itself, pointing at a
   code block in a message shows no Copy button; Enter on the block copies it. Before
   version 161, a row that a widget moves can stay drawn in its old place, or the tab can
   close, when the row holds a widget drawn in a shadow tree of its own.
@@ -258,19 +257,6 @@ for full-height tab lists and playground rails (`packages/default/styles/tabs.cs
 Recheck: `body { container-type: inline-size } main { --a: 1 } @container style(--a: 1)
 { @container (width >= 100px) { p { color: red } } }` with a `<p>` in `<main>`; the words
 are red in 134.0.6998.35 and 149.0.7827.55 and not in 148.0.7778.96.
-
-### Baseline content-alignment
-
-Option cards laid across align their titles with `align-content: first baseline`
-(`packages/default/styles/options.css`). Chromium and WebKit parse it and leave the
-contents at their start, so a card whose chips wrap sets its title a chip line lower
-than its neighbours'. Firefox aligns them only where it lays out the whole row at once.
-Reading layout partway through a render would split that, so `lf-options.ts` reads none.
-Table cells with `vertical-align: baseline` can't stand in: Firefox leaves their row
-short and clips the contents it moved. Recheck by adding the `all` row to the Chromium
-case (`browser`) of
-`test_cards_laid_across_align_their_titles_whatever_chips_open_them`; its Firefox case
-catches a render that splits the row's first layout.
 
 ### A hanging indent in a box sized to its content in Firefox
 

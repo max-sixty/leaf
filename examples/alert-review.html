@@ -81,24 +81,28 @@
                 label="Wait for three failed probes in a row"
                 recommended
               >
-                <small class="lf-tag">last week: 0 pages</small>
                 <strong>Wait for three failed probes in a row</strong>
-                Pages when the canary has been down for 90 seconds. No deploy took that
-                long.
+                <small class="lf-tag">last week: 0 pages</small>
+                <p>
+                  Pages when the canary has been down for 90 seconds. No deploy took
+                  that long.
+                </p>
               </lf-option>
               <lf-option
                 id="ar-canary-suppress"
                 label="Mute for five minutes after each deploy"
               >
-                <small class="lf-tag">last week: 3 pages</small>
                 <strong>Mute for five minutes after each deploy</strong>
-                One failed probe still pages the rest of the time. It only works if we
-                hear about each deploy on time.
+                <small class="lf-tag">last week: 3 pages</small>
+                <p>
+                  One failed probe still pages the rest of the time. It only works if we
+                  hear about each deploy on time.
+                </p>
               </lf-option>
               <lf-option id="ar-canary-keep" label="Keep alerting on one failed probe">
-                <small class="lf-tag">last week: 47 pages</small>
                 <strong>Keep alerting on one failed probe</strong>
-                No change to the rule.
+                <small class="lf-tag">last week: 47 pages</small>
+                <p>No change to the rule.</p>
               </lf-option>
             </lf-options>
           </lf-group>
@@ -134,22 +138,24 @@
                 label="Page on the objective itself"
                 recommended
               >
-                <small class="lf-tag">last week: 1 page</small>
                 <strong>Page on the objective itself</strong>
-                1.2 seconds sustained for ten minutes; peaks that recover stop paging.
+                <small class="lf-tag">last week: 1 page</small>
+                <p>
+                  1.2 seconds sustained for ten minutes; peaks that recover stop paging.
+                </p>
               </lf-option>
               <lf-option
                 id="ar-latency-hours"
                 label="Keep 800 ms, page only in working hours"
               >
-                <small class="lf-tag">last week: 19 pages</small>
                 <strong>Keep 800 ms, page only in working hours</strong>
-                Nights and weekends open a ticket instead.
+                <small class="lf-tag">last week: 19 pages</small>
+                <p>Nights and weekends open a ticket instead.</p>
               </lf-option>
               <lf-option id="ar-latency-keep" label="Keep the current threshold">
-                <small class="lf-tag">last week: 31 pages</small>
                 <strong>Keep the current threshold</strong>
-                No change to the rule.
+                <small class="lf-tag">last week: 31 pages</small>
+                <p>No change to the rule.</p>
               </lf-option>
             </lf-options>
           </lf-group>
@@ -189,20 +195,22 @@
                 label="Page on the oldest delivery's age"
                 recommended
               >
-                <small class="lf-tag">last week: 2 pages</small>
                 <strong>Page on the oldest delivery's age</strong>
-                Pages once a delivery has waited ten minutes. A burst that drains
-                doesn’t.
+                <small class="lf-tag">last week: 2 pages</small>
+                <p>
+                  Pages once a delivery has waited ten minutes. A burst that drains
+                  doesn’t.
+                </p>
               </lf-option>
               <lf-option id="ar-webhooks-depth" label="Raise the depth to 20,000">
-                <small class="lf-tag">last week: 6 pages</small>
                 <strong>Raise the depth to 20,000</strong>
-                Fewer pages for bursts, and later ones for a stuck consumer.
+                <small class="lf-tag">last week: 6 pages</small>
+                <p>Fewer pages for bursts, and later ones for a stuck consumer.</p>
               </lf-option>
               <lf-option id="ar-webhooks-keep" label="Keep paging at 5,000">
-                <small class="lf-tag">last week: 22 pages</small>
                 <strong>Keep paging at 5,000</strong>
-                No change to the rule.
+                <small class="lf-tag">last week: 22 pages</small>
+                <p>No change to the rule.</p>
               </lf-option>
             </lf-options>
           </lf-group>

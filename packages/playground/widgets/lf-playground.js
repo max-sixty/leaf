@@ -1042,7 +1042,7 @@ const belongsTo = (host         , member         ) =>
   member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
 
 // A field may be named as one of its form's own members, which it then hides.
-const formMembers = HTMLFormElement.prototype;
+const formMembers = window.HTMLFormElement.prototype;
 const elementsIn = (form                 ) => [
   ...(Object.getOwnPropertyDescriptor(formMembers, "elements") .get .call(
     form,

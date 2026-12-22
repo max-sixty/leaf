@@ -46,10 +46,9 @@ from browser.widgets import (
     expect_accept_all,
     observe_live_region,
 )
+from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

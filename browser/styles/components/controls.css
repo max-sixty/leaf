@@ -1878,14 +1878,14 @@ input[data-lf-voice="leaf"]::placeholder {
 [data-lf-joined] > .lf-mark-action {
   border-radius: 0;
   outline-offset: var(--lf-focus-ring-inset);
-  &:nth-child(1 of :not([hidden])) {
-    border-start-start-radius: var(--lf-r-in);
-    border-end-start-radius: var(--lf-r-in);
-  }
-  &:nth-last-child(1 of .lf-mark-action:not([hidden])) {
-    border-start-end-radius: var(--lf-r-in);
-    border-end-end-radius: var(--lf-r-in);
-  }
+}
+[data-lf-joined] > .lf-mark-action:nth-child(1 of :not([hidden])) {
+  border-start-start-radius: var(--lf-r-in);
+  border-end-start-radius: var(--lf-r-in);
+}
+[data-lf-joined] > .lf-mark-action:nth-last-child(1 of .lf-mark-action:not([hidden])) {
+  border-start-end-radius: var(--lf-r-in);
+  border-end-end-radius: var(--lf-r-in);
 }
 /* A corner mark stands on a patch of the ground the thing it rides stands on, set off
    by that ground's ring and a lift. Rejected: a dark disc with a light cross for an

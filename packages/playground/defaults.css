@@ -85,19 +85,22 @@ lf-playground {
   position-anchor: --lf-playground-submit;
   inset: anchor(bottom) var(--lf-sp-2) auto;
   justify-self: anchor-center;
-  display: flex;
-  gap: 0.6em;
   margin-block-start: 3px;
   position-visibility: anchors-valid;
   z-index: 1;
   max-inline-size: 22rem;
+  pointer-events: none;
+}
+.lf-playground-note > .lf-chrome {
+  position: relative;
+  display: flex;
+  gap: 0.6em;
   padding: 1px 8px;
   border: 1px solid var(--lf-accent);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-small);
-  pointer-events: none;
 }
 .lf-playground-undo {
   padding: 0;

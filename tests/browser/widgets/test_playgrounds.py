@@ -1667,15 +1667,17 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     with sending(page, "the second answer again"):
         page.get_by_role("button", name="Send it").click()
 
-    # Taking back both leaves the words to be sent again.
+    # Undo then steps back through the words and both answers.
     undo(page)
     says(
         "Changes not sent",
         ["line-through", "Before the clocks change", "Before the ferry changes over"],
     )
     undo(page)
+    says("✓ Sent")
+    undo(page)
     says("Not sent")
-    expect(note).to_have_value("Before the ferry changes over")
+    expect(note).to_have_value("Before the clocks change")
     expect(page.get_by_role("button", name="Send it")).to_be_visible()
     assert len(on_lists.on_lists(page)["onUser"]) == 1
 

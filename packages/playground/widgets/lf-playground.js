@@ -2003,23 +2003,27 @@ export const Playground = Html.component({
                   ),
                   interactive && (note || undoable)
                     ? h.span
-                        // Chromium leaves a box where it was as its anchor's name moves.
-                        .key(`note:${standing?.button?.key}`)
-                        .class("lf-chrome", "lf-playground-note")
+                        .class("lf-playground-note")
                         .attr("data-lf-gen", "1")
                         .children(
-                          note && h.span.children(note),
-                          undoable &&
-                            actionPress(
-                              h,
-                              "word",
-                              "lf-playground-undo",
-                              undefined,
-                              { key: "undo" },
-                              (press) =>
-                                press
-                                  .on("click", Message.PressedUndo())
-                                  .children("Undo"),
+                          // Apart from the box above, whose place Chromium loses
+                          // to the reset that `lf-chrome` brings.
+                          h.span
+                            .class("lf-chrome")
+                            .children(
+                              note && h.span.children(note),
+                              undoable &&
+                                actionPress(
+                                  h,
+                                  "word",
+                                  "lf-playground-undo",
+                                  undefined,
+                                  { key: "undo" },
+                                  (press) =>
+                                    press
+                                      .on("click", Message.PressedUndo())
+                                      .children("Undo"),
+                                ),
                             ),
                         )
                     : null,

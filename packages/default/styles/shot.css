@@ -151,10 +151,8 @@ lf-shot {
   /* A view that wrapped below the others would stand inside their touch targets and
      push the images down, so here the views give up their gap and, last, a little of
      their padding, but no view's face goes below the aim floor: with no gap between
-     them, a narrower face's reach would stand over its neighbours'. Two classes
-     outweigh the radio group's own wrap and gap (controls.css,
-     `.lf-radio-group:not(fieldset)`, a class and a type). */
-  .lf-shot-actions > .lf-shot-views {
+     them, a narrower face's reach would stand over its neighbours'. */
+  .lf-shot-views {
     flex-wrap: nowrap;
     gap: 0;
   }

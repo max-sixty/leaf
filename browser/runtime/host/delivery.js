@@ -19,7 +19,8 @@ import {
 import { capitalized } from "../lib/words.js";
 import { runtime } from "../state/context.js";
 import { readApplication } from "../state/semantic-state.js";
-import { isReaction } from "../state/thread/model.js";
+import { PENDING } from "../state/thread/identity.js";
+import { isReaction, turns } from "../state/thread/model.js";
 import {
   ServerClient,
 
@@ -28,6 +29,7 @@ import {
 } from "../transport/server-client.js";
 import { afterScript } from "../base/rendering.js";
 import { Errors,                    } from "../transport/errors.js";
+import { Notifications } from "../transport/notifications.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 
 
@@ -100,14 +102,29 @@ const applyAnswerState = (
 
 
 
+// Whether a message on the page draws the receipt of the send under `attempt`, which says
+// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
+// thread draws.
+const drawsReceipt = (
+  { effective }                                    ,
+  attempt        ,
+) => {
+  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
+  return effective.thread.collection.threads.some((thread) =>
+    turns(thread).some(({ id }) => id === send?.message),
+  );
+};
+
 function createDelivery({
   ledger,
   applyAcceptedState,
   settleRejected,
+  unreachable,
   serverClient,
   errors,
   runDrain,
 }
+
 
 
 
@@ -136,7 +153,7 @@ function createDelivery({
             retrying(
               runtime.keyRefused
                 ? `Lost access — reopen the link in a new tab so ${through}`
-                : readApplication().reach.reach === "unreachable"
+                : unreachable()
                   ? null
                   : `Lost the connection — keep this tab open so ${through}`,
             );
@@ -295,9 +312,12 @@ export class Delivery extends Context.Service                           ()(
       Effect.gen(function* () {
         const serverClient = yield* ServerClient;
         const errors = yield* Errors;
+        const notifications = yield* Notifications;
+        const unreachable = () => readApplication().reach.reach === "unreachable";
         const runDrain = yield* FiberHandle.makeRuntime                    ();
         const { drain, drainEffect } = createDelivery({
           ...options,
+          unreachable,
           serverClient,
           errors,
           runDrain,
@@ -305,18 +325,22 @@ export class Delivery extends Context.Service                           ()(
         // While the server is out of reach, gestures wait in this document alone, so
         // leaving it asks first.
         const onBeforeUnload = (event                   ) => {
-          if (
-            readApplication().reach.reach === "unreachable" &&
-            options.ledger.nextSending()
-          )
-            event.preventDefault();
+          if (unreachable() && options.ledger.nextSending()) event.preventDefault();
         };
         window.addEventListener("beforeunload", onBeforeUnload);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => window.removeEventListener("beforeunload", onBeforeUnload)),
         );
         return {
-          drain,
+          drain: (sent) => {
+            if (
+              sent &&
+              unreachable() &&
+              !drawsReceipt(readApplication(), sent.event.attempt)
+            )
+              notifications.notice("Kept in this tab until the page is back");
+            drain();
+          },
           drainEffect,
           deliverBookkeeping: (event, applyState) =>
             deliverBookkeeping(event, applyState, serverClient),

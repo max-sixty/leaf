@@ -7,8 +7,6 @@
    (`widgetAnswered`) as it takes the gesture, and publishes the gesture with its word
    before transport sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
-import { PENDING } from "../../state/thread/identity.js";
-import { turns } from "../../state/thread/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 
@@ -18,7 +16,6 @@ import { ServerClock } from "../../state/clock.js";
 import { ServerClient } from "../../transport/server-client.js";
 import { InteractionLog } from "../../transport/interaction-log.js";
 import { Errors } from "../../transport/errors.js";
-import { Notifications } from "../../transport/notifications.js";
 import { messageText } from "../thread/messages.js";
 import { widgetAnswered } from "../questions/answer.js";
 
@@ -54,19 +51,6 @@ import { widgetDescriptorFor } from "../widget-descriptors.js";
 
 
 
-
-// Whether a message on the page draws the receipt of the send under `attempt`, which says
-// when it goes (records/thread/workflow.js): the send has a workflow, on a message its
-// thread draws.
-const drawsReceipt = (
-  { effective }                                    ,
-  attempt        ,
-) => {
-  const send = effective.workflows.find(({ id }) => id === PENDING + attempt);
-  return effective.thread.collection.threads.some((thread) =>
-    turns(thread).some(({ id }) => id === send?.message),
-  );
-};
 
 export function createCommandDispatch() {
   const submitted = new Set();
@@ -107,9 +91,6 @@ export function createCommandDispatch() {
       return null;
     }
     afterEnqueue(entry);
-    const root = readApplication();
-    if (root.reach.reach === "unreachable" && !drawsReceipt(root, entry.event.attempt))
-      getService(Notifications).notice("Kept in this tab until the page is back");
     return entry;
   };
   const post = (event                ) =>

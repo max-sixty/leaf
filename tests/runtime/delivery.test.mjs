@@ -299,7 +299,10 @@ test("a send while the server can't be reached waits without an error", async (t
 });
 
 test("a notice says what waits for the server, where no message draws its receipt", (t) => {
-  setupDelivery(t);
+  const { delivery } = setupDelivery(t);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
   const held = servedState({ taken: ++seq, reading: `held-${seq}` });
   held.browser.views[1].thread.threads = [
     servedThread([servedMessage("asked", { kind: "comment" })]),
@@ -310,7 +313,7 @@ test("a notice says what waits for the server, where no message draws its receip
     applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` })),
   );
   const dispatch = createCommandDispatch();
-  dispatch.mount({ afterEnqueue() {}, named() {}, withdraw: () => null });
+  dispatch.mount({ afterEnqueue: delivery.drain, named() {}, withdraw: () => null });
   const notices = (event) => {
     const before = readAtom(noticeReadingAtom);
     void dispatch.post({ revision: 1, attempt: `waiting-${++attempts}`, ...event });

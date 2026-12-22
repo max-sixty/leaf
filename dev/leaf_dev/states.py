@@ -566,7 +566,8 @@ def panel_unreachable(page: Page) -> None:
     def held(route):
         response = route.fetch()
         state = response.json()
-        state["activity"]["presence"] = "here"
+        if "activity" in state:  # an answer leaves out what the page already holds
+            state["activity"]["presence"] = "here"
         route.fulfill(response=response, json=state)
 
     state = PageClient(served_page.get().address).state()

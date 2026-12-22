@@ -108,6 +108,7 @@ test("a file closed across a revision opens without the rows its earlier parse d
         digits: 1,
         columns: 2,
         rows: [],
+        coloured: true,
       };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
@@ -165,6 +166,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
               digits: 1,
               columns: 2,
               rows: [],
+              coloured: true,
             },
           }),
         );
@@ -521,6 +523,7 @@ const drawn = (lines, gap) => ({
   shown: { before: "v1", after: "v1" },
   expandedKey: "",
   digits: 2,
+  coloured: true,
   columns: 2,
   rows: [
     ...lines.map((line) => ({

@@ -514,19 +514,19 @@ def test_an_interrupted_capture_never_publishes_a_partial_revision(
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Revised plan</h2>")
     )
-    link = artifact_model.os.link
+    replace = artifact_model.os.replace
 
     def interrupt_commit(source, destination):
         raise OSError("interrupted before the activation marker")
 
-    monkeypatch.setattr(artifact_model.os, "link", interrupt_commit)
+    monkeypatch.setattr(artifact_model.os, "replace", interrupt_commit)
     with pytest.raises(OSError, match="activation marker"):
         revisioning_model.activate_source(page_dir)
     assert files_model.latest_revision(page_dir) == previous
     assert previous is not None
     assert artifact_model.read_artifact(page_dir, previous).html == PAGE.encode()
 
-    monkeypatch.setattr(artifact_model.os, "link", link)
+    monkeypatch.setattr(artifact_model.os, "replace", replace)
     recovered = revisioning_model.activate_source(page_dir)
     assert recovered.error is None and recovered.revision == previous + 1
     assert recovered.revision is not None

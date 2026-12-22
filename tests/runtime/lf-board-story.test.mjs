@@ -17,6 +17,7 @@ import {
   KeepPointer,
   LeaveGrip,
   Rest,
+  StandOnGrip,
 } from "../../packages/default/widgets/lf-board.js";
 
 /** @param {Record<string, string[]>} value */
@@ -105,7 +106,8 @@ const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = nul
 /** The pointer lets go over `to`. */
 const release = (/** @type {any} */ s, /** @type {any} */ to = null) => {
   s.send(BoardMessage.ReleasedPointer({ at: at() }));
-  if (s.model.drag?.pointer) s.resolve(Follow, BoardMessage.Released({ to }));
+  if (s.model.drag?.pointer)
+    s.resolve(Follow, BoardMessage.Released({ to })).resolve(StandOnGrip, Component.noop);
   return s;
 };
 
@@ -293,8 +295,12 @@ test("a drag that ends where it began records nothing, and a cancelled one puts 
     s.send(press("heater", at()));
     pointer(s, at(0, 40), { column: "done", index: 0 });
     s.send(BoardMessage.CancelledPointer())
-      .expectExact(said("heater — move cancelled"))
-      .resolve(Announce, Component.noop);
+      .expectExact(
+        said("heater — move cancelled"),
+        StandOnGrip.make({ card: "heater" }),
+      )
+      .resolve(Announce, Component.noop)
+      .resolve(StandOnGrip, Component.noop);
     assert.equal(s.model.drag, null);
     // A release after Escape has ended the drag records nothing.
     release(s);
@@ -414,6 +420,7 @@ test("board card placement and drag/press invariants hold across every gesture i
       [Announce, { success: () => [Component.noop] }],
       [LeaveGrip, { success: () => [Component.noop] }],
       [KeepPointer, { success: () => [Component.noop] }],
+      [StandOnGrip, { success: () => [Component.noop] }],
       [
         Follow,
         {

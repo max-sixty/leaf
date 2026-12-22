@@ -636,6 +636,7 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
         )
     expect(page.locator("#col-todo #card-heater")).to_have_count(1)
     expect(page.locator(".lf-ghost, .lf-lift, .lf-inhand")).to_have_count(0)
+    expect(page.locator("#card-heater .lf-grip")).to_be_focused()
     page.mouse.up()
     page.wait_for_function(
         "() => !document.querySelector('#card-heater').getAnimations().length"
@@ -992,9 +993,10 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
 ):
     """A card dragged into a column whose cards end far above the window goes to the end
     of that column, and the page stays where the user's pointer and the rest of the long
-    column are, both while they hold the card and once they drop it. So it does where the
-    release arrives with the move that crosses, and where the card shows an answer, whose
-    owner moves it once more after the drop. WebKit has no `moveBefore`, so there the grip
+    column are, both while they hold the card and once they drop it, which leaves them on
+    its grip for the next key. So it does where the release arrives with the move that
+    crosses, and where the card shows an answer, whose owner moves it once more after the
+    drop. WebKit has no `moveBefore`, so there the grip
     leaves the document for an instant while the pointer holds it."""
     page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
     page.locator("#report-20").evaluate(
@@ -1026,6 +1028,7 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
             page.mouse.up()
         expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
         expect(page.locator(".lf-inhand")).to_have_count(0)
+        expect(grip).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("scrollY") == before, i
 

@@ -2381,10 +2381,9 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     expect(form.locator("output")).to_have_text("4 seats")
     assert not [e for e in actions(serve.page_dir) if e["verb"] == "choose"]
 
-    # Enter in a field sends nothing.
-    email.press("Enter")
+    # Enter in a field presses the first submit button.
     with sending(page, "the plan"):
-        team.click()
+        email.press("Enter")
     choice = actions(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {
@@ -2404,7 +2403,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     assert (after["height"], after["width"]) == pytest.approx(
         (size["height"], size["width"]), abs=1
     )
-    # Nor does it take back the answer that stands.
+    # A second Enter in the field is not a press on the answer that stands.
     email.press("Enter")
     expect(team).to_have_attribute("aria-pressed", "true")
 
@@ -2592,7 +2591,7 @@ def test_a_number_box_records_what_it_shows(browser, serve):
     expect(beds).to_have_value("")
 
 
-@pytest.mark.parametrize("route", ["mouse", "On Me"])
+@pytest.mark.parametrize("route", ["mouse", "Enter", "On Me"])
 def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
     """However the user sends the form, the browser stops a number outside its range at
     its box, whose own message says why, and nothing is sent."""
@@ -2609,6 +2608,8 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
     def send():
         if route == "mouse":
             button.click()
+        elif route == "Enter":
+            pounds.press("Enter")
         else:
             open_on_me(page).get_by_role("button", name="Send it").focus()
             page.keyboard.press("1")
@@ -3771,8 +3772,10 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
     assert not actions(serve.page_dir)
 
 
-def test_a_reworded_sentence_leaves_the_answer_that_stands(browser, serve):
-    """An answer the agent has stays sent as it rewords the sentence around it."""
+def test_enter_and_a_reworded_sentence_leave_the_answer_that_stands(browser, serve):
+    """Enter in a field sends the answer the user gave, with the newer note, rather than
+    the form's first button's. An answer the agent has stays sent as it rewords the
+    sentence around it."""
     source = TICKET_PAGE.replace("textarea", "input").replace(
         "<button>Send it</button>",
         '<button name="act" value="approve">Approve</button>'
@@ -3784,7 +3787,7 @@ def test_a_reworded_sentence_leaves_the_answer_that_stands(browser, serve):
         page.get_by_role("button", name="Hold").click()
     note.fill("Ask first")
     with sending(page, "the newer note"):
-        page.get_by_role("button", name="Hold").click()
+        note.press("Enter")
     values = actions(serve.page_dir)[-1]["detail"]["values"]
     assert (values["act"], values["note"]) == ("hold", "Ask first")
 

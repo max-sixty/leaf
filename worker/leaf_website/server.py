@@ -215,11 +215,12 @@ CODEX_INSTRUCTIONS = (
 
 
 def hosted_delivery(payload: dict) -> dict:
-    """`payload` with Leaf's clause on how to answer a comment, the first of
-    `$events.answering.reply`, replaced by a pointer to `hosted-agent.md`, which says it
-    for a visitor. The hosted model follows the clause beside a comment over its
-    instructions wherever the two differ."""
-    how_to_answer = kernel_registry()["$events"]["answering"]["reply"][0]["text"]
+    """`payload` with the clauses that `$events.answering.reply` gives every reply
+    replaced by a pointer to `hosted-agent.md`, which says how to answer a visitor. The
+    hosted model follows a clause beside a comment over its instructions wherever the
+    two differ."""
+    clauses = kernel_registry()["$events"]["answering"]["reply"]
+    general = {clause["text"] for clause in clauses if "when" not in clause}
     return {
         **payload,
         "batches": [
@@ -227,7 +228,7 @@ def hosted_delivery(payload: dict) -> dict:
                 **batch,
                 "handling": {
                     name: "Answer as your instructions say under “On leaf.page”."
-                    if text == how_to_answer
+                    if text in general
                     else text
                     for name, text in batch["handling"].items()
                 },

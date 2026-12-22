@@ -14,7 +14,10 @@ import {
   BoardMessage,
   ChooseShown,
   Follow,
+  KeepPointer,
+  LeaveCards,
   Rest,
+  StandOnGrip,
 } from "../../packages/default/widgets/lf-board.js";
 
 /** @param {Record<string, string[]>} value */
@@ -91,15 +94,23 @@ const press = (/** @type {string} */ card, point = at(), more = {}) =>
   BoardMessage.PressedGrip({ card, at: point, pointer: 1, touch: false, ...more });
 /** The pointer moves to `point`, over `to`; where it drags a card, `Follow` says so. */
 const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = null) => {
+  const dragged = Boolean(s.model.drag?.pointer);
   s.send(BoardMessage.MovedPointer({ at: point }));
-  if (s.model.drag?.pointer)
-    s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
+  if (!s.model.drag?.pointer) return s;
+  if (!dragged) s.resolve(LeaveCards, Component.noop);
+  const { placement } = s.model.drag;
+  s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
+  if (s.model.drag.placement !== placement) s.resolve(KeepPointer, Component.noop);
   return s;
 };
 /** The pointer lets go over `to`. */
 const release = (/** @type {any} */ s, /** @type {any} */ to = null) => {
   s.send(BoardMessage.ReleasedPointer({ at: at() }));
-  if (s.model.drag?.pointer) s.resolve(Follow, BoardMessage.Released({ to }));
+  if (s.model.drag?.pointer)
+    s.resolve(Follow, BoardMessage.Released({ to })).resolve(
+      StandOnGrip,
+      Component.noop,
+    );
   return s;
 };
 
@@ -287,11 +298,35 @@ test("a drag that ends where it began records nothing, and a cancelled one puts 
     s.send(press("heater", at()));
     pointer(s, at(0, 40), { column: "done", index: 0 });
     s.send(BoardMessage.CancelledPointer())
-      .expectExact(said("heater — move cancelled"))
-      .resolve(Announce, Component.noop);
+      .expectExact(
+        said("heater — move cancelled"),
+        StandOnGrip.make({ card: "heater" }),
+      )
+      .resolve(Announce, Component.noop)
+      .resolve(StandOnGrip, Component.noop);
     assert.equal(s.model.drag, null);
     // A release after Escape has ended the drag records nothing.
     release(s);
+  }));
+
+test("a second drag begun before the first drop's frame keeps the keys off the first card", () =>
+  tell({}, (s) => {
+    s.send(press("heater"));
+    pointer(s, at(0, 40));
+    s.send(BoardMessage.CancelledPointer())
+      .resolve(Announce, Component.noop)
+      .keepPending(StandOnGrip);
+    s.send(press("baffle"));
+    assert.deepEqual(pointer(s, at(0, 40)).pending, []);
+  }));
+
+test("a tap on a phone's button takes focus off the board, then moves the card", () =>
+  tell({}, (s) => {
+    const to = { card: "heater", column: "done" };
+    s.send(BoardMessage.TappedDestination(to))
+      .expectExact(LeaveCards.make())
+      .resolve(LeaveCards, Component.noop)
+      .resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
 test("a drag of the grabbed card carries its steps into one move; a press on another lets the grab go", () =>
@@ -403,6 +438,9 @@ test("board card placement and drag/press invariants hold across every gesture i
     ],
     commands: [
       [Announce, { success: () => [Component.noop] }],
+      [LeaveCards, { success: () => [Component.noop] }],
+      [KeepPointer, { success: () => [Component.noop] }],
+      [StandOnGrip, { success: () => [Component.noop] }],
       [
         Follow,
         {

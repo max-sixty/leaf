@@ -629,8 +629,11 @@
             >Sandbox settings</a
           >
           gives each agent’s setting to stop it asking, and what that allows. Apart from
-          the sandbox, Leaf’s skill lets Claude Code run <code>leaf</code>,
-          <code>jq</code> and <code>mktemp</code> without a permission prompt.
+          the sandbox, Leaf’s skill lets Claude Code run <code>jq</code>,
+          <code>mktemp</code> and most <code>leaf</code> commands without a permission
+          prompt until your next message. In its manual mode Claude Code still asks
+          before the agent installs a package or runs its scripts, exports a page to a
+          file, or lets a page edit one of your files or use one of your credentials.
         </p>
       </section>
 

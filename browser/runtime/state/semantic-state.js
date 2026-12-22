@@ -47,6 +47,9 @@ export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;
+// The attempts of the gestures still waiting for their POST's answer, in ledger order.
+const sendingPart = selectPart((root) => root.effective.sending);
+export const sendingAtom = sendingPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js).
 const history = selectPart((root) => ({
   phase: root.phase,

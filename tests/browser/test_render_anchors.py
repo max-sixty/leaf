@@ -441,7 +441,7 @@ DRAWN_PARTS_PAGE = leaf_page(
 <h1 id="title">Deploy</h1>
 <lf-diagram id="flow"><pre>flowchart LR
   build[Build] --&gt; test[Test] --&gt; ship[Ship]</pre></lf-diagram>
-<lf-timeline id="deploy-order" aria-label="Deploy order">
+<lf-timeline id="deploy-order" label="Deploy order">
   <lf-lane label="Build">
     <lf-event id="deploy-compile" at="0" end="4000" label="Compile"></lf-event>
   </lf-lane>

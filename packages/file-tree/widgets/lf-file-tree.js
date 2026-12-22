@@ -444,7 +444,7 @@ export const FileTree = Html.component({
   view: (h, model) => {
     const { attrs } = h.props;
     const value = h.props.value?.value ?? null;
-    const label = attrs?.["aria-label"] ?? "";
+    const label = attrs?.label ?? "";
     const files = value?.files ?? [];
     const empty = !value
       ? "No files available."

@@ -624,10 +624,8 @@ def main(
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    # The other shapes first: a prompt hook beside this one may be taking a page back
-    # (`reconnect.to_serve`), which writes the new claim before removing the old.
     unclaimed = if_claimed and not (
-        sid and (pages_at_another_shape(sid) or held_claims(sid))
+        sid and (held_claims(sid) or pages_at_another_shape(sid))
     )
     if unclaimed and (watch or pages or fork):
         return

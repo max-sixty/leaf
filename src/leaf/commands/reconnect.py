@@ -73,6 +73,7 @@ from leaf.base.service import (
     claim_records,
     claimant_matches,
     is_preview,
+    page_claim,
     prepare_claim,
 )
 from leaf.log.event_log import initialized
@@ -109,7 +110,10 @@ def serve_again(
                 with (
                     preparing_delivery(harness, deadline),
                     claim_and_start(
-                        page_dir, prepared_claim=prepared, deadline=deadline
+                        page_dir,
+                        prepared_claim=prepared,
+                        deadline=deadline,
+                        still=lambda page=page_dir: _still_held(page, harness),
                     ),
                 ):
                     pass
@@ -122,6 +126,14 @@ def serve_again(
                 )
     follow_session_copy(harness, started)
     return found
+
+
+def _still_held(page_dir: Path, harness: Harness) -> bool:
+    """Whether the page's last claim is still `harness`'s session's, at either shape,
+    since another session may have taken the page after `to_serve` read it."""
+    return claimant_matches(
+        page_claim(page_dir), harness
+    ) or page_dir in pages_at_another_shape(harness.session)
 
 
 def follow_session_copy(harness: Harness, started: float) -> None:

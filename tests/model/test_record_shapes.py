@@ -14,6 +14,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    fixture_service,
     inlined,
     record_claim,
     serving,
@@ -186,6 +187,27 @@ def test_a_stop_closes_the_turn_of_a_session_whose_claim_changed_shape(
 
     run_hook(monkeypatch, "Stop")
     assert sessions_model.turn_closed(sessions_model.session_record("s1"))
+
+
+@pytest.mark.parametrize("shape", ["this", "another"])
+def test_a_page_taken_while_a_prompt_starts_it_stays_taken(
+    claimed, monkeypatch, capsys, shape
+):
+    """A session that takes the page once another's prompt has set out to serve it
+    again, and before that start has the page's lock, keeps it."""
+    fixture_service(claimed, 1, "session")
+    if shape == "another":
+        claim_at_another_shape(claimed)
+    renew = vendoring_model.renew_for_serve
+
+    def taken_after(page_dir, *args, **kwargs):
+        renew(page_dir, *args, **kwargs)
+        record_claim(page_dir, id="other")
+
+    monkeypatch.setattr(vendoring_model, "renew_for_serve", taken_after)
+    run_hook(monkeypatch, "UserPromptSubmit")
+    assert "another session has taken the page" in capsys.readouterr().out
+    assert service_model.held_elsewhere(claimed, None) == "session other"
 
 
 @pytest.mark.parametrize(

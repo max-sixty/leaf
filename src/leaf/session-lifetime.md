@@ -299,8 +299,8 @@ installing a new version of Leaf never frees a page by accident:
   older copy's watch wakes it with, takes its pages back and serves them again
   (`reconnect.to_serve`). The session's own links to its pages say which it holds
   (`claims.pages_at_another_shape`). It takes back no page that another session claimed
-  since, and where the links leave the holder in doubt, the page's input waits for a
-  `leaf page claim`. Where the page protocol moved too, the prompt tells the agent to run
+  since. Where the links leave the holder in doubt, or the page's service record changed
+  shape too, the page's input waits for a `leaf page claim`. Where the page protocol moved too, the prompt tells the agent to run
   that.
 - A session that ended under the older Leaf left that Leaf's records standing, so its
   pages stay held until an agent's session takes each over.

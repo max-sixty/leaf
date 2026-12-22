@@ -1117,6 +1117,7 @@ def claim_and_start(
     *,
     prepared_claim: dict | None = None,
     deadline: float | None = None,
+    still: Callable[[], bool] = lambda: True,
 ):
     """Prepare delivery and serving, expose their acquisition, then commit, under
     the page's serving lock (`leases.serving_locked`), which comes after delivery.
@@ -1130,7 +1131,8 @@ def claim_and_start(
     claim it prepared, and holds delivery preparation through this commit: a prompt
     hook, whose payload names the session (`reconnect`). It also passes its own
     `deadline`; a start not ready and confirmed by then, or one that would wait
-    past it for another change to the page's server, is refused.
+    past it for another change to the page's server, is refused. `still` says, under
+    the serving lock, whether the page is still the session's to take back.
     """
     harness = claim_harness(prepared_claim) if prepared_claim else session_harness()
     claim = prepared_claim
@@ -1141,11 +1143,13 @@ def claim_and_start(
     with (
         delivery,
         serving_locked(page_dir, deadline=deadline),
-        _starting_server(
-            page_dir, harness=harness, acquire=True, claim=claim, deadline=deadline
-        ) as ready,
     ):
-        yield ready
+        if not still():
+            raise Refused("another session has taken the page, or it was released")
+        with _starting_server(
+            page_dir, harness=harness, acquire=True, claim=claim, deadline=deadline
+        ) as ready:
+            yield ready
 
 
 def start_page(

@@ -127,6 +127,11 @@ HELD_RELEASE = """(() => {
     if (window.__held && touch(event))
       Object.defineProperty(event, "isPrimary", { value: false });
   }, true);
+  // A finger dragging a selection's handle sends the page no mouse event either.
+  for (const type of ["mousedown", "mouseup", "click"])
+    addEventListener(type, (event) => {
+      if (window.__dragging) event.stopImmediatePropagation();
+    }, true);
   addEventListener("mouseup", () => getSelection().removeAllRanges(), true);
 })()"""
 
@@ -140,6 +145,7 @@ def test_words_a_finger_selects_are_offered_before_it_lifts(iphone, serve):
         context=iphone,
         init_script=HELD_RELEASE,
     )
+    page.evaluate("window.__dragging = true")
     page.locator("#passage").tap()
     page.evaluate("""() => {
       const words = document.querySelector("#passage").firstChild;

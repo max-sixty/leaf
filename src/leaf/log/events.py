@@ -992,7 +992,9 @@ def restated_reading(action: dict, restated: set) -> dict | None:
         "depends": [i for i in meaning["depends"] if i not in restated],
     }
     reading["facts"] = {
-        key: {i: words for i, words in action["facts"][key].items() if i not in restated}
+        key: {
+            i: words for i, words in action["facts"][key].items() if i not in restated
+        }
         for key in ("says", "names")
     }
     return reading

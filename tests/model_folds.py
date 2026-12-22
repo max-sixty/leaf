@@ -320,7 +320,9 @@ def _fold(
                 }
             )
             continue
-        log.append(admitted_event(door, log, over_current_words(log, {**stamped, **command})))
+        log.append(
+            admitted_event(door, log, over_current_words(log, {**stamped, **command}))
+        )
     activate(max(parsed))
     active_revision = max(parsed)
     active = document_descriptor(

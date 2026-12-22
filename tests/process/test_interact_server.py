@@ -2296,9 +2296,7 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
         presence_model.presence(page_dir, events),
         cleanup_model.now_iso(),
     )
-    views = served_browser.browser_state(
-        readings, events, 2, {1, 2}, work
-    )[0]["views"]
+    views = served_browser.browser_state(readings, events, 2, {1, 2}, work)[0]["views"]
 
     def offered(revision):
         return [item["event"]["id"] for item in views[str(revision)]["undo"]]

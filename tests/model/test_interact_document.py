@@ -4245,7 +4245,9 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
                 read_page(page_dir, events), include_history=True
             ).state
             state = agent_state_model.page_state(page_dir, events)
-            thread = agent_state_model.page_state(page_dir, events, target=comment["id"])
+            thread = agent_state_model.page_state(
+                page_dir, events, target=comment["id"]
+            )
         assert '"facts"' not in json.dumps(served)
         browser = served["browser"]
         return {

@@ -709,9 +709,7 @@ def test_a_delivered_gesture_on_a_sent_widget_carries_its_thread(page_dir, capsy
     assert shown[0]["names"] == {"m-cap": "Cap retries"}
     # The line that wakes the session quotes the pick in the same words.
     assert (
-        delivery_model.quoted_input(
-            events_model.read_events(page_dir), [chose]
-        )
+        delivery_model.quoted_input(events_model.read_events(page_dir), [chose])
         == "The user chose “Cap retries Bound retry load.”"
     )
 
@@ -776,9 +774,7 @@ def test_the_waking_line_quotes_a_long_message_whole(page_dir):
     wrote = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": text}
     )
-    assert delivery_model.quoted_input(
-        events_model.read_events(page_dir), [wrote]
-    ) == (
+    assert delivery_model.quoted_input(events_model.read_events(page_dir), [wrote]) == (
         f"The user wrote “{request}Actually, don't merge it: I want to read the diff"
         " first.”"
     )

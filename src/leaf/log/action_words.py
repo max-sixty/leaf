@@ -23,7 +23,7 @@ On an action or report (`widget_facts`):
 - `sent` is false where the verb records work the user hasn't sent (`$verbs.unsent`), as
   the document they acted in declared it.
 
-On a message or a rewrite of one (`message_facts`):
+On a message or a rewrite of one (`event_contracts.recorded_facts`):
 
 - `element` is the element its anchor names (`described`), so a thread about the
   element, or moved onto it off words a revision rewrote (`moved`), names it after a
@@ -96,62 +96,63 @@ def widget_facts(
 ) -> dict:
     """The `facts` of an action or report made in `reading`'s document, whose state just
     before it is `projection`."""
-    widget, meaning = event["widget"], event["meaning"]
-    entry = reading.registry[reading.document.by_id[widget]["tag"]]
-    unsent = {"sent": False} if entry["verbs"][event["verb"]].get("unsent") else {}
+    widget, meaning, by_id = event["widget"], event["meaning"], reading.document.by_id
+    entry = reading.registry[by_id[widget]["tag"]]
     value = (entry.get("awaits") or {}).get("value")
     spec = entry["verbs"].get(value) or {}
     if (
-        "answer" not in meaning
-        or event["verb"] == value
-        or spec.get("unit") != "widget"
-        or (spec.get("record") or {}).get("kind") != "attribute"
+        "answer" in meaning
+        and event["verb"] != value
+        and spec.get("unit") == "widget"
+        and (spec.get("record") or {}).get("kind") == "attribute"
     ):
-        return {**_words(event, meaning["depends"], reading, projection), **unsent}
-    if held := projection.actions.get((widget, widget, value)):
-        pick, _spec = held
-        picked = sorted(pick["detail"]["value"])
-        return {
-            "picked": picked,
-            **{
-                key: {i: words for i, words in pick["facts"][key].items() if i in picked}
+        if held := projection.actions.get((widget, widget, value)):
+            pick, _spec = held
+            picked = sorted(pick["detail"]["value"])
+            said = {
+                key: {
+                    i: words for i, words in pick["facts"][key].items() if i in picked
+                }
                 for key in ("says", "names")
-            },
+            }
+        else:
+            marks = attribute_marks(by_id, reading.spoken, reading.registry)
+            picked = markup_value(widget, spec, by_id, marks)
+            said = _said(widget, picked, reading, {})
+        facts = {**said, "picked": picked}
+    else:
+        # The children the user wrote: those in force, and the one this action creates.
+        written = {
+            unit: child["facts"]["says"].get(unit, "")
+            for (_widget, unit, _verb), (child, spec) in projection.actions.items()
+            if spec.get("creates")
         }
-    by_id = reading.document.by_id
-    marks = attribute_marks(by_id, reading.spoken, reading.registry)
-    picked = markup_value(widget, spec, by_id, marks)
-    return {"picked": picked, **_words(event, picked, reading, projection)}
+        if child := created_child(event, meaning["state"]):
+            written[child[0]] = collapse(created_words(child[1]))
+        facts = _said(widget, meaning["depends"], reading, written)
+    if entry["verbs"][event["verb"]].get("unsent"):
+        facts["sent"] = False
+    return facts
 
 
-def _words(
-    event: dict, ids: list[str], reading: SourceReading, projection: StateProjection
-) -> dict:
-    """What `ids`, the elements `event` names, say and are called."""
-    widget, spoken = event["widget"], reading.spoken
-    said = {i: spoken[i].words for i in ids if i in spoken}
-    enclosing = {outer for i in said for outer in spoken[i].within[:-1]}
-    # The children the user wrote: the one this action creates, and those in force.
-    written = {
-        unit: child["facts"]["says"][unit]
-        for (_widget, unit, _verb), (child, spec) in projection.actions.items()
-        if spec.get("creates")
-    }
-    if child := created_child(event, event["meaning"]["state"]):
-        written[child[0]] = collapse(created_words(child[1]))
-    if added := {i: written[i] for i in ids if i not in said and written.get(i)}:
+def _said(widget: str, ids: list[str], reading: SourceReading, written: dict) -> dict:
+    """What `ids`, elements an event on `widget` names, say and are called. `written`
+    holds the words of the children the user wrote, by id."""
+    spoken = reading.spoken
+    words = {i: spoken[i].words for i in ids if i in spoken}
+    enclosing = {outer for i in words for outer in spoken[i].within[:-1]}
+    if added := {i: written[i] for i in ids if i not in words and written.get(i)}:
+        words |= added
         enclosing.add(widget)
-        said |= added
-    called = element_names(reading, ids)
-    says = {i: words for i, words in said.items() if words and i not in enclosing}
+    says = {i: said for i, said in words.items() if said and i not in enclosing}
+    # An enclosing element that a move names goes by its words where it has no name.
+    called = {**words, **element_names(reading, ids)}
     return {
         "says": says,
         "names": {
             i: name
-            for i, words in said.items()
-            if (name := called.get(i) or words) != says.get(i)
-            and name
-            and not (i == widget and i in enclosing)
+            for i, name in called.items()
+            if name and name != says.get(i) and not (i == widget and i in enclosing)
         },
     }
 

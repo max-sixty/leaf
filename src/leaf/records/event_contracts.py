@@ -15,7 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import described, element_names
+from leaf.log.action_words import described, element_names, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -46,6 +46,7 @@ from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
+from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     created_child,
     detail_schema,
@@ -826,18 +827,28 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
     return None
 
 
-def message_facts(event: dict, readings: AdmissionReadings) -> dict:
-    """The `facts` of a message or a rewrite of one (`action_words`), empty where it
-    has none. A message on a datum or on no element names no element."""
+def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
+    """The `facts` the event is logged with (`action_words`), read from the document it
+    was made in; empty where it has none."""
+    kind = event["kind"]
+    if kind in verb_writers():
+        if event["meaning"]["scope"] == "page":
+            page = readings.page(event["revision"])
+            return widget_facts(event, page.reading, page.projection)
+        thread = readings.thread
+        message = thread.structure.message_by_widget[event["widget"]]
+        fragment = thread.structure.fragments[message]
+        reading = SourceReading(fragment, readings.registry)
+        return widget_facts(event, reading, thread.projection)
     facts: dict = {}
-    anchor = event.get("anchor") or {}
     if viewing := event.get("viewing"):
-        reading = readings.page(event["revision"]).reading
-        facts["names"] = element_names(reading, viewing)
+        page = readings.page(event["revision"])
+        facts["names"] = element_names(page.reading, viewing)
+    anchor = event.get("anchor") or {}
     if anchor.get("element") and "datum" not in anchor:
-        reading = readings.page(event["revision"]).reading
-        facts["element"] = described(reading, anchor["element"])
-    if event["author"] == "user":
+        page = readings.page(event["revision"])
+        facts["element"] = described(page.reading, anchor["element"])
+    if event["author"] == "user" and kind in ("comment", "reply", "edit"):
         facts["unsent"] = unsent_work(event, readings)
     return {key: fact for key, fact in facts.items() if fact}
 
@@ -890,9 +901,7 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     if kind in verb_writers():
         event = admit_widget_event(view.document(event["revision"]), event, readings)
-    if kind in ("comment", "reply", "edit") and (
-        facts := message_facts(event, readings)
-    ):
+    if facts := recorded_facts(event, readings):
         event = {**event, "facts": facts}
     if opens_on_newest(event):
         # The revision the task was opened against, so views of older revisions

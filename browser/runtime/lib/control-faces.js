@@ -108,10 +108,8 @@
      which nothing but the keys or assistive technology reaches, so any focus on it
      rings its target and brings the target into view (features/details-shelf.js).
 
-   A holder whose presses join into one control says so with `data-lf-joined`, as a
-   block's toolbar of marks does: each press in it is square
-   where it meets the next, rings inside its edge, and takes the holder's rounding where
-   it meets the holder's corners (controls.css).
+   A toolbar whose marks join into one control says so with `data-lf-joined`, as a
+   block's does (controls.css).
 
    A difference that was only a past choice is not a role: a symbol once came bordered
    in some widgets and quiet in others, a word framed in some, quiet in others and a

@@ -164,12 +164,12 @@ Read `references/handoff.md` to serve the page and end that turn.
 
 ## Respond to input
 
-The user waits for your words first, and an edit takes minutes to write. So as soon as you
-know the answer to a question or an objection, say it where they wrote, before you design or
-write the edit it calls for: in chat, as text ahead of your next command. Say what you have
-found, and leave what the edit may turn up for your last words. A change they asked for is
-its own answer, so save it to their page as soon as it is written. Tests, checks and further
-digging come after that, and only where they could change what you gave them.
+The user waits for your words first. As soon as you know the answer to a question or an
+objection, say it where they wrote, before you design or write the edit it calls for: in
+chat, as text ahead of your next command. A change they asked for is its own answer, so
+save it to their page as soon as it is written. Tests, checks and further digging come
+after that, and only where they could change what you gave them. They have the page open,
+so end the turn with its URL and a line on what neither the page nor your first words say.
 
 A comment or a press on the page arrives as a delivery. Each event's `handling` says how
 to answer it, with the commands to run, and a command's `--help` gives its flags. Those

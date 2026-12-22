@@ -876,11 +876,7 @@ const REST = 120;
  *  - A finger's swipe that starts on a grip moves nothing, where `Sortable` drags at once.
  *
  *  Changed args let go of a press, so the board changes them for these (`refuse`). The
- *  first goes if a card drags by its words too, and the second if a swipe may drag.
- *
- *  `Sortable` reads the slot as the pointer moves and as it lets go, so after a wheel's
- *  scroll the mark stays where it was until the pointer moves. A scroll that repeated the
- *  last move would cut the scroll short in WebKit. */
+ *  first goes if a card drags by its words too, and the second if a swipe may drag. */
 const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =>
   Stream.callback         ((queue) =>
     Effect.gen(function* () {

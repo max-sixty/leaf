@@ -605,30 +605,73 @@ def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
     assert not posts
 
 
-def test_a_card_lands_under_the_pointer_after_a_scroll(browser, serve):
-    """A user can scroll the page with a card in hand. Let go without another move, the
-    card lands where the pointer is now, not where it was before the scroll."""
-    page = open_page(browser, serve(TALL_BOARD_PAGE))
+# The slot the line marks, the one the words name, and the one under a pointer at `y`,
+# each counted among the column's other cards.
+SLOTS = """(column, y) => {
+  const cards = [...column.querySelectorAll(":scope > lf-card:not(.lf-inhand)")];
+  const before = cards.findIndex((card) => card.matches(".lf-lands-before"));
+  const { lfHand } = column.querySelector(".lf-inhand").dataset;
+  return {
+    line: cards.at(-1).matches(".lf-lands-after") ? cards.length : before,
+    words: Number(/position (\\d+)/.exec(lfHand)?.[1]) - 1,
+    pointer: cards.filter((card) => {
+      const { top, height } = card.getBoundingClientRect();
+      return top + height / 2 < y;
+    }).length,
+  };
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_card_lands_where_the_line_says_whatever_moved_under_the_pointer(
+    engine, request, serve, subtests
+):
+    """A user scrolls with a card in hand, and the line and the words at the pointer say
+    the slot now under it. Where the page grows above the board instead, they stay."""
+    source = TALL_BOARD_PAGE.replace("<lf-board", '<p id="above">Above</p><lf-board', 1)
+    page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 390, 500)
-    x, y = centre(page.locator("#sq-card-0 .lf-grip"))
-    page.mouse.move(x, y)
-    page.mouse.down()
-    # Into the middle of the window, clear of the edges that scroll by themselves.
-    page.mouse.move(x, 250, steps=8)
-    expect(page.locator(".lf-inhand")).to_have_count(1)
-    page.mouse.wheel(0, 300)
-    page.wait_for_function("scrollY > 0")
-    scroll_settled(page)
-    above = page.locator("#sq-col-0 > lf-card").evaluate_all(
-        """cards => cards.slice(1).filter(card => {
-          const box = card.getBoundingClientRect();
-          return box.top + box.height / 2 < 250;
-        }).length"""
-    )
-    assert above > 1
-    with sending(page, "the drop"):
-        page.mouse.up()
-    expect(page.locator("#sq-col-0 > lf-card").nth(above)).to_have_id("sq-card-0")
+    column = page.locator("#sq-col-0")
+
+    def page_scrolls():
+        page.mouse.wheel(0, 260)
+        page.wait_for_function("scrollY > 0")
+        scroll_settled(page)
+
+    def column_scrolls():
+        page.mouse.wheel(0, 160)
+        page.wait_for_function("document.querySelector('#sq-col-0').scrollTop > 0")
+        scroll_settled(page, scroller="#sq-col-0")
+
+    def grows():
+        page.locator("#above").evaluate("p => { p.style.blockSize = '140px'; }")
+
+    # Clear of the edges that scroll by themselves.
+    y = 420
+    for what, style, moves in (
+        ("the page scrolls", "", page_scrolls),
+        ("the column scrolls", "max-block-size: 380px; overflow-y: auto", column_scrolls),
+        ("the page grows above the board", "", grows),
+    ):
+        with subtests.test(what):
+            page.evaluate("scrollTo(0, 0)")
+            column.evaluate("(el, style) => { el.style.cssText = style; }", style)
+            card = column.locator("lf-card").first.get_attribute("id")
+            x, start = centre(page.locator(f"#{card} .lf-grip"))
+            page.mouse.move(x, start)
+            page.mouse.down()
+            page.mouse.move(x, y, steps=8)
+            expect(page.locator(".lf-lands-before, .lf-lands-after")).to_have_count(1)
+            before = column.evaluate(SLOTS, y)
+            moves()
+            rendered(page)
+            now = column.evaluate(SLOTS, y)
+            with sending(page, "the drop"):
+                page.mouse.up()
+            assert now["pointer"] != before["pointer"], (before, now)
+            under = before if moves is grows else now
+            assert now["line"] == now["words"] == under["pointer"], (before, now)
+            expect(column.locator("lf-card").nth(now["line"])).to_have_id(card)
 
 
 def test_a_mouse_on_a_card_s_words_selects_them(browser, serve):

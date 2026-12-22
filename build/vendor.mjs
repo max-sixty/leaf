@@ -375,6 +375,14 @@ const bundles = {
   //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
   //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
   //   Removed by Effect's `settle` truncating `born` (not filed).
+  //
+  // Works around Effect: a dropped row lands away from its marked place.
+  //   `sortableDrag.js`: `Sortable` reads the slot under the pointer as the pointer moves
+  //   and again as it lets go, so a scroll, or content arriving above, leaves the marked
+  //   place behind and then drops the row at another. One seam reads the slot as anything
+  //   scrolls, and the other drops at the marked place unless the pointer itself moved.
+  //   Reading it every frame instead loses wheel ticks in WebKit. Removed by Effect doing
+  //   both (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -554,6 +562,24 @@ const bundles = {
               '    fail(owner, "view", Cause.die(error));\n  } finally {\n    born.length = from;\n    slot = outer;\n  }\n};\nconst noContent',
               "Effect UI settle stack",
             ),
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/kit\/internal\/sortableDrag\.js$/,
+        edit: (source) =>
+          seam(
+            seam(
+              source,
+              'document.addEventListener("selectionchange", unselect, signal);',
+              'document.addEventListener("selectionchange", unselect, signal);\n' +
+                '      document.addEventListener("scroll", () => {\n' +
+                '        if (self.phase === "dragging") follow();\n' +
+                "      }, { ...signal, capture: true });",
+              "Effect UI drag under a still pointer",
+            ),
+            '      if (self.phase === "dragging") {\n        x = up.clientX;',
+            '      if (self.phase === "dragging" && (x !== up.clientX || y !== up.clientY)) {\n        x = up.clientX;',
+            "Effect UI drop at the marked place",
           ),
       },
       patches("effect-ui-atom-batch.patch"),

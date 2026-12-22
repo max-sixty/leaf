@@ -3,6 +3,7 @@ drafts, sending a choice, quoted playgrounds, and their layout in a workspace.""
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from html import escape
 
 import pytest
@@ -14,6 +15,7 @@ from render_cases_navigation import actions
 from render_harness import (
     command_reference_rows,
     consume_browser_errors,
+    delivered,
     displayed,
     holding,
     http_error_console,
@@ -1182,15 +1184,24 @@ def test_a_change_from_another_tab_leaves_the_words_being_typed(
 </script>""",
         )
     )
+    one_user.clock.install()
     page, other = (open_page(browser, url, context=one_user) for _ in range(2))
-    instead = page.get_by_label("Instead")
+    instead, quantity = page.get_by_label("Instead"), page.get_by_label("Quantity")
+    # The note saves a second after its last letter. The clock all but stands until this
+    # tab has the quantity, since a save made without it would put the quantity back.
+    one_user.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     instead.press_sequentially("Two trays")
     for _ in range(5):
         page.keyboard.press("ArrowLeft")
     other.get_by_label("Quantity").fill("3")
-    with sending(other, "the quantity"):
+    with sending(other, "the quantity", until=delivered):
         other.keyboard.press("Tab")
-    expect(page.get_by_label("Quantity")).to_have_value("3")
+    wait_for(
+        lambda: (page.clock.run_for(1), quantity.input_value())[1],
+        lambda value: value == "3",
+        failure="this tab never showed the other's quantity",
+    )
+    one_user.clock.resume()
     expect(instead).to_have_value("Two trays")
     page.keyboard.type("big ")
     expect(instead).to_have_value("Two big trays")

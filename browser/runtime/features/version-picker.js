@@ -312,6 +312,10 @@ function pickerModel(inputs              ) {
         activeLabel: behind ? active.label : null,
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
+      // On the live page a newer revision stands behind it only while it waits for the
+      // user (features/version.js, `prepareActivation`), so the field says what is ready,
+      // in the token the picker names it by, and Open latest takes it.
+      ready: behind && LIVE_ROOT ? `${versionToken(active.version)} is ready` : null,
       news: sourceFailed || behind,
     }),
     rows:

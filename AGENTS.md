@@ -39,9 +39,9 @@ what a change takes from one of them against what sparing them costs every later
   serving Leaf supplies the rest of a page, its runtime, state and rendering, so most
   changes cost its user nothing. A change to a logged event's schema, or to what a logged
   value means, can leave every older page unreadable. So make one for something users
-  gain and never for a tidier name, gather such changes, and bump `$events.protocol`
-  once for them (`src/leaf/layer-registry.md`, "Page protocol", also numbers the records
-  Leaf keeps beside a page). A release opens the pages the release before it wrote, or its
+  gain and never for a tidier name, and land those that are ready before the same
+  release, so that a user's pages break once (`src/leaf/layer-registry.md`, "Page
+  protocol", also numbers the records Leaf keeps beside a page). A release opens the pages the release before it wrote, or its
   notes say which it can't open. A Leaf that can't read a log refuses it rather than
   reading it wrong, leaves its files as they are, and the user's agent writes the page
   anew from what the log says.

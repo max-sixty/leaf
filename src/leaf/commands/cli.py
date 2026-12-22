@@ -284,6 +284,7 @@ class LeafGroup(click.Group):
 
         invocation = extra["obj"]
         outcome = invocation["outcome"]
+        say_apart = stderr_apart()
         refused = False
         status = 0
         findings = ()
@@ -318,7 +319,7 @@ class LeafGroup(click.Group):
         if refused and invocation.get("prints_itself"):
             print(json.dumps(record, ensure_ascii=False), file=sys.stderr)
         elif result is not None or record:
-            if refused and stderr_apart():
+            if refused and say_apart:
                 usage = f"\nusage: {record['usage']}" if "usage" in record else ""
                 print(f"leaf: {record['error']}{usage}", file=sys.stderr, flush=True)
             _stdout_records(invocation)(record)

@@ -27,10 +27,14 @@ def apart(out: int, err: int) -> bool:
 
 
 def stderr_apart() -> bool:
-    """Whether this command's caller has its stderr apart from its stdout. Streams with
-    no descriptor were handed in by a caller in process, which reads both."""
-    if (relayed := os.environ.get(STDERR_APART)) is not None:
+    """Whether this command's caller has its stderr apart from its stdout. Taking the
+    relayed value out of the environment leaves a `leaf` this command runs to read its
+    own streams. Streams with no descriptor were handed in by a caller in process, which
+    reads both, and a stream the caller closed is None."""
+    if (relayed := os.environ.pop(STDERR_APART, None)) is not None:
         return relayed == "1"
+    if sys.stdout is None or sys.stderr is None:
+        return False
     try:
         return apart(sys.stdout.fileno(), sys.stderr.fileno())
     except (io.UnsupportedOperation, OSError):

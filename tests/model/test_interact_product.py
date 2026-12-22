@@ -14,6 +14,7 @@ import pytest
 from interact_support import (
     COMMAND_SUBJECTS,
     FLOW_PAGE,
+    LEAF_COMMAND,
     PAGE,
     PLAN_OPENING,
     ROOT,
@@ -810,16 +811,17 @@ def test_a_body_reads_only_piped_stdin(monkeypatch):
         (">/dev/null", "words"),
         ("| cut -c1-9", "words"),
         (">/dev/null 2>&1", "nothing"),
+        ("2>&-", "json"),
     ],
 )
 def test_a_refusal_survives_a_result_thrown_away(tmp_path, redirect, refusal):
     """An agent that throws a command's result away, or cuts it, still reads why the
     command was refused, on stderr. One whose streams are the same reads the JSON
     alone, so what parses that stream still can. Its shell captures both streams in
-    one place, as a harness's does."""
+    one place, as a harness's does. One that closes stderr has only the JSON."""
     page = tmp_path / "missing"
-    command = [sys.executable, "-m", "leaf", "page", "state", str(page)]
-    shown = subprocess.run(
+    command = [*LEAF_COMMAND, "page", "state", str(page)]
+    done = subprocess.run(
         f"{shlex.join(command)} {redirect}",
         shell=True,
         stdout=subprocess.PIPE,
@@ -827,7 +829,10 @@ def test_a_refusal_survives_a_result_thrown_away(tmp_path, redirect, refusal):
         text=True,
         timeout=STATED_TIMEOUT,
         check=False,
-    ).stdout
+    )
+    shown = done.stdout
+    # A pipeline exits as its last command does.
+    assert done.returncode == (0 if "|" in redirect else 1), shown
     if refusal == "json":
         assert "is not an initialized page" in json.loads(shown)["error"]
     elif refusal == "words":

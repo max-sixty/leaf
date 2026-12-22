@@ -98,6 +98,7 @@ def test_a_bridged_refusal_reads_the_callers_streams(tmp_path, apart):
         text=True,
         check=False,
     )
+    assert refused.returncode == 1, (refused.stdout, refused.stderr)
     assert "is not an initialized page" in json.loads(refused.stdout)["error"]
     assert ("is not an initialized page" in (refused.stderr or "")) == apart
 

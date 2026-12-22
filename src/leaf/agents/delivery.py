@@ -580,7 +580,7 @@ def batch_data(
     work: "WorkState | None" = None,
     whole: bool = False,
 ) -> dict:
-    """Capture one complete ordered page batch, less the address of each answer it
+    """Capture one complete ordered page batch, less the reference of each answer it
     owes, which `freeze_delivery` writes, by the page's work (`presence.read_work`),
     `work` where the caller has already read it. Everything a delivery reads of the
     page is read here, in the guard its caller holds around that page
@@ -801,25 +801,6 @@ def handled(batch: dict, registry: dict | None) -> dict:
     }
 
 
-def addressed(batch: dict, delivery_id: str, batch_index: int) -> dict:
-    """One captured batch with the exact reference of each answer it owes."""
-    return {
-        **batch,
-        "events": [
-            {
-                **event,
-                "answer": {
-                    **event["answer"],
-                    "ref": f"{delivery_id}:{batch_index}:{event['id']}",
-                },
-            }
-            if "answer" in event
-            else event
-            for event in batch["events"]
-        ],
-    }
-
-
 def envelope(
     delivery_id: str,
     created_at: float,
@@ -827,15 +808,24 @@ def envelope(
     *,
     acknowledge: str | None = None,
 ) -> dict:
-    """The envelope `freeze_delivery` stores, around `batches` as `addressed` left
-    them, each kept to the fields a delivered batch declares."""
+    """The envelope `freeze_delivery` stores, around `batches` as `handled` left them,
+    each kept to the fields a delivered batch declares, with the exact reference of
+    each answer it owes."""
+
+    def addressed(index: int, event: dict) -> dict:
+        if "answer" not in event:
+            return event
+        ref = f"{delivery_id}:{index}:{event['id']}"
+        return {**event, "answer": {**event["answer"], "ref": ref}}
+
     return {
         "id": delivery_id,
         "created_at": created_at,
         "acknowledge": acknowledge,
         "batches": [
             {field: batch[field] for field in _BATCH["properties"] if field in batch}
-            for batch in batches
+            | {"events": [addressed(index, event) for event in batch["events"]]}
+            for index, batch in enumerate(batches)
         ],
     }
 
@@ -861,10 +851,7 @@ def freeze_delivery(
     payload = envelope(
         delivery_id,
         created_at if created_at is not None else time.time(),
-        [
-            addressed(batch, delivery_id, index)
-            for index, batch in enumerate(batches)
-        ],
+        list(batches),
         acknowledge=acknowledge(delivery_id) if acknowledge else None,
     )
     if supplied and DELIVERY.file(path).exists():

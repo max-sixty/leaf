@@ -54,9 +54,7 @@ class PageUnreadable(Refused):
 
     def __init__(self, reason: str, page_dir: Path, *, damaged: bool = False):
         repair = (
-            "The next hook after the repair hands over what the user said there. "
-            "Leaving the package out is no repair, since the page's versions so far "
-            "were written with it."
+            "The next hook after the repair hands over what the user said there."
             if damaged
             else "If an earlier Leaf wrote the events this one can't read, write the "
             "page into a new directory, restating what its log leaves open, hand over "

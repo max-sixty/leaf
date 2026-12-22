@@ -3002,7 +3002,7 @@ def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
     delivery = delivery_model.envelope(
         "0" * 16,
         1_700_000_000.123456,
-        [delivery_model.addressed(batch, "0" * 16, 0)],
+        [batch],
         acknowledge=delivery_model.pointer_acknowledgement("0" * 16),
     )
     base = len(

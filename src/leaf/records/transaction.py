@@ -302,7 +302,9 @@ def _refused_layer(page_dir: Path) -> Refused | None:
 
     try:
         for revision in list_revisions(page_dir):
-            selected_layer(read_revision(page_dir, revision).manifest["layer"], page_dir)
+            selected_layer(
+                read_revision(page_dir, revision).manifest["layer"], page_dir
+            )
     except Refused as refused:
         return refused
     except Exception:

@@ -25,10 +25,10 @@ sys.path.insert(0, str(FAULTS))
 asked = sys.argv[1:]
 sys.argv = [sys.argv[0], "control"]
 
-import matrix  # noqa: E402  (runs the control case once, as a check of the setup)
-from lab import BASE, NOTE, leaf, package  # noqa: E402
+import matrix
+from lab import BASE, NOTE, leaf, package
 
-from leaf.records.revisioning import activate_source  # noqa: E402
+from leaf.records.revisioning import activate_source
 
 SAY = os.environ.get("SAY")
 REPAIR = os.environ.get("REPAIR", "source")
@@ -119,7 +119,7 @@ def run(case):
     source, chosen = sources / "verdict", selected
     if REPAIR == "empty":
         source = BASE / name / "empty" / "verdict"
-        package(source, {})
+        package(source, {"lf-verdict": {"description": "Gone.", "example": "<lf-verdict id=\"v\"></lf-verdict>"}} if case.startswith("page declaration") else {})
         chosen = ["reading", f"./{source.relative_to(BASE)}", fine]
     if REPAIR == "drop":
         body = matrix.MARKUP.replace('<lf-verdict id="v"></lf-verdict>', "")
@@ -136,6 +136,14 @@ def run(case):
     elif installed:
         repaired = leaf("package", "install", source)
     else:
+        repaired = init(broken, chosen)
+    if repaired.returncode and case.startswith("page declaration"):
+        # The refusal names page/registry.json's own mention of the lost widget.
+        (broken / "page" / "registry.json").write_text(
+            json.dumps(
+                {"lf-mine": {"description": "Mine.", "example": "<lf-mine></lf-mine>"}}
+            )
+        )
         repaired = init(broken, chosen)
     after, again = heard(session)
     if SAY:
@@ -163,8 +171,7 @@ for case in cases:
         run(case)
     except Exception as error:  # a reproduction reports what stopped it
         rows.append(
-            [case, f"stopped: {type(error).__name__}: {str(error)[-300:]}"]
-            + [""] * 8
+            [case, f"stopped: {type(error).__name__}: {str(error)[-300:]}"] + [""] * 8
         )
 print()
 heads = [
@@ -182,5 +189,7 @@ heads = [
 print(f"repair: {REPAIR}\n\n| " + " | ".join(heads) + " |")
 print("|" + " --- |" * len(heads))
 for row in rows:
-    said = [{True: "yes", False: "no"}.get(x, x) if isinstance(x, bool) else x for x in row]
+    said = [
+        {True: "yes", False: "no"}.get(x, x) if isinstance(x, bool) else x for x in row
+    ]
     print("| " + " | ".join(map(str, said)) + " |")

@@ -3126,7 +3126,7 @@ def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
     assert handed(broken, sent["id"])
 
 
-def test_a_fault_of_leafs_reads_as_one_on_a_page_whose_packages_hold(
+def test_a_fault_of_leaves_reads_as_one_on_a_page_whose_packages_hold(
     claimed, printing, tmp_path, capsys, monkeypatch
 ):
     """A reading that fails for a reason of Leaf's own is named as that, rather than

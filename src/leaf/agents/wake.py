@@ -429,7 +429,10 @@ def wake_session(session_id: str) -> None:
     no watch holding the lease, skipping a page gone or one this Leaf can't read
     (`refusals.PageUnreadable`)."""
     for page_dir in held_pages(session_id):
-        with contextlib.suppress(FileNotFoundError, PageUnreadable), reading_page(page_dir):
+        with (
+            contextlib.suppress(FileNotFoundError, PageUnreadable),
+            reading_page(page_dir),
+        ):
             wake_pending_page(page_dir)
     wake_queued(session_id)
 

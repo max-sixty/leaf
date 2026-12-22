@@ -1616,9 +1616,10 @@ _TEXT = {
         lambda at, v: (
             f"this Leaf cannot compose the page's layer: {v['error']}; repair the"
             " package at its source, or where that is gone put a directory of its name"
-            " whose registry.json is `{}` in its place. Then select the page's packages"
-            " again with `leaf page init --package`, or for a package selected by name"
-            " run `leaf package install`"
+            " in its place, whose registry.json is `{}` or declares each element of it"
+            " that page/registry.json names. Then select the page's packages again with"
+            " `leaf page init --package`, or for a package selected by name run"
+            " `leaf package install`"
         ),
     ),
     "no-layer": _refuses(

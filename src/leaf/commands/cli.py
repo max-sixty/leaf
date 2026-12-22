@@ -846,7 +846,8 @@ def export(
 
     The file is the page as it stands, drawn by the host's browser: its markup, each
     widget in its current state, and its images and fonts, with no script, so it reads
-    the same with scripts off. --runtime instead carries Leaf's runtime, which runs
+    the same with scripts off. It shows every tab and card, one after another, since
+    nothing in it could open another. --runtime instead carries Leaf's runtime, which runs
     against the captured state with no Leaf server or host behind it, so its reader
     can operate the widgets; it needs no browser, and makes the file megabytes larger.
     Either way it holds the page and the decisions recorded on its widgets, and

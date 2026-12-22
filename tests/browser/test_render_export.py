@@ -391,6 +391,155 @@ plot.fillRect(0, 0, 30, 20);
     )
 
 
+def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):
+    """Nothing in the default file can open another tab or card, so it shows them all, one
+    after another under their names, each with what its content draws once shown, and
+    leaves out the controls that would have opened them. A view the page shuts again while
+    the file is being drawn shows too."""
+    card = (
+        '<lf-group id="{0}" label="{1}"><h3>{1}</h3><lf-options id="{0}-pick">'
+        '<lf-option id="{0}-yes">Yes, {0}</lf-option>'
+        '<lf-option id="{0}-no">No, {0}</lf-option></lf-options></lf-group>'
+    )
+    serve(
+        leaf_page(
+            "Every view",
+            '<h1>Every view</h1><section><lf-tabs id="plans">'
+            '<lf-tab id="redis" label="Keep Redis"><p>No new service.</p></lf-tab>'
+            '<lf-tab id="postgres" label="Move to Postgres">'
+            '<lf-chart id="load"><pre>{ariaLabel: "Load by plan", '
+            "marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart></lf-tab>"
+            '<lf-tab id="later" label="Decide later"><p id="late">Not drawn</p></lf-tab>'
+            "</lf-tabs></section>"
+            '<lf-tabs id="queue" list="side">'
+            '<lf-tab id="canary" label="Canary" group="Noise"><p>Mute it.</p></lf-tab>'
+            '<lf-tab id="lag" label="Export lag" group="Real"><p>Keep it.</p></lf-tab>'
+            "</lf-tabs>"
+            f'<lf-deck id="deck">{card.format("store", "Which store?")}'
+            f"{card.format('notes', 'Post the notes?')}</lf-deck>",
+            head='<script type="module" src="/page/draw.js"></script>',
+        ),
+        page_files={
+            "draw.js": """
+const late = document.querySelector("#late");
+new ResizeObserver(() => {
+  if (!late.offsetWidth) return;
+  late.textContent = "Drawn on showing";
+  late.closest("lf-tab").hidden = true;
+}).observe(late);
+""",
+        },
+    )
+    out = tmp_path / "views.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    for words in (
+        "No new service.",
+        "Drawn on showing",
+        "Mute it.",
+        "Keep it.",
+        "Yes, store",
+        "Yes, notes",
+    ):
+        expect(page.get_by_text(words, exact=True)).to_be_visible()
+    chart = page.locator("#load svg[role=img]")
+    expect(chart).to_be_visible()
+    assert (
+        chart.bounding_box()["width"]
+        == page.locator("#postgres").bounding_box()["width"]
+    )
+    # Chromium reads the strings of one name back joined, and other engines apart.
+    assert page.locator("lf-tab").evaluate_all(
+        "tabs => tabs.map((tab) => getComputedStyle(tab, '::before').content"
+        ".replaceAll('\" \"', ''))"
+    ) == [
+        '"Keep Redis"',
+        '"Move to Postgres"',
+        '"Decide later"',
+        '"Noise · Canary"',
+        '"Real · Export lag"',
+    ]
+    expect(page.locator("[role=tab], .lf-tabbar, .lf-deck-bar")).to_have_count(0)
+
+
+def test_an_export_without_scripts_opens_views_and_shuts_folds_inside_each_other(
+    browser, serve, tmp_path
+):
+    """However views and disclosures nest, the default file shows every view and leaves
+    each disclosure as the page had it, for its reader to open."""
+    serve(
+        leaf_page(
+            "Nesting",
+            "<h1>Nesting</h1><details><summary>Regions</summary>"
+            '<lf-tabs id="regions">'
+            '<lf-tab id="eu" label="Europe"><p>Europe words.</p></lf-tab>'
+            '<lf-tab id="us" label="America"><p>America words.</p></lf-tab>'
+            '</lf-tabs></details><section><lf-tabs id="outer">'
+            '<lf-tab id="plan" label="Plan"><p>Plan words.</p></lf-tab>'
+            '<lf-tab id="rest" label="Rest">'
+            "<details><summary>Aside</summary><p>Aside words.</p></details>"
+            '<lf-tabs id="inner">'
+            '<lf-tab id="before" label="Before"><p>Before words.</p></lf-tab>'
+            '<lf-tab id="after" label="After"><p>After words.</p></lf-tab></lf-tabs>'
+            '<lf-deck id="deck">'
+            '<lf-group id="one" label="One?"><p>First card.</p></lf-group>'
+            '<lf-group id="two" label="Two?"><p>Second card.</p></lf-group></lf-deck>'
+            "</lf-tab></lf-tabs></section>",
+        )
+    )
+    out = tmp_path / "nesting.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    def seen(*words):
+        for word in words:
+            expect(page.get_by_text(word, exact=True)).to_be_visible()
+
+    seen("Plan words.", "Before words.", "After words.", "First card.", "Second card.")
+    for summary, inside in (
+        ("Regions", ("Europe words.", "America words.")),
+        ("Aside", ("Aside words.",)),
+    ):
+        for word in inside:
+            expect(page.get_by_text(word, exact=True)).to_be_hidden()
+        page.get_by_text(summary, exact=True).click()
+        seen(*inside)
+
+
+def test_an_export_without_scripts_links_its_contents_to_every_heading(
+    browser, serve, tmp_path
+):
+    """A contents link reaches its heading in the default file whether or not the author
+    gave the heading an id, though no script is left to scroll there."""
+    filler = '<div style="height: 1500px"></div>'
+    serve(
+        leaf_page(
+            "Contents",
+            '<h1>Contents</h1><lf-toc id="toc"></lf-toc>'
+            f'<h2 id="heading-1">Named</h2>{filler}<h2>Unnamed</h2>{filler}'
+            f"<h2>Unnamed too</h2>{filler}",
+        )
+    )
+    out = tmp_path / "contents.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    context = browser.new_context(
+        java_script_enabled=False, viewport={"width": 390, "height": 800}
+    )
+    for name in ("Named", "Unnamed", "Unnamed too"):
+        page = context.new_page()
+        page.goto(out.as_uri(), wait_until="load")
+        page.locator("lf-toc summary").click()
+        page.get_by_role("link", name=name, exact=True).click()
+        heading = page.get_by_role("heading", name=name, exact=True)
+        expect(heading).to_be_in_viewport()
+        assert heading.bounding_box()["y"] < 200
+
+
 def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_path):
     """Each source reaches the widget bound to it, an unopened tab's and an unopened
     diff file's too, from one file with no host."""

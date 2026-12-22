@@ -63,7 +63,8 @@ import json
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import count
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -78,6 +79,7 @@ from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction
 from leaf.serving.revision_delivery import (
     Delivery,
+    attribute_insertion,
     compose_document,
     json_script,
     rebase_css,
@@ -102,7 +104,7 @@ from leaf.source.revision_artifact import (
     read_revision,
 )
 from leaf.source.runtime_selection import executing
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import SourceDocument, source_index, splice
 
 ResourceReader = Callable[[str], Resource]
 
@@ -535,6 +537,22 @@ def export_document(
     return fallback[:body] + note + f"<script>{bootstrap}</script>" + fallback[body:]
 
 
+def _addressed(document: SourceDocument) -> str:
+    """`document`'s markup with an id on each heading that has none. A contents list links
+    to a heading by its id and scrolls to one without an id by script, which the default
+    file leaves out."""
+    taken = set(document.all_ids)
+    ids = (name for n in count(1) if (name := f"heading-{n}") not in taken)
+    index = source_index(document.html)
+    edits = []
+    for heading in document.tree.select("h1, h2, h3, h4, h5, h6"):
+        if heading.attrs.get("id") or heading.closest("template"):
+            continue
+        at = attribute_insertion(heading, index)
+        edits.append((at, at, f' id="{next(ids)}"'))
+    return splice(document.html, edits)
+
+
 def static_document(bundle: str) -> str:
     """The page `bundle` (`export_document`) draws, as one file with no script.
 
@@ -637,6 +655,8 @@ def cmd_export(
         page_dir,
         source=snapshot,
     ).page_state(revision)
+    if not runtime:
+        artifact = replace(artifact, html=_addressed(document).encode())
     html = export_document(
         artifact,
         document,

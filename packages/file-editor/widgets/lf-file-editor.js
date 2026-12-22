@@ -1,4 +1,4 @@
-/* Compiled from lf-file-editor.ts by build/typescript.mjs; edit that file. */ /* The explicitly bound UTF-8 files `binding` names, one open at a time. Their
+/* Compiled from lf-file-editor.ts by build/typescript.mjs; edit that file. */ /* The explicitly bound UTF-8 files `source` names, one open at a time. Their
  * authoritative bytes live on disk, outside Leaf's event log; this owner keeps only
  * each file's editing buffer, acknowledged file revision and recoverable tab-local
  * draft. CodeMirror owns editing mechanics.
@@ -1323,7 +1323,7 @@ const FileEditorHost = Html.component({
   reads: {
     bound: {
       provider: BoundFiles,
-      select: (_model, props) => props.attrs?.binding ?? "",
+      select: (_model, props) => props.attrs?.source ?? "",
     },
   },
 }).make({

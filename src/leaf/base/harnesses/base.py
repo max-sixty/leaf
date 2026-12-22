@@ -203,12 +203,6 @@ class Harness:
         turn under `turn_id`, where it names one."""
         return payload
 
-    @classmethod
-    def hook_empty(cls, event: str) -> dict | None:
-        """The JSON output a hook prints when it has nothing to inject into `event`,
-        or None where empty stdout is the harness's no-op."""
-        return None
-
     def reconcile_turn(self, payload: dict, expected: dict | None) -> dict | None:
         """The session's lifecycle as a hook goes on to read it, from `expected`, the
         record as the hook found it. A harness that records turns its hooks never

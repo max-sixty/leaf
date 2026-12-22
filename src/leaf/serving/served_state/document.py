@@ -49,7 +49,7 @@ def browser_undo_candidates(
     stays on the list for the exact control that names it, as a reaction's chip or
     mark does, but a message with words, which no exact control names, is listed only
     while it is the newest undoable event: an older one is deleted by rewriting it to no
-    words (events.md, "Undo").
+    words (events.md, "Messages").
 
     The head carries `action`, what an action did in its own document's words
     (`ActionWords.action`), so `z` names what it takes in every tab and after a

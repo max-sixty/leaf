@@ -335,7 +335,7 @@ def call_diff_sections(n: int) -> str:
         PATCH
         + "".join(
             f'<section id="s{g}"><h2>Calls {g}</h2>'
-            f'<lf-call-diff id="cd{g}" source="c{g}" diff="patch"></lf-call-diff>'
+            f'<lf-call-diff id="cd{g}" source="c{g}" for="patch"></lf-call-diff>'
             "</section>"
             for g in range(1, n + 1)
         ),
@@ -788,7 +788,7 @@ def file_editor_sections(n: int) -> str:
     return page(
         "File editors",
         "".join(
-            f'<lf-file-editor id="editor-{binding}" binding="{binding}"></lf-file-editor>'
+            f'<lf-file-editor id="editor-{binding}" source="{binding}"></lf-file-editor>'
             for binding in editor_bindings(n)
         ),
     )
@@ -835,7 +835,7 @@ def file_trees(n: int) -> str:
     return page(
         "File trees",
         "".join(
-            f'<lf-file-tree id="tree-{i}" source="files" aria-label="Files {i}">'
+            f'<lf-file-tree id="tree-{i}" source="files" label="Files {i}">'
             "</lf-file-tree>"
             for i in range(n)
         ),

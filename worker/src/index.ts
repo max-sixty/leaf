@@ -74,6 +74,7 @@ import {
   needsPageSlash,
   hex,
   pageRoute,
+  readBoundedText,
   releaseAssetRoute,
   sampleCorsHeaders,
   sampleObjectId,
@@ -636,33 +637,6 @@ function recordScope(manifest: SiteManifest): string {
 
 function containerId(sessionId: string, scope: string): string {
   return `${scope}:${sessionId}`;
-}
-
-// The body as text, or null once it passes maxBytes, whether the client declared that
-// length or streamed it without one. A request with no body reads as "".
-async function readBoundedText(
-  request: Request | Response,
-  maxBytes: number,
-): Promise<string | null> {
-  if (Number(request.headers.get("Content-Length")) > maxBytes) return null;
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let raw = "";
-  let bytes = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytes += value.byteLength;
-    if (bytes > maxBytes) {
-      // A cloned response shares its source: cancellation completes only when
-      // the caller consumes the other branch. Release this reader without waiting.
-      void reader.cancel().catch(() => {});
-      return null;
-    }
-    raw += decoder.decode(value, { stream: true });
-  }
-  return raw + decoder.decode();
 }
 
 // The events a passive session's runtime sends on its own, which the edge answers

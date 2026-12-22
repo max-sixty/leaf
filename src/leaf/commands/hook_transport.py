@@ -15,12 +15,13 @@ output continues the turn (`Harness.hook_context`). Leaf's Pi extension
 (`hooks/pi.ts`) calls both hooks and commits their output to the session.
 
 The Stop hook continues the turn for a page with no running watcher that has
-input pending or a status other than idle, and, where no watch follows the turn
+input pending or isn't a developer preview, and, where no watch follows the turn
 (`stop_continues`), for each owed answer no start holds
-(`activity.turn_answers`) and for the running check: the first time a turn
-closes on an item the agent marked running, it asks what carries the item past the
-turn, or to settle it (`activity.marked_running`, `delivery.reminded`). A repeated
-Stop (`stop_hook_active`) continues only for a newly delivered update that owes an
+(`activity.turn_answers`), for each of the agent's own tasks that is waiting or stalled
+(`activity.due_own_tasks`), and for the running check: the first time a turn closes on
+an item the agent marked running, it asks what carries the item past the turn, or to
+settle it (`activity.marked_running`, `delivery.reminded`). A repeated Stop
+(`stop_hook_active`) continues only for a newly delivered update that owes an
 answer. Where a watch follows the turn, the turn ends on the answer it wrote rather
 than on one more message about the update it owes, which Claude Code's focus view
 would show in its place; the watch wakes a turn of its own for each, once since the

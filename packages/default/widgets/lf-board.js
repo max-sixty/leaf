@@ -22,7 +22,7 @@
  * the card where the user put it. A refusal is restored from the state Leaf sets
  * again, never from the gesture's placement.
  *
- * A card with `shows` is the board's view of another widget's pick, such as a
+ * A card with `for` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card's
  * Seat binds that widget's `choice` output and reports it up to its enclosing
  * `BoardCardShare` scope (`lf-card.js`), so the board draws the card in the column
@@ -198,7 +198,7 @@ const BoardModel = Schema.Struct({
       reading: Schema.Unknown,
     }),
   ),
-  // Latest `choice` value reported by each `<lf-card>` carrying `shows`.
+  // Latest `choice` value reported by each `<lf-card>` carrying `for`.
   choices: Schema.Record(Schema.String, Schema.NullOr(Choice)),
   // The board's writing direction, read once on `<lf-board>` and passed to its cards.
   rtl: Schema.Boolean,
@@ -236,7 +236,7 @@ const REST = 120;
 // `ChooseShown` resolves the target widget in the board's tree scope.
 const BoardRoot = Renderer.ref             ("Board.root");
 
-/** Asks the widget a shown card points at (`shows`) to pick `value` through the
+/** Asks the widget a shown card points at (`for`) to pick `value` through the
  *  `choice` contract's `--choose` invoker command, named by `words` so Undo names
  *  the move. */
 export const ChooseShown = Command.make(
@@ -403,7 +403,7 @@ function parseBoard(
     for (const child of node.children) {
       if (typeof child === "string" || child.tag !== "lf-card") continue;
       const cardId = child.attrs.id ?? "";
-      const shows = child.attrs.shows || null;
+      const shows = child.attrs.for || null;
       cards.push({
         id: cardId,
         title: child.attrs.label?.trim() || cardId,
@@ -491,7 +491,7 @@ const withCard = (placement           , card        , { column, index }      ) =
 const takesCard = (card          , column              ) =>
   !card.shows || Boolean(card.choice && takes(card.choice, column.value));
 
-// A card with `shows` moves when the user can change the choice it shows and a column
+// A card with `for` moves when the user can change the choice it shows and a column
 // other than its own takes it, so never where it shows none, and every other card when
 // the board's own move can. A card no column takes would offer a grip that grabs and
 // then moves nowhere.

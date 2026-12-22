@@ -6,6 +6,7 @@ another copy (`start_follow`)."""
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
 import signal
@@ -76,10 +77,10 @@ def exit_serving(
     Before exiting, it notes a `server_exit` observation in `observations.jsonl`
     without waiting for the trace's lock, skipping pages whose event log is gone.
 
-    That exit runs no exit handler, so the App Servers the process started, each in
-    a session of its own, are stopped first (`app_server.stop_private_app_servers`).
-    A server that never loaded `app_server` started none, and avoids importing it
-    from a copy an in-place update may have replaced."""
+    Nothing unwinds, so what the process holds for its life is ended by its exit
+    handlers, run first: each App Server it started, in a session of its own
+    (`app_server.stop_private_app_servers`), and each temporary directory still open,
+    such as a live sample's (`samples.Sample`)."""
     record: dict[str, object] = {
         "source": "server",
         "type": "server_exit",
@@ -91,8 +92,9 @@ def exit_serving(
     with contextlib.suppress(Exception):
         if initialized(page_dir):
             append_observations(page_dir, [record], wait=False)
-    if (app_server := sys.modules.get("leaf.agents.app_server")) is not None:
-        app_server.stop_private_app_servers()
+    # The interpreter's own list, which it offers no public call to run and which
+    # `multiprocessing` runs this way before its own `os._exit`.
+    atexit._run_exitfuncs()
     os._exit(status)
 
 

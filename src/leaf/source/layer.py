@@ -759,7 +759,11 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
         return once(
             held,
             "layer",
-            lambda: _composition(checked_layer_inputs(list(inputs)), held),
+            lambda: _composition(
+                roots := checked_layer_inputs(list(inputs)),
+                held,
+                modules=not all(map(ships, roots)),
+            ),
         )
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
@@ -852,6 +856,13 @@ def forget_layers() -> None:
     running_leaf.cache_clear()
 
 
+def ships(root: Path) -> bool:
+    """Whether Leaf ships layer input `root`, the kernel's or a bundled package's, whose
+    files change only with Leaf itself. An installed package that takes a bundled one's
+    name is the user's."""
+    return root == ASSETS or root.parent == BUNDLED_PACKAGES
+
+
 def layer_identity(roots: list[Path]) -> str:
     """Identify what a layer composed from `roots` gives an open document to run, so
     a tab whose layer this no longer names reloads (`layer-registry.md`, "Layer
@@ -859,14 +870,13 @@ def layer_identity(roots: list[Path]) -> str:
     root Leaf doesn't ship (`package_files`, less the agent instructions), an
     installed package's snapshot or a page's copy of a package, wherever either
     stands. A root Leaf ships, the kernel's or a bundled package, adds its name
-    alone, since its bytes change only with Leaf itself, which a server names apart
-    (`runtime_selection.ServingRuntime.identity`). An installed package that takes a
-    bundled one's name is the user's, and adds its files."""
+    alone, since a server names Leaf itself apart
+    (`runtime_selection.ServingRuntime.identity`)."""
     return files_identity(
         {
             f"{index}:{root.name}": (
                 b""
-                if root == ASSETS or root.parent == BUNDLED_PACKAGES
+                if ships(root)
                 else files_identity(
                     {
                         path: data
@@ -1097,12 +1107,15 @@ def compose_layer(roots: list[Path]) -> LayerComposition:
     not part of it: the Leaf serving a page supplies that (`runtime_selection`), so
     the layer holds what packages add beside it, and the registry, theme and widgets
     every root contributes."""
-    return _composition(roots, {})
+    return _composition(roots, {}, modules=True)
 
 
-def _composition(roots: list[Path], held: dict) -> LayerComposition:
+def _composition(roots: list[Path], held: dict, *, modules: bool) -> LayerComposition:
     """Validate the registry even when a reader already holds the vocabulary.
-    Use the held vocabulary if any, otherwise build it from this registry."""
+    Use the held vocabulary if any, otherwise build it from this registry.
+    `modules` says whether to hold the packages' modules to what they may import and to
+    being loaded. That reads every import in every package, and a page that selects
+    only packages Leaf ships skips it, since Leaf's own suite checks those."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
@@ -1132,7 +1145,7 @@ def _composition(roots: list[Path], held: dict) -> LayerComposition:
             for entry in sorted(_directory(root, sub))
         }
         files.update(own)
-        if kernel:
+        if kernel or not modules:
             continue
         # Each package may import from itself, earlier packages and the public kernel.
         available.update(own)
@@ -1175,7 +1188,7 @@ def _composition(roots: list[Path], held: dict) -> LayerComposition:
         and f"widgets/{name}" not in loaded
         and f"/widgets/{name}" not in imported
     )
-    if unloaded:
+    if modules and unloaded:
         raise Refused(
             "nothing loads these modules: no declared tag has the name and no module "
             "imports them. A widget's module is `widgets/<tag>.js`:\n"

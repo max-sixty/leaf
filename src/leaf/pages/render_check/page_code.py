@@ -18,8 +18,7 @@ so the check and the watcher fail on the same reports, spelled the same way and 
 the same source location; past the twenty a load the runtime posts, the check reads
 on. The console line, not the post, because Firefox, which the check draws in for a
 reader who uses it (`browser.launch_browser`), hands the run no post's body. The
-preview server is read-only, so the posts are answered here and reach no log
-(`scheme.answer_reports`).
+preview server answers the posts and records none (`http_routes.capture_gate`).
 
 A failed browser run also reports failed network requests. Those readings explain a
 failure; they do not decide one: optional assets and other requests that fail without a
@@ -34,7 +33,7 @@ controls (`preview-shift`), while plain `page check` presses nothing.
 from urllib.parse import parse_qsl, quote_plus, urlsplit, urlunsplit
 
 from leaf.base.findings import Finding
-from leaf.pages.render_check.scheme import answer_reports, served, unready_finding
+from leaf.pages.render_check.scheme import served, unready_finding
 from leaf.source.render_probes import (
     ADDRESS_MARKS,
     RENDER_VIEWPORT,
@@ -73,7 +72,6 @@ class PageCode:
                     self.reports.append(Finding("page-report", values={"text": text}))
 
         page.on("console", console)
-        answer_reports(page)
         self.network_errors = _failed_requests(page)
 
     def findings(self, page, unready: PageNotReady | None = None) -> list[Finding]:

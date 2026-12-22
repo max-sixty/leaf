@@ -22,6 +22,8 @@ class Model:
     """OpenAI's Responses API as Codex meets it: it refuses the turn's first two requests
     for its rate limit, holds the third until `free`, and then has the agent answer."""
 
+    url: str
+
     def __init__(self):
         self.free = threading.Event()
         self.asked = 0
@@ -47,8 +49,9 @@ class Model:
         if self.asked <= 2:
             return None
         assert self.free.wait(STATED_TIMEOUT)
-        delivery, _ = inline_delivery(delivered[0])
-        [address] = answer_addresses(delivery)
+        handed = inline_delivery(delivered[0])
+        assert handed is not None
+        [address] = answer_addresses(handed[0])
         command = f"leaf thread reply {address['ref']} --done --text '{ANSWER}'"
         return {
             "type": "custom_tool_call",

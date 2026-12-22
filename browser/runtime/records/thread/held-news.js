@@ -906,21 +906,23 @@ export function decide(state        , news           , facts       )         {
       : null;
   const entry = state.places[place];
   const { kept, seen } = measure;
-  if (
-    entry?.standing === reading &&
-    entry.by === by &&
-    entry.shown.held === Boolean(held) &&
-    sameIds(entry.kept, kept) &&
-    entry.seen === seen
-  )
-    return state;
+  // The same reading decided again, held again or shown again.
+  const again =
+    entry !== undefined &&
+    entry.standing === reading &&
+    entry.shown.held === Boolean(held);
+  const keepsOpen = entry !== undefined && sameIds(entry.kept, kept);
+  if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
     places: Object.freeze({
       ...state.places,
       [place]: Object.freeze({
-        // A hold decided again for the same reading keeps what it draws.
+        // A decision that leaves what the place draws as it was keeps the object it
+        // draws, so a change of who measured or whether the user saw it draws nothing:
+        // a hold decided again for the same reading, or the reading shown again with
+        // the same summaries kept open.
         shown:
-          entry?.standing === reading && entry.shown.held && held
+          again && (held !== null || keepsOpen)
             ? entry.shown
             : (held ?? plain(reading, kept)),
         standing: reading,

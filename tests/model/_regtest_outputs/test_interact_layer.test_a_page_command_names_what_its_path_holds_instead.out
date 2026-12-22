@@ -1,2 +1,2 @@
-{"error": "<tmp>/page.html is a file; a page command takes the page's directory", "findings": []}
+{"error": "<tmp>/page.html is a file, and a page is a directory holding index.html; `leaf page init <directory>` makes one to save this file in", "findings": []}
 {"error": "no page at <tmp>/missing; name the page's whole directory, which `leaf page list` prints, or create one there with `leaf page init`", "findings": []}

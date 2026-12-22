@@ -250,17 +250,12 @@ const COLLAPSE = /\s+/g;
 // reindented source leaves equal, with where a link leads.
 const sibling = (node      )                => {
   if (node instanceof CharacterData)
-    return {
-      node,
-      key: `${node.nodeType}:${node.data}`,
-      kind: `#${node.nodeType}`,
-      named: false,
-    };
+    return { node, key: `${node.nodeType}:${node.data}`, kind: `#${node.nodeType}` };
   if (!(node instanceof Element))
     throw new Error("Authored child nodes must be elements or character data");
   const kind = elementKind(node.localName, (name) => node.getAttribute(name));
-  if (node.id) return { node, key: `${node.localName}#${node.id}`, kind, named: true };
+  if (node.id) return { node, key: `${node.localName}#${node.id}`, kind };
   const words = tree(node).textContent.replace(COLLAPSE, " ").trim();
   const href = node.getAttribute("href") ?? "";
-  return { node, key: `1:${node.localName}:${href}:${words}`, kind, named: false };
+  return { node, key: `1:${node.localName}:${href}:${words}`, kind };
 };

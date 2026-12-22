@@ -439,23 +439,22 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     ["<div contenteditable>One</div>", "<div contenteditable>Two</div>", [-1]],
     ['<a href="/b">Guide</a>', '<a href="/c">Guide</a>', [-1]],
     ["<h2>A</h2><p>One.</p>", "<h2>A</h2><h3>B</h3><p>Two.</p>", [0, -1, 1]],
-    // A section that gains an `id` keeps its node, and what a script drew there, unless
-    // an unnamed one wants it. A changed `id` is another element's, and a field's words
-    // stay with no guess.
+    // A section that gains or changes an `id` keeps its node, and what a script drew
+    // there, where its words or an `id` inside it say which one it is.
     [
-      "<section><p>One.</p></section><section><p>Two.</p></section>",
-      '<section id="one"><p>One.</p></section><section id="two"><p>New.</p></section>',
-      [0, 1],
+      "<p>Mon.</p><p>Tue.</p>",
+      '<p id="week">Week.</p><p id="mon">Mon.</p><p id="tue">Tue.</p>',
+      [-1, 0, 1],
     ],
-    ["<p>One.</p>", '<p id="new">New.</p><p>Two.</p>', [-1, 0]],
-    // What a section holds says which one it is: a script holds what an `id` inside names.
     [
       '<section><p>Sums.</p><output id="total"></output></section>',
       '<section><p>New.</p></section><section id="sums"><p>The sums.</p><output id="total"></output></section>',
       [-1, 0],
     ],
-    ['<p id="one">One.</p>', '<p id="two">One.</p>', [-1]],
-    ["<input>", '<input id="named">', [-1]],
+    ['<p id="one">One.</p>', '<p id="two">One.</p>', [0]],
+    // Nothing says so of these, and another's node would bring the words typed there.
+    ["<p>One.</p>", '<p id="new">New.</p>', [-1]],
+    ['<a href="/b"><b id="x">B</b></a>', '<a href="/c"><b id="x">B</b></a>', [-1]],
     // An unchanged sibling still bounds the guess where most of a long list is rewritten.
     [
       `<div class="a"></div><h2>Rows</h2><div class="b"></div>${rows("Old")}`,

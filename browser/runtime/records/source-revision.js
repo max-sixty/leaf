@@ -186,12 +186,15 @@ const drawnAnew = (before               , after               )          => {
   );
 };
 
+/** All that `node` holds but the `id`s in it, which a save may add to words it leaves
+ *  alone. */
 const signatureOf = (
   node               ,
   root                                                        ,
   pageRoot                ,
 )         => {
   const attrs = Object.entries(node.attrs)
+    .filter(([name]) => name !== "id")
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}=${unrooted(v, root, pageRoot)}`)
     .join("\0");
@@ -204,6 +207,7 @@ const signatureOf = (
   return `${node.tag}\x02${attrs}\x02${body}`;
 };
 
+/** Each `id` inside `node`, which a page's script may hold the element of. */
 const idsInside = (node               )           =>
   node.children.flatMap((child) =>
     typeof child === "string"
@@ -212,10 +216,10 @@ const idsInside = (node               )           =>
   );
 
 /** Each incoming sibling element (`after`) with the held one (`before`) it stands for
- *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by identical markup read past the
- *  delivery roots, and then by its place among siblings of its kind. A changed link,
- *  button or field with no `id` has no kind, so it is drawn anew, and a page revision
- *  moves the words typed into it to the page's draft (records/carry.js). */
+ *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by an `id` inside it, by identical
+ *  markup read past the delivery roots, and then by its place among siblings of its kind.
+ *  A changed link, button or field with no `id` has no kind, so it is drawn anew, and a
+ *  page revision moves the words typed into it to the page's draft (records/carry.js). */
 function matchSourceElements(
   before                       ,
   after                       ,
@@ -227,15 +231,22 @@ function matchSourceElements(
   )                           =>
     nodes
       .filter((node)                        => typeof node !== "string")
-      .map((node) => ({
-        node,
-        key: node.attrs.id
-          ? `${node.tag}#${node.attrs.id}`
-          : signatureOf(node, assetRoots, roots.pageRoot),
-        kind: elementKind(node.tag, (name) => node.attrs[name]),
-        named: Boolean(node.attrs.id),
-        inside: idsInside(node),
-      }));
+      .map((node) => {
+        const signature = () => signatureOf(node, assetRoots, roots.pageRoot);
+        const kind = (named                    ) =>
+          elementKind(node.tag, (name) => (name === "id" ? named : node.attrs[name]));
+        return {
+          node,
+          key: node.attrs.id ? `${node.tag}#${node.attrs.id}` : signature(),
+          kind: kind(node.attrs.id),
+          signs: () => [
+            ...(kind(undefined)
+              ? idsInside(node).map((id) => `${node.tag} ${id}`)
+              : []),
+            signature(),
+          ],
+        };
+      });
   return matchSiblings(
     siblings(before, heldRoots(roots)),
     siblings(after, roots.arriving),

@@ -5,10 +5,9 @@
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 
 /** A node; a `key` equal for two that are the same, an element's `id` or else all it
- *  holds; its `kind`, which it shares with a rewrite of it, or null where only an equal
- *  key makes two the same (`elementKind`); whether an `id` names it; and the `id`s
- *  inside it, for a page's own markup, where a script may hold what they name. */
-
+ *  holds; its `kind`, which it shares with a rewrite of it, or null where only an
+ *  equal key makes two the same (`elementKind`); and its `signs`, any of which says two
+ *  are the same where their keys differ, as they do once a save names one. */
 
 
 
@@ -18,26 +17,24 @@ import { diffArrays } from "/vendor/jsdiff.esm.js";
 
 const PRESSED_OR_FILLED = new Set(["a", "button", "input", "select", "textarea"]);
 
-/** An element's kind: its tag, read with its attributes through `attribute`. A link, a
- *  button or a field has none: kept as a changed one in its place, it would send the
- *  user's press somewhere else, or hold the words they typed for another. */
+/** An element's kind: its tag, read with its attributes through `attribute`. One with an
+ *  `id` has none, since its `id` tells it from every other. Nor has a link, a button or
+ *  a field: kept as a changed one in its place, it would send the user's press somewhere
+ *  else, or hold the words they typed for another. */
 export const elementKind = (
   tag        ,
   attribute                                             ,
 )                =>
+  attribute("id") ||
   PRESSED_OR_FILLED.has(tag) ||
   (attribute("contenteditable") ?? "false") !== "false"
     ? null
     : tag;
 
 /** Each node of `wanted` with the node of `held` it stands for. A key that each list
- *  holds once pairs wherever it moved, and then two of a kind with an `id` inside them
- *  in common. Between those pairs, equal keys pair in order. In
- *  each gap still left, siblings of one kind pair first with first, so a rewrite never
- *  takes the node of a sibling beyond one that didn't change. There a held element with
- *  an `id` stands for nothing, since the `id` tells it from every other, and one that
- *  has just gained an `id` takes what the unnamed leave: an author often names a page's
- *  sections in a second save, and a script goes on holding what it drew in them. */
+ *  holds once pairs wherever it moved, and then so does a sign. Between those pairs, equal
+ *  keys pair in order. In each gap still left, siblings of one kind pair first with first,
+ *  so a rewrite never takes the node of a sibling beyond one that didn't change. */
 export function matchSiblings   (
   held                       ,
   wanted                       ,
@@ -50,15 +47,9 @@ export function matchSiblings   (
   };
 
   const guess = (before          , after          ) => {
-    const waiting = Map.groupBy(
-      before.filter(({ named }) => !named),
-      ({ kind }) => kind,
-    );
+    const waiting = Map.groupBy(before, ({ kind }) => kind);
     waiting.delete(null);
-    for (const to of [
-      ...after.filter(({ named }) => !named),
-      ...after.filter(({ named }) => named),
-    ]) {
+    for (const to of after) {
       const from = waiting.get(to.kind)?.shift();
       if (from) pair(from, to);
     }
@@ -85,32 +76,35 @@ export function matchSiblings   (
     }
   };
 
-  const single = singles(held);
-  for (const [key, to] of singles(wanted)) {
-    const from = single.get(key);
-    if (from && to) pair(from, to);
-  }
-  const around = new Map                    ();
-  for (const from of held)
-    if (!taken.has(from.node)) for (const id of from.inside ?? []) around.set(id, from);
-  for (const to of wanted) {
-    if (matches.has(to.node) || to.kind === null) continue;
-    for (const id of to.inside ?? []) {
-      const from = around.get(id);
-      if (!from || from.kind !== to.kind || taken.has(from.node)) continue;
-      pair(from, to);
-      break;
+  for (const marks of [
+    ({ key }            ) => [key],
+    ({ signs }            ) => signs?.() ?? [],
+  ]) {
+    const single = singles(
+      held.filter(({ node }) => !taken.has(node)),
+      marks,
+    );
+    for (const [mark, to] of singles(
+      wanted.filter(({ node }) => !matches.has(node)),
+      marks,
+    )) {
+      const from = single.get(mark);
+      if (from && to && !taken.has(from.node) && !matches.has(to.node)) pair(from, to);
     }
   }
   align(held, wanted, [({ node }) => matches.get(node) ?? node, ({ key }) => key]);
   return matches;
 }
 
-/** Each key `list` holds, with its sibling, or null where several share it. */
-function singles   (list                       ) {
+/** Each mark `list` holds, with its sibling, or null where several share it. */
+function singles   (
+  list                       ,
+  marks                                            ,
+) {
   const found = new Map                           ();
   for (const sibling of list)
-    found.set(sibling.key, found.has(sibling.key) ? null : sibling);
+    for (const mark of marks(sibling))
+      found.set(mark, found.has(mark) ? null : sibling);
   return found;
 }
 

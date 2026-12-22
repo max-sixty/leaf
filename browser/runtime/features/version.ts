@@ -120,6 +120,7 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
+import { pageFetch } from "../transport/http.js";
 import { ServerClient, type CompletedState } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -230,7 +231,7 @@ function rawSourceTemplate(html: string): string | null {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. */
 async function authoredDocument(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, signal ? { signal } : undefined);
+  const response = await pageFetch(url, signal ? { signal } : undefined);
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");

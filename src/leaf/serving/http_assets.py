@@ -198,6 +198,21 @@ def page_delivery(
     )
 
 
+def page_scope(page_dir: Path, page_root: str) -> str:
+    """Which page a document of a server without a release is. The local server serves
+    its one page at the root of a port that another page's server takes once this one
+    stops, so the page directory names it. What the browser keeps for the page is kept
+    under this name (prepaint.js): by the address alone, Threads listed a draft typed on
+    another page a month before. The tab's requests bring it back (`Leaf-Page`), so a
+    server refuses a tab of the page its port served before
+    (`http.PageEndpoint._answer`).
+
+    A page made again in a deleted page's directory takes its name. The log's inode,
+    which marks a page initialized, doesn't tell the two apart: Linux gives the new file
+    the number the old one freed."""
+    return f"{page_key(page_dir)[:16]}{page_root}/"
+
+
 def document_delivery(
     artifact: RevisionArtifact,
     *,
@@ -232,12 +247,8 @@ def document_delivery(
     )
     if release is not None:
         return delivery
-    # Which page the document is, as the prefix of what the browser keeps for it
-    # (prepaint.js). A release's path names its page under its host. The local
-    # server serves its one page at the root of a port that another page's server
-    # takes once this one stops, so the page directory names it: by the address
-    # alone, Threads listed a draft typed on another page a month before.
-    scope = f"{page_key(page_dir)[:16]}{page_root}/"
+    # A release's path names its page under its host (prepaint.js).
+    scope = page_scope(page_dir, page_root)
     # The drafts the user is writing arrive with the document, so a box opens on
     # its words before any look (`runtime/records/drafts.js`). A release's document may be
     # the edge's, which its visitors share, so there they arrive with the first look.

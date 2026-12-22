@@ -589,6 +589,7 @@ MEDIA_TYPES = {
 # browser and the Worker know the directory and never the name.
 MEDIA_DIGEST = 16
 NO_KEY = "open the link your agent gave you; it carries the key"
+ANOTHER_PAGE = "another page is served at this address now"
 FILE_BINDINGS_FILE = "files.json"
 DATA_DIR = "data"
 # The page's copies of the packages it selects by path (`vendoring`), which every

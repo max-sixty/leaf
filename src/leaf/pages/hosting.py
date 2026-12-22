@@ -902,12 +902,16 @@ def cmd_serve(
                 token = host_key()
                 endpoint = page_endpoint(page_dir, token)
                 lease = _take_server_lease(page_dir)
+                address = (access["bind"], access.get("port", 0))
                 try:
-                    httpd = LeafHTTPServer(
-                        (access["bind"], access.get("port", 0)), endpoint
-                    )
+                    httpd = LeafHTTPServer(address, endpoint)
                 except OSError as error:
-                    raise Refused(f"can't serve {page_dir}: {error}") from error
+                    raise Refused(
+                        f"can't serve {page_dir} at {page_origin(*address)}: {error}. "
+                        "`leaf server start` serves it elsewhere with `--port PORT`, or "
+                        "with `--host NAME` where this machine no longer has the "
+                        "address; the user then needs the URL it prints"
+                    ) from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
                 publisher = PageListingPublisher(page_dir, httpd.server_id)

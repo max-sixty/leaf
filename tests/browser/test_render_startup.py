@@ -1,24 +1,34 @@
 "A tab finds its server again after the server restarts."
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import (
     append_carried_log_record,
     record_claim,
+    stamp_version,
+    wait_for,
 )
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     LONG_PAGE,
+    SETTLED_PAGE,
     TOKEN,
     ChromiumSays,
+    compare_with,
     consume_browser_errors,
+    expect_panel_says,
     open_page,
     open_threads,
+    page_comment,
     panel_field,
     told,
+    write,
 )
 
+from leaf.log import event_log
 from leaf.pages import hosting as hosting_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -54,6 +64,101 @@ def test_a_page_hears_again_when_its_server_comes_back(browser, serve):
     # The requests that failed while the server was down are the one thing the
     # console may hold; a page fault of the runtime's own would say something else.
     consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+
+def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, serve):
+    """A page's port passes to another page's server once its own stops, as when the
+    machine restarts, or a user who reaches one port has the next page served on it.
+    A tab still open on the first page says it has a problem, and holds what the user
+    sends until its own page is served there again. Nothing passes between the two
+    meanwhile: the other page's server refuses every request the tab makes, so it keeps
+    none of the words typed there, in its log or its trace, and a comparison shows none of
+    its own."""
+
+    def comments(page_dir):
+        return [
+            event["text"]
+            for event in event_log.read_events(page_dir)
+            if event["kind"] == "comment"
+        ]
+
+    def close():
+        next(each for each in serve.servers if each.httpd is serve.httpd).close()
+
+    def serve_at(page_dir):
+        server = hosting_model.TemporaryPageServer(
+            page_dir, token=TOKEN, port=port
+        ).start()
+        serve.servers.append(server)
+        return server
+
+    def two_versions(markup):
+        url = serve(markup)
+        source = serve.page_dir / "index.html"
+        source.write_text(source.read_text().replace("</main>", "<p>Later.</p></main>"))
+        stamp_version(serve.page_dir, "two")
+        return live_url(url)
+
+    url = two_versions(LONG_PAGE)
+    first, port = serve.page_dir, serve.httpd.server_address[1]
+    page = open_page(browser, url)
+    close()
+    two_versions(SETTLED_PAGE)
+    second = serve.page_dir
+    close()
+
+    words = "For the first page."
+    # What the other page's server answers the page's requests, less the icon a browser
+    # asks for by itself.
+    answers = []
+    page.on(
+        "response",
+        lambda answer: (
+            answers.append((urlsplit(answer.url).path, answer.status))
+            if answer.request.resource_type in ("fetch", "xhr")
+            and not answer.url.endswith("/favicon.ico")
+            else None
+        ),
+    )
+
+    def answered(path, holding=""):
+        return page.expect_response(
+            lambda answer: (
+                urlsplit(answer.url).path == path
+                and holding in (answer.request.post_data or "")
+            )
+        )
+
+    with answered("/api/state"):
+        other = serve_at(second)
+    with answered("/api/interaction", words):
+        write(page_comment(page), words)
+    with answered("/api/event", words):
+        page.keyboard.press("ControlOrMeta+Enter")
+    with answered("/versions/v1.html"), answered("/api/view"):
+        compare_with(page, 1)
+    assert {answer for answer in answers if answer[1] != 409} == set()
+    kept = [path for path in second.rglob("*") if path.is_file()]
+    assert [path for path in kept if words.encode() in path.read_bytes()] == []
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+        "aria-label", re.compile("Hit a problem")
+    )
+    expect_panel_says(page, "v1 not loaded")
+
+    other.close()
+    serve_at(first)
+    wait_for(
+        lambda: comments(first),
+        bool,
+        failure="the comment never reached its own page",
+    )
+    assert comments(first) == [words]
+    assert comments(second) == []
+    consume_browser_errors(
+        page,
+        ChromiumSays("Failed to load resource"),
+        "Leaf interaction log rejected",
+    )
 
 
 def test_a_closed_page_reports_closure_calmly(browser, serve):

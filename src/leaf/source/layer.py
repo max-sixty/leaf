@@ -50,6 +50,14 @@ from leaf.base.server import running_server
 from leaf.source.registry.contract import MODULES, is_element_name, registry_error
 
 
+@cache
+def bundled_packages() -> dict[str, Path]:
+    """The packages this Leaf ships, by name, as this process first found them. A page
+    server goes on composing them once its install is deleted, as Claude Code deletes
+    a copy it has replaced (`_held`)."""
+    return {path.name: path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()}
+
+
 def named_package(name: str) -> Path | None:
     """Select one installed snapshot or the bundled package with this name.
 
@@ -60,15 +68,14 @@ def named_package(name: str) -> Path | None:
     installed = package_store() / "names" / name
     if installed.is_symlink():
         return installed.resolve(strict=True)
-    bundled = BUNDLED_PACKAGES / name
-    return bundled if bundled.is_dir() else None
+    return bundled_packages().get(name)
 
 
 def selectable_packages() -> dict[str, Path]:
     """Each package a bare name selects, in name order, resolved as
     `named_package` resolves it: an installed package in place of a bundled one of
     its name."""
-    names = {path.name for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()}
+    names = set(bundled_packages())
     installed = package_store() / "names"
     if installed.is_dir():
         names |= {path.name for path in installed.iterdir()}
@@ -823,9 +830,9 @@ def _held(packages: tuple[str, ...], page_dir: Path) -> tuple[tuple[Path, ...], 
     """The inputs a selection resolves to, and what is kept of the layer they compose.
 
     A selection of shared package roots alone, the kernel's and the bundled and
-    installed packages', is held for the process, since a plugin update may replace
-    the tree under a running server, which keeps answering with the bytes it started
-    with. A selection that includes a copy the page holds of a package it selects by
+    installed packages', is held for the process, since a plugin update may replace or
+    delete the tree under a running server, which keeps answering with the bytes it
+    started with. A selection that includes a copy the page holds of a package it selects by
     path is a reading of that page, held in the page's memory (`page_memory`) beside
     the copy's stamp, since the page's next `page init` replaces the copy in place, and
     beside the shared layers, since `forget_layers` replaces those. The layer read
@@ -846,6 +853,7 @@ def forget_layers() -> None:
     the shared layers this drops (`_held`), so the page's next read composes it again."""
     global _shared
     _shared = _Layers()
+    bundled_packages.cache_clear()
     running_leaf.cache_clear()
 
 

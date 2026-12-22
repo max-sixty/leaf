@@ -5,6 +5,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+const canonical = document.createElement("link");
+canonical.rel = "canonical";
+canonical.dataset.lfRuntime = "";
+canonical.href = "https://leaf.test/examples/triage-board/";
+document.head.append(canonical);
 const script = document.createElement("script");
 Object.assign(script.dataset, {
   lfRuntime: "",
@@ -21,6 +26,7 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
     this.unref();
   }
 };
+globalThis.fetch = async () => new Response("gone", { status: 404 });
 const field = document.createElement("textarea");
 document.body.append(field);
 field.focus();

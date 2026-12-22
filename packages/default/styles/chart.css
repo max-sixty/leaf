@@ -42,6 +42,12 @@ lf-chart .lf-chart-drawing svg {
   font: inherit;
   height: attr(height px, auto);
 }
+html:not([data-lf-interactive]) lf-chart .lf-chart-drawing {
+  block-size: auto !important;
+  & svg {
+    height: auto;
+  }
+}
 lf-chart .lf-chart-drawing svg[role="img"] {
   --plot-background: var(--lf-ground);
 }

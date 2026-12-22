@@ -614,8 +614,8 @@ export const phrasing = (element: Element | SourceElement) => {
 // through (`phrasing`). Two runs of words read in
 // different elements are parted by a space, so two widgets side by side read apart,
 // whatever tree their words are drawn in. Two read in one meet at an edge, a place a
-// word may end (quote-search.js): only the page's CSS says whether `<span>one</span><span>two</span>`
-// shows one word or two, so a quote finds it either way.
+// word may end (quote-search.js): only the page's CSS says whether
+// `<span>one</span><span>two</span>` shows one word or two, so a quote finds it either way.
 function enter(
   ctx: ReadingContext,
   el: Element,
@@ -1993,9 +1993,9 @@ function drawnData(source: Element): DrawnData {
  * placement keeps that the batch can have moved (readings/quote-search.js, `moved`),
  * even where the page then says just what it said before, as where a text node is
  * replaced by one holding the same words. `ids` holds the ids the page's elements gained
- * or lost, since an anchor's section is found by its id; they are read where `elementById` looks for one, the
- * light tree and the declared stages on it, which is not the walk's reach: the walk
- * passes over a declared host's light children no slot shows, and an id among them is
+ * or lost, since an anchor's section is found by its id; they are read where
+ * `elementById` looks for one, the light tree and the declared stages on it, which is
+ * not the walk's reach: the walk passes over a declared host's light children no slot shows, and an id among them is
  * still found. `data` holds where a widget's data items changed: an item's marks, or an
  * item coming or going. */
 export type WordsChange = {
@@ -2329,9 +2329,8 @@ function wordsBeside(
   }
   return words;
 }
-// The generated boxes holding the author's words whose own words are all among `wrote`:
-// each may have become a passage cell, or stopped being one (`indexed`), and so changed
-// which quotes run across its edges.
+// The generated boxes a change may have made passage cells, or stopped being cells
+// (`indexed`): those holding the author's words, with no words of their own but `wrote`.
 function* cellsChanged(regions: readonly Region[], wrote: ReadonlySet<Node>) {
   const boxes = new Set(regions.map(({ parent }) => contextAt(holdingElement(parent), null).gen));
   for (const box of boxes) {
@@ -2351,8 +2350,8 @@ function* cellsChanged(regions: readonly Region[], wrote: ReadonlySet<Node>) {
     if (!stands) yield regionOf(box);
   }
 }
-// The words where each region stands, and `reach` letters that stood before the change on
-// each side of it.
+// The words where each region stands, and as many on each side of it as hold `reach`
+// letters the change didn't put there.
 function landingsOf(changed: readonly Region[], reach: number): Landing[] {
   const wrote = new Set<Node>(changed.flatMap(wordsIn));
   const regions = [...changed, ...cellsChanged(changed, wrote)];

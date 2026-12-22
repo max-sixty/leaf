@@ -712,8 +712,8 @@ test("placing many threads on one widget reads its data and a datum's words once
   }
 });
 
-// A datum's words are read only while a thread quotes them, so once the
-// last thread on a document goes, placing the rest reads none of its words.
+// A datum's words are read only while a thread quotes them, so once the last thread on a
+// document goes, placing the rest reads none of its words.
 test("a datum no thread quotes any longer is read by no later placement", () => {
   Object.assign(registry, {
     "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
@@ -954,6 +954,20 @@ for (const [what, markup, anchoring, change] of [
       datum.append("middle");
       document.getElementById("gap")?.replaceWith(datum);
     },
+  ],
+  [
+    "a generated box's own words coming, past the box's far edge",
+    '<div id="a"><div data-lf-gen="1"><i id="gap"></i><div data-lf-authored="">start ' +
+      "alpha</div></div><p>beta end</p></div>",
+    { element: "a", quote: "alpha beta" },
+    () => document.getElementById("gap")?.append("label"),
+  ],
+  [
+    "a generated box's own words going, past the box's far edge",
+    '<div id="a"><div data-lf-gen="1"><i id="gap">label</i><div data-lf-authored="">' +
+      "start alpha</div></div><p>beta end</p></div>",
+    { element: "a", quote: "alpha beta" },
+    () => document.getElementById("gap")?.replaceChildren(),
   ],
   [
     "words that make a second copy",

@@ -34,8 +34,8 @@
    layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
    anchor names. And placement hears each change the walk tells (`hear`), and places
    again at once the threads that change touched:
-   those filed under a quote the change can have moved (readings/quote-search.js, `moved`),
-   and those naming a section whose id came or went. A reader only reads it. One in the
+   those filed under a quote the change can have moved (readings/quote-search.js,
+   `moved`), and those naming a section whose id came or went. A reader only reads it. One in the
    task that made a change drains the walk first (`drainReading`), which tells placement
    the change before the drain returns, so it reads placement after the change.
 
@@ -61,9 +61,9 @@
      (features/version.js), and the settlements, which the walk hears;
    - for a quote in a datum, the datum's source, identity and revision attributes and
      whether its widget reported a draw, and for a passage across data its words as
-     well, since each datum's words are searched alone: those reach placement only as the widget's
-     seat turns rendered or its data changes, which places every anchor again
-     (`placeAgain`);
+     well, since each datum's words are searched alone: those reach placement only as
+     the widget's seat turns rendered or its data changes, which places every anchor
+     again (`placeAgain`);
    - for an agent's quote found in a widget's data (readings/anchor-resolution.js,
      `quoteInData`), which datums its section holds and whether a closed box hides
      each: a datum drawn or replaced reaches placement as above, and a box opened or

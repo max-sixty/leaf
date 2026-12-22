@@ -815,11 +815,10 @@ test("telling a quote's copies apart reads only around them", () => {
 });
 
 // The walk names the quotes a change can have moved, and no other is asked again.
-// Whatever a change does — writes
-// words into a copy or puts them back, writes a second copy, makes or removes a fence
-// inside one, replaces a node with the same words, or writes into a shadow stage a
-// passage runs into — the quotes it names are those whose answer changed, and only those
-// the change came near.
+// Whatever a change does — writes words into a copy or puts them back, writes a second
+// copy, makes or removes a fence inside one, replaces a node with the same words, or
+// writes into a shadow stage a passage runs into — the quotes it names are those whose
+// answer changed, and only those the change came near.
 test("a kept quote answers each change as a fresh pass over the page does", () => {
   Object.assign(registry, {
     "lf-staged": {

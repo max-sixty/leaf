@@ -582,7 +582,7 @@ def test_page_fixture_renders(browser, serve, source):
         url="/",
     )
     with preview_server(serve.page_dir, snapshot) as preview:
-        gate = render_check_model.render_revision(browser, preview)
+        gate = render_check_model.render_revision(browser.unwatched, preview)
     # Reduced motion, which the still_page asks for, also holds the sort film still
     # while the scroll pass measures its writes.
     page = still_page(browser, url, width=RESIZE_PATH[0])

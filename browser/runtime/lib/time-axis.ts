@@ -68,7 +68,8 @@
  * hours doesn't read in thousands of seconds. An axis given a `start`, the ISO date-time
  * of its origin, reads as a clock instead: its ticks fall on the clock's round times,
  * such as 13:00 and 13:30 after a start of 12:56, and read as times of day with the
- * parts their step needs, or as dates where the step is a day or longer. A clock time
+ * parts their step needs, or as dates where the step is a day or longer and at the
+ * midnight that starts a later day. A clock time
  * reads as the clock `start` is written in, whatever the reader's own time zone, so
  * every reader sees the times the author wrote. A major tick's label reads back from its
  * tick (`flip`) where reading on from it would run past the axis's end, and the major
@@ -166,16 +167,22 @@ export const onCalendar = (start: string) => {
 };
 
 /** The clock time `ms` after `start`, such as "15:46": as a date, such as
- * "2026-11-25", for a `step` of a day or longer, and otherwise with the parts the
- * step needs, or with as few as show the time where no step is given. */
+ * "2026-11-25", for a `step` of a day or longer and for the midnight that starts a
+ * later day, and otherwise with the parts the step needs. Where no step is given it
+ * has as few parts as show the time, after the date where that isn't the day of
+ * `start`, such as "2026-11-26 09:00". */
 function clockTime(ms: number, start: string, step?: number) {
   const iso = new Date(wallClock(start) + ms).toISOString();
-  if (step !== undefined && step >= DAY) return iso.slice(0, 10);
+  const date = iso.slice(0, 10);
+  const later = !start.startsWith(date);
+  if (step !== undefined && (step >= DAY || (later && iso.endsWith("T00:00:00.000Z"))))
+    return date;
   const [time = "", fraction = ""] = iso.slice(11, -1).split(".");
   if (step === undefined) {
+    const day = later ? `${date} ` : "";
     const digits = fraction.replace(/0+$/, "");
-    if (digits) return `${time}.${digits}`;
-    return time.endsWith(":00") ? time.slice(0, 5) : time;
+    if (digits) return `${day}${time}.${digits}`;
+    return day + (time.endsWith(":00") ? time.slice(0, 5) : time);
   }
   if (step < SECOND) return `${time}.${fraction.slice(0, decimals(step))}`;
   return step < MINUTE ? time : time.slice(0, 5);
@@ -185,7 +192,8 @@ function clockTime(ms: number, start: string, step?: number) {
  * minute as `seconds` writes it, such as "1.2 s", and from a minute up in hours,
  * minutes and whole seconds, leaving out a unit that counts none, such as "2 min 5 s"
  * or "1 h 30 min". Given `start`, the ISO date-time of the origin, it writes the time
- * of day instead, such as "15:46", or "15:46:30" where the time has seconds. */
+ * of day instead, such as "15:46", or "15:46:30" where the time has seconds, after
+ * the date where it falls on a later day. */
 export function elapsed(ms: number, start?: string | null) {
   if (start) return clockTime(ms, start);
   if (ms < MINUTE) return seconds(ms);

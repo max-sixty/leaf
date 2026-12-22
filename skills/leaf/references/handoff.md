@@ -30,9 +30,9 @@ gets it can read them all and act on them as the user. On a yes, run
 `leaf server start <page> --host <name>`, with this computer's name on that network, and
 give them the new URL. Until then, give them a copy to read once the page is ready.
 
-Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report,
-make it at the first handoff. Otherwise offer one, and when the user wants to send it,
-make it from the page as it then stands:
+For anyone else, say that you can make a copy, and make it only once the user asks,
+since the page will change before then. When nobody will be there to ask, as with a
+scheduled report, make it at the first handoff:
 
 ```bash
 leaf page export <page> --draft -o <file>

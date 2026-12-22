@@ -37,6 +37,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
+from leaf.base.event_reader import read_events
+from leaf.base.files import latest_revision
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
@@ -404,12 +406,32 @@ def _reinit(
         plan = _plan_page(page_dir, selected, fresh=False)
     if not plan.changed:
         return [], plan
+    with reading_page(page_dir):
+        _refuse_unreadable(page_dir, read_events(page_dir))
     with serving_locked(page_dir, deadline=deadline):
         with page_locked(page_dir):
             if not still():
                 return [], None
         with restarting_server(page_dir, harness), page_locked(page_dir):
             return _init_page(page_dir, selected, still)
+
+
+def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
+    """Refuse a page this Leaf can't read, whose log is `events`, before a renewal takes
+    it from the Leaf that can: every reading skips an event of a type this Leaf doesn't
+    know, as one an update renamed or dropped, and a live version whose files the page
+    lacks shows nothing (`revision_artifact.read_revision`). The page keeps its record,
+    so each later renewal refuses it again, and its server goes on serving the user."""
+    from leaf.source.revision_artifact import read_revision
+
+    if unknown := {event["kind"] for event in events} - kernel_event_kinds().keys():
+        raise PageUnreadable(
+            f"its log holds events of types this Leaf doesn't know: "
+            f"{', '.join(sorted(unknown))}",
+            page_dir,
+        )
+    if (live := latest_revision(page_dir)) is not None:
+        _ = read_revision(page_dir, live).manifest
 
 
 def _unready(page_dir: Path, errors: list[Finding]) -> Finding | None:
@@ -488,18 +510,7 @@ def _init_page(
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
             return [], plan
-        # Every reading skips an event of a type this Leaf doesn't know, as one an
-        # update renamed or dropped, so the page is refused rather than read wrong.
-        # It keeps its record, so each later renewal refuses it again.
-        if (
-            unknown := {event["kind"] for event in page.events}
-            - kernel_event_kinds().keys()
-        ):
-            raise PageUnreadable(
-                f"its log holds events of types this Leaf doesn't know: "
-                f"{', '.join(sorted(unknown))}",
-                page_dir,
-            )
+        _refuse_unreadable(page_dir, page.events)
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:

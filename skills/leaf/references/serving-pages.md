@@ -43,10 +43,6 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-To put the live page on another of the user's devices, ask for a hostname its browser can
-reach and restart on it. A name on their home network works only at home, and any name only
-while this machine and the server run.
-
 Only the user can report a URL that doesn't load. Where it is on the address an SSH
 session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
 their own machine: `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`, with the URL's port and

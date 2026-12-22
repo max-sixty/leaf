@@ -20,11 +20,20 @@ Tell the user what they can do on the page. From the first handoff on, every tur
 response includes the exact page URL (progress messages omit it; exports give their file
 URL; harnesses with an embedded panel use their handoff link).
 
-When someone who will read the page can't reach its URL, make them a copy at the first
-handoff, without waiting to be asked. That may be the user on their phone, a person they
-send it to, or whoever gets a scheduled report. A URL on `127.0.0.1` opens only in a
-browser on this machine, which a user sitting at it needn't be told, and one on another
-address opens only where the network reaches it:
+A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
+needn't be told, and one on another address opens only where the network reaches it.
+
+When the user wants the page on another of their devices, such as their phone, and its URL
+doesn't open there, ask once, as you give them the URL, whether to open it to their network.
+Say that anyone on that network who gets the link can then open every Leaf page on this
+computer and act on them as the user. On a yes, run `leaf server start <page> --host
+<name>`, where `<name>` is this computer's name on that network, and give them the new URL:
+they can comment and choose there. On a no, or with no answer by the time the page is ready,
+make them a copy.
+
+Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report, make
+it at the first handoff. Otherwise say that you can make one, and make it from the page as
+it stands when the user sends it on:
 
 ```bash
 leaf page export <page> --draft -o <file>
@@ -38,9 +47,7 @@ when a change matters to whoever reads it. Send the user the file if your harnes
 Otherwise write it where they can get it from the device they're on, and tell them to
 pass it to anyone else who needs it.
 
-When the page asks something of a user who isn't at this machine, ask it in the chat
-instead, or serve the page at an address their browser reaches (`serving-pages.md`,
-"Unreachable URLs and `--host`").
+Ask in the chat whatever the page would ask of someone reading a copy.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`, except when

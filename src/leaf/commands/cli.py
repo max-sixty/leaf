@@ -1406,17 +1406,26 @@ def start(
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
+    from leaf.base.service import prepare_claim
     from leaf.pages.hosting import handoff_page, start_page, started_server
     from leaf.pages.vendoring import renew_for_serve
 
     harness = session_harness()
+    taking = harness is not None and lifetime == "session"
+    # Before the renewal, since this refuses a page the session's hooks couldn't read.
+    claim = prepare_claim(harness, page_dir) if taking else None
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
     started = start_page(
-        page_dir, host, lifetime == "persistent", port=port, alongside=alongside
+        page_dir,
+        host,
+        lifetime == "persistent",
+        port=port,
+        alongside=alongside,
+        claim=claim,
     )
     result = started_server(page_dir, started.url, harness=harness)
-    if harness is not None and lifetime != "persistent":
+    if claim is not None:
         result |= handoff_page(page_dir)
     return result
 
@@ -1437,6 +1446,7 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.leases import release_on_termination
+    from leaf.base.service import prepare_claim
     from leaf.pages.hosting import cmd_serve, cmd_serve_temporary
     from leaf.pages.vendoring import renew_for_serve
 
@@ -1444,6 +1454,9 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     # unwinds on every stop.
     release_on_termination()
     harness = session_harness()
+    taking = harness is not None and lifetime == "session"
+    # Before the renewal, as for `server start`.
+    claim = prepare_claim(harness, page_dir) if taking else None
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
@@ -1457,6 +1470,7 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
         port=port,
         harness=harness,
         acquire=True,
+        prepared_claim=claim,
         write=write,
     )
 

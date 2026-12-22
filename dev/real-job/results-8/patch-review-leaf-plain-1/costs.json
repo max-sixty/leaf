@@ -1,62 +1,62 @@
 {
- "A": {
-  "kind": "leaf",
-  "chat_messages": 0,
-  "page_messages": 3,
-  "page_questions": 1,
-  "words_in_chat": 0,
-  "words_on_page": 166,
-  "presses": 11,
-  "reloads": 1,
-  "minutes_to_page": 5.5,
-  "minutes_waiting": 7.2,
-  "minutes_away": 4.0,
-  "permission_prompts": 0,
-  "agent_minutes": 7.8,
-  "session": {
-   "calls": 27,
-   "read": 2838862,
-   "written": 143445,
-   "out": 36389,
-   "dollars": 2.44
+  "A": {
+    "kind": "leaf",
+    "chat_messages": 0,
+    "page_messages": 3,
+    "page_questions": 1,
+    "words_in_chat": 0,
+    "words_on_page": 166,
+    "presses": 11,
+    "reloads": 1,
+    "minutes_to_page": 5.5,
+    "minutes_waiting": 7.2,
+    "minutes_away": 4.0,
+    "permission_prompts": 0,
+    "agent_minutes": 7.8,
+    "session": {
+      "calls": 27,
+      "read": 2838862,
+      "written": 143445,
+      "out": 36389,
+      "dollars": 2.44
+    },
+    "leaf_hooks": {
+      "calls": 10,
+      "read": 996675,
+      "written": 25299,
+      "out": 1845,
+      "dollars": 0.34
+    },
+    "dollars": 2.78
   },
-  "leaf_hooks": {
-   "calls": 10,
-   "read": 996675,
-   "written": 25299,
-   "out": 1845,
-   "dollars": 0.34
-  },
-  "dollars": 2.78
- },
- "B": {
-  "kind": "plain",
-  "chat_messages": 3,
-  "page_messages": 0,
-  "page_questions": 0,
-  "words_in_chat": 197,
-  "words_on_page": 0,
-  "presses": 1,
-  "reloads": 2,
-  "minutes_to_page": 4.0,
-  "minutes_waiting": 4.9,
-  "minutes_away": 4.0,
-  "permission_prompts": 0,
-  "agent_minutes": 5.3,
-  "session": {
-   "calls": 12,
-   "read": 830348,
-   "written": 83169,
-   "out": 40316,
-   "dollars": 1.64
-  },
-  "leaf_hooks": {
-   "calls": 0,
-   "read": 0,
-   "written": 0,
-   "out": 0,
-   "dollars": 0.0
-  },
-  "dollars": 1.64
- }
+  "B": {
+    "kind": "plain",
+    "chat_messages": 3,
+    "page_messages": 0,
+    "page_questions": 0,
+    "words_in_chat": 197,
+    "words_on_page": 0,
+    "presses": 1,
+    "reloads": 2,
+    "minutes_to_page": 4.0,
+    "minutes_waiting": 4.9,
+    "minutes_away": 4.0,
+    "permission_prompts": 0,
+    "agent_minutes": 5.3,
+    "session": {
+      "calls": 12,
+      "read": 830348,
+      "written": 83169,
+      "out": 40316,
+      "dollars": 1.64
+    },
+    "leaf_hooks": {
+      "calls": 0,
+      "read": 0,
+      "written": 0,
+      "out": 0,
+      "dollars": 0.0
+    },
+    "dollars": 1.64
+  }
 }

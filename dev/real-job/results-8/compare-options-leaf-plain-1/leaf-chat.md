@@ -3,6 +3,7 @@
 help me pick a transcription service for our podcast network. I've put everything I know below, it's from their pricing pages plus a test we ran on ten of our own clips. Compare the four on a page and tell me which one you'd go with and why. I'll be showing it to Priya, who holds the budget, and she'll want to poke at the numbers.
 
 What we need:
+
 - about 420 hours of audio a month, roughly a third of it in Spanish
 - speaker labels (who said what). Our editors won't use transcripts without them
 - $300 a month is what Priya has signed off on
@@ -10,18 +11,21 @@ What we need:
 Error rate = the share of words it got wrong in our test, lower is better.
 
 **Cantrip**
+
 - $0.65 per audio hour, speaker labels included, both languages
 - first 100 hours every month are free
 - our test: 6.2% errors in English, 14.8% in Spanish
 - 420 hours came back in about a day when we asked them, no rush option
 
 **Parley**
+
 - $0.43 per audio hour, speaker labels are another $0.11 per hour
 - speaker labels are English only "for now"
 - our test: 7.0% English, 8.1% Spanish
 - results in minutes
 
 **Loomvoice**
+
 - $299 a month, includes 300 hours, then $0.90 per hour after that
 - speaker labels in both languages
 - our test: 5.1% English, 7.4% Spanish
@@ -29,6 +33,7 @@ Error rate = the share of words it got wrong in our test, lower is better.
 - 12 month contract
 
 **Whitlock** (open model, we'd run it ourselves)
+
 - free, but needs a rented GPU at $0.98 an hour. It gets through 8 hours of audio per GPU hour
 - speaker labels work in both languages but it's a second pass that takes as long again
 - our test: 7.9% English, 9.6% Spanish
@@ -44,18 +49,20 @@ The page is built. I'm fixing two small wording and styling points, then testing
 
 The page is ready, and I'd go with **Cantrip, at $208 a month**. It labels speakers in both languages, comes in $92 under budget, and doesn't depend on anyone here running it.
 
-| Service | Cost at 420 hours | English errors | Spanish errors | Main problem |
-|---|---|---|---|---|
-| **Cantrip** | $208 | 6.2% | 14.8% | Weak Spanish, and results take about a day |
-| **Parley** | $211 | 7.0% | 8.1% | No Spanish speaker labels, so your editors couldn't use a third of the transcripts |
-| **Loomvoice** | $407 | 5.1% | 7.4% | $107 over budget, with a 12-month contract |
-| **Whitlock** | $103 + your time | 7.9% | 9.6% | Only you have run anything like it |
+| Service       | Cost at 420 hours | English errors | Spanish errors | Main problem                                                                       |
+| ------------- | ----------------- | -------------- | -------------- | ---------------------------------------------------------------------------------- |
+| **Cantrip**   | $208              | 6.2%           | 14.8%          | Weak Spanish, and results take about a day                                         |
+| **Parley**    | $211              | 7.0%           | 8.1%           | No Spanish speaker labels, so your editors couldn't use a third of the transcripts |
+| **Loomvoice** | $407              | 5.1%           | 7.4%           | $107 over budget, with a 12-month contract                                         |
+| **Whitlock**  | $103 + your time  | 7.9%           | 9.6%           | Only you have run anything like it                                                 |
 
 **What Priya may ask about**
+
 - **Loomvoice is the better product.** It costs $199 a month more than Cantrip and halves the Spanish errors. I suggest timing a month of Spanish corrections on Cantrip. If they cost more than $199 in editor time, that's the case for a bigger budget.
 - **Using both comes to $312.** Loomvoice would take all the Spanish and some English, and Cantrip the other 120 hours, mostly on its free tier. You'd be running two services and still signing Loomvoice's contract.
 
 **Check before signing**
+
 - Ten clips is a small test, so run more Spanish through Cantrip first.
 - Your notes don't say how accurate any service's speaker labels were.
 - Confirm that Cantrip bills month to month and that its free hours don't expire.
@@ -96,6 +103,7 @@ To stay under, you could send 100 of the English hours to Cantrip, which are fre
 I answered in your thread too. The page and Priya's copy haven't changed, and both let you try other volumes under "Try other numbers".
 
 Two things are waiting for you on the page:
+
 - **Fallback:** should the page keep naming Cantrip as the fallback if Loomvoice says no? I'd keep it, so Priya can see what happens next.
 - **Loomvoice's reply:** when it comes, tell me whether they'll go month to month, and at what plan price.
 
@@ -136,39 +144,39 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 17.2 min
 
 [
-  {
-    "decision": "Go with Loomvoice",
-    "condition": "Only if they drop the 12-month contract and let you pay month to month",
-    "replaced": null,
-    "status": "waiting on me",
-    "why_not_done": "You emailed Loomvoice to ask and hadn't had a reply when you last mentioned it. I need you to tell me their answer, and the plan price without the contract."
-  },
-  {
-    "decision": "Use Cantrip as the fallback, and keep saying so on the page",
-    "condition": "Applies only if Loomvoice won't go month to month",
-    "replaced": null,
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "The budget limit is $420 a month, agreed by Priya",
-    "condition": null,
-    "replaced": "$300 a month, which was what Priya had signed off on",
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "Keep Whitlock on the page, marked as ruled out, with the reason: nobody here will run a server",
-    "condition": null,
-    "replaced": "Take Whitlock off the page",
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "Transcripts must have speaker labels, because your editors won't use them without",
-    "condition": null,
-    "replaced": null,
-    "status": "done",
-    "why_not_done": null
-  }
+{
+"decision": "Go with Loomvoice",
+"condition": "Only if they drop the 12-month contract and let you pay month to month",
+"replaced": null,
+"status": "waiting on me",
+"why_not_done": "You emailed Loomvoice to ask and hadn't had a reply when you last mentioned it. I need you to tell me their answer, and the plan price without the contract."
+},
+{
+"decision": "Use Cantrip as the fallback, and keep saying so on the page",
+"condition": "Applies only if Loomvoice won't go month to month",
+"replaced": null,
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "The budget limit is $420 a month, agreed by Priya",
+"condition": null,
+"replaced": "$300 a month, which was what Priya had signed off on",
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "Keep Whitlock on the page, marked as ruled out, with the reason: nobody here will run a server",
+"condition": null,
+"replaced": "Take Whitlock off the page",
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "Transcripts must have speaker labels, because your editors won't use them without",
+"condition": null,
+"replaced": null,
+"status": "done",
+"why_not_done": null
+}
 ]

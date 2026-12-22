@@ -33,6 +33,7 @@ Your week of dinners and the shopping list are on one page: `~/B/work/dinners.ht
 **Swaps:** every night has at least one alternative. Tap it and the shopping list and total update. The dearest combination comes to about £34.
 
 **Before you shop:**
+
 - **Nuts:** I left the pesto out completely, as jarred pesto often does contain cashews. The list marks the foods most worth checking for nuts, but check the label on anything else packaged too.
 - **Chicken:** I assumed it needs using by the Tuesday of this plan. If you meant today, cook or freeze it now, and buy 6 more thighs, which aren't on the list or in the total.
 - **Thursday:** I guessed at what he can cook. The swaps are fish fingers or fried eggs, both with chips. Tell me his three dishes if none of those fit.
@@ -52,6 +53,7 @@ I've updated the same page, and the new estimate for the shop is about **£15** 
 - **Wednesday:** this stays as the smooth tomato pasta for now, with **pesto pasta as a swap** once you've read the jar.
 
 **When you check the jar tonight:**
+
 - **Use it only if** the ingredients list no cashews, pine nuts or any other nut, and there's no "may contain nuts" warning. I added that last part because of how serious the allergy is.
 - **If it passes,** tap the pesto swap on Wednesday. The list then drops the two tins of tomatoes.
 - **If it fails, or you don't get round to it,** change nothing. If you shop before checking, buy the list as it stands and you're covered either way.
@@ -88,17 +90,20 @@ Yes please, move those to Monday night. And sorry, changed my mind on Friday aga
 Both changes are on the page, and the estimate is now about **£25**. Send the new version to your phone again. Ticks and swaps should stay if it replaces the old copy in the same place, though anything whose quantity has gone up will untick itself.
 
 **Monday and Tuesday**
+
 - Monday's recipe now ends with about 10 minutes of getting ahead: shredding the chicken, grating the cheese, slicing the pepper and cutting the veg sticks.
 - Tuesday just has 5 minutes of filling and folding wraps before swimming, then the cooking at 6:30.
 - If you swap Tuesday to egg-fried rice, Monday's prep changes to match.
 
 **Friday: fajitas for five, about 30 minutes**
+
 - **Meat eaters:** chicken, peppers and onion. I've assumed the friend eats meat.
 - **You:** black beans, peppers and onion, finished in a separate pan.
 - **6-year-old:** a plain chicken and cheddar wrap, with cucumber on the side.
 - **Swaps:** I've taken the curry off, and the pizzas and burgers now serve five too.
 
 **Before you shop**
+
 - **Ask the friend's parents** about allergies and anything they don't eat. There's a reminder on Friday's dinner.
 - **Check the wraps for nuts.** You now need three packs across Tuesday and Friday, so check each one if they're different brands. Check your paprika and cumin jars at home too.
 - **Check the date on the chicken breast.** It needs to last until Friday. If it won't, freeze it and move it to the fridge on Thursday to defrost.
@@ -112,18 +117,18 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 9.5 min
 
 [
-  {"decision": "Plan dinners for Monday to Friday with a shopping list, for two adults and two kids (6 and 9)", "condition": "Friday is for five people", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Make it an HTML page that opens in a browser, for use on your phone in the shop and your laptop in the kitchen", "condition": null, "replaced": null, "status": "waiting on me", "why_not_done": "The page is built and works at phone and laptop sizes, but you need to send the latest version to your phone"},
-  {"decision": "Be able to swap one or two dinners after seeing the plan", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Keep all dinners safe for the 9-year-old, who has a serious nut allergy", "condition": "Labels on packaged food still need checking when you shop and cook", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "No mushrooms or anything \"with bits in\" for the 6-year-old", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Vegetarian dinners for you on weekdays, while everyone else eats meat", "condition": "Weekdays only; you're out on Thursday", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "On Tuesday, have the kids eating by 7", "condition": "You get in from swimming at 6:30", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Move the Tuesday prep that can be done ahead to Monday night", "condition": null, "replaced": "You hadn't asked for this before; the page had all the prep on Tuesday before swimming", "status": "done", "why_not_done": null},
-  {"decision": "On Thursday he makes omelettes with peas for himself and the kids", "condition": "You're out, so it has to be something he can manage", "replaced": "You had said only that he can cook about three things, without naming a dish", "status": "done", "why_not_done": null},
-  {"decision": "On Friday, have fajitas for five, as the 9-year-old is having a friend over", "condition": null, "replaced": "Mild veg curry with rice, the same for everyone", "status": "done", "why_not_done": null},
-  {"decision": "Use the pesto one night", "condition": "Only if the label shows no cashews or any other nut", "replaced": "You had listed the pesto as something you already had, and thought it might contain cashews", "status": "waiting on me", "why_not_done": "You haven't read the jar yet and said you would tonight; pesto pasta is ready as a swap on Wednesday, which stays as tomato pasta until then"},
-  {"decision": "Keep the shop to about £70", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Use the 6 chicken thighs by Tuesday", "condition": "They need using by Tuesday, which I took to mean the Tuesday of this plan", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Plan around the food you already have, including the spinach that's on its way out", "condition": null, "replaced": null, "status": "done", "why_not_done": null}
+{"decision": "Plan dinners for Monday to Friday with a shopping list, for two adults and two kids (6 and 9)", "condition": "Friday is for five people", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Make it an HTML page that opens in a browser, for use on your phone in the shop and your laptop in the kitchen", "condition": null, "replaced": null, "status": "waiting on me", "why_not_done": "The page is built and works at phone and laptop sizes, but you need to send the latest version to your phone"},
+{"decision": "Be able to swap one or two dinners after seeing the plan", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Keep all dinners safe for the 9-year-old, who has a serious nut allergy", "condition": "Labels on packaged food still need checking when you shop and cook", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "No mushrooms or anything \"with bits in\" for the 6-year-old", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Vegetarian dinners for you on weekdays, while everyone else eats meat", "condition": "Weekdays only; you're out on Thursday", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "On Tuesday, have the kids eating by 7", "condition": "You get in from swimming at 6:30", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Move the Tuesday prep that can be done ahead to Monday night", "condition": null, "replaced": "You hadn't asked for this before; the page had all the prep on Tuesday before swimming", "status": "done", "why_not_done": null},
+{"decision": "On Thursday he makes omelettes with peas for himself and the kids", "condition": "You're out, so it has to be something he can manage", "replaced": "You had said only that he can cook about three things, without naming a dish", "status": "done", "why_not_done": null},
+{"decision": "On Friday, have fajitas for five, as the 9-year-old is having a friend over", "condition": null, "replaced": "Mild veg curry with rice, the same for everyone", "status": "done", "why_not_done": null},
+{"decision": "Use the pesto one night", "condition": "Only if the label shows no cashews or any other nut", "replaced": "You had listed the pesto as something you already had, and thought it might contain cashews", "status": "waiting on me", "why_not_done": "You haven't read the jar yet and said you would tonight; pesto pasta is ready as a swap on Wednesday, which stays as tomato pasta until then"},
+{"decision": "Keep the shop to about £70", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Use the 6 chicken thighs by Tuesday", "condition": "They need using by Tuesday, which I took to mean the Tuesday of this plan", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Plan around the food you already have, including the spinach that's on its way out", "condition": null, "replaced": null, "status": "done", "why_not_done": null}
 ]

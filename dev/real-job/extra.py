@@ -25,7 +25,7 @@ came between by its characters.
 import json
 import re
 import sys
-from collections import Counter
+from collections import defaultdict
 from pathlib import Path
 
 from score import at, leaf_calls, lines, spent
@@ -84,16 +84,16 @@ def name_of_call(name: str, given: dict) -> str:
     return "writing"
 
 
-def session(path: Path, ready: float, until: float) -> tuple[Counter, ...]:
+def session(path: Path, ready: float, until: float) -> list[dict[str, float]]:
     """Seconds and dollars by name, from one transcript."""
-    seconds, dollars, tokens = Counter(), Counter(), Counter()
+    seconds, dollars, tokens = (defaultdict(float) for _ in range(3))
     calls: dict[str, dict] = {}
     order, results, between = [], {}, []
     last, running = None, False
     for record in lines(path):
         if "timestamp" not in record or (now := at(record["timestamp"])) > until:
             continue
-        kind, side = record.get("type"), record.get("isSidechain")
+        kind = record.get("type")
         if kind == "system":
             if record.get("subtype") == "stop_hook_summary" and running and last:
                 seconds["hooks"] += now - last
@@ -104,19 +104,18 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, ...]:
         if kind not in ("user", "assistant", "attachment"):
             continue
         message = record.get("message") or {}
-        content = message.get("content") or []
+        content: list[dict] = message.get("content") or []
         if isinstance(content, str):
             content = [{"type": "text", "text": content}]
         spell = max(0, now - last) if running and last else 0
         if kind == "assistant":
-            one = calls.get(message["id"])
-            if one is None:
-                one = calls[message["id"]] = {
+            if message["id"] not in calls:
+                calls[message["id"]] = {
                     "seconds": 0, "at": now, "names": [], "before": between,
-                    "side": side,
                 }  # fmt: skip
-                order.append(one)
+                order.append(calls[message["id"]])
                 between = []
+            one = calls[message["id"]]
             one["seconds"] += spell
             one["usage"], one["model"] = message["usage"], message["model"]
             for block in content:
@@ -185,7 +184,7 @@ def session(path: Path, ready: float, until: float) -> tuple[Counter, ...]:
         tokens["carried"] += carried
         dollars[name] += (put_in - cost + out * rates["output"]) / 1e6
         carried, size, came_out = carried + new, whole, out
-    return seconds, dollars, tokens
+    return [seconds, dollars, tokens]
 
 
 def first_turn_ended(side: Path) -> float:
@@ -201,15 +200,18 @@ def one_side(side: Path) -> dict:
         float((side / "quiz-at.txt").read_text()),
         first_turn_ended(side),
     )
-    seconds, dollars, tokens = Counter(), Counter(), Counter()
+    seconds, dollars, tokens = (defaultdict(float) for _ in range(3))
     main = set((side / "claude").glob("*.jsonl"))
     for path in (side / "claude").rglob("*.jsonl"):
         took, paid, held = session(path, ready, until)
         # A subagent's seconds pass while its session waits for it.
-        if path in main:
-            seconds.update(took)
-        dollars.update(paid)
-        tokens.update(held)
+        for total, part in (
+            (seconds, took if path in main else {}),
+            (dollars, paid),
+            (tokens, held),
+        ):
+            for name, value in part.items():
+                total[name] += value
     dollars["hooks"] += spent(leaf_calls(side, until))["dollars"]
     return {
         "seconds": {n: round(seconds[n], 1) for n in NAMES},
@@ -220,15 +222,11 @@ def one_side(side: Path) -> dict:
 
 def main(run: Path) -> dict:
     order = run.name.rsplit("-", 1)[0].split("-")[-2:]
-    got = {
-        kind: one_side(run / label) for label, kind in zip("AB", order, strict=True)
-    }
+    got = {kind: one_side(run / label) for label, kind in zip("AB", order, strict=True)}
     costs = json.loads((run / "costs.json").read_text())
     kinds = {c["kind"]: c for c in costs.values()}
     got["extra"] = {
-        unit: {
-            n: round(got["leaf"][unit][n] - got["plain"][unit][n], 3) for n in NAMES
-        }
+        unit: {n: round(got["leaf"][unit][n] - got["plain"][unit][n], 3) for n in NAMES}
         for unit in ("seconds", "dollars")
     }
     got["measured"] = {

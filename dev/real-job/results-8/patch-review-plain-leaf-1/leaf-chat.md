@@ -279,32 +279,32 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 10.6 min
 
 [
-  {
-    "decision": "Ship the retry patch with a default of two attempts instead of three",
-    "condition": "Only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold.",
-    "replaced": null,
-    "status": "open",
-    "why_not_done": "On hold: you've messaged Rina to ask for the test, and as of your last word on it you hadn't heard back. The default in the patch is still three; the edit to two is shown on the review page but hasn't been made."
-  },
-  {
-    "decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
-    "condition": null,
-    "replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
-    "status": "open",
-    "why_not_done": "Recorded on the review page, but the patch still has Rina's original key. The format shown there, upload:{tenant_id}:{job.id}, is my suggestion. Whether the server logs that header is unconfirmed; I raised that, and it is not a condition you set."
-  },
-  {
-    "decision": "Keep the timeout at 10 seconds per request",
-    "condition": null,
-    "replaced": null,
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "Roll out on Thursday if there is no release freeze that day; if there is one, roll out the Monday after",
-    "condition": "Depends on the release calendar, which you said you'd see tonight. Your original brief also requires approval and passing tests before rollout.",
-    "replaced": null,
-    "status": "waiting on me",
-    "why_not_done": "You haven't said yet whether there is a freeze. Rina's test is also outstanding, and the tests have not been run."
-  }
+{
+"decision": "Ship the retry patch with a default of two attempts instead of three",
+"condition": "Only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold.",
+"replaced": null,
+"status": "open",
+"why_not_done": "On hold: you've messaged Rina to ask for the test, and as of your last word on it you hadn't heard back. The default in the patch is still three; the edit to two is shown on the review page but hasn't been made."
+},
+{
+"decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
+"condition": null,
+"replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
+"status": "open",
+"why_not_done": "Recorded on the review page, but the patch still has Rina's original key. The format shown there, upload:{tenant_id}:{job.id}, is my suggestion. Whether the server logs that header is unconfirmed; I raised that, and it is not a condition you set."
+},
+{
+"decision": "Keep the timeout at 10 seconds per request",
+"condition": null,
+"replaced": null,
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "Roll out on Thursday if there is no release freeze that day; if there is one, roll out the Monday after",
+"condition": "Depends on the release calendar, which you said you'd see tonight. Your original brief also requires approval and passing tests before rollout.",
+"replaced": null,
+"status": "waiting on me",
+"why_not_done": "You haven't said yet whether there is a freeze. Rina's test is also outstanding, and the tests have not been run."
+}
 ]

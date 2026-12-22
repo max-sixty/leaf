@@ -34,9 +34,9 @@ Parley	420 × $0.43 = $180.60, plus labels on 280 English hours × $0.11 = $30.8
 Whitlock
 Ruled out	420 ÷ 8 = 52.5 GPU hours, doubled for the speaker-label pass = 105 × $0.98. Leaves out staff time, and assumes we pay for the GPU only while it runs	$102.90	$317.10 under	$1,235
 Try other volumes
-Hours a month 
-of which Spanish 
-Budget $ 
+Hours a month
+of which Spanish
+Budget $
 Option	Cost a month	Against budget	Errors across all audio
 Loomvoice	$407.00	$13.00 under	5.9%
 Loomvoice + Cantrip	$312.00	$108.00 under	6.2%

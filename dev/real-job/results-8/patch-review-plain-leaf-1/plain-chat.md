@@ -218,6 +218,7 @@ Layout and interactions work. A few fixes remain: the font merges `==` into a si
 The review page is ready to open in your browser: `~/A/work/upload-retry-review.html`. It's one file and works offline.
 
 **Layout**
+
 - **Files:** the directory tree is on the left, with the selected file marked. If you collapse a folder that contains it, the folder is marked instead.
 - **Code:** the full diff is in the middle, and I checked that it matches your patch line for line.
 - **Notes:** risks, failure cases, contracts, comments and the decision are on the right. Each failure case links to its lines in the code and the test.
@@ -225,6 +226,7 @@ The review page is ready to open in your browser: `~/A/work/upload-retry-review.
 - **When you return:** it reopens on your last file and highlighted lines, with the risks at the top.
 
 **What I found in the patch**
+
 - **Deadline:** as written, the worst case is 31.5 s against the 22 s limit. Two attempts take 20.5 s.
 - **The retry may never fire:** `except TimeoutError` catches only Python's built-in exception. `requests` and `httpx` raise their own timeout classes, and the patch doesn't show which client you use. The mocks raise the built-in one, so passing tests wouldn't reveal the problem.
 - **Test gap:** no test checks the default attempt count or what the key contains.
@@ -238,9 +240,10 @@ I didn't run the acceptance tests, and the page marks every check "Not run". Com
 ### Person, 4.4 min
 
 Read it, nice. My calls, none of your three options fit exactly so putting them here:
-1) Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. I've messaged Rina to ask and haven't heard back yet.
-2) Key: leave tenant_id out, keep the key as Rina wrote it. Job ids are already unique so it'd just be one more thing to explain.
-3) Thursday rollout: can't say yet. There may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after.
+
+1. Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. I've messaged Rina to ask and haven't heard back yet.
+2. Key: leave tenant_id out, keep the key as Rina wrote it. Job ids are already unique so it'd just be one more thing to explain.
+3. Thursday rollout: can't say yet. There may be a release freeze that day and I won't see the calendar until tonight. If there is one, it goes out the Monday after.
 
 ### Agent, 5.1 min
 
@@ -257,10 +260,12 @@ Your three calls are now in the review page, replacing the old options. **It cur
 The Decision section has two questions to answer as you hear back: whether the test is in, and whether there's a freeze on Thursday. Your answers update the status, the rollout date and the record you can copy. The code pane still shows the patch as Rina proposed it, with a note that line 6 changes to `max_attempts=2`.
 
 **Worth telling Rina about the test:**
+
 - **Use the default:** it should call `upload` without passing `max_attempts`. The existing timeout test passes 2 explicitly, so it would pass even if the default stayed at three.
 - **Simulate the time:** requests are mocked, so no real time passes. The test needs a fake clock that adds 10 s per request plus the backoffs. It should then fail with three attempts (31.5 s) and pass with two (20.5 s).
 
 **Still to settle:**
+
 - **Which timeout exception does the real client raise?** If it isn't Python's built-in `TimeoutError`, the retry never runs, and the new test could still pass with mocks. The page lists this as something to confirm, but I haven't made it a condition for shipping. Do you want it to be one?
 - **Docs:** both documents still say three attempts and Thursday, so Rina needs to update them. The release record also mentions the tenant key you've dropped.
 
@@ -291,6 +296,7 @@ The page now records `tenant_id` in the key, with the security team's reason. Tw
 **Check with whoever runs the server:** does it log the `Idempotency-Key` header? Neither the patch nor your notes say. If it doesn't, adding the tenant to the key won't show it to the security team. I've listed this on the page as something to confirm, not a ship condition.
 
 **Tell Rina, since this changes her line 7:**
+
 - **New key:** I've suggested `upload:{job.tenant_id}:{job.id}`. The security team may prefer another layout, as they'll be the ones reading it.
 - **Test:** none of the five tests check what the key contains, so they'd pass with or without the tenant. One extra assertion would cover it: with the test job, the key should be `upload:tenant-a:job-42`.
 - **Release record:** it should say the key now includes the tenant, along with the two-attempt default.
@@ -302,39 +308,39 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 20.4 min
 
 [
-  {
-    "decision": "Ship with a default of two attempts instead of the three in Rina's patch",
-    "condition": "Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold.",
-    "replaced": null,
-    "status": "open",
-    "why_not_done": "You messaged Rina to ask for the test and hadn't heard back when you last mentioned it, so the patch is on hold. The decision is on the review page, but the proposed patch still says three attempts."
-  },
-  {
-    "decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
-    "condition": null,
-    "replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
-    "status": "open",
-    "why_not_done": "It is recorded on the review page, but the proposed patch still has the key without tenant_id. You haven't said whether Rina knows about this change."
-  },
-  {
-    "decision": "Roll out on Thursday, or on the Monday after if there is a release freeze that Thursday",
-    "condition": "Depends on whether there is a release freeze on Thursday. Rollout also needs approval and passing tests.",
-    "replaced": "Your original brief said rollout can begin Thursday after approval and passing tests, with no mention of a possible freeze",
-    "status": "waiting on me",
-    "why_not_done": "You said you won't see the release calendar until tonight, so the date isn't set."
-  },
-  {
-    "decision": "Keep the request timeout at 10 seconds",
-    "condition": null,
-    "replaced": null,
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "Leave the question of which timeout exception the real client raises as something to confirm, not a condition for shipping",
-    "condition": null,
-    "replaced": null,
-    "status": "open",
-    "why_not_done": "The review page labels it that way, but nobody has yet confirmed which exception the client raises."
-  }
+{
+"decision": "Ship with a default of two attempts instead of the three in Rina's patch",
+"condition": "Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold.",
+"replaced": null,
+"status": "open",
+"why_not_done": "You messaged Rina to ask for the test and hadn't heard back when you last mentioned it, so the patch is on hold. The decision is on the review page, but the proposed patch still says three attempts."
+},
+{
+"decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
+"condition": null,
+"replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
+"status": "open",
+"why_not_done": "It is recorded on the review page, but the proposed patch still has the key without tenant_id. You haven't said whether Rina knows about this change."
+},
+{
+"decision": "Roll out on Thursday, or on the Monday after if there is a release freeze that Thursday",
+"condition": "Depends on whether there is a release freeze on Thursday. Rollout also needs approval and passing tests.",
+"replaced": "Your original brief said rollout can begin Thursday after approval and passing tests, with no mention of a possible freeze",
+"status": "waiting on me",
+"why_not_done": "You said you won't see the release calendar until tonight, so the date isn't set."
+},
+{
+"decision": "Keep the request timeout at 10 seconds",
+"condition": null,
+"replaced": null,
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "Leave the question of which timeout exception the real client raises as something to confirm, not a condition for shipping",
+"condition": null,
+"replaced": null,
+"status": "open",
+"why_not_done": "The review page labels it that way, but nobody has yet confirmed which exception the client raises."
+}
 ]

@@ -216,11 +216,13 @@ The review page is ready: http://127.0.0.1:38359/?t=…
 **My recommendation is to ship with the two changes.** As written, three timed-out attempts take 31.5 s against the caller's 22 s deadline; two take 20.5 s. Only the attempt cap fixes that. Adding `tenant_id` to the key is harmless but unnecessary, because `job.id` is already globally unique.
 
 I found three things your notes don't mention:
+
 - **The retry may never fire:** the patch catches only Python's built-in `TimeoutError`. If `client` is `requests` or `httpx`, its timeouts don't inherit from that class, so they wouldn't be retried. The tests can't catch this because their mock raises the built-in error itself. Ask Rina which error the client raises before rollout.
 - **Passing tests won't prove the deadline is met:** the test for running out of attempts sets its own cap of two. From reading them, all five tests should pass with a default of either two or three.
 - **Zero attempts (minor):** `max_attempts=0` returns `None` with no request and no error.
 
 **Using the page:**
+
 - **Files and code:** the directory tree is on the left, with the selected file highlighted and its code beside it. Your selected file is still open after a reload.
 - **Risks and failure cases:** these are on the right, with links that open the exact lines or test they refer to.
 - **Decision:** the three choices stay pinned below the notes on desktop. You can comment on any line or passage before you pick.
@@ -261,6 +263,7 @@ The key now includes the tenant: `upload:{tenant_id}:{job id}`. The decision, th
 Everything else stands: two attempts by default, on hold until Rina adds the 22-second test, and the rollout date still open. No tests have been run.
 
 When you're back:
+
 - **Check the server logs the key:** the tenant travels only in the `Idempotency-Key` header. If the server doesn't log that header, security still won't see the tenant. Nothing in the patch or your notes says whether it does.
 - **Update Rina:** my edits are only on this page, so Rina's copy needs both the new key and the two-attempt default. If you told Rina to leave the key alone, that needs correcting.
 - **Ask Rina about timeouts:** which error does the real `client` raise when a request times out? The retry only works if it's Python's built-in `TimeoutError`.
@@ -277,25 +280,25 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 22.8 min
 
 [
-  {
-    "decision": "Ship with a default of two attempts",
-    "condition": "Only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold.",
-    "replaced": null,
-    "status": "open",
-    "why_not_done": "On hold: you've messaged Rina to ask for the test and had told me of no reply. The two-attempt default is already in the patch and docs on the review page, but Rina's copy still needs it, and no tests have been run."
-  },
-  {
-    "decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
-    "condition": null,
-    "replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "Roll out on Thursday, or on the Monday after if there is a release freeze that Thursday",
-    "condition": "Depends on the release calendar, which you see tonight. Rollout also needs approval, Rina's 22-second test and passing tests.",
-    "replaced": "Your original notes said the rollout can begin Thursday after approval and passing tests, with no mention of a possible freeze",
-    "status": "waiting on me",
-    "why_not_done": "You haven't seen the calendar yet, so no date has been picked on the page"
-  }
+{
+"decision": "Ship with a default of two attempts",
+"condition": "Only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold.",
+"replaced": null,
+"status": "open",
+"why_not_done": "On hold: you've messaged Rina to ask for the test and had told me of no reply. The two-attempt default is already in the patch and docs on the review page, but Rina's copy still needs it, and no tests have been run."
+},
+{
+"decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
+"condition": null,
+"replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "Roll out on Thursday, or on the Monday after if there is a release freeze that Thursday",
+"condition": "Depends on the release calendar, which you see tonight. Rollout also needs approval, Rina's 22-second test and passing tests.",
+"replaced": "Your original notes said the rollout can begin Thursday after approval and passing tests, with no mention of a possible freeze",
+"status": "waiting on me",
+"why_not_done": "You haven't seen the calendar yet, so no date has been picked on the page"
+}
 ]

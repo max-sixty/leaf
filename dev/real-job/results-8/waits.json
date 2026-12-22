@@ -1,954 +1,954 @@
 {
- "compare-options-leaf-plain-1": [
-  {
-   "side": "leaf",
-   "readable": 1.3,
-   "opened": 3.52,
-   "finished": 3.39,
-   "versions_before_finished": 2,
-   "changed_between": {
-    "gone": [
-     "Loomvoice is the better product, over budget. It is the most accurate and the fastest to use, and Marisol loved its built-in editor. It also needs a 12-month contract: $4,884 for the year at our volum",
-     "Cantrip’s terms. Confirm that it bills month to month and that the free 100 hours has no end date. Without them, 420 hours costs $273, still within budget."
-    ],
-    "new": [
-     "Loomvoice is the better product, over budget. It is the most accurate, returns results in minutes, and Marisol loved its built-in editor. It also needs a 12-month contract: $4,884 for the year at our ",
-     "Cantrip’s terms. Confirm that it bills month to month and that the free 100 hours have no end date. If the free hours ever ended, 420 hours would cost $273, still within budget."
-    ]
-   },
-   "messages": [
+  "compare-options-leaf-plain-1": [
     {
-     "step": "decisions",
-     "where": "page",
-     "words": "Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, no reply",
-     "picked_up": 0.4,
-     "heard": 1.2,
-     "right": 29.8,
-     "on_screen": 29.8,
-     "done": 50.7,
-     "sat": 47.0,
-     "went": {
-      "the model writing": 36.6,
-      "`leaf page check`": 11.3,
-      "`leaf thread reply`": 0.9,
-      "hooks": 0.7,
-      "reading instructions": 0.6,
-      "waiting for the turn to start or be seen to end": 0.5
-     }
+      "side": "leaf",
+      "readable": 1.3,
+      "opened": 3.52,
+      "finished": 3.39,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [
+          "Loomvoice is the better product, over budget. It is the most accurate and the fastest to use, and Marisol loved its built-in editor. It also needs a 12-month contract: $4,884 for the year at our volum",
+          "Cantrip’s terms. Confirm that it bills month to month and that the free 100 hours has no end date. Without them, 420 hours costs $273, still within budget."
+        ],
+        "new": [
+          "Loomvoice is the better product, over budget. It is the most accurate, returns results in minutes, and Marisol loved its built-in editor. It also needs a 12-month contract: $4,884 for the year at our ",
+          "Cantrip’s terms. Confirm that it bills month to month and that the free 100 hours have no end date. If the free hours ever ended, 420 hours would cost $273, still within budget."
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, no reply",
+          "picked_up": 0.4,
+          "heard": 1.2,
+          "right": 29.8,
+          "on_screen": 29.8,
+          "done": 50.7,
+          "sat": 47.0,
+          "went": {
+            "the model writing": 36.6,
+            "`leaf page check`": 11.3,
+            "`leaf thread reply`": 0.9,
+            "hooks": 0.7,
+            "reading instructions": 0.6,
+            "waiting for the turn to start or be seen to end": 0.5
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would this come to in a month with 500",
+          "picked_up": 0.6,
+          "heard": 1.7,
+          "right": 6.6,
+          "on_screen": 6.6,
+          "done": 15.9,
+          "sat": 14.5,
+          "went": {
+            "the model writing": 13.1,
+            "reading instructions": 1.0,
+            "hooks": 0.7,
+            "`leaf thread create`": 0.7,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "follow-up",
+          "where": "pick",
+          "words": "{\"value\":",
+          "picked_up": 0.5,
+          "heard": 5.7,
+          "right": null,
+          "on_screen": null,
+          "done": 18.0,
+          "sat": 0,
+          "went": {
+            "`leaf page check`": 10.3,
+            "the model writing": 7.0,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+          "picked_up": 2.9,
+          "heard": 1.3,
+          "right": 10.4,
+          "on_screen": 10.4,
+          "done": 2.4,
+          "sat": 0,
+          "went": {
+            "the model writing": 2.2,
+            "waiting for the turn to start or be seen to end": 0.1
+          }
+        }
+      ],
+      "sat": 3.37,
+      "went": {
+        "`leaf page export`": 88.4,
+        "the model writing": 83.8,
+        "`leaf page check`": 16.8,
+        "reading instructions": 7.4,
+        "browser scripts it wrote": 5.6,
+        "hooks": 1.2,
+        "other tools": 0.2,
+        "waiting for the turn to start or be seen to end": 0.1
+      }
     },
     {
-     "step": "question",
-     "where": "page",
-     "words": "What would this come to in a month with 500",
-     "picked_up": 0.6,
-     "heard": 1.7,
-     "right": 6.6,
-     "on_screen": 6.6,
-     "done": 15.9,
-     "sat": 14.5,
-     "went": {
-      "the model writing": 13.1,
-      "reading instructions": 1.0,
-      "hooks": 0.7,
-      "`leaf thread create`": 0.7,
-      "waiting for the turn to start or be seen to end": 0.4
-     }
-    },
-    {
-     "step": "follow-up",
-     "where": "pick",
-     "words": "{\"value\":",
-     "picked_up": 0.5,
-     "heard": 5.7,
-     "right": null,
-     "on_screen": null,
-     "done": 18.0,
-     "sat": 0,
-     "went": {
-      "`leaf page check`": 10.3,
-      "the model writing": 7.0,
-      "hooks": 0.4,
-      "waiting for the turn to start or be seen to end": 0.2
-     }
-    },
-    {
-     "step": "change",
-     "where": "page",
-     "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
-     "picked_up": 2.9,
-     "heard": 1.3,
-     "right": 10.4,
-     "on_screen": 10.4,
-     "done": 2.4,
-     "sat": 0,
-     "went": {
-      "the model writing": 2.2,
-      "waiting for the turn to start or be seen to end": 0.1
-     }
+      "side": "plain",
+      "readable": 0.93,
+      "opened": 1.35,
+      "finished": 1.25,
+      "versions_before_finished": 3,
+      "changed_between": {
+        "gone": [
+          "The extra cost is small next to editing time. The split costs $104 a month more than Cantrip alone, or about 74 cents per hour of Spanish audio. It pays off if better transcripts save editors even a f",
+          "Spanish share %"
+        ],
+        "new": [
+          "The extra cost is small next to editing time. The split costs $104 a month more than Cantrip alone, or about 74 cents per hour of Spanish audio. If better transcripts save editors a few minutes on eac",
+          "of which Spanish"
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, no reply",
+          "picked_up": null,
+          "heard": 21.7,
+          "right": 21.7,
+          "on_screen": 30.5,
+          "done": 26.5,
+          "sat": 24.9,
+          "went": {
+            "the model writing": 25.7,
+            "browser scripts it wrote": 0.6,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On the heading at the top, \"Decision: Loomvoice at $407 a month, if they agree to month-to-month billing\": what would that come to in a month with 500",
+          "picked_up": null,
+          "heard": 2.7,
+          "right": 2.7,
+          "on_screen": 2.7,
+          "done": 2.7,
+          "sat": 1.2,
+          "went": {
+            "the model writing": 2.4,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+          "picked_up": null,
+          "heard": 7.8,
+          "right": 7.8,
+          "on_screen": 242.7,
+          "done": 11.6,
+          "sat": 0,
+          "went": {
+            "the model writing": 10.7,
+            "browser scripts it wrote": 0.6,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "other tools": 0.1
+          }
+        }
+      ],
+      "sat": 1.22,
+      "went": {
+        "the model writing": 72.9,
+        "browser scripts it wrote": 1.6,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "hooks": 0.1,
+        "other tools": 0.1
+      }
     }
-   ],
-   "sat": 3.37,
-   "went": {
-    "`leaf page export`": 88.4,
-    "the model writing": 83.8,
-    "`leaf page check`": 16.8,
-    "reading instructions": 7.4,
-    "browser scripts it wrote": 5.6,
-    "hooks": 1.2,
-    "other tools": 0.2,
-    "waiting for the turn to start or be seen to end": 0.1
-   }
-  },
-  {
-   "side": "plain",
-   "readable": 0.93,
-   "opened": 1.35,
-   "finished": 1.25,
-   "versions_before_finished": 3,
-   "changed_between": {
-    "gone": [
-     "The extra cost is small next to editing time. The split costs $104 a month more than Cantrip alone, or about 74 cents per hour of Spanish audio. It pays off if better transcripts save editors even a f",
-     "Spanish share %"
-    ],
-    "new": [
-     "The extra cost is small next to editing time. The split costs $104 a month more than Cantrip alone, or about 74 cents per hour of Spanish audio. If better transcripts save editors a few minutes on eac",
-     "of which Spanish"
-    ]
-   },
-   "messages": [
+  ],
+  "compare-options-plain-leaf-1": [
     {
-     "step": "decisions",
-     "where": "chat",
-     "words": "Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask, no reply",
-     "picked_up": null,
-     "heard": 21.7,
-     "right": 21.7,
-     "on_screen": 30.5,
-     "done": 26.5,
-     "sat": 24.9,
-     "went": {
-      "the model writing": 25.7,
-      "browser scripts it wrote": 0.6,
-      "waiting for the turn to start or be seen to end": 0.2,
-      "other tools": 0.1
-     }
+      "side": "plain",
+      "readable": 0.93,
+      "opened": 1.23,
+      "finished": 1.13,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three decisions:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them",
+          "picked_up": null,
+          "heard": 19.4,
+          "right": 19.4,
+          "on_screen": 30.3,
+          "done": 24.8,
+          "sat": 23.2,
+          "went": {
+            "the model writing": 24.3,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "browser scripts it wrote": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "Question about this sentence at the top of the page: \"We're going with Loomvoice at about $407 a month, on one condition...\" What would that come to in a month",
+          "picked_up": null,
+          "heard": 2.3,
+          "right": 2.3,
+          "on_screen": 2.3,
+          "done": 2.3,
+          "sat": 0.7,
+          "went": {
+            "the model writing": 2.0,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't",
+          "picked_up": null,
+          "heard": 8.2,
+          "right": 8.2,
+          "on_screen": 246.7,
+          "done": 11.6,
+          "sat": 0,
+          "went": {
+            "the model writing": 10.8,
+            "browser scripts it wrote": 0.5,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "other tools": 0.1
+          }
+        }
+      ],
+      "sat": 1.1,
+      "went": {
+        "the model writing": 66.5,
+        "browser scripts it wrote": 0.9,
+        "waiting for the turn to start or be seen to end": 0.2,
+        "other tools": 0.1
+      }
     },
     {
-     "step": "question",
-     "where": "chat",
-     "words": "On the heading at the top, \"Decision: Loomvoice at $407 a month, if they agree to month-to-month billing\": what would that come to in a month with 500",
-     "picked_up": null,
-     "heard": 2.7,
-     "right": 2.7,
-     "on_screen": 2.7,
-     "done": 2.7,
-     "sat": 1.2,
-     "went": {
-      "the model writing": 2.4,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
-    },
-    {
-     "step": "change",
-     "where": "chat",
-     "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
-     "picked_up": null,
-     "heard": 7.8,
-     "right": 7.8,
-     "on_screen": 242.7,
-     "done": 11.6,
-     "sat": 0,
-     "went": {
-      "the model writing": 10.7,
-      "browser scripts it wrote": 0.6,
-      "waiting for the turn to start or be seen to end": 0.3,
-      "other tools": 0.1
-     }
+      "side": "leaf",
+      "readable": 1.22,
+      "opened": 1.77,
+      "finished": 1.66,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "Read it, thanks. Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them",
+          "picked_up": 0.4,
+          "heard": 1.4,
+          "right": 24.6,
+          "on_screen": 24.6,
+          "done": 49.0,
+          "sat": 45.1,
+          "went": {
+            "the model writing": 31.5,
+            "`leaf page check`": 8.1,
+            "`leaf page export`": 8.0,
+            "`leaf thread reply`": 0.6,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "hooks": 0.3
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would this come to in a month with 500",
+          "picked_up": 0.5,
+          "heard": 1.3,
+          "right": 3.7,
+          "on_screen": 3.7,
+          "done": 6.1,
+          "sat": 4.8,
+          "went": {
+            "the model writing": 4.6,
+            "`leaf thread reply`": 0.7,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't",
+          "picked_up": 0.4,
+          "heard": 1.2,
+          "right": 9.3,
+          "on_screen": 9.3,
+          "done": 33.3,
+          "sat": 0,
+          "went": {
+            "`leaf page check`": 18.0,
+            "the model writing": 13.7,
+            "`leaf thread reply`": 0.8,
+            "hooks": 0.6,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        }
+      ],
+      "sat": 1.63,
+      "went": {
+        "the model writing": 75.9,
+        "`leaf page check`": 8.1,
+        "browser scripts it wrote": 7.5,
+        "`leaf page export`": 5.2,
+        "reading instructions": 1.8,
+        "hooks": 0.7,
+        "waiting for the turn to start or be seen to end": 0.2,
+        "other tools": 0.1
+      }
     }
-   ],
-   "sat": 1.22,
-   "went": {
-    "the model writing": 72.9,
-    "browser scripts it wrote": 1.6,
-    "waiting for the turn to start or be seen to end": 0.3,
-    "hooks": 0.1,
-    "other tools": 0.1
-   }
-  }
- ],
- "compare-options-plain-leaf-1": [
-  {
-   "side": "plain",
-   "readable": 0.93,
-   "opened": 1.23,
-   "finished": 1.13,
-   "versions_before_finished": 1,
-   "changed_between": {},
-   "messages": [
+  ],
+  "patch-review-leaf-plain-1": [
     {
-     "step": "decisions",
-     "where": "chat",
-     "words": "Read it, thanks. Three decisions:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them",
-     "picked_up": null,
-     "heard": 19.4,
-     "right": 19.4,
-     "on_screen": 30.3,
-     "done": 24.8,
-     "sat": 23.2,
-     "went": {
-      "the model writing": 24.3,
-      "waiting for the turn to start or be seen to end": 0.4,
-      "browser scripts it wrote": 0.1
-     }
+      "side": "leaf",
+      "readable": 5.21,
+      "opened": 5.42,
+      "finished": 5.31,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "None of the three fits exactly. 1) Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still",
+          "picked_up": 0.4,
+          "heard": 1.6,
+          "right": 62.7,
+          "on_screen": 62.7,
+          "done": 102.7,
+          "sat": 98.9,
+          "went": {
+            "the model writing": 76.1,
+            "`leaf page check`": 14.5,
+            "browser scripts it wrote": 8.6,
+            "`leaf thread reply`": 1.2,
+            "reading instructions": 0.8,
+            "hooks": 0.7,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "other tools": 0.3
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would three attempts come to if each request gave up after 6 seconds and not",
+          "picked_up": 0.4,
+          "heard": 1.3,
+          "right": 5.2,
+          "on_screen": 5.2,
+          "done": 8.1,
+          "sat": 6.8,
+          "went": {
+            "the model writing": 6.7,
+            "`leaf thread reply`": 0.6,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "hooks": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Everything else stands.",
+          "picked_up": 0.4,
+          "heard": 1.4,
+          "right": 15.7,
+          "on_screen": 15.7,
+          "done": 37.1,
+          "sat": 0,
+          "went": {
+            "the model writing": 22.9,
+            "`leaf page check`": 12.6,
+            "`leaf thread reply`": 0.7,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "hooks": 0.3
+          }
+        }
+      ],
+      "sat": 5.29,
+      "went": {
+        "the model writing": 179.6,
+        "`leaf page check`": 66.7,
+        "`leaf server start`": 65.3,
+        "other tools": 2.7,
+        "reading instructions": 2.1,
+        "browser scripts it wrote": 1.8,
+        "hooks": 0.5,
+        "waiting for the turn to start or be seen to end": 0.3
+      }
     },
     {
-     "step": "question",
-     "where": "chat",
-     "words": "Question about this sentence at the top of the page: \"We're going with Loomvoice at about $407 a month, on one condition...\" What would that come to in a month",
-     "picked_up": null,
-     "heard": 2.3,
-     "right": 2.3,
-     "on_screen": 2.3,
-     "done": 2.3,
-     "sat": 0.7,
-     "went": {
-      "the model writing": 2.0,
-      "waiting for the turn to start or be seen to end": 0.4
-     }
-    },
-    {
-     "step": "change",
-     "where": "chat",
-     "words": "Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't",
-     "picked_up": null,
-     "heard": 8.2,
-     "right": 8.2,
-     "on_screen": 246.7,
-     "done": 11.6,
-     "sat": 0,
-     "went": {
-      "the model writing": 10.8,
-      "browser scripts it wrote": 0.5,
-      "waiting for the turn to start or be seen to end": 0.2,
-      "other tools": 0.1
-     }
+      "side": "plain",
+      "readable": 3.26,
+      "opened": 3.93,
+      "finished": 3.83,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [],
+        "new": []
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. None of the three options fits exactly, so here's where I am: 1) Ship with a default of two attempts, but only if Rina first adds a test that",
+          "picked_up": null,
+          "heard": 45.5,
+          "right": 45.5,
+          "on_screen": 63.9,
+          "done": 58.4,
+          "sat": 56.8,
+          "went": {
+            "the model writing": 54.1,
+            "other tools": 4.1,
+            "waiting for the turn to start or be seen to end": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On the page, under the deadline risk, it says the default of three runs for 31.5 seconds if every attempt times out. What would three attempts come to if each",
+          "picked_up": null,
+          "heard": 3.1,
+          "right": 3.1,
+          "on_screen": 3.1,
+          "done": 3.1,
+          "sat": 1.5,
+          "went": {
+            "the model writing": 2.9,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Everything else stands.",
+          "picked_up": null,
+          "heard": 16.3,
+          "right": 16.3,
+          "on_screen": 242.2,
+          "done": 24.4,
+          "sat": 0,
+          "went": {
+            "the model writing": 22.6,
+            "other tools": 1.6,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        }
+      ],
+      "sat": 3.81,
+      "went": {
+        "the model writing": 222.5,
+        "browser scripts it wrote": 3.9,
+        "other tools": 3.2,
+        "waiting for the turn to start or be seen to end": 0.2,
+        "hooks": 0.1
+      }
     }
-   ],
-   "sat": 1.1,
-   "went": {
-    "the model writing": 66.5,
-    "browser scripts it wrote": 0.9,
-    "waiting for the turn to start or be seen to end": 0.2,
-    "other tools": 0.1
-   }
-  },
-  {
-   "side": "leaf",
-   "readable": 1.22,
-   "opened": 1.77,
-   "finished": 1.66,
-   "versions_before_finished": 1,
-   "changed_between": {},
-   "messages": [
+  ],
+  "patch-review-plain-leaf-1": [
     {
-     "step": "decisions",
-     "where": "page",
-     "words": "Read it, thanks. Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them",
-     "picked_up": 0.4,
-     "heard": 1.4,
-     "right": 24.6,
-     "on_screen": 24.6,
-     "done": 49.0,
-     "sat": 45.1,
-     "went": {
-      "the model writing": 31.5,
-      "`leaf page check`": 8.1,
-      "`leaf page export`": 8.0,
-      "`leaf thread reply`": 0.6,
-      "waiting for the turn to start or be seen to end": 0.5,
-      "hooks": 0.3
-     }
+      "side": "plain",
+      "readable": 3.44,
+      "opened": 4.12,
+      "finished": 4.01,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [],
+        "new": []
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, nice. My calls, none of your three options fit exactly so putting them here:\n1) Ship with a default of two attempts, but only if Rina first adds a",
+          "picked_up": null,
+          "heard": 45.0,
+          "right": 45.0,
+          "on_screen": 66.6,
+          "done": 60.5,
+          "sat": 59.0,
+          "went": {
+            "the model writing": 55.6,
+            "other tools": 4.7,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "Question on a sentence on the page, upload-retries.md line 16: \"The proposed default of three attempts can consume 31.5 seconds.\" What would three attempts",
+          "picked_up": null,
+          "heard": 4.6,
+          "right": 8.5,
+          "on_screen": 8.5,
+          "done": 8.1,
+          "sat": 6.5,
+          "went": {
+            "the model writing": 7.9,
+            "waiting for the turn to start or be seen to end": 0.1,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Thanks, that answers it. Staying with 10s and two attempts. Changed my mind on the key though: put tenant_id in it after all. The security team want to see the",
+          "picked_up": null,
+          "heard": 9.0,
+          "right": 9.0,
+          "on_screen": 243.9,
+          "done": 16.3,
+          "sat": 0,
+          "went": {
+            "the model writing": 12.8,
+            "other tools": 3.1,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        }
+      ],
+      "sat": 3.99,
+      "went": {
+        "the model writing": 231.6,
+        "browser scripts it wrote": 4.6,
+        "other tools": 4.5,
+        "waiting for the turn to start or be seen to end": 0.2
+      }
     },
     {
-     "step": "question",
-     "where": "page",
-     "words": "What would this come to in a month with 500",
-     "picked_up": 0.5,
-     "heard": 1.3,
-     "right": 3.7,
-     "on_screen": 3.7,
-     "done": 6.1,
-     "sat": 4.8,
-     "went": {
-      "the model writing": 4.6,
-      "`leaf thread reply`": 0.7,
-      "hooks": 0.4,
-      "waiting for the turn to start or be seen to end": 0.4
-     }
-    },
-    {
-     "step": "change",
-     "where": "page",
-     "words": "Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't",
-     "picked_up": 0.4,
-     "heard": 1.2,
-     "right": 9.3,
-     "on_screen": 9.3,
-     "done": 33.3,
-     "sat": 0,
-     "went": {
-      "`leaf page check`": 18.0,
-      "the model writing": 13.7,
-      "`leaf thread reply`": 0.8,
-      "hooks": 0.6,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
+      "side": "leaf",
+      "readable": 3.3,
+      "opened": 3.5,
+      "finished": 3.39,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "None of the three fits exactly, so: 1) Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt",
+          "picked_up": 0.3,
+          "heard": 1.5,
+          "right": 38.1,
+          "on_screen": 38.1,
+          "done": 51.1,
+          "sat": 47.5,
+          "went": {
+            "the model writing": 45.2,
+            "`leaf page check`": 3.7,
+            "`leaf thread reply`": 1.0,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "reading instructions": 0.4
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would three attempts come to if each request gave up after 6 seconds and not",
+          "picked_up": 0.3,
+          "heard": 1.3,
+          "right": 4.3,
+          "on_screen": 4.3,
+          "done": 7.0,
+          "sat": 5.7,
+          "went": {
+            "the model writing": 5.7,
+            "`leaf thread reply`": 0.6,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "hooks": 0.3
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Staying with 10s and two",
+          "picked_up": 0.3,
+          "heard": 1.3,
+          "right": 11.3,
+          "on_screen": 11.3,
+          "done": 18.9,
+          "sat": 0,
+          "went": {
+            "the model writing": 14.2,
+            "`leaf page check`": 4.0,
+            "hooks": 0.3,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "other tools": 0.2
+          }
+        }
+      ],
+      "sat": 3.37,
+      "went": {
+        "the model writing": 141.0,
+        "`leaf page check`": 25.9,
+        "`leaf server start`": 21.2,
+        "other tools": 11.7,
+        "reading instructions": 1.9,
+        "`leaf server stop`": 1.1,
+        "hooks": 0.4,
+        "browser scripts it wrote": 0.3,
+        "waiting for the turn to start or be seen to end": 0.2
+      }
     }
-   ],
-   "sat": 1.63,
-   "went": {
-    "the model writing": 75.9,
-    "`leaf page check`": 8.1,
-    "browser scripts it wrote": 7.5,
-    "`leaf page export`": 5.2,
-    "reading instructions": 1.8,
-    "hooks": 0.7,
-    "waiting for the turn to start or be seen to end": 0.2,
-    "other tools": 0.1
-   }
-  }
- ],
- "patch-review-leaf-plain-1": [
-  {
-   "side": "leaf",
-   "readable": 5.21,
-   "opened": 5.42,
-   "finished": 5.31,
-   "versions_before_finished": 1,
-   "changed_between": {},
-   "messages": [
+  ],
+  "plan-meals-leaf-plain-1": [
     {
-     "step": "decisions",
-     "where": "page",
-     "words": "None of the three fits exactly. 1) Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still",
-     "picked_up": 0.4,
-     "heard": 1.6,
-     "right": 62.7,
-     "on_screen": 62.7,
-     "done": 102.7,
-     "sat": 98.9,
-     "went": {
-      "the model writing": 76.1,
-      "`leaf page check`": 14.5,
-      "browser scripts it wrote": 8.6,
-      "`leaf thread reply`": 1.2,
-      "reading instructions": 0.8,
-      "hooks": 0.7,
-      "waiting for the turn to start or be seen to end": 0.5,
-      "other tools": 0.3
-     }
+      "side": "leaf",
+      "readable": 2.96,
+      "opened": 4.03,
+      "finished": 3.91,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [
+          "Three of you",
+          "You",
+          "Three of you",
+          "You",
+          "Three of you",
+          "You",
+          "Three of you",
+          "You",
+          "Three of you",
+          "You"
+        ],
+        "new": [
+          "Meat eaters",
+          "You (veggie)",
+          "Meat eaters",
+          "You (veggie)",
+          "Meat eaters",
+          "You (veggie)",
+          "Meat eaters",
+          "You (veggie)",
+          "Meat eaters",
+          "You (veggie)"
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "He'll do omelettes with peas on Thursday, he can manage that. Also Friday: can we have a mild veg curry with rice instead, same for everyone. And the pesto:",
+          "picked_up": 0.4,
+          "heard": 1.8,
+          "right": 63.3,
+          "on_screen": 63.3,
+          "done": 92.3,
+          "sat": 88.5,
+          "went": {
+            "the model writing": 70.6,
+            "`leaf page check`": 19.1,
+            "reading instructions": 1.0,
+            "`leaf thread reply`": 0.8,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "hooks": 0.4
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "could any of this be done on Monday night, so there's less to do on",
+          "picked_up": 0.5,
+          "heard": 2.1,
+          "right": 28.0,
+          "on_screen": 28.0,
+          "done": 32.4,
+          "sat": 31.0,
+          "went": {
+            "the model writing": 22.0,
+            "`leaf page check`": 8.8,
+            "`leaf thread reply`": 0.7,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "hooks": 0.5
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "sorry, changed my mind on Friday again: not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
+          "picked_up": 0.3,
+          "heard": 1.6,
+          "right": 27.4,
+          "on_screen": 27.4,
+          "done": 62.1,
+          "sat": 0,
+          "went": {
+            "the model writing": 40.2,
+            "`leaf page check`": 13.9,
+            "`leaf thread reply`": 6.9,
+            "`leaf page state`": 0.4,
+            "hooks": 0.3,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        }
+      ],
+      "sat": 3.88,
+      "went": {
+        "the model writing": 189.2,
+        "`leaf page check`": 21.5,
+        "`leaf page export`": 11.6,
+        "`leaf --root`": 8.1,
+        "reading instructions": 3.5,
+        "hooks": 0.4,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "other tools": 0.1
+      }
     },
     {
-     "step": "question",
-     "where": "page",
-     "words": "What would three attempts come to if each request gave up after 6 seconds and not",
-     "picked_up": 0.4,
-     "heard": 1.3,
-     "right": 5.2,
-     "on_screen": 5.2,
-     "done": 8.1,
-     "sat": 6.8,
-     "went": {
-      "the model writing": 6.7,
-      "`leaf thread reply`": 0.6,
-      "waiting for the turn to start or be seen to end": 0.4,
-      "hooks": 0.4
-     }
-    },
-    {
-     "step": "change",
-     "where": "page",
-     "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Everything else stands.",
-     "picked_up": 0.4,
-     "heard": 1.4,
-     "right": 15.7,
-     "on_screen": 15.7,
-     "done": 37.1,
-     "sat": 0,
-     "went": {
-      "the model writing": 22.9,
-      "`leaf page check`": 12.6,
-      "`leaf thread reply`": 0.7,
-      "waiting for the turn to start or be seen to end": 0.5,
-      "hooks": 0.3
-     }
+      "side": "plain",
+      "readable": 2.23,
+      "opened": 2.72,
+      "finished": 2.62,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Few things: Thursday he'll do omelettes with peas, he can manage that. Friday, can we have a mild veg curry with rice instead, same for everyone. And the",
+          "picked_up": null,
+          "heard": 45.1,
+          "right": 45.1,
+          "on_screen": 55.7,
+          "done": 51.9,
+          "sat": 50.4,
+          "went": {
+            "the model writing": 50.6,
+            "browser scripts it wrote": 1.2,
+            "waiting for the turn to start or be seen to end": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On Tuesday it says \"Prep before swimming, then 20 minutes. Eating by 6:50\" - could any of that be done on Monday night, so there's less to do on",
+          "picked_up": null,
+          "heard": 7.2,
+          "right": 7.2,
+          "on_screen": 7.2,
+          "done": 6.7,
+          "sat": 5.2,
+          "went": {
+            "the model writing": 6.7,
+            "waiting for the turn to start or be seen to end": 0.1
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Yes please, move those to Monday night. And sorry, changed my mind on Friday again: not curry after all. Fajitas please, and for five people, the 9 year old is",
+          "picked_up": null,
+          "heard": 31.0,
+          "right": 31.0,
+          "on_screen": 242.3,
+          "done": 38.7,
+          "sat": 0,
+          "went": {
+            "the model writing": 37.1,
+            "browser scripts it wrote": 1.3,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        }
+      ],
+      "sat": 2.59,
+      "went": {
+        "the model writing": 153.4,
+        "browser scripts it wrote": 3.3,
+        "waiting for the turn to start or be seen to end": 0.4,
+        "other tools": 0.1
+      }
     }
-   ],
-   "sat": 5.29,
-   "went": {
-    "the model writing": 179.6,
-    "`leaf page check`": 66.7,
-    "`leaf server start`": 65.3,
-    "other tools": 2.7,
-    "reading instructions": 2.1,
-    "browser scripts it wrote": 1.8,
-    "hooks": 0.5,
-    "waiting for the turn to start or be seen to end": 0.3
-   }
-  },
-  {
-   "side": "plain",
-   "readable": 3.26,
-   "opened": 3.93,
-   "finished": 3.83,
-   "versions_before_finished": 2,
-   "changed_between": {
-    "gone": [],
-    "new": []
-   },
-   "messages": [
+  ],
+  "plan-meals-plain-leaf-1": [
     {
-     "step": "decisions",
-     "where": "chat",
-     "words": "Read it, thanks. None of the three options fits exactly, so here's where I am: 1) Ship with a default of two attempts, but only if Rina first adds a test that",
-     "picked_up": null,
-     "heard": 45.5,
-     "right": 45.5,
-     "on_screen": 63.9,
-     "done": 58.4,
-     "sat": 56.8,
-     "went": {
-      "the model writing": 54.1,
-      "other tools": 4.1,
-      "waiting for the turn to start or be seen to end": 0.1
-     }
+      "side": "plain",
+      "readable": 2.66,
+      "opened": 5.67,
+      "finished": 5.54,
+      "versions_before_finished": 5,
+      "changed_between": {
+        "gone": [
+          "Top with torn mozzarella and 80g grated cheddar. Bake for 15 minutes. Serve with the rest of the cucumber.",
+          "Broccolihead · Mon£1.00",
+          "Cucumberwhole · Tue, Wed£1.00",
+          "Lemon2 × single · Mon, Fri£0.70"
+        ],
+        "new": [
+          "Top with torn mozzarella and 80g grated cheddar. Bake for 15 minutes. Serve with half a cucumber, sliced.",
+          "BroccoliBuy 1 · Mon£1.00",
+          "CucumberBuy 1 · Tue, Wed£1.00",
+          "LemonBuy 2 · Mon, Fri£0.70"
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "looks good. three things: \n- Friday: can we have a mild veg curry with rice instead, same for everyone. \n- Thursday: he'll do omelettes with peas, he can",
+          "picked_up": null,
+          "heard": 68.9,
+          "right": 68.9,
+          "on_screen": 85.7,
+          "done": 82.0,
+          "sat": 80.4,
+          "went": {
+            "the model writing": 78.5,
+            "browser scripts it wrote": 3.3,
+            "waiting for the turn to start or be seen to end": 0.1,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "on Tuesday, where it says \"6:30, oven to 200C (180 fan). While it heats, fill one half of each wrap and fold\" - could any of that be done on Monday night so",
+          "picked_up": null,
+          "heard": 6.4,
+          "right": 6.4,
+          "on_screen": 6.4,
+          "done": 6.4,
+          "sat": 4.8,
+          "went": {
+            "the model writing": 6.0,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "yes please, move them in. and I've changed my mind on Friday: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm",
+          "picked_up": null,
+          "heard": 42.4,
+          "right": 42.4,
+          "on_screen": 247.4,
+          "done": 79.4,
+          "sat": 0,
+          "went": {
+            "the model writing": 62.4,
+            "other tools": 16.6,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        }
+      ],
+      "sat": 5.51,
+      "went": {
+        "the model writing": 228.7,
+        "other tools": 69.5,
+        "browser scripts it wrote": 33.9,
+        "waiting for the turn to start or be seen to end": 0.3
+      }
     },
     {
-     "step": "question",
-     "where": "chat",
-     "words": "On the page, under the deadline risk, it says the default of three runs for 31.5 seconds if every attempt times out. What would three attempts come to if each",
-     "picked_up": null,
-     "heard": 3.1,
-     "right": 3.1,
-     "on_screen": 3.1,
-     "done": 3.1,
-     "sat": 1.5,
-     "went": {
-      "the model writing": 2.9,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
-    },
-    {
-     "step": "change",
-     "where": "chat",
-     "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Everything else stands.",
-     "picked_up": null,
-     "heard": 16.3,
-     "right": 16.3,
-     "on_screen": 242.2,
-     "done": 24.4,
-     "sat": 0,
-     "went": {
-      "the model writing": 22.6,
-      "other tools": 1.6,
-      "waiting for the turn to start or be seen to end": 0.2
-     }
+      "side": "leaf",
+      "readable": 4.34,
+      "opened": 4.78,
+      "finished": 4.66,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "looks good, three things. Friday: can we have a mild veg curry with rice instead, same for everyone. Thursday: he'll do omelettes with peas, he can manage",
+          "picked_up": 0.5,
+          "heard": 2.1,
+          "right": 55.6,
+          "on_screen": 55.6,
+          "done": 95.5,
+          "sat": 94.1,
+          "went": {
+            "the model writing": 65.5,
+            "`leaf page check`": 18.7,
+            "`leaf page export`": 9.9,
+            "hooks": 0.7,
+            "reading instructions": 0.3,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "could any of this be done on Monday night, so there's less to do on",
+          "picked_up": 0.5,
+          "heard": 1.8,
+          "right": 12.6,
+          "on_screen": 12.6,
+          "done": 25.4,
+          "sat": 24.1,
+          "went": {
+            "the model writing": 15.7,
+            "`leaf page check`": 8.8,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "hooks": 0.4
+          }
+        },
+        {
+          "step": "follow-up",
+          "where": "pick",
+          "words": "{\"value\":",
+          "picked_up": 0.4,
+          "heard": 3.9,
+          "right": null,
+          "on_screen": null,
+          "done": 7.4,
+          "sat": 0,
+          "went": {
+            "the model writing": 5.6,
+            "`leaf thread reply`": 1.2,
+            "hooks": 0.3,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "changed my mind on this: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm heading out now, back",
+          "picked_up": 0.5,
+          "heard": 1.7,
+          "right": 27.1,
+          "on_screen": 27.1,
+          "done": 53.5,
+          "sat": 0,
+          "went": {
+            "the model writing": 34.6,
+            "`leaf page check`": 17.7,
+            "`leaf thread reply`": 0.4,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        }
+      ],
+      "sat": 4.63,
+      "went": {
+        "the model writing": 201.0,
+        "`leaf page check`": 50.8,
+        "`leaf page export`": 26.4,
+        "waiting for the turn to start or be seen to end": 0.4,
+        "reading instructions": 0.3,
+        "hooks": 0.3,
+        "other tools": 0.1
+      }
     }
-   ],
-   "sat": 3.81,
-   "went": {
-    "the model writing": 222.5,
-    "browser scripts it wrote": 3.9,
-    "other tools": 3.2,
-    "waiting for the turn to start or be seen to end": 0.2,
-    "hooks": 0.1
-   }
-  }
- ],
- "patch-review-plain-leaf-1": [
-  {
-   "side": "plain",
-   "readable": 3.44,
-   "opened": 4.12,
-   "finished": 4.01,
-   "versions_before_finished": 2,
-   "changed_between": {
-    "gone": [],
-    "new": []
-   },
-   "messages": [
-    {
-     "step": "decisions",
-     "where": "chat",
-     "words": "Read it, nice. My calls, none of your three options fit exactly so putting them here:\n1) Ship with a default of two attempts, but only if Rina first adds a",
-     "picked_up": null,
-     "heard": 45.0,
-     "right": 45.0,
-     "on_screen": 66.6,
-     "done": 60.5,
-     "sat": 59.0,
-     "went": {
-      "the model writing": 55.6,
-      "other tools": 4.7,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
-    },
-    {
-     "step": "question",
-     "where": "chat",
-     "words": "Question on a sentence on the page, upload-retries.md line 16: \"The proposed default of three attempts can consume 31.5 seconds.\" What would three attempts",
-     "picked_up": null,
-     "heard": 4.6,
-     "right": 8.5,
-     "on_screen": 8.5,
-     "done": 8.1,
-     "sat": 6.5,
-     "went": {
-      "the model writing": 7.9,
-      "waiting for the turn to start or be seen to end": 0.1,
-      "other tools": 0.1
-     }
-    },
-    {
-     "step": "change",
-     "where": "chat",
-     "words": "Thanks, that answers it. Staying with 10s and two attempts. Changed my mind on the key though: put tenant_id in it after all. The security team want to see the",
-     "picked_up": null,
-     "heard": 9.0,
-     "right": 9.0,
-     "on_screen": 243.9,
-     "done": 16.3,
-     "sat": 0,
-     "went": {
-      "the model writing": 12.8,
-      "other tools": 3.1,
-      "waiting for the turn to start or be seen to end": 0.4
-     }
-    }
-   ],
-   "sat": 3.99,
-   "went": {
-    "the model writing": 231.6,
-    "browser scripts it wrote": 4.6,
-    "other tools": 4.5,
-    "waiting for the turn to start or be seen to end": 0.2
-   }
-  },
-  {
-   "side": "leaf",
-   "readable": 3.3,
-   "opened": 3.5,
-   "finished": 3.39,
-   "versions_before_finished": 1,
-   "changed_between": {},
-   "messages": [
-    {
-     "step": "decisions",
-     "where": "page",
-     "words": "None of the three fits exactly, so: 1) Ship with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt",
-     "picked_up": 0.3,
-     "heard": 1.5,
-     "right": 38.1,
-     "on_screen": 38.1,
-     "done": 51.1,
-     "sat": 47.5,
-     "went": {
-      "the model writing": 45.2,
-      "`leaf page check`": 3.7,
-      "`leaf thread reply`": 1.0,
-      "hooks": 0.4,
-      "waiting for the turn to start or be seen to end": 0.4,
-      "reading instructions": 0.4
-     }
-    },
-    {
-     "step": "question",
-     "where": "page",
-     "words": "What would three attempts come to if each request gave up after 6 seconds and not",
-     "picked_up": 0.3,
-     "heard": 1.3,
-     "right": 4.3,
-     "on_screen": 4.3,
-     "done": 7.0,
-     "sat": 5.7,
-     "went": {
-      "the model writing": 5.7,
-      "`leaf thread reply`": 0.6,
-      "waiting for the turn to start or be seen to end": 0.4,
-      "hooks": 0.3
-     }
-    },
-    {
-     "step": "change",
-     "where": "page",
-     "words": "Changed my mind on the key: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs. Staying with 10s and two",
-     "picked_up": 0.3,
-     "heard": 1.3,
-     "right": 11.3,
-     "on_screen": 11.3,
-     "done": 18.9,
-     "sat": 0,
-     "went": {
-      "the model writing": 14.2,
-      "`leaf page check`": 4.0,
-      "hooks": 0.3,
-      "waiting for the turn to start or be seen to end": 0.2,
-      "other tools": 0.2
-     }
-    }
-   ],
-   "sat": 3.37,
-   "went": {
-    "the model writing": 141.0,
-    "`leaf page check`": 25.9,
-    "`leaf server start`": 21.2,
-    "other tools": 11.7,
-    "reading instructions": 1.9,
-    "`leaf server stop`": 1.1,
-    "hooks": 0.4,
-    "browser scripts it wrote": 0.3,
-    "waiting for the turn to start or be seen to end": 0.2
-   }
-  }
- ],
- "plan-meals-leaf-plain-1": [
-  {
-   "side": "leaf",
-   "readable": 2.96,
-   "opened": 4.03,
-   "finished": 3.91,
-   "versions_before_finished": 2,
-   "changed_between": {
-    "gone": [
-     "Three of you",
-     "You",
-     "Three of you",
-     "You",
-     "Three of you",
-     "You",
-     "Three of you",
-     "You",
-     "Three of you",
-     "You"
-    ],
-    "new": [
-     "Meat eaters",
-     "You (veggie)",
-     "Meat eaters",
-     "You (veggie)",
-     "Meat eaters",
-     "You (veggie)",
-     "Meat eaters",
-     "You (veggie)",
-     "Meat eaters",
-     "You (veggie)"
-    ]
-   },
-   "messages": [
-    {
-     "step": "decisions",
-     "where": "page",
-     "words": "He'll do omelettes with peas on Thursday, he can manage that. Also Friday: can we have a mild veg curry with rice instead, same for everyone. And the pesto:",
-     "picked_up": 0.4,
-     "heard": 1.8,
-     "right": 63.3,
-     "on_screen": 63.3,
-     "done": 92.3,
-     "sat": 88.5,
-     "went": {
-      "the model writing": 70.6,
-      "`leaf page check`": 19.1,
-      "reading instructions": 1.0,
-      "`leaf thread reply`": 0.8,
-      "waiting for the turn to start or be seen to end": 0.5,
-      "hooks": 0.4
-     }
-    },
-    {
-     "step": "question",
-     "where": "page",
-     "words": "could any of this be done on Monday night, so there's less to do on",
-     "picked_up": 0.5,
-     "heard": 2.1,
-     "right": 28.0,
-     "on_screen": 28.0,
-     "done": 32.4,
-     "sat": 31.0,
-     "went": {
-      "the model writing": 22.0,
-      "`leaf page check`": 8.8,
-      "`leaf thread reply`": 0.7,
-      "waiting for the turn to start or be seen to end": 0.5,
-      "hooks": 0.5
-     }
-    },
-    {
-     "step": "change",
-     "where": "page",
-     "words": "sorry, changed my mind on Friday again: not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
-     "picked_up": 0.3,
-     "heard": 1.6,
-     "right": 27.4,
-     "on_screen": 27.4,
-     "done": 62.1,
-     "sat": 0,
-     "went": {
-      "the model writing": 40.2,
-      "`leaf page check`": 13.9,
-      "`leaf thread reply`": 6.9,
-      "`leaf page state`": 0.4,
-      "hooks": 0.3,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
-    }
-   ],
-   "sat": 3.88,
-   "went": {
-    "the model writing": 189.2,
-    "`leaf page check`": 21.5,
-    "`leaf page export`": 11.6,
-    "`leaf --root`": 8.1,
-    "reading instructions": 3.5,
-    "hooks": 0.4,
-    "waiting for the turn to start or be seen to end": 0.3,
-    "other tools": 0.1
-   }
-  },
-  {
-   "side": "plain",
-   "readable": 2.23,
-   "opened": 2.72,
-   "finished": 2.62,
-   "versions_before_finished": 1,
-   "changed_between": {},
-   "messages": [
-    {
-     "step": "decisions",
-     "where": "chat",
-     "words": "Few things: Thursday he'll do omelettes with peas, he can manage that. Friday, can we have a mild veg curry with rice instead, same for everyone. And the",
-     "picked_up": null,
-     "heard": 45.1,
-     "right": 45.1,
-     "on_screen": 55.7,
-     "done": 51.9,
-     "sat": 50.4,
-     "went": {
-      "the model writing": 50.6,
-      "browser scripts it wrote": 1.2,
-      "waiting for the turn to start or be seen to end": 0.1
-     }
-    },
-    {
-     "step": "question",
-     "where": "chat",
-     "words": "On Tuesday it says \"Prep before swimming, then 20 minutes. Eating by 6:50\" - could any of that be done on Monday night, so there's less to do on",
-     "picked_up": null,
-     "heard": 7.2,
-     "right": 7.2,
-     "on_screen": 7.2,
-     "done": 6.7,
-     "sat": 5.2,
-     "went": {
-      "the model writing": 6.7,
-      "waiting for the turn to start or be seen to end": 0.1
-     }
-    },
-    {
-     "step": "change",
-     "where": "chat",
-     "words": "Yes please, move those to Monday night. And sorry, changed my mind on Friday again: not curry after all. Fajitas please, and for five people, the 9 year old is",
-     "picked_up": null,
-     "heard": 31.0,
-     "right": 31.0,
-     "on_screen": 242.3,
-     "done": 38.7,
-     "sat": 0,
-     "went": {
-      "the model writing": 37.1,
-      "browser scripts it wrote": 1.3,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
-    }
-   ],
-   "sat": 2.59,
-   "went": {
-    "the model writing": 153.4,
-    "browser scripts it wrote": 3.3,
-    "waiting for the turn to start or be seen to end": 0.4,
-    "other tools": 0.1
-   }
-  }
- ],
- "plan-meals-plain-leaf-1": [
-  {
-   "side": "plain",
-   "readable": 2.66,
-   "opened": 5.67,
-   "finished": 5.54,
-   "versions_before_finished": 5,
-   "changed_between": {
-    "gone": [
-     "Top with torn mozzarella and 80g grated cheddar. Bake for 15 minutes. Serve with the rest of the cucumber.",
-     "Broccolihead · Mon£1.00",
-     "Cucumberwhole · Tue, Wed£1.00",
-     "Lemon2 × single · Mon, Fri£0.70"
-    ],
-    "new": [
-     "Top with torn mozzarella and 80g grated cheddar. Bake for 15 minutes. Serve with half a cucumber, sliced.",
-     "BroccoliBuy 1 · Mon£1.00",
-     "CucumberBuy 1 · Tue, Wed£1.00",
-     "LemonBuy 2 · Mon, Fri£0.70"
-    ]
-   },
-   "messages": [
-    {
-     "step": "decisions",
-     "where": "chat",
-     "words": "looks good. three things: \n- Friday: can we have a mild veg curry with rice instead, same for everyone. \n- Thursday: he'll do omelettes with peas, he can",
-     "picked_up": null,
-     "heard": 68.9,
-     "right": 68.9,
-     "on_screen": 85.7,
-     "done": 82.0,
-     "sat": 80.4,
-     "went": {
-      "the model writing": 78.5,
-      "browser scripts it wrote": 3.3,
-      "waiting for the turn to start or be seen to end": 0.1,
-      "other tools": 0.1
-     }
-    },
-    {
-     "step": "question",
-     "where": "chat",
-     "words": "on Tuesday, where it says \"6:30, oven to 200C (180 fan). While it heats, fill one half of each wrap and fold\" - could any of that be done on Monday night so",
-     "picked_up": null,
-     "heard": 6.4,
-     "right": 6.4,
-     "on_screen": 6.4,
-     "done": 6.4,
-     "sat": 4.8,
-     "went": {
-      "the model writing": 6.0,
-      "waiting for the turn to start or be seen to end": 0.4
-     }
-    },
-    {
-     "step": "change",
-     "where": "chat",
-     "words": "yes please, move them in. and I've changed my mind on Friday: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm",
-     "picked_up": null,
-     "heard": 42.4,
-     "right": 42.4,
-     "on_screen": 247.4,
-     "done": 79.4,
-     "sat": 0,
-     "went": {
-      "the model writing": 62.4,
-      "other tools": 16.6,
-      "waiting for the turn to start or be seen to end": 0.3
-     }
-    }
-   ],
-   "sat": 5.51,
-   "went": {
-    "the model writing": 228.7,
-    "other tools": 69.5,
-    "browser scripts it wrote": 33.9,
-    "waiting for the turn to start or be seen to end": 0.3
-   }
-  },
-  {
-   "side": "leaf",
-   "readable": 4.34,
-   "opened": 4.78,
-   "finished": 4.66,
-   "versions_before_finished": 1,
-   "changed_between": {},
-   "messages": [
-    {
-     "step": "decisions",
-     "where": "page",
-     "words": "looks good, three things. Friday: can we have a mild veg curry with rice instead, same for everyone. Thursday: he'll do omelettes with peas, he can manage",
-     "picked_up": 0.5,
-     "heard": 2.1,
-     "right": 55.6,
-     "on_screen": 55.6,
-     "done": 95.5,
-     "sat": 94.1,
-     "went": {
-      "the model writing": 65.5,
-      "`leaf page check`": 18.7,
-      "`leaf page export`": 9.9,
-      "hooks": 0.7,
-      "reading instructions": 0.3,
-      "waiting for the turn to start or be seen to end": 0.3,
-      "other tools": 0.1
-     }
-    },
-    {
-     "step": "question",
-     "where": "page",
-     "words": "could any of this be done on Monday night, so there's less to do on",
-     "picked_up": 0.5,
-     "heard": 1.8,
-     "right": 12.6,
-     "on_screen": 12.6,
-     "done": 25.4,
-     "sat": 24.1,
-     "went": {
-      "the model writing": 15.7,
-      "`leaf page check`": 8.8,
-      "waiting for the turn to start or be seen to end": 0.5,
-      "hooks": 0.4
-     }
-    },
-    {
-     "step": "follow-up",
-     "where": "pick",
-     "words": "{\"value\":",
-     "picked_up": 0.4,
-     "heard": 3.9,
-     "right": null,
-     "on_screen": null,
-     "done": 7.4,
-     "sat": 0,
-     "went": {
-      "the model writing": 5.6,
-      "`leaf thread reply`": 1.2,
-      "hooks": 0.3,
-      "waiting for the turn to start or be seen to end": 0.2
-     }
-    },
-    {
-     "step": "change",
-     "where": "page",
-     "words": "changed my mind on this: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm heading out now, back",
-     "picked_up": 0.5,
-     "heard": 1.7,
-     "right": 27.1,
-     "on_screen": 27.1,
-     "done": 53.5,
-     "sat": 0,
-     "went": {
-      "the model writing": 34.6,
-      "`leaf page check`": 17.7,
-      "`leaf thread reply`": 0.4,
-      "hooks": 0.4,
-      "waiting for the turn to start or be seen to end": 0.4
-     }
-    }
-   ],
-   "sat": 4.63,
-   "went": {
-    "the model writing": 201.0,
-    "`leaf page check`": 50.8,
-    "`leaf page export`": 26.4,
-    "waiting for the turn to start or be seen to end": 0.4,
-    "reading instructions": 0.3,
-    "hooks": 0.3,
-    "other tools": 0.1
-   }
-  }
- ]
+  ]
 }

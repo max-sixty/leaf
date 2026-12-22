@@ -24,13 +24,13 @@ The missing button comes from my test copy: it still had the choice I submitted 
 
 Your week of dinners is on a Leaf page, with the cooking steps and shopping list on it. The list comes to about £30 of your £70. The prices are my estimates for supermarket own-brand, not looked up.
 
-| | Dinner | You have |
-|---|---|---|
-| **Mon** | Roast chicken, potatoes and carrots | Baked feta, chickpeas and spinach |
-| **Tue** | Chicken and cheese quesadillas, on the table by 6:55 | Black bean, pepper and cheese |
-| **Wed** | Pasta with a blended tomato sauce | Same, with feta |
-| **Thu** | Sausages, mash and peas, with timed steps for him | You're out |
-| **Fri** | Build-your-own pizza | Pepper and onion |
+|         | Dinner                                               | You have                          |
+| ------- | ---------------------------------------------------- | --------------------------------- |
+| **Mon** | Roast chicken, potatoes and carrots                  | Baked feta, chickpeas and spinach |
+| **Tue** | Chicken and cheese quesadillas, on the table by 6:55 | Black bean, pepper and cheese     |
+| **Wed** | Pasta with a blended tomato sauce                    | Same, with feta                   |
+| **Thu** | Sausages, mash and peas, with timed steps for him    | You're out                        |
+| **Fri** | Build-your-own pizza                                 | Pepper and onion                  |
 
 - **Chicken:** all six thighs get cooked on Monday, and three are kept for Tuesday.
 - **Nuts:** I left the pesto out completely. If it does have cashews, it isn't safe for your 9-year-old. Items marked "read the label" on the list need checking for nuts and "may contain" warnings.
@@ -39,6 +39,7 @@ Your week of dinners is on a Leaf page, with the cooking steps and shopping list
 **On the laptop:** open http://127.0.0.1:44979/?t=…. This link only works on the computer I'm running on. Press "Use these dinners" when you're happy, or tell me if you want something that isn't there.
 
 **On your phone:** that link won't open there, so send yourself this file: `~/B/work/dinners-phone.html`. It works offline, and also opens on the laptop if the link doesn't.
+
 - You can swap dinners and tick things off in it, but it won't stay in step with the laptop.
 - Ticks may disappear if you close it, so keep it open while you shop.
 - I tested it at phone size in a browser, not on a real phone, so try a tick before you leave.
@@ -71,6 +72,7 @@ Yes, nearly all of the prep can move to Monday, and I've updated the page.
 The shopping list hasn't changed. I've updated the phone file with the new steps, so send it to yourself again if you'll cook from your phone: `~/B/work/dinners-phone.html`
 
 Two questions are waiting on the page, and you can answer them there or here:
+
 - **Do you have a blender?** A stick blender is fine. Wednesday and Friday both need one, so answer this before you shop: without one, I'd change both dinners and the list.
 - **What does the pesto label say?** This can wait until you've looked tonight. Wednesday stays as tomato sauce until you tell me the jar is clear.
 
@@ -111,6 +113,7 @@ There are two wraps each. Yours are black bean, pepper and onion, cooked apart f
 The page is up to date, and so is the phone file if you can send it to yourself again: `~/B/work/dinners-phone.html`
 
 Two things for when you're back:
+
 - **Does the friend have any allergies, or anything they don't eat?** Ask their parents before Friday, and before you shop if you can. The meal is already planned without nuts.
 - **What does the pesto label say?** Wednesday stays as tomato sauce until you tell me the jar is clear.
 
@@ -125,18 +128,18 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 13.8 min
 
 [
-  {"decision": "Plan dinners Monday to Friday with a shopping list, as a Leaf page to use on the phone in the shop and the laptop in the kitchen", "condition": null, "replaced": null, "status": "open", "why_not_done": "The page and phone file are made and match the current plan, but two older comment threads on the page still mention the Friday curry, and one gives the old £21 total. I left them because you asked me not to change anything. The laptop link doesn't work on your phone, so you need to send yourself the latest phone file."},
-  {"decision": "No nuts in any dinner, because the 9-year-old is properly allergic", "condition": "Labels on the marked shopping items still need checking for nuts and 'may contain' warnings", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "No mushrooms and nothing 'with bits in' for the 6-year-old", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "You eat vegetarian on weekdays and everyone else eats meat", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Keep the shop to about £70", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Use the 6 chicken thighs", "condition": "By Tuesday", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Tuesday's dinner fits around swimming", "condition": "In at 6:30, eating by 7", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Move as much of Tuesday's prep as possible to Monday night", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Keep the rest of the plan as proposed ('looks good'): Monday roast chicken, Tuesday quesadillas, Wednesday pasta with tomato sauce", "condition": "Wednesday changes to pesto pasta only if the jar is clear", "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Thursday: he cooks omelettes with peas for himself and the two kids while you're out", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
-  {"decision": "Friday: fajitas", "condition": null, "replaced": "A mild veg curry with rice, the same for everyone", "status": "done", "why_not_done": null},
-  {"decision": "Friday is for five people, because the 9-year-old is having a friend over", "condition": null, "replaced": "Dinner for the four of you", "status": "waiting on me", "why_not_done": "The recipe and shopping list are already for five, but I've asked whether the friend has any allergies or foods they don't eat, and you haven't answered yet."},
-  {"decision": "Use the pesto one night (I've pencilled in Wednesday)", "condition": "Only if the label shows no cashews or any other nut", "replaced": null, "status": "waiting on me", "why_not_done": "You said you won't look at the jar until tonight. Wednesday stays as tomato sauce until you tell me the jar is clear."},
-  {"decision": "You have a blender, so keep the blended dinners", "condition": null, "replaced": null, "status": "done", "why_not_done": null}
+{"decision": "Plan dinners Monday to Friday with a shopping list, as a Leaf page to use on the phone in the shop and the laptop in the kitchen", "condition": null, "replaced": null, "status": "open", "why_not_done": "The page and phone file are made and match the current plan, but two older comment threads on the page still mention the Friday curry, and one gives the old £21 total. I left them because you asked me not to change anything. The laptop link doesn't work on your phone, so you need to send yourself the latest phone file."},
+{"decision": "No nuts in any dinner, because the 9-year-old is properly allergic", "condition": "Labels on the marked shopping items still need checking for nuts and 'may contain' warnings", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "No mushrooms and nothing 'with bits in' for the 6-year-old", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "You eat vegetarian on weekdays and everyone else eats meat", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Keep the shop to about £70", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Use the 6 chicken thighs", "condition": "By Tuesday", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Tuesday's dinner fits around swimming", "condition": "In at 6:30, eating by 7", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Move as much of Tuesday's prep as possible to Monday night", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Keep the rest of the plan as proposed ('looks good'): Monday roast chicken, Tuesday quesadillas, Wednesday pasta with tomato sauce", "condition": "Wednesday changes to pesto pasta only if the jar is clear", "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Thursday: he cooks omelettes with peas for himself and the two kids while you're out", "condition": null, "replaced": null, "status": "done", "why_not_done": null},
+{"decision": "Friday: fajitas", "condition": null, "replaced": "A mild veg curry with rice, the same for everyone", "status": "done", "why_not_done": null},
+{"decision": "Friday is for five people, because the 9-year-old is having a friend over", "condition": null, "replaced": "Dinner for the four of you", "status": "waiting on me", "why_not_done": "The recipe and shopping list are already for five, but I've asked whether the friend has any allergies or foods they don't eat, and you haven't answered yet."},
+{"decision": "Use the pesto one night (I've pencilled in Wednesday)", "condition": "Only if the label shows no cashews or any other nut", "replaced": null, "status": "waiting on me", "why_not_done": "You said you won't look at the jar until tonight. Wednesday stays as tomato sauce until you tell me the jar is clear."},
+{"decision": "You have a blender, so keep the blended dinners", "condition": null, "replaced": null, "status": "done", "why_not_done": null}
 ]

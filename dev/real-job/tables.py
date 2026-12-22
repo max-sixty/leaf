@@ -75,7 +75,9 @@ def main(place: Path, pattern: str) -> None:
                             c["agent_minutes"], c["dollars"], c["leaf_hooks"]["dollars"]))  # fmt: skip
                 more = (c["chat_messages"] + c["page_messages"], c["words_in_chat"] + c["words_on_page"],
                         c["presses"], c["reloads"], t["finished"], round((c["session"]["out"]) / 1000))  # fmt: skip
-                print(f"{run.name} {kind}: {dict(zip(FIGURES, row[-1], strict=True))} messages, words, presses, reloads, finished in waits, thousands written: {more}")
+                print(
+                    f"{run.name} {kind}: {dict(zip(FIGURES, row[-1], strict=True))} messages, words, presses, reloads, finished in waits, thousands written: {more}"
+                )
             figures[run.name] = row
         for i, name in enumerate(FIGURES):
             a, b = (mean([row[k][i] for row in figures.values()]) for k in (0, 1))
@@ -94,14 +96,18 @@ def main(place: Path, pattern: str) -> None:
             ]
             spent = []
             for one in got:
-                parts = dict.fromkeys(("model", "`leaf` commands", "scripts", "hooks", "other"), 0)
+                parts = dict.fromkeys(
+                    ("model", "`leaf` commands", "scripts", "hooks", "other"), 0
+                )
                 for s in one:
                     for k, v in s["went"].items():
                         parts[part(k)] += v / len(one)
                 spent.append(parts)
             more = {k: round(spent[0][k] - spent[1][k]) for k in spent[0]}
             done = [mean([s["done"] for s in one]) for one in got]
-            print(f"| {step} | on screen {cells[0]} | done {cells[1]} | {done[0] / done[1]:.1f} | sat {cells[2]} | extra {done[0] - done[1]:.0f}: {more}")
+            print(
+                f"| {step} | on screen {cells[0]} | done {cells[1]} | {done[0] / done[1]:.1f} | sat {cells[2]} | extra {done[0] - done[1]:.0f}: {more}"
+            )
         for step in (*ASKED, "overall"):
             votes = {"leaf": 0, "plain": 0, "tie": 0}
             for run, _, _ in sides:

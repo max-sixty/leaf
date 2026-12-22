@@ -22,13 +22,13 @@ Your dinner plan is ready, and the shop comes to about £25 by my estimate. I ha
 
 **On the laptop:** http://127.0.0.1:33333/?t=…
 
-| | Plan | Swap |
-|---|---|---|
+|         | Plan                                                                           | Swap                                                        |
+| ------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
 | **Mon** | Roast chicken, potatoes and carrots; baked feta, chickpeas and spinach for you | Mild chicken curry, with a chickpea and spinach one for you |
-| **Tue** | Oven quesadillas using Monday's chicken, on the table about 6:52 | Creamy chicken pasta |
-| **Wed** | Pasta with smooth hidden-veg tomato sauce, vegetarian for everyone | Jacket potatoes, cheese and beans |
-| **Thu** | Sausages, oven chips and peas | Fish fingers, chips and peas |
-| **Fri** | Pitta pizzas | Egg fried rice |
+| **Tue** | Oven quesadillas using Monday's chicken, on the table about 6:52               | Creamy chicken pasta                                        |
+| **Wed** | Pasta with smooth hidden-veg tomato sauce, vegetarian for everyone             | Jacket potatoes, cheese and beans                           |
+| **Thu** | Sausages, oven chips and peas                                                  | Fish fingers, chips and peas                                |
+| **Fri** | Pitta pizzas                                                                   | Egg fried rice                                              |
 
 Each night has a recipe, and says what you and the 6-year-old get. All six chicken thighs are cooked on Monday, and half are saved for Tuesday.
 
@@ -87,6 +87,7 @@ Friday is now fajitas for five, and the shop comes to about £25 by my estimate 
 **Before you shop:** ask the friend's parents about allergies and anything they don't eat. I've assumed chicken, wheat wraps and dairy are all fine.
 
 **On the shopping list:**
+
 - I've added chicken, halloumi, two more packs of wraps and a second pack of peppers.
 - The extra tins of chickpeas and tomatoes for the curry are off.
 - Get chicken with a use-by date of Friday or later. Otherwise freeze it and move it to the fridge on Thursday morning.

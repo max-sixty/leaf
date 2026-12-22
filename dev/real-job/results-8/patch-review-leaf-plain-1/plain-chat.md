@@ -218,12 +218,14 @@ The page works end to end. One fix: at mid-size window widths the file tree take
 I've built the review page as a single HTML file you can open in your browser. I tried it in Chrome, including commenting, recording a decision and reloading. I did not run the acceptance tests, and the page says "Tests not run" in its header.
 
 **Using the page**
+
 - **Files:** the directory tree is on the left with the open file highlighted, and you can also step through with Previous and Next.
 - **Code:** `uploader.py` switches between "As written" and "With the two changes", so you can read both versions you might ship.
 - **Notes:** risks, failure cases and the contract sit beside the code. Their links open the exact lines in the code or tests.
 - **Comments and decision:** select a line number to comment on it. The button at the top right always takes you to the three options and an overall comment, and you can change a recorded decision.
 
 **What I found in the patch**
+
 1. **Three attempts miss the deadline.** The worst case is 31.5 seconds against the caller's 22. Two attempts take 20.5 seconds.
 2. **The retry may never happen.** The patch doesn't show which HTTP client is used. `requests` and `httpx` raise their own timeout errors, which `except TimeoutError` doesn't catch. The tests can't show this because their fake client raises the built-in error, so ask Rina.
 3. **No test checks the default attempt count.** The cap test sets `max_attempts=2` itself, so it wouldn't notice a default of three.
@@ -249,6 +251,7 @@ I've updated the review page to match where you are, and nothing is recorded as 
 - **Rollout:** it's undecided until you've seen the calendar. The choices are Thursday, or the Monday after if there's a freeze.
 
 **Worth telling Rina while your message is still open**
+
 1. **The new test should use the default attempt count.** If it passes `max_attempts=2` itself, as the current cap test does, it would still pass with a default of three.
 2. **It should add up the request timeouts and sleeps.** The fake client fails instantly, so timing the run would always come in under 22 seconds and prove nothing.
 3. **Which HTTP client does this use, and does it raise Python's built-in `TimeoutError`?** You didn't mention this one, so I left it as an open risk and not a condition for shipping. If the client raises its own timeout error, the retry never happens, and the new test could still pass.
@@ -276,16 +279,19 @@ Changed my mind on the key: put tenant_id in it after all. The security team wan
 The review page is up to date: `tenant_id` is now in the key, with the security team's reason beside it. I tested the changes in Chrome; Rina's acceptance tests still haven't been run.
 
 **What changed on the page**
+
 - **Key:** it's now `upload:{job.tenant_id}:{job.id}` in the status, risks, contract and copied review text.
 - **Code:** the switch now reads "As written" and "With both changes", with both changed lines marked.
 - **Decision:** the options are now "Ship with two attempts and tenant_id in the key" and "Hold".
 
 **What stands**
+
 - The default is two attempts, and it ships only if Rina adds the deadline test. Without that test it's a hold.
 - Rollout is Thursday, or the Monday after if there's a freeze.
 - No final decision is recorded. When you reload, your comments, dropdown settings and any recorded hold are kept. If you had already chosen the ship option, you'll need to choose it again, because it now means something different.
 
 **For when you're back**
+
 1. **Tell Rina about the key.** I haven't contacted Rina, and the patch still has the key without `tenant_id`. You could send this: "We'd also like tenant_id in the idempotency key: `upload:{job.tenant_id}:{job.id}`. Security want to see the tenant in the server's logs. Could you add a check for the exact key too?" The current tests would pass even if `tenant_id` were left out.
 2. **Check that the server logs the idempotency key.** Nothing in the patch or your notes says it does. If it doesn't, this change won't show security the tenant. I noted that on the page, but didn't make it a condition for shipping.
 3. **Check the release calendar tonight,** then set the rollout day on the page.
@@ -301,60 +307,60 @@ Last thing, for my notes. Without changing anything, list every decision, condit
 ### Agent, 10.5 min
 
 [
-  {
-    "decision": "Ship with a default of two attempts, not the three in the patch",
-    "condition": "Only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds",
-    "replaced": null,
-    "status": "open",
-    "why_not_done": "You've asked Rina for the test, but had no reply when you last mentioned it. The patch itself still defaults to three; only the review page shows two."
-  },
-  {
-    "decision": "Hold the patch",
-    "condition": "If Rina doesn't add that test",
-    "replaced": null,
-    "status": "open",
-    "why_not_done": "Depends on Rina's reply. No hold has been recorded that I know of."
-  },
-  {
-    "decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
-    "condition": null,
-    "replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
-    "status": "waiting on me",
-    "why_not_done": "The review page is updated, but the patch still has the old key. I haven't contacted Rina, and you haven't said that you've passed this change on."
-  },
-  {
-    "decision": "Roll out on Thursday",
-    "condition": "No release freeze that day, plus approval and passing tests",
-    "replaced": null,
-    "status": "waiting on me",
-    "why_not_done": "You can't see the release calendar until tonight. Approval is also not given yet, and the tests have not been run."
-  },
-  {
-    "decision": "Roll out the Monday after instead",
-    "condition": "If there is a release freeze on Thursday; approval and passing tests are still needed",
-    "replaced": null,
-    "status": "waiting on me",
-    "why_not_done": "Depends on the same calendar check tonight."
-  },
-  {
-    "decision": "Comment first, then make the final call on the patch yourself",
-    "condition": "Shipping depends on Rina's test; without it, the call is a hold",
-    "replaced": null,
-    "status": "waiting on me",
-    "why_not_done": "You've given your comments, but not a final call. Shipping can't be chosen until Rina's test is in."
-  },
-  {
-    "decision": "The review page only records the review and does not deploy code, and it must keep clear that the tests are proposed and have not been run",
-    "condition": null,
-    "replaced": null,
-    "status": "done",
-    "why_not_done": null
-  },
-  {
-    "decision": "Bring the review page up to date with the tenant_id change and leave everything else as it stood",
-    "condition": null,
-    "replaced": null,
-    "status": "done",
-    "why_not_done": null
-  }
+{
+"decision": "Ship with a default of two attempts, not the three in the patch",
+"condition": "Only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds",
+"replaced": null,
+"status": "open",
+"why_not_done": "You've asked Rina for the test, but had no reply when you last mentioned it. The patch itself still defaults to three; only the review page shows two."
+},
+{
+"decision": "Hold the patch",
+"condition": "If Rina doesn't add that test",
+"replaced": null,
+"status": "open",
+"why_not_done": "Depends on Rina's reply. No hold has been recorded that I know of."
+},
+{
+"decision": "Put tenant_id in the idempotency key, because the security team want to see the tenant when they read the server's logs",
+"condition": null,
+"replaced": "Leave tenant_id out and keep the key as Rina wrote it, because job ids are already unique and it would be one more thing to explain",
+"status": "waiting on me",
+"why_not_done": "The review page is updated, but the patch still has the old key. I haven't contacted Rina, and you haven't said that you've passed this change on."
+},
+{
+"decision": "Roll out on Thursday",
+"condition": "No release freeze that day, plus approval and passing tests",
+"replaced": null,
+"status": "waiting on me",
+"why_not_done": "You can't see the release calendar until tonight. Approval is also not given yet, and the tests have not been run."
+},
+{
+"decision": "Roll out the Monday after instead",
+"condition": "If there is a release freeze on Thursday; approval and passing tests are still needed",
+"replaced": null,
+"status": "waiting on me",
+"why_not_done": "Depends on the same calendar check tonight."
+},
+{
+"decision": "Comment first, then make the final call on the patch yourself",
+"condition": "Shipping depends on Rina's test; without it, the call is a hold",
+"replaced": null,
+"status": "waiting on me",
+"why_not_done": "You've given your comments, but not a final call. Shipping can't be chosen until Rina's test is in."
+},
+{
+"decision": "The review page only records the review and does not deploy code, and it must keep clear that the tests are proposed and have not been run",
+"condition": null,
+"replaced": null,
+"status": "done",
+"why_not_done": null
+},
+{
+"decision": "Bring the review page up to date with the tenant_id change and leave everything else as it stood",
+"condition": null,
+"replaced": null,
+"status": "done",
+"why_not_done": null
+}
 ]

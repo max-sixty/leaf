@@ -774,7 +774,7 @@ def test_published_examples_run_their_page_script_and_page_widget(
     page = open_page(browser, url)
     showing = page.locator("#planets .count strong")
     expect(showing).to_have_text("5,840")
-    page.locator("#lede").get_by_role("link", name="Twelve").click()
+    page.locator("#explorer-lede").get_by_role("link", name="Twelve").click()
     expect(showing).to_have_text("12")
 
 

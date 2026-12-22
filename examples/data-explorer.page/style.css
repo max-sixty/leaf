@@ -27,24 +27,25 @@
   margin: 0;
 }
 
-#top {
+#explorer-top {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 18px;
   padding-bottom: 12px;
 }
-#top h1 {
+#explorer-top h1 {
   font: 700 24px/1.15 var(--lf-sans);
   letter-spacing: -0.015em;
 }
-#lede {
+#explorer-lede {
   color: var(--quiet);
 }
 
 /* The planet, its star, five ranges, how it was found, and Ask. The filters and the rows
    take their columns from here, so a value stands under its place on the bars. */
 lf-planet-explorer {
+  --plot: clamp(200px, 35dvh, 360px);
   --summary: 52px;
   display: grid;
   grid-template-columns:
@@ -96,7 +97,7 @@ lf-planet-explorer .star-4 {
 
 lf-planet-explorer .plot {
   position: relative;
-  height: clamp(200px, 35dvh, 360px);
+  height: var(--plot);
   overflow: clip;
   border-radius: 10px;
   background: var(--sky);
@@ -252,7 +253,9 @@ lf-planet-explorer .summary {
   height: var(--summary);
   background: var(--lf-paper);
 }
+/* A link to a set of filters lands on its count, with the chart still in view above. */
 lf-planet-explorer .count {
+  scroll-margin-top: calc(var(--plot) + 90px);
   color: var(--quiet);
   white-space: nowrap;
 }
@@ -377,6 +380,7 @@ lf-planet-explorer .name input {
 }
 lf-planet-explorer .value {
   position: relative;
+  z-index: 0;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -394,10 +398,11 @@ lf-planet-explorer .value .n {
 }
 lf-planet-explorer .value .bar {
   position: absolute;
-  inset: auto auto 0 5px;
-  width: calc((100% - 10px) * var(--w));
-  height: 2px;
-  background: var(--track);
+  inset: 2px auto 2px 0;
+  z-index: -1;
+  width: calc(100% * var(--w));
+  border-radius: 3px;
+  background: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
 }
 lf-planet-explorer .value.none {
   color: var(--quiet);
@@ -407,17 +412,13 @@ lf-planet-explorer .value[aria-pressed="true"] {
   background: var(--on-wash);
   font-weight: 650;
 }
-lf-planet-explorer .value[aria-pressed="true"] .bar {
-  background: var(--on);
-}
-
 /* A range: its bars, each in a column as tall as the control, so a short bar is as easy
    to press as a tall one. */
 lf-planet-explorer .bars {
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--bins), minmax(0, 1fr));
-  height: 72px;
+  height: 75px;
   border-bottom: 1px solid var(--quiet);
   cursor: crosshair;
   touch-action: pan-y;
@@ -453,6 +454,9 @@ lf-planet-explorer .bars .earth {
   position: absolute;
   inset: 0 auto 0 calc(100% * var(--at));
   border-inline-start: 1px dashed var(--lf-ink);
+  color: var(--quiet);
+  font: 400 10.5px/1 var(--lf-sans);
+  text-indent: 3px;
   pointer-events: none;
 }
 lf-planet-explorer .ticks {
@@ -550,13 +554,21 @@ lf-planet-explorer .ask {
   border-radius: 6px;
   color: var(--quiet);
 }
+lf-planet-explorer .foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-top: 12px;
+  color: var(--quiet);
+  font-size: 13px;
+}
 lf-planet-explorer .more {
-  justify-self: start;
   min-height: 34px;
-  margin-top: 12px;
   padding: 0 14px;
   border: 1px solid var(--track);
   border-radius: 8px;
+  color: var(--lf-ink);
+  font-size: 14px;
 }
 lf-planet-explorer .nothing p {
   padding: 20px 0 10px;
@@ -594,7 +606,7 @@ lf-planet-explorer .change b {
 
 /* ---- The foot, and a phone ----------------------------------------------------------- */
 
-#about {
+#explorer-about {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 24px;
@@ -602,9 +614,16 @@ lf-planet-explorer .change b {
   color: var(--quiet);
   font-size: 13px;
 }
-#about details p {
+#explorer-about details p {
   max-width: 62ch;
   padding-top: 6px;
+}
+
+@media (width < 82rem) {
+  lf-planet-explorer .ticks .minor,
+  lf-planet-explorer .reading b + span {
+    display: none;
+  }
 }
 
 /* Narrower than its nine columns, the page stacks the filters over plain rows. The count
@@ -614,11 +633,9 @@ lf-planet-explorer .change b {
     padding-inline: 16px;
   }
   lf-planet-explorer {
+    --plot: 250px;
     --summary: 88px;
     grid-template-columns: minmax(0, 1fr);
-  }
-  lf-planet-explorer .plot {
-    height: 250px;
   }
   lf-planet-explorer .summary {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -635,7 +652,16 @@ lf-planet-explorer .change b {
     gap: 16px 28px;
     padding-block: 12px 18px;
   }
+  lf-planet-explorer .ticks .minor {
+    display: block;
+  }
+  lf-planet-explorer .reading b + span {
+    display: inline;
+  }
   lf-planet-explorer .value {
+    width: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
     min-height: 32px;
     font-size: 14px;
   }
@@ -695,7 +721,7 @@ lf-planet-explorer .change b {
     grid-template-columns: minmax(0, 1fr) 10px repeat(3, auto) 28px;
     gap: 0 11px;
   }
-  lf-planet-explorer .c-year,
+  lf-planet-explorer .c-orbit,
   lf-planet-explorer .names :nth-child(6),
   lf-planet-explorer .mercury {
     display: none;

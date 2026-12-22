@@ -22,8 +22,8 @@ const between = (edges, low, high) => edges.filter((e) => e >= low && e <= high)
 const grouped = (value) => value.toLocaleString("en-US", { maximumFractionDigits: 4 });
 
 /** The fields with a scale. `column` is the field's place in a row; `edges` are its bins'
- *  edges, and a value past the last or before the first counts in the end bin. `earth` is
- *  our own planet's value. */
+ *  edges, and a value past the last or before the first counts in the end bin. A narrow
+ *  column leaves out the `minor` ticks. `earth` is our own planet's value. */
 export const RANGES = [
   {
     key: "size",
@@ -32,15 +32,17 @@ export const RANGES = [
     unit: "× Earth",
     edges: between(decades(TENTHS, -1, 1), 0.25, 32),
     ticks: [0.5, 1, 2, 5, 10, 20],
+    minor: [0.5, 2, 10],
     earth: 1,
   },
   {
     key: "light",
     column: 3,
-    name: "Light",
+    name: "Sunlight",
     unit: "× Earth’s",
     edges: decades(FIFTHS, -3, 3).concat(10000),
     ticks: [0.01, 1, 100],
+    minor: [],
     earth: 1,
   },
   {
@@ -50,14 +52,16 @@ export const RANGES = [
     unit: "light-years",
     edges: between(decades(FIFTHS, 0, 4), 4, 16000),
     ticks: [10, 100, 1000, 10000],
+    minor: [100, 10000],
   },
   {
-    key: "year",
+    key: "orbit",
     column: 5,
-    name: "Year",
+    name: "Orbit",
     unit: "days",
     edges: between(decades(FIFTHS, -1, 5), 0.4, 100000),
     ticks: [1, 10, 100, 1000, 10000],
+    minor: [10, 1000],
     earth: 365,
   },
   {
@@ -67,6 +71,7 @@ export const RANGES = [
     unit: "",
     edges: Array.from({ length: 33 }, (_, i) => 1995 + i),
     ticks: [2000, 2010, 2020],
+    minor: [2010],
     whole: true,
   },
 ];
@@ -76,7 +81,7 @@ export const FACETS = [
   {
     key: "star",
     column: 7,
-    name: "Star",
+    name: "Star color",
     values: [
       ["red", "Red"],
       ["orange", "Orange"],
@@ -375,7 +380,7 @@ export const shownValue = {
       ? "under 0.001"
       : grouped(row[3] < 100 ? row[3] : Math.round(row[3])),
   distance: (row) => grouped(row[4]),
-  year: (row) =>
+  orbit: (row) =>
     row[5] < 1000 ? grouped(row[5]) : `${grouped(Math.round(row[5] / 365.25))} years`,
   found: (row) => String(row[6]),
 };

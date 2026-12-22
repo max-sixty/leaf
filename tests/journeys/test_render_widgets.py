@@ -1564,7 +1564,7 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     chips = explorer.get_by_role("list", name="Filters that are on")
 
     # By keyboard: each range opens on Earth's own bar.
-    for field, steps in (("Size", 1), ("Light", 3)):
+    for field, steps in (("Size", 1), ("Sunlight", 3)):
         explorer.get_by_role("listbox", name=field).focus()
         for _ in range(steps):
             page.keyboard.press("Shift+ArrowLeft")
@@ -1588,7 +1588,7 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     expect(showing).to_have_text(left)
     orange.click()
 
-    explorer.get_by_role("button", name="Ask about these 12").click()
+    explorer.get_by_role("button", name="Ask the agent about these 12").click()
     box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(box).to_be_focused()
     write(box, "Which of these could we look at from the ground?")

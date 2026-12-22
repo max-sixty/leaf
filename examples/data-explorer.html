@@ -4,22 +4,22 @@
     <title>Find another Earth</title>
     <meta
       name="description"
-      content="Narrow 5,840 planets by size, light, distance and star, see what each filter would leave before you press it, and ask the agent about exactly the planets showing."
+      content="Narrow 5,840 planets by size, sunlight, distance and star, see what each filter would leave before you press it, and ask the agent about exactly the planets showing."
     />
     <link rel="stylesheet" href="/page/style.css" />
   </head>
   <body>
     <main id="explorer">
-      <header id="top">
+      <header id="explorer-top">
         <h1>Find another Earth</h1>
-        <p id="lede">
+        <p id="explorer-lede">
           5,840 planets around other stars.
-          <a href="#planets:size=0.8..1.25&amp;light=0.25..1.6">Twelve</a> are about
-          Earth’s size and get about as much light.
+          <a href="#planets:size=0.8..1.25&amp;light=0.25..1.6">Twelve</a> are 0.8 to
+          1.25 times Earth’s size and get 0.25 to 1.6 times its sunlight.
         </p>
       </header>
       <lf-planet-explorer id="planets" source="planets"></lf-planet-explorer>
-      <footer id="about">
+      <footer id="explorer-about">
         <p>
           Data:
           <a href="https://exoplanet.eu/catalog/"
@@ -27,16 +27,18 @@
           >, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, read
           on 21 December 2026.
         </p>
-        <details id="numbers">
+        <details id="explorer-numbers">
           <summary>How the numbers were made</summary>
           <p>
             The catalogue holds 7,091 confirmed planets of up to 13 Jupiter masses. This
-            page has the 5,840 whose size, light, distance, year and star are all known.
-            A size marked ~ is estimated from the planet’s mass, by
+            page has the 5,840 whose size, sunlight, distance, orbit and star are all
+            known. Where only a planet’s mass is known, as for 980 of them, its size is
+            estimated by
             <a href="https://doi.org/10.3847/1538-4357/834/1/17"
               >Chen and Kipping’s relation</a
-            >; 980 are. Light is worked out from the star’s size and temperature and the
-            planet’s distance from it.
+            >, which puts every giant at 12 to 14 times Earth’s size: the band across
+            the top of the chart. Sunlight is worked out from the star’s size and
+            temperature and the planet’s distance from it.
           </p>
         </details>
       </footer>

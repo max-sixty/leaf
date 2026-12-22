@@ -14,7 +14,7 @@
  * of the filters: Ask opens Leaf's comment box on either, and a link or a thread on
  * either brings its filters or its row back (`WidgetReveal`). The filters and the order
  * of the rows are this tab's (`kept`). */
-import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,
@@ -26,7 +26,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import {
@@ -90,6 +90,7 @@ const Msg = UiSchema.TaggedEnum({
   Ran: { range: Schema.Number, run: Schema.NullOr(Run) },
   Boxed: { from: Spot, to: Spot },
   Toggled: { facet: Schema.Number, value: Schema.Number },
+  Walked: { facet: Schema.Number, by: Schema.Number },
   Named: { value: Schema.String },
   Changed: { filters: Filters },
   PointedBar: { at: Schema.NullOr(Bin) },
@@ -111,6 +112,8 @@ const Model = Schema.Struct({
   rows: Schema.Number,
   bar: Schema.NullOr(Bin),
   cursor: Schema.NullOr(Cursor),
+  // The value of each facet that Tab reaches.
+  stops: Schema.Array(Schema.Number),
   aimed: Schema.NullOr(Schema.String),
   picked: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
@@ -287,6 +290,8 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   }),
 );
 
+const Value = Html.ref("lf-planet-explorer/Value", "button");
+
 // ---- The widget ----------------------------------------------------------------------
 
 const keep = ($, name, value) =>
@@ -319,6 +324,7 @@ const Explorer = Html.component({
     rows: PAGE,
     bar: null,
     cursor: null,
+    stops: FACETS.map(() => 0),
     aimed: null,
     picked: null,
     shown: null,
@@ -327,7 +333,16 @@ const Explorer = Html.component({
     Changed: ($, { filters }) => filtered($, filters),
     Ran: ($, { range, run }) => filtered($, withRun($.model.filters, range, run)),
     Toggled: ($, { facet, value }) =>
-      filtered($, toggled($.model.filters, facet, value)),
+      filtered($, toggled($.model.filters, facet, value)).evolve({
+        stops: $.model.stops.with(facet, value),
+      }),
+    Walked: ($, { facet, by }) => {
+      const last = FACETS[facet].values.length - 1;
+      const value = Math.min(last, Math.max(0, $.model.stops[facet] + by));
+      return $.evolve({ stops: $.model.stops.with(facet, value) }).run(
+        HtmlCommand.focus(Value.at(`${facet}-${value}`), noop),
+      );
+    },
     Named: ($, { value }) => filtered($, { ...$.model.filters, name: value }),
     Boxed: ($, { from, to }) => {
       const run = (range, a, b) => {
@@ -470,6 +485,7 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
                     .class("chip")
                     .attr("type", "button")
                     .attr("aria-label", `Take off ${lower(filter)}, for ${more} more`)
+                    .attr("title", `Without it, ${more} more planets`)
                     .on("click", Msg.Changed({ filters: drop(filters, filter.key) }))
                     .children(
                       h.span.children(filter.name),
@@ -502,10 +518,12 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
           "Ask",
           h.span.children(
             !on.length
-              ? " about these planets"
-              : shown.length === 1
-                ? " about this planet"
-                : ` about these ${number(shown.length)}`,
+              ? " the agent about these planets"
+              : !shown.length
+                ? " the agent about these filters"
+                : shown.length === 1
+                  ? " the agent about this planet"
+                  : ` the agent about these ${number(shown.length)}`,
           ),
         ),
     );
@@ -556,28 +574,47 @@ function sorter(h, { sort }, key, name) {
 function facet(h, at, model, counts) {
   const { key, name, values } = FACETS[at];
   const top = Math.max(1, ...counts);
+  const walk = (id, title, arrow, by) => ({
+    id: `planets.${id}`,
+    title,
+    keys: [arrow],
+    repeat: true,
+    message: Msg.Walked({ facet: at, by }),
+  });
+  const rows = [
+    walk("previous-value", "Previous value", "ArrowUp", -1),
+    walk("next-value", "Next value", "ArrowDown", 1),
+  ];
   return h.div
     .key(key)
     .class(`filter facet facet-${key}`)
-    .attr("role", "group")
-    .attr("aria-label", name)
     .children(
       sorter(h, model, key, name),
-      values.map(([spelled, words], value) => {
-        const on = model.filters.facets[at].includes(value);
-        return h.button
-          .key(spelled)
-          .class(counts[value] || on ? "value" : "value none")
-          .attr("type", "button")
-          .attr("aria-pressed", String(on))
-          .on("click", Msg.Toggled({ facet: at, value }))
+      withKeys(h, { title: `In ${name.toLowerCase()}`, rows }, (keys) =>
+        keys
+          .scope(h.div)
+          .attr("role", "group")
+          .attr("aria-label", name)
           .children(
-            key === "star" ? h.i.class(`dot star-${value}`) : null,
-            h.span.children(words),
-            h.span.class("n").children(number(counts[value])),
-            h.i.class("bar").style({ "--w": String(counts[value] / top) }),
-          );
-      }),
+            values.map(([spelled, words], value) => {
+              const on = model.filters.facets[at].includes(value);
+              return h.button
+                .key(spelled)
+                .ref(Value.at(`${at}-${value}`))
+                .class(counts[value] || on ? "value" : "value none")
+                .attr("type", "button")
+                .attr("tabindex", model.stops[at] === value ? "0" : "-1")
+                .attr("aria-pressed", String(on))
+                .on("click", Msg.Toggled({ facet: at, value }))
+                .children(
+                  key === "star" ? h.i.class(`dot star-${value}`) : null,
+                  h.span.children(words),
+                  h.span.class("n").children(number(counts[value])),
+                  h.i.class("bar").style({ "--w": String(counts[value] / top) }),
+                );
+            }),
+          ),
+      ),
     );
 }
 
@@ -627,14 +664,16 @@ const barsKeys = (range, on) => [
 
 function bars(h, range, model, counts) {
   const field = RANGES[range];
-  const { key, name, unit, earth, ticks, whole } = field;
+  const { key, name, unit, earth, ticks, minor, whole } = field;
   const { filters, bar, cursor } = model;
   const run = filters.ranges[range];
   const top = Math.max(1, ...counts);
   const total = counts.length;
   const at = cursor?.range === range ? cursor.bin : null;
-  // The bar under the pointer, or else the keyboard's, which the reading says.
-  const said = bar?.range === range ? bar.bin : at;
+  // The bar under the pointer, or else the keyboard's outside the run, which the reading
+  // says.
+  const said =
+    bar?.range === range ? bar.bin : run && at >= run[0] && at <= run[1] ? null : at;
   const option = (bin) => h.id(`${key}-${bin}`);
   const words = (bin) => runWords(field, [bin, bin]);
   const reading =
@@ -644,7 +683,10 @@ function bars(h, range, model, counts) {
           .children(`${words(said)}: `, h.b.children(number(counts[said])))
       : h.span
           .class("reading")
-          .children(run ? h.b.children(runWords(field, run)) : null, ` ${unit}`);
+          .children(
+            run ? h.b.children(runWords(field, run)) : null,
+            h.span.children(` ${unit}`),
+          );
   return h.div
     .key(key)
     .class("filter range")
@@ -684,7 +726,9 @@ function bars(h, range, model, counts) {
                 const inside = !run || (bin >= run[0] && bin <= run[1]);
                 return h.span
                   .key(String(bin))
-                  .class(`bin${inside ? "" : " out"}${said === bin ? " aimed" : ""}`)
+                  .class(
+                    `bin${inside ? "" : " out"}${said === bin || at === bin ? " aimed" : ""}`,
+                  )
                   .attr("role", "option")
                   .attr("id", option(bin))
                   .attr("aria-selected", String(Boolean(run) && inside))
@@ -697,6 +741,7 @@ function bars(h, range, model, counts) {
                     .class("earth")
                     .attr("aria-hidden", "true")
                     .style({ "--at": String(along(field, earth)) })
+                    .children("Earth")
                 : null,
             ),
       ),
@@ -707,6 +752,7 @@ function bars(h, range, model, counts) {
           ticks.map((tick) =>
             h.span
               .key(String(tick))
+              .class(minor.includes(tick) ? "minor" : "")
               .style({ "--at": String(along(field, whole ? tick + 0.5 : tick)) })
               .children(
                 whole ? String(tick) : tick >= 1000 ? `${tick / 1000}k` : String(tick),
@@ -808,7 +854,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
           h.span
             .key("axis-x")
             .class("axis axis-x")
-            .children("Light from its star, × Earth’s"),
+            .children("Sunlight it gets, × Earth’s"),
           named
             ? h.div
                 .key("callout")
@@ -822,7 +868,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
                     .children(
                       h.b.children(named.name),
                       h.span.children(
-                        `${shownValue.size(named.row)} × Earth’s size, ${shownValue.light(named.row)} × its light`,
+                        `${shownValue.size(named.row)} × Earth’s size, ${shownValue.light(named.row)} × its sunlight`,
                       ),
                       h.span.children(
                         `${shownValue.distance(named.row)} light-years away`,
@@ -874,13 +920,21 @@ function table(h, { sort, rows, picked, aimed }, { shown }, origin) {
             ),
           drawn.map((planet) => row(h, planet, { picked, aimed, origin })),
         ),
-      more > 0
-        ? h.button
-            .class("more")
-            .attr("type", "button")
-            .on("click", Msg.ShowedMore())
-            .children(`Show ${more} more`)
-        : null,
+      h.p
+        .key("foot")
+        .class("foot")
+        .children(
+          more > 0
+            ? h.button
+                .class("more")
+                .attr("type", "button")
+                .on("click", Msg.ShowedMore())
+                .children(`Show ${more} more`)
+            : null,
+          drawn.some(({ row }) => row[2])
+            ? "~ a size estimated from the planet’s mass"
+            : null,
+        ),
     );
 }
 
@@ -920,7 +974,12 @@ function row(h, { row, name, values }, { picked, aimed, origin }) {
           })
           .children(
             h.i.class(`dot star-${star}`),
-            h.span.children(shownValue[field.key](row)),
+            h.span
+              .attr(
+                "title",
+                field.key === "size" && row[2] ? "Estimated from its mass" : undefined,
+              )
+              .children(shownValue[field.key](row)),
           );
       }),
       h.span.class("c-how").attr("role", "cell").children(FACETS[1].values[how][1]),
@@ -931,7 +990,7 @@ function row(h, { row, name, values }, { picked, aimed, origin }) {
           h.button
             .class("ask")
             .attr("type", "button")
-            .attr("aria-label", `Ask about ${name}`)
+            .attr("aria-label", `Ask the agent about ${name}`)
             .on("click", Msg.Asked({ datum: name }))
             .children(iconSvg(h, "comment", "ask-icon")),
         ),

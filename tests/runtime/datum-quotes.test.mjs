@@ -466,3 +466,13 @@ test("a selection between a row with no key and a keyed row stands detached", ()
     );
   }
 });
+
+test("words on both sides of a datum are no one quote, whether or not it holds words", () => {
+  for (const inner of ["", "Alpha"]) {
+    const datum = page(inner);
+    const across = () => findQuote(pageText(), "data Words after", {}).length;
+    assert.equal(across(), 0, `a datum holding ${JSON.stringify(inner)}`);
+    datum.remove();
+    assert.equal(across(), 2, "the datum gone");
+  }
+});

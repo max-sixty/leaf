@@ -242,6 +242,8 @@ import {
 
 
 
+
+
 /** A document's headings, each in the order the walk reads them. */
 
 
@@ -675,7 +677,12 @@ function contextAt(el                , frame                )                 {
 }
 // A whole text node as a segment of the context it stands in. Its block is `blockAt`'s
 // answer, carried.
-const segmentIn = (node      , ctx                , breakBefore         )          => ({
+const segmentIn = (
+  node      ,
+  ctx                ,
+  breakBefore         ,
+  partBefore = false,
+)          => ({
   node,
   start: 0,
   end: node.data.length,
@@ -686,6 +693,7 @@ const segmentIn = (node      , ctx                , breakBefore         )       
   cells: ctx.cells,
   part: ctx.part,
   breakBefore,
+  partBefore,
 });
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
@@ -2393,13 +2401,14 @@ function collect(root         )            {
   const headings            = [];
   const ofPage = inPage(root);
   let breakBefore = false;
+  let partBefore = false;
   const keeps = READINGS.says;
   walk(
     root,
     (node, ctx) => {
       if (!keeps(ctx)) return;
-      segments.push(segmentIn(node, ctx, breakBefore));
-      breakBefore = false;
+      segments.push(segmentIn(node, ctx, breakBefore, partBefore));
+      breakBefore = partBefore = false;
     },
     (child) => child.matches(LEAF_SURFACE),
     (ctx) => {
@@ -2407,7 +2416,10 @@ function collect(root         )            {
     },
     (element, ctx, entering) => {
       if (!entering) return;
-      if (ctx.part === element) parts.push(element);
+      if (ctx.part === element) {
+        parts.push(element);
+        partBefore = true;
+      }
       if (element.matches(HEADING) && !ctx.chrome) headings.push(element);
     },
     ofPage ? null : undefined,
@@ -2448,7 +2460,12 @@ function indexed(
       continue;
     }
     const cell = read === "one cell" ? null : cellOf(segment, own);
-    if (cell !== previousCell || part !== previousPart) fences.push(length);
+    if (
+      cell !== previousCell ||
+      part !== previousPart ||
+      (read !== "one cell" && segment.partBefore)
+    )
+      fences.push(length);
     const previous = placed.at(-1);
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);

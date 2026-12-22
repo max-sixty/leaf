@@ -239,6 +239,8 @@ export type Segment = RawSegment & {
   cells: CellChain | null;
   /** The datum its words are read apart from the prose in (`isPart`). */
   part: Element | null;
+  /** Whether a part starts between it and the words before it. */
+  partBefore?: boolean;
 };
 type IndexedSegment = IndexedRawSegment<Segment>;
 export type PageReading = SearchableReading<Segment>;
@@ -675,7 +677,12 @@ function contextAt(el: Element | null, frame: Element | null): ReadingContext {
 }
 // A whole text node as a segment of the context it stands in. Its block is `blockAt`'s
 // answer, carried.
-const segmentIn = (node: Text, ctx: ReadingContext, breakBefore: boolean): Segment => ({
+const segmentIn = (
+  node: Text,
+  ctx: ReadingContext,
+  breakBefore: boolean,
+  partBefore = false,
+): Segment => ({
   node,
   start: 0,
   end: node.data.length,
@@ -686,6 +693,7 @@ const segmentIn = (node: Text, ctx: ReadingContext, breakBefore: boolean): Segme
   cells: ctx.cells,
   part: ctx.part,
   breakBefore,
+  partBefore,
 });
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
@@ -2393,13 +2401,14 @@ function collect(root: Element): Collected {
   const headings: Element[] = [];
   const ofPage = inPage(root);
   let breakBefore = false;
+  let partBefore = false;
   const keeps = READINGS.says;
   walk(
     root,
     (node, ctx) => {
       if (!keeps(ctx)) return;
-      segments.push(segmentIn(node, ctx, breakBefore));
-      breakBefore = false;
+      segments.push(segmentIn(node, ctx, breakBefore, partBefore));
+      breakBefore = partBefore = false;
     },
     (child) => child.matches(LEAF_SURFACE),
     (ctx) => {
@@ -2407,7 +2416,10 @@ function collect(root: Element): Collected {
     },
     (element, ctx, entering) => {
       if (!entering) return;
-      if (ctx.part === element) parts.push(element);
+      if (ctx.part === element) {
+        parts.push(element);
+        partBefore = true;
+      }
       if (element.matches(HEADING) && !ctx.chrome) headings.push(element);
     },
     ofPage ? null : undefined,
@@ -2448,7 +2460,12 @@ function indexed(
       continue;
     }
     const cell = read === "one cell" ? null : cellOf(segment, own);
-    if (cell !== previousCell || part !== previousPart) fences.push(length);
+    if (
+      cell !== previousCell ||
+      part !== previousPart ||
+      (read !== "one cell" && segment.partBefore)
+    )
+      fences.push(length);
     const previous = placed.at(-1);
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);

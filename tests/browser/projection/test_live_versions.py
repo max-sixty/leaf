@@ -560,6 +560,37 @@ def test_the_live_page_retains_a_page_comment_while_adopting_revisions(browser, 
     assert page.locator('meta[name="description"]').get_attribute("content") == "third"
 
 
+def test_a_folded_panel_says_a_newer_page_waits_while_the_user_writes(browser, serve):
+    """A version whose script changed waits while the user writes a comment beside the
+    page. The panel folded to its Leaf icon says so there, and a press on the icon takes
+    it, keeping the words."""
+    page = open_page(browser, live_url(serve(executable_revision(LIVE_V1, "one"))))
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    select_words(page, "#live-reading")
+    page.keyboard.press("c")
+    words = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    expect(words).to_be_focused()
+    page.keyboard.type("Is this still so")
+    waits = page.locator(".lf-fp-peek[data-lf-shown]")
+    expect(waits).to_have_count(0)
+
+    (serve.page_dir / "index.html").write_text(executable_revision(LIVE_V2, "two"))
+    told(page)
+    expect(waits).to_have_text("A newer page is ready")
+    expect(words).to_be_focused()
+    assert page.evaluate("window.__leafRevisionMark") == "one"
+
+    with page.expect_event("load"):
+        page.locator(".lf-fp-leaf").click()
+    wait_until_ready(page)
+    assert page.evaluate("window.__leafRevisionMark") == "two"
+    expect(waits).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(words).to_have_js_property("value", "Is this still so")
+
+
 def test_a_pending_navigation_prevents_another_live_activation(browser, serve):
     """The departing document stops applying state after its navigation starts.
 

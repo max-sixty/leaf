@@ -868,6 +868,7 @@ export function createField({
     if (isPress(end) && "run" in end) end.run();
   }
   return {
+    pageWaits,
     reading,
     said,
     face,

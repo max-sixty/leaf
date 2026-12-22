@@ -354,6 +354,27 @@ lf-shot {
 .lf-shotcomparison .lf-shotviewport {
   box-shadow: none;
 }
+html:not([data-lf-interactive])
+  .lf-shotview[data-lf-shot-mode]
+  :is(
+    .lf-shotcanvas,
+    .lf-shotcomparison,
+    .lf-shotframe,
+    .lf-shotviewport,
+    .lf-shotimage
+  ) {
+  grid-template-columns: minmax(0, 1fr);
+  max-inline-size: 100%;
+}
+html:not([data-lf-interactive]) .lf-shotview[data-lf-shot-mode="pair"] {
+  &[data-lf-shot-layout="side"] .lf-shotcanvas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  & .lf-shotviewport {
+    block-size: auto;
+    aspect-ratio: var(--lf-shot-ratio);
+  }
+}
 /* The slider and the pixel view each wear the media frame's ring round the whole
    picture, so each is the picture's size and stands in the room the canvas keeps round
    it for that ring (`+ 2px`, above). The captures fill the slider: a window wears no

@@ -215,7 +215,6 @@ lf-prose-diff {
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {
   .lf-prose-diff-block {
-    outline: 1px solid;
-    outline-offset: -1px;
+    border: 1px solid;
   }
 }

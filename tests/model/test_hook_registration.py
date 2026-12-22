@@ -95,7 +95,9 @@ def test_native_windows_is_told_that_leaf_cannot_run_there():
     assert "native Windows can't run it" in refused.stderr
 
 
-def test_commands_repair_an_environment_an_update_left_without_its_config(tmp_path):
+def test_commands_repair_an_environment_an_update_left_without_its_config(
+    tmp_path, spawn
+):
     """An update that replaces a copy in place while a `uv run` starts can leave the
     new copy a `.venv` of packages without `pyvenv.cfg`, which uv refuses from then
     on. A session's hooks, server and agent run `leaf` at once, so each of several
@@ -116,7 +118,7 @@ def test_commands_repair_an_environment_an_update_left_without_its_config(tmp_pa
     script.write_text("#!/bin/sh\n")
     script.chmod(0o755)
     commands = [
-        subprocess.Popen(
+        spawn(
             [launcher],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

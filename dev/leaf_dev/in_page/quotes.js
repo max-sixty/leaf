@@ -12,8 +12,8 @@ export function quoteRange(root      , words        )               {
     nodes.push([node, text.length]);
     text += node.nodeValue ?? "";
   }
-  const run = words.split(/\s+/).map(RegExp.escape).join("\\s+");
-  const found = new RegExp(run).exec(text);
+  const literal = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const found = new RegExp(literal.replace(/\s+/g, "\\s+")).exec(text);
   if (!found) return null;
   const at = (offset        )                 => {
     const holder = nodes.findLast(([, base]) => base <= offset);

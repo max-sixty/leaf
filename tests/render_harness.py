@@ -2933,6 +2933,10 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     reaches a test without them is a page whose errors that test does not check and
     whose routes it cannot rely on.
 
+    A test drives the page as its user does, so the page also stands in for the user's
+    browser (`leaf_dev.browser.stand_for_person`), and what it shows counts as read. An
+    `unwatched` page is an agent's, driven by a script.
+
     They are therefore installed where a page is made rather than asked for by each
     test, which is what `WatchedBrowser` is for. A page that already carries them is
     left alone, since a second console listener would report every problem twice.
@@ -2950,6 +2954,7 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     # page's; the page inherits it.
     page.context.set_default_timeout(render_probes_model.SERVED_TIMEOUT_MS)
     page.lf_armed = False
+    dev_browser.stand_for_person(page)
     if getattr(page.context, "lf_routed", False):
         _arm(page)
     watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)

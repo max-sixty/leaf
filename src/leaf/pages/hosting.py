@@ -122,7 +122,7 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     """
 
     def bound(family: int, host: str) -> socket.socket:
-        sock = socket.socket(family, socket.SOCK_STREAM)
+        sock = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
         try:
             if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

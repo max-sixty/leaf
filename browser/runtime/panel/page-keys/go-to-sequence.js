@@ -32,7 +32,7 @@
    (`goToHints`), what the scene holds, what a chip says, and what taking one does. Its
    keys and its chips are views the chrome draws (`GoToKeys`, `GoToHints`), and a press
    reaches the sequence through a Command (`goToLayer`). The lowercase kind mnemonics are separate commands
-   that filter the map: `g h` shows links, `g f` folds, `g m` margin entries, `g t`
+   that filter the map: `g h` shows hyperlinks, `g f` folds, `g m` margin entries, `g t`
    threads. A filter narrows the complete map, as a typed letter does
    (readings/key-badges/hints.js, `kept`), so each member keeps its code and its chip's seat; codes are
    assigned here, over the complete map, rather than by the session.
@@ -361,7 +361,7 @@ const TARGET_FILTERS                 = [
   {
     id: "hyperlinks",
     key: "h",
-    words: ["link", "links"],
+    words: ["hyperlink", "hyperlinks"],
     matches: ({ kind }) => kind === "Link",
   },
   {
@@ -1254,7 +1254,7 @@ export function createGoToSequence({
     onMiss: (key, say) => bounceMiss([...sequenceKeys(readAtom), key], say),
     words: {
       describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
-      all: "All targets.",
+      all: "All go-to hints.",
     },
   };
   const hints = createHintSession(goToHints, hintOptions);
@@ -1342,7 +1342,7 @@ export function createGoToSequence({
         if (hints.backOneLetter(say)) return;
         targetFilter.set(null);
         hints.narrow();
-        return say.announce("All targets.");
+        return say.announce("All go-to targets.");
       case GO_TO_CLOSE:
         setGoToSequence(false);
         return say.announce("Go to cancelled");

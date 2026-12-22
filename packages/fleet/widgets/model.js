@@ -331,13 +331,13 @@ export function describeStanding(page                )           {
       ? { mark: "stalled", text: "Stopped", dated: Boolean(act.ts) }
       : act.ts
         ? { mark: "stalled", text: "Last checked in", dated: true }
-        : said("stalled", `${page.agent || "The agent"} hasn’t checked in yet`);
+        : said("stalled", "Haven’t checked in yet");
   }
   if (act.state === "running") return said("running", act.detail || "Working");
   if (page.on_user_items.length > 0) {
     return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
   }
-  if (act.presence === "here") return said("idle", "Idle");
+  if (act.presence === "here") return said("idle", "Idle · 0 On Me");
   return said("idle", "Away");
 }
 

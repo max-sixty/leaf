@@ -164,7 +164,7 @@ export function createWritingResume({
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {
         getService(Errors).raiseError(
-          `That draft can't be opened${runtime.showsActive ? "" : " on this version"}`,
+          `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
         );
         return;
       }
@@ -220,7 +220,7 @@ export function createWritingResume({
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
     getService(Errors).raiseError(
-      `That draft can't be opened${runtime.showsActive ? "" : " on this version"}`,
+      `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
     );
   };
   // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's

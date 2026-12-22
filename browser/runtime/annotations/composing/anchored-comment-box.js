@@ -1079,7 +1079,7 @@ const AnchoredCommentBoxNoDeps = Html.component({
                         .key("reactions")
                         .class("lf-react-palette")
                         .attr("role", "group")
-                        .attr("aria-label", "Reactions")
+                        .attr("aria-label", "Reactions for this selection or element")
                         .children(
                           reactions.chips.map(({ emoji, pressed }, at) => {
                             const chip = responsePress(h, "lf-react", {

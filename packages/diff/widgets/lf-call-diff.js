@@ -188,7 +188,7 @@ const marks = (record            , source               ) => ({
   }),
 });
 
-// The link to the call's place in the diff at `href`, whose plain press is
+// The link to the call's place in the exact patch at `href`, whose plain press is
 // `clicked`. A modified click keeps the link's own meaning, such as opening a new tab.
 function locationLink     (
   h             ,
@@ -415,8 +415,8 @@ export const CallDiff = Html.component({
           to: {
             reference: "for",
             datum: key,
-            success: `Opened ${text} in the diff`,
-            missing: `${text} is not in the diff`,
+            success: `Opened ${text} in the exact patch`,
+            missing: `${text} is not present in the exact patch`,
             focus: true,
           },
         }),
@@ -456,7 +456,7 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "call")}`,
+                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
               ),
             roots > 0
               ? actionPress(

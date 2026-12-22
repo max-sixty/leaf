@@ -78,6 +78,8 @@ const WORK_WORDS                                 = {
 // - `work` names the step, which for a dialog in the agent's own window says the user
 //   answers it in the terminal, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (`activity.py`), or `""` when none.
+//   It gives no number, since the server counts the answers owed, and one answer can
+//   serve several updates.
 function activityFacts(
   get          ,
   { activity, agent = "the agent" }                 ,
@@ -91,9 +93,7 @@ function activityFacts(
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: counts.undelivered
-      ? `${counted(counts.undelivered, "update")} queued for ${agent}`
-      : "",
+    waiting: counts.undelivered ? `Updates are queued for ${agent}` : "",
   });
 }
 
@@ -339,7 +339,7 @@ export function pageStatus(
   const saved = "Updates are saved.";
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
-    : `${capitalized(agent)} hasn't checked in yet`;
+    : "Haven't checked in yet";
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
   const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({

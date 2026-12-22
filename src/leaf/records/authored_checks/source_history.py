@@ -52,7 +52,7 @@ EMPTY_READING = SourceReading(SourceDocument(""), {})
 NO_PREDECESSOR = PredecessorReading(0, 1, False, 0, EMPTY_READING)
 
 
-def revision_reanchors(
+def revision_moves(
     events: list,
     reading: SourceReading,
     revision: PredecessorReading,
@@ -67,7 +67,7 @@ def revision_reanchors(
     """
     # A logged action may retire a passage within the same authored revision, but
     # another action can restore it. Only an authored revision transition may
-    # record a permanent reanchor.
+    # record a permanent move.
     if revision.unchanged or not revision.predecessor:
         return {}, []
     previous = page_reading(revision.previous, events, revision.predecessor)
@@ -146,9 +146,7 @@ def predecessor_reading(
     )
     return PredecessorReading(
         active,
-        active
-        if same_as_active and artifact is not None
-        else max(list_revisions(page_dir), default=0) + 1,
+        active if same_as_active and artifact is not None else active + 1,
         bool(active and same_as_active and artifact is not None),
         predecessor,
         read_revision(page_dir, predecessor) if predecessor else EMPTY_READING,

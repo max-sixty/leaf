@@ -661,15 +661,14 @@ def handoff_page(page_dir: Path) -> dict:
     caller can repair it with `page init`)."""
     from leaf.records.activity import answer_command
     from leaf.records.event_contracts import write_refusal
-    from leaf.records.revisioning import activate_source
+    from leaf.records.revisioning import activated_page
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
-    with PageTransaction(page_dir) as page:
-        activation = activate_source(page_dir, transaction=page)
+    with activated_page(page_dir) as (page, activation):
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
         owed = context.work.answers
@@ -757,8 +756,8 @@ def cmd_close(page_dir: Path) -> dict:
     check, the debt check, and the claim's removal are ordered against a server
     start, an appended event, or a wake."""
     from leaf.agents.presence import page_debt
+    from leaf.base.event_reader import read_events
     from leaf.base.refusals import reading_page
-    from leaf.log.event_log import read_events
     from leaf.records.activity import unanswered
 
     with _dropping_claim(page_dir, "close") as claim:
@@ -810,8 +809,8 @@ def cmd_release(page_dir: Path) -> dict:
     released. When the log is readable, notes any unread input, answers owed, or
     open tasks left behind (`page-released-with-work`)."""
     from leaf.agents.presence import page_debt
+    from leaf.base.event_reader import read_events
     from leaf.base.refusals import PageUnreadable, reading_page
-    from leaf.log.event_log import read_events
     from leaf.records.event_contracts import write_refusal
 
     left_behind = None

@@ -4465,21 +4465,19 @@ EOF</code></pre>
               </div>
               <details id="anchors-revisions-details">
                 <summary>
-                  <code>reanchor</code> events, <code>--detach</code>, and viewing older
-                  revisions
+                  Recorded moves, <code>--detach</code>, and viewing older revisions
                 </summary>
                 <p id="revisions-section">
-                  When quoted words change inside a surviving element, Leaf records a
-                  <code>reanchor</code> event to that element without adding a message,
-                  and clicking the quote scrolls there. Ambiguous duplicates fall back
-                  to the element without logging a move.
+                  When quoted words change inside a surviving element, the event that
+                  puts the new revision live moves the thread to that element without
+                  adding a message, and clicking the quote scrolls there. Ambiguous
+                  duplicates fall back to the element without logging a move.
                 </p>
                 <p id="revisions-refused">
-                  When the element is gone too, Leaf records a detach
-                  <code>reanchor</code> event and names the thread in
-                  <code>leaf page check</code> and beside the next reply. Only the agent
-                  moves a thread to a new passage (or explicitly detaches it with
-                  <code>--detach</code>) in a reply explaining why.
+                  When the element is gone too, that event detaches the thread, and Leaf
+                  names it in <code>leaf page check</code> and beside the next reply.
+                  Only the agent moves a thread to a new passage (or explicitly detaches
+                  it with <code>--detach</code>) in a reply explaining why.
                 </p>
                 <p id="revisions-detached">
                   Detached threads stay open in Threads under

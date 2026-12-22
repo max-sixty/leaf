@@ -363,7 +363,7 @@ def read_observations(
     Server/developer records belong to no browser tab; `tab` selects one tab's
     records by the id its batches carry.
     """
-    from leaf.log.event_log import read_stored_events
+    from leaf.base.event_reader import read_stored_events
 
     want = set(types)
     lines: list[dict] = (

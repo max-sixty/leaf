@@ -1588,7 +1588,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert (root + "/theme.css").encode() in document
         # A live server in the same process serves the same revision under the
         # replaced copy, at another address, and the preview keeps its own.
-        name = files_model.revision_path(page, 1).name
+        name = files_model.revision_name(page, 1) + ".html"
         with hosting_model.TemporaryPageServer(page, token=TOKEN) as live:
             status, served = fetch(f"{live.origin}/revisions/{name}")
         assert status == 200

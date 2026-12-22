@@ -315,9 +315,9 @@ def compare_artifacts(
             **{
                 path.lstrip("/"): {
                     "bytes": artifact.resources[path].size,
-                    "digest": record["digest"],
+                    "digest": digest,
                 }
-                for path, record in manifest["resources"].items()
+                for path, digest in manifest["resources"].items()
             },
         }
 

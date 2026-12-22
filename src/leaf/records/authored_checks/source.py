@@ -6,7 +6,7 @@ from typing import NamedTuple
 from leaf.base.findings import Finding
 from leaf.log.thread_context import (
     active_threads,
-    placed_thread,
+    placements,
     thread_ids,
     thread_names,
 )
@@ -19,7 +19,7 @@ from leaf.records.authored_checks.source_history import (
     NO_PREDECESSOR,
     PredecessorReading,
     predecessor_reading,
-    revision_reanchors,
+    revision_moves,
 )
 from leaf.records.markup_checks.markup import unpointable_blocks
 from leaf.source.anchor_capture import value_copies
@@ -52,7 +52,7 @@ class SourceCheck(NamedTuple):
 
     `reading` is the document under `registry` (none where the page has no
     vocabulary), read once for the whole check; the revision activation writes from
-    it adopts it (`revision_artifact.write_artifact`). `declarations` are the page's
+    it adopts it (`revision_artifact.adopt_reading`). `declarations` are the page's
     own, which `registry` composes over its layer. `errors` holds what refuses the
     source and `notes` what the check advises, which `source_advice` reports.
     `advice` names the threads the revision would relocate; `source_advice` reads the
@@ -63,7 +63,6 @@ class SourceCheck(NamedTuple):
     errors: list[Finding]
     advice: list[Finding]
     artifact: RevisionArtifact | None = None
-    reanchors: dict | None = None
     revision: PredecessorReading = NO_PREDECESSOR
     notes: tuple[Finding, ...] = ()
     declarations: dict | None = None
@@ -114,8 +113,8 @@ def moved_threads(
     """The open threads that revisions after `after` moved and that still stand
     where the move put them.
 
-    The server activates a valid save before anyone checks it, writing a `reanchor`
-    event for each thread the revision moved, so the moves are read from the log;
+    The server activates a valid save before anyone checks it, and the event that
+    does names each thread the revision moved, so the moves are read from the log;
     the moves activating `checked` would make (`checked.advice`) take their
     thread's place. A reply that has since placed the thread itself, resolving it,
     or taking back the reaction that opened it leaves the move out. `page check` asks for the moves at the active revision,
@@ -125,20 +124,17 @@ def moved_threads(
     names = thread_names(events)
     placed = {}
     for event in events:
-        if event["kind"] != "comment" and (thread := placed_thread(event, names)):
-            placed[thread] = event
+        for thread, anchor in placements(event, names).items():
+            placed[thread] = event, anchor
     threads = active_threads(page_dir, events)
     recorded = [
         Finding(
             "relocated-anchor",
-            values={
-                "thread": thread,
-                "element": (event["anchor"] or {}).get("element"),
-            },
+            values={"thread": thread, "element": (anchor or {}).get("element")},
         )
-        for thread, event in placed.items()
-        if event["kind"] == "reanchor"
-        and event["revision"] > after
+        for thread, (event, anchor) in placed.items()
+        if event.get("revision", 0) > after
+        and thread in event.get("moved", {})
         and thread not in pending
         and thread in threads
         and not threads[thread]["resolved"]
@@ -312,7 +308,7 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     if errors:
         artifact = None
     revision = predecessor_reading(page_dir, data, events, artifact)
-    reanchors, advice = revision_reanchors(
+    _moves, advice = revision_moves(
         events, reading, revision, candidate_revision=revision.candidate
     )
     return SourceCheck(
@@ -321,7 +317,6 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
         errors,
         advice,
         artifact,
-        reanchors,
         revision,
         notes,
         page_registry.declarations if page_registry is not None else None,

@@ -84,6 +84,7 @@ from render_harness import leaf_page as titled_page
 
 from browser.threads import dispatch_paste, paste_image
 from leaf.agents import thread as thread_model
+from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
@@ -1204,14 +1205,16 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
+    live = files_model.latest_revision(serve.page_dir)
+    digest = files_model.revision_name(serve.page_dir, live).partition("-")[2]
     append_carried_log_record(
         serve.page_dir,
         {
-            "kind": "reanchor",
+            "kind": "activation",
             "author": "page",
-            "revision": 1,
-            "thread": root,
-            "anchor": None,
+            "revision": live + 1,
+            "activation": f"r{live + 1}-{digest}",
+            "moved": {root: None},
         },
     )
     told(page)

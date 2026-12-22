@@ -35,9 +35,9 @@ from process.website_server import (  # noqa: F401
     write_manifest,
 )
 
-from leaf.base.files import revision_path
+from leaf.base.event_reader import read_events
+from leaf.base.files import revision_name
 from leaf.base.sessions import session_record
-from leaf.log.event_log import read_events
 from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
@@ -1627,7 +1627,9 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     events = {event["id"]: event for event in read_events(private)}
     assert events[seeded["choice"]]["detail"]["value"] == ["heat-opt-window"]
     assert events[seeded["comment"]]["text"] == "Saved before the container stopped."
-    assert seeded["revision_name"] == revision_path(private, seeded["revision"]).name
+    assert seeded["revision_name"] == (
+        revision_name(private, seeded["revision"]) + ".html"
+    )
     assert (private / "page/saved-state-recall.css").read_text() == seeded["stylesheet"]
 
 

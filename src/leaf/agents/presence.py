@@ -19,7 +19,7 @@ from leaf.base.page_listings import (
     read_page_listing,
 )
 from leaf.base.page_memory import memo
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.schema import SERVER_LOCK, SERVING_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
 from leaf.base.service import claim_is_active, claim_records, page_claim
@@ -35,6 +35,7 @@ from leaf.records.transaction import (
     PageTransaction,
     acknowledged,
     held_pages,
+    reading_page,
     unacknowledged,
 )
 from leaf.source.revision_artifact import latest_title, read_revision
@@ -466,7 +467,7 @@ def session_turn_running(session_id: str) -> bool:
     (`claimant_reading`), each page read under its own transaction."""
     for page_dir in held_pages(session_id):
         try:
-            with reading_page(), PageTransaction(page_dir) as page:
+            with reading_page(page_dir), PageTransaction(page_dir) as page:
                 present, turn = claimant_reading(page_dir, page.events)
                 if present["claim_session"] == session_id and turn.running:
                     return True

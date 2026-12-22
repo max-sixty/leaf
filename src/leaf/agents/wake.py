@@ -44,7 +44,7 @@ from leaf.base.detached import retry_delay
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.leases import wait_is_live
-from leaf.base.refusals import PageUnreadable, reading_page
+from leaf.base.refusals import PageUnreadable
 from leaf.base.service import claim_is_active, claim_records, page_claim
 from leaf.base.sessions import (
     last_wake,
@@ -71,6 +71,7 @@ from leaf.records.event_contracts import write_refusal
 from leaf.records.transaction import (
     PageTransaction,
     held_pages,
+    reading_page,
     requires_agent_attention,
 )
 
@@ -456,7 +457,10 @@ def wake_session(session_id: str) -> None:
     no watch holding the lease, skipping a page gone or one this Leaf can't read
     (`refusals.PageUnreadable`)."""
     for page_dir in held_pages(session_id):
-        with contextlib.suppress(FileNotFoundError, PageUnreadable), reading_page():
+        with (
+            contextlib.suppress(FileNotFoundError, PageUnreadable),
+            reading_page(page_dir),
+        ):
             wake_pending_page(page_dir)
     wake_queued(session_id)
 

@@ -258,12 +258,18 @@ lf-shot {
   block-size: calc(var(--lf-shot-label-height) + var(--lf-shot-gap));
   padding-block-end: var(--lf-sp-1);
 }
-.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"]
+.lf-shotview[data-lf-shot-mode="pair"]:is(
+    [data-lf-shot-layout="stack"],
+    [data-lf-shot-layout="own"]
+  )
   .lf-shot-frame-label {
   display: flex;
 }
-/* Stacked frames carry their own labels; the toolbar only holds controls. */
-.lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="stack"]
+/* These frames carry their own labels; the toolbar only holds controls. */
+.lf-shotview[data-lf-shot-mode="pair"]:is(
+    [data-lf-shot-layout="stack"],
+    [data-lf-shot-layout="own"]
+  )
   .lf-shot-toolbar
   > .lf-shotcap {
   display: none;
@@ -515,6 +521,49 @@ lf-shot {
 .lf-shot-pixel-mask,
 .lf-shot-key-swatch {
   background: var(--lf-warn);
+}
+/* Captures at two widths stand side by side, each window its own capture's size: as
+   large as half the row and the screen's height allow, and never past the size it was
+   captured at. */
+.lf-shotview[data-lf-shot-layout="own"] {
+  --lf-shot-canvas-width: 100%;
+  /* Nothing here switches a name between the header and its frame, so a narrow header
+     holds no row for one. */
+  .lf-shot-toolbar {
+    grid-template-rows: auto;
+  }
+}
+@media screen {
+  .lf-shotview[data-lf-shot-mode="pair"][data-lf-shot-layout="own"] {
+    .lf-shotcanvas {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      inline-size: 100%;
+    }
+    .lf-shotframe {
+      max-inline-size: calc((100% - var(--lf-shot-gap)) / 2);
+    }
+    :is(.lf-shotframe, .lf-shotviewport, .lf-shotimage, .lf-shotplane) {
+      position: static;
+      inline-size: auto;
+      block-size: auto;
+      aspect-ratio: auto;
+    }
+    /* The captured size limits the window rather than the picture: a frame is sized
+       around its contents, and a limit that is part percentage doesn't count in that. */
+    .lf-shotviewport {
+      inline-size: fit-content;
+      max-inline-size: var(--lf-shot-own-width);
+    }
+    .lf-shotplane > img {
+      inline-size: auto;
+      max-inline-size: 100%;
+      max-block-size: calc(
+        var(--lf-shot-room) - var(--lf-shot-label-height) - var(--lf-shot-gap)
+      );
+    }
+  }
 }
 @container style(--lf-full-height:1) {
   lf-shot {

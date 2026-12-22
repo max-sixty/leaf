@@ -235,7 +235,7 @@ def pins(base) -> None:
     os.environ.update(linux_font_environment())
     OUT.mkdir(parents=True, exist_ok=True)
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-pins-") as built:
+    with tempfile.TemporaryDirectory(dir=out) as built:
         scratch = Path(built)
         fixture = scratch / "cases.html"
         fixture.write_text(source(), encoding="utf-8")

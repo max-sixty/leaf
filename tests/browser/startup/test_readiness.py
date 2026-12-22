@@ -2512,9 +2512,9 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
 def test_a_comment_sent_while_a_runtime_reload_is_deferred_reaches_the_log(
     browser, serve
 ):
-    """The words in the user's box hold a reload onto an updated Leaf back. Their Send
-    goes to the log as any other does, and the page then reloads by itself, with the
-    comment on it and its box empty."""
+    """The user typing holds a reload onto an updated Leaf back. Their Send goes to the
+    log as any other does, and the page then reloads by itself, with the comment on it
+    and its box empty."""
     url = serve(
         leaf_page(
             "Deferred submit",

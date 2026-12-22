@@ -397,6 +397,7 @@ def status_while_sending(w):
     print("   says", chrome(page)[:500], "log", w.made())
     check("nor after the news is back", "Updates are saved" not in chrome(page))
     w.proxy.heal()
+    w.proxy.release_hung()
     took = w.until(lambda: w.made() == ['["br-cedar"]'] and "Updates are saved" in chrome(page), 30)
     print("   says", chrome(page)[:500])
     check("the pick is logged and then called saved", took is not None)
@@ -456,7 +457,9 @@ def sent_then_waiting(w):
     page.wait_for_timeout(1500)
     check("the words hold the reload", page.evaluate("performance.timeOrigin") == old)
     page.keyboard.press("ControlOrMeta+Enter")
-    where = page.evaluate(WHERE)
+    where = None
+    with suppress(PlaywrightError):  # a reload at once leaves no focus to read
+        where = page.evaluate(WHERE)
     reloaded = w.until(lambda: page.evaluate("performance.timeOrigin") != old, 10)
     w.ready(page)
     page.wait_for_timeout(1000)
@@ -464,26 +467,6 @@ def sent_then_waiting(w):
     print("   focus after Send", where, "after the reload", page.evaluate(WHERE), "reloaded", reloaded, "fields", s["fields"], "log", w.made())
     check("Send reaches the log", w.made() == ["Sent from the page's box, finished later"])
     check("the page reloads once it has", reloaded is not None)
-
-
-@case
-def empty_box_over_an_update(w):
-    """A box opened on a passage, nothing typed in it, as Leaf updates."""
-    page = w.tab()
-    w.until(lambda: w.count("news"), 8)
-    old = page.evaluate("performance.timeOrigin")
-    ui.comment_on(page, "#p2", "", send=False)
-    before = page.evaluate(WHERE)
-    w.update(page)
-    reloaded = w.until(lambda: page.evaluate("performance.timeOrigin") != old, 10)
-    w.ready(page)
-    page.wait_for_timeout(1500)
-    after = page.evaluate(WHERE)
-    page.keyboard.insert_text("Typed after it")
-    page.wait_for_timeout(300)
-    print("   focus before", before, "after", after, "reloaded", reloaded, "fields", ui.snap(page)["fields"])
-    check("the page takes the update", reloaded is not None)
-    check("and returns the user to the empty box", after == before)
 
 
 @case
@@ -552,7 +535,8 @@ def pick_as_the_reload_navigates(w):
     w.leaf.start()
     print("   reloading after", w.until(lambda: asked, 20))
     page.mouse.click(box["x"] + 25, box["y"] + 20)
-    show(page, "between")
+    with suppress(PlaywrightError):  # the reload can land as this reads
+        show(page, "between")
     w.proxy.heal()
     w.until(lambda: page.evaluate("performance.timeOrigin") != old, 12)
     w.ready(page)

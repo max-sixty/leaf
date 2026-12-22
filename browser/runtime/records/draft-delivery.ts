@@ -255,7 +255,7 @@ export function sendMessage(
     // Words a refusal moved to another draft, as a reply held under its refused
     // comment (`keepRefusedWords`), are no longer this box's, so nothing calls the user
     // back to it. Nor does anything while a reload onto an updated Leaf is owed, which
-    // words in the box they stand in would hold up (transport/server-client.js).
+    // the user back in a box would hold up (transport/server-client.js).
     if (!sent && !getService(ServerClient).deliveryReloading())
       onceUnmasked(current.attempt, () => {
         if (activeDraftRecord(ctx)?.attempt === current.attempt)

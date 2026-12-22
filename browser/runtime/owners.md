@@ -69,7 +69,6 @@ where a package answers with the browser's own call instead.
 | Which old sibling each new one stands for, where new markup is drawn over old                         | `lib/sibling-match.js` `matchSiblings`                                                 |
 | Whether a control takes typed letters                                                                 | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
 | Whether the user is typing, where they stand taking printed keys as text, read through `get`          | `dom/focus.js` `typing(get)`                                                           |
-| Whether the field the user is typing in holds words, read through `get` as they move                  | `dom/focus.js` `fieldHoldsWords(get)`                                                  |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |

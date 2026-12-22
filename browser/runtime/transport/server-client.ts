@@ -18,12 +18,12 @@
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
    different document to give and a page that reloads without one never stops. A forced
-   delivery reload waits while the field the user is in holds words and while anything
-   they did is still being sent, since the reload would drop it, and runs once neither
-   holds (`onceIdle`). A server updated under the page still takes the page's gestures,
-   and its answer still says what became of each, so an answer to one is read whichever
-   Leaf gave it, and only the state it carries is refused (`EventAnswer`). A page's record
-   survives replacement of its serving process, including a website
+   delivery reload waits while the user types (`dom/focus.js`, `typing`) and while
+   anything they did is still being sent, since the reload would drop it, and runs once
+   neither holds (`onceIdle`). A server updated under the page still takes the page's
+   gestures, and its answer still says what became of each, so an answer to one is read
+   whichever Leaf gave it, and only the state it carries is refused (`EventAnswer`). A
+   page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
@@ -75,7 +75,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { fieldHoldsWords } from "../dom/focus.js";
+import { typing } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
@@ -782,9 +782,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const runOnceIdle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );
-      const busy = Atom.make(
-        (get) => get(sendingAtom).length > 0 || fieldHoldsWords(get),
-      );
+      const busy = Atom.make((get) => typing(get) || get(sendingAtom).length > 0);
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
@@ -808,11 +806,10 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once nothing the user did is still being sent and the field they are in
-        // holds no words, or at once where neither holds. A Send therefore ends the wait
-        // with its answer, though focus stays in the box it emptied. Each move is read as
-        // it is delivered, once the script that made it has ended, so focus a script
-        // passes through on its way to another editor ends nothing.
+        // Acts once the user isn't typing and nothing they did is still being sent, or
+        // at once where neither holds, read as each move is delivered, once the script
+        // that made it has ended, so focus a script passes through on its way to another
+        // editor ends nothing.
         onceIdle: (act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(

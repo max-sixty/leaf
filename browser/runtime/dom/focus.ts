@@ -1124,17 +1124,8 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
   );
 
 // Whether the user is typing: where they are takes printed keys as text
-// (dom/focus-targets.js, `typesText`), read through `get`. A revision that replaces the
-// document waits while it holds (features/version.js). An IME composition needs no
-// reading of its own: it runs only in the editor that holds focus, and Chromium and
-// Firefox both end it as focus leaves.
+// (dom/focus-targets.js, `typesText`), read through `get`. A forced reload, and a
+// revision that replaces the document, wait while it holds (transport/server-client.js,
+// features/version.js). An IME composition needs no reading of its own: it runs only in
+// the editor that holds focus, and Chromium and Firefox both end it as focus leaves.
 export const typing = (get: AtomRead) => typesText(focused(get));
-// Whether the field they are typing in holds words, read through `get` as they move. A
-// forced reload waits while it holds (transport/server-client.js), so a box a Send
-// emptied holds nothing up. What the field says is the DOM's own, read afresh whenever
-// the reading runs, so words taken out of it alone end nothing until the next move.
-export const fieldHoldsWords = (get: AtomRead) => {
-  const field = focused(get);
-  if (!typesText(field)) return false;
-  return Boolean(field && "value" in field ? field.value : field?.textContent);
-};

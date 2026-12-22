@@ -1,9 +1,8 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
-   field the user is in holds words (`dom/focus.js`, `fieldHoldsWords`) and while
-   anything they did is still being sent, and runs once neither holds. */
+   user types (`dom/focus.js`, `typing`) and while anything they did is still being sent,
+   and runs once neither holds. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -116,14 +115,13 @@ test("typing follows the user into and out of text fields, from focus a field he
   }
 });
 
-test("a reload onto an updated Leaf waits for the user's words and for what they sent", async (t) => {
+test("a reload onto an updated Leaf waits for the user's typing and for what they sent", async (t) => {
   const reloaded = Promise.withResolvers();
   const reload = t.mock.method(location, "reload", () => reloaded.resolve());
   const field = document.createElement("textarea");
   const other = document.createElement("textarea");
-  field.value = "words";
-  other.value = "more words";
-  document.body.append(field, other);
+  const button = document.createElement("button");
+  document.body.append(field, other, button);
 
   try {
     field.focus();
@@ -134,28 +132,30 @@ test("a reload onto an updated Leaf waits for the user's words and for what they
     assert.equal(serverClient().admitResponse(answer), false);
     assert.equal(serverClient().deliveryReloading(), true);
 
-    // Moving to another field that holds words keeps the reload waiting.
-    const moved = nextLocation();
+    // Moving to another text field keeps the reload waiting for the user to stop typing.
+    let moved = nextLocation();
     other.focus();
     await moved;
     assert.equal(reload.mock.callCount(), 0);
 
-    // A Send empties the box the user stays in. The reload waits for its answer.
+    // A Send takes the user out of the field. The reload waits for its answer.
     applicationState.enqueue(
-      { kind: "comment", text: "more words", attempt: "attempt-sent" },
+      { kind: "comment", text: "words", attempt: "attempt-sent" },
       "2026-12-01T00:00:00Z",
     );
-    other.value = "";
-    await setImmediate();
+    moved = nextLocation();
+    button.focus();
+    await moved;
     assert.equal(reload.mock.callCount(), 0);
 
     applicationState.accept("attempt-sent", { id: "ev-0", attempt: "attempt-sent" });
     await within(reloaded.promise, "the reload");
-    assert.equal(document.activeElement, other);
     assert.equal(reload.mock.callCount(), 1);
   } finally {
+    button.blur();
     field.remove();
     other.remove();
+    button.remove();
   }
 });
 

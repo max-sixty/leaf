@@ -7,10 +7,11 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import groupby
 from pathlib import Path
+from queue import SimpleQueue
 
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import PageSnapshot
@@ -110,24 +111,47 @@ class NoBrowser(Exception):
 
 
 def run_in_browser(read, engine: str = "chromium"):
+    """What `read` finds with the host's browser, launched for it (`starting_browser`)."""
+    with starting_browser(engine) as run:
+        return run(read)
+
+
+@contextmanager
+def starting_browser(engine: str = "chromium"):
     """Launch the host's browser, for `engine` where the host has it
-    (`browser.launch_browser`), and return what `read` finds with it, with the
-    browser's name, or raise `NoBrowser`. Leaf runs without a browser, and a page
+    (`browser.launch_browser`), beside the caller's block, and yield `run`, which the
+    block calls at most once: `run(read)` returns what `read` finds with the browser,
+    with the browser's name, or raises `NoBrowser`. The browser ends with that call, or
+    with a block that made none. Leaf runs without a browser, and a page
     reports its errors to its author whenever one draws it, so a host without one loses
     the early reading and not the command.
 
     Playwright runs on a thread of its own. Its sync API refuses a thread that already
     drives another instance or runs an event loop, and a command runs this from
-    whatever process called it, such as a test harness driving its own browser."""
+    whatever process called it, such as a test harness driving its own browser. It is
+    imported here first, since two threads importing at once can deadlock."""
+    import playwright.sync_api  # noqa: F401
+
+    reads: SimpleQueue = SimpleQueue()
     with ThreadPoolExecutor(1) as pool:
-        found = pool.submit(_launch, read, engine).result()
-    if isinstance(found, str):
-        raise NoBrowser(found)
-    return found
+        launched = pool.submit(_launch, reads.get, engine)
+
+        def run(read):
+            reads.put(read)
+            found = launched.result()
+            if isinstance(found, str):
+                raise NoBrowser(found)
+            return found
+
+        try:
+            yield run
+        finally:
+            reads.put(None)
 
 
-def _launch(read, engine):
-    """What `read` finds, with the browser's name, or why no browser ran it."""
+def _launch(asked, engine):
+    """What the reading `asked` waits for finds, with the browser's name, or why no
+    browser ran it. `asked` returns None where the caller has none after all."""
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
@@ -154,7 +178,8 @@ def _launch(read, engine):
                 f"{browser_hint()}"
             )
         stack.callback(end_browser, browser)
-        return read(browser), browser_name
+        read = asked()
+        return read and read(browser), browser_name
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,12 +265,13 @@ def _screens_json(screens: tuple[Path, list[tuple[Path, str]]]) -> dict:
 def browser_check(
     page_dir: Path,
     snapshot: PageSnapshot,
+    run,
     *,
     render: bool,
     screens: bool = True,
 ) -> BrowserCheck:
-    """Serve the candidate source once and, in one browser, the one `user_engine`
-    chooses, drawing in the scheme `user_scheme` chooses at the window
+    """Serve the candidate source once and, in the browser that `run` reads in
+    (`starting_browser`), the one `user_engine` chooses, drawing in the scheme `user_scheme` chooses at the window
     `desktop_viewport` chooses, run the page's own code (`page_code` says which errors
     fail it), then, with `render`, the render invariants, saving the screens the author
     reads where `screens` asks, including when there are findings. Each gate reads what
@@ -309,8 +335,8 @@ def browser_check(
 
     with preview_server(page_dir, snapshot) as url:
         try:
-            (errors, reading, saved), browser_name = run_in_browser(
-                lambda browser: read(browser, url), user_engine(page_dir)
+            (errors, reading, saved), browser_name = run(
+                lambda browser: read(browser, url)
             )
         except NoBrowser as error:
             missed = [Finding("no-browser", values={"error": str(error)})]

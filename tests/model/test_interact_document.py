@@ -1226,7 +1226,7 @@ def test_a_render_check_shows_the_board_as_publishing_will(page_dir, monkeypatch
 
     snapshots = []
 
-    def served(_page_dir, snapshot, **_):
+    def served(_page_dir, snapshot, _run, **_):
         snapshots.append(snapshot)
         raise Served
 

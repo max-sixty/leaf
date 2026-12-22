@@ -1343,7 +1343,11 @@ test("each place drawing a thread holds news for its own reader", async () => {
   // again on each pass draws nothing anew, and one that finds only that the user now
   // sees the seat keeps the object the seat draws.
   assert.equal(measured(state, "panel", edited), state);
-  const seen = measured(state, "outlet", edited, { ...MOVES, moves: false, seen: true });
+  const seen = measured(state, "outlet", edited, {
+    ...MOVES,
+    moves: false,
+    seen: true,
+  });
   assert.equal(seen.places.outlet?.seen, true);
   assert.equal(shownIn(seen, "outlet"), shownIn(state, "outlet"));
 });

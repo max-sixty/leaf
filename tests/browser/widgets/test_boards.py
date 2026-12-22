@@ -31,6 +31,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
+from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1031,6 +1032,40 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
         expect(grip).to_be_focused()
         scroll_settled(page)
         assert page.evaluate("scrollY") == before, i
+
+
+# Frames wait in `heldFrames` from here on, as behind a long task.
+HOLD_FRAMES = """() => {
+  window.heldFrames = [];
+  window.realFrame = window.requestAnimationFrame;
+  window.requestAnimationFrame = (run) => heldFrames.push(run);
+}"""
+LET_FRAMES_GO = """() => {
+  window.requestAnimationFrame = realFrame;
+  for (const run of heldFrames) realFrame(run);
+}"""
+
+
+def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve):
+    """A drop leaves the user on the card's grip a frame later. On a busy page that frame
+    comes late, and a user who has gone into a text box by then goes on typing there."""
+    source = BOARD_PAGE.replace("<lf-board", '<input id="note" /><lf-board', 1)
+    page = open_page(browser, serve(source))
+    x, y = centre(page.locator("#card-heater .lf-grip"))
+    over = centre(page.locator("#col-done"))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(*over, steps=4)
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+    page.evaluate(HOLD_FRAMES)
+    with sending(page, "the drop"):
+        page.mouse.up()
+        page.locator("#note").click()
+        page.keyboard.type("bring ")
+        page.evaluate(LET_FRAMES_GO)
+    rendered(page)
+    page.keyboard.type("wellies")
+    expect(page.locator("#note")).to_have_value("bring wellies")
 
 
 ANSWERS_BOARD_PAGE = leaf_page(

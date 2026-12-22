@@ -384,7 +384,8 @@ export const LeaveGrip = Command.make(
 /** Puts the user back on `card`'s grip once a pointer has let it go, so the next key acts
  *  on the card they moved. A card that holds focus takes the page along when it moves, so
  *  this waits for the next frame, by when the board has drawn the drop, and a card with
- *  `for` stands where its owner's answer puts it. */
+ *  `for` stands where its owner's answer puts it. A user who has gone elsewhere by then,
+ *  such as into a text box, stays there. */
 export const StandOnGrip = Command.make(
   "BoardStandOnGrip",
   { args: { card: Schema.String } },
@@ -395,7 +396,8 @@ export const StandOnGrip = Command.make(
       });
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(BoardRoot));
-      if (host) gripOf(host, card)?.focus({ preventScroll: true });
+      if (host && document.activeElement === document.body)
+        gripOf(host, card)?.focus({ preventScroll: true });
       return Component.noop;
     }),
 );

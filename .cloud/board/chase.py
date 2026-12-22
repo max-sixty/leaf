@@ -220,7 +220,7 @@ def another_tab(d):
     page = d.page
     other = page.context.new_page()
     load(other, served_page.get().address)
-    other.locator("#c1 button").focus()
+    other.locator("#c1 .lf-grip").focus()
     drop_slowly(d, "c1", "c12", 900)
     for key in ("Enter", "ArrowRight", "ArrowRight", "Enter"):
         other.keyboard.press(key)

@@ -37,9 +37,10 @@ budget_summary:
     pointer_context_one: 205
     pointer_context_many: 206
     pointer_xml: 76
-    wait_ack_claude: 283
-    wait_ack_codex: 300
-    wait_ack_bare: 290
+    wait_ack_claude: 156
+    wait_ack_codex: 173
+    wait_ack_bare: 163
+    cut_short: 154
   lifecycle_notices_chars:
     session_start_compact: 240
     session_start_compact_with_instructions: 419
@@ -295,20 +296,19 @@ delivery_framing:
     <leaf-delivery id="1111111122222222" operation="delivery read" />
     ```
   wait_ack_claude: >-
-    If the output was cut off, read it again with `leaf delivery read 1111111122222222
-    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
-    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
-    start `leaf wait` as the next background task.
+    Before any other work, run `leaf delivery ack 1111111122222222` to acknowledge
+    it. Once the batch is handled, start `leaf wait` as the next background task.
   wait_ack_codex: >-
-    If the output was cut off, read it again with `leaf delivery read 1111111122222222
-    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
-    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
-    run `leaf wait` in unified exec and poll it with `write_stdin`.
+    Before any other work, run `leaf delivery ack 1111111122222222` to acknowledge
+    it. Once the batch is handled, run `leaf wait` in unified exec and poll it with
+    `write_stdin`.
   wait_ack_bare: >-
-    If the output was cut off, read it again with `leaf delivery read 1111111122222222
-    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
-    delivery ack 1111111122222222` to acknowledge it. Once the batch is handled,
-    start `leaf wait <page>` as the next background task.
+    Before any other work, run `leaf delivery ack 1111111122222222` to acknowledge
+    it. Once the batch is handled, start `leaf wait <page>` as the next background
+    task.
+  cut_short: >-
+    If your harness cut this output short, `leaf page state <page>` lists the answers
+    you owe, and `leaf page state <page> <message>` prints one thread whole.
 
 lifecycle_notices:
   session_start_compact: >-

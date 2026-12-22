@@ -521,6 +521,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "wait_ack_bare": session_model.wait_acknowledgement(
             None, page, "1111111122222222"
         ),
+        "cut_short": delivery_model.CUT_SHORT,
     }
 
     # 3. Non-delivery lifecycle hook notices.

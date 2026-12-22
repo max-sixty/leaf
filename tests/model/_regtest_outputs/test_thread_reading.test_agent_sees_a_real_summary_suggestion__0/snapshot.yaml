@@ -4,10 +4,11 @@ delivery:
   id: <delivery>
   ack: required
   acknowledge: >-
-    If the output was cut off, read it again with `leaf delivery read <delivery>
-    --no-ack > <file>` and read the file. Then, before any other work, run `leaf
-    delivery ack <delivery>` to acknowledge it. Once the batch is handled, start
-    `leaf wait` as the next background task.
+    Before any other work, run `leaf delivery ack <delivery>` to acknowledge it.
+    Once the batch is handled, start `leaf wait` as the next background task.
+  cut_short: >-
+    If your harness cut this output short, `leaf page state <page>` lists the answers
+    you owe, and `leaf page state <page> <message>` prints one thread whole.
   batches:
     - page: <page>
       threads:

@@ -116,11 +116,6 @@ reminded at prompt:
       - <page>: 1 acknowledged user update with no answer (`leaf thread reply <page>:event-2:e8bc163c`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates again with `leaf delivery read <id>`:
-
-      ```xml
-      <leaf-delivery id="<delivery>" operation="delivery read" />
-      ```
 
 idle before answer:
   exit: 1

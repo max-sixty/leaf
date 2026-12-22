@@ -605,9 +605,9 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
-    with pytest.raises(delivery_model.DeliveryRefused, match="matches its page log"):
+    with pytest.raises(delivery_model.DeliveryRefused, match="unknown answer reference"):
         thread_model.post_answer(fresh, "Old log")
-    cli_refuses(fresh, "Old log", "matches its page log")
+    cli_refuses(fresh, "Old log", "unknown answer reference")
     # A new owned delivery cannot be answered by another session, even if the id fits.
     event = events_model.read_events(page_dir)[-1]
     reference = response_reference(page_dir, event)

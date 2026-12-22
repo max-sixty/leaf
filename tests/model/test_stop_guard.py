@@ -1086,8 +1086,8 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         reason = json.loads(capsys.readouterr().out)["reason"]
         if history == "lost-pointer":
             [ref] = re.findall(r"`leaf thread reply (\S+)`", reason)
-            [thread] = state_json(page_dir, latest["id"])["threads"]
-            assert latest["text"] in [said["text"] for said in thread["messages"]]
+            said = state_json(page_dir, latest["id"])["content"]
+            assert latest["text"] in [message["text"] for message in said]
         else:
             # The new owner is offered the update as Codex offers new input.
             envelope = inlined(reason)

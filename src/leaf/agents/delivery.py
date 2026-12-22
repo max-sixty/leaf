@@ -2,9 +2,10 @@
 
 A delivery is a list of log events: `record_delivery` keeps an id and, for each page,
 the events it names (`DELIVERY`). What the agent reads is a reading of those events
-from the page as it stands (`batch_data`), so `read_delivery` gives a second reader, or
-the same session after a compaction, the events in log order with the thread, the
-`answer` still owed and the `handling` that fit now. A batch lists each distinct
+from the page as it stands (`batch_data`), in log order, with the thread, the `answer`
+still owed and the `handling` that fit now. A late reader, or the same session after a
+compaction, reads what stands in the place of each (`as_they_stand`), and a reading that
+acknowledges covers all it printed. A batch lists each distinct
 handling clause once, under an id its events refer to; the ids mean nothing outside
 that batch.
 

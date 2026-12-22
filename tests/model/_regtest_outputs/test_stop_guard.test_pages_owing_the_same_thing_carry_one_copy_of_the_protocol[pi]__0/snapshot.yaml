@@ -9,8 +9,3 @@ Stop:
       - <second-page>: 1 acknowledged user update with no answer (`leaf thread reply <second-ref>`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates again with `leaf delivery read <id>`:
-
-      ```xml
-      <leaf-delivery id="<delivery>" operation="delivery read" />
-      ```

@@ -903,7 +903,8 @@ INBOX_PAGE = leaf_page(
 def test_a_tapped_move_leaves_the_user_at_the_next_card(browser, serve):
     """A phone's user sorts a long column one card after another. The column a card goes
     to can stand many windows below, so the view stays where the card was, and the next
-    card is under the thumb."""
+    card is under the thumb. A key on the same button takes the view along, since the
+    next key acts on the card it moved."""
     context = browser.new_context(
         viewport={"width": 390, "height": 900}, has_touch=True
     )
@@ -916,13 +917,57 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(browser, serve):
         expect(page.locator(f"#later > #report-{i}")).to_have_count(1)
         scroll_settled(page)
         expect(page.locator(f"#report-{i + 1}")).to_be_in_viewport(ratio=1)
+    page.get_by_role("button", name="Move Report 12 to Later").focus()
+    with sending(page, "the pressed move"):
+        page.keyboard.press("Enter")
+    expect(page.locator("#later > #report-12")).to_be_in_viewport(ratio=1)
 
 
-def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(browser, serve):
+def test_keys_after_a_press_on_a_grip_take_the_view_along(browser, serve):
+    """A user who pressed one card's grip and then another's with the mouse goes on with
+    the keys. The card they move stays in the window, and the last key records it."""
+    page = open_page(browser, serve(INBOX_PAGE))
+    for i in (1, 2):
+        page.locator(f"#report-{i} .lf-grip").click()
+    page.keyboard.press("Enter")
+    for _ in range(14):
+        page.keyboard.press("ArrowDown")
+    scroll_settled(page)
+    expect(page.locator("#report-2")).to_be_in_viewport(ratio=1)
+    with sending(page, "the drop"):
+        page.keyboard.press("Enter")
+    expect(page.locator("#inbox > lf-card").nth(16)).to_have_id("report-2")
+
+
+def test_a_drag_takes_over_a_card_the_keys_hold(browser, serve):
+    """A user who grabbed a card by its keys can go on with the mouse, however little the
+    pointer first moves, and the drop records where the card ends."""
+    page = open_page(browser, serve(BOARD_PAGE))
+    page.locator("#card-heater .lf-grip").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+    x, y = centre(page.locator("#card-heater .lf-grip"))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 2, y)
+    page.mouse.move(x, y + 12, steps=4)
+    expect(page.locator(".lf-inhand")).to_have_count(1)
+    with sending(page, "the drop"):
+        page.mouse.up()
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
+    engine, request, serve
+):
     """A card dragged into a column whose cards end far above the window goes to the end
     of that column, and the page stays where the user's pointer and the rest of the long
-    column are, both while they hold the card and once they drop it."""
-    page = open_page(browser, serve(INBOX_PAGE))
+    column are, both while they hold the card and once they drop it. The pointer crosses
+    in one move, as a quick hand's does. WebKit has no `moveBefore`, so there the grip
+    leaves the document for an instant while the pointer holds it."""
+    page = open_page(request.getfixturevalue(engine), serve(INBOX_PAGE))
     page.locator("#report-20").evaluate(
         "card => card.scrollIntoView({block: 'center'})"
     )
@@ -932,7 +977,7 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(browser, ser
     later = page.locator("#later").bounding_box()
     page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
     page.mouse.down()
-    page.mouse.move(later["x"] + later["width"] / 2, grip["y"] + 20, steps=8)
+    page.mouse.move(later["x"] + later["width"] / 2, grip["y"] + 20)
     expect(page.locator("#later > #report-20")).to_have_count(1)
     scroll_settled(page)
     held = page.evaluate("scrollY")

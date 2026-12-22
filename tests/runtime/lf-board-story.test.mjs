@@ -15,6 +15,7 @@ import {
   ChooseShown,
   Follow,
   Rest,
+  StandOnGrip,
 } from "../../packages/default/widgets/lf-board.js";
 
 /** @param {Record<string, string[]>} value */
@@ -89,9 +90,15 @@ const at = (x = 0, y = 0) => ({ x, y });
 /** A mouse's press on `card`'s grip at `point`. */
 const press = (/** @type {string} */ card, point = at(), more = {}) =>
   BoardMessage.PressedGrip({ card, at: point, pointer: 1, touch: false, ...more });
+/** The user taken to a card's grip or off it, which the browser suite covers. */
+const stood = (/** @type {any} */ s) => {
+  for (const { command } of [...s.pending])
+    if (command.name === StandOnGrip.name) s.resolve(command, Component.noop);
+  return s;
+};
 /** The pointer moves to `point`, over `to`; where it drags a card, `Follow` says so. */
 const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = null) => {
-  s.send(BoardMessage.MovedPointer({ at: point }));
+  stood(s.send(BoardMessage.MovedPointer({ at: point })));
   if (s.model.drag?.pointer)
     s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
   return s;
@@ -100,7 +107,7 @@ const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = nul
 const release = (/** @type {any} */ s, /** @type {any} */ to = null) => {
   s.send(BoardMessage.ReleasedPointer({ at: at() }));
   if (s.model.drag?.pointer) s.resolve(Follow, BoardMessage.Released({ to }));
-  return s;
+  return stood(s);
 };
 
 /** Grab `id` by its keys, past the announcement of where it starts and its keys. */
@@ -191,7 +198,7 @@ test("nothing grabs while the board's move is unavailable", () =>
     },
     (s) => {
       s.send(BoardMessage.PressedGrab({ card: "heater" }));
-      s.send(press("heater", at()));
+      stood(s.send(press("heater", at())));
       pointer(s, at(0, 40));
       assert.equal(s.model.drag, null);
     },
@@ -199,7 +206,7 @@ test("nothing grabs while the board's move is unavailable", () =>
 
 test("a pointer's press drags once it moves past a few pixels, and records where it ends", () =>
   tell({}, (s) => {
-    s.send(press("heater", at(100, 100)));
+    stood(s.send(press("heater", at(100, 100))));
     pointer(s, at(102, 101));
     assert.equal(s.model.drag, null, "a press that stays put stays a press");
     pointer(s, at(140, 100), { column: "doing", index: 0 });
@@ -221,12 +228,12 @@ test("a pointer's press drags once it moves past a few pixels, and records where
 
 test("a finger drags only once it has rested on the grip, so a swipe that starts there moves nothing", () =>
   tell({}, (s) => {
-    s.send(press("heater", at(), { touch: true })).keepPending(Rest);
+    stood(s.send(press("heater", at(), { touch: true }))).keepPending(Rest);
     pointer(s, at(0, 40), { column: "done", index: 0 });
     assert.equal(s.model.drag, null);
     assert.equal(s.model.press, null, "the swipe lets the press go");
     s.resolve(Rest, BoardMessage.Rested({ pointer: 1 }));
-    s.send(press("heater", at(), { touch: true })).keepPending(Rest);
+    stood(s.send(press("heater", at(), { touch: true }))).keepPending(Rest);
     pointer(s, at(1, 1));
     s.resolve(Rest, BoardMessage.Rested({ pointer: 1 }));
     pointer(s, at(0, 40), { column: "done", index: 0 });
@@ -271,7 +278,7 @@ test("a press on a grip whose card can't move leaves a grab of another card stan
     { cards: [card("heater"), card("rail", { shows: "rail-choice", choice: null })] },
     (s) => {
       grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
-      s.send(press("rail", at()));
+      stood(s.send(press("rail", at())));
       assert.equal(s.model.drag.card, "heater");
       assert.equal(s.model.press, null);
     },
@@ -279,14 +286,14 @@ test("a press on a grip whose card can't move leaves a grab of another card stan
 
 test("a drag that ends where it began records nothing, and a cancelled one puts the card back", () =>
   tell({}, (s) => {
-    s.send(press("heater", at()));
+    stood(s.send(press("heater", at())));
     pointer(s, at(0, 40), { column: "done", index: 0 });
     pointer(s, at(0, 0), { column: "todo", index: 0 });
     release(s);
     assert.equal(s.model.drag, null);
-    s.send(press("heater", at()));
+    stood(s.send(press("heater", at())));
     pointer(s, at(0, 40), { column: "done", index: 0 });
-    s.send(BoardMessage.CancelledPointer())
+    stood(s.send(BoardMessage.CancelledPointer()))
       .expectExact(said("heater — move cancelled"))
       .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
@@ -300,7 +307,7 @@ test("a drag of the grabbed card carries its steps into one move; a press on ano
     s.send(step(1))
       .expectExact(said("heater — Doing, position 1 of 2"))
       .resolve(Announce, Component.noop);
-    s.send(press("heater", at()));
+    stood(s.send(press("heater", at())));
     pointer(s, at(0, 40), { column: "done", index: 0 });
     release(s, { column: "done", index: 0 })
       .expectExact(
@@ -312,7 +319,7 @@ test("a drag of the grabbed card carries its steps into one move; a press on ano
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
     grab(s, "baffle", "baffle grabbed — Todo, position 2 of 2");
-    s.send(press("camera", at()))
+    stood(s.send(press("camera", at())))
       .expectExact(said("baffle — move cancelled"))
       .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
@@ -321,7 +328,15 @@ test("a drag of the grabbed card carries its steps into one move; a press on ano
 
 test("a phone's button moves the card to the end of its column", () =>
   tell({}, (s) => {
-    s.send(BoardMessage.PressedDestination({ card: "heater", column: "doing" }))
+    stood(
+      s.send(
+        BoardMessage.PressedDestination({
+          card: "heater",
+          column: "doing",
+          pointed: true,
+        }),
+      ),
+    )
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -399,10 +414,15 @@ test("board card placement and drag/press invariants hold across every gesture i
       BoardMessage.MovedPointer({ at: at(60, 10) }),
       BoardMessage.ReleasedPointer({ at: at(60, 10) }),
       BoardMessage.CancelledPointer(),
-      BoardMessage.PressedDestination({ card: "heater", column: "done" }),
+      BoardMessage.PressedDestination({
+        card: "heater",
+        column: "done",
+        pointed: true,
+      }),
     ],
     commands: [
       [Announce, { success: () => [Component.noop] }],
+      [StandOnGrip, { success: () => [Component.noop] }],
       [
         Follow,
         {

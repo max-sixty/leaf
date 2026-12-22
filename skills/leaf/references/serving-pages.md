@@ -42,12 +42,15 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-Where a URL that doesn't load is on the address an SSH session arrived at, as on a cloud
-machine behind NAT, offer the user a forward to run on their own machine:
+Where a URL that doesn't load is on the address an SSH session arrived at, offer the user a
+forward to run on their own machine, with PORT and ADDRESS from the URL:
 `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
-`127.0.0.1` in place of its address. Or restart the page with `--host` and a name their
-browser can reach: an overlay-network name works even where this machine can't resolve it,
-and a container with a published port takes the name of the machine that runs it.
+`127.0.0.1` in place of its address.
+
+Or ask, as "Hand over the page" in `handoff.md` says, and restart with `--host` and a
+name their browser can reach: an overlay-network name works even where this machine
+can't resolve it, and a container with a published port takes the name of the machine
+that runs it. Export the page if no route works.
 
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.

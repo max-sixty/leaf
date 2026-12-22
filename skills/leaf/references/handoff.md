@@ -23,17 +23,16 @@ URL; harnesses with an embedded panel use their handoff link).
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
 needn't be told, and one on another address opens only where the network reaches it.
 
-When the user wants the page on another device, such as their phone, and its URL doesn't
-open there, ask once, as you give them the URL, whether to open it to their network. Say
-that the link opens every Leaf page on this computer, not only this one, so anyone on
-that network who gets it can read them all and act on them as the user. On a yes, run
-`leaf server start <page> --host <name>`, with this computer's name on that network, and
-give them the new URL. If they say no, or haven't answered when the page is ready, give
-them a copy to read. After a later yes, say that the copy won't follow the page.
+When the user will read the page where its URL doesn't open, as on their phone, ask
+once, as you give them the URL, whether to open it to their network. Say that the link
+opens every Leaf page on this computer, not only this one, so anyone on that network who
+gets it can read them all and act on them as the user. On a yes, run `leaf server start
+<page> --host <name>`, with this computer's name on that network, and give them the new
+URL. Until then, give them a copy to read once the page is ready.
 
-Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report, make
-it at the first handoff. Otherwise offer one, and make it from the page as it stands when
-the user sends it on:
+Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report,
+make it at the first handoff. Otherwise offer one, and when the user wants to send it,
+make it from the page as it then stands:
 
 ```bash
 leaf page export <page> --draft -o <file>
@@ -46,7 +45,7 @@ It doesn't follow the page: say so, and make a new one when a change matters to 
 reads it. Send the user the file if your harness can. Otherwise write it where they can
 get it from the device they're on.
 
-Ask a copy's reader in the chat what the page would ask them.
+When the user reads a copy, ask them in the chat what the page would ask.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`, except when

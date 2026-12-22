@@ -75,8 +75,9 @@ lf-playground > form[method="dialog" i]::before {
 /* ---------- Shared control deck (`.lf-playground-controls`) ---------- */
 
 /* Presets, `<aside>`, and actions live in one `inline-size` container across both top
- * bar and right rail. Wide boxes (`>= 34rem`) dock actions beside `<aside>`; narrow
- * boxes stack vertically (and `<= 22rem` stretches inputs to the column width). */
+ * bar and right rail. A wide deck (`>= 34rem`) sets its controls in a wrapping row with
+ * the actions beside them; a narrower one, such as a right rail or a phone's, stacks
+ * them in one column, each as wide as the deck. */
 lf-playground > .lf-playground-controls {
   grid-row: 1;
   container: lf-playground-controls / inline-size;
@@ -102,19 +103,6 @@ lf-playground > .lf-playground-controls {
     min-block-size: 0;
     --lf-top: 0px;
     --lf-holds-edge: 1;
-  }
-
-  /* Wide decks (`> 22rem`) lay out `<aside>` as a wrapping flex row; keeping these
-   * properties inside the wide query leaves narrow `<= 22rem` rails (laid out as a
-   * grid below) free of `flex-wrap: wrap` and `align-items: flex-end`, including an
-   * author `<aside>` styled as a vertical flex column. */
-  @container lf-playground-controls (width > 22rem) {
-    & > aside {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      gap: var(--lf-sp-2) 14px;
-    }
   }
 
   @container lf-playground-controls style(--lf-holds-height: 1) {
@@ -156,8 +144,14 @@ lf-playground > .lf-playground-controls {
       gap: var(--lf-sp-2) var(--lf-sp-3);
     }
 
+    /* The row's properties stay in this query, so an author `<aside>` styled as a
+     * vertical flex column doesn't wrap in a narrow deck. */
     & > aside {
       grid-column: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: var(--lf-sp-2) 14px;
     }
 
     &:not(:has(> aside)) > footer.lf-playground-actions {
@@ -690,10 +684,10 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* Narrow control decks (`<= 22rem`, such as a right rail) stack fields in a single-column
- * grid (ignoring author `flex` shorthands meant for the default flex-wrap row) and place
- * a full-width Submit above Reset and Reveal. */
-@container lf-playground-controls (width <= 22rem) {
+/* A narrow deck stacks its fields in a single-column grid (ignoring author `flex`
+ * shorthands meant for the wide deck's wrapping row) and places a full-width Submit above
+ * Reset and Reveal. */
+@container lf-playground-controls (width < 34rem) {
   lf-playground > .lf-playground-controls > aside {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -847,7 +841,7 @@ lf-playground-output output {
   }
 }
 
-/* Reserve symmetric badge room on pointer-fine surfaces outside narrow full-width rails
+/* Reserve symmetric badge room on pointer-fine surfaces outside narrow decks
  * so revealing `[1]` never shifts adjacent footer controls or the `<aside>` column while
  * leaving narrow-rail labels unclipped at rest. */
 @media not (pointer: coarse) {
@@ -855,7 +849,7 @@ lf-playground-output output {
     padding-inline: var(--lf-playground-submit-key-pad);
   }
 
-  @container lf-playground-controls (width > 22rem) {
+  @container lf-playground-controls (width >= 34rem) {
     lf-playground
       > .lf-playground-controls
       > footer.lf-playground-actions

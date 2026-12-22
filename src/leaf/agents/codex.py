@@ -86,7 +86,7 @@ from leaf.agents.delivery import (
     stored_delivery,
     validate_delivery_id,
 )
-from leaf.base.codex_transcript import reverse_transcript_lines, sync_transcript_turn
+from leaf.base.codex_transcript import reverse_transcript_lines
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, reading_page
@@ -1019,9 +1019,7 @@ def confirm_codex_pointer(session_id: str, payload: dict) -> list[Path]:
     queue took it, and accepting it here keeps the adapter from queueing it
     again.
     """
-    # A queued turn can read its pointer before a hook or a restarted adapter
-    # has seen the new turn in the transcript.
-    observation = sync_transcript_turn(session_id)
+    observation = session_record(session_id)
     if not turn_open(observation):
         raise DeliveryRefused("the receiving provider turn has ended")
     record = read_task_delivery(session_id, payload["id"])

@@ -141,7 +141,7 @@ const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 // How long a container keeps running after its session's last request.
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // How long a visitor's copy is kept after their last visit: as long as Workers Logs keeps
-// what they did (`worker/README.md`), so one number covers everything the site holds.
+// its records of what they did (`worker/README.md`).
 const COPY_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 // Moving the alarm that deletes the copy writes to storage, so a visit moves it only once
 // it is this far behind, and a copy can go up to this much early.
@@ -543,6 +543,29 @@ export class LeafSession extends DurableObject<Env> {
         if (sampleObjectId(route.inside) !== null) {
           return new Response("not found", { status: 404 });
         }
+        // A browser marks a page active once a container answered for it, so an object
+        // that remembers starting none was emptied since (`alarm`). The tab's log and
+        // revisions are gone, so it can take no reading of a new copy: another release's
+        // name has it reload, and the document sends the browser to the published page.
+        const secure = url.protocol === "https:";
+        const scope = recordScope(manifest);
+        if (
+          activeFromCookie(request.headers.get("Cookie"), secure, route.root, scope) &&
+          this.ctx.storage.kv.get(CONTAINER_RELEASE) === undefined
+        ) {
+          if (route.resource !== "document")
+            return new Response(null, {
+              status: 204,
+              headers: { "Leaf-Release": "deleted" },
+            });
+          return new Response(null, {
+            status: 302,
+            headers: {
+              Location: route.root === "/" ? "/" : `${route.root}/`,
+              "Set-Cookie": `${activeCookie(secure, route.root, scope)}; Max-Age=0`,
+            },
+          });
+        }
         // Optional reader snapshots are useful only to a running agent.
         // Like captured previews, a dormant page acknowledges them without work.
         if (request.method === "POST" && route.inside === "api/reader") {
@@ -550,33 +573,6 @@ export class LeafSession extends DurableObject<Env> {
         }
         if (request.method !== "GET" && request.method !== "HEAD") {
           return this.forward(request);
-        }
-        // Only a page the visitor changed asks its object for these, so one it holds
-        // nothing of was deleted (`alarm`). Its log and revisions are gone, so its tab
-        // can take no reading of a new copy: another release's name has the tab reload,
-        // and the document sends the browser back to the published page.
-        const document = route.resource === "document";
-        if (
-          (document || ["api/news", "api/state"].includes(route.inside)) &&
-          !this.pages.holds(route.root)
-        ) {
-          if (!document)
-            return new Response(null, {
-              status: 204,
-              headers: { "Leaf-Release": "deleted" },
-            });
-          const active = activeCookie(
-            url.protocol === "https:",
-            route.root,
-            recordScope(manifest),
-          );
-          return new Response(null, {
-            status: 302,
-            headers: {
-              Location: route.root === "/" ? "/" : `${route.root}/`,
-              "Set-Cookie": `${active}; Max-Age=0`,
-            },
-          });
         }
         let path = route.inside;
         if (path === "api/state") {

@@ -226,8 +226,11 @@ aggregate product events. Each record type below has a `component` field:
 | `leaf-agent`       | Worker and container | Step of a request or hosted turn, and each `500` the adapter answers          |
 | `leaf-container`   | Worker               | Forwarded 5xx response (`http_error`) or container exit (`container_stopped`) |
 
-Workers Logs keeps records for at most seven days; a page directory's own `events.jsonl`
-lasts as long as its container. TODO: Export interaction records to durable
+Workers Logs keeps records for at most seven days. A visitor's copy of every page they changed, with its `events.jsonl` and
+their unsent drafts, lives in their session's Durable Object, which deletes all of it
+seven days after the last request that reached it (`LeafSession.alarm` in
+`worker/src/index.ts`). A copy nobody has opened since before that deletion shipped has
+no alarm set and stays: no sweep looks for one. TODO: Export interaction records to durable
 storage if they need to outlive [Workers Logs
 retention](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 

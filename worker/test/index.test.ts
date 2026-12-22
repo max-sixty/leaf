@@ -2025,7 +2025,7 @@ function sessionContext(storage: DurableObjectStorage) {
 async function startedSession(storage: DurableObjectStorage, env = environment()) {
   const ctx = sessionContext(storage);
   const session = new LeafSession(ctx as never, env);
-  await session.fetch(new Request("https://leaf.page/api/view"));
+  await session.fetch(new Request("https://leaf.page/"));
   expect(ctx.container.running).toBe(true);
   forwardedContainerFetch.mockClear();
   return { ctx, session };
@@ -2133,7 +2133,7 @@ describe("website page agent", () => {
       }));
       const session = new LeafSession(ctx as never, environment());
       const reads = [1, 2, 3].map(() =>
-        session.fetch(new Request("https://leaf.page/examples/triage-board/api/view")),
+        session.fetch(new Request("https://leaf.page/examples/triage-board/api/news")),
       );
       await vi.waitFor(() => expect(checks).toBe(2));
       listening();
@@ -2171,7 +2171,7 @@ describe("website page agent", () => {
       );
       const session = new LeafSession(ctx as never, environment());
       const news = await session.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/view"),
+        new Request("https://leaf.page/examples/triage-board/api/news"),
       );
       expect(await news.text()).toBe("container");
       expect(ctx.container.start).toHaveBeenCalledTimes(2);
@@ -2190,7 +2190,7 @@ describe("website page agent", () => {
       }));
       failing.container.monitor.mockRejectedValue(crashed);
       const response = await new LeafSession(failing as never, environment()).fetch(
-        new Request("https://leaf.page/examples/triage-board/api/view"),
+        new Request("https://leaf.page/examples/triage-board/api/news"),
       );
       expect(response.status).toBe(500);
       expect(await response.text()).toBe(
@@ -2225,7 +2225,7 @@ describe("website page agent", () => {
           new Error("there is no container instance that can be provided"),
         );
         const exhausted = await new LeafSession(slow as never, environment()).fetch(
-          new Request("https://leaf.page/examples/triage-board/api/view"),
+          new Request("https://leaf.page/examples/triage-board/api/news"),
         );
         expect(exhausted.status).toBe(503);
         expect(slow.container.start).toHaveBeenCalledOnce();
@@ -2532,13 +2532,13 @@ describe("website page agent", () => {
       // The deploy restarts the object on the new release's code; its container still
       // runs the earlier image.
       const session = new LeafSession(ctx as never, environment());
-      const view = () =>
-        session.fetch(new Request("https://leaf.page/examples/triage-board/api/view"));
-      expect(await (await view()).text()).toBe("container");
+      const state = () =>
+        session.fetch(new Request("https://leaf.page/examples/triage-board/api/state"));
+      expect(await (await state()).text()).toBe("container");
       expect(destroy).toHaveBeenCalledOnce();
       expect(ctx.container.start).toHaveBeenCalledOnce();
       // The container this release started stays.
-      expect(await (await view()).text()).toBe("container");
+      expect(await (await state()).text()).toBe("container");
       expect(destroy).toHaveBeenCalledOnce();
       expect(ctx.container.start).toHaveBeenCalledOnce();
     } finally {
@@ -2556,7 +2556,13 @@ describe("website page agent", () => {
       const { ctx, session } = await startedSession(storage);
       expect(await storage.getAlarm()).toBe(now + week);
       const page = "https://leaf.page/examples/triage-board/";
-      const read = (path: string) => session.fetch(new Request(`${page}${path}`));
+      const read = (path: string, init: RequestInit = {}) =>
+        session.fetch(
+          new Request(`${page}${path}`, {
+            ...init,
+            headers: { Cookie: activeMarker("/examples/triage-board") },
+          }),
+        );
       // A visit moves the alarm only once it has fallen an hour behind.
       now += hour;
       await read("api/view");
@@ -2564,6 +2570,9 @@ describe("website page agent", () => {
       now += 1;
       await read("api/view");
       expect(await storage.getAlarm()).toBe(now + week);
+      // A page whose container stopped before saving anything is no deleted copy.
+      ctx.container.running = false;
+      expect(await (await read("api/news")).text()).toBe("container");
       const drafts = { store: "a-store", version: 1, drafts: {} };
       await session.pageStore(
         storeRequest("/drafts", {
@@ -2582,12 +2591,17 @@ describe("website page agent", () => {
       };
       expect((await saved()).drafts).toEqual({ "/examples/triage-board": drafts });
 
+      ctx.container.start.mockClear();
       await session.alarm();
       expect(ctx.container.running).toBe(false);
       expect(await storage.getAlarm()).toBeNull();
       // An open tab reloads, onto the published page the edge serves an unmarked browser.
-      for (const path of ["api/news", "api/state"]) {
-        const answer = await read(path);
+      const event = { method: "POST", body: "{}" };
+      for (const answer of [
+        await read("api/news"),
+        await read("api/state"),
+        await read("api/event", event),
+      ]) {
         expect(answer.ok).toBe(true);
         expect(answer.headers.get("Leaf-Release")).not.toBe(RELEASE);
       }
@@ -2598,12 +2612,10 @@ describe("website page agent", () => {
         `${activeMarker("/examples/triage-board")}; `,
       );
       expect(document.headers.get("Set-Cookie")).toContain("Max-Age=0");
-      expect(ctx.container.start).toHaveBeenCalledOnce();
+      expect(ctx.container.start).not.toHaveBeenCalled();
       // The same object takes the next copy.
       expect(await saved()).toEqual({ records: {}, drafts: {} });
-      const comment = await session.fetch(
-        new Request(`${page}api/event`, { method: "POST", body: "{}" }),
-      );
+      const comment = await session.fetch(new Request(`${page}api/event`, event));
       expect(await comment.text()).toBe("container");
       expect(await storage.getAlarm()).toBe(now + week);
     } finally {

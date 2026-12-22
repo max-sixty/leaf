@@ -360,16 +360,6 @@ export class PageStore {
     return rows.length ? (JSON.parse(rows[0].drafts) as StoredDrafts) : null;
   }
 
-  /** Whether the store holds a page's record or a draft on it, from any release. */
-  holds(root: string): boolean {
-    return ["leaf_pages", "leaf_drafts"].some(
-      (table) =>
-        this.storage.sql
-          .exec(`SELECT root FROM ${table} WHERE root = ? LIMIT 1`, root)
-          .toArray().length > 0,
-    );
-  }
-
   records(manifest: WebsitePages): Response {
     const records = Object.fromEntries(
       this.storage.sql

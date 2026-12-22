@@ -19,13 +19,49 @@
 :host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
   background-color: var(--lf-ok-wash);
 }
-/* Trees' search field stands at the top of the same clipping viewport, under the line
- * its pane draws over the tree, which Trees' 1px margin left it all but touching. The
- * row gap Trees keeps under the field, kept above it too, stands it clear of that
- * line. Its ring stands one band inside its edge, over the border it replaces. */
-:host(.lf-file-tree-rows) [data-file-tree-search-container] {
-  padding-block-start: var(--trees-item-row-gap);
+/* A list all in view needs no search, unless the user is searching it. */
+:host([data-lf-all-in-view])
+  [data-file-tree-search-container]:not(
+    :focus-within,
+    :has(input:not(:placeholder-shown))
+  ) {
+  display: none;
 }
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
   --lf-ring-at: var(--lf-focus-ring-inset);
+}
+/* The foot of a list that goes on below. */
+:host(.lf-file-tree-rows:not([data-lf-all-in-view]))
+  [data-file-tree-virtualized-scroll] {
+  border-block-end: 1px solid var(--lf-rule);
+}
+/* A name wraps where it outruns the room its counts leave, over the two lines a row
+ * holds. */
+:host(.lf-file-tree-rows) [data-item-section="content"] > :first-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 15px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:host(.lf-file-tree-rows) [data-item-section="content"] > :first-child * {
+  direction: ltr;
+  display: inline;
+  overflow: visible;
+  white-space: normal;
+}
+:host(.lf-file-tree-rows) [data-item-section="decoration"] {
+  flex: none;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+:host(.lf-file-tree-rows) [data-item-section="decoration"] > span {
+  gap: 0.4ch;
+}
+/* A file's name starts under its folder's, in the room an icon would take. */
+:host(.lf-file-tree-rows) [data-item-type="file"] > [data-item-section="icon"] {
+  inline-size: 0;
+  visibility: hidden;
 }

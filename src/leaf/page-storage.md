@@ -47,7 +47,8 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 - `page/` — the page's own browser-ready modules, styles, assets, `page/registry.json`
   and `page/widgets/`. These are candidate inputs only: each revision captures every
   file here but hidden ones (`revision_artifact.page_files`), and delivery reads the
-  revision's captured copies.
+  revision's captured copies. A page script's request for `/page/…` answers from the
+  revision its document shows (`http_routes._serve_page_file`).
 
 - `media/` — content-addressed media shared across revisions (`media.py`). A name is
   always the one `media.media_name` mints for its bytes, and `page check` and the

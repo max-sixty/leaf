@@ -1188,6 +1188,36 @@ def test_an_export_runs_what_its_served_page_runs(browser, serve, tmp_path):
         assert page.evaluate("() => window.policyOutcomes") == expected, url
 
 
+def test_a_page_script_fetches_the_page_s_files_served_and_exported(
+    browser, serve, tmp_path
+):
+    """A page names its files as `/page/…` in its markup, and a script's `fetch` of that
+    path gets the copy the revision on screen captured: the newest on the live page, and
+    the version's own at its address and in its export."""
+    version = serve(
+        leaf_page(
+            "Readings",
+            '<h1>Readings</h1><p id="reading">None yet</p>',
+            head='<script src="/page/app.js"></script>',
+        ),
+        page_files={
+            "app.js": 'fetch("/page/data.json").then((answer) => answer.json())'
+            '.then((reading) => { document.querySelector("#reading").textContent = reading; });',
+            "data.json": '"first"',
+        },
+    )
+    out = tmp_path / "offline.html"
+    exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+    (serve.page_dir / "page" / "data.json").write_text('"second"', encoding="utf-8")
+    for url, reading in (
+        (live_url(version), "second"),
+        (version, "first"),
+        (out.as_uri(), "first"),
+    ):
+        page = open_page(browser, url)
+        expect(page.locator("#reading")).to_have_text(reading)
+
+
 def test_an_export_s_tooltip_takes_escape_before_the_dialog_around_it(
     browser, serve, tmp_path
 ):

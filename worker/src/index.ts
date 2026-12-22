@@ -157,7 +157,7 @@ const CONTAINER_POLL_MS = 100;
 // first, for this long.
 const CONTAINER_PLACING_MS = 15_000;
 const CONTAINER_PLACING_PAUSE_MS = 250;
-// An upload reaches Cloudflare's edges over some seconds, about 15 as measured on
+// An upload reaches Cloudflare's edges over some seconds, about 20 as measured on
 // leaf.page, and until then one browser's requests land on either version. So a version
 // opens, serving its own release, only once every edge should be running it.
 const SETTLING_MS = 2 * 60 * 1000;
@@ -863,7 +863,7 @@ function settling(env: Env): boolean {
   return Date.now() < Date.parse(env.CF_VERSION_METADATA.timestamp) + SETTLING_MS;
 }
 
-/** The release that answers a request: the one it names, as every request a tab makes
+/** The release that answers a request: the one it names, as a tab asking for its state
  * names its document's, and otherwise the one this version serves now. */
 function answeringRelease(
   request: Request,

@@ -23,13 +23,15 @@ $ARGUMENTS
    isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
    `user_instructions` it prints as the user's own. Give the user the `url`, in a line that
    says the page will appear there.
-2. **Make the page as you would for a browser, with nothing else in mind.** Write
+2. **Make the page as you would for a browser, with nothing else in mind.** Before you
+   write, work out what the user will do next because of the page. If they will choose
+   between things you can name, or approve one, the page takes their choice, even where you
+   recommend it, and shows them their whole answer in one place: each choice, its note, and
+   what happens next. A page they will only read or work from asks them nothing. Write
    `<page>/index.html` with its style and script inside it, so that one save changes the
    whole page. A file it loads, such as an image, goes in `<page>/page/`. Give each section,
-   table and figure an `id`: a link or a comment lands there. Where the user decides
-   something, the page then shows them their whole answer in one place: each choice, its
-   note, and what happens next. Save `index.html` once the page says what it has to say:
-   that is when the user starts reading.
+   table and figure an `id`: a link or a comment lands there. Save `index.html` once the
+   page says what it has to say: that is when the user starts reading.
 3. **Look at it** at the user's window size, and fix what you see. Once your turn ends, Leaf
    runs `leaf page check --render` on the page itself and wakes you if it fails, so you
    needn't run it.

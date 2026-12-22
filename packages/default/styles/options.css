@@ -40,8 +40,8 @@ lf-options {
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
-  /* The digit stands here, clear of the focus ring at the edge and of the mark. */
-  --lf-option-pad-start: calc(2 * var(--lf-focus-ring-w) + var(--lf-key-badge-size));
+  /* The digit stands here, as far from the edge as from the mark. */
+  --lf-option-pad-start: calc(2 * var(--lf-sp-1) + var(--lf-key-badge-size));
   /* The options read the group's width (`across`, below). A size container has no width
    * of its own, so it says what it takes where nothing else gives it one, as in a table's
    * cell. */
@@ -241,7 +241,7 @@ lf-option > [part~="mark"] + * {
 lf-option > [part~="key"],
 lf-options > [part~="another"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
-  inset-inline-start: var(--lf-focus-ring-w);
+  inset-inline-start: var(--lf-sp-1);
 }
 lf-options > [part~="another"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {

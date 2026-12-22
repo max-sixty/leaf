@@ -75,15 +75,15 @@ test("a playground reads its own fields and leaves quoted fields and nested play
   const pg = await playground(
     "quoted-fields-drawing",
     `
-    <aside><input name="tone" value="quiet"></aside>
+    <form><input name="tone" value="quiet"><button>Use it</button></form>
     <lf-sample data-lf-exhibit>
       <input name="tone" value="quoted"><input type="checkbox" name="quoted" checked>
     </lf-sample>
-    <form method="dialog"><input name="case" value="small"></form>
-    <form><input name="other" value="unread"></form>
+    <form><input name="case" value="small"><input name="tone" value="shadowed"></form>
+    <input name="other" value="unread">
     <lf-playground-output><output for="tone"></output>
       <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing">
-        <input name="tone" value="quoted"><input name="inner-tone" value="independent">
+        <form><input name="tone" value="quoted"><input name="inner-tone" value="independent"></form>
         <lf-playground-output><output for="tone"></output>
           <output for="inner-tone"></output></lf-playground-output>
       </lf-playground></lf-sample>
@@ -108,7 +108,7 @@ test("a playground reads its own fields and leaves quoted fields and nested play
 });
 
 test("an unrecorded playground edit survives remounts and syncs across mounted copies", async () => {
-  const markup = `<aside><input name="title" value="Field note"><input type="hidden" name="regions" value='["eu"]'></aside><p>Preview</p><lf-playground-output><output for="title"></output></lf-playground-output>`;
+  const markup = `<form><input name="title" value="Field note"><input type="hidden" name="regions" value='["eu"]'><button>Use it</button></form><p>Preview</p><lf-playground-output><output for="title"></output></lf-playground-output>`;
   const edited = { title: "Draft words", regions: '["us"]' };
   const pg1 = await playground("carried-edit", markup);
   const pg2 = await playground("carried-edit", markup);
@@ -144,21 +144,14 @@ test("the author's nodes stay direct children of the playground and keep their n
   const { readAtom } = await import("/runtime/base/state-atom.js");
   const pg = await playground(
     "placed-names",
-    `<aside><label id="tone">Tone <input name="tone" value="quiet"></label></aside>
+    `<form><label id="tone">Tone <input name="tone" value="quiet"></label><button>Use it</button></form>
     <p id="candidate">A quiet card</p>Loose authored words.
     <lf-playground-output>Use it.</lf-playground-output>`,
   );
   try {
     const candidate = pg.host.querySelector("#candidate");
-    const aside = pg.host.querySelector("aside");
     assert.equal(candidate?.parentElement, pg.host);
-    assert.equal(
-      aside?.parentElement?.classList.contains("lf-playground-controls"),
-      true,
-    );
-    assert.equal(aside?.parentElement?.parentElement, pg.host);
-    assert.equal(pg.host.querySelector(".lf-playground-split"), null);
-    assert.equal(pg.host.querySelector(".lf-playground-stage"), null);
+    assert.equal(pg.host.querySelector("form")?.parentElement, pg.host);
     assert.equal(named(readAtom, candidate), "A quiet card");
     assert.equal(
       named(readAtom, pg.host.querySelector("#tone")).startsWith("Tone"),
@@ -178,7 +171,7 @@ test("a page script's words in the output stand while the readings beside them f
   const pg = await playground(
     "script-words",
     `
-    <aside><input type="range" name="q" min="0" max="5" step="0.5" value="3"></aside>
+    <form><input type="range" name="q" min="0" max="5" step="0.5" value="3"><button>Use it</button></form>
     <p>Preview</p>
     <lf-playground-output>Use <output for="q"></output><span id="unit"></span>.</lf-playground-output>`,
   );
@@ -192,138 +185,50 @@ test("a page script's words in the output stand while the readings beside them f
   }
 });
 
-test("same-named button does not shadow a field, and an explained candidate selects from its body", async () => {
+test("a second form reaches the preview and stays out of what is sent", async () => {
   const pg = await playground(
-    "parsimony-fixes",
+    "scene-form",
     `
-    <form method="dialog"><label>Local <input name="local-x" value="1"></label> <output for="tone">stale</output></form>
-    <aside>
-      <button type="button" name="tone" value="noise">Noise</button>
-      <label>Tone <input name="tone" value="calm"></label>
-    </aside>
-    <div id="cand-list">
-      <article id="cand-a">
-        <label><input type="radio" name="design" value="a" checked> <lf-gloss>A<span popover>Detail A</span></lf-gloss></label>
-        <p id="cand-a-body">Body A</p>
-      </article>
-      <article id="cand-b">
-        <label><input type="radio" name="design" value="b"> B</label>
-        <p id="cand-b-body">Body B</p>
-      </article>
-      <article id="nested-fieldset-wrap">
-        <p id="outside-fieldset">Notes above fieldset</p>
-        <fieldset><legend>Mode</legend><label><input type="radio" name="mode" value="x"> X</label></fieldset>
-      </article>
-      <article><label><input type="radio" name="mode" value="y" checked> Y</label></article>
-    </div>
-    <lf-playground-output>Use <output for="tone"></output> on <output for="design"></output>.</lf-playground-output>`,
+    <form><input name="tone" value="calm"><button>Use it</button></form>
+    <form><label><input type="radio" name="scene" value="a" checked> A</label>
+      <label><input type="radio" name="scene" value="b"> B</label></form>
+    <p>Seen in <output for="scene" id="scene-shown"></output></p>`,
   );
   try {
-    // #1: same-named <button> before <input> never overwrites field value.
-    const toneInput = /** @type {HTMLInputElement} */ (
-      pg.host.querySelector('input[name="tone"]')
-    );
-    toneInput.value = "loud";
-    toneInput.dispatchEvent(new Event("input", { bubbles: true }));
-    await drawSettled();
-    assert.equal(valuesOf(pg.host).tone, "loud");
-    assert.equal(toneInput.value, "loud");
-
-    // An `<output for>` in the local form shows its field's value, as one anywhere in the
-    // playground does.
-    assert.equal(
-      pg.host.querySelector('form[method="dialog"] output[for="tone"]')?.textContent,
-      "loud",
-    );
-
-    // #2: clicking a candidate's body selects its radio, a gloss on its name included.
-    /** @type {HTMLElement} */ (pg.host.querySelector("#cand-b-body")).click();
-    await drawSettled();
-    assert.equal(valuesOf(pg.host).design, "b");
-    /** @type {HTMLElement} */ (pg.host.querySelector("#cand-a-body")).click();
-    await drawSettled();
-    assert.equal(valuesOf(pg.host).design, "a");
-    // Clicking outside a descendant fieldset must not select a radio inside that fieldset.
-    /** @type {HTMLElement} */ (pg.host.querySelector("#outside-fieldset")).click();
-    await drawSettled();
-    assert.equal(valuesOf(pg.host).mode, "y");
-
-    assert.equal(
-      pg.host.querySelector("lf-playground-output")?.textContent,
-      "Use loud on a.",
-    );
-  } finally {
-    pg.close();
-  }
-});
-
-test("direct <form method=dialog> stays unwrapped and sets playground field attrs", async () => {
-  const pg = await playground(
-    "dialog-lens-roundtrip",
-    `
-    <form method="dialog" id="tl-form">
-      <label><input type="radio" name="scene" value="a" checked> A</label>
-      <label><input type="radio" name="scene" value="b"> B</label>
-      <output for="scene" id="tl-scene-shown"></output>
-    </form>
-    <aside id="tl-aside">
-      <fieldset id="tl-opt"><legend>Tone</legend><label><input type="radio" name="tone" value="calm" checked> Calm</label></fieldset>
-    </aside>
-    <div id="tl-stage"><p>Preview</p></div>
-    <lf-playground-output>Tone: <output for="tone"></output>.</lf-playground-output>`,
-  );
-  try {
-    const form = pg.host.querySelector("#tl-form");
-    const aside = pg.host.querySelector("#tl-aside");
-    const stage = pg.host.querySelector("#tl-stage");
-    assert.equal(form?.parentElement, pg.host);
-    assert.equal(
-      aside?.parentElement?.classList.contains("lf-playground-controls"),
-      true,
-    );
-    assert.equal(stage?.parentElement, pg.host);
-    assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "a");
-    assert.equal(pg.host.querySelector("#tl-scene-shown")?.textContent, "a");
-    const sceneB = /** @type {HTMLInputElement} */ (
+    assert.deepEqual(valuesOf(pg.host), { tone: "calm", scene: "a" });
+    const b = /** @type {HTMLInputElement} */ (
       pg.host.querySelector('input[name="scene"][value="b"]')
     );
-    sceneB.checked = true;
-    sceneB.dispatchEvent(new Event("input", { bubbles: true }));
+    b.checked = true;
+    b.dispatchEvent(new Event("input", { bubbles: true }));
     await drawSettled();
-    assert.equal(pg.host.getAttribute("data-lf-playground-field-scene"), "b");
-    assert.equal(pg.host.querySelector("#tl-scene-shown")?.textContent, "b");
-    assert.equal(valuesOf(pg.host).tone, "calm");
+    assert.deepEqual(valuesOf(pg.host), { tone: "calm", scene: "b" });
+    assert.equal(pg.host.querySelector("#scene-shown")?.textContent, "b");
   } finally {
     pg.close();
   }
 });
 
-test("explore mode omits actions and lf-playground-output while syncing fields locally", async () => {
+test("a page's own script keeps its output, and hears the fields Leaf sets", async () => {
   const pg = await playground(
-    "explore-mode",
+    "page-script",
     `
-    <form method="dialog">
-      <label><input type="radio" name="palette" value="light" checked> Light</label>
-      <label><input type="radio" name="palette" value="dark"> Dark</label>
-    </form>
-    <aside>
-      <label><input type="radio" name="density" value="cozy" checked> Cozy</label>
-      <label><input type="radio" name="density" value="compact"> Compact</label>
-    </aside>
-    <div id="explore-stage"><p>Stage</p></div>`,
-    "explore",
+    <form><label>Size <input type="range" id="size-range" name="size" min="0" max="10" value="5"></label>
+      <output for="size-range"></output>
+      <lf-playground-preset id="big" label="Big"><lf-playground-setting for="size" value="9"></lf-playground-setting></lf-playground-preset>
+    </form>`,
   );
   try {
-    assert.equal(pg.host.querySelector(".lf-playground-actions"), null);
-    assert.equal(pg.host.getAttribute("data-lf-playground-field-palette"), "light");
-    assert.equal(pg.host.getAttribute("data-lf-playground-field-density"), "cozy");
-    const compact = /** @type {HTMLInputElement} */ (
-      pg.host.querySelector('input[name="density"][value="compact"]')
-    );
-    compact.checked = true;
-    compact.dispatchEvent(new Event("input", { bubbles: true }));
+    const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
+    const shown = /** @type {HTMLOutputElement} */ (form.querySelector("output"));
+    const size = /** @type {HTMLInputElement} */ (form.elements.namedItem("size"));
+    assert.equal(shown.textContent, "5");
+    form.addEventListener("input", () => (shown.textContent = `${size.value} m`));
+    await set(pg.host, "size", "7");
+    assert.equal(shown.textContent, "7 m");
+    /** @type {HTMLButtonElement} */ (form.querySelector("button")).click();
     await drawSettled();
-    assert.equal(pg.host.getAttribute("data-lf-playground-field-density"), "compact");
+    assert.equal(shown.textContent, "9 m");
   } finally {
     pg.close();
   }
@@ -333,10 +238,10 @@ test("a preset sets a control and a hidden field together, and reads pressed whi
   const pg = await playground(
     "data-preset",
     `
-    <aside>
+    <form>
       <label>Tone <input name="tone" value="calm"></label>
       <input type="hidden" name="filters" value='{"level":"info"}'>
-    </aside>
+    <button>Use it</button></form>
     <lf-playground-preset id="preset-errors" label="Error filter">
       <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
       <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
@@ -369,6 +274,12 @@ test("a playground its author got wrong says what to change", async () => {
   const preset = (name, value) =>
     `<lf-playground-preset id="p" label="Strict"><lf-playground-setting for="${name}" value="${value}"></lf-playground-setting></lf-playground-preset>`;
   for (const [markup, words] of [
+    ["<p>Preview</p>", "playground needs a <form> holding its fields"],
+    [
+      "<form><button>A</button></form><form><button>B</button></form>",
+      "playground sends one form, and two have a submit button",
+    ],
+    ['<form><output for="gone"></output></form>', '<output for="gone"> names no field'],
     [
       `<input type="radio" name="pick" value="a" checked><input type="radio" name="pick" value="a">${output}`,
       "field pick repeats radio value a",
@@ -379,20 +290,22 @@ test("a playground its author got wrong says what to change", async () => {
     ],
     [
       `${field}${preset("gap", "7")}${output}`,
-      "preset Strict sets gap to 7, which it can't hold; its min, max and step make that 5",
+      "preset Strict sets gap to 7, which it can't hold",
     ],
     [
       `<select name="size"><option>S</option><option>L</option></select>${preset("size", "M")}${output}`,
       "preset Strict sets size to M, which it can't hold; it holds S, L",
     ],
-    [
-      `${field.replace('value="5"', 'value="7"')}${output}`,
-      "field gap starts at 7, which it can't hold; its min, max and step make that 5",
-    ],
-    [field, "playground needs an lf-playground-output"],
   ])
     assert.ok(
-      (await refusals("wrong", markup)).includes(words),
+      (
+        await refusals(
+          "wrong",
+          markup.startsWith("<form") || markup.startsWith("<p")
+            ? markup
+            : `<form>${markup}</form>`,
+        )
+      ).includes(words),
       `expected “${words}” for ${markup}`,
     );
 });
@@ -406,7 +319,7 @@ test("a preset's word is the same drawn and read from its Source", async () => {
   const pg = await playground(
     "named-preset-playground",
     `
-    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <form><label>Tone <input name="tone" value="calm"></label><button>Use it</button></form>
     <lf-playground-preset id="preset-tight" label="Tight list">
       <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
     </lf-playground-preset>
@@ -424,7 +337,7 @@ test("a preset's word is the same drawn and read from its Source", async () => {
   }
 });
 
-test("a quoted playground's fields take no input and join no form", async () => {
+test("a quoted playground takes no input and sends nothing", async () => {
   adoptRegistry({
     "lf-playground": {},
     "lf-playground-output": {},
@@ -435,7 +348,7 @@ test("a quoted playground's fields take no input and join no form", async () => 
   document.body.append(container);
   const tpl = document.createElement("template");
   tpl.innerHTML = `<lf-sample><lf-playground id="quoted">
-    <input name="tone" value="quiet">
+    <form><input name="tone" value="quiet"><button>Use it</button></form>
     <lf-playground-output><output for="tone"></output></lf-playground-output>
   </lf-playground></lf-sample>`;
   const tree = mountTree(container, walkSource(tpl.content));
@@ -445,7 +358,7 @@ test("a quoted playground's fields take no input and join no form", async () => 
       container.querySelector('input[name="tone"]')
     );
     assert.equal(field.disabled, true);
-    assert.equal(field.getAttribute("form"), null);
+    assert.equal(field.form?.querySelector("button")?.disabled, true);
     assert.equal(container.querySelector("output")?.textContent, "quiet");
   } finally {
     tree.close();

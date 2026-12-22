@@ -1462,7 +1462,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       // controls that held it. The form is otherwise the authority on its own values, so
       // Leaf sets a field only where the model has moved, or in a control drawn anew.
       const told = new Map<string, Json>();
-      const known = new WeakSet<FieldControl>();
+      const known = new WeakMap<FieldControl, string>();
       const knew = ({ name, initial }: Field) =>
         told.has(name) ? told.get(name)! : initial;
       let telling = false;
@@ -1480,7 +1480,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
         );
         for (const { field, controls, value } of moved) {
           told.set(field.name, value);
-          for (const control of controls) known.add(control);
+          for (const control of controls) known.set(control, field.name);
         }
         if (moved.length) say({ ...latest.values, ...edits });
         const fields = form.map(({ field }) => field);
@@ -1512,8 +1512,8 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             control.toggleAttribute("data-lf-playground-changed", moved && !settled);
           }
           const from = knew(field);
-          const anew = held.some((control) => !known.has(control));
-          for (const control of held) known.add(control);
+          const anew = held.some((control) => known.get(control) !== field.name);
+          for (const control of held) known.set(control, field.name);
           const isNews = !same(from, value);
           if ((isNews || anew) && !same(read(field.kind, held), value))
             write(field, held, value);

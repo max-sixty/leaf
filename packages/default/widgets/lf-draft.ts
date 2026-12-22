@@ -102,7 +102,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
-import { editsBeside } from "/runtime/lib/text-alignment.js";
+import { mergeEdits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -329,8 +329,9 @@ const drawBody = (h: Html.H<DraftMsg>, saved: string, id: string) =>
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
 // - Saved words that change under the open editor, as in a new version of the page, are
-//   taken in where the user hasn't changed them (`takeIn`). So a save sends the user's
-//   own changes and puts back nothing the new version took out.
+//   taken in where the user hasn't changed them (`mergeSaved`), and where they have, once
+//   they undo that. An unsent edit opened again, after a reload or a discard taken back,
+//   merges from the words saved then, since the draft store doesn't keep its start.
 // - Closing the editor snapshots `editor.held` into Mount-local `history`; reopening on
 //   the same words adopts that history (`beforeCommit`, before `ArriveInEditor` places
 //   any caret), while opening on other words starts afresh.
@@ -359,6 +360,9 @@ const HostDraft = Mount.makeStream(
         let args = initial;
         let editor: Editor | null = null;
         let history: History | null = null;
+        // The saved words the open editor's words began from, with what `mergeSaved`
+        // has taken in since.
+        let base = initial.saved;
         let standing: (() => void) | null = null;
         let folding: Animation | null = null;
         const edit = draft(args.id, "edit");
@@ -467,9 +471,19 @@ const HostDraft = Mount.makeStream(
             const text = editor.value;
             if (edit.read()?.text !== text) edit.save(text);
             send(DraftMessage.TypedInEditor({ text }));
+            mergeSaved();
           },
           { signal },
         );
+        const mergeSaved = () => {
+          if (!editor || base === args.saved) return;
+          const merged = mergeEdits(base, args.saved, editor.value);
+          base = merged.was;
+          if (!merged.edits.length) return;
+          editor.takeIn(merged.edits);
+          if (edit.read()) edit.save(editor.value);
+          send(DraftMessage.ChangedElsewhere({ text: editor.value }));
+        };
         const watch = (input: Editor | null) => {
           standing?.();
           standing = input
@@ -548,12 +562,9 @@ const HostDraft = Mount.makeStream(
               if (history?.text === nextEditor.value) nextEditor.adopt(history);
               history = null;
               editor = nextEditor;
+              base = next.saved;
               watch(editor);
-            } else if (editor && was.saved !== next.saved) {
-              editor.takeIn(editsBeside(was.saved, next.saved, editor.value));
-              if (edit.read()) edit.save(editor.value);
-              send(DraftMessage.ChangedElsewhere({ text: editor.value }));
-            }
+            } else mergeSaved();
           } else {
             if (editor) {
               history = editor.held;

@@ -6,8 +6,9 @@ import test from "node:test";
 import {
   alignInlineText,
   alignText,
-  editsBeside,
+  mergeEdits,
   sentenceUnits,
+  withEdits,
 } from "../../browser/runtime/lib/text-alignment.js";
 
 /** @param {import("../../browser/runtime/lib/text-alignment.ts").TextRun[]} runs */
@@ -95,12 +96,8 @@ test("every granularity is lossless, merges adjacent runs and caps large rewrite
 
 test("another writer's edits land beside the words the user changed and never on them", () => {
   const was = "Hi all, prices go up. We put in a board. See you soon.";
-  /** @param {string} now @param {string} own */
-  const joined = (now, own) =>
-    editsBeside(was, now, own).reduceRight(
-      (words, { from, to, insert }) => words.slice(0, from) + insert + words.slice(to),
-      own,
-    );
+  const joined = (/** @type {string} */ now, /** @type {string} */ own) =>
+    withEdits(own, mergeEdits(was, now, own).edits);
   const without = was.replace("We put in a board. ", "");
   assert.equal(joined(without, was), without);
   assert.equal(joined(without, `Hello. ${was} Jo`), `Hello. ${without} Jo`);
@@ -110,4 +107,14 @@ test("another writer's edits land beside the words the user changed and never on
   );
   assert.equal(joined(`${was} Bye.`, `${was} Jo`), `${was} Jo Bye.`);
   assert.equal(joined(without, without), without);
+  assert.equal(joined(`${was} Bye.`, `${was} Bye. Jo`), `${was} Bye. Jo`);
+  const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(" ");
+  const ends = long.replace("word1 ", "").replace("word1490 ", "");
+  assert.equal(
+    withEdits(
+      long.replace("word700", "mine"),
+      mergeEdits(long, ends, long.replace("word700", "mine")).edits,
+    ),
+    ends.replace("word700", "mine"),
+  );
 });

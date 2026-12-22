@@ -189,7 +189,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import { differing, type TextEdit } from "../../lib/text-alignment.js";
+import { differing, type TextEdit, withEdits } from "../../lib/text-alignment.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { keeps } from "../../lib/keeps.js";
@@ -1264,14 +1264,12 @@ class LeafText extends HTMLElement {
   }
 
   /** Makes `edits`, changes someone else made to the words this box opened on, each at
-   * its place in the box's words, in order. The caret and a selection keep their place
-   * in the user's words, and the caret stays before words added where it stands, since
-   * the user may be typing there. The history keeps its steps, as `putAhead`'s does. */
+   * its place in the box's words, in order. The caret keeps its place in the user's
+   * words, before words added where it stands, since the user may be typing there. A
+   * selection whose words an edit reaches stands as its caret, as for `value`. The
+   * history keeps its steps, as `putAhead`'s does. */
   takeIn(edits: readonly TextEdit[]) {
-    const text = edits.reduceRight(
-      (words, { from, to, insert }) => words.slice(0, from) + insert + words.slice(to),
-      this.value,
-    );
+    const text = withEdits(this.value, edits);
     if (text !== this.value) this.#load(text, edits, -1);
   }
 

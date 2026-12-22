@@ -1,6 +1,7 @@
 /* Compiled from text-alignment.ts by build/typescript.mjs; edit that file. */ /* Lossless, language-aware alignment of whole-text states, which a block's inline
  * version comparison, suggested-edit emphasis and Markdown source mapping share. Each
- * caller renders the runs in its own surface. */
+ * caller renders the runs in its own surface. A text two writers changed at once merges
+ * by the same alignment (`mergeEdits`). */
 
 import { diffCleanupSemantic, diffMain } from "/vendor/diff-match-patch.esm.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
@@ -169,12 +170,16 @@ export function alignInlineText(before        , after        ) {
 
 
 
+// The most changed words a merge aligns. Past the display cap a comparison reads as one
+// replacement, which here would refuse every change to a long text.
+const MAX_MERGE_LENGTH = 4_000;
+
 // The edits that turn `before` into `after`, each at its place in `before`.
 function textEdits(before        , after        ) {
   const edits             = [];
   let at = 0;
   let edit                  = null;
-  for (const { kind, text } of alignText(before, after)) {
+  for (const { kind, text } of alignText(before, after, textUnits, MAX_MERGE_LENGTH)) {
     if (kind === "same") edit = null;
     else {
       if (!edit) edits.push((edit = { from: at, to: at, insert: "" }));
@@ -186,18 +191,34 @@ function textEdits(before        , after        ) {
   return edits;
 }
 
-/** The edits that bring into `own`, which began as `was`, what turned `was` into `now`,
- *  each at its place in `own`. One that reaches words `own` changed too is left out, so
- *  `own` stands there. */
-export function editsBeside(was        , now        , own        )             {
+/** `text` with `edits` made, each at its place in `text`, in order. */
+export const withEdits = (text        , edits                     ) =>
+  edits.reduceRight(
+    (words, { from, to, insert }) => words.slice(0, from) + insert + words.slice(to),
+    text,
+  );
+
+/** Merges into `own`, which began as `was`, what turned `was` into `now`: the `edits` to
+ *  make, each at its place in `own`, and `was` with them made. An edit that reaches words
+ *  `own` changed too, or adds words `own` added there, is left out of both, so merging
+ *  again from the returned `was` makes it once `own` no longer changes those words. */
+export function mergeEdits(was        , now        , own        ) {
   const mine = textEdits(was, own);
-  return textEdits(was, now).flatMap(({ from, to, insert }) => {
-    if (mine.some((edit) => edit.from < to && from < edit.to)) return [];
+  const taken = textEdits(was, now).filter(
+    ({ from, to, insert }) =>
+      !mine.some(
+        (edit) =>
+          (edit.from < to && from < edit.to) ||
+          (edit.from <= from && to <= edit.to && edit.insert.includes(insert)),
+      ),
+  );
+  const edits = taken.map(({ from, to, insert })           => {
     const moved = mine
       .filter((edit) => edit.to <= from)
       .reduce((by, edit) => by + edit.insert.length - (edit.to - edit.from), 0);
-    return [{ from: from + moved, to: to + moved, insert }];
+    return { from: from + moved, to: to + moved, insert };
   });
+  return { edits, was: withEdits(was, taken) };
 }
 
 /** The one edit that turns `was` into `put`, starting at `at` in the document: the run

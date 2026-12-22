@@ -2356,17 +2356,31 @@ def test_a_version_s_changes_enter_an_open_draft_beside_the_user_s(
 
 def test_words_the_user_changed_stand_when_a_version_changes_them_too(browser, serve):
     """The agent takes out a sentence the user has just rewritten in the open editor.
-    The user's sentence stays."""
+    The user's sentence stays until they undo it."""
     page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
     draft_control(page, "edit", "email").click()
     editor = page.locator("#email leaf-text")
     own = PRICE_EMAIL.replace("a training board", "a board a grant paid for")
-    write(editor, own)
+    expect(editor).to_be_focused()
+    at = PRICE_EMAIL.index("a training board")
+    editor.evaluate(
+        "(el, [from, to]) => el.setSelectionRange(from, to)",
+        [at, at + len("a training board")],
+    )
+    page.keyboard.type("a board a grant paid for")
+    expect(editor).to_have_js_property("value", own)
     revised = PRICE_EMAIL.replace(BOARD, "").replace("1 February", "1 March")
     stamp_page(serve.page_dir, email_page(revised), "Board out")
     wait_for_revision(page, 2)
     consume_browser_errors(page, {"code": "words-left-screen", "words": own})
     expect(editor).to_have_js_property("value", own.replace("1 February", "1 March"))
+    # Undoing the rewrite leaves the user no change there, so the agent's stands.
+    for _ in range(20):
+        if editor.evaluate("el => el.value") == revised:
+            break
+        page.keyboard.press("ControlOrMeta+z")
+        rendered(page)
+    expect(editor).to_have_js_property("value", revised)
 
 
 def test_a_draft_opened_and_left_alone_keeps_a_version_s_words(browser, serve):

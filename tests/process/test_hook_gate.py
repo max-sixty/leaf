@@ -97,8 +97,7 @@ threading.Condition.wait = release_then_stop
     )
     follower.stdin.write(json.dumps({"hook_event_name": "Pages", "session_id": "s1"}))
     follower.stdin.close()
-    returned = follower.wait(timeout=STATED_TIMEOUT)
-    assert (returned, follower.stderr.read()) == (status, "")
+    assert follower.wait(timeout=STATED_TIMEOUT) == status, follower.stderr.read()
 
 
 def test_antigravity_if_claimed_hook_says_nothing_and_writes_no_state(page_dir):

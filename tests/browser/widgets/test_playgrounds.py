@@ -1404,6 +1404,10 @@ def test_a_page_script_that_fails_leaves_the_form_working(browser, serve, fails)
             route.fulfill(content_type="text/javascript", body="throw new Error('no')")
         elif fails == "is missing":
             route.fulfill(status=404, body="")
+        else:
+            unanswered.append(route)
+
+    unanswered = []
 
     def said(*verbs):
         return [each["verb"] for each in actions(serve.page_dir)] == list(verbs)
@@ -1421,6 +1425,8 @@ def test_a_page_script_that_fails_leaves_the_form_working(browser, serve, fails)
         )
         sent = {"packers": 5, "note": "Side door", "lift": True}
         assert _last_values(serve.page_dir) == [sent]
+        for route in unanswered:
+            route.abort()
     take_browser_errors(page)
 
 

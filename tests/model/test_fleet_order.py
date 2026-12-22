@@ -248,14 +248,20 @@ def test_a_row_out_of_the_listing_wakes_no_one(order, tmp_path, monkeypatch, cap
 
 
 def test_a_page_no_session_holds_wakes_no_one(order, tmp_path, monkeypatch, capsys):
-    """Fleet's rail draws a page no session holds below every held page whatever the
-    order says, so a question there, as on an agent's test copy of its page, moves no
-    row the user sees; once a session holds the page, the question wakes the holder."""
+    """Fleet's rail keeps a page no session holds in a band below every held page with
+    something waiting or running, so a question there, as on an agent's test copy of
+    its page, moves no row above it. Once a session holds the page, the question wakes
+    the holder, even after a wake for another row that the holder kept."""
     page = tmp_path / "fleet"
     copy = fleet_row(ORIGIN, "copy", "Launch", "Agent", 0, 0)
     copy_asks = fleet_row(ORIGIN, "copy", "Launch", "Agent", 2, 0, presence="gone")
     held_asks = fleet_row(ORIGIN, "copy", "Launch", "Agent", 2, 0)
-    order.write_state(page, {"read": {"copy": order.waiting_on(copy)}})
+    other = fleet_row(ORIGIN, "other", "Other", "Codex", 0, 0)
+    other_asks = fleet_row(ORIGIN, "other", "Other", "Codex", 1, 0)
+    order.write_state(
+        page,
+        {"read": {row["page_key"]: order.waiting_on(row) for row in (copy, other)}},
+    )
     fleet = {"page_key": "fleet", "url": ORIGIN, "claim_session": "holder"}
     monkeypatch.setattr(order, "fleet_listing", lambda _page: (fleet, [fleet]))
 
@@ -268,8 +274,14 @@ def test_a_page_no_session_holds_wakes_no_one(order, tmp_path, monkeypatch, caps
         order.cmd_watch(page)
 
     with pytest.raises(SystemExit, match="server stopped"):
-        watch([copy_asks])
-    watch([copy_asks], [held_asks])
+        watch([copy_asks, other])
+    watch([copy_asks, other_asks])
+    assert capsys.readouterr().out == (
+        "What waits on the user changed since your last order:\n"
+        '- Other: a question asked, "untitled"\n'
+    )
+    order.cmd_keep(page)
+    watch([copy_asks, other_asks], [held_asks, other_asks])
     assert capsys.readouterr().out == (
         "What waits on the user changed since your last order:\n"
         '- Launch: a question asked, "untitled"; a question asked, "untitled"\n'

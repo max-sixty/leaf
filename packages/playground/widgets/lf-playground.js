@@ -1804,7 +1804,9 @@ export const Playground = Html.component({
               ...picked(model.values, names),
               ...(name && { [name]: value }),
             },
-            changed: names.filter((name) => !same(model.values[name], model.defaults[name])),
+            changed: names.filter(
+              (name) => !same(model.values[name], model.defaults[name]),
+            ),
             ...(name && { says: { [name]: says } }),
             ...(model.instruction && { instruction: model.instruction }),
           },

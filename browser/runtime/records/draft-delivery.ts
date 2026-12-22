@@ -303,9 +303,9 @@ export function giveBackWords(
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }
 
-/** Put back as unsent the words that this page's closed tabs were still sending
- * (`undelivered`) and that `logged`, the log's events, doesn't hold. Each keeps its
- * attempt where its draft stands empty, so the server settles one that did arrive. */
+/** Put back as unsent the words this page's closed tabs were still sending that
+ * `logged`, the log's events, doesn't hold. Each keeps its attempt where its draft
+ * holds nothing else, so the server settles one that arrived or was put away since. */
 export function takeUndelivered(logged: readonly { attempt?: string | null }[]) {
   const arrived = new Set(logged.map(({ attempt }) => attempt));
   const lost = (takeLeft() as Undelivered[]).filter(
@@ -313,18 +313,16 @@ export function takeUndelivered(logged: readonly { attempt?: string | null }[]) 
   );
   // Newest first, since words given back go ahead of those a draft holds.
   for (const { ctx, words, apart, over } of lost.toReversed()) {
-    const { attempt, text, payload } = words;
-    const now = activeDraftRecord(ctx)?.attempt ?? null;
-    const stands = now !== null && now !== attempt && now !== over;
-    if (stands && !apart) continue;
-    if (stands && ctx !== PAGE_DRAFT) {
-      giveBackWords(ctx, text, payload);
-      continue;
-    }
+    const holds = activeDraftRecord(ctx)?.attempt ?? null;
+    const taken = ![null, words.attempt, over].includes(holds);
+    if (taken && !apart) continue;
     // Page comments sent apart stay apart, as saved drafts.
-    const at = stands ? pageDraftContext(attempt) : ctx;
-    keepDraft(at, words);
-    keepWritingPlace({ context: at, selection: atEnd(at), generation: randomId() });
+    const at = taken && ctx === PAGE_DRAFT ? pageDraftContext(words.attempt) : ctx;
+    if (taken && at === ctx) giveBackWords(ctx, words.text, words.payload);
+    else {
+      keepDraft(at, words);
+      keepWritingPlace({ context: at, selection: atEnd(at), generation: randomId() });
+    }
   }
   if (lost.length)
     getService(Notifications).notice("Not sent before its tab closed — draft kept", {

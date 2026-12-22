@@ -48,9 +48,8 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // of state goes where. None of the stores is on the helper surface: a widget keeps its
 // choices for the tab under its own element, which tab-store.js owns, a module reaches
 // its drafts through `draft`, and the chrome the user arranges is the runtime's own.
-const inMemory = document.documentElement.hasAttribute("data-lf-sample");
 const backing = (open: () => Storage) =>
-  inMemory
+  document.documentElement.hasAttribute("data-lf-sample")
     ? KeyValueStore.layerMemory
     : KeyValueStore.layerStorage(open).pipe(
         Layer.catchCause(() => KeyValueStore.layerMemory),
@@ -178,28 +177,24 @@ export const tabValue = Atom.family(
 // Each document writes under a key of its own, so two tabs closing at once keep both.
 const LEFT = `${PAGE_SCOPE}lf-undelivered:`;
 const ownLeft = LEFT + randomId();
-/** Leave `values` for a document of this page in this browser to take (`takeLeft`), in
- *  place of what this one left before. A store that refuses them keeps none. */
+/** Leave `values` for this page's next document in this browser (`takeLeft`), in place
+ *  of what this one left before. A sample, or a store that refuses them, keeps none. */
 export function leaveBehind(values: readonly unknown[]) {
-  if (inMemory) return;
+  if (document.documentElement.hasAttribute("data-lf-sample")) return;
   try {
+    localStorage.removeItem(ownLeft);
     if (values.length) localStorage.setItem(ownLeft, JSON.stringify(values));
-    else localStorage.removeItem(ownLeft);
   } catch {
     // Leaving asked first (host/delivery.js, `beforeunload`).
   }
 }
 /** Take everything this page's documents left in this browser (`leaveBehind`). */
 export function takeLeft(): unknown[] {
-  if (inMemory) return [];
   try {
-    return Object.keys(localStorage)
-      .filter((key) => key.startsWith(LEFT))
-      .flatMap((key) => {
-        const left = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown[];
-        localStorage.removeItem(key);
-        return left;
-      });
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith(LEFT));
+    const left = keys.flatMap((key) => JSON.parse(localStorage.getItem(key) ?? "[]"));
+    for (const key of keys) localStorage.removeItem(key);
+    return left;
   } catch {
     return [];
   }

@@ -135,7 +135,7 @@ import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
-import { tabValue, writingEntry } from "../state/storage.js";
+import { leaveBehind, tabValue, writingEntry } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
@@ -697,6 +697,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
 
       const onPageHide = () => {
         if (config.offlineInteractive) return;
+        // The page's next load gives these back (draft-delivery.js, `takeUndelivered`).
+        leaveBehind(
+          [...sending.values()].map((sent): Undelivered => ({
+            ...sent,
+            over: draftCache.get(sent.ctx)?.pending?.attempt ?? null,
+          })),
+        );
         const waiting: [string, WaitingDraft][] = [];
         for (const ctx of new Set([...draftCache.keys(), ...inherited.keys()])) {
           const copy = draftCache.get(ctx);
@@ -969,14 +976,9 @@ export const takeSending = (attempt: string) => {
   return sent;
 };
 
-/** The generations this document is still sending, oldest first, each with the
- * generation its own write would have replaced on the server (`over`). */
+/** What a page going away leaves of each generation it is still sending: with it, the
+ * one its own write would have replaced on the server (`over`). */
 export type Undelivered = Sending & { over: string | null };
-export const undelivered = (): Undelivered[] =>
-  [...sending.values()].map((sent) => ({
-    ...sent,
-    over: draftCache.get(sent.ctx)?.pending?.attempt ?? null,
-  }));
 
 const unsettledDraftRecord = (ctx: string) => {
   const record = rawDraftRecord(ctx);

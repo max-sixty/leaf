@@ -61,7 +61,9 @@
    A spatial element reads the room past the measure declared by `space`:
 
    - `wide` takes the shared capped width (`--lf-wide`) from the prose's start edge;
-   - `available` takes all room the page can give it.
+   - `available` takes all room the page can give it;
+   - `content` is as wide as what it holds, as a plain code block is, from the column's
+     width up to `--lf-wide`.
 
    The runtime paints it as `data-lf-space`, and CSS computes room after chrome strips and
    occupied margins. An element read as lines of text keeps to the reading measure in
@@ -289,7 +291,7 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a
+ * `page check --render` tells the author what takes it out. Document layouts keep a
  * scrollbar to prevent a later height change from recentering the page; a workspace
  * scrolls its own regions and needs a root scrollbar only when it flows. A served
  * page's delivery marks it live on its root (`page_delivery` in
@@ -637,15 +639,4 @@ video {
 /* Where its container is narrower, such an image draws whole within the height. */
 img:where([height]:not([width])) {
   object-fit: contain;
-}
-/* An image's width and height attributes already hold its box open before it loads,
- * but Chrome flags a lazy image as unsized unless a stylesheet gives its height or
- * ratio, and `height: auto` above overrides the attribute. Restating the attributes
- * as a ratio keeps that DevTools issue to images that really load into no room,
- * which is what lets the render check refuse every issue Chrome raises. The ratio
- * holds after loading too, so attributes that misstate an image's shape draw it at
- * theirs. A browser without typed attr() drops the line and keeps the attribute
- * ratio it maps, which yields to the loaded image. */
-img {
-  aspect-ratio: attr(width type(<number>)) / attr(height type(<number>));
 }

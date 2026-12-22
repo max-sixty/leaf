@@ -5,7 +5,17 @@
    once boot has loaded it (annotations/annotation-overlay/margin-projection.js,
    `chrome`); a page that presents its own annotations draws no margin
    (`noMarginChrome`) and loads none of the overlay's code
-   (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`). */
+   (`.config/dependency-cruiser.mjs`, `core-independent-of-overlay`).
+
+   The maintainer chose to keep the margin on every screen, as rail entries where the
+   page has a strip for them and as pins where it doesn't. A widget that draws a Thread
+   button carries its own threads there. The margin marks what has no such button: a
+   thread on words, a paragraph, a row or an option, and a suggestion with its Accept and
+   Reject. Drawing the rail alone would save the pins' seating
+   (annotations/annotation-overlay/pin-seating.js), and would leave a thread on a block
+   and a suggestion with no mark on a phone, in a narrow pane or on a workspace page. The
+   margin is no package either: its modules read owners private to the runtime, so a
+   package would need those made public, and would take no code away. */
 import { Feature, Html, Schema } from "/vendor/effect-ui.js";
 import { contents } from "../lib/effect-helpers.js";
 

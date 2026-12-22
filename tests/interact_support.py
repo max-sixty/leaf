@@ -3335,8 +3335,13 @@ def _watched(page_dir):
 def adapter_lease(session_id):
     """Hold `session_id`'s adapter lease as a running adapter does
     (`codex_run.run_adapter`)."""
+    from leaf.source.layer import payload_provenance
+
     lease = leases_model.take_lease(leases_model.adapter_lease_path(session_id))
     assert lease
+    lease.truncate(0)
+    lease.write(json.dumps(payload_provenance(include_path=True)).encode())
+    lease.flush()
     return lease
 
 

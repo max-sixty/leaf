@@ -32,19 +32,16 @@ from interact_support import (
     claim_page,
     fetch,
     fixture_service,
-    hooks_ran_another_leaf,
     leaf,
     lock_contention,
     neighbour_page,
     read_record,
     record_claim,
     serving,
-    vendored_at_another_protocol,
     wait_for,
     write_record,
 )
 
-from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import presence as presence_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
@@ -55,7 +52,6 @@ from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.detached import StartRefused
-from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.log.event_log import read_events
@@ -445,192 +441,11 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     assert entry["url"] == c_url
 
 
-CODEX_COPY = ("plugins", "cache", "leaf", "leaf", "local")
-ANTIGRAVITY_COPY = (".gemini", "config", "plugins", "leaf")
-CLAUDE_CODE_COPY = ("plugins", "cache", "leaf", "leaf", "0a0a0a0a0a0a")
-COPIES = {
-    "codex": CODEX_COPY,
-    "antigravity": ANTIGRAVITY_COPY,
-    "pi": (".pi", "agent", "git", "github.com", "max-sixty", "leaf"),
-    "codex, once the session ended": CODEX_COPY,
-    "claude-code": CLAUDE_CODE_COPY,
-}
-
-
-@pytest.mark.parametrize("copy", COPIES)
-def test_a_server_has_the_copy_put_in_its_place_restart_it(
-    claimed, tmp_path, monkeypatch, installed_copy, copy
-):
-    """Codex and Antigravity replace their copy by moving it aside and renaming
-    another into its path, and Pi resets its git clone in place and then removes its
-    `.venv`. A server the old copy started has the new copy restart it once a pass
-    finds it: it starts `server _follow` once, through the new copy's launcher,
-    naming itself, tries again when that launch fails, as it can't build the new
-    copy's environment or find its launcher between two renames, and goes on serving
-    until that restart stops it. The child's environment names no harness; it reads
-    the session from the page's claim. A server whose session has ended retires after
-    its grace instead, and one from Claude Code's copy whose `.venv` Claude Code
-    deleted during GC goes on as it is."""
-    follows = copy in ("codex", "antigravity", "pi")
-    dir_swap = COPIES[copy] in (CODEX_COPY, ANTIGRAVITY_COPY)
-    root = tmp_path.joinpath(*COPIES[copy])
-    clone = COPIES[copy] not in (CLAUDE_CODE_COPY, ANTIGRAVITY_COPY)
-    for directory in (".venv", ".git") if clone else (".venv",):
-        (root / directory).mkdir(parents=True)
-    serving(claimed, available_loopback_port(), "session")
-    if copy == "codex, once the session ended":
-        sessions_model.end_harness_instance("s1")
-    installed_copy(root)
-    attempts, replaced = [], []
-    refusals = iter(
-        [
-            FileNotFoundError(root / "bin" / "leaf")
-            if copy == "antigravity"
-            else StartRefused("the new copy could not build its environment")
-        ]
-    )
-    passes = itertools.count()
-
-    @contextlib.contextmanager
-    def starting(arguments, *, harness, launcher, **_options):
-        assert replaced, "the server followed before another copy stood at its path"
-        assert server_model.running_server(claimed), "the server stopped first"
-        attempts.append((arguments, harness, launcher))
-        if refusal := next(refusals, None):
-            raise refusal
-        yield {}
-
-    class Inline:
-        """A thread that runs as it starts, so a pass that follows has followed by
-        its end."""
-
-        def __init__(self, *, target, args, daemon):
-            self.start = lambda: target(*args)
-
-    def next_pass(seconds):
-        if not seconds:
-            return  # the follow's pause before it tries again
-        number = next(passes)
-        if number == 0 and dir_swap:
-            root.rename(tmp_path / "replaced")
-        elif number == 0:
-            (root / ".venv").rmdir()
-            replaced.append(copy)
-        elif number == 1 and dir_swap:
-            assert attempts == [], "the server followed while no copy stood there"
-            (root / (".git" if clone else ".antigravity-plugin")).mkdir(parents=True)
-            replaced.append(copy)
-        elif number == 3:
-            service = server_model.read_service(claimed)
-            assert service is not None
-            server_model.write_service(claimed, {**service, "enabled": False})
-
-    class Stopped(BaseException):
-        pass
-
-    def stopped(status, *_args, **_kwargs):
-        assert status == 0
-        raise Stopped
-
-    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
-    monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
-    monkeypatch.setattr(lifetime_model, "threading", SimpleNamespace(Thread=Inline))
-    monkeypatch.setattr(
-        lifetime_model, "time", SimpleNamespace(sleep=next_pass, monotonic=lambda: 0)
-    )
-    monkeypatch.setattr(lifetime_model, "exit_serving", stopped)
-    with pytest.raises(Stopped):
-        lifetime_model.stop_when_service_ends(claimed)
-    if not follows:
-        assert attempts == []
-        return
-    arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
-    assert attempts == [(arguments, None, (root / "bin" / "leaf").resolve())] * 2
-
-
-def test_a_replaced_server_hands_over_again_when_ownership_moves_to_another_shape(
-    claimed, tmp_path, monkeypatch, installed_copy
-):
-    """A replaced server asks its replacement once while held at its own record
-    shapes, asks once more when ownership moves to a shape only another Leaf
-    reads, and does not loop if either follow declines."""
-    root = tmp_path.joinpath(*ANTIGRAVITY_COPY)
-    for directory in (".git", ".venv"):
-        (root / directory).mkdir(parents=True)
-    serving(claimed, available_loopback_port(), "session")
-    installed_copy(root)
-    root.rename(tmp_path / "replaced")
-    (root / ".git").mkdir(parents=True)
-    attempts = []
-    passes = itertools.count()
-
-    @contextlib.contextmanager
-    def starting(arguments, *, harness, launcher, **_options):
-        attempts.append((arguments, harness, launcher))
-        yield {}
-
-    class Inline:
-        def __init__(self, *, target, args, daemon):
-            self.start = lambda: target(*args)
-
-    def next_pass(_seconds):
-        number = next(passes)
-        if number == 0:
-            assert len(attempts) == 1
-        elif number == 1:
-            assert len(attempts) == 1, "repeated follow while still owned at this shape"
-            session_path = cleanup_model.session_file(
-                "s1", sessions_model.SESSION_SUFFIX
-            )
-            newer = session_path.with_name(
-                f"{session_path.stem}@{sessions_model.SESSION.since + 1}{session_path.suffix}"
-            )
-            cleanup_model.write_json(newer, {"generation": "newer-leaf"})
-            claim = service_model.page_claim(claimed)
-            assert claim is not None
-            claims_model.CLAIM.write(
-                claims_model.claim_path(claimed),
-                {**claim, "generation": "newer-leaf"},
-            )
-            assert isinstance(
-                service_model.page_holder(
-                    claimed, service_model.page_claim(claimed), None
-                ),
-                str,
-            )
-        elif number == 2:
-            assert len(attempts) == 2
-        elif number == 3:
-            assert len(attempts) == 2, "repeated follow while held at foreign shape"
-            service = server_model.read_service(claimed)
-            assert service is not None
-            server_model.write_service(claimed, {**service, "enabled": False})
-
-    class Stopped(BaseException):
-        pass
-
-    def stopped(status, *_args, **_kwargs):
-        assert status == 0
-        raise Stopped
-
-    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
-    monkeypatch.setattr(lifetime_model, "threading", SimpleNamespace(Thread=Inline))
-    monkeypatch.setattr(
-        lifetime_model, "time", SimpleNamespace(sleep=next_pass, monotonic=lambda: 0)
-    )
-    monkeypatch.setattr(lifetime_model, "exit_serving", stopped)
-    with pytest.raises(Stopped):
-        lifetime_model.stop_when_service_ends(claimed)
-    arguments = ["server", "_follow", str(claimed), "--server-id", "fixture-server"]
-    assert attempts == [(arguments, None, (root / "bin" / "leaf").resolve())] * 2
-
-
-def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
-    """`server _follow` from the copy that replaced a server's own answers as soon
-    as it runs, then restarts that server, and only that one, under itself, at its
-    address and for the session holding the page (`vendoring.follow_copy`). A server
-    whose session has ended keeps running and retires after its grace, which is no
-    failure of the follow."""
+def test_a_move_answers_its_hook_before_it_restarts_the_server(claimed, monkeypatch):
+    """`server _move` answers the hook that started it as soon as it runs, so the prompt
+    waits for no restart, then restarts the server for the session holding the page
+    (`vendoring.move_server`). A server whose session has ended keeps running and retires
+    after its grace."""
     serving(claimed, available_loopback_port(), "session")
     claim = service_model.page_claim(claimed)
     assert claim is not None
@@ -639,103 +454,17 @@ def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
 
     @contextlib.contextmanager
     def restarting(page_dir, harness):
-        heard, _, _ = select.select([asking["server"]], [], [], 0)
-        assert heard, "the restart began before the server had its answer"
+        heard, _, _ = select.select([asking["hook"]], [], [], 0)
+        assert heard, "the restart began before the hook had its answer"
         restarted.append((page_dir, harness))
         yield
 
     monkeypatch.setattr(vendoring_model, "restarting_server", restarting)
-    assert follow(claimed, "fixture-server", asking).exit_code == 0
+    assert move(claimed, "fixture-server", asking).exit_code == 0
     assert restarted == [(claimed, holder)]
     sessions_model.end_harness_instance("s1")
-    assert follow(claimed, "fixture-server", asking).exit_code == 0
+    assert move(claimed, "fixture-server", asking).exit_code == 0
     assert restarted == [(claimed, holder)]
-
-
-@pytest.mark.parametrize("replaced_when", ["before restart", "during restart"])
-def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_service(
-    claimed, tmp_path, monkeypatch, installed_copy, replaced_when
-):
-    """Back-to-back in-place updates can replace the copy running `server _follow`
-    before it touches the old server or after it stops the old server and fails to
-    spawn its replacement from its deleted `.venv`. Either way, the displaced follow
-    hands the baton to the copy now at `PLUGIN_ROOT` instead of abandoning the page,
-    and that copy revives the enabled service matching `server_id` even when the old
-    server is already down."""
-    root = tmp_path / "leaf-copy"
-    (root / ".antigravity-plugin").mkdir(parents=True)
-    installed_copy(root)
-    monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
-    monkeypatch.setattr(lifetime_model.time, "sleep", lambda _seconds: None)
-    serving(claimed, available_loopback_port(), "session")
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    holder = harness_model.claim_harness(claim)
-
-    def swap_plugin_root():
-        root.rename(tmp_path / "leaf-copy-old")
-        (root / ".antigravity-plugin").mkdir(parents=True)
-
-    handed_over, restarted = [], []
-
-    @contextlib.contextmanager
-    def starting(arguments, *, harness, launcher, **_options):
-        handed_over.append((arguments, harness, launcher))
-        yield {}
-
-    @contextlib.contextmanager
-    def failing_restart(page_dir, harness):
-        restarted.append((page_dir, harness))
-        # Simulate `cmd_stop` having already stopped the old server while leaving
-        # `service.json` enabled with the old `server_id`, then `start_server` failing
-        # after the in-place update replaced this copy's `.venv`.
-        (page_dir / "server.lock").unlink(missing_ok=True)
-        swap_plugin_root()
-        raise Refused("the page's server did not start again: venv removed")
-
-    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
-    if replaced_when == "before restart":
-        swap_plugin_root()
-        monkeypatch.setattr(
-            vendoring_model,
-            "restarting_server",
-            lambda *_a, **_kw: pytest.fail(
-                "a replaced follow stopped the live server instead of handing over"
-            ),
-        )
-    else:
-        monkeypatch.setattr(vendoring_model, "restarting_server", failing_restart)
-
-    vendoring_model.follow_copy(claimed, "fixture-server")
-
-    assert handed_over == [
-        (
-            ["server", "_follow", str(claimed), "--server-id", "fixture-server"],
-            None,
-            (root / "bin" / "leaf").resolve(),
-        )
-    ]
-    if replaced_when == "before restart":
-        assert restarted == []
-        return
-
-    # The successor follow arrives after the old server was already stopped
-    # (`running_server` is None), while `service.json` is still enabled with
-    # `fixture-server`: it revives the service instead of returning early.
-    assert server_model.running_server(claimed) is None
-    revived = []
-
-    @contextlib.contextmanager
-    def reviving_restart(page_dir, harness):
-        revived.append((page_dir, harness))
-        yield
-
-    # The successor process started after the swap, so its startup descriptor
-    # names the replacement directory.
-    installed_copy(root)
-    monkeypatch.setattr(vendoring_model, "restarting_server", reviving_restart)
-    assert follow(claimed, "fixture-server", {}).exit_code == 0
-    assert revived == [(claimed, holder)]
 
 
 def test_server_preloads_serving_modules_and_exit_needs_no_deleted_venv(page_dir):
@@ -796,9 +525,10 @@ def test_a_server_whose_install_is_deleted_goes_on_serving(
     initialized_page, tmp_path, spawn
 ):
     """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
-    server that copy started goes on running. A page of Leaf's own packages that was
-    open before still loads, takes a comment, shows a save, and runs a sample, with every
-    file of the copy and its environment gone."""
+    server that copy started goes on running, and Codex, Pi and Antigravity put another
+    copy in its place. A page of Leaf's own packages that was open before still loads,
+    takes a comment, shows a save, and runs a sample, and the server reads nothing from
+    the path its copy and environment stood at, so it never runs two copies' code."""
     page_dir = initialized_page(
         tmp_path / "page",
         ("reading",),
@@ -811,6 +541,7 @@ def test_a_server_whose_install_is_deleted_goes_on_serving(
         ),
     )
     install, deleted = tmp_path / "install", tmp_path / "deleted"
+    late = tmp_path / "late"
     for part in ("src", "browser", "packages"):
         shutil.copytree(
             PLUGIN_ROOT / part,
@@ -825,8 +556,10 @@ import os, sys
 
 def refuse(event, args, deleted={str(deleted)!r}):
     if event in ("open", "import") and any(
-        isinstance(arg, str) and "site-packages" in arg for arg in args
+        isinstance(arg, str) and ("site-packages" in arg or {str(install)!r} in arg)
+        for arg in args[:2]
     ) and os.path.exists(deleted):
+        os.close(os.open({str(late)!r}, os.O_CREAT))
         raise FileNotFoundError(f"deleted: {{args}}")
 
 sys.addaudithook(refuse)
@@ -891,18 +624,18 @@ sys.addaudithook(refuse)
     hosting_model.cmd_stop(page_dir)
     process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 0
+    assert not late.exists(), "the server read its copy's path after it was replaced"
 
 
-def follow(page_dir: Path, server_id: str, asking: dict):
-    """Run `server _follow` for the server `server_id` names, as a server that
-    accepts the answer as it hears it, which it keeps at `asking["server"]` while the
-    command runs."""
-    asking["server"], child = socket.socketpair()
-    with asking["server"]:
-        asking["server"].sendall(b"\n")
+def move(page_dir: Path, server_id: str, asking: dict):
+    """Run `server _move` for the server `server_id` names, for a hook that accepts the
+    answer as it hears it, whose end is at `asking["hook"]` while the command runs."""
+    asking["hook"], child = socket.socketpair()
+    with asking["hook"]:
+        asking["hook"].sendall(b"\n")
         return leaf(
             "server",
-            "_follow",
+            "_move",
             page_dir,
             "--server-id",
             server_id,
@@ -911,133 +644,30 @@ def follow(page_dir: Path, server_id: str, asking: dict):
         )
 
 
-def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(claimed, monkeypatch):
-    """An update that moves the page protocol leaves the page at the old one, which
-    the new copy can't serve. `server _follow` renews it first, for the session
-    holding the page, as that session's next hook would, and queues what holds the
-    renewal back for the session. The renewal restarts the server, so the follow
-    finds another server in place of the one that asked and restarts nothing more."""
-    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
-    fixture_service(claimed, available_loopback_port(), "session")
-    claim = service_model.page_claim(claimed)
-    assert claim is not None
-    held_back = Finding(
-        "unready-reinit", values={"page": str(claimed), "errors": ["not activated"]}
-    )
-    renewals = []
-
-    def renew(page_dir, harness, server_id, *, deadline=None):
-        assert server_id == "fixture-server", "the renewal doesn't name its server"
-        renewals.append((page_dir, harness))
-        service = server_model.read_service(page_dir)
-        assert service is not None
-        server_model.write_service(page_dir, {**service, "server_id": "renewed"})
-        return held_back
-
-    starts = []
-
-    @contextlib.contextmanager
-    def recorded_start(page, **_kwargs):
-        starts.append(page)
-        yield hosting_model.PageStart("http://127.0.0.1:1/", None, page, True)
-
-    monkeypatch.setattr(vendoring_model, "renew_layer", renew)
-    monkeypatch.setattr(hosting_model, "_starting_server", recorded_start)
-    assert follow(claimed, "fixture-server", {}).exit_code == 0
-    assert renewals == [(claimed, harness_model.claim_harness(claim))]
-    assert starts == [], "the follow restarted the renewed server again"
-    assert agent_queue_model.waking("s1") == [str(held_back)]
-
-
-def test_a_follow_leaves_a_page_at_the_protocol_its_sessions_hooks_read(
-    claimed, tmp_path
-):
-    """A server another harness's copy started can serve a page a session took since.
-    Once a copy at a later page protocol replaces that one in place, its follow
-    leaves the page as the session's own hooks read it, and its server running."""
-    hooks_ran_another_leaf("s1", tmp_path / "copy")
-    serving(claimed, available_loopback_port(), "session")
-    foreign = vendored_at_another_protocol(claimed)
-
-    assert follow(claimed, "fixture-server", {}).exit_code == 1
-    layer = json.loads((claimed / schema_model.LAYER_FILE).read_text())
-    assert layer["format"] == f"leaf-layer/{foreign}"
-    running = server_model.running_server(claimed)
-    assert running is not None and running["server_id"] == "fixture-server"
-
-
-def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):
-    """A server can ask the new copy to follow it, and another start can put its own
-    server in place on the page before the follow runs. Where the page is at an
-    older page protocol, the follow's renewal would restart the page's server, but
-    it finds, under the page's serving lock, that the server in place is not the
-    one that asked: that server keeps running and the page keeps its protocol, as a
-    page that needs no renewal keeps its server."""
-    serving(page_dir, available_loopback_port(), "session")
-    foreign = vendored_at_another_protocol(page_dir)
-    monkeypatch.setattr(
-        hosting_model.time,
-        "sleep",
-        lambda _seconds: pytest.fail(
-            "the stale follow stopped the server in its place"
-        ),
-    )
-    assert follow(page_dir, "the-server-that-asked", {}).exit_code == 0
-    running = server_model.running_server(page_dir)
-    assert running is not None and running["server_id"] == "fixture-server"
-    layer = json.loads((page_dir / schema_model.LAYER_FILE).read_text())
-    assert layer["format"] == f"leaf-layer/{foreign}"
-
-
-def test_a_follow_leaves_the_server_another_start_put_in_place(claimed, monkeypatch):
-    """A server can ask the new copy to follow it and then die, and a revival, or
-    another start that leaves the page's claim as it was, can put its own server on
-    the page before the follow takes the page's serving lock. The follow decides
-    under that lock from what the start left: the server in place is not the one
-    that asked, so it keeps serving and the follow restarts nothing."""
+def test_a_move_leaves_the_server_another_start_put_in_place(claimed, monkeypatch):
+    """The server a hook asks to move can die, and a revival can put its own server on
+    the page before the move takes the page's serving lock. The move decides under that
+    lock: the server in place is not the one named, so it keeps serving."""
     port = available_loopback_port()
     serving(claimed, port, "session")
-    # The server that asked has died, and a start revives the page.
+    # The server to move has died, and a start revives the page.
     leases_model.release_lease(HELD_LEASES.pop())
     another_start(claimed, port)
     monkeypatch.setattr(
         hosting_model.time,
         "sleep",
-        lambda _seconds: pytest.fail("the follow stopped the server in its place"),
+        lambda _seconds: pytest.fail("the move stopped the server in its place"),
     )
     monkeypatch.setattr(
         hosting_model,
         "_starting_server",
-        lambda *_args, **_kwargs: pytest.fail("the follow restarted the page"),
+        lambda *_args, **_kwargs: pytest.fail("the move restarted the page"),
     )
 
-    vendoring_model.follow_copy(claimed, "fixture-server")
+    vendoring_model.move_server(claimed, "fixture-server")
 
     running = server_model.running_server(claimed)
     assert running is not None and running["server_id"] == "another-server"
-
-
-def test_a_follow_wakes_the_session_whose_server_it_left_stopped(claimed, monkeypatch):
-    """An update in place that changes the `SERVICE` shape leaves the new copy no
-    service record it can read, so its follow stops the server and can't bring it
-    back. Nothing reads the follow's output, so the session holding the page is
-    woken with what the follow noted, which names the `leaf server start` that
-    serves the page again."""
-    serving(claimed, available_loopback_port(), "session")
-    server_model.SERVICE.remove(claimed / "service.json")
-    cleanup_model.write_json(older_service(claimed), {"format": "leaf-service/0"})
-    # The server exits once the stop removes its record.
-    monkeypatch.setattr(
-        hosting_model.time,
-        "sleep",
-        lambda _seconds: leases_model.release_lease(HELD_LEASES.pop()),
-    )
-
-    vendoring_model.follow_copy(claimed, "fixture-server")
-
-    assert not leases_model.lock_is_held(claimed / "server.lock")
-    stopped = Finding("server-stays-stopped", values={"page": str(claimed)})
-    assert agent_queue_model.waking("s1") == [str(stopped)]
 
 
 def another_start(page_dir: Path, port: int) -> None:

@@ -3,7 +3,6 @@ task between turns through `codex queue` or the desktop app, how each is confirm
 page, the website's App Server turns, and the adapter process's lifetime."""
 
 import html
-import itertools
 import json
 import os
 import re
@@ -69,11 +68,13 @@ from leaf.commands import codex_run as codex_run_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
+from leaf.commands import reconnect as reconnect_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
+from leaf.source import layer as layer_model
 
 # The task whose adapter a test runs in its own process.
 CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
@@ -878,64 +879,6 @@ def test_an_adapter_that_cannot_reach_its_queue_releases_its_leases(monkeypatch)
 class _NextPass(BaseException):
     """Ends an adapter's loop from inside its retry boundary, which catches only
     `Exception`."""
-
-
-@pytest.mark.parametrize("replaced", [True, False], ids=["replaced", "unchanged"])
-def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
-    monkeypatch, tmp_path, installed_copy, replaced
-):
-    """Codex replaces its copy by moving it aside and renaming a new one into its
-    path. The adapter the old copy started reads no page after that: it starts its
-    successor through the new copy's launcher once its own leases are gone, while it
-    holds the start lock that keeps a claim from starting another adapter meanwhile,
-    and tries again when the successor refuses. An unreplaced copy goes on."""
-    root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
-    for directory in (".git", ".venv"):
-        (root / directory).mkdir(parents=True)
-    installed_copy(root)
-    monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
-    monkeypatch.setattr(
-        codex_run_model, "held_pages", lambda _session: [tmp_path / "page"]
-    )
-    monkeypatch.setattr(codex_run_model, "retry_delay", lambda _failures: 0)
-    passes = itertools.count()
-
-    def maybe_replace(_watch, _offers):
-        if next(passes):
-            if replaced:
-                pytest.fail("the adapter went on after Codex replaced its copy")
-            raise _NextPass
-        if replaced:
-            root.rename(tmp_path / "replaced")
-            (root / ".git").mkdir(parents=True)
-        return True
-
-    monkeypatch.setattr(codex_run_model, "adapter_pass", maybe_replace)
-    refusals = iter([Refused("the new copy's adapter could not reach Codex")])
-    started = []
-
-    @contextmanager
-    def starting(arguments, *, harness, launcher, **_options):
-        start_lock = codex_adapter_model.adapter_start_lock_path(harness.session)
-        assert leases_model.lock_is_held(start_lock)
-        assert not leases_model.adapter_is_live(harness.session)
-        assert not leases_model.wait_is_live(None, harness.session)
-        started.append((arguments, launcher))
-        if refusal := next(refusals, None):
-            raise refusal
-        yield {}
-
-    monkeypatch.setattr(codex_adapter_model, "starting_detached", starting)
-    if not replaced:
-        with pytest.raises(_NextPass):
-            codex_run_model.run_adapter(CODEX_TASK, "codex")
-        assert started == []
-        return
-    assert codex_run_model.run_adapter(CODEX_TASK, "codex") == 0
-    launcher = (root / "bin" / "leaf").resolve()
-    task = harness_model.harness_argument(CODEX_TASK)
-    arguments = ["codex", "run", "--codex-path", "codex", "--harness", task]
-    assert started == [(arguments, launcher)] * 2
 
 
 @pytest.mark.parametrize("answered", [True, False])
@@ -2706,3 +2649,37 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         == len(context.encode())
     )
     assert "working on thing" in context
+
+
+def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(
+    codex_claimed_page, codex_env, tmp_path, spawn, monkeypatch
+):
+    """After an update in place, the adapter the old copy started goes on carrying
+    input until the task's next prompt, whose hook starts this copy's. The old one has
+    ended by the time the new one holds the task, so two copies never both offer it
+    input. A prompt under the same copy keeps its adapter."""
+    program, log = fake_codex_cli(tmp_path)
+    environment = codex_env | {
+        "CODEX_THREAD_ID": "codex-thread",
+        "FAKE_CODEX_LOG": str(log),
+    }
+    old = spawn_codex_adapter(spawn, program, env=environment)
+    monkeypatch.setenv("PATH", f"{program.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_CODEX_LOG", str(log))
+    lease = leases_model.adapter_lease_path("codex-thread")
+
+    reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+    assert old.poll() is None
+
+    updated = {**json.loads(lease.read_bytes()), "commit": "0a0a0a0a0a0a"}
+    lease.write_text(json.dumps(updated))
+    reconnect_model.serve_again(CODEX_TASK, time.monotonic(), None)
+    assert old.wait(timeout=STATED_TIMEOUT) == 0
+    assert leases_model.adapter_is_live("codex-thread")
+    assert layer_model.is_running_leaf(json.loads(lease.read_bytes()))
+    sessions_model.end_session("codex-thread")
+    wait_for(
+        lambda: leases_model.adapter_is_live("codex-thread"),
+        lambda live: not live,
+        failure="the new adapter outlived its session",
+    )

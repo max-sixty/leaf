@@ -912,7 +912,7 @@ def test_nothing_the_check_finds_wakes_the_agent(
     done = take_answer("s1", json.dumps(answer), question["basis"])
     assert agent_queue_model.queued("s1") == done["told"]
     assert len(done["told"]) == 2
-    assert (agent_queue_model.waking("s1"), nudged) == ([], [])
+    assert nudged == []
     hook(capsys, "UserPromptSubmit", "p2")
     assert agent_queue_model.queued("s1") == []
 
@@ -990,7 +990,6 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     done = take_answer("s1", _stale(page, words, replacement), question["basis"])
     assert done["changed"] == [{"page": str(page), "old": old, "new": new}]
     assert done["wrote"] == []
-    assert agent_queue_model.waking("s1") == []
     assert shown in _reads(claimed)
     assert (
         f'Leaf\'s turn-end check changed "{old}" to "{new}" in {page}/index.html '
@@ -1052,7 +1051,6 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
         f"({MOVED.rstrip('.')}). Revert or edit it if wrong, and carry it into any "
         f"file you build this page from.\nThe repair left this undone: {undone}"
     ]
-    assert agent_queue_model.waking("s1") == []
     assert done["told"][0] in hook(capsys, "PostToolBatch")
     [noted] = read_observations(claimed, types=("page_repair",))
     assert (noted["run"], noted["outcome"]) == (step["id"], "changed")
@@ -1100,7 +1098,6 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     assert f"at revision {revision} and couldn't read what came of it" in line
     assert str(revision_path(Path(step["basis"]["page"]), revision)) in line
     assert line in agent_queue_model.queued("s1")
-    assert agent_queue_model.waking("s1") == []
 
     hook(capsys, "UserPromptSubmit", "p2")
     later = turn_end_check_model.take_answer("s1", _unfixed(page), question["basis"])

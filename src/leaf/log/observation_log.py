@@ -39,17 +39,17 @@ to the host clock; observed_at and monotonic_ms belong to one browser tab.
 A page's trace says which control was used and when, and leaves out what was typed,
 pasted or selected and every word of the page: the writer holds each browser row to the
 fields the batch schema's `kept` lists (`kept`), as leaf.page's Worker does. Rows Leaf
-itself writes can quote what the agent wrote or an error said, and never an unsent
-draft. The key `full_trace = true` in the user's settings (`machine.SETTINGS`), for
-debugging Leaf, keeps browser rows whole, except a password field's characters, which
-the browser leaves out also after a show-password toggle but not in a closed shadow
-root (`transport/interaction-log.js`). Each batch reads the setting, so a change
+itself writes can quote what the agent wrote or an error said, but no unsent draft.
+For debugging Leaf, the key `full_trace = true` in the user's settings
+(`machine.SETTINGS`) keeps browser rows whole. Even then the browser leaves out a
+password field's characters, also after a show-password toggle, except in a closed
+shadow root (`transport/interaction-log.js`). Each batch reads the setting, so a change
 applies from the next one.
 
 `expire_observations` runs as each page server starts, and deletes from every page the
 state home knows each trace file last written over `KEPT_DAYS` ago, unless `full_trace`
-is set. A file holds one UTC day's rows at most, so every row goes within a day of that
-age. A row written while nothing starts a server stays until something does.
+is set. A file holds one UTC day's rows at most, so the first server to start once a row
+is `KEPT_DAYS` and a day old deletes it.
 
 The writer renames `observations.jsonl` into `observations/` under its lock, once the
 file reaches `MAX_OBSERVATIONS_BYTES` or at the first write of a new day, and compresses

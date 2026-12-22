@@ -170,7 +170,7 @@ def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
         "values": {"filters": '{"region":"ap-south-1"}'},
         "instruction": instruction,
     }
-    playground.get_by_role("button", name="Undo send").click()
+    playground.get_by_role("button", name="Withdraw choice").click()
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(field).to_have_value("ap-south-1")
 
@@ -655,7 +655,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     }
 
     sent = action["detail"]["values"]
-    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
     )
@@ -667,7 +667,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     # The playground keeps the words typed in its fields, so none join the page's draft.
     expect(panel_field(page)).to_have_js_property("value", "")
     sent = action["detail"]["values"]
-    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
     )
@@ -688,12 +688,12 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     )
     with sending(page, "the refused withdrawal"):
-        playground.get_by_role("button", name="Undo send").click()
-    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
+        playground.get_by_role("button", name="Withdraw choice").click()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
     with sending(page, "withdraw the playground choice"):
-        playground.get_by_role("button", name="Undo send").click()
+        playground.get_by_role("button", name="Withdraw choice").click()
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
@@ -877,7 +877,7 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     with page.expect_request("**/api/event"):
         choose.press("Enter")
     holding(page, held, 1, "the playground choice")
-    expect(choose).to_have_accessible_name("Undo send")
+    expect(choose).to_have_accessible_name("Withdraw choice")
     expect(choose).to_be_enabled()
     expect(choose).not_to_have_attribute("aria-busy", "true")
     expect(choose).to_be_focused()
@@ -1281,9 +1281,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     # workspace; a pointer press at the button's visible middle reaches it all the
     # same.
     choose.click()
-    expect(choose).to_have_accessible_name("Undo send")
+    expect(choose).to_have_accessible_name("Withdraw choice")
     round_trip(page)
-    expect(choose).to_have_accessible_name("Undo send")
+    expect(choose).to_have_accessible_name("Withdraw choice")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == values
 
 
@@ -1601,7 +1601,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     with sending(page, "the second answer"):
         page.get_by_role("button", name="Send changes").click()
     with sending(page, "the withdrawal"):
-        page.get_by_role("button", name="Undo send").click()
+        page.get_by_role("button", name="Withdraw choice").click()
     expect(note).to_have_value("Before the ferry changes over")
     expect(note).to_have_attribute("data-lf-playground-changed", "")
     says(
@@ -1681,7 +1681,7 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
     pounds.fill("3500")
     with sending(page, "the answer"):
         send()
-    expect(page.get_by_role("button", name="Undo send")).to_be_visible()
+    expect(page.get_by_role("button", name="Withdraw choice")).to_be_visible()
     assert actions(serve.page_dir)[-1]["detail"]["values"]["pounds"] == 3500
 
 
@@ -1718,9 +1718,9 @@ def test_a_page_script_can_send_the_form_as_its_fields_change(browser, serve):
     assert [values["note"] for values in chosen()] == ["", "Nobody uses it"]
     page.reload()
     wait_until_ready(page)
-    expect(page.get_by_role("button", name="Undo send")).to_be_visible()
+    expect(page.get_by_role("button", name="Withdraw choice")).to_be_visible()
     with sending(page, "the withdrawal"):
-        page.get_by_role("button", name="Undo send").click()
+        page.get_by_role("button", name="Withdraw choice").click()
     expect(page.get_by_role("button", name="Send changes")).to_be_visible()
     page.reload()
     wait_until_ready(page)

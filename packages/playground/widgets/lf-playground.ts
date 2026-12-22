@@ -17,7 +17,7 @@
  * draws nothing of its own for it:
  * - A submit button with a `name` is an answer: it keeps its words, reads pressed while
  *   its value is the choice in force, and a second press takes that back. One with no name
- *   is an action, which reads Undo send once pressed, and Send changes once a setting has
+ *   is an action, which reads Withdraw choice once pressed, and Send changes once a setting has
  *   moved on from what it sent.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset straight after it cleared the form. Otherwise it resets.
@@ -97,7 +97,7 @@ const ONE_PRESS = [
 const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
 const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
 // What a press does instead of the author's words for it, once a choice stands.
-const UNDO_SEND = "Undo send";
+const WITHDRAW = "Withdraw choice";
 const SEND_CHANGES = "Send changes";
 const UNDO_CHANGES = "Undo changes";
 const UNDO_RESET = "Undo reset";
@@ -1112,7 +1112,7 @@ const hearing = (
               },
               { signal },
             );
-          // The button that reads Undo send takes the choice back rather than sending
+          // The button that reads Withdraw choice takes the choice back rather than sending
           // the form. The browser itself also presses it for Enter in a field, with no
           // click count and focus still in the field, which asks for neither.
           host.addEventListener(
@@ -1750,7 +1750,7 @@ export const Playground = Html.component({
       const stands = standsOn(node);
       return node?.attrs.name
         ? null
-        : (refused ?? (stands && (stands === "chosen" ? UNDO_SEND : SEND_CHANGES)));
+        : (refused ?? (stands && (stands === "chosen" ? WITHDRAW : SEND_CHANGES)));
     };
     const ready = (node: SourceElement | undefined) =>
       Boolean(
@@ -1784,7 +1784,7 @@ export const Playground = Html.component({
             commits: true,
             title:
               saysOn(first) ??
-              (standsOn(first) === "chosen" ? UNDO_SEND : labelOf(first)),
+              (standsOn(first) === "chosen" ? WITHDRAW : labelOf(first)),
             when: ready(first),
             message:
               standsOn(first) === "chosen"
@@ -1918,7 +1918,7 @@ export const Playground = Html.component({
                           ...face(node, "commit"),
                         },
                         said,
-                        laidOut && !node.attrs.name ? [UNDO_SEND, SEND_CHANGES] : [],
+                        laidOut && !node.attrs.name ? [WITHDRAW, SEND_CHANGES] : [],
                       );
                     },
                   ),

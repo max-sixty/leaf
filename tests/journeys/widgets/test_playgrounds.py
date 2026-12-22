@@ -176,7 +176,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
             "button => button.click()"
         )
     holding(page, held, 1, "the query configuration")
-    expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
     field.fill("unsent-region")
     expect(playground.get_by_role("button", name="Send changes")).to_be_visible()
     field.press("ArrowLeft")
@@ -233,7 +233,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
             "place": ["input#region-filter"],
         },
     )
-    expect(playground.get_by_role("button", name="Undo send")).to_be_enabled()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
     billing = playground.get_by_role("radio", name="Billing", exact=True)
     billing.click()
     expect(playground.get_by_role("button", name="Send changes")).to_be_enabled()
@@ -241,11 +241,11 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     undo(page)
     expect(billing).not_to_be_checked()
     expect(field).to_have_value("chosen-region")
-    expect(playground.get_by_role("button", name="Undo send")).to_be_enabled()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
     page.reload()
     wait_until_ready(page)
     expect(field).to_have_value("chosen-region")
-    expect(playground.get_by_role("button", name="Undo send")).to_be_enabled()
+    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
 
     # A refused choice leaves the configuration the user sent in the controls, to
     # send again, while the earlier choice stays decided.

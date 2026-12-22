@@ -304,7 +304,7 @@ test("an answer keeps its words and reads pressed, and an action says what a pre
   const action = "<button>Use it</button>";
   start({ seats: "3" }, action)
     .expect(Locator.className("lf-playground-says"))
-    .toHaveText("Use itUndo send");
+    .toHaveText("Use itWithdraw choice");
   start({ seats: "9" }, action)
     .expect(Locator.className("lf-playground-says"))
     .toHaveText("Use itSend changes");

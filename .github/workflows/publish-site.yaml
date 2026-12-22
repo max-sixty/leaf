@@ -107,6 +107,7 @@ jobs:
       - name: Save them for the next deploy
         uses: actions/upload-artifact@v7
         continue-on-error: true
+        timeout-minutes: 5
         with:
           name: site-assets-${{ env.LEAF_SITE_RELEASE }}
           path: .tmp/site-assets.tar.zst
@@ -117,6 +118,7 @@ jobs:
       - name: Carry the live release's files
         id: carry
         continue-on-error: true
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run leaf-dev site carry

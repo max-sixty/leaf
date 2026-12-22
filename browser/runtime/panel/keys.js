@@ -215,8 +215,8 @@ export function createPanelKeys(
   // already folds it, so the menu leaves the row out. A listener hears the panel go, or
   // come back, which nothing else says to them.
   function page(get          )        {
-    const { anchored, canClose, leafCloses, ...row } = panelRow(get);
-    const folded = anchored ? row.folded : get(panelRestAtom) === "mark";
+    const { anchored, canClose, folded: rowFolded } = panelRow(get);
+    const folded = anchored ? rowFolded : get(panelRestAtom) === "mark";
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+m"),

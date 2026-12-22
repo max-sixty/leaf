@@ -152,11 +152,12 @@ export function createWritingResume({
     if (host) return host.holds ? host.holds(ctx) : true;
     return hasEditorsForContext(ctx);
   };
-  // Names no place that holds the words, since Threads lists no draft of a widget's, and
-  // says "any", since another tab may have sent or discarded them.
+  // What the user most needs comes first, since the panel's row cuts a long line. It names
+  // no place that holds the words, since Threads lists no draft of a widget's, and
+  // promises only unsent ones, since another tab may have sent or discarded them.
   const refuse = () =>
     getService(Errors).raiseError(
-      `This draft can't be edited ${runtime.showsActive ? "here" : "on this version"}. Any unsent words are kept.`,
+      `Unsent words are kept, but can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
     );
   const resume = () => {
     const place = currentWritingPlace();

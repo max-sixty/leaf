@@ -821,9 +821,7 @@ def test_a_comment_box_s_ring_stands_over_an_error_about_it(browser, serve):
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
-    raised_errors.raise_about(
-        field, "This draft can't be edited here. Any unsent words are kept."
-    )
+    raised_errors.raise_about(field, "Unsent words are kept, but can't be edited here")
     expect(page.locator(".lf-anchored-comment-box .lf-compose-error")).to_be_visible()
     rendered(page)
     drawn = rings_drawn(page)

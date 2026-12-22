@@ -1214,11 +1214,9 @@ export const Deck = Html.component({
         h.p.children(
           left
             ? `${counted(left, "card")} waiting on me.`
-            : reading?.cards.some((card) => card.mark === "agent")
+            : reading
               ? "Nothing waiting on me."
-              : reading
-                ? "All cards answered."
-                : "",
+              : "",
         ),
         actionPress(
           h,

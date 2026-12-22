@@ -85,7 +85,8 @@ export function createLeaf(field                                ) {
     else openDoor(door);
   }
 
-  // What a press does (`press`), as the icon's name and the list of keys say it.
+  // What a press does (`press`), as the list of keys says it, and the icon's name too
+  // unless its view stands open (`face`).
   function pressName(get          ) {
     const { anchored, folded, leafCloses } = panelRow(get);
     const door = opens(get);
@@ -102,6 +103,7 @@ export function createLeaf(field                                ) {
     const { anchored, folded, leafCloses } = panelRow(get);
     const { onUser, news, kept } = get(marks);
     const status = panelStatus(get);
+    // Over an open view the icon keeps the view's name, since `expanded` says it is open.
     const name = anchored || !leafCloses ? pressName(get) : LEAF_PRESSES[opens(get)];
     const counts = [
       onUser && `${onUser} waiting on me`,

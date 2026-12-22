@@ -1765,8 +1765,7 @@ def thread_reply(
     answer, --done and --no-reply need its reference. Add --resolve with --done,
     --no-reply, or PAGE MESSAGE to resolve the thread atomically. The reply
     activates your saved source, checked as `page check` checks it without a
-    browser. The Leaf skill's references/threads.md says which to use and what
-    each leaves.
+    browser.
     """
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check

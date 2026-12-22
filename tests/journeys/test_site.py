@@ -705,7 +705,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
         {
             "version": version,
             "revision": revision,
-            "url": f"/examples/{name}/versions/v{version}.html",
+            "url": f"/versions/v{version}.html",
         }
         for version, revision in sorted(mappings.items())
     ]
@@ -714,14 +714,13 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     current = site_page.served_versions(page, "api/state")
     assert current["active"]["revision"] == mappings[2]
     assert current["active"]["version"] == 2
-    assert current["active"]["url"].startswith(
-        f"/examples/{name}/revisions/r{mappings[2]}-"
-    )
+    assert current["active"]["url"].startswith(f"/revisions/r{mappings[2]}-")
     assert current["active"]["label"] == "v2"
     assert current["versions"] == versions
 
     expect(panel_menu(page, "versions").locator(".lf-fp-version")).to_have_count(2)
-    compare_with(page, 1)
+    with page.expect_request(f"{url}versions/v1.html"):
+        compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)
 
     panel_menu(page, "versions").locator(

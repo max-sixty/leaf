@@ -17,6 +17,7 @@ from interact_support import (
     STATED_TIMEOUT,
     TOKEN,
     check_findings,
+    declare_data_input,
     fetch,
     lock_contention,
     read_page_data,
@@ -580,12 +581,7 @@ def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path
     """A widget input reading another contract than a file's draws nothing from it, so
     `page check` refuses markup that binds a file's id there, and the widget's
     construction says the input has no value it can draw."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "</main>",
-            '<p><lf-num id="count-num" source="count" run="r1">3</lf-num></p>\n</main>',
-        )
-    )
+    declare_data_input(page_dir, "count", {"type": "number"}, activate=False)
     target = tmp_path / "count.txt"
     target.write_text("3\n")
     bind_file(page_dir, "count", target)
@@ -596,11 +592,11 @@ def test_an_input_of_another_contract_can_t_take_a_bound_file(page_dir, tmp_path
     ]
 
     registry = read_page_registry(page_dir).registry
-    measurement = input_readings(
-        {"id": "count-num", "source": "count", "run": "r1"},
-        registry["lf-num"],
+    reading = input_readings(
+        {"id": "test-data", "source": "count"},
+        registry["lf-test-data"],
         read_page_data(page_dir),
         page_dir,
         bound_paths(page_dir),
-    )["measurement"]
-    assert (measurement["available"], "value" in measurement) == (False, False)
+    )["data"]
+    assert (reading["available"], "value" in reading) == (False, False)

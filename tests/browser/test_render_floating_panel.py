@@ -3310,6 +3310,70 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
+def test_a_package_s_reply_part_alone_says_what_its_thread_s_parts_hold(
+    browser, serve
+):
+    """A package's reader drawing a thread's reply part and none of its messages says
+    what the thread's parts hold back beside the box, where a message part's head would
+    say it, and a press on the notice shows it."""
+    url = serve(
+        LONG_PAGE.replace(
+            "</main>",
+            '<lf-switching-reader id="reader" style="position: fixed; inset: 0 0 auto auto; width: 320px"></lf-switching-reader></main>',
+        ),
+        layer_registry={"lf-switching-reader": _reader_entry("lf-switching-reader")},
+        layer_widgets={"lf-switching-reader.js": SWITCHING_READER},
+    )
+    root = panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    reader = page.locator("#reader")
+    reader.locator(".switch-reply").click()
+    expect(reader.locator(".reply-slot leaf-text")).to_be_visible()
+    expect(reader.locator(".lf-msg")).to_have_count(0)
+    rendered(page)
+    agent_said(serve.page_dir, root, "Forty-eight hours covers the first cohort.")
+    told(page)
+    notice = reader.locator(".reply-slot").get_by_role("button", name="1 new", exact=True)
+    expect(notice).to_be_visible()
+    notice.click()
+    expect(notice).to_have_count(0)
+
+
+def test_a_page_drawing_its_own_annotations_shows_its_threads_in_its_reader(
+    browser, serve
+):
+    """A page that draws its own annotations (`data-annotations="page"`) draws no
+    margin, and a package's reader (`PrimaryReader`) shows its threads in the page's own
+    layout: `t` lands in the reader's card of the thread, and the panel opens no view
+    of it."""
+    url = serve(
+        PAGE_ANNOTATED.replace(
+            "</main>", '<lf-whole-reader id="reader"></lf-whole-reader></main>'
+        ),
+        layer_registry={"lf-whole-reader": _reader_entry("lf-whole-reader")},
+        layer_widgets={"lf-whole-reader.js": WHOLE_READER},
+    )
+    panel_comment(
+        serve.page_dir,
+        "Should the rollout pause on Fridays?",
+        anchor={"element": "p3", "quote": "Paragraph 3."},
+    )
+    page = floating(browser, url)
+    reader = page.locator("#reader")
+    expect(reader.locator(".lf-page-thread .lf-msg")).to_contain_text(
+        "Should the rollout pause"
+    )
+    expect(page.locator(".lf-margin-entry")).to_have_count(0)
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    page.wait_for_function("() => window.revealed?.length === 1")
+    page.wait_for_function(
+        "() => document.querySelector('#reader .lf-page-thread')"
+        "?.contains(document.activeElement)"
+    )
+    expect(page.locator(panel_view("thread"))).to_have_count(0)
+
+
 # A `PrimaryReader` that offers one thread's parts more than once.
 OVERLAPPING_READER = (WIDGET_FIXTURES / "overlapping-reader.js").read_text()
 
@@ -3318,18 +3382,15 @@ OVERLAPPING_READER = (WIDGET_FIXTURES / "overlapping-reader.js").read_text()
     ("layout", "drawn"),
     [
         ("whole-first", {"a": "thread", "b": None}),
-        ("message-first", {"a": "message", "b": None}),
+        ("message-first", {"a": None, "b": "thread"}),
         ("twice", {"a": "message", "b": None}),
     ],
 )
-def test_a_reader_draws_each_part_of_a_thread_once_where_it_first_offers_it(
-    browser, serve, layout, drawn
-):
+def test_a_reader_draws_each_part_of_a_thread_once(browser, serve, layout, drawn):
     """A package's reader that offers a thread's parts more than once gets each drawn
-    once, in the first place its view offers it: a whole thread draws every part of the
-    thread, so a message of it offered after the whole thread draws nothing, and a whole
-    thread offered after a message of it draws nothing either; a message offered twice
-    draws in its first place."""
+    once: a whole thread draws every part of the thread, so a message of it draws
+    nothing wherever the view offers it, and a message offered twice draws in one
+    place."""
     url = serve(
         LONG_PAGE.replace(
             "</main>",

@@ -8,44 +8,22 @@ agent's own list.
 
 ## What a question holds
 
-Make each question self-contained, so the user can decide from it alone, without
-recalling the conversation or reading your notes. Say why the choice arises, what each
-option leads to in a case the user can picture, and what each costs, including the one
-you recommend, so they could reach your recommendation or turn it down for reasons the
-question gives. Find out what an option does before asking. Beside each pull request,
-issue, or commit the question mentions, describe what it does in words the user uses:
-title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
+Ask what only the user can decide: a choice whose outcomes they, or the people they
+serve, would notice and could want differently, or a step that can't be undone. Settle
+the rest yourself, and say what you chose.
 
-Each option is a result the user can pick, so its title says what choosing it does to
-the subject, including keeping today's behavior: “Generate shared types” and “Keep
-handwritten types”, rather than “Accept” and “Not now”. Write titles in your own voice
-(“I” is you, “you” is the user: “Keep your wording”, not “Keep my wording”); keep quoted
-text verbatim. Where options differ only in a value (such as retention length), state its
-cost once above them so each title can be the whole option. Make options scannable via
-short `.lf-tag` chips (a word or two, such as “2 days”), adding prose only for
-consequences neither title nor chips show. Order options along the subject (such as
-today's behavior to largest change) and keep that order in any comparison table or
-labels; keep a recommended option in its natural place (see the asking widget's registry
-entry for card titles, recommendation marks, and multi-column layout). Refer to options
-in prose by title (“I'd keep handwritten types”) rather than position or letter.
+Say why the choice arises, what each option would change in a case the user can picture,
+and what it costs. Work that out from the code, since notes rarely say it and it can
+change which option is best. Put the code's names, line counts and timings behind a
+disclosure.
 
-Let the user judge each option by its result rather than a description of it, on plans
-and work-item lists too: an operable interaction, a drawing of the arrangement or
-mechanism in the same frame as the other options, a capture of today beside the change
-with the fault marked, wording as it would appear, or a code diff before and after.
-Leave non-visual choices (such as a refactor) in words, and vary only what the choice
-changes. When comparing current behavior against a proposed change (accept-or-reject or
-a recommended fix with alternatives), lead the question's group above the options with
-one aligned comparison naming each side by its state, instead of splitting current and
-proposed into separate option cards. Use a before-and-after capture pair when both
-states are captured, or today's capture beside a concrete sketch when it is not built
-yet. Keep alternative variants, diagnostic captures, and deeper tradeoffs out of that
-primary view (`authoring-evidence.md`, "Interactive and visual evidence"), and show any
-concrete visual downside visually rather than in prose alone. For distinct designs or
-alternatives, put each option's own examples (its picture, capture table, or wording)
-inside that option, where the user picks it, showing today in the option that keeps it
-(or above the options when none does); give multi-capture option tables the same columns
-in the same order (`authoring-evidence.md`, "Source files and media").
+Let the user judge each option by its result rather than a description of it, whether
+the change shows on a screen or only in how the code behaves: something to operate, a
+drawing of what happens under each option in the same case, a capture, the wording as it
+would appear, or a diff for someone who works in that code. Put each option's own picture
+inside that option, and vary only what the choice changes. Show a proposed change beside
+today, above the options. The asking widget's registry entry covers card titles, the
+recommendation mark and columns.
 
 When the user tries the options by operating them, such as stepping each through the same
 states or dragging a width across a threshold, let the control that tries an option also
@@ -70,12 +48,10 @@ for a pick"), or on the page for a recorded decision. Each asking widget puts on
 On Me (a multi-step choice holds partial state until Done, and an empty selection can
 still be complete).
 
-Ask when it costs the user least: pair a quick follow-on question with the decision it
-depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options
-depend on an open answer. Give independent proposals their own accept/reject choices
-beside their cases (a single batch choice works only for clear-cut proposals when it says
-why each is clear-cut). Use a multi-pick control only when picks interact, such as a cap
-on how many.
+Leave out a question that only one answer to an open question would raise. Give
+independent proposals their own accept/reject choices beside their cases (a single batch
+choice works only for clear-cut proposals when it says why each is clear-cut). Use a
+multi-pick control only when picks interact, such as a cap on how many.
 
 Retire a document question once it stops mattering by removing its widget or updating its
 attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options`;

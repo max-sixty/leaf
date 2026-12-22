@@ -50,10 +50,12 @@ than a widget bent to it.
 Give the user's questions and changes of direction priority, and keep the page current.
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
-The user looks to their On Me list for what needs them, so everything waiting on them is
-a question there, whether or not your next step depends on it. A widget that asks puts
-itself on the list, and you register anything else before a page heading, a chat open item
-or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
+The user looks to their On Me list for what needs them. Put there what only they can
+decide, as a question they can answer from the page alone without having read the code:
+what they, or the people they serve, would see happen under each choice, in everyday
+words. A widget that asks puts itself on the list, and you register anything else before a
+page heading, a chat open item or a `needs input:` line mentions it
+(`references/conversation-loop.md`, "The On lists").
 
 ## Author the page
 

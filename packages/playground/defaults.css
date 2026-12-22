@@ -116,10 +116,13 @@ lf-playground {
       white-space: nowrap;
     }
   }
-  /* The sentence's own line says it, so Undo stands alone. */
-  &[data-lf-playground-note="said"] > .lf-chrome > span,
+  /* The sentence's own line says it, so Undo stands alone, except in a row that says it
+   * for the sentence. */
+  &[data-lf-playground-note="said"] > .lf-chrome > span {
+    display: var(--lf-playground-row-says, none);
+  }
   &[data-lf-playground-note="said"]:not(:has(button)) {
-    display: none;
+    display: var(--lf-playground-row-says, none);
   }
 }
 /* A form sent whole has nothing for its button to do, so the note stands in the button's
@@ -416,6 +419,8 @@ lf-playground[controls] {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :where(.lf-playground-sends) {
+    /* At the footer's start, so the sentence beside it grows without moving the buttons. */
+    align-self: start;
     display: flex;
     flex-wrap: wrap;
     gap: var(--lf-sp-2);
@@ -436,17 +441,16 @@ lf-playground[controls] {
     inline-size: 0;
     min-inline-size: 100%;
     block-size: calc(1lh + 4px);
-    margin-block: calc(-1 * var(--lf-sp-2)) 0;
+    margin-block-start: calc(-1 * var(--lf-sp-2));
+    margin-block-end: 0;
     font: var(--lf-font-small);
 
-    &[data-lf-playground-note="none"],
+    &[data-lf-playground-note="none"] {
+      visibility: hidden;
+    }
     &[data-lf-playground-note="said"]:not(:has(button)) {
       display: block;
-      visibility: hidden;
-
-      & > .lf-chrome > span {
-        display: block;
-      }
+      visibility: var(--lf-playground-row-shows, hidden);
     }
   }
   /* The line keeps its room while the note stands in the button's. */
@@ -571,6 +575,8 @@ lf-playground[controls] {
         padding: var(--lf-sp-2) var(--lf-sp-3);
         background: var(--lf-ground);
         box-shadow: 0 -8px 8px var(--lf-ground);
+        --lf-playground-row-says: block;
+        --lf-playground-row-shows: visible;
       }
       :where(.lf-playground-sends > [data-lf-playground-submit]) {
         flex: 1 1 6.5rem;
@@ -579,16 +585,6 @@ lf-playground[controls] {
        * choice stands, and the sentence doesn't. */
       :where(lf-playground-output[data-lf-playground-lead])::before {
         display: none;
-      }
-      .lf-playground-sends
-        > .lf-playground-note[data-lf-playground-note="said"]:not(
-          [data-lf-playground-placed]
-        ) {
-        visibility: visible;
-
-        & > .lf-chrome > span {
-          display: block;
-        }
       }
       :where(lf-playground-output[data-lf-playground-lead]) {
         flex-basis: 100%;

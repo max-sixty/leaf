@@ -1811,7 +1811,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     )
     undo(page)
     says("✓ Sent")
-    page.locator(".lf-playground-undo").click()
+    page.locator(".lf-playground-undo").press("Enter")
     says("Not sent")
     expect(note).to_have_value("Before the clocks change")
     expect(page.get_by_role("button", name="Send it")).to_be_visible()
@@ -2573,7 +2573,7 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
                 f"""<style>#save {{ width: {width}; }}</style>
 <h1>Card</h1><lf-playground id="card" label="Which size?"><form>
 <label>Size <input name="size" value="3"></label>
-<div style="display: flex"><button id="save">Save</button><button type="reset">Start again</button></div>
+<div style="display: flex; flex-wrap: wrap"><button id="save">Save</button><button type="reset">Start again</button></div>
 {sentence.format(output)}</form></lf-playground><p id="after">After</p>""",
             )
         ),

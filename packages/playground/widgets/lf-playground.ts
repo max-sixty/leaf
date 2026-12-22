@@ -1254,8 +1254,9 @@ const hearing = (
     "click",
     (event) => {
       const { target, timeStamp, detail } = event;
-      if (!(target instanceof Element) || !ours(event)) return;
-      if (target.closest(`[${STANDING}]`) && detail) pressedAt = timeStamp;
+      // A key's press has no click count.
+      if (!detail || !(target instanceof Element) || !ours(event)) return;
+      if (target.closest(`[${STANDING}]`)) pressedAt = timeStamp;
       else if (
         target.closest(`[${PLACED}] button`) &&
         timeStamp - pressedAt < DOUBLE_MS
@@ -1519,23 +1520,23 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       };
       // The note takes focus from the button it stands in for, rather than Undo, which a
       // second Enter would press. The button takes it back as the note or its Undo goes.
-      let last: EventTarget | null = null;
-      let standing: { button: HTMLElement; placed: boolean } | null = null;
+      let at: Element | null = null;
+      let sender: HTMLElement | null = null;
+      let wasPlaced = false;
       const keepFocus = () => {
-        const before = standing;
-        const button = submitsOf(host).find((each) => each.getAttribute(STANDING));
         const note = host.querySelector<HTMLElement>(".lf-playground-note");
         const placed = !!note?.hasAttribute(PLACED);
-        standing = button ? { button, placed } : null;
-        const at = document.activeElement;
-        const lost =
-          at === document.body &&
-          last instanceof Element &&
-          !last.isConnected &&
-          last.matches(".lf-playground-note, .lf-playground-undo");
-        if (placed && note && at === button) focusDestination(note, "return");
-        else if (before && (lost || (before.placed && !placed && at === note)))
-          focusDestination(before.button, "return");
+        sender = submitsOf(host).find((each) => each.getAttribute(STANDING)) ?? sender;
+        const on = document.activeElement;
+        if (placed && note && on === sender) focusDestination(note, "return");
+        else if (wasPlaced && !placed && sender && on === note)
+          focusDestination(sender, "return");
+        wasPlaced = placed;
+      };
+      const follow = (now: Element | null, cause: string) => {
+        if (cause !== "drop") at = now;
+        else if (sender && at?.matches(".lf-playground-note, .lf-playground-undo"))
+          focusDestination(sender, "return");
       };
       // What the page shows of the words and the buttons, read again as either changes.
       const readPage = () => {
@@ -1591,9 +1592,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             () => queueMicrotask(() => signal.aborted || syncDom()),
             { signal },
           );
-          window.addEventListener("focusin", ({ target }) => (last = target), {
-            signal,
-          });
+          const stopFollowing = onCurrentLocation(follow);
           const stop = args.interactive
             ? hearing(host, {
                 signal,
@@ -1609,6 +1608,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             : () => {};
           return () => {
             controller.abort();
+            stopFollowing();
             stop();
           };
         }),

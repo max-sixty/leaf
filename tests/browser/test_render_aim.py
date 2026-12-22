@@ -399,7 +399,7 @@ def test_a_text_comment_chooses_above_when_the_page_has_more_room_there(browser,
             leaf_page(
                 "Comment above",
                 f'<div style="height: 100vh"></div><p id="passage">{passage}'
-                '</p><div style="height: 800px"></div>',
+                '</p><div style="height: 740px"></div>',
             )
         ),
     )

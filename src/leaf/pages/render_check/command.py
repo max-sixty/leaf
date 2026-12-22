@@ -7,10 +7,11 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import groupby
 from pathlib import Path
+from queue import SimpleQueue
 
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import PageSnapshot
@@ -20,6 +21,8 @@ from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.screens import ScreenFailed, save_opening, save_screens
 from leaf.pages.render_check.version import RenderReading, render_revision
 from leaf.serving.reader import read_reader
+from leaf.source.layer import LayerComposition
+from leaf.source.package import Package
 from leaf.source.render_probes import RENDER_VIEWPORT
 
 # Set to `fixed` by a caller whose verdicts must not depend on who viewed the page: the
@@ -110,24 +113,47 @@ class NoBrowser(Exception):
 
 
 def run_in_browser(read, engine: str = "chromium"):
+    """What `read` finds with the host's browser, launched for it (`starting_browser`)."""
+    with starting_browser(engine) as run:
+        return run(read)
+
+
+@contextmanager
+def starting_browser(engine: str = "chromium"):
     """Launch the host's browser, for `engine` where the host has it
-    (`browser.launch_browser`), and return what `read` finds with it, with the
-    browser's name, or raise `NoBrowser`. Leaf runs without a browser, and a page
-    reports its errors to its author whenever one draws it, so a host without one loses
-    the early reading and not the command.
+    (`browser.launch_browser`), beside the caller's block, and yield `run`, which the
+    block calls at most once: `run(read)` returns what `read` finds with the browser,
+    with the browser's name, or raises `NoBrowser`. The browser ends with that call, or
+    with a block that made none. Leaf runs without a browser, and a page reports its
+    errors to its author whenever one draws it, so a host without one loses the early
+    reading and not the command.
 
     Playwright runs on a thread of its own. Its sync API refuses a thread that already
     drives another instance or runs an event loop, and a command runs this from
-    whatever process called it, such as a test harness driving its own browser."""
+    whatever process called it, such as a test harness driving its own browser. It is
+    imported here first, since two threads importing at once can deadlock."""
+    import playwright.sync_api  # noqa: F401
+
+    reads: SimpleQueue = SimpleQueue()
     with ThreadPoolExecutor(1) as pool:
-        found = pool.submit(_launch, read, engine).result()
-    if isinstance(found, str):
-        raise NoBrowser(found)
-    return found
+        launched = pool.submit(_launch, reads.get, engine)
+
+        def run(read):
+            reads.put(read)
+            found = launched.result()
+            if isinstance(found, str):
+                raise NoBrowser(found)
+            return found
+
+        try:
+            yield run
+        finally:
+            reads.put(None)
 
 
-def _launch(read, engine):
-    """What `read` finds, with the browser's name, or why no browser ran it."""
+def _launch(awaited, engine):
+    """What the reading `awaited` waits for finds, with the browser's name, or why no
+    browser ran it. `awaited` returns None where the caller has none after all."""
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
@@ -154,7 +180,8 @@ def _launch(read, engine):
                 f"{browser_hint()}"
             )
         stack.callback(end_browser, browser)
-        return read(browser), browser_name
+        read = awaited()
+        return read and read(browser), browser_name
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,16 +267,18 @@ def _screens_json(screens: tuple[Path, list[tuple[Path, str]]]) -> dict:
 def browser_check(
     page_dir: Path,
     snapshot: PageSnapshot,
+    run,
     *,
     render: bool,
     screens: bool = True,
 ) -> BrowserCheck:
-    """Serve the candidate source once and, in one browser, the one `user_engine`
-    chooses, drawing in the scheme `user_scheme` chooses at the window
-    `desktop_viewport` chooses, run the page's own code (`page_code` says which errors
-    fail it), then, with `render`, the render invariants, saving the screens the author
-    reads where `screens` asks, including when there are findings. Each gate reads what
-    it can of a page an earlier one failed, so one check names every fault it can see.
+    """Serve the candidate source once and, in the browser that `run` reads in
+    (`starting_browser`), the one `user_engine` chooses, drawing in the scheme
+    `user_scheme` chooses at the window `desktop_viewport` chooses, run the page's own
+    code (`page_code` says which errors fail it), then, with `render`, the render
+    invariants, saving the screens the author reads where `screens` asks, including when
+    there are findings. Each gate reads what it can of a page an earlier one failed, so
+    one check names every fault it can see.
 
     A screen is taken of a ready page. A page that never got ready, for its code or for
     the render reading (`RenderReading.complete`, `not-ready`), ends the check before
@@ -309,8 +338,8 @@ def browser_check(
 
     with preview_server(page_dir, snapshot) as url:
         try:
-            (errors, reading, saved), browser_name = run_in_browser(
-                lambda browser: read(browser, url), user_engine(page_dir)
+            (errors, reading, saved), browser_name = run(
+                lambda browser: read(browser, url)
             )
         except NoBrowser as error:
             missed = [Finding("no-browser", values={"error": str(error)})]
@@ -353,7 +382,7 @@ class WidgetQuality:
         return reading
 
 
-def widget_quality(package: Path) -> WidgetQuality:
+def widget_quality(package: Package, composition: LayerComposition) -> WidgetQuality:
     """Read the widget quality checks (`widget_quality`) of the package's own
     widgets in the host's browser, then save the screens of them its author reads."""
     from playwright.sync_api import Error as PlaywrightError
@@ -367,9 +396,9 @@ def widget_quality(package: Path) -> WidgetQuality:
 
     def read(browser):
         try:
-            findings = widget_findings(browser, package)
+            findings = widget_findings(browser, package, composition)
             try:
-                return findings, save_example_screens(browser, package)
+                return findings, save_example_screens(browser, package, composition)
             except ScreenFailed as failed:
                 return [*findings, *failed.findings], None
         except UnreadablePage as error:

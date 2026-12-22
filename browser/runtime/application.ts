@@ -281,7 +281,7 @@ function createApplication({
     } catch (error) {
       getService(ServerClient).reportPageError(error, "optimistic presentation");
     } finally {
-      getService(Delivery).drain();
+      getService(Delivery).drain(entry);
     }
   }
 

@@ -545,44 +545,61 @@ def panel_status_cut(page: Page) -> None:
 def panel_errors(page: Page) -> None:
     """The Leaf menu opened by its error dot, over an error the user edited past in
     the field, so it waits unseen in the Errors list."""
-    raised_errors.raise_passed(page, "That writing place is unavailable")
+    raised_errors.raise_passed(page, "Unsent words are kept, but can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
     expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
 
 
+def without_news(page: Page) -> None:
+    """Reload the page without its news stream. A route can't end a stream the page
+    already holds, so one set after this reaches everything the page asks."""
+    page.route("**/api/news*", lambda route: route.abort())
+    page.reload()
+
+
 def panel_unreachable(page: Page) -> None:
-    """The panel's status once the server of a page its agent holds stops answering, a
-    report that the page is reconnecting on its own. An unheld page reports instead that
-    its agent left (activity-words.js, `pageStatus`), so the page first reads its agent
-    as here."""
+    """The panel's status once the server of a page its agent holds stops answering. An
+    unheld page reports it in the calm tone (activity-words.js, `pageStatus`), so the
+    page first reads its agent as here."""
 
     def held(route):
         response = route.fetch()
         state = response.json()
-        state["activity"]["presence"] = "here"
+        if "activity" in state:  # an answer leaves out what the page already holds
+            state["activity"]["presence"] = "here"
         route.fulfill(response=response, json=state)
 
     state = PageClient(served_page.get().address).state()
     state["activity"]["presence"] = "here"
     page.route("**/api/state*", held)
-    page.reload()
+    without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "Lost the connection"
-    )
+    expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
+
+
+def panel_unsent(page: Page) -> None:
+    """A comment sent while the server doesn't answer, which waits in this tab."""
+    panel_unreachable(page)
+    page.locator(".lf-fp-field leaf-text").click()
+    page.keyboard.insert_text("Could the second phase start in March?")
+    page.keyboard.press("ControlOrMeta+Enter")
+    expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_be_visible()
+    settle(page)
 
 
 def panel_refused(page: Page) -> None:
     """The panel's status once the server refuses this tab's key, which asks the user
     to open the page's link again."""
+    without_news(page)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
     page.route(
         "**/api/**",
         lambda route: route.fulfill(status=401, json={"error": "Key refused"}),
     )
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "This tab lost access"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("This tab lost access")
     )
 
 
@@ -892,9 +909,9 @@ def timeline_steps(page: Page) -> None:
 
 
 def timeline_step_list(page: Page) -> None:
-    """The step list under a timeline that compares two runs, one step past the
-    first, so it shows the current row between a past one and the steps ahead."""
-    page.locator("#race").get_by_role("button", name="Next").click()
+    """The step list under a timeline that compares two runs, at its second step, so
+    it shows the current row between two others."""
+    page.locator("#race").get_by_role("button", name="Next").click(click_count=2)
     page.mouse.move(0, 0)
     page.locator("#race .lf-timeline-steps").scroll_into_view_if_needed()
 
@@ -2710,7 +2727,8 @@ def error_about(page: Page, box: str) -> None:
     """An error about the anchored comment box `box` names, standing over its words: an error about
     the draft its field writes."""
     raised_errors.raise_about(
-        page.locator(f"{box} leaf-text"), "That writing place is unavailable"
+        page.locator(f"{box} leaf-text"),
+        "Unsent words are kept, but can't be edited here",
     )
     expect(page.locator(f"{box} .lf-compose-error")).to_be_visible()
 
@@ -4314,6 +4332,7 @@ STATES = (
     State("panel-status-cut", "review-a-plan", panel_status_cut),
     State("panel-errors", "review-a-plan", panel_errors, region=".lf-floating-panel"),
     State("panel-unreachable", "review-a-plan", panel_unreachable, region=PANEL),
+    State("panel-unsent", "review-a-plan", panel_unsent, region=PANEL),
     State("panel-refused", "review-a-plan", panel_refused, region=PANEL),
     State(
         "panel-errors-list",

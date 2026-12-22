@@ -74,7 +74,7 @@ def test_resident_flat_claim_updates_preserve_session_discovery(page_dir):
     record_claim(page, id="successor")
     # A delayed old alias is only a locator, never successor ownership in prior.
     prior_locator.parent.mkdir(exist_ok=True)
-    prior_locator.symlink_to(Path("..") / canonical.name)
+    prior_locator.symlink_to(page)
     assert claim_records("prior") == []
     assert [claim["id"] for claim in claim_records()] == ["successor"]
     successor_locator = claims.session_claims("successor") / canonical.name

@@ -14,8 +14,9 @@ One lifecycle record per session (`sessions.SESSION`) holds its **owner**, its c
 session that ended and is taken up again keeps its id and gets a new one. The owner is
 what keeps the session alive: a process, or something that outlives one, such as a
 background job's record or a desktop chat (`harness.owner_lives`). When a harness
-process exits, a session it owned ends. A session whose owner outlives the process only
-has its turn closed, and it goes on holding its pages (`sessions.end_harness_instance`).
+process exits, or says it has ended a session it owned, that session ends. A session
+whose owner outlives the process only has its turn closed, and it goes on holding its
+pages (`sessions.end_harness_instance`).
 
 A turn is opened by a prompt, by a host that starts turns through Codex's App Server, or
 by what Leaf reads in Codex's transcript, and takes the harness's own id for it where
@@ -192,12 +193,11 @@ it until the agent starts on it or answers.
 **Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
 An `ack` says the agent's side has it, and only then does the page's acknowledgement
 cursor move past it. Pi and Antigravity have the context once the hook returns, so the
-hook records both. Claude Code can still drop a hook's output when the user presses
-Escape, so its ack waits until its transcript shows the input, and input that never
-appears there becomes deliverable again. On Codex the agent acknowledges an inline
-delivery itself. A hook that can't show the model a whole delivery hands over a pointer,
-and reading it to the end with `leaf delivery read` acknowledges it
-(`agents/delivery.py`).
+hook records both. Claude Code and Codex can still drop a hook's output when the user
+interrupts, so their ack waits until the session's transcript shows the input, and input
+that never appears there becomes deliverable again. A hook that can't show the model a
+whole delivery hands over a pointer, and reading it to the end with `leaf delivery read`
+acknowledges it (`agents/delivery.py`).
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
 command noted, waits in the session's queue for its next prompt or tool boundary, or on
@@ -295,25 +295,30 @@ installing a new version of Leaf never frees a page by accident:
 
 - After a change to the lifecycle's shape, the session's next prompt starts a generation
   and serves its pages again.
-- After a change to the claim's shape, the session has no claim the new Leaf can read,
-  so nothing moves its pages to the new copy. Their servers go on under the old one, and
-  their input waits until the session runs `leaf page claim` on each.
+- After a change to the claim's shape, the session's next prompt, such as the one its
+  older copy's watch wakes it with, takes its pages back and serves them again
+  (`reconnect.to_serve`). The session's own links to its pages say which it holds
+  (`claims.pages_at_another_shape`). It takes back no page that another session claimed
+  since. Where the links leave the holder in doubt, or the page's service record changed
+  shape too, the page's input waits for a `leaf page claim`. Where the page protocol moved too, the prompt tells the agent to run
+  that.
 - A session that ended under the older Leaf left that Leaf's records standing, so its
   pages stay held until an agent's session takes each over.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the others
 for the session until `/reload-plugins`, so that a broken launcher is reported once. A
 failure of the follower, the process that lists the session's pages above the prompt,
-does the same (`hooks/claude-code.ts`). A page whose log this Leaf can't read pauses
-nothing: the hooks and watch skip it, and the prompt hook names it to the agent
-(`refusals.PageUnreadable`).
+does the same (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for
+a package that broke, pauses nothing: the hooks and watch skip it, and the prompt hook
+names it to the agent (`refusals.PageUnreadable`). A `leaf wait` given that page, or left
+with no other, refuses with its repair.
 
 ### A session's files
 
 Everything a session keeps in the state home's `sessions/` carries its key
 (`state.session_file`), so its end can remove its files at every shape
 (`sessions.end_session`). It leaves a file that some process holds a lock on, and a
-directory, such as Codex's delivery records, which is its owner's to remove. While a
+directory, which is its owner's to remove. While a
 claim on a page that still exists names the session, its files stay, because the page
 shows that session's last turn. Only what its hooks observed
 (`sessions.SESSION_RUNTIME`) goes. A session that never used Leaf leaves no file. A page

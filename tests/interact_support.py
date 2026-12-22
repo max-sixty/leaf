@@ -7,6 +7,7 @@ Run from the repo root:
 
 import difflib
 import fcntl
+import html
 import http.cookiejar
 import json
 import os
@@ -28,6 +29,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
+from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import packages_distributions, requires
@@ -52,8 +54,6 @@ from websockets.sync.server import serve as serve_websocket
 from websockets.sync.server import unix_serve as serve_unix_websocket
 
 from leaf.agents import agent_queue as agent_queue_model
-from leaf.agents import codex as codex_model
-from leaf.agents import codex_state as codex_state_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
@@ -68,7 +68,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
-from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.base.standing import collection
@@ -79,6 +78,7 @@ from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import thread_context as thread_context_model
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
@@ -94,6 +94,7 @@ from leaf.source import layer as layer_model
 from leaf.source import passages as passages_model
 from leaf.source import reading as reading_model
 from leaf.source import structure as structure_model
+from leaf.source.package import Package, read_package
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.revision_artifact import active_enclosing, read_artifact
@@ -107,6 +108,17 @@ PLUGIN_ROOT = ROOT
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
 # Widget modules a test serves in a package of its own making.
 WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
+# A widget that moves its authored children into its declared shadow tree as it mounts.
+SHADOW_STAGE = {
+    "lf-shadow-stage": {
+        "description": "A widget that stages its authored children in a shadow tree.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "markup",
+        "shadow": True,
+        "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
+    }
+}
+SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package
@@ -143,6 +155,19 @@ import sys
 
 from leaf.commands import cli as cli_model
 """
+
+
+def composed_sheet(path: Path, root: Path) -> str:
+    """One sheet of the package at `root` as a page receives it (`Package.sheet`)."""
+    name = path.relative_to(root).as_posix()
+    return read_package(root, (name,), ()).sheet(name)
+
+
+def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
+    """The package at `root` and the layer it composes, as `package check` hands them to
+    its render check."""
+    package = packages_model.existing_package(root)
+    return package, packages_model.check_package(package)
 
 
 def leaf(*args: object, **options) -> Result:
@@ -951,17 +976,11 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 ROUTE_ANSWERS = {
     r"/api/events": ("EventsResponse",),
     r"/api/drafts": ("DraftsResponse",),
-    r"/api/draft": ("DraftWriteResponse", "Refusal", "LayerResponse"),
-    r"/api/event": ("EventResponse", "Refusal", "LayerResponse"),
-    r"/api/samples": ("SampleResponse", "Refusal", "LayerResponse"),
-    r"/api/media": ("MediaResponse", "Refusal", "LayerResponse"),
-    r"/api/files/[^/]+": (
-        "FileSnapshot",
-        "null",
-        "StaleFile",
-        "Refusal",
-        "LayerResponse",
-    ),
+    r"/api/draft": ("DraftWriteResponse", "Refusal"),
+    r"/api/event": ("EventResponse", "Refusal"),
+    r"/api/samples": ("SampleResponse", "Refusal"),
+    r"/api/media": ("MediaResponse", "Refusal"),
+    r"/api/files/[^/]+": ("FileSnapshot", "null", "StaleFile", "Refusal"),
 }
 
 
@@ -2197,11 +2216,16 @@ def comment_once_served():
         thread.join(timeout=STATED_TIMEOUT)
 
 
-def entered_contexts(event_ids) -> list[str]:
+def entered_contexts(harness, event_ids) -> list[str]:
     """What a harness's record shows entered the model's context where the inputs
-    `event_ids` did (`Harness.entered_context`): one inline handover of them."""
+    `event_ids` did (`Harness.entered_context`): one inline handover of them, from the
+    pages its session holds."""
     events = [{"id": event_id} for event_id in sorted(event_ids)]
-    return [delivery_model.inline_context({"batches": [{"events": events}]})]
+    batches = [
+        {"page": str(page), "events": events}
+        for page in transaction_model.held_pages(harness.session)
+    ]
+    return [delivery_model.inline_context({"batches": batches})]
 
 
 class ContextRecord:
@@ -2233,7 +2257,9 @@ def context_record(monkeypatch):
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "entered_context",
-        lambda harness, payload, marker: entered_contexts(record.entered(harness)),
+        lambda harness, payload, marker: entered_contexts(
+            harness, record.entered(harness)
+        ),
     )
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
@@ -3120,24 +3146,66 @@ def app_server_fixture():
     )
 
 
-def codex_records(session_id: str) -> list[tuple[Path, dict]]:
-    """Each of the task's live delivery records, by the path its readers name it
-    (`codex.RECORD`), whose stem is its delivery id."""
-    directory = codex_state_model.delivery_dir(session_id)
-    return [
-        (path, files_model.read_json(codex_model.RECORD.file(path)))
-        for path in sorted(codex_model.RECORD.glob(directory))
-    ]
+class CodexRollout:
+    """A Codex task's transcript at `path`, in the records Codex writes. Each method
+    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
 
+    def __init__(self, path: Path, session: str = "codex-thread"):
+        self.path = path
+        self.session = session
+        self.write("session_meta", id=session)
 
-def _codex_delivery(page_dir, text="Answer this"):
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": text}
-    )
-    return codex_model.prepare_codex_delivery(
-        page_dir,
-        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
-    )
+    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
+        written = (at or datetime.now(UTC)).astimezone(UTC)
+        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with self.path.open("a") as stream:
+            stream.write(
+                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
+                + "\n"
+            )
+
+    def started(self, turn: str, at: datetime | None = None) -> None:
+        self.write("event_msg", at=at, type="task_started", turn_id=turn)
+
+    def completed(self, turn: str) -> None:
+        self.write("event_msg", type="task_complete", turn_id=turn)
+
+    def aborted(self, turn: str) -> None:
+        self.write("event_msg", type="turn_aborted", turn_id=turn)
+
+    def hooked(self, output: str) -> None:
+        """What a hook printed, `output`, entering the model's context, in the records
+        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
+        Stop hook's reason as a user message holding a `hook_prompt` element."""
+        answer = json.loads(output)
+        stopped = "decision" in answer
+        text = (
+            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
+            if stopped
+            else answer["hookSpecificOutput"]["additionalContext"]
+        )
+        self.write(
+            "response_item",
+            type="message",
+            role="user" if stopped else "developer",
+            content=[{"type": "input_text", "text": text}],
+        )
+
+    def tool_output(self, turn: str, output: str) -> None:
+        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
+        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        self.write(
+            "event_msg",
+            type="item_completed",
+            thread_id=self.session,
+            turn_id=turn,
+            item={
+                "type": "FunctionCallOutput",
+                "id": f"fco_{turn}",
+                "name": "leaf_delivery",
+                "output": output,
+            },
+        )
 
 
 # A page whose suggestion answers c1, which is the one shipped shape where the
@@ -3259,10 +3327,12 @@ READING_DEPENDENCIES = EVERY_TURN_DEPENDENCIES | {
     "mdit-py-plugins",
     "psutil",
     "pywhatwgurl",
+    "tinycss2",
     "turbohtml",
 }
 """What a hook that reads a page its session holds may load as well: the parsers of
-the page's markup, URLs and messages, and psutil, which reads the harness's processes.
+the page's markup, URLs, messages and sheets, and psutil, which reads the harness's
+processes.
 It loads no schema validator: `page init` validated the page's layer, and `page check`
 and serving validate it again (`layer-registry.md`)."""
 

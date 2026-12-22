@@ -33,7 +33,7 @@ from pathlib import Path
 from leaf.agents.turn_end_check import page_facts
 from leaf.base.files import revision_path
 from leaf.base.findings import Finding, note
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import DATA_DIR
 from leaf.base.server import running_server
 from leaf.base.standing import is_open
@@ -54,7 +54,12 @@ from leaf.records.page_data import page_data_binding_inventory
 from leaf.records.render_reading import drawn_visuals
 from leaf.records.revisioning import activate_source
 from leaf.records.stamping import authored_digest, authored_files, authored_roots
-from leaf.records.transaction import PageTransaction, held_pages, unacknowledged
+from leaf.records.transaction import (
+    PageTransaction,
+    held_pages,
+    reading_page,
+    unacknowledged,
+)
 from leaf.records.work import page_subject
 from leaf.serving.reader import viewed_at
 from leaf.serving.served_state.context import read_page
@@ -169,7 +174,7 @@ def turn_end_facts(session_id: str) -> list[dict]:
     facts = []
     for page_dir in held_pages(session_id):
         try:
-            with reading_page(), PageTransaction(page_dir) as page:
+            with reading_page(page_dir), PageTransaction(page_dir) as page:
                 state = page_state(page_dir, page.events)
                 facts.append(page_facts(page_dir, state, page.events))
         except (FileNotFoundError, IncompatibleLayer, PageUnreadable):
@@ -293,7 +298,7 @@ def _apply_document_state(
     (`render_reading.drawn_visuals`), and the state in force on them."""
     parser = document.document
     projection = document.projection
-    state["title"] = parser.authoring.title.strip()
+    state["title"] = parser.title
     orders = AuthoredOrders(parser.by_id, registry)
     state["elements"] = [
         _element(

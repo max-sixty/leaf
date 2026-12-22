@@ -22,7 +22,7 @@ from leaf.base.page_memory import memo
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
 from leaf.base.state import EVENTS_FILE, flocked, now_iso, replace_bytes
-from leaf.source.registry.kernel import kernel_event_ownership
+from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
 def jsonl_line(event: dict) -> str:
@@ -75,14 +75,19 @@ def _attempt_payload(event: dict) -> dict:
     # the equality check: the append envelope, what admission derives, the author
     # each writer stamps, and the activation a revision write names with what it
     # records of the revision it replaces.
-    assigned = {
+    left_out = {
         *APPEND_STAMPED,
         *kernel_event_ownership()["derived"],
         "author",
         "activation",
         "replaced",
     }
-    return {key: value for key, value in event.items() if key not in assigned}
+    # A message's draft keeps one attempt in every tab and across a reload, so the same
+    # words can come again from another revision, with other sections in view. In any
+    # other kind the revision is part of the command, as `seen` records it.
+    if event["kind"] in kinds_declaring("message"):
+        left_out |= {"revision", "viewing"}
+    return {key: value for key, value in event.items() if key not in left_out}
 
 
 def matching_attempt(events: list[dict], event: dict) -> dict | None:

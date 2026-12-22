@@ -7,8 +7,8 @@ agent. `page check --render` reads the snapshot to match the reader's window, en
 and scheme (`render_check.command`), and `page state` reads `viewed`.
 
 Browsers driven by a script (`navigator.webdriver`) send nothing
-(`runtime/panel/reader.js`), so an agent's headless browser never overwrites the
-reader's window, engine or scheme. These observations are neither events nor
+(`runtime/transport/person-reading.js`), so an agent's headless browser never overwrites
+the reader's window, engine or scheme. These observations are neither events nor
 questions or tasks and cannot affect semantic state or document activation.
 """
 

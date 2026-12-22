@@ -616,7 +616,7 @@ test("a box's shelf draws its drawing and pictures, each press saying what it ho
   assert.deepEqual(names(".lf-compose-media-remove"), ["Remove image"]);
 });
 
-test("external field-end presses follow live keys across focus and hide key caps when keys are not advertised", async (t) => {
+test("external field-end presses draw as their owner offers them and hide key caps when keys are not advertised", async (t) => {
   const originalHasFocus = document.hasFocus;
   let windowFocused = true;
   document.hasFocus = () => windowFocused;
@@ -651,14 +651,19 @@ test("external field-end presses follow live keys across focus and hide key caps
   );
   assert.equal(key(), null);
 
-  // Caret in another box or modal (`keys: []`): stays cleared whether the window is unfocused or focused.
-  field.setProps({ enters: { word: "Next thread", keys: [], tone: "thread" } });
+  // A press the owner offers where none of its keys runs, as Open latest while the caret
+  // is in another box (panel/field-readings.ts, `stands`): its word alone, whether the
+  // window is unfocused or focused.
+  field.setProps({ enters: { word: "Open latest", keys: [] } });
   await drawn();
-  assert.equal(press(), null);
+  assert.equal(
+    press()?.querySelector(".lf-compose-press-word")?.textContent,
+    "Open latest",
+  );
   windowFocused = true;
   window.dispatchEvent(new window.Event("focus"));
   await drawn();
-  assert.equal(press(), null);
+  assert.equal(key(), null);
 
   // Duplicate mode exit (`hint: true`, e.g. Close [esc]) shows only when keys are advertised.
   field.setProps({ enters: { word: "Close", keys: ["esc"], hint: true } });

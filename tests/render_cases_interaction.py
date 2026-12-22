@@ -1020,6 +1020,11 @@ IN_FORCE_PAGE = leaf_page(
     <output for="tone"></output> tone.
   </lf-playground-output>
 </lf-playground></lf-group>
+<lf-group id="ab-callers-decision"><h2>Which callers can be deleted?</h2>
+<lf-table id="ab-callers" answers="Delete, Keep"><table>
+  <thead><tr><th>Caller</th><th>Last used</th></tr></thead>
+  <tbody><tr id="ab-feeder" data-answer="Delete"><td>feeder-sync</td><td>May</td></tr></tbody>
+</table></lf-table></lf-group>
 <lf-diff id="ab-patch"><pre>
 diff --git a/ab/bracket.py b/ab/bracket.py
 --- a/ab/bracket.py
@@ -1068,8 +1073,16 @@ ACTIONS_IN_FORCE = [
         "choose",
         {
             "values": {"radius": 20, "tone": "bold"},
+            "changed": ["radius", "tone"],
             "instruction": "Use a 20px corner radius and a bold tone.",
         },
+        ANSWERED,
+    ),
+    ("ab-callers", "answer", {"row": "ab-feeder", "answer": "Keep"}, OPEN),
+    (
+        "ab-callers",
+        "done",
+        {"answered": {"ab-feeder": "Keep"}, "changed": ["ab-feeder"], "left": {}},
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),

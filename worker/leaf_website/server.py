@@ -18,17 +18,18 @@ when that turn ends. A repeated start for the same event starts nothing new. Ear
 when the visitor focuses a text box, the Worker posts `/_leaf/agent/prewarm`, and the
 adapter composes the page's layer while they type, so their write doesn't wait for it.
 Codex has the prepared Leaf plugin installed and runs its hooks, as a terminal agent's
-Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds only
-the session's environment and scope. Each turn is bound to its delivery id, sent as
+Codex does (`THREAD_CONFIG`), and `CODEX_INSTRUCTIONS` (`hosted-agent.md`) adds the
+session's environment and scope and how to answer a visitor. Each turn is bound to its delivery id, sent as
 `clientUserMessageId`, so the turn's follower knows its turn from the start. The agent
 answers each update with `leaf thread reply`, as on every other harness.
 
 `HostedTurn` follows a turn on the connection that started it. Completion ends it, and
 so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for those the
 follower interrupts the provider turn, since nothing else is reading it. Every ending
-closes the Leaf turn and gives each update the turn still owed an answer the
-`turn_failed` failure answer. The ending then starts the page's next update owed an
-answer (`_continue_page`), because no other code looks for it.
+closes the Leaf turn and gives each update the turn read or started with, and still
+owed an answer, the `turn_failed` failure answer. The ending then starts the page's next
+update owed an answer (`_continue_page`), because no other code looks for it. That can be
+one a hook handed the ended turn and its model never read.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
@@ -67,20 +68,19 @@ from leaf.agents.app_server import (
     private_app_server,
 )
 from leaf.agents.codex import (
-    abandon_codex_delivery,
     delivery_owed_updates,
-    open_app_server_delivery,
     prepare_codex_delivery,
-    recover_codex_acks,
+    record_taken,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import read_delivery, select_pickups
+from leaf.agents.delivery import confirm_entered, deliverable, read_delivery
 from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
 from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harnesses.base import EmbeddedHarness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
@@ -207,8 +207,8 @@ HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-# Environment facts supplement the installed Leaf skill. The agent discovers and
-# reads that skill and its references through Codex's ordinary plugin mechanism.
+# What a visitor's comment needs, in one text: the agent opens the installed skill, which
+# it finds through Codex's ordinary plugin mechanism, only to look something up.
 CODEX_INSTRUCTIONS = (
     (Path(__file__).parent / "hosted-agent.md").read_text(encoding="utf-8").strip()
 )
@@ -332,6 +332,18 @@ def agent_attempt(event_id: str) -> str:
     return f"website-agent-{event_id}"
 
 
+def input_holders(page_dir: Path, page: PageTransaction) -> dict[str, str | None]:
+    """Each input the page owes an answer, in log order, with the provider thread whose
+    turn has it, or None where the next turn is to take it: no turn was handed it, or
+    the one that was ended before its model read it (`delivery.deliverable`)."""
+    work = read_work(page_dir, page.events)
+    waiting = {event["id"] for event in deliverable(page, work)}
+    return {
+        item["input"]: None if item["input"] in waiting else item["delivery_session"]
+        for item in work.answers
+    }
+
+
 def write_failure_answer(
     page_dir: Path,
     responds: str,
@@ -358,16 +370,16 @@ def write_failure_answer(
     it before the address.
 
     `only_if_unclaimed` names who is asking. A boundary that gave up before any turn
-    took the move must not answer for the turn that did, so it leaves a picked-up move
-    alone. The turn that took it is the one writer for which the pickup is its own, and
-    it says so, because otherwise a turn that ends without an answer can be given a
-    failure answer by nobody at all.
+    took the move must not answer for the turn that did, so it leaves a move a turn has
+    (`input_holders`) alone. The turn that took it is the one writer for which the
+    pickup is its own, and it says so, because otherwise a turn that ends without an
+    answer can be given a failure answer by nobody at all.
     """
 
     def unclaimed(page: PageTransaction) -> bool:
-        return not select_pickups(page.events, phase=None, input_id=responds)
+        return input_holders(page_dir, page).get(responds) is None
 
-    accepted = fail_answer(
+    return fail_answer(
         page_dir,
         responds,
         failure,
@@ -376,15 +388,6 @@ def write_failure_answer(
         identity={"agent": WEBSITE_AGENT, "session": WEBSITE_AGENT_SESSION},
         fence=unclaimed if only_if_unclaimed else None,
     )
-    # A record no turn has accepted would still ask the agent to answer the move:
-    # an offer a hook made into the running turn, which also keeps the turn's hooks
-    # from offering anything newer, or the input a hook collected behind that
-    # offer. Retiring a record moves no cursor, so the next capture finds its
-    # other moves again, whether they are unread or read and still owed.
-    claim = page_claim(page_dir)
-    if claim and claim["harness"] == EmbeddedHarness.name:
-        abandon_codex_delivery(claim["id"], responds)
-    return accepted
 
 
 def fail_unanswered(
@@ -394,9 +397,9 @@ def fail_unanswered(
     record: Callable[..., None],
 ) -> None:
     """Tell the user no answer is coming, for each move the provider thread
-    `session_id` took and still owes one, once no turn runs on it: when a follower
-    sees its turn end, and when a resumed thread had its last turn end with nobody
-    following it.
+    `session_id` took and still owes one, once its last turn has closed: when a
+    follower sees its turn end, and when a resumed thread had its last turn end with
+    nobody following it.
 
     A turn that wrote its answers — a reply or a stamped version — settled those
     moves, and this passes over them. What is left is every other way a turn
@@ -405,27 +408,25 @@ def fail_unanswered(
     answer and nothing to redeliver it. The failure answer claims no more than the absence
     of an answer, because that is all this observed.
 
-    The moves are the ones the thread's turns picked up, which include any the
-    plugin's hooks handed them, and `started_with`, the updates of the delivery a
-    followed turn started with, whose moves have no pickup yet where the turn
-    failed before opening it. A thread runs one turn at a time, and the harness's
-    lock keeps the next from starting until this returns, so every such pickup
-    belongs to a turn that has ended. An acknowledgement cut short between accepting a
-    hook's offer and writing its pickup leaves that pickup to
-    `recover_codex_acks`, so the recovery runs first, as the terminal Codex
-    adapter runs it before each offer.
+    The moves are the ones the thread's turns read, which include any the plugin's
+    hooks handed them that the thread's transcript shows (`delivery.confirm_entered`),
+    and `started_with`, the updates of the delivery a followed turn started with,
+    read or not, so a fault that ends every turn can't start turns for ever. A move a
+    hook handed over and no model read waits for the next turn (`input_holders`). A
+    thread runs one turn at a time, and the harness's lock keeps the next from starting
+    until this returns, so every such pickup belongs to a turn that has ended.
     """
-    while recover_codex_acks(session_id):
-        pass
+    codex = CodexHarness(session=session_id, agent=WEBSITE_AGENT)
+    confirm_entered(codex, {"transcript_path": codex.transcript_path(session_id)})
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).answers
+        holders = input_holders(page_dir, page)
     named = {target["responds"] for target in started_with}
     targets = [
         *started_with,
         *(
-            {"page": str(page_dir), "responds": item["input"]}
-            for item in owed
-            if item["delivery_session"] == session_id and item["input"] not in named
+            {"page": str(page_dir), "responds": move}
+            for move, holder in holders.items()
+            if holder == session_id and move not in named
         ),
     ]
     settled = outstanding = 0
@@ -463,11 +464,7 @@ def pending_agent_inputs(page_dir: Path) -> dict[str, str | None]:
         activation = activate_source(page_dir, transaction=page)
         if activation.error:
             raise ValueError(activation.error)
-        # The owed answers already carry their update's workflow, including its
-        # delivery session (`activity.canonical_activity`). Joining a second workflow
-        # list would repeat the owner’s reading.
-        owed = read_work(page_dir, page.events).answers
-        return {item["input"]: item["delivery_session"] for item in owed}
+        return input_holders(page_dir, page)
 
 
 def next_unaccepted_agent_event(
@@ -475,7 +472,7 @@ def next_unaccepted_agent_event(
     *,
     excluding: tuple[str, ...] = (),
 ) -> str | None:
-    """Return the next update owed an answer not already assigned to a provider delivery.
+    """Return the next update owed an answer that no turn has (`input_holders`).
 
     This asks the log what the page still owes, and nothing more. Activating the source
     first and refusing a page whose `index.html` no longer opens would put a start-door
@@ -489,12 +486,11 @@ def next_unaccepted_agent_event(
     asking who to tell.
     """
     with PageTransaction(page_dir) as page:
-        owed = read_work(page_dir, page.events).answers
         return next(
             (
-                item["input"]
-                for item in owed
-                if item["input"] not in excluding and item["delivery_session"] is None
+                move
+                for move, holder in input_holders(page_dir, page).items()
+                if move not in excluding and holder is None
             ),
             None,
         )
@@ -645,13 +641,10 @@ class HostedTurn:
         self.record("turn_following_started")
         if not turn_open(self.epoch()):
             raise RuntimeError("the hosted turn no longer owns its session epoch")
-        open_app_server_delivery(
-            self.page_dir,
-            self.session_id,
-            self.delivery_id,
-            self.event_ids,
-            self.turn_id,
-        )
+        if not record_taken(
+            read_delivery(self.delivery_id), self.session_id, self.turn_id
+        ):
+            raise RuntimeError("the App Server delivery no longer owns its page")
         self.record("turn_delivery_bound", deliveryId=self.delivery_id)
 
     def observe(self, message: dict) -> None:
@@ -859,8 +852,8 @@ class WebsiteCodexHarness:
 
     def close(self) -> None:
         """Stop the App Server and release this harness's listening proof, and return
-        once each turn it followed has ended. A turn the stop cuts off writes its
-        move's failure answer as it ends, and the server's stop publishes the page only
+        once each turn it followed has ended. A turn the stop cuts off writes the
+        failure answers it owes as it ends, and the server's stop publishes the page only
         after this returns (`close_on_signal`), so the answer reaches the page store."""
         self.stop_event.set()
         with self.lock:
@@ -1119,7 +1112,7 @@ class WebsiteCodexHarness:
             # No turn to follow, and after an uncertain start possibly one this
             # request made and never named. This harness owns the thread, so it tells
             # the provider to drop whatever it began rather than waiting to adopt it.
-            # The delivery stays unaccepted, and the next start retires it
+            # Its input stays unread, and the next start takes it up
             # (`prepare_codex_delivery`).
             self._interrupt(thread_id, "", **agent_event_fields(prepared_events))
             restore_page_claim(page_dir, prepared.claim_transition)
@@ -1257,10 +1250,10 @@ class WebsiteCodexHarness:
             # No turn runs on the thread now, so the moves its earlier turns took
             # and left unanswered have no turn coming for them, whether the last
             # one ended just now or while no follower watched it.
+            close_session_turn(thread_id)
             fail_unanswered(
                 page_dir, thread_id, [], partial(log_agent, eventId=event_id)
             )
-            close_session_turn(thread_id)
             turn = self._start_turn(socket, page_dir, thread_id, process, pending)
             self._follow(turn, resources)
         log_agent(

@@ -82,10 +82,9 @@ import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
-import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/current-target.js";
 import { prepareNavigationStep } from "../records/history.js";
-import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import {
   alreadyShown,
   fitsRun,
@@ -284,9 +283,8 @@ export function scrollToRange(where: Range) {
   return ready;
 }
 
-// A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
-// thread is travelled to (records/thread/placement.js, `threadDestination`): a search's match, the comment box
-// brought back to its passage.
+// A passage is scrolled to where its words start (readings/passage-geometry.js,
+// `passageStart`): a search's match, the comment box brought back to its passage.
 export function scrollToPassage(segments: readonly Segment[]) {
   const start = passageStart(segments);
   return start.length ? scrollToRange(rangeOf(start)) : undefined;
@@ -339,13 +337,7 @@ export async function arrive(
   // Take over any native scroll before placing the destination. Read
   // geometry only after the stopped scroll's last compositor update has passed;
   // another gesture during that wait retains the place it chose.
-  if (initial.scroll.length)
-    await stopBrowserScroll(
-      new Set([
-        pageScroller,
-        ...unconcealedReadingRegions().map((region) => region.body),
-      ]),
-    );
+  if (initial.scroll.length) await stopReadingScrolls();
   if (!intent()) return false;
   const first = resolve();
   if (!first || !intent()) return false;
@@ -529,7 +521,7 @@ function createAnchorTravel({
   // clearance, disclosure, presentation, caret and reading placement. A materializer
   // may return its keyed focus-handoff release, retired after this landing. Opening
   // supplies geometry without moving the viewport: the final arrival places editor and
-  // passage together, taking over any native smooth travel still in progress. With
+  // passage together, taking over any scroll still in progress. With
   // `onFrame`, the arrival puts the user on the box the editor stands in rather than in
   // it (`frame`), and answers with that box. Words selected elsewhere go, as focusing
   // the editor drops them (annotations/composing/box-acts.js, `commentOnTarget`), so the box is
@@ -813,12 +805,11 @@ function createAnchorTravel({
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
-    const destination = threadDestination(id);
+    const destination = threadDestination(id, block);
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
     // and moves only the scrollers the landing needs.
     if (drawn) {
-      if ((anchor?.part || anchor?.datum) && !targetElement(placement)) return false;
       if (!(destination && placeHolder(destination)?.checkVisibility())) return false;
       const landing = threadLanding(id, null, block);
       if (!landing || !mayArrive()) return false;

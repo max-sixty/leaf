@@ -75,7 +75,7 @@ const LINE_AFTER                                   = {
 // travelled to and asked whether it shows by, so a passage taller than the window, or
 // one whose end alone shows, as one running into a shadow stage far below its start, is
 // brought to where it is read from, and the whole of that line, a panel covering part
-// of it included. Search, thread travel and the comment box all go there. Words the
+// of it included. Search, centred thread travel and the comment box all go there. Words the
 // page draws no box for, as hidden ones, start no line. The line runs on through the
 // segments after the first drawn one, as one set in an inline element of its own, until
 // a character stands on a line after it, found in each segment by halving it a

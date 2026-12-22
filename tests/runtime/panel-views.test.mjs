@@ -299,7 +299,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
       ],
       undefined,
     );
-    s.expect(Locator.text("Generating thread name…")).toExist();
+    s.expect(Locator.text("Naming thread…")).toExist();
 
     // Resolved is folded by default: heading stands even when folded rows are omitted.
     const toggle = s.get(Locator.attr("data-lf-band", ""));
@@ -620,7 +620,7 @@ test("OnListView draws On <agent> plans, expandable work lines, and WorkSummary"
       s.expect(Locator.text("Working on 2, the longest for ")).toExist();
       s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
-      s.expect(Locator.text("Plan: 3 of 5 steps.")).toExist();
+      s.expect(Locator.text("Plan: 3 of 5 steps done.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
       s.expect(Locator.text("Failed")).toExist();
       s.expect(Locator.text("Missing an action")).toExist();

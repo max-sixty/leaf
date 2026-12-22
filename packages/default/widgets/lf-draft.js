@@ -903,13 +903,19 @@ function closeEditor(
 }
 // The editor opens on `text`, with the user brought into it where the opening asks.
 // `HostDraft` adopts any matching closed-editor undo history locally as the editor mounts.
-function openEditor($           , text        , at              , arrive         ) {
+function openEditor(
+  $           ,
+  text        ,
+  saved        ,
+  at              ,
+  arrive         ,
+) {
   const opened = $.evolve({
     editing: true,
     text,
     opened: text,
     held: text,
-    base: readingOf($.props.state).saved,
+    base: saved,
     confirming: false,
     hovering: false,
     armed: false,
@@ -918,13 +924,17 @@ function openEditor($           , text        , at              , arrive        
   return arrive || at ? opened.run(ArriveInEditor.make({ at, arrive })) : opened;
 }
 
-function takeInSaved($           , held               ) {
+function takeInSaved(
+  $           ,
+  { id, state }                        ,
+  held               ,
+) {
   const { base } = $.model;
-  const { saved } = readingOf($.props.state);
+  const { saved } = readingOf(state);
   const next = $.evolve({ held });
   return base === null || base === saved
     ? next
-    : next.run(TakeInSaved.make({ id: $.props.id ?? "", base, saved }));
+    : next.run(TakeInSaved.make({ id: id ?? "", base, saved }));
 }
 
 export const Draft = Html.component({
@@ -987,10 +997,12 @@ export const Draft = Html.component({
       if ($.model.editing || !available) return $;
       if ($.model.submitted !== null) return $.run(SayWaitForSave.make());
       const text = kept ?? saved;
-      return openEditor($, text, text === saved ? at : null, arrive);
+      return openEditor($, text, saved, text === saved ? at : null, arrive);
     },
     ReturnedEdit: ($, { text, arrive }) =>
-      $.model.editing ? $ : openEditor($, text, null, arrive),
+      $.model.editing
+        ? $
+        : openEditor($, text, readingOf($.props.state).saved, null, arrive),
     ClosedEditor: ($, { focused, fold }) => closeEditor($, focused, fold),
     ClearedEdit: ($, { focused }) =>
       $.model.editing ? closeEditor($, focused, null) : $,
@@ -1014,8 +1026,8 @@ export const Draft = Html.component({
         ? $.evolve({ text, typing: true, failed: false }).run(RestTyping.make())
         : $,
     RestedTyping: ($) =>
-      $.model.editing && $.model.typing ? takeInSaved($, $.model.text) : $,
-    ChangedSaved: ($) => takeInSaved($, $.model.held),
+      $.model.editing && $.model.typing ? takeInSaved($, $.props, $.model.text) : $,
+    ChangedSaved: ($) => takeInSaved($, $.props, $.model.held),
     TookInSaved: ($, { text, base }) =>
       $.model.editing ? $.evolve({ text, held: text, base }) : $,
     LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),

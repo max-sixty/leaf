@@ -795,9 +795,9 @@ def test_a_server_whose_install_is_deleted_goes_on_serving(
     initialized_page, tmp_path, spawn
 ):
     """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
-    server that copy started goes on running. A page of Leaf's own packages still
-    loads, takes a comment, shows a save, and runs a sample, with every file of the
-    copy and its environment gone."""
+    server that copy started goes on running. A page of Leaf's own packages that was
+    open before still loads, takes a comment, shows a save, and runs a sample, with every
+    file of the copy and its environment gone."""
     page_dir = initialized_page(
         tmp_path / "page",
         ("reading",),
@@ -844,13 +844,12 @@ sys.addaudithook(refuse)
     )
     started = json.loads(process.stdout.readline())
     assert started["runtime"]["path"] == str(install.resolve())
-    # The server publishes its first listing once it holds what it needs.
-    listing = PAGE_LISTING.file(page_listing_path(page_dir))
-    wait_for(listing.exists, bool, failure="the server never published its listing")
+    base, _, token = started["url"].partition("/?t=")
+    for path in ("/", "/api/state"):
+        assert fetch(f"{base}{path}", token=token)[0] == 200
     shutil.rmtree(install)
     deleted.touch()
 
-    base, _, token = started["url"].partition("/?t=")
     status, document = fetch(f"{base}/", token=token)
     assert status == 200, document
     entry = re.search(rb'data-lf-entry="([^"]+)"', document)

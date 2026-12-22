@@ -32,6 +32,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 import anyio
+import anyio.from_thread
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
@@ -47,9 +48,9 @@ from leaf.serving.http_assets import (
     compose_served_document,
     document_delivery,
     execution_for_revision,
+    page_scope,
     revision_resource_response,
     scope_page_urls,
-    served_page,
 )
 from leaf.serving.http_routes import (
     POST_ROUTES,
@@ -492,10 +493,11 @@ class PageEndpoint:
         A tab of another page answers 409 with `{"error": ANOTHER_PAGE}`: a local
         server's port passes to another page's server once it stops, while a tab of
         the first page stays open, and what the user writes there belongs in that
-        page's log, not this one's (`http_assets.served_page`). Like a refused key it
+        page's log, not this one's (`http_assets.page_scope`). Like a refused key it
         judges nothing that was sent, so the tab keeps its gestures and sends them once
         its own page is served there again. HTTP's own word for this is 421, but
         Chromium and Firefox send a request answered 421 a second time by themselves.
+        An address under a release or a sample's capability names its page itself.
         """
         prepared = False
         try:
@@ -516,7 +518,12 @@ class PageEndpoint:
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
             named = self.headers.get("Leaf-Page")
-            if named is not None and named != served_page(self.page_dir):
+            if (
+                named is not None
+                and self.release is None
+                and self.parent is None
+                and named != page_scope(self.page_dir, self.page_root)
+            ):
                 if prepare:
                     self.body_unread = True
                 return self.json({"error": ANOTHER_PAGE}, 409)

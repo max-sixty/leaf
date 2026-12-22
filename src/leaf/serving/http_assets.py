@@ -152,7 +152,6 @@ def page_delivery(
     share_url: str | None = None,
     probe: str | None = None,
     runtime_identity: str | None = None,
-    page: str | None = None,
 ) -> Delivery:
     """How an HTTP host delivers a page's document: supervised before anything loads.
 
@@ -170,9 +169,7 @@ def page_delivery(
     `sourceMovedOn`), so its answer must name the layer or release a fresh document
     would start under. It defaults to the page's `/registry.json`, whose answer names
     its release. `runtime_identity` is the runtime a host without a release serves the
-    document with (`runtime_selection`), which the tab holds every answer to. `page` is
-    the page a host without a release serves at its address (`served_page`), which the
-    tab's requests name.
+    document with (`runtime_selection`), which the tab holds every answer to.
     """
     assets = asset_root if asset_root is not None else page_root
     address = DeliveryAddress(page_root, assets)
@@ -187,7 +184,6 @@ def page_delivery(
             "data-lf-release": release_id,
             "data-lf-share-url": share_url,
             "data-lf-runtime-identity": runtime_identity,
-            "data-lf-page": page,
         },
     )
     return Delivery(
@@ -202,14 +198,19 @@ def page_delivery(
     )
 
 
-def served_page(page_dir: Path) -> str:
-    """The name a one-page server gives its page. A server's port passes to another
-    page's server once it stops, so the address alone doesn't say which page a tab
-    is on: the document carries this name, as what the browser keeps for the page
-    starts with (`document_delivery`), and the tab's requests bring it back
-    (`Leaf-Page`), so a server refuses a tab of the page its port served before
-    (`http.PageEndpoint._answer`)."""
-    return page_key(page_dir)[:16]
+def page_scope(page_dir: Path, page_root: str) -> str:
+    """Which page a document of a server without a release is. The local server serves
+    its one page at the root of a port that another page's server takes once this one
+    stops, so the page directory names it. What the browser keeps for the page is kept
+    under this name (prepaint.js): by the address alone, Threads listed a draft typed on
+    another page a month before. The tab's requests bring it back (`Leaf-Page`), so a
+    server refuses a tab of the page its port served before
+    (`http.PageEndpoint._answer`).
+
+    A page made again in a deleted page's directory takes its name. The log's inode,
+    which marks a page initialized, doesn't tell the two apart: Linux gives the new file
+    the number the old one freed."""
+    return f"{page_key(page_dir)[:16]}{page_root}/"
 
 
 def document_delivery(
@@ -234,7 +235,6 @@ def document_delivery(
         asset_root=asset_root,
         probe=(page_root.rstrip("/") + "/registry.json" if release is None else None),
         runtime_identity=serving_runtime().identity if release is None else None,
-        page=served_page(page_dir) if release is None else None,
         share_url=(
             str(
                 request_url.replace(
@@ -247,11 +247,8 @@ def document_delivery(
     )
     if release is not None:
         return delivery
-    # Which page the document is, as the prefix of what the browser keeps for it
-    # (prepaint.js). A release's path names its page under its host, and the page
-    # directory names a local server's (`served_page`): by the address alone, Threads
-    # listed a draft typed on another page a month before.
-    scope = f"{served_page(page_dir)}{page_root}/"
+    # A release's path names its page under its host (prepaint.js).
+    scope = page_scope(page_dir, page_root)
     # The drafts the user is writing arrive with the document, so a box opens on
     # its words before any look (`runtime/records/drafts.js`). A release's document may be
     # the edge's, which its visitors share, so there they arrive with the first look.

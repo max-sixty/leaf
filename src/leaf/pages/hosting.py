@@ -79,7 +79,6 @@ from leaf.serving.server_lifetime import (
     exit_serving,
     exit_serving_on_signals,
     fault_detail,
-    hold_install,
     stop_when_service_ends,
 )
 from leaf.source.layer import other_serving_leaf, payload_provenance
@@ -975,7 +974,6 @@ def cmd_serve(
         held.close()
         if httpd is None or not announced:
             return
-        hold_install()
         threading.Thread(target=publisher.run, daemon=True).start()
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()

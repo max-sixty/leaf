@@ -20,7 +20,6 @@ export type DocumentDelivery = Readonly<{
   release: string | undefined;
   runtime: string | undefined;
   probe: string | undefined;
-  page: string | undefined;
 }>;
 
 export type DocumentConfigShape = Readonly<{
@@ -77,7 +76,6 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     release: served?.dataset.lfRelease,
     runtime: served?.dataset.lfRuntimeIdentity,
     probe: served?.dataset.lfProbe,
-    page: served?.dataset.lfPage,
   });
   const shareRoot = served?.dataset.lfShareUrl;
   type Allocations = AuthoredAllocations;

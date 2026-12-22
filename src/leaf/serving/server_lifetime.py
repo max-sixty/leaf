@@ -1,8 +1,7 @@
-"""The serving process's lifetime: what it loads to outlive its install
-(`hold_install`), how it ends (`exit_serving`), the signals that end it, the check
-inside the server that stops it once its service ends and hands its restart to the
-copy now at its path (`stop_when_service_ends`), and the start of that restart under
-another copy (`start_follow`)."""
+"""The serving process's lifetime: how it ends (`exit_serving`), the signals that
+end it, the check inside the server that stops it once its service ends and hands
+its restart to the copy now at its path (`stop_when_service_ends`), and the start of
+that restart under another copy (`start_follow`)."""
 
 from __future__ import annotations
 
@@ -28,39 +27,6 @@ from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
 from leaf.log.observation_log import append_observations
 from leaf.records.transaction import PageTransaction
-
-
-def hold_install() -> None:
-    """Load what this server's requests need of its install and nothing has read yet:
-    the modules only functions import, which spares the hooks and commands that never
-    call those functions, and the files the runtime's identity names.
-
-    A server outlives its install. Claude Code deletes a copy it has replaced, once no
-    session runs it, while a persistent page's server still does, and has been seen to
-    delete part of one a session was running. A server that read these at a request
-    then answered it with an error, for the rest of its life. It holds its layer the
-    same way (`layer._held`). `hosting.cmd_serve` calls this once the start is
-    confirmed, so a start takes no longer for it, and before anything else runs."""
-    import anyio._backends._asyncio  # noqa: F401
-    import anyio.from_thread  # noqa: F401
-    import jmespath  # noqa: F401
-    import markdown_it  # noqa: F401
-    import mdit_py_plugins.tasklists  # noqa: F401
-    import psutil  # noqa: F401
-    import regress  # noqa: F401
-    import tree_sitter  # noqa: F401
-    import tree_sitter_javascript  # noqa: F401
-    import watchdog.observers  # noqa: F401
-    import watchdog.observers.polling  # noqa: F401
-
-    import leaf.agents.llm  # noqa: F401
-    import leaf.records.authored_checks.declarations  # noqa: F401
-    import leaf.serving.http_connections  # noqa: F401
-    import leaf.serving.page_inspection  # noqa: F401
-    import leaf.source.registry.validation  # noqa: F401
-    from leaf.source.runtime_selection import serving_runtime
-
-    _ = serving_runtime().identity
 
 
 def exit_serving(

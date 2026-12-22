@@ -852,7 +852,7 @@ def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
     assert event_model.read_events(page_dir) == before
 
     _, document = fetch(f"{server}/")
-    (named,) = re.findall(rb'data-lf-page="([^"]+)"', document)
+    (named,) = re.findall(rb'data-lf-page-scope="([^"]+)"', document)
     own = {"Leaf-Page": named.decode()}
     assert fetch(f"{server}/api/state", headers=own)[0] == 200
     assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200

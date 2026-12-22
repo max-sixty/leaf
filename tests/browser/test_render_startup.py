@@ -1,19 +1,23 @@
 "A tab finds its server again after the server restarts."
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import (
     append_carried_log_record,
     record_claim,
+    stamp_version,
     wait_for,
 )
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     LONG_PAGE,
     SETTLED_PAGE,
     TOKEN,
     ChromiumSays,
+    compare_with,
     consume_browser_errors,
     expect_panel_says,
     open_page,
@@ -66,8 +70,10 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     """A page's port passes to another page's server once its own stops, as when the
     machine restarts, or a user who reaches one port has the next page served on it.
     A tab still open on the first page says it has a problem, and holds what the user
-    sends until its own page is served there again, rather than sending it to a page
-    the user can't see."""
+    sends until its own page is served there again. Nothing passes between the two
+    meanwhile: the other page's server refuses every request the tab makes, so it keeps
+    none of the words typed there, in its log or its trace, and a comparison shows none of
+    its own."""
 
     def comments(page_dir):
         return [
@@ -86,8 +92,12 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
         serve.servers.append(server)
         return server
 
-    page = open_page(browser, serve(LONG_PAGE))
+    url = serve(LONG_PAGE)
     first, port = serve.page_dir, serve.httpd.server_address[1]
+    source = first / "index.html"
+    source.write_text(source.read_text().replace("</main>", "<p>Later.</p></main>"))
+    stamp_version(first, "two")
+    page = open_page(browser, live_url(url))
     close()
     serve(SETTLED_PAGE)
     second = serve.page_dir
@@ -97,10 +107,38 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile("Hit a problem")
     )
-    write(page_comment(page), "For the first page.")
+    answers = []
+    page.on(
+        "response",
+        lambda answer: (
+            answers.append((urlsplit(answer.url).path, answer.status))
+            if answer.request.resource_type in ("fetch", "xhr")
+            else None
+        ),
+    )
+    words = "For the first page."
+    with page.expect_response(
+        lambda answer: (
+            answer.url.endswith("/api/interaction")
+            and words in (answer.request.post_data or "")
+        )
+    ):
+        write(page_comment(page), words)
     page.keyboard.press("ControlOrMeta+Enter")
     expect_panel_says(page, "Comment not through yet")
-    assert comments(second) == []
+    with page.expect_response(lambda answer: "/versions/v1.html" in answer.url):
+        compare_with(page, 1)
+    asked = {path for path, _ in answers}
+    assert asked >= {
+        "/api/draft",
+        "/api/event",
+        "/api/interaction",
+        "/api/state",
+        "/versions/v1.html",
+    }
+    assert {answer for answer in answers if answer[1] != 409} == set()
+    kept = [path for path in second.rglob("*") if path.is_file()]
+    assert [path for path in kept if words.encode() in path.read_bytes()] == []
 
     other.close()
     serve_at(first)
@@ -109,7 +147,7 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
         bool,
         failure="the comment never reached its own page",
     )
-    assert comments(first) == ["For the first page."]
+    assert comments(first) == [words]
     assert comments(second) == []
     consume_browser_errors(page, ChromiumSays("Failed to load resource"))
 

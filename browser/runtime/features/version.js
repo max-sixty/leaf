@@ -354,11 +354,13 @@ const NOTHING_COMMITTED            = Object.freeze({
   paired: new Map                        (),
   words: new Map                          (),
 });
-// What is being compared, whether the comparison is active, and its reading on the page
-// (`reading`). Every rendering of the pair — the picker's word and paint, each row's
-// press, the rail down the span — comes from the immutable picker model and is read
-// back by nothing. The comparison owns the marked identities; the CSS marks are only
-// their rendering.
+// The comparison: off, loading the base the user asked for, or showing it, with its
+// changes, the change whose card stands open and its reading on the page. Every
+// rendering of the pair — the picker's word and paint, each row's press, the rail down
+// the span — comes from the immutable picker model and is read back by nothing. The
+// comparison owns the marked identities; the CSS marks are only their rendering.
+
+
 
 
 
@@ -368,16 +370,10 @@ const NOTHING_COMMITTED            = Object.freeze({
 
 
 const NO_CHANGES                    = Object.freeze([]);
-const comparisonState = createStateAtom                 (
-  Object.freeze({
-    on: false,
-    base: null,
-    pendingBase: null,
-    changes: NO_CHANGES,
-    opened: null,
-    reading: NOTHING_COMMITTED,
-  }),
-);
+const OFF                  = Object.freeze({ phase: "off" });
+const comparisonState = createStateAtom                 (OFF);
+const shownReading = (state                 ) =>
+  state.phase === "showing" ? state.reading : NOTHING_COMMITTED;
 /** What the comparison has selected, which the picker shows lit (version-picker.js): the
  *  base asked for or standing, and whether its marks are on. */
 
@@ -388,8 +384,8 @@ export const comparisonSelectionAtom                                 = Atom.make
   (get) => {
     const state = get(comparisonState.atom);
     return Object.freeze({
-      base: state.pendingBase ?? (state.on ? state.base : null),
-      on: state.on,
+      base: state.phase === "off" ? null : state.base,
+      on: state.phase === "showing",
     });
   },
 );
@@ -398,22 +394,22 @@ export const selectedBaseAtom                                   = Atom.make(
 );
 export const comparisonBaseAtom                                   = Atom.make((get) => {
   const state = get(comparisonState.atom);
-  return state.on ? state.base : null;
+  return state.phase === "showing" ? state.base : null;
 });
 export const comparisonChangesAtom                               = Atom.make((get) => {
   const state = get(comparisonState.atom);
-  return state.on ? state.changes : NO_CHANGES;
+  return state.phase === "showing" ? state.changes : NO_CHANGES;
 });
 export const openedChangeAtom                           = Atom.make((get) => {
   const state = get(comparisonState.atom);
-  return state.on ? state.opened : null;
+  return state.phase === "showing" ? state.opened : null;
 });
 // The comparison being loaded, from its fetches to its marks: a reading of the base the
 // user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
 // (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
 // revision the root draws, reads it again, and the read before it is interrupted, which
 // aborts its fetches and lets go of its rendering hold. A comparison standing keeps its
-// marks until the new reading replaces them (`setDiff`). A load that fails ends the
+// marks until the new reading replaces them (`compare`). A load that fails ends the
 // comparison, so no later revision reads it again. It is an effect atom rather than an
 // `Atom.fn`, since an `Atom.fn` runs again only when written, never when an atom it reads
 // through `get` changes, so a revision could not read it again.
@@ -423,7 +419,7 @@ const comparisonLoad = Atom.make((get) => {
   const drawn = get(pageSourceDrawn.atom);
   const failed = (report             ) =>
     Effect.sync(() => {
-      setDiff(false);
+      compare(OFF);
       report?.();
     });
   return Effect.scoped(
@@ -441,15 +437,15 @@ const comparisonLoad = Atom.make((get) => {
         drawn,
       );
       // The card the user had open stays open on the same change as now read.
-      const { opened } = comparisonState.peek();
+      const opened = get.once(openedChangeAtom);
       const key = opened && changeKey(opened);
-      setDiff(
-        true,
+      compare({
+        phase: "showing",
         base,
-        null,
-        diff,
-        diff.changes.find((change) => changeKey(change) === key) ?? null,
-      );
+        changes: diff.changes,
+        opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
+        reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
+      });
       return diff.changes.length;
     }),
   ).pipe(
@@ -500,7 +496,7 @@ export function servedElements() {
  * removed", "1 item edited, 1 added". A part naming the same kind of block as the one
  * before it leaves the noun out. */
 export function changeAccount(change        ) {
-  const { paired, words } = comparisonState.peek().reading;
+  const { paired, words } = shownReading(comparisonState.peek());
   return formatChangeAccount(change, paired, words);
 }
 
@@ -526,13 +522,13 @@ export const changeSince = (change        , { base }           ) =>
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change        , { base, stamp }           ) {
   if (!base) return null;
-  const { paired, words } = comparisonState.peek().reading;
+  const { paired, words } = shownReading(comparisonState.peek());
   return buildChangeRedline(change, base, versionToken(stamp), paired, words);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
 export const changeCard = (change        , { base, opened, stamp }           ) =>
-  base && hasChangeWords(change, comparisonState.peek().reading.words)
+  base && hasChangeWords(change, shownReading(comparisonState.peek()).words)
     ? {
         id: CHANGE_CARD,
         open: opened === change,
@@ -546,8 +542,9 @@ export const CHANGE_CARD = "lf-change-card";
 /** Open the change's card, or close it where it stands open: the press, and the sentence
  * to say about it. Opening one card closes any other. */
 export function toggleChangeCard(change        ) {
-  if (!changeCard(change, comparingWith(readAtom))) return null;
   const current = comparisonState.peek();
+  if (current.phase !== "showing" || !changeCard(change, comparingWith(readAtom)))
+    return null;
   const opened = current.opened === change ? null : change;
   comparisonState.set(Object.freeze({ ...current, opened }));
   return opened ? "showing the change" : "change hidden";
@@ -555,43 +552,21 @@ export function toggleChangeCard(change        ) {
 
 export function closeChangeCard() {
   const current = comparisonState.peek();
-  if (!current.opened) return;
+  if (current.phase !== "showing" || !current.opened) return;
   comparisonState.set(Object.freeze({ ...current, opened: null }));
 }
 
-// Whether the comparison is active and what against, or which base a stopped one is
-// waiting on — the only thing that decides it, the marks and the paint being renderings
-// rather than a second copy. Its reading's marks go on the page in place of the ones it
-// stood on, so a block that stays marked across a revision is written once.
-function setDiff(
-  on         ,
-  base                        = null,
-  pendingBase                        = null,
-  diff                                             = {
-    ...NOTHING_COMMITTED,
-    changes: NO_CHANGES,
-  },
-  opened                = null,
-) {
-  if (!on && pendingBase === null) leavePageMode("changes");
-  const current = comparisonState.peek();
-  const reading = on ? diff : NOTHING_COMMITTED;
-  for (const block of current.reading.marked)
-    if (!reading.marked.has(block))
-      keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
-  for (const block of reading.marked)
-    keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
-  // Publish after both the selection and its marked DOM have settled.
-  comparisonState.set(
-    Object.freeze({
-      on,
-      base: on ? base : current.base,
-      pendingBase,
-      changes: on ? diff.changes : NO_CHANGES,
-      opened,
-      reading: { marked: reading.marked, paired: reading.paired, words: reading.words },
-    }),
-  );
+// The comparison's one writer: its marks go on the page in place of the ones it stood
+// on, so a block that stays marked across a revision is written once, and the state is
+// published once they have settled. Ending it leaves the page mode it held.
+function compare(next                 ) {
+  if (next.phase === "off") leavePageMode("changes");
+  const prior = shownReading(comparisonState.peek()).marked;
+  const { marked } = shownReading(next);
+  for (const block of prior)
+    if (!marked.has(block)) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
+  for (const block of marked) keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
+  comparisonState.set(Object.freeze(next));
 }
 
 // The one way a comparison starts, from a row's Compare or from the return notice's Show
@@ -609,7 +584,7 @@ export function showComparison(base                ) {
   // busy. A fast walk then never leaves the last completed base highlighted under focus
   // on a different row. One presentation says both, so the picker never passes through
   // an unlit state it is about to leave.
-  setDiff(false, null, base);
+  compare({ phase: "loading", base });
 }
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
@@ -634,8 +609,8 @@ export function changesSince(base                ) {
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }                       = {}) => {
-  if (readAtom(selectedBaseAtom) === null) return;
-  setDiff(false);
+  if (comparisonState.peek().phase === "off") return;
+  compare(OFF);
   if (spoken)
     getService(Notifications).notice("Changes hidden", {
       about: "comparison",

@@ -410,8 +410,7 @@ export function createField({
 
   // The forward action for the same walk as the pips.
   function walkPress(get: AtomRead, walk: Walk | null): BoxPress | null {
-    if (walk?.press && walk.total > 1 && pressKeys(walk.press, get).length > 0)
-      return pressReading(walk.press, get);
+    if (walk?.press && walk.total > 1) return pressReading(walk.press, get);
     return null;
   }
 
@@ -535,10 +534,7 @@ export function createField({
       status: () => panelStatus(get).summaryParts,
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
-      pagePress: () =>
-        pageOffer && (pageOffer.anywhere || pressKeys(pageOffer, get).length > 0)
-          ? pressReading(pageOffer, get)
-          : null,
+      pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),
       threadPress: () =>
         thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });

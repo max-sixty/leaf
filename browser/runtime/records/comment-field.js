@@ -314,9 +314,6 @@ export const RestPressSchema = Schema.Struct({
   word: Schema.String,
   keys: Schema.Array(Schema.String),
   hint: Schema.optional(Schema.Boolean),
-  // A press that acts the same wherever the user stands, which stands where none of its
-  // keys would make it (panel/field-readings.ts, the header).
-  anywhere: Schema.optional(Schema.Boolean),
   tone: Schema.optional(Schema.Literals(["user", "thread"])),
 });
 
@@ -1341,9 +1338,10 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // Shared field-end rule (panel/field-readings.ts, `end`).
+    // The field's owner offers only a press that stands (panel/field-readings.ts,
+    // `stands`); a hint shows only where keys are advertised.
     const rest =
-      press && (press.keys.length || press.anywhere) && (!press.hint || advertises)
+      press && (!press.hint || advertises)
         ? { ...press, keys: advertises ? press.keys : [] }
         : null;
     const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";

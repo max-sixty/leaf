@@ -4161,9 +4161,9 @@ def _palette(theme, look, half):
 def test_the_series_palette_clears_the_floors_it_claims_to():
     """The theme's comment beside these tokens tells the next editor to check them rather
     than look at them, and this test checks the series steps, as the render check's
-    UNREAD_SYNTAX checks the syntax roles. A line chosen by eye can put two steps, such as
-    a blue and a plum, close enough under simulated deuteranopia to be one colour to a
-    user who has no way to tell us.
+    `unread-syntax` finding checks the syntax roles. A line chosen by eye can put two
+    steps, such as a blue and a plum, close enough under simulated deuteranopia to be
+    one colour to a user who has no way to tell us.
 
     Every pair rather than the neighbours, because a stacked bar puts any two of them
     edge to edge, and both palettes, because the dark steps are stepped against a

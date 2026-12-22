@@ -27,7 +27,7 @@ const edges = ({ left, top, right, bottom }: Edges): Edges => ({
   bottom,
 });
 
-/** The boxes of the parts the element `id` shows (dom/visual-parts.ts, `shownParts`),
+/** The boxes of the parts the element `id` shows (dom/geometry.ts, `shownParts`),
  *  the visible entries of its row, and the row's own box, each by its edges in the
  *  window. */
 export function pinParts(id: string): {

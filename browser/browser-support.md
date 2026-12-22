@@ -641,8 +641,8 @@ tree, as `textContent = ""` does where the element has children, so `shadowStage
 ### A non-inheriting property taken with `inherit` in WebKit
 
 A child that takes a registered `inherits: false` property with `inherit` keeps its
-first value when only that property changes on its parent. So the column's room
-properties inherit, and a box outside the column's flow sets them back to zero
+first value when only that property changes on its parent. So `--lf-breakout-start` and
+`--lf-breakout-end` inherit, and a box outside the column's flow sets them back to zero
 (`browser/layouts.css`). Recheck: change a parent's `--len` from 10px to 30px and read
 the height of a child with `--len: inherit; height: var(--len)`.
 

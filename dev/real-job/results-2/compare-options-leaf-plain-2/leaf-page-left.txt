@@ -1,0 +1,117 @@
+Loomvoice, if they’ll go month to month
+
+We’ve chosen Loomvoice at $407 a month, inside the $420 limit Priya has agreed. It depends on Loomvoice dropping its 12-month contract.
+
+Waiting on Loomvoice: we’ve emailed to ask for month-to-month terms and haven’t had a reply. Nothing should be signed until they agree. If they refuse, Cantrip is the suggested fallback, not yet agreed.
+
+How the four compare
+
+Costs are for 420 hours a month, 280 English and 140 Spanish, against the $420 limit. Error rate is the share of words wrong in our test of ten of our own clips, so lower is better.
+
+Service	Cost a month	Speaker labels	English errors	Spanish errors	Results in	What we’d take on
+Loomvoice
+Chosen, if month to month
+	$407
+$13 under
+	Both languages	5.1%	7.4%	Minutes	12-month contract, unless they agree to drop it
+Cantrip
+Suggested fallback
+	$208
+$212 under
+	Both languages	6.2%	14.8%	About a day, no rush option	Heavier Spanish correction
+Parley	$211
+$209 under
+	English only	7.0%	8.1%	Minutes	140 hours a month editors won’t use
+Whitlock
+Ruled out
+	$103
+$317 under
+	Both languages, as a second pass	7.9%	9.6%	15 minutes per audio hour, on one GPU	Running our own server, which nobody here will do
+Why Loomvoice
+It made the fewest errors in both languages. In Spanish it got 7.4% of words wrong, half Cantrip’s 14.8%.
+It suits the editors. It labels speakers in both languages, returns results in minutes, and has a built-in editor that Marisol loved.
+Parley is cheaper but doesn’t work for us. It can’t label Spanish speakers, and editors won’t use transcripts without labels.
+Whitlock is cheapest but ruled out. It’s an open model we’d have to run on our own rented server, and nobody here will run one. The $103 is only the server rental, not anyone’s time.
+There is only $13 a month to spare
+
+Each hour past the 300 included costs $0.90, so $420 covers about 434 hours. That is 14 more than we expect to use. A busier month would go over, and so would a month-to-month price more than $13 above the current one.
+
+If Loomvoice says no
+
+The suggestion is Cantrip, at $208 a month. With Whitlock ruled out, it is the only other one that labels speakers in both languages. We’d be accepting two things:
+
+More Spanish correction. About one Spanish word in seven was wrong in our test.
+Slower results. When we asked, 420 hours came back in about a day, with no rush option. Same-day episodes would be a problem.
+
+Our notes show no minimum term for Cantrip, but we’d need to confirm that before signing up.
+
+Check the costs
+
+Change the volume, language mix or budget to see what each option would cost. The rest of the page stays at 420 hours.
+
+Hours a month
+Spanish hours
+Budget a month, $
+Reset
+Option	How it adds up	Cost a month	Against budget
+Loomvoice	$299 for 300 hours, plus 120 extra × $0.90	$407.00	$13.00 under
+Cantrip	320 hours after the free 100 × $0.65	$208.00	$212.00 under
+Parley
+No Spanish speaker labels
+	420 hours × $0.43, plus labels on 280 English hours × $0.11	$211.40	$208.60 under
+Whitlock
+Ruled out. Staff time not included
+	420 hours ÷ 8 × 2 passes = 105 GPU hours × $0.98	$102.90	$317.10 under
+Cantrip and Loomvoice
+Spanish goes to Loomvoice first
+	Loomvoice $299 for up to 300 hours. Cantrip takes 120, of which 20 are paid × $0.65	$312.00	$108.00 under
+
+Cantrip and Loomvoice together would cost less than Loomvoice alone, but still need the same Loomvoice contract and would give editors two tools.
+
+What to get from Loomvoice in writing
+No 12-month commitment, and how much notice we’d give to cancel.
+That month to month keeps the same price: $299 for 300 hours, then $0.90 an hour.
+
+The error rates come from ten of our own clips across two languages. That is enough to trust the large Spanish gap between Loomvoice and Cantrip, but not differences of a point or so.
+
+What did Loomvoice say to your email asking for…
+On Me
+Loomvoice, if they’ll go month to month
+1
+Loomvoice's reply on monthly terms
+Claude
+10m ago
+New
+
+What did Loomvoice say to your email asking for month-to-month terms? There's nothing to do until they reply, and I'd sign nothing until they agree. Once you tell me their answer, I'll update the page.
+
+You chose Loomvoice at $407 a month only if they drop the 12-month contract and let you pay month to month. Two things to get from them in writing:
+
+No 12-month commitment, and how much notice you'd have to give to cancel.
+The same price month to month: $299 for 300 hours, then $0.90 an hour. At $407 a month you're only $13 under your $420 limit.
+choose one
+They agreed at the same price
+Loomvoice goes ahead as you chose, and I update the page to say so. Please add the notice period they gave.
+choose one
+They agreed at a higher price
+Please add the new price. More than $13 a month extra breaks the $420 limit, so you'd need to decide again.
+choose one
+They refused
+Your condition isn't met, so Loomvoice is out. This doesn't commit you to a replacement.
+
+If they refuse, I'd suggest Cantrip at $208 a month, which you haven't agreed to. It would mean more Spanish correction (it got 14.8% of Spanish words wrong in the test) and about a day's wait. We'd also need to check whether it has a minimum term.
+
+Discuss
+Menu
+On Me 1
+On Claude 0
+Threads 2
+By place
+By kind
+By Claude
+Claude awaits
+Next On Me
+m
+1
+1 comment
+1 comment

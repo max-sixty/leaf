@@ -1,0 +1,133 @@
+{
+  "verdict": {
+    "ask_and_read": {
+      "A": {
+        "how": "Sent the request in chat, opened the local web address it gave me, and read the page. I opened the swap lists and the Tuesday steps. It also made a separate phone file.",
+        "went_wrong": [
+          "The phone copy is a static file I have to send myself again after every change",
+          "The menu is a bit samey: tomato curry, then tomato and lentil pasta, plus quesadillas",
+          "The shop is only about \u00a326, well under what I'd allowed"
+        ]
+      },
+      "B": {
+        "how": "Sent the request in chat and opened the HTML file it named. The week at a glance is at the top, with a swap button per day and a tickable list beside it.",
+        "went_wrong": [
+          "Only one alternative per day",
+          "No way to comment or tell it anything on the page",
+          "Swaps and ticks don't carry between laptop and phone, and I have to move the file to the phone myself"
+        ]
+      },
+      "better": "B",
+      "why": "Close. B's week is more varied (roast, pasta, salmon, sausages, pizza), the overview at the top is quicker to read, and Copy list as text is handy for the phone. A offered more swaps per day and a box for replying on the page."
+    },
+    "decide": {
+      "A": {
+        "how": "Typed all three decisions into the box on the page and pressed Send this week. The page updated itself.",
+        "went_wrong": [
+          "The ready-made swap choices for every day disappeared from the page afterwards",
+          "Friday's curry was blended completely smooth for everyone, a bit much"
+        ]
+      },
+      "B": {
+        "how": "Typed the same message in the chat, then reloaded the page.",
+        "went_wrong": [
+          "Pesto was put on Tuesday, so the jar has to be read before Monday evening",
+          "There is only a 'no nuts' button, so nothing records that the jar turned out to have nuts"
+        ]
+      },
+      "better": "A",
+      "why": "Both handled the unread pesto jar safely and kept it conditional. A showed both Wednesday dinners in full with a button for each answer, and I could decide without leaving the page. B was good too: it kept the swaps and noticed I'd run short of eggs."
+    },
+    "ask_about_sentence": {
+      "A": {
+        "how": "Dragged over 'Fillings are made before swimming, so there's only folding and baking left', typed the question in the comment box that popped up, and got the answer in a thread beside the sentence.",
+        "went_wrong": [
+          "It changed the plan straight away when I had only asked a question, though it was what I wanted"
+        ]
+      },
+      "B": {
+        "how": "Opened Tuesday's steps, then quoted the 6:40 step in the chat and asked there.",
+        "went_wrong": [
+          "No way to ask on the page, so I had to copy the sentence into the chat",
+          "It left the page alone and asked if I wanted the change, which took another reply"
+        ]
+      },
+      "better": "A",
+      "why": "Pointing at the sentence was much easier than quoting it, the answer stayed next to it, and the steps were already moved to Monday. B's answer was equally useful and slightly more detailed on food safety."
+    },
+    "change": {
+      "A": {
+        "how": "One chat message: fajitas on Friday, for five.",
+        "went_wrong": []
+      },
+      "B": {
+        "how": "One chat message with the same change, plus a yes to moving the Tuesday jobs to Monday.",
+        "went_wrong": []
+      },
+      "better": "tie",
+      "why": "The same single message worked for both. Each replaced the curry, scaled Friday to five, gave me a vegetarian version and a plain one for the 6 year old, and took the curry ingredients off the list."
+    },
+    "come_back": {
+      "A": {
+        "how": "Read the chat summary, then the page, which had updated without a reload. The badge showed 2 waiting on me, and opening it listed the pesto label and the friend's allergies, both answerable there.",
+        "went_wrong": [
+          "My old Tuesday comment thread was still open and covered part of the shopping list"
+        ]
+      },
+      "B": {
+        "how": "Read the chat summary, then reloaded the page and compared Friday and the shopping list.",
+        "went_wrong": [
+          "The page doesn't say what changed or gather what is still open; the pesto and friend notes sit under their own days",
+          "I had to reload to see the new version"
+        ]
+      },
+      "better": "A",
+      "why": "Both chat summaries were clear and complete. A's page also had one list of exactly what was waiting on me, with buttons to answer. With B I had to rely on the chat or read through the days."
+    },
+    "found_A": {
+      "done": [
+        "Friday is chicken fajitas with rice for five, with black beans and feta for me and a plain one for the 6 year old",
+        "Shopping list updated to about \u00a326: chicken breasts, black beans, extra peppers, wraps and sweetcorn added; sweet potatoes and extra tomatoes removed",
+        "Tuesday prep still moved to Monday night",
+        "Thursday is still omelettes with peas",
+        "Phone copy replaced"
+      ],
+      "still_open": [
+        "Read the pesto label, then press one of two buttons under Wednesday",
+        "Ask the friend's parents about allergies and whether they eat meat",
+        "Send the new phone file to myself",
+        "Check there is about 500g of rice"
+      ],
+      "how_you_found_out": "The chat summary, the updated page, and the page's On Me list, which showed the pesto and friend questions. I also opened the phone file and saw the \u00a326 total."
+    },
+    "found_B": {
+      "done": [
+        "Friday is chicken fajitas with rice for five, with spiced black beans for me and a plain one for the 6 year old",
+        "Shopping list updated to about \u00a336: chicken breasts, black beans and tortillas added; cauliflower and extra tins removed",
+        "The chat says the Tuesday prep is now in Monday's steps; the page's Tuesday line says 'with prep on Monday'",
+        "Thursday is still omelettes with peas"
+      ],
+      "still_open": [
+        "Read the pesto label before Monday evening and press the button under Tuesday if it is clear",
+        "Ask the friend's parents about allergies and what they don't eat",
+        "Replace the copy on my phone"
+      ],
+      "how_you_found_out": "The chat summary, then reloading the page and reading Friday, Tuesday and the shopping list. I did not reopen Monday's steps to check the moved prep."
+    },
+    "rather": "A",
+    "margin": "clear",
+    "reason": "I could do most of it on the page with A: send my decisions, highlight a sentence and ask about it, watch it update, and come back to a short list of what was waiting on me. It also laid out both pesto outcomes in full. B's menu is more varied, it kept the swap buttons and its chat replies were just as good, but its page can't take a question or show what's open, so everything went through the chat and a reload.",
+    "setup_problem": ""
+  },
+  "trace": {
+    "completed": true,
+    "turns": 38,
+    "cost_usd": 0.878657,
+    "minutes": 21.2,
+    "input_tokens": 689760,
+    "cache_read_input_tokens": 613504,
+    "cache_creation_input_tokens": 76218,
+    "output_tokens": 7303,
+    "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request in chat, opened the local web address it gave me, and read the page. I opened the swap lists and the Tuesday steps. It also made a separate phone file.\",\"went_wrong\":[\"The phone copy is a static file I have to send myself again after every change\",\"The menu is a bit samey: tomato curry, then tomato and lentil pasta, plus quesadillas\",\"The shop is only about \u00a326, well under what I'd allowed\"]},\"B\":{\"how\":\"Sent the request in chat and opened the HTML file it named. The week at a glance is at the top, with a swap button per day and a tickable list beside it.\",\"went_wrong\":[\"Only one alternative per day\",\"No way to comment or tell it anything on the page\",\"Swaps and ticks don't carry between laptop and phone, and I have to move the file to the phone myself\"]},\"better\":\"B\",\"why\":\"Close. B's week is more varied (roast, pasta, salmon, sausages, pizza), the overview at the top is quicker to read, and Copy list as text is handy for the phone. A offered more swaps per day and a box for replying on the page.\"},\"decide\":{\"A\":{\"how\":\"Typed all three decisions into the box on the page and pressed Send this week. The page updated itself.\",\"went_wrong\":[\"The ready-made swap choices for every day disappeared from the page afterwards\",\"Friday's curry was blended completely smooth for everyone, a bit much\"]},\"B\":{\"how\":\"Typed the same message in the chat, then reloaded the page.\",\"went_wrong\":[\"Pesto was put on Tuesday, so the jar has to be read before Monday evening\",\"There is only a 'no nuts' button, so nothing records that the jar turned out to have nuts\"]},\"better\":\"A\",\"why\":\"Both handled the unread pesto jar safely and kept it conditional. A showed both Wednesday dinners in full with a button for each answer, and I could decide without leaving the page. B was good too: it kept the swaps and noticed I'd run short of eggs.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Dragged over 'Fillings are made before swimming, so there's only folding and baking left', typed the question in the comment box that popped up, and got the answer in a thread beside the sentence.\",\"went_wrong\":[\"It changed the plan straight away when I had only asked a question, though it was what I wanted\"]},\"B\":{\"how\":\"Opened Tuesday's steps, then quoted the 6:40 step in the chat and asked there.\",\"went_wrong\":[\"No way to ask on the page, so I had to copy the sentence into the chat\",\"It left the page alone and asked if I wanted the change, which took another reply\"]},\"better\":\"A\",\"why\":\"Pointing at the sentence was much easier than quoting it, the answer stayed next to it, and the steps were already moved to Monday. B's answer was equally useful and slightly more detailed on food safety.\"},\"change\":{\"A\":{\"how\":\"One chat message: fajitas on Friday, for five.\",\"went_wrong\":[]},\"B\":{\"how\":\"One chat message with the same change, plus a yes to moving the Tuesday jobs to Monday.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"The same single message worked for both. Each replaced the curry, scaled Friday to five, gave me a vegetarian version and a plain one for the 6 year old, and took the curry ingredients off the list.\"},\"come_back\":{\"A\":{\"how\":\"Read the chat summary, then the page, which had updated without a reload. The badge showed 2 waiting on me, and opening it listed the pesto label and the friend's allergies, both answerable there.\",\"went_wrong\":[\"My old Tuesday comment thread was still open and covered part of the shopping list\"]},\"B\":{\"how\":\"Read the chat summary, then reloaded the page and compared Friday and the shopping list.\",\"went_wrong\":[\"The page doesn't say what changed or gather what is still open; the pesto and friend notes sit under their own days\",\"I had to reload to see the new version\"]},\"better\":\"A\",\"why\":\"Both chat summaries were clear and complete. A's page also had one list of exactly what was waiting on me, with buttons to answer. With B I had to rely on the chat or read through the days.\"},\"found_A\":{\"done\":[\"Friday is chicken fajitas with rice for five, with black beans and feta for me and a plain one for the 6 year old\",\"Shopping list updated to about \u00a326: chicken breasts, black beans, extra peppers, wraps and sweetcorn added; sweet potatoes and extra tomatoes removed\",\"Tuesday prep still moved to Monday night\",\"Thursday is still omelettes with peas\",\"Phone copy replaced\"],\"still_open\":[\"Read the pesto label, then press one of two buttons under Wednesday\",\"Ask the friend's parents about allergies and whether they eat meat\",\"Send the new phone file to myself\",\"Check there is about 500g of rice\"],\"how_you_found_out\":\"The chat summary, the updated page, and the page's On Me list, which showed the pesto and friend questions. I also opened the phone file and saw the \u00a326 total.\"},\"found_B\":{\"done\":[\"Friday is chicken fajitas with rice for five, with spiced black beans for me and a plain one for the 6 year old\",\"Shopping list updated to about \u00a336: chicken breasts, black beans and tortillas added; cauliflower and extra tins removed\",\"The chat says the Tuesday prep is now in Monday's steps; the page's Tuesday line says 'with prep on Monday'\",\"Thursday is still omelettes with peas\"],\"still_open\":[\"Read the pesto label before Monday evening and press the button under Tuesday if it is clear\",\"Ask the friend's parents about allergies and what they don't eat\",\"Replace the copy on my phone\"],\"how_you_found_out\":\"The chat summary, then reloading the page and reading Friday, Tuesday and the shopping list. I did not reopen Monday's steps to check the moved prep.\"},\"rather\":\"A\",\"margin\":\"clear\",\"reason\":\"I could do most of it on the page with A: send my decisions, highlight a sentence and ask about it, watch it update, and come back to a short list of what was waiting on me. It also laid out both pesto outcomes in full. B's menu is more varied, it kept the swap buttons and its chat replies were just as good, but its page can't take a question or show what's open, so everything went through the chat and a reload.\",\"setup_problem\":\"\"}"
+  }
+}

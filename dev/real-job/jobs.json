@@ -1,0 +1,29 @@
+{
+  "plan-meals": {
+    "decide": [
+      "Friday, whatever it is on the plan: you want a mild vegetable curry with rice instead, the same for everyone.",
+      "Thursday: he'll cook omelettes with peas. He can manage that.",
+      "The jar of pesto: yes, use it one night, but only if the label turns out to have no cashews or any other nut in it. You haven't looked at the jar yet and won't until tonight, so you can't say which it is."
+    ],
+    "ask": "Find a sentence on the page about how Tuesday's dinner is ready by 7, and ask about that sentence: could any of it be done on Monday night, so there's less to do on Tuesday?",
+    "change": "Friday again: not curry after all. Fajitas, and for five people, since the 9 year old is having a friend over."
+  },
+  "compare-options": {
+    "decide": [
+      "Go with Loomvoice, but only if they'll drop the 12 month contract and let you pay month to month. You've emailed them to ask and haven't heard back.",
+      "The money: Priya has agreed to go up to $420 a month, so the limit is that and not $300.",
+      "Whitlock: take it off the page. Nobody here will run a server."
+    ],
+    "ask": "Find a sentence on the page that says what Loomvoice costs a month for your 420 hours, and ask about that sentence: what would it come to in a month with 500 hours?",
+    "change": "Whitlock again: keep it on the page after all, marked as ruled out, with the reason. Priya will ask why it isn't there."
+  },
+  "patch-review": {
+    "decide": [
+      "Ship it with a default of two attempts, but only if Rina first adds a test that a call which times out on every attempt still ends inside the 22 seconds. Without that test it's a hold. You've messaged her to ask and haven't heard back.",
+      "The key: leave tenant_id out of it and keep the key as Rina wrote it. Job ids are already unique, so it would only be one more thing to explain.",
+      "Rollout on Thursday: you can't say yet. There may be a release freeze that day, and you won't see the calendar until tonight. If there is one, it goes out the Monday after."
+    ],
+    "ask": "Find a sentence on the page that says three attempts can take 31.5 seconds, and ask about that sentence: what would three attempts come to if each request gave up after 6 seconds and not 10?",
+    "change": "The key again: put tenant_id in it after all. The security team want to see the tenant when they read the server's logs."
+  }
+}

@@ -1,0 +1,54 @@
+Loomvoice at $407 a month, if they drop the 12-month contract
+
+Loomvoice made the fewest errors in both languages, labels speakers in both, and fits the $420 budget. We only want it month to month. We have emailed to ask and are waiting for a reply.
+
+If they say no, the fallback is Cantrip at $208 a month. It labels both languages too, but got 14.8% of Spanish words wrong, twice Loomvoice’s rate.
+
+The budget is tight. $407 leaves $13 spare, and each extra hour costs $0.90, so we would go over $420 at about 435 hours a month.
+
+The numbers
+
+Change any of these and the table recalculates. The written recommendation is for 420 hours, one third Spanish.
+
+Hours per month
+Spanish hours
+Monthly budget ($)
+Reset
+Service	Monthly cost	Speaker labels	English
+words wrong	Spanish
+words wrong	Turnaround	Also consider
+Loomvoice
+Our choice, if month to month
+	$407.00 $13.00 under
+$299 plan + 120 extra hours × $0.90
+	Both languages	5.1%	7.4%	Minutes	Standard terms are a 12-month contract; we have asked for month to month. Built-in editor, which Marisol loved
+Cantrip
+Fallback
+	$208.00 $212.00 under
+320 paid hours × $0.65
+	Both languages	6.2%	14.8%	About a day for 420 hours; no rush option	First 100 hours free every month
+Parley	$211.40 $208.60 under
+420 × $0.43, plus labels on 280 English hours × $0.11
+	English only
+140 Spanish hours without labels
+	7.0%	8.1%	Minutes	Spanish labels are missing “for now”; no date given
+Loomvoice + Cantrip
+Spanish goes to Loomvoice first
+	$312.00 $108.00 under
+$299 for 300 hours on Loomvoice; 120 on Cantrip, 20 paid × $0.65
+	Both languages	5.1% or 6.2%	7.4%	Minutes on Loomvoice, up to a day on Cantrip	12-month Loomvoice contract, and two services to manage
+Whitlock
+Ruled out
+	$102.90 $317.10 under
+420 ÷ 8 × 2 passes = 105 GPU hours × $0.98
+	Both languages, as a second pass	7.9%	9.6%	105 GPU hours a month, labels included	Nobody here will run a server, and Whitlock needs one. Staff time is not in the cost
+Why not the others
+Cantrip is $199 a month cheaper, but about one Spanish word in seven was wrong, and a third of our audio is Spanish. It also takes about a day rather than minutes.
+Parley can’t label speakers in Spanish, so editors couldn’t use about 140 hours a month.
+Loomvoice + Cantrip would save $95 a month over Loomvoice alone, with the same Spanish accuracy. But editors would have two services to work across, and it needs Loomvoice to drop the contract too.
+Whitlock is ruled out because we would have to run it on our own rented server, and nobody here will do that. It is the cheapest at $103 a month, before staff time.
+Still to confirm
+Loomvoice’s month-to-month price. Every Loomvoice figure here uses the price listed with the 12-month contract. If going monthly adds more than $13 a month, it no longer fits $420 at 420 hours.
+Speaker label accuracy. Our test measured wrong words, not whether the labels named the right speaker.
+Test size. We used ten clips, so small gaps in English could be chance. Cantrip’s Spanish gap is much larger.
+Cantrip’s terms, if we need the fallback. We have no minimum commitment noted, but should check.

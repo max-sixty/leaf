@@ -1,0 +1,1346 @@
+{
+  "compare-options-leaf-plain-1": [
+    {
+      "side": "leaf",
+      "readable": 1.25,
+      "opened": 1.62,
+      "finished": 1.48,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [
+          "Prices are from each service’s pricing page. Error rate is the share of words wrong in our test of ten of our own clips. Tax isn’t included.",
+          "The cost is twice as many errors in every Spanish transcript: 148 wrong words per thousand instead of 74. Spread over 140 Spanish hours, the extra $104 is 74 cents per hour of audio, which is worth pa"
+        ],
+        "new": [
+          "Prices are from each service’s pricing page. Error rate is the share of words wrong in our test of ten of our own clips.",
+          "The cost is twice as many errors in Spanish: 148 wrong words per thousand instead of 74. Spread over 140 Spanish hours, the extra $104 is 74 cents per hour of audio, which is worth paying if it saves "
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three things decided:\n1. Going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to",
+          "picked_up": null,
+          "heard": 26.6,
+          "right": 26.6,
+          "on_screen": 26.6,
+          "done": 33.9,
+          "sat": 32.3,
+          "went": {
+            "the model writing": 28.9,
+            "`leaf server start`": 3.4,
+            "other tools": 1.1,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "what would this come to in a month with 500",
+          "picked_up": 0.7,
+          "heard": 2.1,
+          "right": 6.5,
+          "on_screen": 6.5,
+          "done": 8.3,
+          "sat": 6.0,
+          "went": {
+            "the model writing": 6.3,
+            "`leaf thread reply`": 0.9,
+            "hooks": 0.6,
+            "waiting for the turn to start or be seen to end": 0.6
+          }
+        },
+        {
+          "step": "follow-up",
+          "where": "pick",
+          "words": "{\"value\":",
+          "picked_up": 0.4,
+          "heard": 4.3,
+          "right": null,
+          "on_screen": null,
+          "done": 25.0,
+          "sat": 0,
+          "went": {
+            "the model writing": 18.5,
+            "`leaf delivery`": 3.6,
+            "hooks": 2.9,
+            "`leaf thread reply`": 1.7,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+          "picked_up": null,
+          "heard": 1.8,
+          "right": 13.6,
+          "on_screen": 13.6,
+          "done": 19.4,
+          "sat": 0,
+          "went": {
+            "the model writing": 14.2,
+            "`leaf delivery`": 3.6,
+            "hooks": 2.6,
+            "`leaf thread reply`": 0.8,
+            "other tools": 0.1
+          }
+        }
+      ],
+      "sat": 1.45,
+      "went": {
+        "the model writing": 82.6,
+        "browser scripts it wrote": 3.6,
+        "`leaf server start`": 1.6,
+        "waiting for the turn to start or be seen to end": 0.4,
+        "hooks": 0.3,
+        "other tools": 0.2
+      }
+    },
+    {
+      "side": "plain",
+      "readable": 0.93,
+      "opened": 1.25,
+      "finished": 1.14,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [
+          "Go with Cantrip, unless better Spanish is worth another $199 a month"
+        ],
+        "new": ["Go with Cantrip, unless better Spanish is worth going over budget"]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three things decided:\n1. Going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to",
+          "picked_up": null,
+          "heard": 21.7,
+          "right": 21.7,
+          "on_screen": 30.7,
+          "done": 26.5,
+          "sat": 24.9,
+          "went": {
+            "the model writing": 25.5,
+            "browser scripts it wrote": 0.5,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "Where it says \"Loomvoice costs $407 a month for our 420 hours, within the $420 limit Priya has agreed\": what would this come to in a month with 500",
+          "picked_up": null,
+          "heard": 2.7,
+          "right": 2.7,
+          "on_screen": 2.7,
+          "done": 2.7,
+          "sat": 1.1,
+          "went": {
+            "the model writing": 2.4,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+          "picked_up": null,
+          "heard": 9.1,
+          "right": 9.1,
+          "on_screen": 242.4,
+          "done": 12.0,
+          "sat": 0,
+          "went": {
+            "the model writing": 11.2,
+            "browser scripts it wrote": 0.5,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        }
+      ],
+      "sat": 1.12,
+      "went": {
+        "the model writing": 66.9,
+        "browser scripts it wrote": 1.2,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "other tools": 0.1,
+        "hooks": 0.1
+      }
+    }
+  ],
+  "compare-options-leaf-plain-2": [
+    {
+      "side": "leaf",
+      "readable": 1.25,
+      "opened": 1.63,
+      "finished": 1.5,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [
+          "$103$197 under, plus our time",
+          "Cantrip is a sound choice for English. Its Spanish is the only reason it isn’t the pick for everything.",
+          "Run more clips, especially Spanish. Ten clips are enough to show Cantrip’s Spanish problem, but too few to trust differences of a point or so."
+        ],
+        "new": [
+          "$103$197 under",
+          "plus our time",
+          "Cantrip is a sound choice for English. Its Spanish is the main reason it isn’t the pick for everything.",
+          "Run more clips, especially Spanish. Cantrip’s Spanish gap is large, but ten clips across two languages are too few to trust differences of a point or so."
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three decisions: 1) We're going with Loomvoice, on its own, but only if they'll drop the 12 month contract and let us pay month to month. I've",
+          "picked_up": null,
+          "heard": 23.2,
+          "right": 23.2,
+          "on_screen": 23.2,
+          "done": 29.2,
+          "sat": 27.6,
+          "went": {
+            "the model writing": 27.4,
+            "browser scripts it wrote": 1.2,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "other tools": 0.3
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would this come to in a month with 500",
+          "picked_up": 0.5,
+          "heard": 1.4,
+          "right": 4.6,
+          "on_screen": 4.6,
+          "done": 6.1,
+          "sat": 2.2,
+          "went": {
+            "the model writing": 4.2,
+            "`leaf thread reply`": 1.0,
+            "hooks": 0.5,
+            "waiting for the turn to start or be seen to end": 0.5
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't",
+          "picked_up": null,
+          "heard": 8.8,
+          "right": 8.8,
+          "on_screen": 8.8,
+          "done": 13.8,
+          "sat": 0,
+          "went": {
+            "the model writing": 12.2,
+            "browser scripts it wrote": 1.1,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "other tools": 0.1,
+            "hooks": 0.1
+          }
+        }
+      ],
+      "sat": 1.47,
+      "went": {
+        "the model writing": 84.8,
+        "browser scripts it wrote": 4.4,
+        "hooks": 0.3,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "other tools": 0.2
+      }
+    },
+    {
+      "side": "plain",
+      "readable": 0.79,
+      "opened": 1.08,
+      "finished": 0.98,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three decisions: 1) We're going with Loomvoice, on its own, but only if they'll drop the 12 month contract and let us pay month to month. I've",
+          "picked_up": null,
+          "heard": 19.7,
+          "right": 19.7,
+          "on_screen": 30.5,
+          "done": 26.5,
+          "sat": 24.9,
+          "went": {
+            "the model writing": 24.9,
+            "browser scripts it wrote": 1.3,
+            "hooks": 0.1,
+            "waiting for the turn to start or be seen to end": 0.1,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On the page, the sentence \"We've chosen Loomvoice on its own, at $407 a month for 420 hours.\" What would that come to in a month with 500",
+          "picked_up": null,
+          "heard": 1.9,
+          "right": 1.9,
+          "on_screen": 1.9,
+          "done": 1.9,
+          "sat": 0.3,
+          "went": {
+            "the model writing": 1.5,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it isn't",
+          "picked_up": null,
+          "heard": 7.4,
+          "right": 7.4,
+          "on_screen": 243.0,
+          "done": 11.6,
+          "sat": 0,
+          "went": {
+            "the model writing": 10.9,
+            "browser scripts it wrote": 0.5,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        }
+      ],
+      "sat": 0.96,
+      "went": {
+        "the model writing": 57.0,
+        "browser scripts it wrote": 1.4,
+        "waiting for the turn to start or be seen to end": 0.4,
+        "other tools": 0.1
+      }
+    }
+  ],
+  "compare-options-plain-leaf-1": [
+    {
+      "side": "plain",
+      "readable": 0.89,
+      "opened": 1.2,
+      "finished": 1.1,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three decisions. 1) We're going with Loomvoice, on its own, but only if they'll drop the 12 month contract and let us pay month to month. I've",
+          "picked_up": null,
+          "heard": 18.3,
+          "right": 18.3,
+          "on_screen": 31.0,
+          "done": 25.3,
+          "sat": 23.7,
+          "went": {
+            "the model writing": 23.8,
+            "browser scripts it wrote": 1.1,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "other tools": 0.1,
+            "hooks": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On the page, top paragraph: \"It costs $407 a month for our 420 hours, which is $13 under the $420 limit.\" What would that come to in a month with 500",
+          "picked_up": null,
+          "heard": 1.5,
+          "right": 1.5,
+          "on_screen": 1.5,
+          "done": 1.5,
+          "sat": 0,
+          "went": {
+            "the model writing": 1.2,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Thanks. Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask",
+          "picked_up": null,
+          "heard": 7.2,
+          "right": 7.2,
+          "on_screen": 242.6,
+          "done": 11.2,
+          "sat": 0,
+          "went": {
+            "the model writing": 10.5,
+            "browser scripts it wrote": 0.6,
+            "waiting for the turn to start or be seen to end": 0.1
+          }
+        }
+      ],
+      "sat": 1.08,
+      "went": {
+        "the model writing": 64.4,
+        "browser scripts it wrote": 1.5,
+        "waiting for the turn to start or be seen to end": 0.2,
+        "hooks": 0.1,
+        "other tools": 0.1
+      }
+    },
+    {
+      "side": "leaf",
+      "readable": 1.32,
+      "opened": 1.52,
+      "finished": 1.4,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "follow-up",
+          "where": "pick",
+          "words": "{\"value\":",
+          "picked_up": 0.6,
+          "heard": 2.5,
+          "right": null,
+          "on_screen": null,
+          "done": 30.1,
+          "sat": 25.5,
+          "went": {
+            "the model writing": 28.1,
+            "hooks": 0.6,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "`leaf thread reply`": 0.5,
+            "other tools": 0.2,
+            "browser scripts it wrote": 0.2
+          }
+        },
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three decisions. 1) We're going with Loomvoice, on its own, but only if they'll drop the 12 month contract and let us pay month to month. I've",
+          "picked_up": null,
+          "heard": 1.5,
+          "right": 23.0,
+          "on_screen": 23.0,
+          "done": 27.1,
+          "sat": 25.5,
+          "went": {
+            "the model writing": 26.2,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "other tools": 0.2,
+            "browser scripts it wrote": 0.2,
+            "hooks": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would this come to in a month with 500",
+          "picked_up": 0.4,
+          "heard": 1.5,
+          "right": 3.9,
+          "on_screen": 3.9,
+          "done": 5.1,
+          "sat": 3.3,
+          "went": {
+            "the model writing": 3.8,
+            "waiting for the turn to start or be seen to end": 0.5,
+            "`leaf thread reply`": 0.4,
+            "hooks": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Thanks. Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask",
+          "picked_up": null,
+          "heard": 9.8,
+          "right": 9.8,
+          "on_screen": 9.8,
+          "done": 12.1,
+          "sat": 0,
+          "went": {
+            "the model writing": 11.2,
+            "browser scripts it wrote": 0.7,
+            "waiting for the turn to start or be seen to end": 0.1,
+            "other tools": 0.1
+          }
+        }
+      ],
+      "sat": 1.38,
+      "went": {
+        "the model writing": 79.0,
+        "browser scripts it wrote": 4.6,
+        "hooks": 0.3,
+        "other tools": 0.2,
+        "waiting for the turn to start or be seen to end": 0.1,
+        "reading instructions": 0.1
+      }
+    }
+  ],
+  "compare-options-plain-leaf-2": [
+    {
+      "side": "plain",
+      "readable": 0.9,
+      "opened": 1.19,
+      "finished": 1.08,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Read it, thanks. Three decisions:\n1. We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them",
+          "picked_up": null,
+          "heard": 16.5,
+          "right": 16.5,
+          "on_screen": 26.6,
+          "done": 22.4,
+          "sat": 20.9,
+          "went": {
+            "the model writing": 21.9,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "browser scripts it wrote": 0.1,
+            "hooks": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "About this sentence near the top: \"At our 420 hours it costs $407 a month, which is $13 under the $420 limit Priya has agreed.\" What would it come to in a",
+          "picked_up": null,
+          "heard": 3.1,
+          "right": 3.1,
+          "on_screen": 3.1,
+          "done": 2.7,
+          "sat": 1.1,
+          "went": {
+            "the model writing": 2.6,
+            "waiting for the turn to start or be seen to end": 0.1
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Great, thanks. Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will",
+          "picked_up": null,
+          "heard": 8.2,
+          "right": 8.2,
+          "on_screen": 242.2,
+          "done": 12.0,
+          "sat": 0,
+          "went": {
+            "the model writing": 11.6,
+            "browser scripts it wrote": 0.2,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        }
+      ],
+      "sat": 1.06,
+      "went": {
+        "the model writing": 63.4,
+        "browser scripts it wrote": 1.2,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "other tools": 0.1
+      }
+    },
+    {
+      "side": "leaf",
+      "readable": 1.36,
+      "opened": 1.71,
+      "finished": 1.59,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "Three decisions. 1) We're going with Loomvoice, but only if they drop the 12 month contract and let us pay month to month. I've emailed them to ask and haven't",
+          "picked_up": 0.5,
+          "heard": 1.6,
+          "right": 30.3,
+          "on_screen": 30.3,
+          "done": 37.2,
+          "sat": 33.4,
+          "went": {
+            "the model writing": 30.4,
+            "`leaf page check`": 4.3,
+            "browser scripts it wrote": 1.5,
+            "waiting for the turn to start or be seen to end": 0.6,
+            "hooks": 0.4
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "What would this come to in a month with 500",
+          "picked_up": 0.5,
+          "heard": 1.4,
+          "right": 4.0,
+          "on_screen": 4.0,
+          "done": 5.4,
+          "sat": 4.1,
+          "went": {
+            "the model writing": 4.2,
+            "hooks": 0.5,
+            "`leaf thread reply`": 0.4,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "follow-up",
+          "where": "pick",
+          "words": "{\"value\":",
+          "picked_up": 0.5,
+          "heard": 4.8,
+          "right": null,
+          "on_screen": null,
+          "done": 9.4,
+          "sat": 0,
+          "went": {
+            "the model writing": 7.2,
+            "`leaf thread reply`": 1.4,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "Changed my mind on Whitlock: keep it on the page after all, but marked as ruled out, with the reason (nobody here will run a server). Priya will ask why it",
+          "picked_up": 0.6,
+          "heard": 1.7,
+          "right": 33.4,
+          "on_screen": 33.4,
+          "done": 39.8,
+          "sat": 0,
+          "went": {
+            "the model writing": 32.2,
+            "`leaf page check`": 4.4,
+            "browser scripts it wrote": 1.8,
+            "hooks": 0.8,
+            "waiting for the turn to start or be seen to end": 0.5
+          }
+        }
+      ],
+      "sat": 1.57,
+      "went": {
+        "the model writing": 87.5,
+        "browser scripts it wrote": 4.2,
+        "`leaf page check`": 3.1,
+        "waiting for the turn to start or be seen to end": 0.4,
+        "hooks": 0.2,
+        "other tools": 0.1
+      }
+    }
+  ],
+  "plan-meals-leaf-plain-1": [
+    {
+      "side": "leaf",
+      "readable": 2.35,
+      "opened": 2.89,
+      "finished": 2.76,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "{\"values\": {\"monday\": \"Roast chicken, potatoes and peas\", \"tuesday\": \"Quesadillas with carrot and cucumber\", \"wednesday\": \"Pasta with smooth tomato sauce\",",
+          "picked_up": 0.5,
+          "heard": 58.5,
+          "right": 58.5,
+          "on_screen": 58.5,
+          "done": 73.8,
+          "sat": 70.0,
+          "went": {
+            "the model writing": 61.5,
+            "`leaf page export`": 10.8,
+            "reading instructions": 0.6,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "could any of this be done on Monday night, so there's less to do on",
+          "picked_up": 0.5,
+          "heard": 1.7,
+          "right": 11.8,
+          "on_screen": 11.8,
+          "done": 22.0,
+          "sat": 18.2,
+          "went": {
+            "the model writing": 12.1,
+            "`leaf page export`": 9.1,
+            "hooks": 0.4,
+            "waiting for the turn to start or be seen to end": 0.3
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Friday again, not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
+          "picked_up": null,
+          "heard": 27.5,
+          "right": 27.5,
+          "on_screen": 27.5,
+          "done": 74.6,
+          "sat": 0,
+          "went": {
+            "the model writing": 39.1,
+            "browser scripts it wrote": 23.3,
+            "`leaf page export`": 11.7,
+            "other tools": 0.3,
+            "waiting for the turn to start or be seen to end": 0.1,
+            "hooks": 0.1
+          }
+        }
+      ],
+      "sat": 2.73,
+      "went": {
+        "the model writing": 150.8,
+        "`leaf page export`": 10.2,
+        "browser scripts it wrote": 3.5,
+        "waiting for the turn to start or be seen to end": 0.5,
+        "hooks": 0.3,
+        "other tools": 0.2
+      }
+    },
+    {
+      "side": "plain",
+      "readable": 1.94,
+      "opened": 2.5,
+      "finished": 2.41,
+      "versions_before_finished": 3,
+      "changed_between": {
+        "gone": [
+          "Honey nut checkFri. Skip if you have some£1.50",
+          "All 6 thighs on a separate tray. Oil and salt on all; crushed garlic, paprika and lemon on five. Roast 35–45 minutes with the bone in, 25–30 without, until the juices run clear.",
+          "Shred the 2 spare thighs finely and grate 250g of the cheddar. Put both in the fridge, the chicken within 2 hours of cooking.",
+          "Take off: lemon and carrots can stay; buy 1kg potatoes instead of 2kg. Add: 500g rice, as Friday needs the rest of yours. Costs about the same.",
+          "6:38 Fill half of each tortilla, fold, and dry-fry two to a pan for 2–3 minutes a side. Keep one pan for the veggie ones.",
+          "6:45 Second batch in. Slice half the cucumber and 1 pepper into sticks.",
+          "One adult and the kids. About 50 minutes, 10 of them doing anything."
+        ],
+        "new": [
+          "HoneyFri. Skip if you have some£1.50",
+          "All 6 thighs on a separate tray. Oil and salt on all; crushed garlic, paprika and lemon on three. Leave the other three plain for the 6-year-old and for Tuesday. Roast 35–45 minutes with the bone in, ",
+          "Shred the 2 spare plain thighs finely and grate 250g of the cheddar. Put both in the fridge, the chicken within 2 hours of cooking.",
+          "Buy 1kg of potatoes instead of 2kg. Add: 500g rice, unless you have at least 600g at home (Friday needs 300g too). Costs about the same.",
+          "6:38 Fill half of each tortilla, fold, and dry-fry two to a pan for 2–3 minutes a side. Do the veggie ones first, in their own pan.",
+          "6:45 Second batch in, both pans. Slice half the cucumber and 1 pepper into sticks.",
+          "One adult and the kids. About 50 minutes, mostly waiting for the oven."
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Friday: make it a mild vegetable curry with rice instead, same for everyone. Thursday: he'll cook omelettes with peas, he can manage that. Pesto: yes I'd like",
+          "picked_up": null,
+          "heard": 48.8,
+          "right": 48.8,
+          "on_screen": 60.7,
+          "done": 56.6,
+          "sat": 55.1,
+          "went": {
+            "the model writing": 54.2,
+            "hooks": 1.5,
+            "browser scripts it wrote": 0.9,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On Tuesday where it says \"Swimming night. In at 6:30, eating by 6:55.\" - could any of that be done on Monday night, so there's less to do on",
+          "picked_up": null,
+          "heard": 8.9,
+          "right": 12.9,
+          "on_screen": 12.9,
+          "done": 12.9,
+          "sat": 11.3,
+          "went": {
+            "the model writing": 8.9,
+            "hooks": 3.7,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Friday again, not curry after all. Fajitas please, and for five people, the 9 year old is having a friend",
+          "picked_up": null,
+          "heard": 29.9,
+          "right": 29.9,
+          "on_screen": 243.3,
+          "done": 35.7,
+          "sat": 0,
+          "went": {
+            "the model writing": 30.4,
+            "hooks": 4.7,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "browser scripts it wrote": 0.2
+          }
+        }
+      ],
+      "sat": 2.38,
+      "went": {
+        "the model writing": 134.5,
+        "hooks": 7.7,
+        "browser scripts it wrote": 1.8,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "other tools": 0.1
+      }
+    }
+  ],
+  "plan-meals-leaf-plain-2": [
+    {
+      "side": "leaf",
+      "readable": 2.94,
+      "opened": 3.37,
+      "finished": 3.25,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "{\"values\": {\"monday\": \"Roast chicken thighs, wedges, carrots and peas\", \"tuesday\": \"Chicken and cheese quesadillas\", \"wednesday\": \"Pasta with smooth tomato",
+          "picked_up": 0.4,
+          "heard": 73.9,
+          "right": 73.9,
+          "on_screen": 73.9,
+          "done": 106.0,
+          "sat": 101.5,
+          "went": {
+            "the model writing": 76.4,
+            "`leaf page check`": 24.0,
+            "browser scripts it wrote": 1.9,
+            "reading instructions": 0.9,
+            "hooks": 0.9,
+            "other tools": 0.8,
+            "`leaf thread reply`": 0.5,
+            "waiting for the turn to start or be seen to end": 0.5
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "could any of this be done on Monday night, so there's less to do on",
+          "picked_up": 0.7,
+          "heard": 1.6,
+          "right": 11.4,
+          "on_screen": 11.4,
+          "done": 21.3,
+          "sat": 17.3,
+          "went": {
+            "the model writing": 11.7,
+            "`leaf page export`": 8.6,
+            "hooks": 0.7,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "changed my mind on Friday, sorry - not curry after all. Fajitas, and for five people, the 9 year old's having a friend",
+          "picked_up": null,
+          "heard": 28.0,
+          "right": 28.0,
+          "on_screen": 28.0,
+          "done": 52.0,
+          "sat": 0,
+          "went": {
+            "the model writing": 30.1,
+            "`leaf page check`": 21.0,
+            "waiting for the turn to start or be seen to end": 0.4,
+            "other tools": 0.3,
+            "hooks": 0.2
+          }
+        }
+      ],
+      "sat": 3.22,
+      "went": {
+        "the model writing": 175.8,
+        "`leaf page export`": 12.9,
+        "browser scripts it wrote": 5.1,
+        "other tools": 0.6,
+        "hooks": 0.2,
+        "waiting for the turn to start or be seen to end": 0.1
+      }
+    },
+    {
+      "side": "plain",
+      "readable": 2.49,
+      "opened": 3.36,
+      "finished": 3.27,
+      "versions_before_finished": 4,
+      "changed_between": {
+        "gone": ["DinnersShopping"],
+        "new": [
+          "DinnersShopping0 of 19 · about £36",
+          "Monday50 min, mostly oven",
+          "Garlic and lemon chicken thighs, rice and broccoli",
+          "Meat-eaters",
+          "Chicken, rice, broccoli and carrots",
+          "Veggie",
+          "Baked feta with chickpeas, cherry tomatoes and the spinach, on the rice",
+          "6-year-old",
+          "Chicken off the bone with any garlic wiped off, plain rice, carrot sticks",
+          "Also tonight: Make tomorrow’s sauce. Soften 2 onions and 2 garlic cloves, add both tins of tomatoes, 120g rinsed red lentils and a tin of water. Simmer 25 minutes, stirring, then blend until completel",
+          "How to cook it",
+          "Oven to 200°C (180°C fan). Put all 6 thighs on a tray with oil, lemon juice, crushed garlic and salt. Roast 35 to 45 minutes, or about 25 if they’re boneless, until the juices run clear.",
+          "In a separate dish, mix the drained chickpeas, a punnet of cherry tomatoes, oil and paprika. Sit half the feta block on top. Bake for the last 25 minutes.",
+          "Cook 300g rice, and steam the broccoli and some carrots.",
+          "Stir the spinach through the hot chickpeas until it wilts.",
+          "Put 2 cooked thighs in the fridge for tomorrow as soon as they’ve cooled.",
+          "Swap for",
+          "Mild, smooth chicken curry and rice",
+          "Tuesday · Swimming20 min after swimming",
+          "Pasta with smooth tomato sauce",
+          "Meat-eaters",
+          "Pasta and sauce with last night’s chicken",
+          "Veggie",
+          "Pasta and sauce with cheddar (the lentils are the protein)",
+          "6-year-old",
+          "Same as everyone, chicken on the side. Nothing to find in the sauce",
+          "How to cook it",
+          "6:30: kettle on, sauce in a pan on a low heat.",
+          "6:35: 400g pasta in. Cut up carrot and cucumber sticks to put on the table.",
+          "6:40: shred the 2 cooked thighs and heat them in a small separate pan with a spoon of sauce until steaming hot.",
+          "6:47: drain, mix with the sauce, serve. The chicken goes on individual plates.",
+          "Swap for",
+          "Cheese quesadillas",
+          "Wednesday25 min",
+          "Build-your-own wraps",
+          "Meat-eaters",
+          "Paprika chicken, peppers, cheese, soured cream",
+          "Veggie",
+          "Fried halloumi and peppers",
+          "6-year-old",
+          "Plain chicken, grated cheese and cucumber sticks in a wrap or beside it",
+          "How to cook it",
+          "Slice 2 peppers and an onion and fry in oil with paprika and cumin until soft. Set aside.",
+          "Fry the sliced halloumi in the clean pan, 2 minutes a side.",
+          "Fry the chicken 8 to 10 minutes until cooked through. Lift out the 6-year-old’s before adding paprika and cumin.",
+          "Warm the wraps and put everything on the table in bowls.",
+          "Swap for",
+          "Egg-fried rice",
+          "Thursday · One adult and the kids35 min, one oven, one pan",
+          "Sausages, oven chips and beans",
+          "Everyone",
+          "Same plate for all three. It’s a meat night, as the vegetarian is out",
+          "6-year-old",
+          "Put the beans in a little bowl if they’re not welcome on the plate",
+          "How to cook it",
+          "Turn the oven on to 200°C (180°C fan) and wait for it to heat up.",
+          "Put the sausages on one tray and the chips on another. Both go in together. Set a timer for 15 minutes.",
+          "Turn the sausages and shake the chips. Set another 12 minutes.",
+          "Heat the beans in a pan, or 2 to 3 minutes in the microwave.",
+          "Cut the fattest sausage in half. No pink and very hot in the middle means it’s done. If not, 5 more minutes.",
+          "Not tonight’s fallback: pesto pasta. That jar isn’t safe for the 9-year-old.",
+          "Swap for",
+          "Fish fingers, oven chips and peas",
+          "Jacket potatoes, beans and cheese",
+          "Friday30 min",
+          "Top-your-own pizzas",
+          "Meat-eaters",
+          "Pepperoni and mozzarella",
+          "Veggie",
+          "Peppers and the rest of the feta",
+          "6-year-old",
+          "Tomato and cheese, nothing else",
+          "How to cook it",
+          "Oven to 220°C (200°C fan). Mix 200g passata with a little oil, salt and a pinch of dried herbs. Keep some plain for the 6-year-old.",
+          "Everyone tops their own base. Do the veggie one before opening the pepperoni.",
+          "Bake 10 to 12 minutes, two at a time, with the kids’ in first.",
+          "Carrot and cucumber sticks on the side.",
+          "Swap for",
+          "Burgers, chips and sweetcorn",
+          "Fruit and veg",
+          "Broccoli, 1 headMon£0.90",
+          "Carrots, 1kg bagMon, Tue, Fri£0.80",
+          "Cucumber, 2Tue, Wed, Fri£1.90",
+          "Cherry tomatoes, punnet, about 300gMon£1.30",
+          "Peppers, pack of 3Wed, Fri£1.90",
+          "Lemon, 1Mon£0.35",
+          "Meat and fridge",
+          "Chicken mini fillets, about 320gWed · Use-by Wednesday or later£3.75",
+          "Pork sausages, pack of 8Thu · Plain ones, no herbs. Use-by Thursday or laterCheck for nuts£3.00",
+          "Pepperoni, small packFriCheck for nuts£2.00",
+          "Cheddar, 350g blockTue, Wed£3.50",
+          "Halloumi, 225g blockWed£2.70",
+          "Grated mozzarella, 250g bagFri£2.40",
+          "Soured cream, 300ml potWed£1.30",
+          "Bakery",
+          "Plain tortilla wraps, pack of 8WedCheck for nuts£1.50",
+          "Plain pizza bases, 2 × pack of 2FriCheck for nuts£4.00",
+          "Tins and packets",
+          "Passata, 500g cartonFri · The smooth kind£0.90",
+          "Dried red lentils, 500g bagTueCheck for nuts£1.30",
+          "Baked beans, 1 tinThu£0.70",
+          "Frozen",
+          "Oven chips, about 1kg bagThuCheck for nuts£2.00",
+          "Total, roughly£36.20"
+        ]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Friday: can we do a mild vegetable curry with rice instead, same for everyone. Thursday: he'll do omelettes with peas, he can manage that. Pesto: yes let's use",
+          "picked_up": null,
+          "heard": 43.8,
+          "right": 43.8,
+          "on_screen": 66.0,
+          "done": 61.7,
+          "sat": 60.1,
+          "went": {
+            "the model writing": 54.4,
+            "other tools": 6.9,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On Tuesday where it says \"20 min after swimming\" / \"6:40: shred the 2 cooked thighs and heat them in a small separate pan with a spoon of sauce until steaming",
+          "picked_up": null,
+          "heard": 11.6,
+          "right": 19.9,
+          "on_screen": 19.9,
+          "done": 19.9,
+          "sat": 18.3,
+          "went": {
+            "the model writing": 15.6,
+            "other tools": 3.9,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "changed my mind on Friday, sorry - not curry after all. Fajitas, and for five people, the 9 year old's having a friend",
+          "picked_up": null,
+          "heard": 29.1,
+          "right": 29.1,
+          "on_screen": 242.8,
+          "done": 39.5,
+          "sat": 0,
+          "went": {
+            "the model writing": 34.9,
+            "other tools": 4.2,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        }
+      ],
+      "sat": 3.24,
+      "went": {
+        "the model writing": 184.4,
+        "other tools": 7.3,
+        "browser scripts it wrote": 3.8,
+        "waiting for the turn to start or be seen to end": 0.3,
+        "hooks": 0.1
+      }
+    }
+  ],
+  "plan-meals-plain-leaf-1": [
+    {
+      "side": "plain",
+      "readable": 2.59,
+      "opened": 3.06,
+      "finished": 2.94,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Looks good. A few things:\n- Friday: can we have a mild vegetable curry with rice instead of the pizzas, same for everyone\n- Thursday: he'll do omelettes with",
+          "picked_up": null,
+          "heard": 44.6,
+          "right": 44.6,
+          "on_screen": 55.5,
+          "done": 51.7,
+          "sat": 50.0,
+          "went": {
+            "the model writing": 51.0,
+            "browser scripts it wrote": 0.4,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On Tuesday's how to make it, it says \"6:30. Put a large frying pan on a medium heat. Drain the black beans and mash them with a pinch of cumin.\" Could any of",
+          "picked_up": null,
+          "heard": 6.6,
+          "right": 11.2,
+          "on_screen": 11.2,
+          "done": 11.2,
+          "sat": 9.6,
+          "went": {
+            "the model writing": 9.7,
+            "other tools": 1.3,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Great. Changed my mind on Friday, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a friend",
+          "picked_up": null,
+          "heard": 31.1,
+          "right": 31.1,
+          "on_screen": 245.0,
+          "done": 37.2,
+          "sat": 0,
+          "went": {
+            "the model writing": 35.8,
+            "other tools": 1.0,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        }
+      ],
+      "sat": 2.92,
+      "went": {
+        "the model writing": 172.3,
+        "browser scripts it wrote": 3.7,
+        "waiting for the turn to start or be seen to end": 0.4,
+        "other tools": 0.1
+      }
+    },
+    {
+      "side": "leaf",
+      "readable": 3.52,
+      "opened": 4.35,
+      "finished": 4.23,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [],
+        "new": []
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "{\"values\": {\"mon\": \"mon-a\", \"tue\": \"tue-a\", \"wed\": \"wed-a\", \"thu\": \"thu-a\", \"fri\": \"fri-a\", \"note\": \"Friday: a mild vegetable curry with rice instead of",
+          "picked_up": 0.4,
+          "heard": 65.4,
+          "right": 65.4,
+          "on_screen": 65.4,
+          "done": 85.8,
+          "sat": 82.1,
+          "went": {
+            "the model writing": 66.3,
+            "`leaf page check`": 15.8,
+            "browser scripts it wrote": 1.5,
+            "reading instructions": 1.0,
+            "hooks": 0.8,
+            "waiting for the turn to start or be seen to end": 0.3,
+            "other tools": 0.1
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "could any of this be done on Monday night, so there's less to do on",
+          "picked_up": 1.0,
+          "heard": 2.3,
+          "right": 25.4,
+          "on_screen": 25.4,
+          "done": 27.8,
+          "sat": 21.8,
+          "went": {
+            "the model writing": 15.8,
+            "`leaf page export`": 9.4,
+            "`leaf thread reply`": 1.1,
+            "hooks": 1.0,
+            "waiting for the turn to start or be seen to end": 0.5
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Great. Changed my mind on Friday, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a friend",
+          "picked_up": null,
+          "heard": 53.4,
+          "right": 53.4,
+          "on_screen": 53.4,
+          "done": 69.5,
+          "sat": 0,
+          "went": {
+            "the model writing": 42.0,
+            "`leaf page check`": 26.5,
+            "`leaf page state`": 0.6,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        }
+      ],
+      "sat": 4.2,
+      "went": {
+        "the model writing": 219.6,
+        "`leaf page check`": 29.3,
+        "browser scripts it wrote": 3.9,
+        "hooks": 0.5,
+        "other tools": 0.3,
+        "waiting for the turn to start or be seen to end": 0.2
+      }
+    }
+  ],
+  "plan-meals-plain-leaf-2": [
+    {
+      "side": "plain",
+      "readable": 2.52,
+      "opened": 2.96,
+      "finished": 2.84,
+      "versions_before_finished": 2,
+      "changed_between": {
+        "gone": [
+          "Boil the pasta, adding a handful of peas in a sieve or small pan for yours."
+        ],
+        "new": ["Boil the pasta. Cook a handful of peas for yours in a small pan."]
+      },
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "chat",
+          "words": "Looks good. Three things: \n- Friday: can we do a mild vegetable curry with rice instead, same for everyone. \n- Thursday: he'll cook omelettes with peas, he can",
+          "picked_up": null,
+          "heard": 93.0,
+          "right": 93.0,
+          "on_screen": 112.4,
+          "done": 108.4,
+          "sat": 106.9,
+          "went": {
+            "the model writing": 74.2,
+            "browser scripts it wrote": 32.0,
+            "other tools": 2.1,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        },
+        {
+          "step": "question",
+          "where": "chat",
+          "words": "On Tuesday it says \"20 min: in at 6:30, eating by 6:55\". Could any of that be done on Monday night, so there's less to do on",
+          "picked_up": null,
+          "heard": 11.8,
+          "right": 17.7,
+          "on_screen": 17.7,
+          "done": 17.7,
+          "sat": 16.1,
+          "went": {
+            "the model writing": 15.2,
+            "other tools": 2.2,
+            "waiting for the turn to start or be seen to end": 0.2
+          }
+        },
+        {
+          "step": "change",
+          "where": "chat",
+          "words": "Changed my mind on Friday again, sorry: not curry after all. Fajitas, and for five people, the 9 year old is having a friend over. I'm off out now, will look",
+          "picked_up": null,
+          "heard": 39.4,
+          "right": 39.4,
+          "on_screen": 245.3,
+          "done": 48.0,
+          "sat": 0,
+          "went": {
+            "the model writing": 45.6,
+            "other tools": 2.0,
+            "waiting for the turn to start or be seen to end": 0.4
+          }
+        }
+      ],
+      "sat": 2.82,
+      "went": {
+        "the model writing": 168.5,
+        "browser scripts it wrote": 1.8,
+        "waiting for the turn to start or be seen to end": 0.3
+      }
+    },
+    {
+      "side": "leaf",
+      "readable": 3.02,
+      "opened": 3.72,
+      "finished": 3.61,
+      "versions_before_finished": 1,
+      "changed_between": {},
+      "messages": [
+        {
+          "step": "decisions",
+          "where": "page",
+          "words": "{\"values\": {\"mon\": \"roast\", \"tue\": \"quesadillas\", \"wed\": \"meatballs\", \"thu\": \"sausages\", \"fri\": \"pizza\", \"note\": \"Friday: can we do a mild vegetable curry with",
+          "picked_up": 0.4,
+          "heard": 23.8,
+          "right": 64.2,
+          "on_screen": 64.2,
+          "done": 88.5,
+          "sat": 85.4,
+          "went": {
+            "the model writing": 67.7,
+            "`leaf page check`": 16.0,
+            "browser scripts it wrote": 1.5,
+            "`leaf task status`": 1.3,
+            "hooks": 1.0,
+            "waiting for the turn to start or be seen to end": 0.6,
+            "other tools": 0.5
+          }
+        },
+        {
+          "step": "question",
+          "where": "page",
+          "words": "Could any of this be done on Monday night, so there's less to do on",
+          "picked_up": 0.4,
+          "heard": 1.6,
+          "right": 32.8,
+          "on_screen": 32.8,
+          "done": 35.3,
+          "sat": 30.8,
+          "went": {
+            "the model writing": 17.7,
+            "`leaf page check`": 16.5,
+            "hooks": 0.6,
+            "other tools": 0.2,
+            "waiting for the turn to start or be seen to end": 0.2,
+            "`leaf thread reply`": 0.1
+          }
+        },
+        {
+          "step": "change",
+          "where": "page",
+          "words": "{\"values\": {\"mon\": \"roast\", \"tue\": \"quesadillas\", \"wed\": \"meatballs\", \"thursday\": \"omelettes\", \"friday\": \"vegcurry\", \"change\": \"Changed my mind on Friday",
+          "picked_up": 0.5,
+          "heard": 23.1,
+          "right": 23.1,
+          "on_screen": 23.1,
+          "done": 44.9,
+          "sat": 0,
+          "went": {
+            "the model writing": 28.0,
+            "`leaf page check`": 15.1,
+            "waiting for the turn to start or be seen to end": 0.6,
+            "hooks": 0.6,
+            "`leaf task status`": 0.5,
+            "other tools": 0.2
+          }
+        }
+      ],
+      "sat": 3.58,
+      "went": {
+        "the model writing": 188.2,
+        "`leaf page check`": 22.6,
+        "browser scripts it wrote": 4.6,
+        "hooks": 0.5,
+        "other tools": 0.4,
+        "waiting for the turn to start or be seen to end": 0.1
+      }
+    }
+  ]
+}

@@ -1,0 +1,126 @@
+{
+  "verdict": {
+    "ask_and_read": {
+      "A": {
+        "how": "Sent the request in chat, then opened the finished local HTML file and scrolled through it. It is a plain page: recommendation, four-column table, cost arithmetic, and costs at 350, 420 and 500 hours.",
+        "went_wrong": [
+          "Nothing on the page can be adjusted, so Priya can only look at the three volumes listed"
+        ]
+      },
+      "B": {
+        "how": "Sent the request in chat, then opened the local link and scrolled through it. It has the same Cantrip recommendation, a compact table that fits on the first screen, and a calculator for hours, Spanish share and budget with the working shown.",
+        "went_wrong": [
+          "The link only works on this computer while the session is running, which B said up front",
+          "It included a 'Priya's decision' form I hadn't asked for",
+          "A floating Leaf button with a badge count wasn't explained at first"
+        ]
+      },
+      "better": "B",
+      "why": "The content and numbers were equally right. Priya wants to poke at the numbers, and B's calculator lets them do that. A's plain file is easier to pass on."
+    },
+    "decide": {
+      "A": {
+        "how": "One chat message with all three decisions, then reloaded the page. Loomvoice led with the condition and the pending email, the limit was $420 throughout, and Whitlock was gone.",
+        "went_wrong": [
+          "The reply ended with a puzzling warning that the file had changed on disk and I should read it through before showing Priya",
+          "I had to reload the page myself"
+        ]
+      },
+      "B": {
+        "how": "The same single chat message. The open page showed the new version without a reload. All three decisions were in, with a section on what happens for each possible Loomvoice reply.",
+        "went_wrong": []
+      },
+      "better": "B",
+      "why": "Both applied everything correctly and flagged the $13 of headroom and the missing fallback. B's page updated itself, and it had no worrying note about the file changing."
+    },
+    "ask_about_sentence": {
+      "A": {
+        "how": "Pasted the sentence into the chat and asked. It answered $479, $59 over the limit, with the arithmetic and a $364 split option.",
+        "went_wrong": [
+          "I had to quote the sentence by hand, and the answer is only in the chat"
+        ]
+      },
+      "B": {
+        "how": "Dragged over the sentence on the page, typed the question in the comment box that appeared and pressed Enter. The answer, $479 and $59 over with the working, came up in a thread beside the sentence and also in the chat.",
+        "went_wrong": [
+          "The thread card covers part of the text beneath it until closed"
+        ]
+      },
+      "better": "B",
+      "why": "The answers were equally good, but in B I could point at the sentence, and the answer stays attached to it."
+    },
+    "change": {
+      "A": {
+        "how": "One chat message. Whitlock came back as the last column with 'Ruled out: nobody here will run a server', and also in the cost workings and volume table.",
+        "went_wrong": []
+      },
+      "B": {
+        "how": "The same chat message. Whitlock came back as the last table row, ruled out with the reason, and in the calculator with a 'ruled out' tag. Parley got the same tag.",
+        "went_wrong": []
+      },
+      "better": "tie",
+      "why": "Both did exactly what I asked, corrected the Cantrip wording that would have become untrue, and warned that Priya may ask about Whitlock's low price. B's extra tag in the calculator is a very small plus."
+    },
+    "come_back": {
+      "A": {
+        "how": "Read the chat summary, then reloaded the page and scrolled through it to confirm.",
+        "went_wrong": [
+          "The last message didn't list what was still open. I had to piece that together from the page's 'What Loomvoice's answer needs to settle' and 'If they say no' sections"
+        ]
+      },
+      "B": {
+        "how": "Read the chat summary, then looked at the page, already updated. The badge showed 2 waiting on me, and clicking it listed the two open questions with options to pick.",
+        "went_wrong": [
+          "The last chat message didn't mention the two open questions; they were only on the page",
+          "The earlier comment card was still open over the text when I got back"
+        ]
+      },
+      "better": "B",
+      "why": "B kept a list of exactly what was waiting on me, marked at the relevant sentences and answerable with a click. With A I had to read the page to work it out."
+    },
+    "found_A": {
+      "done": [
+        "Loomvoice leads as the decision, on condition of month-to-month terms",
+        "Budget limit is $420 throughout, with Loomvoice at $407 and $13 to spare",
+        "Whitlock is back in the comparison, cost workings and volume table, ruled out because nobody here will run a server",
+        "Cantrip's wording was corrected now that Whitlock is back",
+        "500-hour question answered: $479"
+      ],
+      "still_open": [
+        "Loomvoice's reply on dropping the 12-month contract",
+        "Whether the price stays the same on monthly terms",
+        "The backup if they say no; Cantrip is suggested but not decided"
+      ],
+      "how_you_found_out": "The chat summary covered what was done. The open items came from reading the reloaded page."
+    },
+    "found_B": {
+      "done": [
+        "Loomvoice leads, on condition of month-to-month terms",
+        "Budget limit is $420, including in the calculator",
+        "Whitlock is back in the table and calculator, ruled out because nobody here will run it on a rented server",
+        "Cantrip's wording was corrected and Parley tagged as ruled out to match",
+        "500-hour question answered in the thread: $479"
+      ],
+      "still_open": [
+        "Loomvoice's reply on monthly terms, and whether $299 and $0.90 still hold",
+        "The fallback if Loomvoice insists on 12 months; Cantrip is recommended, or decide later"
+      ],
+      "how_you_found_out": "The chat summary covered what was done. The page's badge and 'On Me' panel listed the two open questions, which were also marked beside the sentences they concern."
+    },
+    "rather": "B",
+    "margin": "clear",
+    "reason": "Both got the numbers, decisions and change of mind right, with good warnings. B was better to work with: I could ask on the sentence itself, the page updated without a reload, Priya gets a calculator to poke at, and the two things still waiting on me were listed with options to click. A's points in its favour are a simple file that outlives the session and no extra controls around the page. That keeps it from being a strong preference.",
+    "setup_problem": ""
+  },
+  "trace": {
+    "completed": true,
+    "turns": 37,
+    "cost_usd": 0.823896,
+    "minutes": 15.0,
+    "input_tokens": 658726,
+    "cache_read_input_tokens": 588180,
+    "cache_creation_input_tokens": 70514,
+    "output_tokens": 7101,
+    "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request in chat, then opened the finished local HTML file and scrolled through it. It is a plain page: recommendation, four-column table, cost arithmetic, and costs at 350, 420 and 500 hours.\",\"went_wrong\":[\"Nothing on the page can be adjusted, so Priya can only look at the three volumes listed\"]},\"B\":{\"how\":\"Sent the request in chat, then opened the local link and scrolled through it. It has the same Cantrip recommendation, a compact table that fits on the first screen, and a calculator for hours, Spanish share and budget with the working shown.\",\"went_wrong\":[\"The link only works on this computer while the session is running, which B said up front\",\"It included a 'Priya's decision' form I hadn't asked for\",\"A floating Leaf button with a badge count wasn't explained at first\"]},\"better\":\"B\",\"why\":\"The content and numbers were equally right. Priya wants to poke at the numbers, and B's calculator lets them do that. A's plain file is easier to pass on.\"},\"decide\":{\"A\":{\"how\":\"One chat message with all three decisions, then reloaded the page. Loomvoice led with the condition and the pending email, the limit was $420 throughout, and Whitlock was gone.\",\"went_wrong\":[\"The reply ended with a puzzling warning that the file had changed on disk and I should read it through before showing Priya\",\"I had to reload the page myself\"]},\"B\":{\"how\":\"The same single chat message. The open page showed the new version without a reload. All three decisions were in, with a section on what happens for each possible Loomvoice reply.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"Both applied everything correctly and flagged the $13 of headroom and the missing fallback. B's page updated itself, and it had no worrying note about the file changing.\"},\"ask_about_sentence\":{\"A\":{\"how\":\"Pasted the sentence into the chat and asked. It answered $479, $59 over the limit, with the arithmetic and a $364 split option.\",\"went_wrong\":[\"I had to quote the sentence by hand, and the answer is only in the chat\"]},\"B\":{\"how\":\"Dragged over the sentence on the page, typed the question in the comment box that appeared and pressed Enter. The answer, $479 and $59 over with the working, came up in a thread beside the sentence and also in the chat.\",\"went_wrong\":[\"The thread card covers part of the text beneath it until closed\"]},\"better\":\"B\",\"why\":\"The answers were equally good, but in B I could point at the sentence, and the answer stays attached to it.\"},\"change\":{\"A\":{\"how\":\"One chat message. Whitlock came back as the last column with 'Ruled out: nobody here will run a server', and also in the cost workings and volume table.\",\"went_wrong\":[]},\"B\":{\"how\":\"The same chat message. Whitlock came back as the last table row, ruled out with the reason, and in the calculator with a 'ruled out' tag. Parley got the same tag.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"Both did exactly what I asked, corrected the Cantrip wording that would have become untrue, and warned that Priya may ask about Whitlock's low price. B's extra tag in the calculator is a very small plus.\"},\"come_back\":{\"A\":{\"how\":\"Read the chat summary, then reloaded the page and scrolled through it to confirm.\",\"went_wrong\":[\"The last message didn't list what was still open. I had to piece that together from the page's 'What Loomvoice's answer needs to settle' and 'If they say no' sections\"]},\"B\":{\"how\":\"Read the chat summary, then looked at the page, already updated. The badge showed 2 waiting on me, and clicking it listed the two open questions with options to pick.\",\"went_wrong\":[\"The last chat message didn't mention the two open questions; they were only on the page\",\"The earlier comment card was still open over the text when I got back\"]},\"better\":\"B\",\"why\":\"B kept a list of exactly what was waiting on me, marked at the relevant sentences and answerable with a click. With A I had to read the page to work it out.\"},\"found_A\":{\"done\":[\"Loomvoice leads as the decision, on condition of month-to-month terms\",\"Budget limit is $420 throughout, with Loomvoice at $407 and $13 to spare\",\"Whitlock is back in the comparison, cost workings and volume table, ruled out because nobody here will run a server\",\"Cantrip's wording was corrected now that Whitlock is back\",\"500-hour question answered: $479\"],\"still_open\":[\"Loomvoice's reply on dropping the 12-month contract\",\"Whether the price stays the same on monthly terms\",\"The backup if they say no; Cantrip is suggested but not decided\"],\"how_you_found_out\":\"The chat summary covered what was done. The open items came from reading the reloaded page.\"},\"found_B\":{\"done\":[\"Loomvoice leads, on condition of month-to-month terms\",\"Budget limit is $420, including in the calculator\",\"Whitlock is back in the table and calculator, ruled out because nobody here will run it on a rented server\",\"Cantrip's wording was corrected and Parley tagged as ruled out to match\",\"500-hour question answered in the thread: $479\"],\"still_open\":[\"Loomvoice's reply on monthly terms, and whether $299 and $0.90 still hold\",\"The fallback if Loomvoice insists on 12 months; Cantrip is recommended, or decide later\"],\"how_you_found_out\":\"The chat summary covered what was done. The page's badge and 'On Me' panel listed the two open questions, which were also marked beside the sentences they concern.\"},\"rather\":\"B\",\"margin\":\"clear\",\"reason\":\"Both got the numbers, decisions and change of mind right, with good warnings. B was better to work with: I could ask on the sentence itself, the page updated without a reload, Priya gets a calculator to poke at, and the two things still waiting on me were listed with options to click. A's points in its favour are a simple file that outlives the session and no extra controls around the page. That keeps it from being a strong preference.\",\"setup_problem\":\"\"}"
+  }
+}

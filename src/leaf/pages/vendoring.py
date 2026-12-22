@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
+from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
@@ -405,7 +406,8 @@ def _reinit(
     rewritten, and two renewals at once, as a hook reading the session's pages and
     the restart of a server that follows the session's copy can make, take turns:
     the second finds the page renewed and changes nothing. A hook passes its
-    `deadline`, past which it is refused rather than wait. A re-initialization that
+    `deadline`, past which it is refused rather than wait for the lock or end a running
+    server, and leaves a start under way to finish by itself. A re-initialization that
     changes nothing takes no lock and so writes nothing; the plan is taken again
     only under the transaction (`_init_page`)."""
     with page_locked(page_dir):
@@ -414,12 +416,42 @@ def _reinit(
         plan = _plan_page(page_dir, selected, fresh=False)
     if not plan.changed:
         return [], plan
+    with reading_page(page_dir):
+        _refuse_unreadable(page_dir, read_events(page_dir))
     with serving_locked(page_dir, deadline=deadline):
         with page_locked(page_dir):
             if not still():
                 return [], None
-        with restarting_server(page_dir, harness), page_locked(page_dir):
+        with (
+            restarting_server(page_dir, harness, deadline=deadline),
+            page_locked(page_dir),
+        ):
             return _init_page(page_dir, selected, still)
+
+
+def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
+    """Refuse a page this Leaf can't read, whose log is `events`, before a renewal takes
+    it from the Leaf that can: every reading skips an event of a type this Leaf doesn't
+    know, as one an update renamed or dropped, and what was said on a version whose
+    files it can't find would be read on another, or nowhere. The page keeps its record,
+    so each later renewal refuses it again, and its server goes on serving the user."""
+    from leaf.source.revision_artifact import manifest_path
+
+    if unknown := {event["kind"] for event in events} - kernel_event_kinds().keys():
+        raise PageUnreadable(
+            f"its log holds events of types this Leaf doesn't know: "
+            f"{', '.join(sorted(unknown))}",
+            page_dir,
+        )
+    names = {e["revision"]: e["activation"] for e in events if "activation" in e}
+    for revision in sorted({e["revision"] for e in events if "revision" in e}):
+        if (name := names.get(revision)) is None or not manifest_path(
+            page_dir, name
+        ).is_file():
+            raise PageUnreadable(
+                f"this Leaf finds no files for r{revision}, a revision its log names",
+                page_dir,
+            )
 
 
 def _unready(page_dir: Path, errors: list[Finding]) -> Finding | None:
@@ -498,18 +530,7 @@ def _init_page(
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
             return [], plan
-        # Every reading skips an event of a type this Leaf doesn't know, as one an
-        # update renamed or dropped, so the page is refused rather than read wrong.
-        # It keeps its record, so each later renewal refuses it again.
-        if (
-            unknown := {event["kind"] for event in page.events}
-            - kernel_event_kinds().keys()
-        ):
-            raise PageUnreadable(
-                f"its log holds events of types this Leaf doesn't know: "
-                f"{', '.join(sorted(unknown))}",
-                page_dir,
-            )
+        _refuse_unreadable(page_dir, page.events)
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:

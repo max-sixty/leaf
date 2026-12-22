@@ -203,13 +203,39 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
     A shortcut past `page stamp` for a test that stages history directly: it
     runs no gate and no activation, and refuses a revision number already taken."""
     from leaf.source.reading import SourceReading
-    from leaf.source.revision_artifact import capture_artifact, write_artifact
+    from leaf.source.revision_artifact import (
+        artifact_name,
+        capture_artifact,
+        revision_path,
+        store_artifact,
+    )
     from leaf.source.structure import SourceDocument
 
     candidate = read_page_registry(page_dir)
     reading = SourceReading(SourceDocument(data.decode("utf-8")), candidate.registry)
     artifact = capture_artifact(page_dir, reading.document, candidate.registry)
-    return write_artifact(page_dir, revision, artifact, reading)
+    name = artifact_name(revision, artifact)
+    store_artifact(page_dir, name, artifact)
+    events_model.append_event(
+        page_dir,
+        {
+            "kind": "activation",
+            "author": "page",
+            "attention": False,
+            "revision": revision,
+            "activation": name,
+        },
+    )
+    return revision_path(page_dir, revision)
+
+
+def moved_threads(events: list[dict]) -> list[dict]:
+    """Each thread a revision in `events` moved, with where to and which revision."""
+    return [
+        {"thread": thread, "anchor": anchor, "revision": event["revision"]}
+        for event in events
+        for thread, anchor in event.get("moved", {}).items()
+    ]
 
 
 @cache
@@ -1201,8 +1227,7 @@ def release_held(host):
 
 
 def live_versions(d):
-    events = events_model.read_events(d)
-    return files_model.stamped_versions(d, events)
+    return sorted(files_model.version_revisions(events_model.read_events(d)))
 
 
 def markup_findings(html, registry):
@@ -1430,15 +1455,15 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     joining either worker, including when an assertion fails."""
     entering = threading.Event()
     resume = threading.Event()
-    original_append_record = transaction_model.PageTransaction._append_record
+    original_append_records = transaction_model.PageTransaction._append_records
 
-    def held_append_record(page, event):
-        if event.get("kind") == kind:
+    def held_append_records(page, records):
+        if records[0]["kind"] == kind:
             entering.set()
             assert resume.wait(timeout=STATED_TIMEOUT), (
                 "re-vendor never observed the writer"
             )
-        return original_append_record(page, event)
+        return original_append_records(page, records)
 
     def init_result():
         try:
@@ -1448,7 +1473,7 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
         return None
 
     monkeypatch.setattr(
-        transaction_model.PageTransaction, "_append_record", held_append_record
+        transaction_model.PageTransaction, "_append_records", held_append_records
     )
     # The held writer keeps whichever page locks it took until it resumes, so a
     # re-vendor found waiting on one of them is waiting on the writer.
@@ -2215,7 +2240,7 @@ class ContextRecord:
 
     def entered(self, harness) -> set[str]:
         from leaf.agents.delivery import select_pickups
-        from leaf.log.event_log import read_events
+        from leaf.base.event_reader import read_events
 
         return {
             event_id

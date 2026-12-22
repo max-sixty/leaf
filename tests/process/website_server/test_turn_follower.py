@@ -19,8 +19,9 @@ from interact_support import append_carried_log_record as append_event
 from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.delivery import inline_context
 from leaf.agents.thread import post_reply
+from leaf.base.event_reader import read_events
 from leaf.base.sessions import session_record
-from leaf.log.event_log import read_events
+from leaf.records import revisioning
 from leaf.records.event_contracts import hand_over
 from leaf_website import server as website_server
 from process.website_server import (
@@ -635,6 +636,7 @@ def test_a_turn_that_leaves_its_page_unopenable_still_closes_and_fails_its_move(
 
 
 def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
+    revisioning.activate_source(page_dir)
     comment = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},

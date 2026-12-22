@@ -48,8 +48,8 @@ class Refused(Exception):
 class PageUnreadable(Refused):
     """A page this Leaf can't read, as an update that changed how an event is logged
     leaves one an earlier Leaf wrote: a log line of a shape this Leaf doesn't
-    expect, which fails the reading (`reading_page`), or of a type it doesn't know,
-    which renewal finds (`vendoring._init_page`). A reader of all the session's
+    expect, which fails the reading (`reading_page`), or what renewal finds
+    (`vendoring._refuse_unreadable`). A reader of all the session's
     pages skips this one, so the hooks, the watch and the pages follower keep
     running for the others, and the prompt hook names it to the agent."""
 
@@ -58,7 +58,7 @@ class PageUnreadable(Refused):
         super().__init__(
             f"Leaf can't read the page: {reason}. "
             f"`leaf page events {target}` still prints its log. "
-            "If an earlier Leaf wrote the events this one can't read, write the page "
+            "If an earlier Leaf wrote the page, write it "
             "into a new directory, restating what its log leaves open, hand over that "
             f"page's URL, and run `leaf page release {target}` so the session stops "
             "holding it."

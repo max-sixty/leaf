@@ -19,12 +19,12 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
     page_dir, tmp_path, monkeypatch, owner
 ):
     """A page's subscription watches only the directories its reading reads
-    (`page_inputs.page_roots`), none with its tree, so the history beneath
-    `revisions/` costs it no watch and a process watching pages needs no recursive
-    watcher.
+    (`page_inputs.page_roots`), none with its tree, so a process watching pages needs
+    no recursive watcher, and `revisions/`, whose files say nothing until the log names
+    one, costs it no watch.
     Each path the reading stamps, found by recording its stamps rather than from a
     list, is written in turn: every write wakes the subscription and moves the
-    reading. A write beneath a revision, to a diagnostic or to a staging file does
+    reading. A write to a revision's files, to a diagnostic or to a staging file does
     neither."""
     from leaf.base import files
     from leaf.source import file_bindings, page_inputs
@@ -38,10 +38,9 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
     for tree in page_inputs.TREES:
         (page_dir / tree / "nested").mkdir(parents=True, exist_ok=True)
         (page_dir / tree / "nested" / "input.txt").write_text("authored")
-    revision = page_dir / "revisions" / "r1-history"
-    (revision / "resources").mkdir(parents=True)
-    (revision / "index.html").write_text("history")
-    (revision / "resources" / "module.js").write_text("history")
+    revisions = page_dir / "revisions"
+    revisions.mkdir(exist_ok=True)
+    (revisions / "history.html").write_text("history")
 
     stamped = []
     stamp = files.file_stamp
@@ -56,7 +55,7 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
         stamps.setattr(file_bindings, "file_stamp", recording)
         page_inputs.page_reading(page_dir)
     inputs = sorted({path for path in stamped if path.exists()})
-    assert bound in inputs and page_dir / "revisions" in inputs
+    assert bound in inputs and page_dir / "events.jsonl" in inputs
 
     def moving(path):
         # A directory's stamp moves when an entry arrives; a file's when it is
@@ -68,9 +67,7 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
     with _subscriber(owner, page_dir) as subscribe:
         changes, _generation = subscribe()
         assert not any(changes.roots.values()), "a page's subscription takes a tree"
-        assert not any(revision in (root, *root.parents) for root in changes.roots), (
-            "a revision's own tree is subscribed"
-        )
+        assert revisions not in changes.roots, "the revisions' files are subscribed"
 
         def classified(write, timeout):
             changes, generation = subscribe()
@@ -90,8 +87,8 @@ def test_a_page_subscription_hears_every_input_its_reading_reads(
         ]
         assert unheard == [], "the reading reads these, but they woke nothing"
         for path in (
-            revision / "index.html",
-            revision / "resources" / "module.js",
+            revisions,
+            revisions / "history.html",
             READER.file(page_dir / "reader.json"),
             page_dir / ".leaf-staging.tmp",
         ):

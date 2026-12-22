@@ -563,8 +563,8 @@ def pick_up_acknowledged(
             continue
 
 
-# How long after it starts a hook may still start its session's servers again
-# (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
+# How long after it starts a hook may still wait for its session's servers to start
+# again (`reconnect.serve_again`), hand a delivery over inline and wait for the locks
 # that record it; the hook itself takes about 0.4 s, and a server's start about a
 # second. The other half of its timeout covers what this clock does not see: uv's
 # start and the interpreter's imports before it, and the ack's writes and exit

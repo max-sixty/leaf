@@ -32,6 +32,7 @@ from interact_support import (
     drop_claim,
     entered_contexts,
     freeze_events,
+    fresh_process,
     handed_over,
     heard_next,
     hooks_ran_another_leaf,
@@ -69,7 +70,7 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.json_block import read_json_block
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
@@ -81,6 +82,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
+from leaf.records.revisioning import activate_source
 from leaf.serving import page_listing_publisher as publisher_model
 from leaf.source.registry.storage import LAYER, layer_record, write_layer
 
@@ -2808,6 +2810,7 @@ def test_a_prompt_re_vendors_a_page_an_older_leaf_vendored_and_hands_over_its_in
     older Leaf's layer. The first prompt under the new Leaf re-vendors it, keeping its
     log, and hands over the input waiting there, so the user's comment reaches the
     turn with nothing asked of the agent first."""
+    activate_source(claimed)
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
@@ -2830,6 +2833,7 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
     an older page: at the older protocol, its log holding a reply whose task is a
     bare title, where this Leaf logs an object. Renewal keeps the log, and every
     fold of it then fails on that reply."""
+    activate_source(page_dir)
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
@@ -2917,6 +2921,23 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
     vendored_at_another_protocol(page_dir)
 
 
+def said_on_a_version_the_log_lacks(page_dir: Path) -> None:
+    """Leave `page_dir` as protocol 91's bump left a page whose one version an earlier
+    Leaf put live with no event: the user's comment names version 1, a number the
+    source as it stands now would otherwise take, whatever has been saved since."""
+    events_model.append_event(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why?",
+            "attention": True,
+        },
+    )
+    vendored_at_another_protocol(page_dir)
+
+
 @pytest.mark.parametrize(
     ("broken", "reason"),
     [
@@ -2927,6 +2948,10 @@ def logged_under_a_renamed_type(page_dir: Path) -> None:
         (
             logged_under_a_renamed_type,
             "its log holds events of types this Leaf doesn't know: todo_status",
+        ),
+        (
+            said_on_a_version_the_log_lacks,
+            "this Leaf finds no files for r1, a revision its log names",
         ),
     ],
 )
@@ -3307,6 +3332,34 @@ def test_renew_held_skips_developer_previews(claimed):
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
 
+def copied_without_its_versions(page_dir: Path) -> None:
+    """Leave `page_dir` at the older protocol without the files its versions hold."""
+    assert activate_source(page_dir).created
+    shutil.rmtree(page_dir / schema_model.REVISIONS_DIR)
+    vendored_at_another_protocol(page_dir)
+
+
+@pytest.mark.parametrize(
+    "broken", [logged_under_a_renamed_type, copied_without_its_versions]
+)
+def test_a_page_this_leaf_cant_read_stays_with_the_leaf_serving_it(
+    claimed, monkeypatch, broken
+):
+    """A renewal that will be refused takes nothing down, so the user's tab keeps its
+    server, and what they send there lands in the log the agent is told to read."""
+    sessions_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
+    broken(claimed)
+    recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
+
+    def taken_down(*_args):
+        raise AssertionError("the page's server was stopped")
+
+    monkeypatch.setattr(vendoring_model, "restarting_server", taken_down)
+    with fresh_process(), pytest.raises(PageUnreadable):
+        vendoring_model.renew_held(claimed, "s1")
+    assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
+
+
 def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     """Two readers acting for the session can set out to renew one page at once, as
     a hook reading the session's pages and the restart of a page's server whose copy
@@ -3334,7 +3387,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
         return acquire(held, path, deadline)
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def restarting(page_dir, harness, **options):
         restarts.append(threading.current_thread() is second)
         if threading.current_thread() is second:
             turned.set()
@@ -3342,7 +3395,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
             # The second sets out while the first is stopping the server.
             second.start()
             assert turned.wait(STATED_TIMEOUT)
-        with restart(page_dir, harness):
+        with restart(page_dir, harness, **options):
             yield
 
     monkeypatch.setattr(cleanup_model, "acquire", taking_turns)
@@ -3431,7 +3484,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         elapsed += seconds
 
     clock = SimpleNamespace(monotonic=lambda: elapsed, sleep=advance)
-    for module in (hooks_model, hook_transport_model, cleanup_model):
+    for module in (hooks_model, hook_transport_model, cleanup_model, transaction_model):
         monkeypatch.setattr(module, "time", clock)
     sibling = tmp_path / "sibling"  # after `claimed` in the walk's path order
     vendoring_model.cmd_init(sibling)
@@ -3465,7 +3518,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
     assert any(e["kind"] == "pickup" for e in events_model.read_events(claimed))
     assert acknowledged_through(sibling) == 0
     assert not any(e["kind"] == "pickup" for e in events_model.read_events(sibling))
-    # Past the deadline even a free lock is not taken, so nothing is confirmed late.
+    # Past the deadline even a page nobody has locked is refused, so nothing is confirmed late.
     with (
         pytest.raises(TimeoutError),
         transaction_model.PageTransaction(sibling, deadline=clock.monotonic()),

@@ -59,9 +59,9 @@ import secrets
 from collections.abc import Callable
 from pathlib import Path
 
+from leaf.base.event_reader import admitted_attempts
 from leaf.base.schema import DRAFTS_FILE, DRAFTS_LOCK
 from leaf.base.state import Record, described, flocked, object_schema
-from leaf.log.event_log import admitted_attempts
 from leaf.source.registry.schema import schema_error
 
 # The host that keeps each page's store of record outside this machine, as leaf.page's

@@ -2007,11 +2007,6 @@ _TEXT = {
     "css-import": _captured(
         lambda v: "CSS @import requires a stylesheet with CSS MIME type"
     ),
-    "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "digest-collision": _captured(lambda v: "immutable artifact digest collision"),
-    "manifest-digest": _captured(
-        lambda v: "captured manifest digest does not match revision"
-    ),
     "layer-import-remote": lambda at, v: (
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
@@ -2049,11 +2044,15 @@ _TEXT = {
     ),
     "foreign-layer": _refuses(
         _READ_AS_WRITTEN,
-        lambda at, v: _unservable_layer(
-            v,
-            f"was initialized by a Leaf at page protocol {v['recorded']}, and this Leaf"
-            f" ({v['leaf']}) speaks protocol {v['protocol']}",
-            "Update the page's Leaf runtime",
+        lambda at, v: (
+            _unservable_layer(
+                v,
+                f"was initialized by a Leaf at page protocol {v['recorded']}, and this Leaf"
+                f" ({v['leaf']}) speaks protocol {v['protocol']}",
+                "Update the page's Leaf runtime",
+            )
+            + " Where that says this Leaf can't read the page, write it into a new"
+            " directory instead, restating what its log leaves open."
         ),
     ),
     "newer-layer": _refuses(
@@ -2304,15 +2303,6 @@ _TEXT = {
             " in thread order"
         ),
     ),
-    "reanchor-thread": _refuses(
-        _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
-    ),
-    "reanchor-element": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            "reanchor must retain the thread's surviving element or detach it"
-        ),
-    ),
     "unknown-content-version": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2492,7 +2482,7 @@ _TEXT = {
         " it again."
     ),
     "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays stopped;"
+        f"{v['page']}'s server has no live session owner, so it stays down;"
         f" `leaf server start {v['page']}` serves it for this one."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf

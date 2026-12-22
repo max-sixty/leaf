@@ -198,14 +198,20 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
   // words whenever they stand. Its end says Comment… and c, as at rest, which the user
-  // chose over c alone after the quote. Under a draft the mode chip names them.
+  // chose over c alone after the quote. Where the page shows no keys, as to a finger,
+  // that end is blank, so the words say Comment themselves. Under a draft the mode chip
+  // names them.
   {
     says: "selection",
     field: "page",
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays([f.goTo, `“${f.selected}”`].filter(Boolean).join(" · ")),
+        : leafSays(
+            [f.goTo, f.keys ? `“${f.selected}”` : `Comment on “${f.selected}”`]
+              .filter(Boolean)
+              .join(" · "),
+          ),
     lead: "standing",
     end: "comment",
     offers: true,

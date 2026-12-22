@@ -1024,6 +1024,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
+        "changed": ["chosen"],
         "values": {
             "chosen": "B",
             "comparison": {
@@ -1761,6 +1762,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     )
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
+        "changed": ["filters"],
         "values": {
             "filters": {
                 "order": ["filter-1", "filter-2"],

@@ -45,6 +45,8 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
 from leaf.log.events import build_threads, logged_fragment
 from leaf.pages.render_check import browser as browser_model
+from leaf.pages.render_check import command as render_command_model
+from leaf.pages.render_check.command import starting_browser
 from leaf.records import render_reading as render_reading_model
 from leaf.records.revisioning import activate_source
 from leaf.serving.served_state.context import read_page
@@ -758,6 +760,7 @@ def test_a_part_no_browser_could_check_is_taken_with_a_note(
     for variable in browser_model.VARIABLES:
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv(browser_model.VARIABLE, str(tmp_path / "not-a-browser"))
+    monkeypatch.setattr(render_command_model, "starting_browser", starting_browser)
     (page_dir / "index.html").write_text(FLOW_PAGE)
     stamped(page_dir)
 

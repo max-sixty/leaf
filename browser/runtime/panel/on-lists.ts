@@ -123,15 +123,20 @@ const planFace = ({ outcome, lead }: PlanStep) =>
   outcome ?? (lead.state === "ended" ? "done" : lead.state);
 
 // A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
-// says so in the word its record says on every other surface.
+// says so in the word its record says on every other surface, and one waiting on the
+// user says that.
 const planWord = (step: PlanStep) => {
   const face = planFace(step);
-  return step.outcome === null &&
+  if (
+    step.outcome === null &&
     (face === "stalled" ||
       face === "on_hold" ||
       face === "later" ||
       step.lead.reason !== null)
-    ? ownTaskWord(step.lead).text
+  )
+    return ownTaskWord(step.lead).text;
+  return face === "waiting" && step.lead.next_actor === "user"
+    ? "Waiting on me"
     : PLAN_STATES[face as keyof typeof PLAN_STATES];
 };
 

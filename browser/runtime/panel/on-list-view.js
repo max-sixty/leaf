@@ -223,7 +223,7 @@ const workSummaryView =      (h             , summary             ) => {
             voicedNodes(
               h,
               leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
+                `Plan: ${summary.progress.done} of ${summary.progress.total} steps done.`,
               ),
             ),
           )

@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -4122,8 +4122,8 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
     monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
-        "run_in_browser",
-        lambda read, engine: (read(None), "held browser"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(None), "held browser")),
     )
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
     monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)

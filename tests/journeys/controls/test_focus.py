@@ -243,7 +243,7 @@ def test_a_press_away_from_the_command_reference_lands_on_its_opener_once(
     door = page.locator("#door")
     door.focus()
     page.keyboard.press("?")
-    reference = page.get_by_role("dialog", name="Command reference")
+    reference = page.get_by_role("dialog", name="Keyboard shortcuts")
     expect(reference).to_be_visible()
     rendered(page)
     controls_focus.listen_to_location(page)

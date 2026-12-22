@@ -76,10 +76,11 @@ from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
     checked_layer_inputs,
     compose_layer,
-    input_paths,
+    input_places,
     layer_inputs,
     named_package,
     package_files,
+    ships,
 )
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
@@ -566,7 +567,7 @@ def _plan_page(
     *,
     fresh: bool,
 ) -> _PagePlan:
-    """Compose the selected layer, refusing a selection this Leaf cannot compose, and a
+    """Read the selected layer, refusing a selection this Leaf cannot compose, and a
     page that holds a link where Leaf would write (`refuse_stray_link`), before
     anything is written.
 
@@ -592,13 +593,20 @@ def _plan_page(
         selected = held
     inputs = layer_inputs(selected, Path.cwd() if named else page_dir)
     _refuse_package_target(page_dir, inputs)
+    from leaf.records.authored_checks.declarations import layer_advice
+    from leaf.source.registry.validation import incoming_registry
+
     roots = checked_layer_inputs(inputs)
     _refuse_input_destination_overlap(roots, page_dir.resolve())
-    composition = compose_layer(roots)
-    from leaf.records.authored_checks.declarations import layer_advice
-
+    # Leaf's own suite composes the packages it ships, so a selection of those alone
+    # needs only its vocabulary read.
+    registry = (
+        incoming_registry(roots)
+        if all(map(ships, roots))
+        else compose_layer(roots, shipped=False).vocabulary.registry
+    )
     # Named by the packages the selection names, before any copy into the page.
-    advice = tuple(layer_advice(roots, composition.vocabulary.registry))
+    advice = tuple(layer_advice(roots, registry))
     copies = _copies(selected) if named else {}
     record = {
         "packages": [
@@ -666,7 +674,7 @@ def _refuse_input_destination_overlap(roots: list[Path], page_target: Path) -> N
         *(page_target / name for name in PAGE_OWNED_FILES),
         *(page_target / sub for sub in PAGE_OWNED_DIRS if sub != PACKAGES_DIR),
     ]
-    if overlap := first_overlap(located(input_paths(roots)), located(destinations)):
+    if overlap := first_overlap(located(input_places(roots)), located(destinations)):
         package, destination = overlap
         raise Refused(
             f"package {package} overlaps page destination "

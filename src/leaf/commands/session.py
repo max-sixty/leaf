@@ -631,9 +631,9 @@ class WatchGate:
     Holds the watch's startup grace (`began_epoch` in wall-clock POSIX seconds
     to compare against logged event timestamps, and `settled_monotonic` in
     `time.monotonic()` seconds), the turn it follows (`followed`, None for a
-    prompt's watch), whether an Interrupt started it, and when each later turn's
-    ending was first seen (`successor_due`, monotonic) so a subsequent watch has
-    `HOOK_TIMEOUT_S` to take over before this watch wakes."""
+    prompt's watch), whether an Interrupt started it, and when each later prompt
+    Escape dropped was first seen (`successor_due`, monotonic) so a subsequent watch
+    has `HOOK_TIMEOUT_S` to take over before this watch wakes."""
 
     interrupted: bool
     at_prompt: bool
@@ -664,15 +664,19 @@ class WatchGate:
         hook that closes a turn, and a queued prompt Escape dropped before it
         ran (`prompt_dropped`), which Claude Code resubmits under a new id.
         After either ending, this watch wakes only if no successor has come
-        within `HOOK_TIMEOUT_S`."""
-        if not turn_closed(claim):
-            live = live_turn()
-            if live is None:
-                return not self.at_prompt
-            if live["state"] != "idle":
-                return False
-            if not prompt_dropped(claim["turn"]):
-                return True
+        within `HOOK_TIMEOUT_S`. None comes for a turn an API error ended, which
+        Claude Code runs no Stop command hook for, so input that arrives later than
+        that wakes the session at once."""
+        if turn_closed(claim):
+            closed = datetime.fromisoformat(claim["turn_closed"]).timestamp()
+            return time.time() > closed + HOOK_TIMEOUT_S
+        live = live_turn()
+        if live is None:
+            return not self.at_prompt
+        if live["state"] != "idle":
+            return False
+        if not prompt_dropped(claim["turn"]):
+            return True
         seen = self.successor_due.setdefault(turn_ending(claim), now_monotonic)
         return now_monotonic > seen + HOOK_TIMEOUT_S
 

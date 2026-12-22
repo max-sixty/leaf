@@ -688,7 +688,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
     expect(playground.locator("lf-playground-output")).to_have_attribute(
-        "data-lf-playground-lead", re.compile("^Changes not sent")
+        "data-lf-playground-lead", re.compile("^Changed since you sent it")
     )
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     title.fill("Ridge note; alert")
@@ -1944,7 +1944,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     # so, and nothing moves.
     note, where = page.locator(".lf-playground-note"), solo.bounding_box()
     email.fill("grace@example.com")
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     assert solo.bounding_box() == where
     expect(playground).to_have_attribute(
         "data-lf-playground-chosen", re.compile("ada@example.com")
@@ -2025,7 +2025,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
 
     # A changed setting: one press of the reset button goes back to what was sent.
     page.get_by_label("Never").check()
-    says("Changes not sent", ["line-through", "now", "never"])
+    says("Changed since you sent it", ["line-through", "now", "never"])
     page.get_by_role("button", name="Undo changes").click()
     says("✓ Sent")
     expect(page.get_by_label("This week")).to_be_checked()
@@ -2034,7 +2034,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     page.get_by_role("button", name="Start again").click()
     expect(note).to_have_value("")
     says(
-        "Changes not sent",
+        "Changed since you sent it",
         ["line-through", "now", ""],
         ["line-through", "Before the clocks change", ""],
     )
@@ -2051,7 +2051,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     expect(note).to_have_value("Before the ferry changes over")
     expect(note).to_have_attribute("data-lf-playground-changed", "")
     says(
-        "Changes not sent",
+        "Changed since you sent it",
         [
             "line-through",
             "Before the clocks change",
@@ -2064,7 +2064,7 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     # Undo then steps back through the words and both answers.
     undo(page)
     says(
-        "Changes not sent",
+        "Changed since you sent it",
         ["line-through", "Before the clocks change", "Before the ferry changes over"],
     )
     undo(page)
@@ -2399,7 +2399,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     wait_for_revision(page, 2)
     added = page.get_by_role("checkbox", name="reminders")
     expect(added).to_be_checked()
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     assert not on_lists.on_lists(page)["onUser"]
     with sending(page, "all three"):
@@ -2416,7 +2416,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     assert len(choices()) == 2
 
     added.uncheck()
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     page.get_by_role("button", name="Undo changes").click()
     expect(added).to_be_checked()
     expect(note).to_contain_text("✓ Sent to Claude")
@@ -2487,16 +2487,16 @@ def test_an_author_can_take_away_what_was_sent(
     page.get_by_role("heading", name="Dinners").click()
     stamp_page(serve.page_dir, source(revised), "fajitas on Friday")
     wait_for_revision(page, 2)
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     page.reload()
     wait_until_ready(page)
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     with sending(page, "what the form shows"):
         save.click()
     expect(note).to_contain_text("✓ Sent to Claude")
 
     pick(page)
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     with sending(page, "the new pick"):
         save.click()
     assert actions(serve.page_dir)[-1]["detail"]["values"] == {
@@ -2539,7 +2539,7 @@ def test_withdrawing_one_option_keeps_the_users_other_picks(browser, serve, send
         expect(page.get_by_label("eu-west")).not_to_be_checked()
         expect(listed).to_have_values(["us-east"])
         if sends:
-            expect(note).to_contain_text("Changes not sent")
+            expect(note).to_contain_text("Changed since you sent it")
         page.reload()
         wait_until_ready(page)
 
@@ -2572,7 +2572,7 @@ def test_a_settled_form_says_nothing_is_unsent(browser, serve):
     page = open_page(browser, live_url(serve(asked)))
     playground = page.locator("#shifts")
     save = playground.locator("form > button").first
-    unsent = re.compile("(?:Not|not) sent|was |Undo changes")
+    unsent = re.compile("Not sent|since you sent|was |Undo changes")
 
     def quiet():
         expect(playground).not_to_contain_text(unsent, use_inner_text=True)
@@ -3018,7 +3018,7 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
     held, *_ = boxes()
     assert held[:3] == where[:3]
     if said:
-        expect(note).to_contain_text("Changes not sent to Claude yet")
+        expect(note).to_contain_text("Changed since you sent it to Claude")
     with sending(page, "the new size"):
         save.dblclick(position={"x": held[3] / 2, "y": held[2] / 2})
     stands_in()
@@ -3219,7 +3219,7 @@ def test_words_beside_an_answer_are_part_of_it(browser, serve):
     expect(send).to_be_hidden()
     condition.fill("If Bea closes up and has the keys")
     expect(send).to_be_visible()
-    expect(note).to_contain_text("Changes not sent to Claude yet")
+    expect(note).to_contain_text("Changed since you sent it to Claude")
     with sending(page, "the new condition"):
         send.click()
     expect(note).to_contain_text("✓ Sent to Claude")

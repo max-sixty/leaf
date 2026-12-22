@@ -352,7 +352,7 @@ test("a button keeps its words, an answer reads pressed, and a note says where t
     <button name="plan" value="team">Team</button>`;
   for (const [seats, stands, undo] of [
     ["3", "✓ Sent to Claude", "Undo"],
-    ["9", "Changes not sent to Claude yet", ""],
+    ["9", "Changed since you sent it to Claude", ""],
   ])
     for (const [values, buttons, words] of [
       [{ plan: "team" }, answers, "Team"],

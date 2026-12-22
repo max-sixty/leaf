@@ -2054,7 +2054,7 @@ export const Playground = Html.component({
       : settled(props)
         ? null
         : standing
-          ? `Changes not sent to ${agent} yet`
+          ? `Changed since you sent it to ${agent}`
           : `Not sent to ${agent} yet`;
     // What a press on this button does with the choice in force, or null with none.
     const standsOn = (node: SourceElement | undefined) =>

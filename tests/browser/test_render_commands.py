@@ -131,9 +131,9 @@ def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_pa
         assert report["status"] == 0
         assert report["browser"]["asked"] == ["render check"]
         assert report["browser"]["ran"] == []
-        unavailable = no_browser(report)
-        assert unavailable.startswith("Playwright's driver did not start: ")
-        assert f"{reason}. The browser checks did not run" in unavailable
+        [said] = [f["text"] for f in report["findings"] if f["code"] == "no-browser"]
+        assert said.startswith("Playwright's driver did not start: ")
+        assert f"{reason}. The browser checks did not run" in said
 
     def ran(node, *command):
         return subprocess.run(

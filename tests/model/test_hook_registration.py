@@ -367,10 +367,12 @@ def test_a_host_without_uv_is_told_how_to_install_it_and_starts_once_it_has(
     assert (started.returncode, started.stdout) == (0, "started\n"), started.stderr
 
 
-def test_a_host_without_uv_hears_of_it_once_a_session_from_its_hooks(without_uv):
+def test_without_uv_a_harness_hears_why_from_its_hooks(without_uv):
     """Codex shows a failed hook's status at every event and never its reason, and
     shows a `systemMessage` whole. So its hooks name uv's installer as the session
-    starts, and no harness's hooks fail or say more after that."""
+    starts, and say nothing after that. Antigravity has no such message, so its hooks
+    fail with the installer on stderr, and a page the user has open doesn't go quiet
+    without a word."""
     cleanup_model.state_home()  # Leaf has run here, so no hook skips uv.
     said = {}
     for harness in ("codex", "antigravity"):
@@ -387,33 +389,37 @@ def test_a_host_without_uv_hears_of_it_once_a_session_from_its_hooks(without_uv)
                 timeout=STATED_TIMEOUT,
                 check=False,
             )
-            assert (ran.returncode, ran.stderr) == (0, ""), event
-            said[harness, event] = ran.stdout
-    [message] = json.loads(said.pop(("codex", "SessionStart"))).items()
-    assert message[0] == "systemMessage" and INSTALL_UV in message[1]
-    assert len(said) == 6 and set(said.values()) == {""}
+            said[harness, event] = (ran.returncode, ran.stdout, ran.stderr)
+    status, printed, errors = said.pop(("codex", "SessionStart"))
+    [message] = json.loads(printed).items()
+    assert (status, errors, message[0]) == (0, "", "systemMessage")
+    assert INSTALL_UV in message[1]
+    for event in _registrations("antigravity"):
+        status, printed, errors = said.pop(("antigravity", event))
+        assert (status, printed) == (1, "") and INSTALL_UV in errors
+    assert len(said) == 4 and set(said.values()) == {(0, "", "")}
 
 
 @pytest.mark.parametrize(
     "arguments,waits",
     [
-        # What holds the user's turn, and acts only for a session holding a page.
+        # What a harness runs at an event, holding the turn while it does.
         (["hook", "--harness", "claude-code", "--if-claimed"], False),
+        (["hook", "--harness", "claude-code"], False),
+        (["hook", "--harness", "codex"], False),
         (["hook", "--harness", "antigravity", "--if-claimed"], False),
-        # What nothing waits on.
+        (["hook", "--harness", "claude-code", "--if-claimed", "--watch"], False),
+        # What holds up nothing, and what the agent asked for.
         (["hook", "--harness", "claude-code", "--if-claimed", "--pages"], True),
-        (["hook", "--harness", "claude-code", "--if-claimed", "--watch"], True),
         (["mcp"], True),
-        # What the agent asked for, and what a first claim rests on.
-        (["hook", "--harness", "codex"], True),
         (["page", "list"], True),
     ],
 )
 def test_no_turn_waits_for_the_first_download(tmp_path, monkeypatch, arguments, waits):
     """Leaf's first run downloads its environment, which on an ordinary line takes
-    longer than a hook has. A hook that would act only for a page held leaves that to
-    the other launches, until a Leaf has made the state home, which keeps every
-    claim."""
+    longer than a hook has. Until a Leaf has run and made the state home, which keeps
+    every session and claim, no hook has anything to act on, so each leaves the
+    download to the other launches."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     tools = tmp_path / "tools"
     tools.mkdir()

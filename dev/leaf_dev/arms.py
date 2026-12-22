@@ -500,8 +500,7 @@ def new_arm(ref: str | None, scratch: Path, paths: Iterable[str] = (".",)) -> Ar
     which arm it is.
 
     A whole tree and its environment take longer to remove than a harness leaves a
-    command it stops (about a second in Claude Code, before SIGKILL), so `scratch`
-    stands under the checkout's `.tmp/`, where what is left goes with the worktree."""
+    command it stops (about a second in Claude Code, before SIGKILL)."""
     (scratch / "arms").mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="arm-", dir=scratch / "arms"))
     return Arm(directory, build_arm(ref, directory, paths=paths))

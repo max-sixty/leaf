@@ -60,6 +60,15 @@ from leaf.records import transaction as transaction_model
 from leaf.serving import server_lifetime as lifetime_model
 
 
+def exiting_through(patch, exit_) -> None:
+    """Have `exit_serving` end through `exit_` rather than end this process, whose own
+    exit handlers stay for its own end."""
+    patch.setattr(lifetime_model, "os", SimpleNamespace(_exit=exit_))
+    patch.setattr(
+        lifetime_model, "atexit", SimpleNamespace(_run_exitfuncs=lambda: None)
+    )
+
+
 def reaper_retires(page: Path, monkeypatch) -> bool:
     """Run the real lifetime decision for three cycles, advancing its grace clock.
 
@@ -88,7 +97,7 @@ def reaper_retires(page: Path, monkeypatch) -> bool:
             "time",
             SimpleNamespace(monotonic=lambda: clock.now, sleep=next_check),
         )
-        controlled.setattr(lifetime_model, "os", SimpleNamespace(_exit=retire))
+        exiting_through(controlled, retire)
         try:
             lifetime_model.stop_when_service_ends(page)
         except ChecksComplete:
@@ -1312,7 +1321,7 @@ def test_server_exit_records_reason_and_never_blocks_or_recreates_page(
     exited: list[int] = []
     with open(trace, "ab") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
-        monkeypatch.setattr(lifetime_model, "os", SimpleNamespace(_exit=exited.append))
+        exiting_through(monkeypatch, exited.append)
         lifetime_model.exit_serving(1, page_dir, "serve-ended")
     assert exited == [1]
     assert len(read_observations(page_dir, types=("server_exit",))) == 2

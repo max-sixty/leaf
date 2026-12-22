@@ -73,9 +73,9 @@ A browser run needs a browser on the host, and Leaf never downloads one. Where t
 none, every browser check is skipped with a note and changes no exit status, since the
 page reports the same errors whenever a browser draws it.
 
-**Page code, and the page's picture.** Plain `page check` also runs every page once in a
+**Page code, and the page's pictures.** Plain `page check` also runs every page once in a
 browser, at its reader's window, and fails on whatever the runtime would post as an
-`error` event. The same run saves one picture, the window as the page opens
+`error` event. The same run saves pictures of the top of the page
 (`screens.save_opening`). Most faults a reader meets first, such as a chart with no line,
 break no rule that a check states, and the author sees them there before serving the
 page. A message that places a widget only its module can judge

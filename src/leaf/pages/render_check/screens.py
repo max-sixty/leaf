@@ -1,9 +1,9 @@
 """The screens `page check` and `package check --render` save for the author to read.
 
 The gate's findings say what is broken; they cannot say whether the page reads well,
-which is the author's judgment of a picture. Plain `page check` takes one, of the page
-its code ran in: the reader's window as the page opens (`save_opening`), so its author
-sees the page before serving it. With `--render`, the check captures a fresh desktop
+which is the author's judgment of a picture. Plain `page check` takes the top of the
+page its code ran in, the reader's window as the page opens and the next ones down
+(`save_opening`), so its author sees the page before serving it. With `--render`, the check captures a fresh desktop
 arrival, then resizes that desktop through selected expansion views: the widest
 window the sweep reaches, followed by the widths where the page's arrangement is
 at its tightest before it changes or its margin content changes. These are resized
@@ -92,6 +92,8 @@ WIDEST_MIN_HEIGHT = round(
 )
 # How far down a long page the desktop, phone and question screens go.
 MOST_SCREENS = 8
+# How far down plain `page check` goes, which the user waits for.
+OPENING_SCREENS = 3
 # Maximum arrangement breakpoint screens captured per check.
 MOST_ARRANGEMENT_SCREENS = 3
 OTHER_SCHEME = {"light": "dark", "dark": "light"}
@@ -291,12 +293,12 @@ def _selected_arrangements(
 
 
 def save_opening(page, page_dir: Path) -> tuple[Path, list[tuple[Path, str]]]:
-    """Save the window as the ready `page` opens, replacing the last check's screens;
-    return their directory and the file with what it shows."""
+    """Save the ready `page` from its top, replacing the last check's screens; return
+    their directory and each file with what it shows."""
     final = screens_dir(page_dir)
     with _fresh_screens(final) as into:
         finish_at_top(page)
-        saved = _down_the_page(page, into, "desktop", most=1)
+        saved = _down_the_page(page, into, "desktop", most=OPENING_SCREENS)
     return final, [(final / shot.name, label) for shot, label in saved]
 
 

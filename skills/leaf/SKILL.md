@@ -142,9 +142,9 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 ## Check and review
 
-Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
-picture it saves (`browser.screens`): the page as it opens in the user's window. Fix what
-they would notice there, such as an empty chart or a decision pushed out of view, in one
+Before the first handoff, run `leaf page check <page>`, fix every failure, and open all the
+pictures it saves (`browser.screens`) in one step: the top of the page, a window at a time,
+as the user will see it. Fix what they would notice there, such as an empty chart or a decision pushed out of view, in one
 save, and put a result on the page only once you have seen it. The user is waiting, so then
 serve the page and give them its URL before anything else you do to it: `leaf server start`
 checks the saved source and prints an error in it as `source_error`, and each later save

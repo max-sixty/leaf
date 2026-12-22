@@ -2,10 +2,10 @@
 
 The check runs the exact candidate once: through upgrade, authoritative presentation,
 and one rendering frame after it, in the reader's color scheme (`command.user_scheme`)
-at the reader's window (`command.desktop_viewport`), and photographs the window as the
-page opens (`screens.save_opening`). A page with no code of its own is run for
-its picture, which costs the run whatever the page holds. With `--render` the render
-check's page takes this reading (`PageCode`), and its screens include the picture.
+at the reader's window (`command.desktop_viewport`), and photographs the top of the
+page (`screens.save_opening`). A page with no code of its own is run for its pictures,
+which cost the run whatever the page holds. With `--render` the render check's page
+takes this reading (`PageCode`), and its screens include the pictures.
 
 A thread message takes the same run before it posts, where
 `browser_judged.places_judged_widget` selects its markup (`messages.py`).

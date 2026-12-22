@@ -34,7 +34,7 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_cases_layout import page_at_rest, solid_png
-from render_cases_navigation import UNDO_PAGE
+from render_cases_navigation import UNDO_PAGE, pending_text
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
     EDITOR_ROOTS,
@@ -66,6 +66,7 @@ from render_harness import (
     round_trip,
     scroll_settled,
     select_words,
+    selection_field,
     sending,
     show_done,
     show_resolved,
@@ -5547,6 +5548,71 @@ def test_menu_comment_on_the_page_taps_into_field_without_key_badge(browser, ser
     touch_row.tap()
     panel_settled(touch_page, open=False)
     expect(field(touch_page)).to_be_focused()
+
+
+def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
+    """A page with no Layout starts folded, and the panel's field is a finger's only way
+    to comment on selected words, so the panel unfolds to offer them and folds again
+    once they go: let go on the page, let go by folding the panel by hand, or taken by
+    the comment box, which sends on them. Nothing on the page moves meanwhile."""
+    html = leaf_page(
+        "ferry",
+        '<h1 id="title">Harbour notes</h1><p id="passage">The ferry leaves at noon.</p>',
+        layout=None,
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(html), context=context)
+    panel = page.locator(".lf-floating-panel")
+    passage = page.locator("#passage")
+    selected = "() => getSelection().toString()"
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    passage.evaluate(
+        """node => node.addEventListener('click', () =>
+          getSelection().setBaseAndExtent(node.firstChild, 4, node.firstChild, 16))"""
+    )
+
+    def select():
+        passage.tap()
+        expect(panel).to_have_attribute("data-lf-rest", "row")
+        expect(selection_field(page)).to_have_attribute(
+            "placeholder", "Comment on “ferry leaves”"
+        )
+        assert page.evaluate(selected) == "ferry leaves"
+
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    stood = passage.bounding_box()
+    select()
+    assert passage.bounding_box() == stood
+
+    page.locator("#title").tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    select()
+    panel_menu(page, touch=True).locator(
+        '[data-lf-row="command:panel.floating.fold"]'
+    ).tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate(selected) == ""
+
+    select()
+    selection_field(page).tap()
+    box = page.locator(".lf-response-control")
+    expect(box).to_be_focused()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert pending_text(page) == "ferry leaves"
+    write(box, "Is this still right?")
+    with sending(page, "comment"):
+        page.locator(".lf-anchored-comment-box").get_by_role(
+            "button", name="Comment", exact=True
+        ).tap()
+    [comment] = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert comment["anchor"]["quote"] == "ferry leaves"
 
 
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):

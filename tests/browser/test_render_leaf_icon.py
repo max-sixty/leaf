@@ -652,11 +652,11 @@ def test_leaf_icon_is_stripped_from_static_export(browser, serve, tmp_path):
 
 @pytest.mark.parametrize("touch", [False, True], ids=["desktop", "touch"])
 def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
-    """Pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is selected
-    unfolds the bare row when Menu would open (which would clear a desktop selection by
-    focusing search and hide the selection field behind Menu search on touch), while
-    keeping Threads reachable with selection and field intact once an unread thread
-    waits."""
+    """With a mouse, pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is
+    selected unfolds the bare row when Menu would open (which would clear the selection
+    by focusing search), while keeping Threads reachable with selection and field intact
+    once an unread thread waits. Words a finger selects unfold the row themselves, and
+    pressing the Leaf icon folds it and lets go of them."""
     url = serve(TOP_PAGE)
     context = (
         browser.new_context(
@@ -687,16 +687,23 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         rendered(page)
 
     select_intro()
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
-    leaf.tap() if touch else leaf.click()
+    if not touch:
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
+        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
+        leaf.click()
 
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert page.evaluate("() => getSelection().toString()") == "Panel opens"
     expect(field).to_be_visible()
 
-    # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
-    # selection and selection field preserved.
-    if not touch:
+    if touch:
+        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
+        leaf.tap()
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
+        assert page.evaluate("() => getSelection().toString()") == ""
+    else:
+        # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
+        # selection and selection field preserved.
         leaf.click()
         panel_comment(serve.page_dir, "Check wording", author="agent")
         told(page)

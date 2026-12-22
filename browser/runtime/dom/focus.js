@@ -985,11 +985,11 @@ export function inputInFrame(frame                   , type        ) {
 }
 
 window.addEventListener("blur", () => {
-  const keyed = stepping !== null || placing !== null;
+  const movedHere = stepping !== null || placing !== null;
   setTimeout(() => {
     const frame = deepFocus();
     if (!isHTML(frame, "iframe")) return;
-    if (keyed) reconcile(null, null);
+    if (movedHere) reconcile(null, null);
     else inputInFrame(frame, "pointerdown");
   });
 });

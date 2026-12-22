@@ -8,7 +8,8 @@ Confirmation proves the consumer is running even if its prompt hook failed, so i
 the turn from the harness's own record where that names one no hook has yet
 (`Harness.reconcile_turn`), as Codex's transcript does, and opens the session's turn
 (`sessions.open_session_turn`) before it records anything. Explicit confirmation is
-strict: a transferred page or an ended turn refuses, whatever the delivery's other pages
+strict: a transferred page refuses, and so does an ended turn, except where nothing
+records the session's turns (`Harness.hooks_silent`), whatever the delivery's other pages
 recorded (`delivery.receive`). A reading some pages recorded is still printed, with a
 note of the refusal. Hooks (`delivery.receive_held`) and Codex's provider acks
 (`codex.record_taken`) observe an already-open turn instead.
@@ -36,7 +37,8 @@ def receive_delivery(payload: dict) -> list[Path]:
     if harness:
         harness.reconcile_turn({}, None)
         open_session_turn(harness.session)
-    return receive(payload, harness.session if harness else None)
+        return receive(payload, harness.session, unseen=harness.hooks_silent())
+    return receive(payload, None)
 
 
 def confirm_delivery(payload: dict) -> list[Path]:

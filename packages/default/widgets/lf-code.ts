@@ -460,24 +460,13 @@ export const Code = Html.component({
   view: (h, { wrap, notesShown }) => {
     const props = h.props;
     const source = sourceOf(props.value);
-    const language = sourceCodeLanguage(props.attrs, props.children);
     const lines = props.attrs?.lines ?? null;
     const hi = props.attrs?.hi ?? null;
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
     const hold = colored.waiting && Busy(h, {});
-    if (language && AsyncResult.isInitial(colored)) {
-      const pre = props.children?.find(
-        (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
-      );
-      return drawRoot(h, (root) =>
-        root.children(hold, pre ? drawSource(h, pre) : h.text("")),
-      );
-    }
-
-    // A source colored before draws plain, in the same nodes, while its new
-    // coloring loads.
+    // A source draws plain, in the same nodes, while its coloring loads.
     const { rows, last, foot } = rowsOf(
       AsyncResult.isSuccess(colored) && !colored.waiting
         ? colored.value

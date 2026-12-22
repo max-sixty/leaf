@@ -34,7 +34,11 @@ CLAIM = Record(
         object_schema(
             {
                 "page": described("The page directory.", STRING),
-                "ts": described("When the claim was published.", TIME),
+                "ts": described(
+                    "When the session took the page, which publishing its claim "
+                    "again keeps (`service.publish_claim`).",
+                    TIME,
+                ),
                 "id": described("The claimant session (`sessions.SESSION`).", STRING),
                 "generation": described(
                     "The generation of the session this claim names.", STRING

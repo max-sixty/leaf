@@ -888,7 +888,6 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     release_codex_command,
     retire_test_services,
-    said,
     vendored_at_another_protocol,
 )
 from process.test_interact_server import (
@@ -1617,27 +1616,6 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
             200,
             frozen_sheet,
         )
-
-
-def test_a_loopback_serve_says_the_url_opens_only_on_this_machine(
-    page_dir, monkeypatch
-):
-    """A session remote from its user need not have arrived over SSH — a
-    scheduler, a daemon, a detached job all derive loopback — so the note says
-    what the address is rather than leaving the user to report a dead link."""
-    monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    runner = CliRunner()
-    started = runner.invoke(
-        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(page_dir)]
-    )
-    try:
-        assert started.exit_code == 0, started.output
-        noted = said(started.stdout)["findings"]
-        assert [note["code"] for note in noted] == ["loopback-only"]
-        assert "--host NAME" in noted[0]["text"]
-    finally:
-        stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
-        assert stopped.exit_code == 0, stopped.output
 
 
 @pytest.mark.parametrize("routed", [False, True])

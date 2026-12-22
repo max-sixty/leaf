@@ -442,9 +442,9 @@ sequenceDiagram
                 <tr>
                   <th scope="row"><a href="/extending/">Extending</a></th>
                   <td>
-                    Whoever builds on Leaf: a page's contents, themes and layouts, then
-                    who owns what, how packages share data, a worked package, CSS
-                    contracts, the bundled packages and the registry keys.
+                    Whoever writes a package: a widget, a theme, data, CSS, the registry
+                    keys and the bundled packages, then what one page can hold and its
+                    layouts.
                   </td>
                 </tr>
                 <tr>
@@ -3545,7 +3545,8 @@ flowchart TD
                     <th scope="row"><em>Stopped</em></th>
                     <td>
                       The turn that received the update ended before answering, or the
-                      agent’s session ended after starting it.
+                      agent’s session started it, then ended or lost the page to
+                      another.
                     </td>
                   </tr>
                   <tr id="stages-stale">
@@ -3608,10 +3609,10 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page is not on this page right now, active work is working, stale input is stopped or last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page is not on this page right now, active work is working, a silent turn is last checked in, available input is awaits, stalled input needs a terminal nudge, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: Not on this page right now"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
-  Work --&gt;|otherwise| Stale["Takes input, start stale&lt;br/&gt;Status: Stopped /&lt;br/&gt;Last checked in"]
-  Stale --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
+  Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Last checked in"]
+  Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
   Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Nudge in the terminal"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
@@ -3646,10 +3647,10 @@ flowchart TD
                     <strong>The start.</strong> The agent’s word that it has an item in
                     hand. It stands across turns until the agent answers or settles the
                     item, hands the page over by starting <code>leaf wait</code>, or
-                    ends its session; another session’s start expires after 15 minutes.
-                    So that a forgotten start doesn’t stand for ever, each prompt lists
-                    the items marked running, and after a turn ends Leaf asks once what
-                    is still working on each.
+                    ends its session. Another session’s start ends after 15 minutes, or
+                    as soon as a session takes the page. So that a forgotten start
+                    doesn’t stand for ever, each prompt lists the items marked running,
+                    and after a turn ends Leaf asks once what is still working on each.
                   </li>
                 </ul>
                 <p id="updates-believed">
@@ -3701,23 +3702,11 @@ flowchart TD
                       >
                     </td>
                   </tr>
-                  <tr id="updates-reading-ended">
-                    <th scope="row">Stopped 3m ago</th>
-                    <td>
-                      The agent’s session ended and resumed after its newest start, so
-                      that work has stopped; the agent still takes updates
-                      <lf-gloss class="note-cue"
-                        >Hover<span popover
-                          >Pointing at the status shows the start’s line.</span
-                        ></lf-gloss
-                      >
-                    </td>
-                  </tr>
                   <tr id="updates-reading-quiet">
                     <th scope="row">Last checked in 20m ago</th>
                     <td>
-                      The newest start is another session’s, which hasn’t renewed it for
-                      15 minutes; the agent still takes updates.
+                      The turn that received an update has said nothing for 15 minutes;
+                      the agent still takes updates.
                     </td>
                   </tr>
                   <tr id="updates-reading-away">
@@ -7204,7 +7193,8 @@ flowchart LR
               </p>
               <pre
                 id="verdict-markup"
-              ><code class="language-html">&lt;lf-group id="release" label="Ship 4.2 today?"&gt;
+              ><code class="language-html">&lt;lf-group id="release"&gt;
+  &lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;
   &lt;lf-verdict id="verdict"&gt;&lt;/lf-verdict&gt;
 &lt;/lf-group&gt;</code></pre>
               <p id="verdict-use">
@@ -7225,7 +7215,7 @@ flowchart LR
                   <pre><code class="language-json">
 {
   "lf-verdict": {
-    "description": "A ship-or-hold decision. Put it in an `lf-group` whose label asks the question.",
+    "description": "A ship-or-hold decision. Put it in an `lf-group` whose heading asks the question.",
     "attributes": {
       "properties": { "verdict": { "enum": ["ship", "hold"] } },
       "required": ["id"]
@@ -7236,7 +7226,7 @@ flowchart LR
     },
     "awaits": { "value": "decide" },
     "visual": { "prefixes": ["choice:"] },
-    "example": "&lt;lf-group id=\"release\" label=\"Ship 4.2 today?\"&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
+    "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
 }
 </code></pre>
@@ -7275,7 +7265,7 @@ flowchart LR
                   >
                   <lf-note at="12"
                     >The widget asks the user something, where one that only records
-                    would leave <code>awaits</code> out. The question is the label of
+                    would leave <code>awaits</code> out. The question is the heading of
                     the group around the widget, and it stays on On Me, the user’s list
                     of everything waiting on them, until it is answered.
                     <code>value</code> names the verb whose value is the answer, so the

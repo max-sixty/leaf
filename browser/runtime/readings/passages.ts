@@ -2292,12 +2292,14 @@ function wordsIn({ nodes }: Region) {
 // Thrown out of a walk once a reading beside a change holds as many letters as it needs.
 const ENOUGH = Symbol("enough");
 // The words on one side of a region, nearest first, out to the edge of the part or the
-// page it stands in: those `landed` holds that stand next to it, then `reach` letters.
+// page it stands in: those `landed` holds that stand next to it, then `reach` letters. A
+// `wordless` region next to one of them is part of its landing, and reads no further.
 function wordsBeside(
   { parent, nodes, after }: Region,
   backwards: boolean,
   reach: number,
   landed: ReadonlySet<Node>,
+  wordless: boolean,
 ) {
   const part = readingPart(parent);
   const root = part ?? pageDocument();
@@ -2305,7 +2307,11 @@ function wordsBeside(
   const words: Text[] = [];
   let letters = 0;
   const take = (text: Text) => {
-    if (!words.length && landed.has(text)) return void joined.push(text);
+    if (!words.length && landed.has(text)) {
+      joined.push(text);
+      if (wordless) throw ENOUGH;
+      return;
+    }
     words.push(text);
     letters += spellingOf(text.data).length;
     if (letters >= reach) throw ENOUGH;
@@ -2366,16 +2372,17 @@ function landingsOf(changed: readonly Region[], reach: number): Landing[] {
   const reached = new Map<Element | null, Set<Node>>();
   const landings: Landing[] = [];
   for (const { region, within } of put) {
+    const wordless = !within.length;
     const part = readingPart(region.parent);
     const read = reached.get(part) ?? new Set();
     reached.set(part, read);
-    if (within.length && within.every((text) => read.has(text))) continue;
+    if (!wordless && within.every((text) => read.has(text))) continue;
     const beside = (backwards: boolean) =>
-      wordsBeside(region, backwards, reach, landed);
+      wordsBeside(region, backwards, reach, landed, wordless);
     const before = beside(true);
-    if (!within.length && before.joined.length) continue;
+    if (wordless && before.joined.length) continue;
     const after = beside(false);
-    if (!within.length && after.joined.length) continue;
+    if (wordless && after.joined.length) continue;
     const run = [...before.joined.reverse(), ...within, ...after.joined];
     for (const text of run) read.add(text);
     landings.push({ before: before.words, within: run, after: after.words });

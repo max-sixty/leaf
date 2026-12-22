@@ -1132,6 +1132,12 @@ test("a batch of changes side by side reads as many words for each change whatev
     rewritten: (rows) => {
       for (const row of rows) row.firstChild?.replaceChildren("new");
     },
+    "emptied and refilled": (rows) => {
+      for (const { firstChild } of rows) {
+        firstChild?.firstChild?.remove();
+        firstChild?.appendChild(document.createTextNode("new"));
+      }
+    },
     sorted: (rows) => {
       for (const row of rows.toReversed()) row.parentElement?.append(row);
     },

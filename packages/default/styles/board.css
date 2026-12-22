@@ -60,11 +60,12 @@ lf-board {
   ); /* the card's two 1px borders */
   grid-auto-columns: 1fr;
   gap: var(--lf-sp-3);
-  /* Room inside the board's clip for the tint around a column (`.lf-lands-in`). */
-  margin: calc(14px - var(--lf-sp-2)) calc(-1 * var(--lf-sp-2));
-  padding: var(--lf-sp-2);
+  margin: 14px 0;
   align-items: stretch;
   overflow-x: auto;
+  isolation: isolate;
+  anchor-name: --lf-board;
+  anchor-scope: --lf-board;
   scroll-snap-type: inline proximity;
   /* Scrolling sideways, it is the scroller for anything sticking in a card. */
   --lf-top: 0px;
@@ -253,9 +254,22 @@ lf-card.lf-lift {
    lands next to. The column says it alone where that line is out of view, as at the end
    of a short column beside a long one. */
 lf-column.lf-lands-in {
+  anchor-name: --lf-lands;
+}
+/* Fixed, since the board clips what its columns paint past its edges. */
+lf-column.lf-lands-in::before {
+  --lf-clear-of: calc(-1 * var(--lf-sp-2));
+  content: "";
+  position: fixed;
+  position-anchor: --lf-lands;
+  z-index: -1;
+  inset-block: calc(anchor(start) + var(--lf-clear-of))
+    calc(anchor(end) + var(--lf-clear-of));
+  inset-inline: calc(max(anchor(start), anchor(--lf-board start)) + var(--lf-clear-of))
+    calc(max(anchor(end), anchor(--lf-board end)) + var(--lf-clear-of));
+  padding: 0;
   background: var(--lf-field);
   border-radius: var(--lf-r);
-  box-shadow: 0 0 0 var(--lf-sp-2) var(--lf-field);
 }
 lf-column.lf-lands-in:not(:has(> lf-card))::after {
   box-sizing: border-box;

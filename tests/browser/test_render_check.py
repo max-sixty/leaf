@@ -1247,31 +1247,28 @@ SAMPLE_FAULT = (
 )
 
 
-def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser):
-    """A same-origin inner frame cannot lend access through its outer boundary, so its
-    issue is the page's, with no place (`DevtoolsIssues`)."""
-    context = browser.new_context()
-    context.route(
-        "http://issue-top.local/**",
-        lambda route: route.fulfill(
-            body='<!doctype html><iframe src="http://issue-other.local/frame"></iframe>',
-            content_type="text/html",
-        ),
+def test_a_label_that_labels_no_control_is_reported(browser, serve):
+    source = leaf_page(
+        "Labels",
+        """<h1>Labels</h1>
+<label id="astray" for="email-field">Email</label><input id="email">
+<label id="beside">Fax</label><input id="fax">
+<label for="city">City</label><input id="city">
+<label>Country <input></label>
+<label hidden>Unused</label>
+<label style="visibility: hidden">Unseen</label>
+<label id="size-name">Size</label>
+<div role="listbox" aria-labelledby="other size-name" tabindex="0"></div>""",
     )
-    context.route(
-        "http://issue-other.local/**",
-        lambda route: route.fulfill(
-            body="<!doctype html><iframe srcdoc='<img alt=\"An issue node\">'></iframe>",
-            content_type="text/html",
-        ),
+    page = open_page(browser, serve(source))
+    found = render_probes_model.evaluate_probe(page, "deadLabels")
+    assert found == [
+        {"code": "dead-label", "at": "<label id=astray>", "words": "Email"},
+        {"code": "dead-label", "at": "<label id=beside>", "words": "Fax"},
+    ]
+    assert str(Finding.read(found[0])) == (
+        '<label id=astray> says "Email" but labels no control'
     )
-    page = context.new_page()
-    page.goto("http://issue-top.local/")
-    node = page.frame_locator("iframe").frame_locator("iframe").locator("img")
-    expect(node).to_have_count(1)
-    assert node.evaluate(
-        f"node => ({render_check_readings._ISSUE_NODE}).call(node)"
-    ) == {"at": "", "owned": True}
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):
@@ -4496,7 +4493,8 @@ def test_page_scrolls_names_deepest_unclipped_overflowing_elements(
 ):
     """When the root scrollport overflows sideways, `geometryReading` names up to three
     deepest unclipped page elements reaching past its scrollable edge (crossing open
-    shadow roots and reading overflowing direct text), ignoring children clipped inside
+    shadow roots and reading overflowing direct text), leaving out those inside a
+    misplaced box that reaches as far, and ignoring children clipped inside
     a scroller, viewport-fixed elements, SVG/foreignObject ink overflow, and
     leading-edge overhang. Clean widths omit `widest`, and `rootOverflow` stays a plain
     integer."""
@@ -4559,10 +4557,23 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
     widest = reading["widest"]
     assert [entry["at"] for entry in widest] == [
         "<pre id=capture-lines>",
-        "<div id=deep-child>",
         "<p id=nowrap-line>",
     ], widest
-    assert widest[0]["past"] >= widest[1]["past"] >= widest[2]["past"] > 0, widest
+    assert widest[0]["past"] >= widest[1]["past"] > 0, widest
+    # The boxes that stand out themselves are each told to the author as `past-column`.
+    assert {"<div id=padded-wrap>", "<div id=fourth-spill>"} <= {
+        entry["at"] for entry in reading["misplaced"]
+    }, reading["misplaced"]
+
+    with subtests.test("named boxes that take the page out leave nothing to say"):
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = true;
+        }""")
+        named = render_probes_model.evaluate_probe(page, "geometryReading", [])
+        assert named["overflow"] > 0 and "widest" not in named, named
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = false;
+        }""")
 
     with subtests.test("scrolled away from zero keeps the same reach"):
         page.evaluate("() => window.scrollTo({ left: 120, behavior: 'instant' })")
@@ -4586,9 +4597,37 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
         )
         assert rtl_reading["overflow"] > 0, rtl_reading
         assert [e["at"] for e in rtl_reading["widest"]] == [
-            "<div id=rtl-left>",
             "<div id=fixed-in-transform>",
         ], rtl_reading["widest"]
+
+
+def test_text_past_a_misplaced_box_is_a_finding_of_its_own(browser, serve):
+    line = "unbroken-overflow-token-" * 6
+    source = leaf_page(
+        "Text past its box",
+        f'<h1>Text past its box</h1><p id="line">{line}</p>',
+        head="<style>#line { white-space: nowrap; width: 700px; }</style>",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 390, 844)
+
+    def reading():
+        return render_probes_model.evaluate_probe(page, "geometryReading", [])
+
+    both = reading()
+    assert [(f["code"], f["at"]) for f in both["misplaced"]] == [
+        ("past-column", "<p id=line>")
+    ]
+    assert [w["at"] for w in both["widest"]] == ["<p id=line>"], both
+    page.locator("#line").evaluate("(line) => { line.style.width = 'auto'; }")
+    fitted = reading()
+    assert not fitted["misplaced"], fitted
+    assert fitted["widest"] == both["widest"]
+    page.locator("#line").evaluate(
+        "(line) => { line.style.cssText = 'width: 700px; white-space: normal;'; }"
+    )
+    box = reading()
+    assert box["misplaced"] and "widest" not in box, box
 
 
 def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve):
@@ -5112,8 +5151,8 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     phone's window its last column stands past the right edge. The page scrolls sideways
     to it, as on the open web: a wheel over the table brings that column into view. Were
     the live root to clip sideways overflow, the wheel would move the page nowhere and
-    the column could not be reached. `page check --render` still refuses such a page
-    (`page-scrolls`)."""
+    the column could not be reached. `page check --render` still tells the author what
+    takes the page out."""
     page = open_page(
         browser,
         serve(

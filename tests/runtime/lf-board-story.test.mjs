@@ -14,6 +14,8 @@ import {
   BoardMessage,
   ChooseShown,
   Follow,
+  KeepPointer,
+  LeaveGrip,
   Rest,
 } from "../../packages/default/widgets/lf-board.js";
 
@@ -91,9 +93,13 @@ const press = (/** @type {string} */ card, point = at(), more = {}) =>
   BoardMessage.PressedGrip({ card, at: point, pointer: 1, touch: false, ...more });
 /** The pointer moves to `point`, over `to`; where it drags a card, `Follow` says so. */
 const pointer = (/** @type {any} */ s, point = at(), /** @type {any} */ to = null) => {
+  const dragged = Boolean(s.model.drag?.pointer);
   s.send(BoardMessage.MovedPointer({ at: point }));
-  if (s.model.drag?.pointer)
-    s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
+  if (!s.model.drag?.pointer) return s;
+  if (!dragged) s.resolve(LeaveGrip, Component.noop);
+  const { placement } = s.model.drag;
+  s.resolve(Follow, BoardMessage.Followed({ to, edge: false }));
+  if (s.model.drag.placement !== placement) s.resolve(KeepPointer, Component.noop);
   return s;
 };
 /** The pointer lets go over `to`. */
@@ -399,10 +405,15 @@ test("board card placement and drag/press invariants hold across every gesture i
       BoardMessage.MovedPointer({ at: at(60, 10) }),
       BoardMessage.ReleasedPointer({ at: at(60, 10) }),
       BoardMessage.CancelledPointer(),
-      BoardMessage.PressedDestination({ card: "heater", column: "done" }),
+      BoardMessage.PressedDestination({
+        card: "heater",
+        column: "done",
+      }),
     ],
     commands: [
       [Announce, { success: () => [Component.noop] }],
+      [LeaveGrip, { success: () => [Component.noop] }],
+      [KeepPointer, { success: () => [Component.noop] }],
       [
         Follow,
         {

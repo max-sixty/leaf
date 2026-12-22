@@ -55,7 +55,9 @@ lf-draft .lf-markdown-body {
   --lf-measure: none;
   --lf-draft-line: 1lh;
   & [data-lf-gap] {
-    margin-block: calc(attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)) 0 !important;
+    --lf-draft-gap: attr(data-lf-gap type(<integer>), 0);
+    margin-block-start: calc(var(--lf-draft-gap) * var(--lf-draft-line)) !important;
+    margin-block-end: 0 !important;
   }
   & [data-lf-gap]:not(pre) {
     padding-block: 0 !important;
@@ -69,14 +71,30 @@ lf-draft .lf-markdown-body {
   }
   & li[data-lf-gap] {
     margin-block-start: 0 !important;
-    padding-block-start: calc(
-      attr(data-lf-gap type(<integer>), 0) * var(--lf-draft-line)
-    ) !important;
+    padding-block-start: calc(var(--lf-draft-gap) * var(--lf-draft-line)) !important;
   }
   & [data-lf-trail] {
-    margin-block-end: calc(
-      attr(data-lf-trail type(<integer>), 0) * var(--lf-draft-line)
-    ) !important;
+    --lf-draft-trail: attr(data-lf-trail type(<integer>), 0);
+    margin-block-end: calc(var(--lf-draft-trail) * var(--lf-draft-line)) !important;
+  }
+  /* Safari 26 reads no typed `attr()`, so there more than two lines draw as three, and
+     any number after the last block as one. */
+  @supports not (width: attr(data-lf-gap type(<length>))) {
+    & [data-lf-gap] {
+      --lf-draft-gap: 3;
+    }
+    & [data-lf-gap="0"] {
+      --lf-draft-gap: 0;
+    }
+    & [data-lf-gap="1"] {
+      --lf-draft-gap: 1;
+    }
+    & [data-lf-gap="2"] {
+      --lf-draft-gap: 2;
+    }
+    & [data-lf-trail] {
+      --lf-draft-trail: 1;
+    }
   }
   /* An empty ATX heading (`#` or `## `) draws as one heading-height row in the
      editor; keep that height in the rendered body so opening the field moves nothing. */
@@ -217,7 +235,7 @@ lf-draft > pre {
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-draft-discard {
-    padding-inline: var(--lf-sp-1);
+    padding: 0 var(--lf-sp-1);
     font: var(--lf-font-fine);
   }
   .lf-draft-saved {

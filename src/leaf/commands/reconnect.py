@@ -63,6 +63,7 @@ import time
 from pathlib import Path
 
 from leaf.base import state
+from leaf.base.claims import pages_at_another_shape
 from leaf.base.findings import Finding
 from leaf.base.harnesses.base import Harness
 from leaf.base.refusals import Refused
@@ -73,6 +74,7 @@ from leaf.base.service import (
     is_preview,
     prepare_claim,
 )
+from leaf.base.sessions import session_live, session_record
 from leaf.log.event_log import initialized
 
 
@@ -120,6 +122,42 @@ def serve_again(
                 )
     follow_session_copy(harness, started)
     return found
+
+
+def renew_claims(harness: Harness, started: float, payload: dict) -> None:
+    """Claim again, at this Leaf's shape, each page `harness`'s session holds by a claim
+    of another shape (`claims.pages_at_another_shape`), as after an update that changed
+    the claim's shape, for the hook that began at `started` with `payload`.
+
+    A session that ended or runs in another process takes its pages back only at a
+    prompt, since its claim opens a turn. A developer preview keeps the claim its own
+    command made. A page whose lock isn't free in time is left to the next hook."""
+    if not (pages := pages_at_another_shape(harness.session)):
+        return
+    record = session_record(harness.session)
+    if payload.get("hook_event_name") != "UserPromptSubmit" and not (
+        session_live(record) and record["owner"] == harness.owner()
+    ):
+        return
+    from leaf.base.leases import serving_locked
+    from leaf.pages.hosting import preparing_delivery
+    from leaf.records.transaction import PageTransaction
+
+    deadline = _deadline(started)
+    for page_dir in pages:
+        if not initialized(page_dir) or is_preview(page_dir):
+            continue
+        with (
+            contextlib.suppress(Refused),
+            preparing_delivery(harness, deadline),
+            serving_locked(page_dir, deadline=deadline),
+            PageTransaction(page_dir) as page,
+        ):
+            # Another session may have taken the page before the lock was free.
+            if page_dir in pages_at_another_shape(harness.session):
+                claim = prepare_claim(harness, page_dir, payload.get("cwd"))
+                with page.publishing_claim(claim):
+                    pass
 
 
 def follow_session_copy(harness: Harness, started: float) -> None:

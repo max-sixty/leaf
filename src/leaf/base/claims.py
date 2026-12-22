@@ -3,7 +3,9 @@
 `CLAIM` is the persisted record for the session receiving a page's updates. Payloads
 live flat under `<state-home>/claims/` by page key, and each session keeps a
 directory of symlink locators (`session_claims`) so a session can discover its own
-pages without scanning unrelated claims. `claims_lock` serializes payload and locator
+pages without scanning unrelated claims. Every Leaf reads a locator at every shape
+(`pages_at_another_shape`), so its name and its target, the page directory, keep their
+meanings through any change to `CLAIM`. `claims_lock` serializes payload and locator
 updates together. Higher-level claim reading, liveness, ownership arbitration and
 publication live in `service.py`."""
 
@@ -22,6 +24,7 @@ from leaf.base.state import (
     object_schema,
     page_key,
     pages_gone,
+    record_name,
     session_file,
     state_home,
 )
@@ -127,6 +130,26 @@ def held_claims(session_id: str | None = None) -> list[dict]:
         elif claim_path(Path(stored["page"])) == payload:
             held.append(stored)
     return held
+
+
+def pages_at_another_shape(session_id: str) -> list[Path]:
+    """The pages the session holds by a claim of another shape, told by its locators
+    and by which payloads stand, with no payload of that shape read.
+
+    A takeover or release removes the page's payload at every shape, so a locator it
+    left behind names none. Where two sessions have a locator for the payload, or this
+    shape has a claim of its own, the session may not be the holder, so the page is
+    left out."""
+    home = claims_home()
+    return [
+        page
+        for locator in CLAIM.others(session_claims(session_id) / "*.json")
+        if (home / locator.name).exists()
+        and len(list(home.glob(f"*/{locator.name}"))) == 1
+        and (payload := claim_path(page := locator.readlink())).name
+        == record_name(locator.name)
+        and CLAIM.read(payload) is None
+    ]
 
 
 def known_pages() -> list[Path]:

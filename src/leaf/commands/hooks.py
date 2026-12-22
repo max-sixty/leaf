@@ -86,7 +86,7 @@ import tempfile
 import time
 from typing import NoReturn
 
-from leaf.base.claims import held_claims
+from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -115,6 +115,7 @@ from leaf.base.state import (
     launcher,
     still_named,
 )
+from leaf.commands.reconnect import follow_session_copy, renew_claims, serve_again
 from leaf.log.observation_log import record_follower
 from leaf.records.transaction import held_pages
 
@@ -145,12 +146,13 @@ def cmd_hook(
     # where nothing hands over input, as Claude Code's after a compaction does without
     # Leaf's module, is no such evidence.
     moved = not hooked.hooks_silent() and record_hook_seen(sid)
+    # After the root is on record, so that the claims aren't refused as a copy's the
+    # hooks don't run (`service.refuse_past_hooks`).
+    renew_claims(hooked, started, payload)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
     if moved and event != "UserPromptSubmit":
         # A prompt moves them after serving the session's pages again.
-        from leaf.commands.reconnect import follow_session_copy
-
         follow_session_copy(hooked, started)
     if event == "PreToolUse":
         if not held_claims(sid):
@@ -170,8 +172,6 @@ def cmd_hook(
         if event == "UserPromptSubmit":
             # Before the turn opens, which then joins the generation a claim
             # starts where the session's last one ended or names another process.
-            from leaf.commands.reconnect import serve_again
-
             unserved = serve_again(hooked, started, payload.get("cwd"))
         expected = prompt_turn(sid, turn_id)
         if expected is None or event == "TurnStart":
@@ -300,11 +300,14 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
     if payload.get("hook_event_name") == "Interrupt":
         cmd_hook(harness, payload)
     sid = payload.get("session_id") or ""
-    if not held_pages(sid):
+    if not sid:
         return None
     from leaf.base.harness import hook_harness
 
     watching = hook_harness(harness, sid)
+    renew_claims(watching, time.monotonic(), payload)
+    if not held_pages(sid):
+        return None
     if not watching.watches_between_turns():
         return None
     from leaf.commands.session import watch_between_turns
@@ -620,7 +623,11 @@ def main(
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    unclaimed = if_claimed and (not sid or not held_claims(sid))
+    # The other shapes first: a hook beside this one may be renewing the claim
+    # (`reconnect.renew_claims`), which writes the new one before removing the old.
+    unclaimed = if_claimed and not (
+        sid and (pages_at_another_shape(sid) or held_claims(sid))
+    )
     if unclaimed and (watch or pages or fork):
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:

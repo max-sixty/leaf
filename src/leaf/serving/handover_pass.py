@@ -72,6 +72,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from itertools import takewhile
 from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
@@ -250,15 +251,12 @@ def _tell_refused(page_dir: Path) -> bool:
         refused = activate_source(page_dir, transaction=page).error
         if refused is None:
             return False
-        append_admitted(
-            page,
-            {
-                "kind": "error",
-                "author": "page",
-                "text": f"Leaf can't show the last save of index.html: {refused}",
-            },
-        )
-        wake_page(page)
+        text = f"Leaf can't show the last save of index.html: {refused}"
+        # Told once while it stands: a data write or a new server looks again.
+        since = takewhile(lambda e: e["kind"] != "activation", reversed(page.events))
+        if not any(e["kind"] == "error" and e["text"] == text for e in since):
+            append_admitted(page, {"kind": "error", "author": "page", "text": text})
+            wake_page(page)
     return True
 
 

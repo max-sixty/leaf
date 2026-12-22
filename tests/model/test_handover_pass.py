@@ -227,6 +227,7 @@ def test_a_save_leaf_refuses_is_told_to_the_agent_once_handed_over(
     them it changed, so the agent is woken with the reason, once."""
     woken = []
     monkeypatch.setattr(handover_pass_model, "wake_page", woken.append)
+    declare_data_input(pass_page.dir, "builds", {"type": "array"})
     source = pass_page.dir / "index.html"
     source.write_text(
         source.read_text().replace(
@@ -242,7 +243,9 @@ def test_a_save_leaf_refuses_is_told_to_the_agent_once_handed_over(
 
     sessions_model.close_session_turn("s1")
     pass_page.passes.look()
+    page_data_model.cmd_data_set(pass_page.dir, "builds", ["green"])
     pass_page.passes.look()
+    handover_pass_model.HandoverPass(pass_page.dir).look()
     [text] = told()
     assert "duplicate ids" in text
     assert len(woken) == 1 and pass_page.reads == []

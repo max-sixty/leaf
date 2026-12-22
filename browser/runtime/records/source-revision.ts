@@ -239,11 +239,12 @@ function matchSourceElements(
           node,
           key: node.attrs.id ? `${node.tag}#${node.attrs.id}` : signature(),
           kind: kind(node.attrs.id),
+          // What an `id` already named is no other element, however alike the two read.
           signs: () => [
             ...(kind(undefined)
               ? idsInside(node).map((id) => `${node.tag} ${id}`)
               : []),
-            signature(),
+            ...(node.attrs.id && nodes === before ? [] : [signature()]),
           ],
         };
       });

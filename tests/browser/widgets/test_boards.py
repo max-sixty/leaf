@@ -935,8 +935,10 @@ def test_a_tapped_move_leaves_the_user_at_the_next_card(engine, request, serve):
     page.locator("#report-1 .lf-grip").tap()
     expect(page.locator("#report-1 .lf-grip")).to_be_focused()
     page.locator("#report-10").evaluate("card => card.scrollIntoView()")
-    page.locator("#report-10 .lf-grip").tap()
     for i in (10, 11):
+        # Report 10 moves with another card's grip focused, and report 11 with its own.
+        if i == 11:
+            page.locator("#report-11 .lf-grip").tap()
         button = page.get_by_role("button", name=f"Move Report {i} to Later")
         with sending(page, "the tapped move"):
             button.tap()

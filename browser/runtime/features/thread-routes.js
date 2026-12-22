@@ -739,12 +739,22 @@ export function createThreadRoutes(
       const on = user && user.part !== "writing" ? user : null;
       const intent = retainUserIntent();
       if (drawn.at === "primary") {
-        if (on) {
+        // The primary is asked for the message the user stood in, where they stood in
+        // one; and a reader taking another's place, as a package's takes the floating
+        // panel's, is asked to show the thread though the user stood nowhere in it.
+        const message =
+          on?.part === "thread" && on.key?.on === "message"
+            ? (threadNamed(drawn.id, readAtom(threadStateAtom))?.msgs.find(
+                (item) => item.key === on.key?.message,
+              )?.id ?? null)
+            : null;
+        if (on || from === "primary") {
           const landed = yield* Effect.promise(() =>
             route(
-              drawn.id,
+              message ?? drawn.id,
               {
-                part: on.part,
+                part: message ? "message" : (on?.part ?? "thread"),
+                focus: on !== null,
                 travel: false,
                 scroll: false,
                 intent,
@@ -753,7 +763,7 @@ export function createThreadRoutes(
               passive,
             ),
           );
-          backInMessage(on, landed, intent);
+          if (on) backInMessage(on, landed, intent);
         }
         return;
       }

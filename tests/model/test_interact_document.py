@@ -3843,8 +3843,12 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
 
 
 def test_page_state_before_first_stamp(page_dir):
-    """An unstamped draft is still the live reading and has no stamped version."""
+    """An unstamped draft is still the live reading and has no stamped version. The log
+    records the page's first revision as it does any other, dated as it went live."""
     state = state_json(page_dir)
+    [first] = events_model.read_events(page_dir)
+    assert (first["kind"], first["revision"]) == ("activation", 1)
+    assert first["ts"] == state["active"]["activated_at"]
     assert state["versions"] == []
     assert state["active"]["revision"] == 1
     assert state["active"]["version"] is None

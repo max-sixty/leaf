@@ -117,7 +117,6 @@
        rather than a grid, whose rows Safari 26 stretches to the whole window at an
        intrinsic height. */
     height: max-content;
-    --lf-response-display: inline-flex;
     flex-direction: column;
     align-items: stretch;
     --lf-comment-frame-max-width: min(

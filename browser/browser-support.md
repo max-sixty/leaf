@@ -477,7 +477,9 @@ anchored comment box unstyled and as tall as the window, and took the padding fr
 - **`@scope` skips an element with a shadow root**, its light children and what they
   hold, and a scope whose own root has one. The chrome's private rules are nested in
   `:where(.lf-chrome)` instead (`chrome.css`), which weighs the same. A scope that no
-  such element stands in works, so the reading faces keep theirs.
+  such element stands in works, so the reading faces keep theirs. So does a package's
+  `chrome.css`, since only a scope keeps `body:has(&)` off the page. In Safari 26 its
+  rules therefore miss a text field, which still inherits the tokens they set.
 - **`revert-layer` drops a logical shorthand that holds a `var()`**, such as
   `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
   guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules

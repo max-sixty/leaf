@@ -2287,6 +2287,9 @@
     color-scheme: inherit;
     transition: background-color var(--lf-motion-disclosure);
   }
+  &.lf-fp-seat[data-lf-cleared] {
+    background: var(--lf-ok-wash);
+  }
   .lf-fp-leaf[data-lf-seated] {
     position: relative;
     inline-size: 100%;
@@ -2450,9 +2453,4 @@
       border: 1px solid CanvasText;
     }
   }
-}
-/* Outside the block, whose `:where(.lf-chrome)` would put this `:has()` on every root of
-   Leaf's controls (`css-has-typed-subject`). */
-.lf-fp-seat:has(> .lf-fp-leaf[data-lf-cleared]) {
-  background: var(--lf-ok-wash);
 }

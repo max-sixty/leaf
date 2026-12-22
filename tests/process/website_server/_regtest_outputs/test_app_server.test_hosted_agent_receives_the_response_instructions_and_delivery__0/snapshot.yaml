@@ -69,7 +69,7 @@ thread/start:
     An event whose `answer.kind` is `status` is something they saved or picked with a control
     instead of writing. There is no project here to change, and a reply is refused, so show
     them on the page what would come of it. With `apply_patch`, put a paragraph like this in
-    `index.html`, right under the heading above that control:
+    `index.html`, right after that control's element, where they are looking:
 
     ```html
     <p id="demo-choice">

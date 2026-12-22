@@ -4,9 +4,10 @@
  * The container holds a dummy OpenAI credential and no internet route except this
  * host, so the Worker's key never enters a model-visible process. The handler forwards
  * only the hosted model's Responses requests, at the model's standard rate, applies the
- * per-container model rate limit, and logs request, header, first-byte, first-output
- * and completion or cancellation timings. Of the streamed response it records only the
- * type of the first output event and its item, never content. `worker/README.md`,
+ * per-container model rate limit, turns a refusal for the OpenAI account's own limit into
+ * a 429 that Codex waits out (`crowded`), and logs request, header, first-byte,
+ * first-output and completion or cancellation timings. Of the streamed response it records
+ * only the type of the first output event and its item, never content. `worker/README.md`,
  * "Sandbox and rate limits", describes the limits.
  */
 
@@ -16,6 +17,7 @@ import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
 import { createParser } from "eventsource-parser";
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import type { Env } from "./index";
 import { readBoundedText } from "./routing";
 
@@ -45,6 +47,19 @@ const decodeResponseEvent = Schema.decodeUnknownSync(
       Schema.catchDecoding(dropped),
     ),
   }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({})))),
+);
+
+// What a response says before any output: each repeats the request.
+const OPENING_EVENTS = new Set([
+  "response.created",
+  "response.in_progress",
+  "response.queued",
+]);
+const isRateLimitError = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("error"),
+    error: Schema.Struct({ code: Schema.Literal("rate_limit_exceeded") }),
+  }),
 );
 
 // The model the site pays for: `HOSTED_MODEL` in `worker/leaf_website/server.py`, which
@@ -144,13 +159,7 @@ function observeModelBody(
     onEvent({ data }) {
       if (!data || data === "[DONE]") return;
       const event = decodeResponseEvent(jsonValue(data));
-      if (
-        firstOutput &&
-        event.type !== undefined &&
-        !["response.created", "response.in_progress", "response.queued"].includes(
-          event.type,
-        )
-      ) {
+      if (firstOutput && event.type !== undefined && !OPENING_EVENTS.has(event.type)) {
         modelLog("model_response_first_output", request, {
           durationMs: Date.now() - started,
           responseEvent: event.type,
@@ -217,6 +226,34 @@ function observeModelBody(
   });
 }
 
+/** OpenAI's rate-limit error, where a streamed response says that in place of output. */
+async function refusalInStream(
+  body: ReadableStream<Uint8Array>,
+): Promise<object | undefined> {
+  const events = body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new EventSourceParserStream());
+  for await (const { data } of events) {
+    const event = jsonValue(data);
+    const { type } = decodeResponseEvent(event);
+    if (type !== undefined && OPENING_EVENTS.has(type)) continue;
+    return isRateLimitError(event) ? event : undefined;
+  }
+  return undefined;
+}
+
+/** A 429 whose `retry-after` Codex waits out before each try. OpenAI asks for a second,
+ * in which one more request would fit, so on a crowded day every visitor's Codex comes
+ * back at once and runs through its tries (`stream_max_retries`) in a minute and a half.
+ * A few seconds, different each time, spreads them out and makes the tries last. */
+function crowded(body: BodyInit): Response {
+  const seconds = 3 + Math.floor(Math.random() * 7);
+  return new Response(body, {
+    status: 429,
+    headers: { "content-type": "application/json", "retry-after": String(seconds) },
+  });
+}
+
 // The container's only route out: Codex's Responses API request, with the dummy
 // credential the container holds replaced by the Worker's key. Every other request to
 // the host is refused before it leaves. The body forwarded is the reading that was
@@ -274,14 +311,19 @@ export async function proxyModelRequest(
     });
     return response;
   }
-  return new Response(
-    observeModelBody(
-      response.body,
-      modelRequest,
-      started,
-      response.status,
-      upstreamRequestId,
-    ),
-    response,
+  const observed = observeModelBody(
+    response.body,
+    modelRequest,
+    started,
+    response.status,
+    upstreamRequestId,
   );
+  if (response.status === 429) return crowded(observed);
+  const [opening, body] = observed.tee();
+  const refusal = await refusalInStream(opening);
+  if (refusal !== undefined) {
+    await body.cancel();
+    return crowded(JSON.stringify(refusal));
+  }
+  return new Response(body, response);
 }

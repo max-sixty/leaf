@@ -2986,6 +2986,66 @@ describe("website page agent", () => {
     }
   });
 
+  it.each([
+    ["with a 429", 429, false],
+    ["inside the stream of a 200", 200, true],
+  ])("spreads out the tries OpenAI's limit refuses %s", async (_, status, streamed) => {
+    const error = {
+      code: "rate_limit_exceeded",
+      message: "Please try again in 317ms.",
+    };
+    const opening = "x".repeat(40_000);
+    const refusal = streamed
+      ? [
+          { type: "response.created", response: opening },
+          { type: "response.in_progress", response: opening },
+          { type: "error", error },
+        ]
+          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+          .join("")
+      : JSON.stringify({ error });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(refusal, { status, headers: { "retry-after": "1" } }),
+      ),
+    );
+    const random = vi.spyOn(Math, "random");
+    try {
+      const waits = [];
+      for (const drawn of [0, 0.999]) {
+        random.mockReturnValue(drawn);
+        const response = await outbound(modelRequest(), environment(), {
+          containerId: "user-container",
+        });
+        expect(response.status).toBe(429);
+        expect(await response.json()).toMatchObject({ error });
+        waits.push(response.headers.get("retry-after"));
+      }
+      expect(waits).toEqual(["3", "9"]);
+    } finally {
+      random.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("passes on a stream whose error is not the account's limit", async () => {
+    const body = 'data: {"type":"error","error":{"code":"server_error"}}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body)),
+    );
+    try {
+      const response = await outbound(modelRequest(), environment(), {
+        containerId: "user-container",
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(body);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("logs a model body Codex cancels with its bytes and idle time", async () => {
     const keepalive = new TextEncoder().encode('data: {"type":"keepalive"}\r\n\r\n');
     let upstreamCancelled = false;

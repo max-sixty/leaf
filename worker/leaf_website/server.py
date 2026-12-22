@@ -594,7 +594,7 @@ class HostedTurn:
         self.fault: dict | None = None
         self.started = time.monotonic()
         self.first_notification = False
-        self.refusals = 0
+        self.crowded = False
         self.announced = False
         self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
@@ -674,10 +674,9 @@ class HostedTurn:
         """Record what one notification said: the turn's token use, the timing of
         each item it starts and completes, and how each of the plugin's hooks ran.
 
-        The visitor reads two of them as progress messages (`say`): the second refusal
-        in a row for the model's rate limit, since no notification says how long Codex
-        will wait, and the agent's first message that Codex marks `commentary`, which
-        says what it is about to do. Any other message may be the one that closes the
+        The visitor reads two of them as progress messages (`say`): the first refusal
+        in a row for the model's rate limit, and the agent's first message that Codex
+        marks `commentary`, which says what it is about to do. Any other message may be the one that closes the
         turn, so it isn't shown."""
         method = message.get("method")
         params = message.get("params") or {}
@@ -686,8 +685,8 @@ class HostedTurn:
             self.record("turn_first_notification", durationMs=self.elapsed())
         if method == "error":
             if params["willRetry"] and rate_limited(params["error"]):
-                self.refusals += 1
-                if self.refusals == 2:
+                if not self.crowded:
+                    self.crowded = True
                     self.say(CROWDED)
         elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
@@ -714,7 +713,7 @@ class HostedTurn:
         ):
             item = params["item"]
             if method == "item/started":
-                self.refusals = 0
+                self.crowded = False
                 at = params["startedAtMs"]
                 self.item_started_at[item["id"]] = at
                 self.record(

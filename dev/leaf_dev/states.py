@@ -461,7 +461,7 @@ def diff_file_comment(page: Page) -> None:
     file.locator(".lf-diff-file-comment").click()
     expect(
         page.locator(
-            ".lf-anchored-comment-box .lf-anchored-comment-box-draft[data-lf-open] leaf-text"
+            ".lf-anchored-comment-box .lf-anchored-comment-box-draft leaf-text"
         )
     ).to_be_focused()
     settle(page)

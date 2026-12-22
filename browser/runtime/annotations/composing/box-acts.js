@@ -75,6 +75,7 @@ import { margin } from "../overlay.js";
 import { visualActionAnchor } from "../visual-actions.js";
 import {
   box,
+  boxDraftAtom,
   closeOptions,
   COMMENT_SESSION,
   draftNow,
@@ -91,7 +92,8 @@ import {
   commentSeatAtom,
   shut,
   stood,
-  takesFocus,
+  landing,
+  markLanding,
   takingFocus,
   turnedAway,
 } from "./box.js";
@@ -188,14 +190,14 @@ export function newestDraft() {
 // send of its own only masks the draft, since a refusal gives the words back (`send`).
 let unfollow = () => {};
 function follow(ctx        ) {
-  let was = draftNow();
+  let was = readAtom(boxDraftAtom);
   unfollow = watchDraft(
     ctx,
     () => {
       const reading = readAtom(draftAtom(ctx));
       if (!reading) return settled();
       if (reading.sending) return;
-      const now = draftNow();
+      const now = readAtom(boxDraftAtom);
       if (!alike(was?.drawing, now?.drawing)) sessions().arrive(COMMENT_SESSION);
       if (!alike(was?.anchor, now?.anchor)) refreshBox();
       was = now;
@@ -282,7 +284,7 @@ let waiting                                       = null;
  *  (panel/panel.js). */
 export function boxReady()                   {
   if (ready()) return Promise.resolve(true);
-  if (!isOpen() || (HOME === "panel" && !seated() && !takingFocus.peek()))
+  if (!isOpen() || (HOME === "panel" && !seated() && !readAtom(takingFocus)))
     return Promise.resolve(false);
   return (waiting ??= Promise.withResolvers         ()).promise;
 }
@@ -326,22 +328,18 @@ export function refuseSeat(element             ) {
 // ---------------------------------------------------------------------------
 
 // Focus on its way into the box, marked at once and landed a frame or more later, once
-// the box stands. The user owns the page for the whole of that gap: a newer gesture, or
-// a passage selected since that the box did not open on, keeps focus where it is, since
-// focusing the field would collapse that selection before anything could read it.
-const landing = createStateAtom                   (null);
+// the box stands (box.js, `landing`). The user owns the page for the whole of that gap: a
+// newer gesture, or a passage selected since that the box did not open on, keeps focus
+// where it is, since focusing the field would collapse that selection before anything
+// could read it.
 function takeFocus() {
   const intent             = retainUserIntent({
     available: () => landing.peek() === intent,
   });
-  landing.set(intent);
-  takesFocus(true);
+  markLanding(intent);
   return intent;
 }
-function endLanding() {
-  landing.set(null);
-  takesFocus(false);
-}
+const endLanding = () => markLanding(null);
 async function land(intent = takeFocus()) {
   const anchor = draftNow()?.anchor ?? null;
   const current = restrictUserIntent(
@@ -360,9 +358,9 @@ async function land(intent = takeFocus()) {
       if (landed && at && (at.seated || HOME === "panel"))
         scrollIntoView(at.input, { block: "nearest" });
     });
-  // Landed, the field's focus keeps the mark from here (`standBox`).
-  if (landed) landing.set(null);
-  else endLanding();
+  // Landed or not, the handoff is over; a landed field's own focus takes the box on from
+  // here (box.js, `takingFocus`).
+  endLanding();
   return landed;
 }
 // The node the user is on while the box holds them, else null.
@@ -403,19 +401,12 @@ export function standBox(element             , input            , inline        
   const writing = sessions().userIn(COMMENT_SESSION);
   const at = { element, input, seated: inline };
   const goes = fieldStands(at);
-  const listening = new AbortController();
-  const { signal } = listening;
-  input.addEventListener("focus", () => takesFocus(true), { signal });
-  input.addEventListener("blur", () => takesFocus(false), { signal });
   if (writing)
     void land().then((landed) => {
       if (!landed && stood.peek() === at) sessions().leave(COMMENT_SESSION);
     });
   if (inline || HOME === "panel") boxStands();
-  return () => {
-    listening.abort();
-    goes();
-  };
+  return goes;
 }
 
 // ---------------------------------------------------------------------------
@@ -454,10 +445,9 @@ export function openBox(
     anchor,
     draft: ctx,
     revision,
-    about: same ? same.about : pageModeStands(readAtom, "design") ? "design" : null,
+    about: pageModeStands(readAtom, "design") ? "design" : null,
     over: loadDraft(ctx)?.attempt ?? null,
-    point: point === undefined ? (same?.point ?? null) : point,
-    refused: same?.refused ?? [],
+    point,
   });
   follow(ctx);
   const intent = focus ? takeFocus() : null;

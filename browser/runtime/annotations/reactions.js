@@ -116,7 +116,11 @@ import {
 import { putAwayBox, targetAt } from "./composing/box-acts.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
 import { commentTarget } from "./composing/comment-target.js";
-import { holdsSelectedWords, raiseSelection } from "./composing/page-selection.js";
+import {
+  commentOnWords,
+  holdsSelectedWords,
+  raiseSelection,
+} from "./composing/page-selection.js";
 import { margin as marginNow } from "./overlay.js";
 
 // Whether a thread stands on `anchor`, both read from the page as it stands. A quote
@@ -508,6 +512,10 @@ export const reactionsLayer = Layer.effectDiscard(
         // selection's box, so capture it now, or the command would advertise reactions
         // while opening none.
         if (pageSelection() && !draftNow()) raiseSelection();
+        // Where the selected words are offered to the panel's field rather than raised
+        // in a box beside them, as on a page that draws its own annotations, the press
+        // opens the box on them.
+        if (pageSelection() && !draftNow()) commentOnWords();
         if (draftNow()) openOptions({ focus: "reaction", method: "keyboard" });
         else if (!pageSelection()) raise();
         sayRan(row, binding);

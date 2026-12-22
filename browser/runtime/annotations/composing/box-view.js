@@ -620,7 +620,6 @@ export const AnchoredCommentBox = Html.component({
             .key(`draft:${open.draft}`)
             .class("lf-ui lf-anchored-comment-box-draft")
             .attr("id", "lf-anchored-comment-box-draft")
-            .attr("data-lf-open", "")
             .onMount(StandBox({ inline: surface === "inline" }))
             .children(
               // Never shown: the words the field's description reads (`field`). lf-ui on

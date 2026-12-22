@@ -1287,7 +1287,6 @@ export const closeSelectMode = (restore = false) => {
 // events pass, so whatever reads input still hears the press. A press lands on the
 // match only through the block holding its words, so a control painted over them
 // keeps its own.
-let pressOnMatch = false;
 function onMarkedMatch(ev            ) {
   if (!pageSearchOpen(readAtom) || ev.button !== 0) return false;
   refreshMatches();
@@ -1300,14 +1299,19 @@ function onMarkedMatch(ev            ) {
       block && path.includes(block) && lines.some((rect) => holds(rect, x, y)),
   );
 }
-function pressMatch(ev            ) {
-  if (ev.type === "mousedown") pressOnMatch = onMarkedMatch(ev);
-  if (!pressOnMatch) return;
-  if (ev.type !== "mouseup") ev.preventDefault();
-  ev.stopPropagation();
-  if (ev.type !== "click") return;
-  pressOnMatch = false;
-  chooseMatch();
+// Whether the press under way is on the match lives in `matchPressLayer`, for as long as
+// it stands.
+function matchPresses() {
+  let pressOnMatch = false;
+  return (ev            ) => {
+    if (ev.type === "mousedown") pressOnMatch = onMarkedMatch(ev);
+    if (!pressOnMatch) return;
+    if (ev.type !== "mouseup") ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.type !== "click") return;
+    pressOnMatch = false;
+    chooseMatch();
+  };
 }
 
 // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
@@ -1388,6 +1392,7 @@ export const searchLayer = Layer.mergeAll(
 export const matchPressLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
+    const pressMatch = matchPresses();
     for (const type of ["mousedown", "mouseup", "click"]         )
       document.addEventListener(type, pressMatch, { capture: true, signal });
     document.addEventListener(LAYOUT, refreshMatchWalk, { signal });

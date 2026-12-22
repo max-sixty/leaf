@@ -174,7 +174,7 @@
      `.lf-compose-field`, so typing resizes it in one frame and its focus ring moves with
      it without clipping. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    > .lf-anchored-comment-box-draft[data-lf-open] {
+    > .lf-anchored-comment-box-draft {
     display: grid;
     grid-column: 1;
     grid-row: 1;

@@ -1572,10 +1572,6 @@ def test_a_quote_surface_follows_scaled_inner_scroll_and_retains_native_editing(
         field.evaluate("node => ({value:node.value, caret:node.selectionStart})")
         == grown
     )
-    assert (
-        field.evaluate("node => ({value:node.value, caret:node.selectionStart})")
-        == grown
-    )
 
 
 def test_a_row_pointed_in_a_scrolling_pane_keeps_its_card_in_the_pane(browser, serve):

@@ -598,7 +598,7 @@
     .lf-fp-row:has(
       > .lf-fp-response
         > .lf-anchored-comment-box
-        > .lf-anchored-comment-box-draft[data-lf-open]
+        > .lf-anchored-comment-box-draft
     )
     > .lf-fp-field {
     display: none;
@@ -607,7 +607,7 @@
     .lf-fp-row:has(
       > .lf-fp-response
         > .lf-anchored-comment-box
-        > .lf-anchored-comment-box-draft[data-lf-open]
+        > .lf-anchored-comment-box-draft
     )
     > .lf-fp-response {
     display: block;

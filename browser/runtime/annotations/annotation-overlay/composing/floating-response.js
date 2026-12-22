@@ -475,7 +475,9 @@ export function placeComment(boxElement             ) {
   // beside that whole place, or above/below it when the rail is too narrow.
   function placeBox() {
     const anchor = subject();
-    if (!anchor) return false;
+    // An open box on no subject, as a capture of no target opens, stands at the window's
+    // corner too.
+    if (!anchor && !isOpen()) return false;
     // A gesture pointing at another row of the open box's target stands it afresh there.
     const point = commentBox.peek().on?.point ?? null;
     if (point !== pointedAt) {
@@ -483,16 +485,17 @@ export function placeComment(boxElement             ) {
       nativeAttachment = false;
       boxPlacement.forget();
     }
-    const geometry = anchorGeometry(anchor);
+    const geometry = anchor && anchorGeometry(anchor);
     if (!geometry && !isOpen()) return false;
     // Placement needs the actual block holding the native selection, independently
     // of whether those words can be uniquely named by a durable anchor.
     const context = geometry?.contextNode;
     const owner =
-      targetAt(anchor) ??
-      blockAt(context ?? null) ??
-      (context instanceof Element ? context : context?.parentElement) ??
-      null;
+      anchor &&
+      (targetAt(anchor) ??
+        blockAt(context ?? null) ??
+        (context instanceof Element ? context : context?.parentElement) ??
+        null);
     const drawnPlace =
       owner &&
       commentAttachment({
@@ -581,7 +584,6 @@ export function placeComment(boxElement             ) {
       rests() &&
       (!railStandsBeside(place.contextNode) ||
         seat.side !== "right" ||
-        !place.clear ||
         place.clear.right < railEdge() - 1)
     )
       return standAside();

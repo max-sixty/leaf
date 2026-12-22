@@ -87,7 +87,7 @@ import { getService } from "../../base/document-context.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import { draftDrawing, openBox, setDraftDrawing } from "./box-acts.js";
-import { heldDrawings } from "./box.js";
+import { boxDraftAtom } from "./box.js";
 import { visibleTargets } from "./select-mode.js";
 import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -499,8 +499,8 @@ function undoTarget(get: AtomRead) {
   const last = get(lastDrawn.atom);
   get(draftsAtom);
   if (last && draftDrawing(last.anchor)) return last;
-  const open = heldDrawings(get).find((held) => held.open);
-  return open ? { anchor: open.anchor } : null;
+  const open = get(boxDraftAtom);
+  return open?.drawing ? { anchor: open.anchor } : null;
 }
 
 // Take back a drawing's last stroke: the named draft's, from its anchored comment box's control, or

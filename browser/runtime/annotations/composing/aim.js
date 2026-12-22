@@ -255,59 +255,63 @@ const PRESS_EVENTS
 // second press finds nothing armed and would reach the page as a link followed or a word
 // selected. Chromium counts clicks on mousedown but not on pointerdown, so that is where
 // the continuation is recognised.
-let claimedPress                      = null;
-let previousPress                      = null;
-function claimPress(ev            ) {
-  // Made and dropped at the same moment, which is the start of a press: a drag already
-  // under way when the key goes down keeps the events it is waiting for, and one that
-  // ends after the aim's own press can still be ended.
-  if (ev.type === "pointerdown") {
-    previousPress = claimedPress;
-    // The node pressed, not the widget host a shadow tree retargets it to: a Leaf
-    // surface a widget seats in its own shadow tree is only visible from inside.
-    const pressed = eventSource(ev);
-    const designs = !choosingTarget(readAtom) && takesDesignPress(pressed);
-    const armed =
-      armedBy(ev.getModifierState(AIM_MODIFIER)) &&
-      (designStands()
-        ? designTarget(pressed)
-        : onPage(ev.target instanceof Element ? ev.target : null));
-    // The item the outline is naming, through the reading that named it (aimedTarget,
-    // which aimTarget and so the box itself go through) rather than through this event's own
-    // target. Both are hit tests at the one place the pointer is, and asking twice is what
-    // let them differ: the browser resolves a press from its own dispatch, elementFromPoint
-    // builds its own, and where two boxes share an edge — every cell of a joined group,
-    // which butt with no gap between them — nothing makes the two tie-break the same way.
-    // A user ⌥-pressing on that seam was outlined one option and commented on the next.
-    //
-    // Under the picker the press chooses, which closes the picker, rather than comments.
-    // Either way the press commits its target, so it captures it here, once for the
-    // press and any continuation (readings/anchor-resolution.js, `captured`).
-    claimedPress = designs
-      ? { designMode: captured(designTarget(pressed)) }
-      : armed
-        ? { aim: captured(aimedTarget()), choosing: choosingTarget(readAtom) }
-        : null;
+// Each press's claim lives in the aim's Layer, for as long as it stands (`aimLayer`).
+function pressClaims() {
+  let claimedPress                      = null;
+  let previousPress                      = null;
+  function claimPress(ev            ) {
+    // Made and dropped at the same moment, which is the start of a press: a drag already
+    // under way when the key goes down keeps the events it is waiting for, and one that
+    // ends after the aim's own press can still be ended.
+    if (ev.type === "pointerdown") {
+      previousPress = claimedPress;
+      // The node pressed, not the widget host a shadow tree retargets it to: a Leaf
+      // surface a widget seats in its own shadow tree is only visible from inside.
+      const pressed = eventSource(ev);
+      const designs = !choosingTarget(readAtom) && takesDesignPress(pressed);
+      const armed =
+        armedBy(ev.getModifierState(AIM_MODIFIER)) &&
+        (designStands()
+          ? designTarget(pressed)
+          : onPage(ev.target instanceof Element ? ev.target : null));
+      // The item the outline is naming, through the reading that named it (aimedTarget,
+      // which aimTarget and so the box itself go through) rather than through this event's own
+      // target. Both are hit tests at the one place the pointer is, and asking twice is what
+      // let them differ: the browser resolves a press from its own dispatch, elementFromPoint
+      // builds its own, and where two boxes share an edge — every cell of a joined group,
+      // which butt with no gap between them — nothing makes the two tie-break the same way.
+      // A user ⌥-pressing on that seam was outlined one option and commented on the next.
+      //
+      // Under the picker the press chooses, which closes the picker, rather than comments.
+      // Either way the press commits its target, so it captures it here, once for the
+      // press and any continuation (readings/anchor-resolution.js, `captured`).
+      claimedPress = designs
+        ? { designMode: captured(designTarget(pressed)) }
+        : armed
+          ? { aim: captured(aimedTarget()), choosing: choosingTarget(readAtom) }
+          : null;
+    }
+    if (!claimedPress && ev.type === "mousedown" && ev.detail > 1 && previousPress)
+      claimedPress = { continuing: previousPress.continuing ?? previousPress };
+    if (!claimedPress) return;
+    // Keyboard activation belongs to the control it is on, whatever the last pointer
+    // did, and every captured press mode reads that the one way (base/pointer.js).
+    if (pressIsKeyboardActivation(ev)) return;
+    // Not on pointerdown, whose cancellation takes the mouse events with it — the click this
+    // aim ends on included. On mousedown, which is where the selection, the focus and a
+    // native drag would start, and on the click, since ⌥ on a link is a download.
+    if (["mousedown", "click", "auxclick"].includes(ev.type)) ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.type !== "click") return;
+    if (claimedPress.continuing?.aim && claimedPress.continuing.choosing)
+      // The continuation is a new pointer input to the focus handoff, though it
+      // belongs to the choice already made. Renew that choice's field landing.
+      commentOnTarget(claimedPress.continuing.aim);
+    else if (claimedPress.aim && claimedPress.choosing) chooseTarget(claimedPress.aim);
+    else if (claimedPress.aim) commentOnTarget(claimedPress.aim);
+    else if (claimedPress.designMode) commentOnTarget(claimedPress.designMode);
   }
-  if (!claimedPress && ev.type === "mousedown" && ev.detail > 1 && previousPress)
-    claimedPress = { continuing: previousPress.continuing ?? previousPress };
-  if (!claimedPress) return;
-  // Keyboard activation belongs to the control it is on, whatever the last pointer
-  // did, and every captured press mode reads that the one way (base/pointer.js).
-  if (pressIsKeyboardActivation(ev)) return;
-  // Not on pointerdown, whose cancellation takes the mouse events with it — the click this
-  // aim ends on included. On mousedown, which is where the selection, the focus and a
-  // native drag would start, and on the click, since ⌥ on a link is a download.
-  if (["mousedown", "click", "auxclick"].includes(ev.type)) ev.preventDefault();
-  ev.stopPropagation();
-  if (ev.type !== "click") return;
-  if (claimedPress.continuing?.aim && claimedPress.continuing.choosing)
-    // The continuation is a new pointer input to the focus handoff, though it
-    // belongs to the choice already made. Renew that choice's field landing.
-    commentOnTarget(claimedPress.continuing.aim);
-  else if (claimedPress.aim && claimedPress.choosing) chooseTarget(claimedPress.aim);
-  else if (claimedPress.aim) commentOnTarget(claimedPress.aim);
-  else if (claimedPress.designMode) commentOnTarget(claimedPress.designMode);
+  return claimPress;
 }
 const modes = Atom.make((get) =>
   [pointerModeStands(get), designStands(get), choosingTarget(get)].join(),
@@ -332,6 +336,7 @@ export const aimLayer = Layer.effectDiscard(
     const signal = yield* Effect.abortSignal;
     document.addEventListener("pointermove", pointerMove, { signal });
     document.addEventListener("pointerout", pointerOut, { signal });
+    const claimPress = pressClaims();
     for (const type of PRESS_EVENTS)
       document.addEventListener(type, claimPress, { capture: true, signal });
     yield* registered(() =>

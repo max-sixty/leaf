@@ -61,6 +61,7 @@ import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import {
+  box,
   boxAnchor,
   boxHoldsWork,
   COMMENT_SESSION,
@@ -319,10 +320,10 @@ const pageKeysFrom = weakFamily((here: Here) =>
 // innermost thing the user is holding, asked first of the box, since a read of the
 // selection after an edit lays the page out.
 const boxKeys = Atom.make((get): readonly KeyScope[] => {
-  const anchor = boxAnchor(get);
+  const open = get(box.atom).on !== null;
   const options = responseOffer(get);
   const scopes: KeyScope[] = [];
-  if (anchor)
+  if (open)
     scopes.push({
       scope: "comment-box",
       title: "In the comment box",
@@ -346,7 +347,7 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
           : []),
       ],
     });
-  if (anchor || selectsPageWords(get))
+  if (open || selectsPageWords(get))
     scopes.push({
       scope: "selection",
       title: null,

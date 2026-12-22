@@ -23,7 +23,6 @@ test("the page's geometry coalesces floating chrome refresh on resize", async (t
     about: null,
     over: null,
     point: null,
-    refused: [],
   });
   const unplace = placedBy({ place: () => Boolean(++counts.box) });
   const unsupply = supplyMargin({ scheduleMarginCardPosition: () => counts.preview++ });

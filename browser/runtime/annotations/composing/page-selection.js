@@ -96,7 +96,7 @@ export const commentOnWords = (settled                = null) => {
 
 /** Whether the box holds the user, or focus on its way to them, read through `get`. */
 export const boxHoldsUser = (get          ) =>
-  get(takingFocus.atom) || currentLocationIn(get, get(stood.atom)?.element ?? null);
+  get(takingFocus) || currentLocationIn(get, get(stood.atom)?.element ?? null);
 /** The passage the box stands beside while the user has neither entered nor written in
  *  it, read through `get`: its box is the browser selection's, and stands only while the
  *  browser still holds those words. Focusing the field captures the passage, and a
@@ -165,7 +165,7 @@ const queue = (raise               ) => {
   if (queued) cancelRender(queued.ticket);
   const ticket = nextRender(() => {
     queued = null;
-    if (intent() && !takingFocus.peek()) raise();
+    if (intent() && !readAtom(takingFocus)) raise();
   });
   queued = { ticket, intent };
 };
@@ -395,7 +395,7 @@ export const selectionLayer = Layer.effectDiscard(
     const registry = yield* AtomRegistry.AtomRegistry;
     // The box taking the user into its field ends the offer.
     yield* registered(() =>
-      registry.subscribe(takingFocus.atom, (takes) => takes && offered.set(null)),
+      registry.subscribe(takingFocus, (takes) => takes && offered.set(null)),
     );
     coarsePointer.addEventListener("change", offerWords, { signal });
     document.addEventListener("pointerdown", pressed, { capture: true, signal });

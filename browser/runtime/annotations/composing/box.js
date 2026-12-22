@@ -24,7 +24,9 @@ import {
   readAtom,
 
 } from "../../base/state-atom.js";
+import { focused } from "../../dom/focus.js";
 import { pageModeStands } from "../../dom/page-modes.js";
+
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { annotationMode, offlineInteractive } from "../../state/context.js";
@@ -33,7 +35,6 @@ import {
   activeDraft,
   alike,
   commentContext,
-  draftContexts,
   draftsAtom,
   isAnchoredCommentBoxDraft,
   loadDraft,
@@ -85,12 +86,32 @@ const standing = createStateAtom          ({ on: null, leaving: null });
  *  user the box held, which the chrome does once the draw that took it away has committed
  *  (box-view.js, `LeaveBox`). */
 export const box                         = standing;
-/** The box opens on `on`, or stands on in it as it changes. */
-export const openOn = (on         ) => standing.set({ on, leaving: null });
+/** The box opens on the draft `draft`, under the anchor and revision the gesture names,
+ *  as Design mode stands (`about`). Opened again on the draft it stands on, it keeps what
+ *  it is about, the outlets that turned it away, and the row it stands level with unless
+ *  the gesture points at another (`point`; undefined names none). */
+export const openOn = ({
+  point,
+  about,
+  ...opening
+}                                                                            ) => {
+  const { on } = standing.peek();
+  const same = on?.draft === opening.draft ? on : null;
+  standing.set({
+    on: {
+      ...opening,
+      about: same ? same.about : about,
+      point: point === undefined ? (same?.point ?? null) : point,
+      refused: same?.refused ?? [],
+    },
+    leaving: null,
+  });
+};
 /** An outlet, by the id its element wears, turns the box away. */
 export const turnedAway = (outlet        ) => {
   const { on } = standing.peek();
-  if (on) openOn({ ...on, refused: [...on.refused, outlet] });
+  if (on)
+    standing.set({ on: { ...on, refused: [...on.refused, outlet] }, leaving: null });
 };
 /** The box goes, and Other responses with it. */
 export const shut = (leaving                ) => {
@@ -154,14 +175,18 @@ export const boxHoldsWork = (get          ) => {
  *  ink the user drew and has neither sent nor taken back, so the page shows all of it.
  *  `open` says the box stands on it. */
 export function heldDrawings(get          ) {
-  get(draftsAtom);
   const at = get(box.atom).on?.draft;
-  return draftContexts().flatMap((ctx) => {
-    const kept = ctx.startsWith(COMMENT_SESSION) ? keptDraft(ctx) : null;
-    return kept?.drawing
-      ? [{ anchor: kept.anchor, drawing: kept.drawing, open: ctx === at }]
-      : [];
-  });
+  return get(draftsAtom).flatMap((listed) =>
+    listed.part === "comment" && listed.payload?.drawing
+      ? [
+          {
+            anchor: listed.payload.anchor ?? null,
+            drawing: listed.payload.drawing,
+            open: listed.context === at,
+          },
+        ]
+      : [],
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -231,17 +256,24 @@ export const placedBy = (made              ) => {
     if (placing.peek() === made) placing.set(null);
   };
 };
-const taking = createStateAtom(false);
-/** Whether the box is taking focus, from the handoff that marks it until focus lands or
- *  the handoff lets go, and while focus stands in its field. */
-export const takingFocus                        = taking;
-export const takesFocus = (takes         ) => taking.set(takes);
+const handoff = createStateAtom                   (null);
+/** Focus on its way into the box: the handoff a gesture marks, from the gesture until
+ *  focus lands in the field or the handoff lets go (box-acts.js, `land`). */
+export const landing                                  = handoff;
+export const markLanding = (intent                   ) => handoff.set(intent);
+/** Whether the box is taking focus, read through `get`: while a handoff is on its way to
+ *  it, and while focus stands in its field. */
+export const takingFocus = Atom.make((get) => {
+  if (get(handoff.atom) !== null) return true;
+  const input = get(field.atom)?.input;
+  return input !== undefined && focused(get) === input;
+});
 /** Whether the box is taking the user into the floating panel's row, read through `get`,
  *  which the panel clears for it (panel/panel.js). */
 export const entersPanel = Atom.make(
   (get) =>
     HOME === "panel" &&
-    get(takingFocus.atom) &&
+    get(takingFocus) &&
     get(box.atom).on !== null &&
     get(commentSeatAtom) === null,
 );

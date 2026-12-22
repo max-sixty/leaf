@@ -6,7 +6,7 @@ data, and the finding names the producer whose author must fix it. A press that 
 is an error too (`press-threw`).
 
 The report renders the package's worked examples (`example`) under the layer the
-package appears in (`layer.package_layer_inputs`), and reads only the tags the
+package appears in (`layer.package_layer`), and reads only the tags the
 package's own `registry.json` declares. Examples share a page where their ids allow,
 so an example that points at another's element finds it, and a page costs one render
 however many examples it holds; the next page starts where an example's ids would
@@ -66,11 +66,9 @@ from leaf.pages.render_check.scheme import answer_presses, collect_page_errors, 
 from leaf.pages.vendoring import start_throwaway_page
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.data_contracts import output_findings
-from leaf.source.layer import checked_layer_inputs, compose_layer, package_layer_inputs
-from leaf.source.registry.contract import (
-    element_declarations,
-    read_registry_declarations,
-)
+from leaf.source.layer import LayerComposition
+from leaf.source.package import Package
+from leaf.source.registry.contract import element_declarations, package_declarations
 from leaf.source.render_probes import (
     RENDER_VIEWPORT,
     asked_again,
@@ -117,10 +115,9 @@ class UnreadablePage(Exception):
     examples (`command.widget_quality`)."""
 
 
-def own_tags(package: Path) -> list[str]:
+def own_tags(package: Package) -> list[str]:
     """The widget tags the package's own `registry.json` declares, in its order."""
-    declarations = read_registry_declarations(package / "registry.json") or {}
-    return list(element_declarations(declarations))
+    return list(element_declarations(package_declarations(package)))
 
 
 def example_pages(registry: dict, tags: list[str]) -> list[tuple[str, str]]:
@@ -245,7 +242,7 @@ def _presses(page, tags: list[str], code: PageCode) -> list[dict]:
     return threw
 
 
-def served_examples(package: Path, pages):
+def served_examples(package: Package, pages):
     """Serve each page of examples in turn, from a page selecting `package` and
     thrown away after, yielding its Layout, URL and artifact while it is served."""
     with tempfile.TemporaryDirectory(prefix="leaf-widgets-") as temporary:
@@ -276,7 +273,7 @@ def served_examples(package: Path, pages):
 
 def _page_findings(
     browser,
-    package: Path,
+    package: Package,
     pages: list[tuple[str, SourceDocument]],
     tags: list[str],
 ) -> list[Finding]:
@@ -327,26 +324,26 @@ def _page_findings(
 
 
 def worked_examples(
-    package: Path,
+    package: Package, composition: LayerComposition
 ) -> tuple[list[str], list[tuple[str, SourceDocument]]]:
     """The widget tags `package` declares (`own_tags`), and the pages of their worked
-    examples under the layer the package appears in (`example_pages`), each with its
-    Layout's name."""
+    examples under `composition`, the layer the package appears in (`example_pages`),
+    each with its Layout's name."""
     tags = own_tags(package)
-    composition = compose_layer(checked_layer_inputs(package_layer_inputs(package)))
     return tags, [
         (layout, SourceDocument(html))
         for layout, html in example_pages(composition.vocabulary.registry, tags)
     ]
 
 
-def widget_findings(browser, package: Path) -> list[Finding]:
+def widget_findings(
+    browser, package: Package, composition: LayerComposition
+) -> list[Finding]:
     """Every check's findings for the widgets `package` declares, read in `browser`.
 
     Raises `UnreadablePage` where a page of its examples cannot be drawn, which leaves
     nothing to read."""
-    package = package.resolve()
-    tags, pages = worked_examples(package)
+    tags, pages = worked_examples(package, composition)
     shown = {record["tag"] for _, page in pages for record in page.lf_elements}
     findings = [_finding("example", tag) for tag in tags if tag not in shown]
     if pages:

@@ -26,8 +26,8 @@
  * - What a person set or typed is theirs, and an author's value fills only a control they
  *   never touched. So field and slice edits live in `Kept` (`kept: ["unsent"]`), shared
  *   across mounted copies and surviving remounts and reloads, until the log's `tune`
- *   holds them, or for good under `explore`, which records nothing. A control put back to
- *   the author's value counts as untouched.
+ *   holds them. What is never recorded, an `explore` playground's edits and every Scene
+ *   control's, stays there. A control put back to the author's value counts as untouched.
  * - Writes each submitted and dialog field on `<lf-playground>` (`data-lf-playground-field-*`
  *   and `--lf-playground-field-*`) and forwards both through `SampleHostShare`. */
 import {
@@ -448,6 +448,11 @@ type ParsedForm = Readonly<{
   singleStageNode: SourceElement | null;
 }>;
 
+const allFields = ({ fields, dialogFields }: ParsedForm) => [
+  ...dialogFields,
+  ...fields,
+];
+
 const requiredSourceAttr = (node: SourceElement, name: string): string => {
   if (!Object.hasOwn(node.attrs, name)) throw new Error(`${node.tag} needs ${name}`);
   return node.attrs[name]!;
@@ -744,6 +749,7 @@ type Tip = typeof Tip.Type;
 
 const Model = Schema.Struct({
   values: Configuration,
+  // The Scene settings the person changed; the author's stand for the rest (`valueOf`).
   localValues: Configuration,
   defaults: Configuration,
   pending: Configuration,
@@ -859,15 +865,22 @@ const retainedForTarget = (
       .map((name) => [name, true] as const),
   );
 
+// Marks a Scene control's name in `Kept`. No field or slice name holds a colon (`NAME`), so
+// what the tab keeps for one never joins the recorded settings.
+const SCENE = "scene:";
+
 const keptMap = (
-  model: Pick<Model, "retained" | "values" | "pending">,
+  model: Pick<Model, "retained" | "values" | "pending" | "localValues">,
 ): Configuration =>
-  Object.fromEntries(
-    Object.keys(model.retained).flatMap((name) => {
+  Object.fromEntries([
+    ...Object.keys(model.retained).flatMap((name) => {
       const value = retainedValue(model, name);
-      return value === undefined ? [] : [[name, value]];
+      return value === undefined ? [] : [[name, value] as const];
     }),
-  );
+    ...Object.entries(model.localValues).map(
+      ([name, value]) => [SCENE + name, value] as const,
+    ),
+  ]);
 
 const isExplore = (props: Props) => Object.hasOwn(props.attrs ?? {}, "explore");
 
@@ -922,7 +935,7 @@ const withFieldDefaults = (model: Model, fields: readonly Field[]): Configuratio
   ...fieldDefaults(fields),
 });
 
-function restore(model: Model, fields: readonly Field[], props: Props) {
+function restore(model: Model, { fields, dialogFields }: ParsedForm, props: Props) {
   const defaults = withFieldDefaults(model, fields);
   const recorded = { ...defaults, ...tuneValues(props.state) };
   const kept = keptUnsent(props.kept);
@@ -930,9 +943,17 @@ function restore(model: Model, fields: readonly Field[], props: Props) {
   // Adopt what another copy or a remount left in Kept when it differs from local edits.
   const local = keptMap(model);
   const adopted = keptKey !== model.keptKey && !same(local, kept);
+  const held = adopted ? kept : local;
+  const localValues: Record<string, Json> = {};
+  for (const field of dialogFields) {
+    const value = held[SCENE + field.name];
+    if (value !== undefined && holds(field, value) && !same(value, field.initial))
+      localValues[field.name] = value;
+  }
   const candidate = { ...recorded };
   const retained: Record<string, boolean> = {};
-  for (const [name, value] of Object.entries(adopted ? kept : local)) {
+  for (const [name, value] of Object.entries(held)) {
+    if (name.startsWith(SCENE)) continue;
     // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;
@@ -947,6 +968,7 @@ function restore(model: Model, fields: readonly Field[], props: Props) {
     ...model,
     defaults,
     values,
+    localValues,
     pending,
     retained,
     keptKey,
@@ -1133,10 +1155,10 @@ function isGenerated(host: HTMLElement, node: Element) {
 
 const FIELD_CONTROL_TAGS = ["input", "select", "textarea"] as const;
 
-function fieldControls(host: HTMLElement, name?: string) {
+/** The controls that are the playground's fields, by name, or its Scene's (`inScene`). */
+function fieldControls(host: HTMLElement, member = memberOf(host), name?: string) {
   const suffix = name === undefined ? "[name]" : `[name="${name}"]`;
   const selector = FIELD_CONTROL_TAGS.map((tag) => `${tag}${suffix}`).join(", ");
-  const member = memberOf(host);
   const found = new Map<string, FieldControl[]>();
   for (const control of host.querySelectorAll<FieldControl>(selector)) {
     if (isGenerated(host, control)) continue;
@@ -1147,34 +1169,16 @@ function fieldControls(host: HTMLElement, name?: string) {
   return found;
 }
 
-function fieldOfControl(host: HTMLElement, fields: readonly Field[], node: Element) {
+function fieldOfControl(
+  host: HTMLElement,
+  fields: readonly Field[],
+  node: Element,
+  member = memberOf(host),
+) {
   const name = node.getAttribute("name");
   const field = name === null ? undefined : fields.find((each) => each.name === name);
   if (!field) return null;
-  const controls = fieldControls(host, field.name).get(field.name) ?? [];
-  return controls.some((control) => control === node) ? { field, controls } : null;
-}
-
-function dialogFieldOfControl(
-  host: HTMLElement,
-  dialogFields: readonly Field[],
-  node: Element,
-) {
-  const form = ownDialogOf(host, node);
-  if (!form) return null;
-  const name = node.getAttribute("name");
-  const field =
-    name === null ? undefined : dialogFields.find((each) => each.name === name);
-  if (!field) return null;
-  const selector = FIELD_CONTROL_TAGS.map((tag) => `${tag}[name="${field.name}"]`).join(
-    ", ",
-  );
-  const controls = [...form.querySelectorAll<FieldControl>(selector)].filter(
-    (control) =>
-      belongsTo(host, control) &&
-      !isGenerated(host, control) &&
-      !(control instanceof HTMLInputElement && UNHELD.has(control.type)),
-  );
+  const controls = fieldControls(host, member, field.name).get(field.name) ?? [];
   return controls.some((control) => control === node) ? { field, controls } : null;
 }
 
@@ -1183,6 +1187,9 @@ function ownDialogOf(host: HTMLElement, node: Element) {
   const form = node.closest<HTMLFormElement>('form[method="dialog" i]');
   return form && form.parentElement === host && belongsTo(host, node) ? form : null;
 }
+
+const inScene = (host: HTMLElement) => (control: Element) =>
+  ownDialogOf(host, control) !== null;
 
 const slotsOf = (host: HTMLElement) => {
   const member = memberOf(host);
@@ -1295,7 +1302,7 @@ const hearing = (
                 );
                 return;
               }
-              const local = dialogFieldOfControl(host, dialogFields, target);
+              const local = fieldOfControl(host, dialogFields, target, inScene(host));
               if (!local) return;
               send(
                 Message.EditedLocal({
@@ -1495,12 +1502,16 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
       let latest = args;
 
       const syncDom = (next: typeof args) => {
-        const controls = fieldControls(host);
-        for (const field of next.fields) {
-          const value = next.values[field.name] ?? null;
-          const held = controls.get(field.name) ?? [];
+        const own = fieldControls(host);
+        const scene = fieldControls(host, inScene(host));
+        const values = { ...next.localValues, ...next.values };
+        const said: Record<string, string> = {};
+        for (const field of [...next.dialogFields, ...next.fields]) {
+          const value = valueOf(values, field) ?? null;
+          said[field.name] = words(value, ", ");
+          const held = own.get(field.name) ?? scene.get(field.name) ?? [];
           for (const control of held) {
-            if (next.form) keeps(control, "form", next.form);
+            if (next.form && own.has(field.name)) keeps(control, "form", next.form);
             // The playground keeps this field's words, so a redraw or a reload needn't
             // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
             if (!control.id && held.length === 1)
@@ -1510,11 +1521,10 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
           if (same(read(field, held), value)) continue;
           write(field, held, value);
         }
-        const allValues = { ...next.localValues, ...next.values };
         for (const { node: slot, name } of slotsOf(host)) {
           keeps(slot, "data-lf-gen", "1");
           slot.toggleAttribute("data-lf-said", true);
-          keepsText(slot, words(allValues[name] ?? null, ", "));
+          keepsText(slot, said[name] ?? "");
         }
         if (next.instruction === null) {
           const output = outputElementOf(host);
@@ -1795,7 +1805,7 @@ export const Playground = Html.component({
     const defaults = fieldDefaults(parsed.fields);
     const initial: Model = {
       values: defaults,
-      localValues: fieldDefaults(parsed.dialogFields),
+      localValues: {},
       defaults,
       pending: {},
       editors: {},
@@ -1811,7 +1821,7 @@ export const Playground = Html.component({
       aimed: null,
       tip: null,
     };
-    return restore(initial, parsed.fields, props).next;
+    return restore(initial, parsed, props).next;
   },
   update: {
     Edited: ($, { name, value }) => {
@@ -1822,8 +1832,11 @@ export const Playground = Html.component({
       };
       return $.set(next).run(...scheduleTune($.props, next));
     },
-    EditedLocal: ($, { name, value }) =>
-      $.evolve({ localValues: { ...$.model.localValues, [name]: value } }),
+    EditedLocal: ($, { name, value }) => {
+      const localValues = { ...$.model.localValues, [name]: value };
+      const next = { ...$.model, localValues };
+      return $.set(next).run(...keepUnsent($.props, next));
+    },
     Ended: ($) => {
       if (!hasUnsent($.model)) return $;
       const { retained, commands } = commit($.props, $.model);
@@ -1831,7 +1844,7 @@ export const Playground = Html.component({
     },
     ReadTune: ($) => {
       const parsed = parseFormFromSource($.props);
-      const { next, adopted } = restore($.model, parsed.fields, $.props);
+      const { next, adopted } = restore($.model, parsed, $.props);
       const commands = [
         ...(!adopted && hasUnsent(next) && $.props.state?.tune?.available
           ? [Pause.make()]
@@ -2027,7 +2040,7 @@ export const Playground = Html.component({
     Subscription.make(
       "PlaygroundTune",
       [
-        configurationJSON(parseFormFromSource(props).fields),
+        configurationJSON(allFields(parseFormFromSource(props))),
         configurationJSON(tuneValues(props.state)),
         configurationJSON(keptUnsent(props.kept)),
         Boolean(props.state?.tune?.available),
@@ -2094,7 +2107,7 @@ export const Playground = Html.component({
     const attributes: Record<string, string> = {};
     const properties: Record<string, string> = {};
     const fieldValues = { ...model.localValues, ...model.values };
-    for (const field of [...dialogFields, ...fields]) {
+    for (const field of allFields(parsed)) {
       const raw = valueOf(fieldValues, field);
       const value = words(raw ?? null);
       const property = `--lf-playground-field-${field.name}`;

@@ -102,7 +102,7 @@ export const boot = (app) => {
 BRIDGES = """\
 import { Effect, Mount } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { invalidation, readAtom } from "./base/state-atom.js";
+import { createStateAtom, invalidation, readAtom } from "./base/state-atom.js";
 import { mountChrome } from "./readings/effect-root.js";
 import { afterDraw } from "./base/presentation.js";
 import { askWidget } from "./readings/widget-reveals.js";
@@ -126,6 +126,11 @@ export const waitedWhole = (widget) => askWidget(widget, null);
 export const askedPart = (widget) => askWidget(widget, "part");
 export const launched = () => Effect.runSync(Effect.void);
 export const bump = invalidation();
+const held = createStateAtom(0);
+export const peeked = () => held.peek();
+const heldNow = held.peek;
+export const peekedByName = () => heldNow();
+export const PeekedInMount = Mount.make("PeekedInMount", {}, (node) => held.peek() + node.childElementCount);
 export const RefSchema = elementRef();
 export const FnSchema = strictRef((v): v is () => void => typeof v === "function");
 """
@@ -167,7 +172,8 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / module).write_text(source)
     # Counts the seven imperative bridges and two anti-idioms across browser/ and
-    # packages/*/widgets/. Plain module state, DOM reads/writes, stateful Mounts that
+    # packages/*/widgets/, a `peek()` call among the atom reads. Plain module state,
+    # DOM reads/writes, stateful Mounts that
     # use their element, `invalidation()` calls, `app.mountChrome()` method calls,
     # open events (`lf-startup-fault`, `lf-error`), shadowed parameters, and `typeof`
     # queries are ignored.
@@ -176,6 +182,8 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         ("atom-read", "browser/leaf.ts", "boot"): 1,
         ("atom-read", bridges, "placed"): 1,
         ("atom-read", bridges, "shown"): 1,
+        ("atom-read", bridges, "peeked"): 1,
+        ("atom-read", bridges, "peekedByName"): 1,
         ("atom-pump", bridges, "handed"): 1,
         ("chrome-root", bridges, "mounted"): 1,
         ("stage", bridges, "staged"): 1,

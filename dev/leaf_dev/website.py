@@ -162,7 +162,6 @@ def read_state(
     url: str,
     *,
     headers: dict[str, str] | None = None,
-    timeout: float | None = None,
 ) -> APIResponse:
     """Read state, retrying through connection resets (`STATE_RESET_RETRIES`).
 
@@ -170,9 +169,7 @@ def read_state(
     capture records failed attempts even when the retry succeeds.
     """
     return answered(
-        request.get(
-            url, headers=headers, timeout=timeout, max_retries=STATE_RESET_RETRIES
-        ),
+        request.get(url, headers=headers, max_retries=STATE_RESET_RETRIES),
         url,
     )
 

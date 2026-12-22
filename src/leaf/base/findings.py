@@ -1614,8 +1614,12 @@ _TEXT = {
     "layer-unavailable": _refuses(
         _SELECTED,
         lambda at, v: (
-            f"this Leaf cannot compose the page's layer: {v['error']}; choose its"
-            " packages again with `leaf page init --package`"
+            f"this Leaf cannot compose the page's layer: {v['error']}; repair the"
+            " package at its source, then select the page's packages again with `leaf"
+            " page init --package`, or run `leaf package install` for one selected by"
+            " name. Where the source is gone, the page's versions so far still need a"
+            " package of that name: make a directory whose registry.json is `{}`, or"
+            " declares each element that page/registry.json names from the package"
         ),
     ),
     "no-layer": _refuses(
@@ -2529,8 +2533,7 @@ _TEXT = {
     # A native file watch the system refused (`file_changes`).
     "watch-limit": lambda at, v: (
         f"the system has no native file watch left ({v['limit']} is reached), so"
-        f" this process looks for changes in {', '.join(v['roots'])} once a second"
-        " instead"
+        " this process hears of some changes up to a few seconds late"
     ),
     # A `leaf wait` (`session.Watch`, `session.read_watch_pass`): a server it brought
     # back or could not, and why it ended. A prompt hook that could not serve a

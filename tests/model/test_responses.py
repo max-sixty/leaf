@@ -782,6 +782,23 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert "responds" not in events_model.read_events(page_dir)[-1]
 
 
+@pytest.mark.parametrize("order", ["reference first", "page first"])
+def test_an_answer_reference_beside_another_address_is_named(page_dir, order):
+    stamp_version(page_dir)
+    asked = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Is this real?"}
+    )
+    reference = response_reference(page_dir, asked)
+    pair, extra = {
+        "reference first": ((reference, asked["id"]), asked["id"]),
+        "page first": ((".", reference), "."),
+    }[order]
+    refused = leaf("thread", "reply", *pair, "--done", "--text", "It is an example.")
+    assert refused.exit_code != 0
+    assert f"{reference} is the whole address of an answer" in refused.output
+    assert f"leave out {extra!r}" in refused.output
+
+
 def test_progress_draws_formatting_and_holds_no_widget(page_dir):
     """A progress message reads as any agent message does, so the HTML formatting its
     words carry draws, but the answer replaces the line, so it holds no widget."""

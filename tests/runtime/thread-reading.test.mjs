@@ -464,7 +464,7 @@ test("superseding a blocked primary destination completes its prior navigation",
       const reached = Promise.withResolvers();
       const blocked = Promise.withResolvers();
       let calls = 0;
-      let primary = {
+      const primary = {
         owner: workspace,
         open: () =>
           ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
@@ -475,15 +475,14 @@ test("superseding a blocked primary destination completes its prior navigation",
       const router = createThreadDestinations({
         placeFirst: () => {},
         placedAt: () => null,
-        primaryPresentation: () => primary,
       });
+      const detach = router.attachPrimary(primary);
       const firstNavigation = router.openPageThread(id, { focus: false });
       await reached.promise;
       await router.openPageThread(id, { focus: false });
       const result = await firstNavigation;
       blocked.resolve();
-      primary = null;
-      router.primaryChanged();
+      detach();
       workspace.remove();
       return result === null;
     })(),
@@ -539,22 +538,22 @@ async function placingRouter({
     placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: passage }),
-    primaryPresentation: () => primary,
-    preview: {
-      open: (id, { reader }) => {
-        if (!readAtom(stands.atom)) return null;
-        opened.push(reader);
-        if (reader !== undefined) router.record(id, reader);
-        cardOpen.resolve();
-        cardOpen = Promise.withResolvers();
-        return { presented: Promise.resolve(true) };
-      },
-      focusTarget: () => card,
-      accompanied: () => null,
-      standsFor: () => null,
-      control: () => null,
-      stands: (get) => get(stands.atom),
+  });
+  router.attachPrimary(primary);
+  router.supplyCard({
+    open: (id, { reader }) => {
+      if (!readAtom(stands.atom)) return null;
+      opened.push(reader);
+      if (reader !== undefined) router.record(id, reader);
+      cardOpen.resolve();
+      cardOpen = Promise.withResolvers();
+      return { presented: Promise.resolve(true) };
     },
+    focusTarget: () => card,
+    accompanied: () => null,
+    standsFor: () => null,
+    control: () => null,
+    stands: (get) => get(stands.atom),
   });
   const stop = provideDocumentLayer(document, router.layer);
   // The host service's stream starts in a task after the layer is provided.
@@ -797,19 +796,19 @@ test("the primary's view of a thread moved to the page stands until the user lan
     placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => ({ place: passage }),
-    primaryPresentation: () => primary,
-    preview: {
-      open: (id, { reader }) => {
-        opened.push(reader);
-        router.record(id, reader);
-        return { presented: presented.promise };
-      },
-      focusTarget: () => card,
-      accompanied: () => null,
-      standsFor: () => null,
-      control: () => null,
-      stands: () => true,
+  });
+  router.attachPrimary(primary);
+  router.supplyCard({
+    open: (id, { reader }) => {
+      opened.push(reader);
+      router.record(id, reader);
+      return { presented: presented.promise };
     },
+    focusTarget: () => card,
+    accompanied: () => null,
+    standsFor: () => null,
+    control: () => null,
+    stands: () => true,
   });
   try {
     await router.openPageThread(thread.id, { focus: false, reader: "primary" });
@@ -865,8 +864,8 @@ test("a primary reader returning a thenable is drawn in before its destination i
     placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
-    primaryPresentation: () => primary,
   });
+  router.attachPrimary(primary);
 
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
@@ -887,7 +886,7 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
 
   const blocked = Promise.withResolvers();
   let aborted = false;
-  let primary = {
+  const primary = {
     owner: workspace,
     open: (_key, request) => {
       request.signal.addEventListener("abort", () => {
@@ -904,13 +903,12 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
     placeFirst: () => {},
     threadIdsAt: () => [],
     placedAt: () => null,
-    primaryPresentation: () => primary,
   });
+  const detach = router.attachPrimary(primary);
 
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
-  primary = null;
-  router.primaryChanged();
+  detach();
   assert.equal(aborted, true);
   assert.equal(await opening, null);
   blocked.resolve();

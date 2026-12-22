@@ -2127,11 +2127,50 @@ export function createMarginProjection({
   );
   const chrome                   = card.chrome(drawnRail.MarginRail, follows);
 
+  // The margin's thread card, as the opening reads it (records/thread/destination.js,
+  // `MarginCard`) and the page's widgets press it.
+  const marginCard = {
+    open: openInlineThread,
+    pressMark(widgetId        ) {
+      const outlet = markOf(readAtom, widgetId)?.outlet;
+      if (!outlet) return false;
+      const entries = pageInventory();
+      const threadOwner = entries.find(
+        (candidate) => entryMarkOutlet(candidate) === outlet,
+      );
+      if (threadOwner) {
+        const button = markControl(null, outlet);
+        if (!button) return false;
+        openThreadChoice(threadOwner, button);
+        return true;
+      }
+      for (const candidate of entries) {
+        const draft = candidate.items.find(
+          (item) => item.kind === "draft" && item.markOutlet === outlet,
+        );
+        if (draft) {
+          activate(draft, candidate);
+          return true;
+        }
+      }
+      return false;
+    },
+    focusTarget: card.focusTarget,
+    accompanied: accompaniedThreadHere,
+    stands: standsCard,
+    standsFor: entryThread,
+    control: (id        ) => {
+      const entry = threadEntry(id);
+      return entry ? shownEntryControl(entry) : null;
+    },
+  };
   // The margin's keys and where the user is in it, for as long as the document's root
-  // stands (margin-roving.js).
-  const layer = Layer.merge(
+  // stands (margin-roving.js), and what its card reports to the thread opening it can
+  // draw (records/thread/destination.js, `supplyCard`).
+  const layer = Layer.mergeAll(
     roving.layer,
     Layer.effectDiscard(registered(declareCardKeys)),
+    Layer.effectDiscard(registered(() => opening.supplyCard(marginCard))),
   );
   // What the margin follows on a live page, for as long as its root stands: the margin's
   // layout, where the user is, presses away from the card and its options, and the room.
@@ -2204,41 +2243,7 @@ export function createMarginProjection({
     activateMarginEntry,
     marginThread,
     inlineThreadView,
-    marginCard: {
-      open: openInlineThread,
-      pressMark(widgetId        ) {
-        const outlet = markOf(readAtom, widgetId)?.outlet;
-        if (!outlet) return false;
-        const entries = pageInventory();
-        const threadOwner = entries.find(
-          (candidate) => entryMarkOutlet(candidate) === outlet,
-        );
-        if (threadOwner) {
-          const button = markControl(null, outlet);
-          if (!button) return false;
-          openThreadChoice(threadOwner, button);
-          return true;
-        }
-        for (const candidate of entries) {
-          const draft = candidate.items.find(
-            (item) => item.kind === "draft" && item.markOutlet === outlet,
-          );
-          if (draft) {
-            activate(draft, candidate);
-            return true;
-          }
-        }
-        return false;
-      },
-      focusTarget: card.focusTarget,
-      accompanied: accompaniedThreadHere,
-      stands: standsCard,
-      standsFor: entryThread,
-      control: (id        ) => {
-        const entry = threadEntry(id);
-        return entry ? shownEntryControl(entry) : null;
-      },
-    },
+    marginCard,
     marginEntryChoices,
     captureCurrentLocation,
     restoreCurrentLocation,

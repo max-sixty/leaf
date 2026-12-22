@@ -193,12 +193,11 @@ it until the agent starts on it or answers.
 **Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
 An `ack` says the agent's side has it, and only then does the page's acknowledgement
 cursor move past it. Pi and Antigravity have the context once the hook returns, so the
-hook records both. Claude Code can still drop a hook's output when the user presses
-Escape, so its ack waits until its transcript shows the input, and input that never
-appears there becomes deliverable again. On Codex the agent acknowledges an inline
-delivery itself. A hook that can't show the model a whole delivery hands over a pointer,
-and reading it to the end with `leaf delivery read` acknowledges it
-(`agents/delivery.py`).
+hook records both. Claude Code and Codex can still drop a hook's output when the user
+interrupts, so their ack waits until the session's transcript shows the input, and input
+that never appears there becomes deliverable again. A hook that can't show the model a
+whole delivery hands over a pointer, and reading it to the end with `leaf delivery read`
+acknowledges it (`agents/delivery.py`).
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
 command noted, waits in the session's queue for its next prompt or tool boundary, or on
@@ -316,7 +315,7 @@ nothing: the hooks and watch skip it, and the prompt hook names it to the agent
 Everything a session keeps in the state home's `sessions/` carries its key
 (`state.session_file`), so its end can remove its files at every shape
 (`sessions.end_session`). It leaves a file that some process holds a lock on, and a
-directory, such as Codex's delivery records, which is its owner's to remove. While a
+directory, which is its owner's to remove. While a
 claim on a page that still exists names the session, its files stay, because the page
 shows that session's last turn. Only what its hooks observed
 (`sessions.SESSION_RUNTIME`) goes. A session that never used Leaf leaves no file. A page

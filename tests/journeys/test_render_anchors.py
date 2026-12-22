@@ -560,7 +560,7 @@ def test_the_menu_runs_in_descending_number_order_past_v9(browser, serve):
     # spells a version out in a sentence.
     page = open_page(browser, url, pin=True)
     expect(panel_menu(page).locator('.lf-fp-item[data-lf-row="latest"]')).to_have_text(
-        "New page available → open v10"
+        "Open latest · v10"
     )
 
 

@@ -189,7 +189,7 @@ export const HARNESS_NAMES                                                    = 
 
 
 
-const UNATTACHED_REPO = "Persistent / unattached";
+const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY                                     = {
   needs_attention: 0,

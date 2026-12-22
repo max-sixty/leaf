@@ -84,7 +84,7 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
         ).locator("kbd")
     ).to_have_text("M")
     expect(
-        page.get_by_role("button", name="Close the command reference")
+        page.get_by_role("button", name="Close Keyboard shortcuts")
     ).to_have_attribute("aria-keyshortcuts", "Escape")
     page.keyboard.press("Escape")
 

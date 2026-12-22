@@ -85,6 +85,12 @@ send strings. A radio group with no selection and an empty number box send
 `<output for="NAME">` beside the label. For a working CSS preview see
 the `lf-playground` example in `leaf page reference <page>`.
 
+A submission also lists in `changed` the fields and slices whose value differs from the
+authored default. The others stand as the page set them: the reader may have agreed with
+one or never looked at it, so go ahead with those and name them in your reply. Where each
+row needs a decision, write radio buttons with none picked, since an unticked box looks
+the same whether the reader decided or not.
+
 Write the task to carry out in `lf-playground-output` as ordinary HTML (its
 registry entry covers line breaks), unless a child widget sets the instruction.
 Say where the result belongs and how to check it. Reset restores the fields'

@@ -871,8 +871,8 @@ _TEXT = {
     "page-scrolls": lambda at, v: (
         f"the page scrolls sideways by {v['past']}px"
         + (
-            " (widest: "
-            + ", ".join(f"{item['at']} {item['past']}px past" for item in v["widest"])
+            " (past the window: "
+            + ", ".join(f"{item['at']} by {item['past']}px" for item in v["widest"])
             + ")"
             if v.get("widest")
             else ""

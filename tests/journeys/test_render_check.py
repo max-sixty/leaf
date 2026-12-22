@@ -1200,6 +1200,8 @@ from browser.test_render_check import (
 
 @pytest.mark.shifts_unsurveyed
 def test_the_render_check_reports_a_compact_spill(browser, serve):
+    """The box that takes the page past a phone's window is named once, at the widths it
+    does, and nothing adds that the page scrolls."""
     source = leaf_page(
         "Compact spill",
         "<h1>Compact route</h1>"
@@ -1207,8 +1209,9 @@ def test_the_render_check_reports_a_compact_spill(browser, serve):
         head="<style>@media(max-width:600px){#compact-overflow{width:700px}}</style>",
     )
     reading = render_check_model.render_revision(browser, serve(source, packages=()))
-    overflow = [finding for finding in reading.advice if finding.code == "page-scrolls"]
-    assert [f.widths for f in overflow] == [(360, 600)], reading.findings
+    assert [(f.code, f.at, f.widths) for f in reading.advice] == [
+        ("past-column", "<p id=compact-overflow>", (360, 600))
+    ], reading.findings
 
 
 @pytest.mark.shifts_unsurveyed

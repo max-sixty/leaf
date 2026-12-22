@@ -4489,8 +4489,8 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
 def test_page_scrolls_names_deepest_unclipped_overflowing_elements(
     browser, serve, subtests
 ):
-    """When the root scrollport overflows sideways, `geometryReading` names up to three
-    deepest unclipped page elements reaching past its scrollable edge (crossing open
+    """When the root scrollport overflows sideways, `geometryReading` names up to three of
+    the deepest unclipped page elements that no misplaced box accounts for reaching past its scrollable edge (crossing open
     shadow roots and reading overflowing direct text), ignoring children clipped inside
     a scroller, viewport-fixed elements, SVG/foreignObject ink overflow, and
     leading-edge overhang. Clean widths omit `widest`, and `rootOverflow` stays a plain
@@ -4554,10 +4554,23 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
     widest = reading["widest"]
     assert [entry["at"] for entry in widest] == [
         "<pre id=capture-lines>",
-        "<div id=deep-child>",
         "<p id=nowrap-line>",
     ], widest
-    assert widest[0]["past"] >= widest[1]["past"] >= widest[2]["past"] > 0, widest
+    assert widest[0]["past"] >= widest[1]["past"] > 0, widest
+    # The boxes that stand out themselves are each told to the author as `past-column`.
+    assert {"<div id=padded-wrap>", "<div id=fourth-spill>"} <= {
+        entry["at"] for entry in reading["misplaced"]
+    }, reading["misplaced"]
+
+    with subtests.test("named boxes that take the page out leave nothing to say"):
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = true;
+        }""")
+        named = render_probes_model.evaluate_probe(page, "geometryReading", [])
+        assert named["overflow"] > 0 and "widest" not in named, named
+        page.evaluate("""() => {
+          for (const id of ["cap", "nowrap-line"]) document.getElementById(id).hidden = false;
+        }""")
 
     with subtests.test("scrolled away from zero keeps the same reach"):
         page.evaluate("() => window.scrollTo({ left: 120, behavior: 'instant' })")
@@ -4581,7 +4594,6 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
         )
         assert rtl_reading["overflow"] > 0, rtl_reading
         assert [e["at"] for e in rtl_reading["widest"]] == [
-            "<div id=rtl-left>",
             "<div id=fixed-in-transform>",
         ], rtl_reading["widest"]
 

@@ -2438,6 +2438,7 @@ export function watchShifts({
   const presentationState = () => [
     innerWidth,
     innerHeight,
+    window.visualViewport?.height,
     ...presentationMedia.map((query) => query.matches),
   ];
   // Defer the first read until a frame or event arrives: reading `innerWidth` during

@@ -1035,8 +1035,9 @@ body { --export-tone: rgb(12, 34, 56); }
 def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_path):
     """A file the author keeps under `page/` opens from a link and in a frame wherever
     its reader has the page: from the server, and in an export with the runtime or
-    without. No browser lets a link open a data URL, which is all the file without the
-    runtime can hold, so its link saves the file under its own name."""
+    without, its words in the encoding the server states. No browser lets a link open a
+    data URL, which is all the file without the runtime can hold, so its link saves the
+    file under its own name."""
     url = serve(
         leaf_page(
             "Files",
@@ -1047,8 +1048,8 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
 """,
         ),
         page_files={
-            "notes.txt": "Kept beside the page",
-            "report.html": "<!doctype html><title>Report</title><p>All four passed</p>",
+            "notes.txt": "Kept beside the page ✓",
+            "report.html": "<!doctype html><title>Report</title><p>All passed ✓</p>",
         },
     )
     interactive, static = tmp_path / "interactive.html", tmp_path / "static.html"
@@ -1057,19 +1058,17 @@ def test_a_link_and_a_frame_open_the_files_beside_the_page(browser, serve, tmp_p
 
     for address in (url, interactive.as_uri()):
         page = open_page(browser, address)
-        expect(page.frame_locator("#report").locator("p")).to_have_text(
-            "All four passed"
-        )
+        expect(page.frame_locator("#report").locator("p")).to_have_text("All passed ✓")
         page.locator("#notes").click()
-        expect(page.locator("body")).to_have_text("Kept beside the page")
+        expect(page.locator("body")).to_have_text("Kept beside the page ✓")
 
     page = browser.new_context(java_script_enabled=False).new_page()
     page.goto(static.as_uri(), wait_until="load")
-    expect(page.frame_locator("#report").locator("p")).to_have_text("All four passed")
+    expect(page.frame_locator("#report").locator("p")).to_have_text("All passed ✓")
     with page.expect_download() as saved:
         page.locator("#notes").click()
     assert saved.value.suggested_filename == "notes.txt"
-    assert saved.value.path().read_text() == "Kept beside the page"
+    assert saved.value.path().read_text(encoding="utf-8") == "Kept beside the page ✓"
 
 
 def test_a_gloss_keeps_its_explanation_in_print(browser, serve):

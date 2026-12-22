@@ -124,6 +124,15 @@ def _data_url(resource: Resource) -> str:
     return f"data:{resource.mime};base64,{base64.b64encode(resource.data).decode()}"
 
 
+def _embedded_type(resource: Resource) -> str:
+    """The type an embedded file is held under. Text that a link or a frame opens by
+    itself states its encoding there, as the server's answer does
+    (`http_assets.resource_response`), or the browser would guess one; a stylesheet is
+    read in its page's."""
+    alone = resource.mime.startswith("text/") and resource.mime != "text/css"
+    return f"{resource.mime};charset=utf-8" if alone else resource.mime
+
+
 def _data_body(values: dict) -> bytes:
     """The one embedded file holding every source's value (the module header), which
     the runtime reads (`offlineState` in `runtime/state/context.js`): a JSON object keyed by
@@ -501,7 +510,7 @@ def export_document(
             "prefix": inliner.prefix,
             "resources": {
                 token: {
-                    "mime": resource.mime,
+                    "mime": _embedded_type(resource),
                     "base64": base64.b64encode(resource.data).decode(),
                 }
                 for token, resource in inliner.embedded.items()

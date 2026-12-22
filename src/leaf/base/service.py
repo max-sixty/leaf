@@ -75,10 +75,10 @@ def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
         previous = CLAIM.read(path)
         if previous is not None and previous["id"] == claim["id"]:
             claim = {**claim, "ts": previous["ts"]}
-        # The locator names the same payload across every acquisition and wake.
-        # A symlink appears whole, even before its target exists.
+        # The locator is the same across every acquisition and wake. A symlink
+        # appears whole.
         if not locator.is_symlink():
-            locator.symlink_to(Path("..") / name)
+            locator.symlink_to(page_dir.resolve())
         fsync_parents([locator])
         CLAIM.write(path, claim)
         displaced = {other: other.read_bytes() for other in CLAIM.others(path)}

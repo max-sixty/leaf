@@ -491,9 +491,9 @@ function createApplication({
     },
   });
 
-  const stateFeedLayer = StateFeed.layer({
-    receiveState,
-  }).pipe(Layer.provideMerge(stateApplicationLayer));
+  const stateFeedLayer = StateFeed.layer({}).pipe(
+    Layer.provideMerge(stateApplicationLayer),
+  );
 
   const threadSurfaceCommands = { composition: compositionSurface };
   const freezeAnchor = (

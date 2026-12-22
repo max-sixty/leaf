@@ -21,7 +21,7 @@ from interact_support import append_carried_log_record as append_event
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.app_server import AppServerRequestRejected
-from leaf.agents.codex import delivery_owed_updates, delivery_records
+from leaf.agents.codex import delivery_owed_updates
 from leaf.agents.delivery import read_delivery
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
@@ -138,8 +138,8 @@ def test_a_resumed_thread_accounts_for_its_unwatched_turn_before_the_next_starts
         page_dir,
         {"kind": "comment", "author": "user", "text": "first"},
     )
-    website_server.prepare_codex_delivery(page_dir, declared)
-    accept_in_turn("hosted-thread", "active-turn")
+    prepared = website_server.prepare_codex_delivery(page_dir, declared)
+    accept_in_turn(prepared, "hosted-thread", "active-turn")
     second = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "text": "second"},
@@ -205,10 +205,7 @@ def test_a_resumed_thread_accounts_for_its_unwatched_turn_before_the_next_starts
         message = {"method": method, "id": 0, "params": params}
         assert app_server_message_error(message, "Client") is None
     assert app_server_message_error(json.loads(Socket().recv(1)), "Server") is None
-    assert sent[-1][1]["clientUserMessageId"]
-    [(path, queue)] = delivery_records("hosted-thread")
-    assert queue.state == "offering"
-    owed = delivery_owed_updates(read_delivery(path.stem))
+    owed = delivery_owed_updates(read_delivery(sent[-1][1]["clientUserMessageId"]))
     assert [update["responds"] for update in owed] == [second["id"]]
     assert [
         event["responds"]
@@ -608,11 +605,11 @@ def test_a_retried_agent_start_returns_the_accepted_task(page_dir, tmp_path):
         published,
         {"kind": "comment", "author": "user", "text": "edit this"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         published,
         website_server.website_harness("already-started-thread", os.getpid()),
     )
-    accept_in_turn("already-started-thread")
+    accept_in_turn(prepared, "already-started-thread")
     agent_harness = FakeCodexHarness()
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, agent_harness)

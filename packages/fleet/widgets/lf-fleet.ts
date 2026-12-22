@@ -1178,7 +1178,7 @@ function renderPopoverContent(
                 item.kind === "message"
                   ? "Reply"
                   : item.kind === "update"
-                    ? "Update"
+                    ? "Send it again"
                     : "Question";
               return h.button
                 .key(`onme:${item.id}`)

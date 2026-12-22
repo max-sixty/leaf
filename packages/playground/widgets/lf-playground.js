@@ -420,6 +420,8 @@ function fieldFromSource(
 
 
 
+const NO_CHILDREN                        = [];
+
 const attrOf = (node               , name        ) =>
   (node.attrs[name] ?? "").toLowerCase();
 
@@ -438,10 +440,13 @@ const isField = (node               )          =>
     (node.tag === "input" && !UNHELD.has(attrOf(node, "type"))));
 
 // A button that sends its form, as HTML decides it and as `structure.py` reads it for the
-// server (`SUBMITS`): one whose `method="dialog"` only closes a dialog sends nothing.
+// server (`_sends`): one whose `method="dialog"` only closes a dialog sends nothing.
 const sends = (node               , form               )          =>
   (node.tag === "button"
-    ? !["button", "reset"].includes(attrOf(node, "type"))
+    ? attrOf(node, "type") === "submit" ||
+      (!["button", "reset"].includes(attrOf(node, "type")) &&
+        !Object.hasOwn(node.attrs, "commandfor") &&
+        !Object.hasOwn(node.attrs, "command"))
     : node.tag === "input" && attrOf(node, "type") === "submit") &&
   (node.attrs.formmethod ?? form.attrs.method ?? "").toLowerCase() !== "dialog";
 
@@ -476,7 +481,15 @@ function parsePreset(node               , fields                  )             
   };
 }
 
-function parseForms(props       )              {
+// Read once for each revision's markup, which every edit and draw asks for.
+const parsed = new WeakMap                                    ();
+function parseForms({ children = NO_CHILDREN }       )              {
+  const held = parsed.get(children) ?? readForms(children);
+  parsed.set(children, held);
+  return held;
+}
+
+function readForms(children                       )              {
   const found                                                          = [];
   const visit = (nodes                       , within                      ) => {
     for (const node of nodes) {
@@ -485,7 +498,7 @@ function parseForms(props       )              {
       visit(node.children, within ?? (node.tag === "form" ? node : null));
     }
   };
-  visit(props.children ?? [], null);
+  visit(children, null);
   const tagged = (tag        ) =>
     found.flatMap(({ node }) => (node.tag === tag ? [node] : []));
   const forms = tagged("form");
@@ -513,24 +526,34 @@ function parseForms(props       )              {
       form === sent && isField(node) ? [node.attrs.name ] : [],
     ),
   );
-  for (const { node, form } of owned) {
-    const name = node.attrs.name ;
-    if (!isField(node) || (form !== sent && names.has(name))) continue;
+  const readable = (name        ) => {
     if (!NAME.test(name))
       throw new Error(
         `field name ${name} needs letters, digits, hyphens and underscores alone`,
       );
+  };
+  for (const { node } of submitting) {
+    const { name } = node.attrs;
+    if (!name) continue;
+    readable(name);
+    if (names.has(name))
+      throw new Error(`${name} names both a field and a submit button`);
+  }
+  for (const { node, form } of owned) {
+    const name = node.attrs.name ;
+    if (form === sent && name && attrOf(node, "type") === "file")
+      throw new Error(`field ${name} is a file, which a choice can't hold`);
+    if (!isField(node) || (form !== sent && names.has(name))) continue;
+    readable(name);
     controls.set(name, [...(controls.get(name) ?? []), node]);
   }
   const fields = [...controls].map(([name, each]) =>
     fieldFromSource(name, each, names.has(name)),
   );
 
-  // An `<output for>` names a field, or a control by its id as it does on the web.
+  // An `<output for>` names a field, or a field by its id as it does on the web.
   const ids = new Set(
-    found.flatMap(({ node }) =>
-      ["input", "select", "textarea"].includes(node.tag) ? [node.attrs.id] : [],
-    ),
+    found.flatMap(({ node }) => (isField(node) ? [node.attrs.id] : [])),
   );
   for (const node of tagged("output")) {
     const name = node.attrs.for?.trim();
@@ -584,11 +607,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { settings: Configuration },
   AimedPreset: { settings: Schema.NullOr(Configuration) },
   // The form's own events. `left` names the disabled fields a submission leaves out, and
-  // `button` is the named button that sent it, whose name and value go with the rest.
-  Submitted: {
-    left: Schema.Array(Schema.String),
-    button: Schema.NullOr(Schema.Struct({ name: Schema.String, value: Schema.String })),
-  },
+  // `button` is which of the form's submit buttons sent it.
+  Submitted: { left: Schema.Array(Schema.String), button: Schema.Number },
   WasReset: { names: Schema.Array(Schema.String) },
   TookBack: {},
   // The keys for the default button and Reset, which act on the form itself.
@@ -833,13 +853,18 @@ const sendsForm = (node        )                                               =
   !!node.form &&
   (node instanceof HTMLButtonElement || node instanceof HTMLInputElement) &&
   node.type === "submit" &&
+  (node.getAttribute("type") !== null ||
+    !(node.hasAttribute("commandfor") || node.hasAttribute("command"))) &&
   (node.hasAttribute("formmethod") ? node.formMethod : node.form.method) !== "dialog";
 
-/** The button Enter presses: the first that sends a form. */
-const submitOf = (host             ) =>
+/** The buttons that send a form, in the order Source has them. */
+const submitsOf = (host             ) =>
   formsOf(host)
     .flatMap((form) => listedIn(host, form))
-    .find(sendsForm);
+    .filter(sendsForm);
+
+/** The button Enter presses. */
+const submitOf = (host             ) => submitsOf(host)[0];
 
 function fieldControls(host             ) {
   const sent = submitOf(host)?.form;
@@ -917,7 +942,8 @@ const ShowArgs = Schema.Struct({
 
 
 // What the page's scripts have heard each field hold, from the reader's own events or from
-// Leaf's (`now`, while it sends them), so they hear every value Leaf sets once.
+// Leaf's (`now`, the control it is sending them on), so they hear every value Leaf sets
+// once. What a script sets in answer is the reader's, as any script's is.
 
 
 // The user's edits and presses anywhere in the playground, its controls and preview.
@@ -932,7 +958,7 @@ const hearing = (
     Effect.gen(function* () {
       const send = (message     ) => Queue.offerUnsafe(queue, message);
       const ownForm = (event       ) =>
-        event.target instanceof HTMLFormElement && belongsTo(host, event.target)
+        event.target instanceof window.HTMLFormElement && belongsTo(host, event.target)
           ? event.target
           : null;
       yield* Effect.acquireRelease(
@@ -943,7 +969,7 @@ const hearing = (
             "input",
             (event) => {
               const { target } = event;
-              if (telling.now || !(target instanceof Element)) return;
+              if (target === telling.now || !(target instanceof Element)) return;
               const found = fieldOfControl(host, fields, target);
               if (!found) return;
               const { name } = found.field;
@@ -957,25 +983,35 @@ const hearing = (
             host.addEventListener(
               type,
               (event) => {
-                if (!telling.now && event.target !== host) send(Message.Ended());
+                if (event.target !== telling.now && event.target !== host)
+                  send(Message.Ended());
               },
               { signal },
             );
           // The button that reads Undo choice takes the choice back rather than sending
-          // the form. The browser presses it for Enter in a field too, which isn't that.
+          // the form. The browser also presses it for Enter in a field, during that key,
+          // which asks for neither.
+          let entering = false;
+          host.addEventListener(
+            "keydown",
+            ({ key, target }) => {
+              entering =
+                key === "Enter" &&
+                target instanceof HTMLInputElement &&
+                target.type !== "submit";
+              if (entering) setTimeout(() => (entering = false));
+            },
+            { capture: true, signal },
+          );
           host.addEventListener(
             "click",
             (event) => {
               const { target } = event;
               if (!(target instanceof Element)) return;
-              if (!target.closest(`[${STANDING}="chosen"]`)) return;
-              const button = target.closest("button, input");
+              const button = target.closest(`[${STANDING}="chosen"]`);
               if (!button || !belongsTo(host, button)) return;
               event.preventDefault();
-              const at = document.activeElement;
-              const entered =
-                event.detail === 0 && at !== button && at && inControls(host, at);
-              if (!entered) send(Message.TookBack());
+              if (!entering) send(Message.TookBack());
             },
             { signal },
           );
@@ -984,11 +1020,12 @@ const hearing = (
             (event) => {
               const form = ownForm(event);
               if (!form) return;
-              const button = event.submitter;
-              const sending =
-                button && isListed(button)
-                  ? sendsForm(button)
-                  : submitOf(host)?.form === form;
+              const button = submitsOf(host).findIndex(
+                (each) => each === event.submitter,
+              );
+              const sending = event.submitter
+                ? button >= 0
+                : submitOf(host)?.form === form;
               // A dialog's form closes it; any other would leave the page.
               if (sending || form.method !== "dialog") event.preventDefault();
               if (!sending) return;
@@ -999,13 +1036,7 @@ const hearing = (
                       ? [name]
                       : [],
                   ),
-                  button:
-                    button instanceof HTMLButtonElement ||
-                    button instanceof HTMLInputElement
-                      ? button.name
-                        ? { name: button.name, value: button.value }
-                        : null
-                      : null,
+                  button,
                 }),
               );
             },
@@ -1171,7 +1202,10 @@ const showing = (
           }
           if (!held.length) continue;
           if (!same(read(field, held), value)) write(field, held, value);
-          if (same(telling.told.get(field.name) ?? field.initial, value)) continue;
+          const told = telling.told.has(field.name)
+            ? telling.told.get(field.name)
+            : field.initial;
+          if (same(told, value)) continue;
           telling.told.set(field.name, value);
           news.push(held[0] );
         }
@@ -1182,11 +1216,12 @@ const showing = (
         for (const { node: slot, name } of slotsOf(host))
           if (Object.hasOwn(next.values, name))
             sayIn(slot, words(next.values[name] ?? null, ", "));
-        telling.now = true;
-        for (const control of news)
+        for (const control of news) {
+          telling.now = control;
           for (const type of ["input", "change"])
             control.dispatchEvent(new Event(type, { bubbles: true }));
-        telling.now = false;
+        }
+        telling.now = null;
         readInstruction();
       };
       // What the output reads as now. A page script writes its words after the field they
@@ -1282,7 +1317,7 @@ const Show = Mount.makeStream(
   "PlaygroundShow",
   { args: ShowArgs },
   (host             , args, changes) => {
-    const telling          = { now: false, told: new Map() };
+    const telling          = { now: null, told: new Map() };
     const shown = showing(host, args, changes, telling);
     if (!args.interactive) return shown;
     const heard = Stream.merge(shown, hearing(host, args, changes, telling));
@@ -1461,11 +1496,9 @@ export const Playground = Html.component({
       const { props, model } = $;
       const forms = parseForms(props);
       const standing = standingChoice(props, model, forms);
+      const pressed = forms.submits[button];
       const again =
-        standing?.chosen &&
-        (standing.button?.attrs.name ?? null) === (button?.name ?? null)
-          ? !button || standing.button?.attrs.value === button.value
-          : false;
+        standing?.chosen && standing.button === (pressed ?? standing.button);
       if (again || !verbOf(props.state, "choose")?.available) return $;
       const { retained, commands } = commit(props, model);
       const names = sentNames(props).filter((name) => !left.includes(name));
@@ -1476,7 +1509,9 @@ export const Playground = Html.component({
           detail: {
             values: {
               ...picked(model.values, names),
-              ...(button && { [button.name]: button.value }),
+              ...(pressed?.attrs.name && {
+                [pressed.attrs.name]: pressed.attrs.value ?? "",
+              }),
             },
             ...(model.instruction && { instruction: model.instruction }),
           },
@@ -1556,7 +1591,8 @@ export const Playground = Html.component({
     const attributes                         = {};
     const properties                         = {};
     for (const field of fields) {
-      const value = words(model.values[field.name] ?? field.initial);
+      const held = model.values[field.name];
+      const value = words(held === undefined ? field.initial : held);
       const property = `--lf-playground-field-${field.name}`;
       const declared = field.quoted ? JSON.stringify(value) : value;
       attributes[`data-lf-playground-field-${field.name}`] = value;
@@ -1581,8 +1617,9 @@ export const Playground = Html.component({
       laidOut ? { class: actionClass(role, node.attrs.class) } : {};
     if (laidOut) {
       const blocks = children.filter(
-        (node) => typeof node !== "string" && !Object.hasOwn(node.attrs, "hidden"),
-      )                            ;
+        (node)                        =>
+          typeof node !== "string" && !Object.hasOwn(node.attrs, "hidden"),
+      );
       const deck = blocks.find(({ tag }) => tag === "form");
       const [preview, ...more] = blocks.filter(
         ({ tag }) => !["form", "lf-playground-output", "details"].includes(tag),

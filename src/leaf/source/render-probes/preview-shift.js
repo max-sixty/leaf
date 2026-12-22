@@ -145,21 +145,6 @@ const eligibleToggleButton = (btn, host) =>
   controlVisible(btn) &&
   isSwitchButton(btn, host);
 
-/** The authored form grouping controls inside a tuning host, where it stands beside the
- * stage. One round the stage too groups nothing.
- * @param {Element} el @param {Element | null} host */
-function tuningForm(el, host) {
-  if (!host) return null;
-  const form = el.closest("form");
-  return form &&
-    host.contains(form) &&
-    inLivePage(form) &&
-    authorWrote(form) &&
-    form.parentElement?.querySelector(":scope > :not(form)")
-    ? form
-    : null;
-}
-
 /** Bar grouping one or more native inputs inside a dialog form or tuning host.
  * @param {Element[]} controls @param {Element | null} host */
 function controlsBar(controls, host) {
@@ -170,8 +155,6 @@ function controlsBar(controls, host) {
   const dialogForm = dialogFormOf(first);
   if (dialogForm && holdsAll(dialogForm)) return dialogForm;
   if (!host || !holdsAll(host)) return null;
-  const form = tuningForm(first, host);
-  if (form && holdsAll(form)) return form;
   const fieldset = first.closest('fieldset, [role="radiogroup"]');
   if (fieldset && host.contains(fieldset) && inLivePage(fieldset) && holdsAll(fieldset))
     return fieldset;
@@ -195,8 +178,6 @@ function buttonGroupHost(btn) {
 function buttonBar(btn, groupHost, host) {
   const dialogForm = dialogFormOf(btn);
   if (dialogForm) return dialogForm;
-  const form = tuningForm(btn, host);
-  if (form) return form;
   const group = groupHost.closest(GROUP_SELECTOR);
   if (group && inLivePage(group) && (!host || host.contains(group))) return group;
   return btn.parentElement;

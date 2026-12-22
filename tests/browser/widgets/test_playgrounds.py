@@ -963,10 +963,10 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     }
 
 
-# The labels whose control is outlined as one the aimed preset would change.
+# The labels whose control is ringed as one the aimed preset would change.
 WASHED = """playground => [...playground.querySelectorAll('form label')]
   .filter(label => [label, label.querySelector('input')]
-    .some(node => node && getComputedStyle(node).outlineStyle === 'dashed'))
+    .some(node => node && getComputedStyle(node).boxShadow !== 'none'))
   .map(label => label.textContent.trim())"""
 
 
@@ -1521,7 +1521,9 @@ def test_a_form_with_no_submit_button_asks_and_records_nothing(browser, serve):
 
 
 @pytest.mark.parametrize("controls", ["top", "rail"])
-def test_leafs_own_layout_keeps_the_form_and_its_send_in_view(browser, serve, controls):
+def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
+    browser, serve, controls
+):
     """Beside or above a preview taller than the window, the form stays in view as the
     page scrolls, with its submit button in reach where its fields run past it, and a
     phone stacks the two without a sideways scroll."""

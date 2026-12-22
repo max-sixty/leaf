@@ -15,7 +15,7 @@ Then put one element round the form and whatever should follow its values:
 </lf-playground>
 ```
 
-Take out what your script did on submit, such as a `fetch`, and leave the rest. The page
+Remove your script's own sending on submit, such as a `fetch`, and keep everything else. The page
 looks as it did. `label` is the question On Me lists; leave it out inside an `lf-group`
 whose heading asks it. With no layout of your own, add `controls="rail"` or
 `controls="top"` (`lf-playground` in the page reference).

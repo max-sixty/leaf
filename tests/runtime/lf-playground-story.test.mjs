@@ -87,8 +87,8 @@ const story = (state, body) =>
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-// The form sent by a button with no name, every field enabled.
-const sent = Message.Submitted({ left: [], button: null });
+// The form sent by its first button, every field enabled.
+const sent = Message.Submitted({ left: [], button: 0 });
 
 const names = (s) => s.pending.map(({ command }) => command.name);
 const command = (s, name) => {
@@ -254,16 +254,23 @@ test("adopting another copy's kept edit updates values without starting a second
   }));
 
 test("a choice records what the form sends: its enabled fields, the button pressed and any words", () =>
-  story(verbs(), (s) => {
+  Effect.gen(function* () {
+    const children = parseChildren(`
+      <form>
+        <input name="title" value="Field note">
+        <input name="tone" value="quiet">
+        <input type="submit" name="plan" value="solo">
+        <input type="submit" name="plan" value="team">
+      </form>`);
+    const s = yield* Story.make(Playground, props(verbs(), children));
     s.send(Message.ReadInstruction({ text: "Build it." }));
-    s.send(
-      Message.Submitted({ left: ["tone"], button: { name: "plan", value: "team" } }),
-    );
+    s.send(Message.Submitted({ left: ["tone"], button: 1 }));
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: { title: "Field note", plan: "team" },
       instruction: "Build it.",
     });
-  }));
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
 
 test("the button that sent the choice says what a press now does, and the others keep their words", () => {
   const children = parseChildren(`
@@ -305,7 +312,7 @@ test("a refused tune keeps edited values across intervening clicks and consecuti
     s.keepPending(tune1);
     assert.deepEqual(s.model.retained, { tone: false });
 
-    // Optimistic pending tune and an intervening click (e.g. Show instruction) must not
+    // Optimistic pending tune and an intervening click (e.g. opening a disclosure) must not
     // clear retained edits or Kept while RecordAction is in flight.
     s.props((current) => ({
       ...current,

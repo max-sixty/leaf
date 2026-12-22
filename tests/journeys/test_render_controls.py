@@ -223,8 +223,7 @@ CONTROL_ARCHETYPES = (
         "target": "#stable-tabs .lf-tab-btn:nth-child(2)",
     },
     {
-        # The playground's action row: Reset and the send beside each other under the
-        # controls. The send is the press with something to prove — it posts the
+        # A playground's Reset and send, beside each other after its fields. The send is the press with something to prove — it posts the
         # configuration and turns to Undo choice, and a control that changes its own
         # words on the press is where a neighbour moves.
         "name": "playground-actions",

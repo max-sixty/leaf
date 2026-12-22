@@ -55,8 +55,7 @@ lf-playground-output {
 [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"]),
 label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])),
 [data-lf-playground-aimed]:not([type="radio"], [type="checkbox"]) {
-  outline: 1px dashed var(--lf-accent);
-  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--lf-accent);
 }
 
 /* ---------- Leaf's layout (`controls`) ----------
@@ -236,7 +235,9 @@ lf-playground[controls] {
     flex: 1 1 11rem;
     max-inline-size: 20rem;
   }
-  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  :where(input:not([type="checkbox"], [type="radio"])),
+  :where(select),
+  :where(textarea) {
     box-sizing: border-box;
     inline-size: 100%;
     margin: 0;

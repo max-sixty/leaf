@@ -234,6 +234,37 @@ test("a page's own script keeps its output, and hears the fields Leaf sets", asy
   }
 });
 
+test("a field a script derives as Leaf sets another is recorded, and so is a return to the start", async () => {
+  const pg = await playground(
+    "derived-field",
+    `
+    <form><input type="number" name="size" value="12"><input type="hidden" name="area" value="144">
+      <lf-playground-preset id="small" label="Small"><lf-playground-setting for="size" value="3"></lf-playground-setting></lf-playground-preset>
+      <lf-playground-preset id="usual" label="Usual"><lf-playground-setting for="size" value="12"></lf-playground-setting></lf-playground-preset>
+    </form>`,
+  );
+  try {
+    const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
+    const [size, area] = form.querySelectorAll("input");
+    size?.addEventListener("input", () => {
+      area.value = String(Number(size.value) ** 2);
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const press = async (id) => {
+      /** @type {HTMLButtonElement} */ (form.querySelector(`#${id} button`)).click();
+      await drawSettled();
+    };
+    await press("small");
+    assert.deepEqual(valuesOf(pg.host), { size: "3", area: "9" });
+    await set(pg.host, "size", "");
+    assert.deepEqual(valuesOf(pg.host), { size: "", area: "0" });
+    await press("usual");
+    assert.deepEqual(valuesOf(pg.host), { size: "12", area: "144" });
+  } finally {
+    pg.close();
+  }
+});
+
 test("a preset sets a control and a hidden field together, and reads pressed while both hold", async () => {
   const pg = await playground(
     "data-preset",
@@ -274,6 +305,14 @@ test("a playground its author got wrong says what to change", async () => {
   const preset = (name, value) =>
     `<lf-playground-preset id="p" label="Strict"><lf-playground-setting for="${name}" value="${value}"></lf-playground-setting></lf-playground-preset>`;
   for (const [markup, words] of [
+    [
+      '<form><input name="plan"><button name="plan" value="a">A</button></form>',
+      "plan names both a field and a submit button",
+    ],
+    [
+      '<form><input type="file" name="plan"><button>A</button></form>',
+      "field plan is a file, which a choice can't hold",
+    ],
     ["<p>Preview</p>", "playground needs a <form> holding its fields"],
     [
       "<form><button>A</button></form><form><button>B</button></form>",

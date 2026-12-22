@@ -1399,7 +1399,7 @@ The regression came from cache drag across six months of shared incremental buil
 
 
 def test_a_card_on_a_playground_top_bar_control_uses_the_window_height(browser, serve):
-    """A playground's sticky top bar, its `<aside>`, is a widget's own scrolling box
+    """A playground's sticky top bar, its form, is a widget's own scrolling box
     inside the page's flow, not a workspace pane. A long thread anchored on one of its
     controls grows past the bar's height into the window without scrolling or
     clipping, and clips at the bar's top edge only once the bar scrolls the control

@@ -17,9 +17,8 @@ from leaf.records.markup_checks.markup import (
 from leaf.source.data_contracts import declared_data_bindings
 from leaf.source.layer import selectable_packages
 from leaf.source.passages import element_name
-from leaf.source.question_sources import group_tags, widget_groups
+from leaf.source.question_sources import asks, group_tags, widget_groups
 from leaf.source.registry.contract import (
-    asks,
     RegistryError,
     authored_inert,
     body_is_data,
@@ -305,7 +304,7 @@ def _asking_widget_groups(document: SourceDocument, registry: dict):
         entry = registry[rec["tag"]]
         if (
             not entry.get("inline")
-            and asks(rec, entry)
+            and asks(rec, registry)
             and not shown_in(rec, registry)
         ):
             yield rec, group

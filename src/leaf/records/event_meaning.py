@@ -11,8 +11,8 @@ from leaf.log.events import event_document
 from leaf.log.projection import page_reading
 from leaf.log.questions import action_answers
 from leaf.source.passages import enclosing_of
+from leaf.source.question_sources import asks
 from leaf.source.registry.contract import (
-    asks,
     deciding_verb,
     state_definition,
     withdrawing_outcome,
@@ -138,7 +138,7 @@ def answer_meaning(
         if event_document(event)["kind"] == "page"
         else readings.thread
     )
-    asking = asks(record, entry)
+    asking = asks(record, readings.registry)
     answers = (
         asking
         or any(

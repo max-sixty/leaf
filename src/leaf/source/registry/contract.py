@@ -54,19 +54,6 @@ def matches_when(attrs: dict, when: dict | None) -> bool:
     )
 
 
-def asks(record: dict, entry: dict) -> bool:
-    """Whether a widget's markup makes it ask the user, by what its declaration's `awaits`
-    says of the element (`$awaits` in `browser/registry.json`): its authored attributes
-    match `when` and, where it declares `submits`, a form in it can be sent
-    (`structure.SourceDocument`'s record)."""
-    awaits = entry.get("awaits")
-    return (
-        awaits is not None
-        and matches_when(record["attrs"], awaits.get("when"))
-        and (record["submits"] or not awaits.get("submits"))
-    )
-
-
 def fact_condition(rule) -> dict | None:
     """The `when` of a fact declared to hold only for some occurrences,
     `{when: {attribute: [values]}}`, or None for a fact declared outright. The

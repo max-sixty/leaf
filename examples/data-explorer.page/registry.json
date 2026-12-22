@@ -5,6 +5,20 @@
       "properties": {
         "source": {
           "type": "string"
+        },
+        "color": {
+          "description": "What colors the chart's dots: `star`, the star's color, which is the default, or `found`, how the planet was found. The list of that name beside the chart, Star color or Found by, says what each color means.",
+          "enum": ["star", "found"]
+        },
+        "label": {
+          "description": "Which planets to name on the chart, as conditions joined by `&` (`&amp;` in HTML), such as `size=0.8..1.25&amp;light=0.25..1.6` for the twelve most like Earth. `size` and `light` (both × Earth’s), `distance` (light-years), `orbit` (days) and `found` (year) take `lowest..highest`, either of which may be left out, as in `distance=..40`. `star` takes any of `red,orange,yellow,white,blue`, and `how` any of `dimmed,tugged,timed,pictured,other`. `name` comes last and takes part of a name, as in `name=TRAPPIST-1`. Every such planet that the reader’s filters leave gets a white ring. The 40 nearest us also get their names, each beside its dot or on a line to it, except one with no free space near.",
+          "type": "string",
+          "pattern": "^(all|((^|&)((star|how)=[a-z,]+|(size|light|distance|orbit|found)=[0-9.]*[.][.][0-9.]*|name=.+))+)$"
+        },
+        "dots": {
+          "description": "How many times their usual size the chart’s dots are, such as `2`.",
+          "type": "string",
+          "pattern": "^[0-9]*[.]?[0-9]+$"
         }
       },
       "required": ["id", "source"]

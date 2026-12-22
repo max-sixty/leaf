@@ -34,6 +34,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import {
@@ -92,6 +93,7 @@ const Cursor = Schema.Struct({
   from: Schema.Number,
 });
 const Spot = Schema.Struct({ x: Schema.Number, y: Schema.Number });
+const Size = Schema.Struct({ width: Schema.Number, height: Schema.Number });
 
 const Msg = UiSchema.TaggedEnum({
   Ran: { range: Schema.Number, run: Schema.NullOr(Run) },
@@ -107,6 +109,7 @@ const Msg = UiSchema.TaggedEnum({
   Stepped: { range: Schema.Number, to: Schema.Number, widen: Schema.Boolean },
   PickedBar: { range: Schema.Number },
   LeftBars: {},
+  Sized: { plot: Size },
   Sorted: { by: Schema.String },
   ShowedMore: {},
   Asked: { datum: Schema.String },
@@ -121,6 +124,7 @@ const Model = Schema.Struct({
   cursor: Schema.NullOr(Cursor),
   // The value of each facet that Tab reaches.
   stops: Schema.Array(Schema.Number),
+  plot: Size,
   aimed: Schema.NullOr(Schema.String),
   picked: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
@@ -146,6 +150,9 @@ const readingOf = (planets, filters) => {
     held = { planets, filters, reading: read(planets, filters) };
   return held.reading;
 };
+
+// The facet the chart's dots take their colors from.
+const coloring = ({ attrs }) => (attrs?.color === "found" ? 1 : 0);
 
 // Where a light and a size stand on the chart, from its top left corner.
 const xAt = (light) => along(RANGES[LIGHT], light);
@@ -273,6 +280,14 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
     let drag = null;
     const on = (type, act) => host.addEventListener(type, act, { signal });
     on("selectstart", noSelection);
+    const sizes = sizeObserver(
+      ([
+        {
+          contentRect: { width, height },
+        },
+      ]) => send(Msg.Sized({ plot: { width, height } })),
+    );
+    sizes.observe(host);
     const spot = (event) => {
       const box = host.getBoundingClientRect();
       return { at: fraction(event, box), ratio: box.height / box.width };
@@ -309,6 +324,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       drag = null;
     });
     on("pointerleave", () => send(Msg.PointedPlot({ at: null, ratio: 1 })));
+    return () => sizes.disconnect();
   }),
 );
 
@@ -347,6 +363,7 @@ const Explorer = Html.component({
     bar: null,
     cursor: null,
     stops: FACETS.map(() => 0),
+    plot: { width: 0, height: 0 },
     aimed: null,
     picked: null,
     shown: null,
@@ -418,6 +435,7 @@ const Explorer = Html.component({
       });
     },
     LeftBars: ($) => $.evolve({ cursor: null }),
+    Sized: ($, { plot }) => $.evolve({ plot }),
     Sorted: ($, { by }) => {
       const sort = { by, down: $.model.sort.by === by && !$.model.sort.down };
       return $.evolve({ sort, rows: PAGE }).run(keep($, "sort", sort));
@@ -565,7 +583,7 @@ function summary(h, { filters }, { shown, without }, planets) {
 function filters(h, model, { counts }) {
   return h.div
     .key("filters")
-    .class("filters")
+    .class(coloring(h.props) ? "filters found" : "filters")
     .attr("role", "group")
     .attr("aria-label", "Filters")
     .children(
@@ -637,7 +655,9 @@ function facet(h, at, model, counts) {
                 .attr("aria-pressed", String(on))
                 .on("click", Msg.Toggled({ facet: at, value }))
                 .children(
-                  key === "star" ? h.i.class(`dot star-${value}`) : null,
+                  key === "star" || coloring(h.props)
+                    ? h.i.class(`dot star-${value}`)
+                    : null,
                   h.span.children(words),
                   h.span.class("n").children(number(counts[value])),
                   h.i.class("bar").style({ "--w": String(counts[value] / top) }),
@@ -811,9 +831,51 @@ const dots = (planets) =>
     )
     .join("");
 
-function chart(h, { filters, aimed, picked }, { shown }, planets) {
-  const byStar = FACETS[0].values.map(() => []);
-  for (const planet of shown) byStar[planet.values[0]].push(planet);
+const NAMED = 40;
+const LINE = 14;
+// Where a name may stand from its dot: beside it, else a line or more up or down.
+const PLACES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((line) =>
+  [-line, line].flatMap((down) => [8, -8].map((across) => [across, down * LINE])),
+);
+const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+// The first `NAMED` planets, each with the nearest place where its name covers no other,
+// no named dot and none of our own planets. One with no such place is left out.
+function placed(planets, { width, height }) {
+  const box = (x, y, wide) => [x, y - LINE / 2, x + wide, y + LINE / 2];
+  const named = planets.slice(0, NAMED).map((planet) => ({
+    name: planet.name,
+    x: xOf(planet) * width,
+    y: yOf(planet) * height,
+  }));
+  const taken = [
+    ...named.map(({ x, y }) => [x - 5, y - 5, x + 5, y + 5]),
+    ...NEIGHBOURS.map(([name, light, size]) => {
+      const [x, y] = [xAt(light) * width, yAt(size) * height];
+      return name === "Earth" ? [x - 20, y - 11, x + 20, y + 28] : box(x - 6, y, 56);
+    }),
+  ];
+  return named.flatMap((planet) => {
+    const wide = planet.name.length * 6.6;
+    for (const [across, down] of PLACES) {
+      const left = planet.x + across - (across < 0 ? wide : 0);
+      const at = box(left, planet.y + down, wide);
+      const inside = left > 0 && at[1] > 0 && at[2] < width && at[3] < height;
+      if (!inside || taken.some((other) => meet(at, other))) continue;
+      taken.push(at);
+      return [{ ...planet, across, down }];
+    }
+    return [];
+  });
+}
+
+function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
+  const by = coloring(h.props);
+  const byColor = FACETS[by].values.map(() => []);
+  for (const planet of shown) byColor[planet.values[by]].push(planet);
+  const { label, dots: larger } = h.props.attrs ?? {};
+  const labelled = label ? read(shown, parse(label)).shown : NOTHING;
+  const names = placed(labelled, plot);
   const passing = new Set(shown);
   const rest =
     shown.length === planets.length
@@ -836,7 +898,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
           `${counted(shown.length)} by size and by the light each gets, with Earth marked. The table below lists them.`,
         )
         .attr("data-filters", spell(filters))
-        .style({ "--dot": `${dot}px` })
+        .style({ "--dot": `${dot * Number(larger ?? 1)}px` })
         .onMount(Plot())
         .children(
           PLOT_TICKS.size.map((tick) =>
@@ -866,6 +928,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
             : null,
           h.svg
             .key("dots")
+            .class(by ? "found" : "")
             .attrs({
               viewBox: "0 0 1000 1000",
               preserveAspectRatio: "none",
@@ -873,8 +936,9 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
             })
             .children(
               h.path.key("rest").class("rest").attr("d", dots(rest)),
-              byStar.map((some, star) =>
-                h.path.key(`star${star}`).class(`star-${star}`).attr("d", dots(some)),
+              h.path.key("ring").class("ring").attr("d", dots(labelled)),
+              byColor.map((some, color) =>
+                h.path.key(`star${color}`).class(`star-${color}`).attr("d", dots(some)),
               ),
             ),
           NEIGHBOURS.map(([name, light, size]) =>
@@ -884,6 +948,30 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
               .style({ "--x": String(xAt(light)), "--y": String(yAt(size)) })
               .children(name),
           ),
+          h.svg
+            .key("names")
+            .attr("aria-hidden", "true")
+            .children(
+              h.path
+                .key("leads")
+                .class("leads")
+                .attr(
+                  "d",
+                  names
+                    .map(({ x, y, across, down }) => `M${x} ${y}l${across} ${down}`)
+                    .join(""),
+                ),
+              names.map(({ name, x, y, across, down }) =>
+                h.svgText
+                  .key(name)
+                  .attrs({
+                    x: String(x + across),
+                    y: String(y + down),
+                    "text-anchor": across < 0 ? "end" : "start",
+                  })
+                  .children(name),
+              ),
+            ),
           h.span.key("axis-y").class("axis axis-y").children("Size, × Earth"),
           h.span
             .key("axis-x")

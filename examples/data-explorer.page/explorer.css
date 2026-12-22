@@ -98,6 +98,14 @@ lf-planet-explorer .star-3 {
 lf-planet-explorer .star-4 {
   --star: var(--star-4);
 }
+/* How a planet was found, in colors that differ for color-blind readers. */
+lf-planet-explorer :is(svg.found, .found .facet-how) {
+  --star-0: #74cae7;
+  --star-1: #e03ce0;
+  --star-2: #e0c24d;
+  --star-3: #1c9848;
+  --star-4: #fff;
+}
 
 /* ---- Chart --------------------------------------------------------------------------- */
 
@@ -131,6 +139,23 @@ lf-planet-explorer .plot path.rest {
   /* Opaque, since WebKit adds up the dots of a translucent path where they overlap. */
   stroke: color-mix(in srgb, white 13%, var(--sky));
   stroke-width: 3px;
+}
+lf-planet-explorer .plot path.ring {
+  stroke: #fff;
+  stroke-width: calc(var(--dot) + 4px);
+}
+lf-planet-explorer .plot path.leads {
+  stroke: rgb(255 255 255 / 0.5);
+  stroke-width: 1px;
+}
+/* The sky around a name keeps it clear of the dots and lines behind it. */
+lf-planet-explorer .plot text {
+  fill: #fff;
+  stroke: var(--sky);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  dominant-baseline: central;
 }
 lf-planet-explorer :is(.grid-x, .grid-y) {
   position: absolute;
@@ -758,6 +783,9 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .filter.facet {
     min-height: 184px;
+  }
+  lf-planet-explorer .found .facet-how {
+    order: -1;
   }
   lf-planet-explorer .bars {
     height: 60px;

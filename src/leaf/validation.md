@@ -98,9 +98,10 @@ without one waits on no browser.
 
 A gate that fails leaves the later ones to run wherever the page can still be drawn, so
 one check names every fault it can see. Markup the check refuses is drawn from its
-capture, and only a source with no capture, such as one naming a file the page lacks,
-stops at the markup. Page code that fails is followed by the render check, unless it kept
-the page from getting ready.
+capture. It stops at the markup only with no capture, such as a source naming a file the
+page lacks, or where the page never gets ready, such as one whose own `<base>` sends
+Leaf's files elsewhere. Page code that fails is followed by the render check, unless it
+kept the page from getting ready.
 
 Leaf runs without a browser. Where the host has none, every browser gate (this run,
 `--render` and `package check --render`) is skipped with a note and leaves the status

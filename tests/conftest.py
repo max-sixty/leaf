@@ -568,6 +568,19 @@ def isolated_session(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fast_checks_open_no_browser(request, monkeypatch):
+    """In `model/` and `process/`, an in-process check's browser finds nothing and saves
+    no screens. `page check` draws every page, which costs more seconds than a test there
+    has, and those tests are about what the markup says. A test of the browser's part
+    puts its own reading in place of this one, or stands in a later tier."""
+    if any(request.path.is_relative_to(TESTS / fast) for fast in ("model", "process")):
+        monkeypatch.setattr(
+            "leaf.pages.render_check.command.run_in_browser",
+            lambda read, engine: (([], None, None), "none, in the fast tests"),
+        )
+
+
+@pytest.fixture(autouse=True)
 def commands_leave_the_workers_signals(monkeypatch):
     """A command a test runs in process through `CliRunner` is its process's entry
     point, and takes signals as one: `leaf wait` unwinds on SIGTERM and SIGHUP

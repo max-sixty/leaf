@@ -7,8 +7,9 @@ gates `asked` for and those that `ran`, in which browser or why none could, at w
 window, with the saved screens even where a gate reports findings, unless the page
 was not ready for them: the window as the page opens, and with `--render` the render
 check's. Each gate runs on a page an earlier one failed where the page can still be
-drawn, so one check names every fault it can see. Markup that leaves no capture to
-serve, such as a file the page names and lacks, ends the check, and `browser` is null.
+drawn, so one check names every fault it can see. Refused markup that leaves nothing to
+draw ends the check, and `browser` is null: a source with no capture to serve, as one
+naming a file the page lacks, or a page its own markup keeps from getting ready.
 The agent's render check leaves its reading (`render_reading`) for `page state` and for
 the page's server (`handover_pass`), which runs the same check without its screens
 (`check_page`) and keeps its own reading. The render check's findings include each
@@ -127,6 +128,11 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
         render=render,
         screens=screens,
     )
+    read_through = browser.render is not None and browser.render.complete
+    if result.errors and browser.screens is None and not read_through:
+        # The page never got ready, and the refusal is why, as where the page's own
+        # `<base>` sends Leaf's files elsewhere, so what the browser saw is its echo.
+        return reported(1, found), None
     if browser.render is not None and browser.render.visuals:
         # The threads the drawn page held, judged by what it drew: the reading the
         # agent and the page's server keep holds these beside what the browser found.

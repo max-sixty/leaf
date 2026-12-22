@@ -116,7 +116,8 @@ def test_check_render_refuses_what_only_a_browser_can_see(serve):
     assert broken.returncode == 1, broken.stderr
     report = json.loads(broken.stdout)
     assert report["status"] == 1
-    assert report["browser"]["asked"] == report["browser"]["ran"] == ["render check"]
+    gates = ["page code", "render check"]
+    assert report["browser"]["asked"] == report["browser"]["ran"] == gates
     assert report["browser"]["browser"] == "Chrome"
     [ghost] = [f for f in report["findings"] if f["code"] == "unmarkable"]
     assert ghost["at"] == "<div id=ghost>" and ghost["severity"] == "error", report
@@ -580,8 +581,7 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     assert (errors, view["shows"]) == ([], "desktop")
 
     browser, errors = check("<title>No head</title><p>Words.</p>", 1)
-    assert "head-count" in errors
-    assert (browser["ran"], "screens" in browser) == ([], False)
+    assert ("head-count" in errors, browser) == (True, None)
 
 
 def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_shell):
@@ -1243,9 +1243,8 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     assert run_page_code(RoutedBrowser(fail_helper=False), url) == []
 
     # `page check --render` takes the same reading on the render check's first page,
-    # and a page that cannot start is read no further. A page that refuses never
-    # upgrades, so a reading that missed the refusal would wait out each page's
-    # deadline, shortened here.
+    # and says none of it again. A page that refuses never upgrades, so a reading that
+    # missed the refusal would wait out each page's deadline, shortened here.
     monkeypatch.setattr(render_probes_model, "HANDOVER_DEADLINE_MS", 20_000)
     routed = RoutedBrowser(fail_helper=True)
     folded = []
@@ -1340,7 +1339,7 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
         'opened for the phone screens, leaf: <lf-touch-only id="touch-only"> failed: '
     ), error
     assert "This module refuses touch" in error, error
-    assert report["browser"]["ran"] == ["render check"], report
+    assert report["browser"]["ran"] == ["page code", "render check"], report
     assert "screens" not in report["browser"], report
     kept = screens_dir(serve.page_dir).parent
     assert list(kept.iterdir()) == [], list(kept.iterdir())

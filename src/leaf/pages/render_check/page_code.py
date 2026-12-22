@@ -81,11 +81,15 @@ class PageCode:
 
     def said(self, found: Finding) -> bool:
         """Whether a console line or a native exception (`scheme.console_finding`,
-        `scheme.exception_finding`) says again what a report here says: the runtime
-        writes each report to the console, and hears each uncaught error itself."""
+        `scheme.exception_finding`) says again what `findings` says: the runtime writes
+        each report to the console and hears each uncaught error itself, and the browser
+        writes a line for each request that failed."""
+        if not self.reports:
+            return False
         text = found.values.get("text", "")
         if found.code == "console-error":
-            return text.startswith(REPORTED)
+            requests = {error.values["url"] for error in self.network_errors}
+            return text.startswith(REPORTED) or found.values.get("url") in requests
         return found.code == "page-exception" and any(
             text.partition("\n")[0] in report.values.get("text", "")
             for report in self.reports

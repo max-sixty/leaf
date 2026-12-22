@@ -666,7 +666,9 @@ def test_output_contract_failures_refuse_page_and_package_checks():
         "<lf-counter id=count> (package producer): output 'total' value is invalid "
         "for contract 'counts' at $.count: 'wrong' is not of type 'integer'"
     )
-    assert BrowserCheck(["render check"], render=RenderReading(found, [])).status == 1
+    window = Desktop(1280, 720, "fixed")
+    drawn = BrowserCheck(["render check"], window, render=RenderReading(found, []))
+    assert drawn.status == 1
     assert WidgetQuality(1, findings=tuple(found)).status == 1
 
 

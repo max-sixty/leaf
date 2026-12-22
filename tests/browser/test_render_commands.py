@@ -9,7 +9,7 @@ import subprocess
 import pytest
 from conftest import LEAF_COMMAND
 from in_page import render_check, render_commands
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
@@ -207,6 +207,51 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
     assert "<lf-unlinked" in failure["text"], failure
     assert "/runtime/widget-api.js" in failure["text"], failure
     assert "notExported" in failure["text"], failure
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
+    tmp_path, monkeypatch, fails
+):
+    """Chrome asked to close can take seconds to go, which every check waited out. The
+    check kills the browser it launched instead, whether its reading finished or
+    raised, and neither a process of that browser nor its profile folder outlasts
+    it."""
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    killed = []
+    kill = os.kill
+    monkeypatch.setattr(
+        browser_model.os,
+        "kill",
+        lambda pid, sent: (killed.append(pid), kill(pid, sent)),
+    )
+
+    def running():
+        named = subprocess.run(
+            ["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True
+        ).stdout
+        return [
+            int(line.split(None, 1)[0])
+            for line in named.splitlines()
+            if str(tmp_path) in line
+        ]
+
+    def read(browser):
+        browser.new_page().goto("about:blank")
+        assert running() and list(tmp_path.glob("playwright*"))
+        if fails:
+            raise ValueError("the reading failed")
+        return "read"
+
+    if fails:
+        with pytest.raises(ValueError, match="the reading failed"):
+            render_command_model.run_in_browser(read)
+    else:
+        assert render_command_model.run_in_browser(read)[0] == "read"
+    assert len(killed) == 1
+    # Each helper goes once it finds its browser gone.
+    wait_for(running, lambda left: not left, failure="a browser process stayed")
+    assert list(tmp_path.glob("playwright*")) == []
 
 
 TOUCH_ONLY = UNLINKED | {

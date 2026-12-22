@@ -12,7 +12,7 @@ from pathlib import Path
 
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import PageSnapshot
-from leaf.pages.render_check.browser import browser_hint, launch_browser
+from leaf.pages.render_check.browser import browser_hint, end_browser, launch_browser
 from leaf.pages.render_check.page_code import run_page_code
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.screens import ScreenFailed, save_screens
@@ -142,8 +142,8 @@ def _launch(read, engine):
                 f"no browser launched: {str(error).strip().splitlines()[0]}. "
                 f"{browser_hint()}"
             )
-        with browser:
-            return read(browser), browser_name
+        stack.callback(end_browser, browser)
+        return read(browser), browser_name
 
 
 @dataclass(frozen=True, slots=True)

@@ -116,13 +116,14 @@ export function answerWordsWith(get: AtomRead, item: Question | Task): Inline {
 }
 
 /* How a finished question ended, in the words a Done row and the floating panel show:
-   its answer, after a colon so the two never read as one phrase, or its withdrawal.
+   its answer, after a colon so the two never read as one phrase, or that the agent
+   dropped it.
    Leaf says what became of what the page asked of the user (base/voice.js); the answer
    itself is the user's value, in the interface's face. A view reads it through `get`,
    which follows what the answer is worded from (`answerWordsWith`); a link's card or a
    press reads it once (`questionEnding`). */
 export function questionEndingWith(get: AtomRead, item: Question) {
-  if (item.outcome === "dropped") return leafSays("Withdrawn");
+  if (item.outcome === "dropped") return leafSays("Dropped");
   const words = answerWordsWith(get, item);
   return words ? [leafSays("Answered: "), inlineWords(words)] : leafSays("Answered");
 }

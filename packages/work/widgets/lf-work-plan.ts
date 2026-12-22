@@ -65,7 +65,7 @@ const WorkPlanReading = UiAtom.share(
           source.kind === "message"
             ? "Reply"
             : source.kind === "update"
-              ? "Review"
+              ? "Send it again"
               : "Answer";
       } else if (held) {
         status = `Waiting on ${agent}`;
@@ -180,7 +180,7 @@ const WorkPlan = Html.component({
           .class("lf-work-empty")
           .children(
             phase === "offline"
-              ? "Work is unavailable offline"
+              ? "Work couldn't be loaded"
               : phase === "ready"
                 ? "No work on this page"
                 : "Loading work…",

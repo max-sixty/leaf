@@ -51,7 +51,7 @@ def expect_status_says(page, words):
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press(".")
     leaf = page.locator(LEAF)
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel"))
     leaf.hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)

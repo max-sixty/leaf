@@ -75,7 +75,7 @@ function livePage(overrides = {}) {
 
 test("parseRepoWorktree recognizes Codex, linked worktree, and workspace layouts", () => {
   assert.deepEqual(parseRepoWorktree(null), {
-    repo: "Persistent / unattached",
+    repo: "No repository",
     worktree: "",
   });
   assert.deepEqual(parseRepoWorktree("/Users/max/.codex/worktrees/ab12/leaf"), {

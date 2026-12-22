@@ -1805,7 +1805,8 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
     included. The document and the page's state may be stored, which lets the
     back/forward cache keep the page, but each reuse asks what the page is now, and so
     does a path under either namespace that names nothing, or names an identity no
-    revision executes under here, such as one from another runtime."""
+    revision executes under here, such as one from another runtime. A cache ages what
+    it holds from the one time each answer carries."""
     media = media_model.cmd_media(page_dir, [example_media() / "051bee487bfb5d13.png"])
     stamp_version(page_dir)
     revision = "/revisions/" + files_model.revision_path(page_dir, 1).stem
@@ -1813,10 +1814,12 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
 
     def cache_control(path):
         try:
-            with urllib.request.urlopen(f"{server}{path}?t={TOKEN}") as response:
-                return response.status, response.headers["Cache-Control"]
+            answer = urllib.request.urlopen(f"{server}{path}?t={TOKEN}")
         except urllib.error.HTTPError as error:
-            return error.code, error.headers["Cache-Control"]
+            answer = error
+        with answer:
+            assert len(answer.headers.get_all("Date")) == 1
+            return answer.status, answer.headers["Cache-Control"]
 
     immutable = "private, max-age=31536000, immutable"
     assert cache_control(f"{root}/leaf.js") == (200, immutable)

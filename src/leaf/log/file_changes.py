@@ -48,15 +48,15 @@ directory is one of its inputs, so hearing that report would let every diagnosti
 the server writes wake the page's followers.
 
 A page server is a process per page, so a subscription there would still be one
-per retained page; its maintenance keeps one timer
-(`server_lifetime.stop_when_service_ends`) instead. It subscribes to its page only while
+per retained page; its maintenance keeps its liveness timers (`page_listing_publisher`,
+`server_lifetime.stop_when_service_ends`) instead. It subscribes to its page only while
 a tab follows the page's news (`serving/news.py`), and waits on that from its serving
 loop (`changed`).
 
 Native watches are rationed among every program the user runs: inotify's limits are
 per user, and macOS's fseventsd caps its streams for each process and for the whole
 system. So Leaf can't count on a native watch however few it holds. When the system
-refuses one because a limit ran out, a note names the limit, and a wait on that
+refuses one because a limit ran out, one note names the limit, and a wait on that
 directory ends every `REFUSED_LOOK_S`, so its owner compares the files it reads, as
 it does on any wake, and notices a change that much later. watchdog's polling observer
 would instead stat every file in the directory each time, and the state home's
@@ -287,6 +287,9 @@ class _Native:
         # The native observer, and the polling one, each by whether it polls.
         self.observers: dict[bool, BaseObserver] = {}
         self.handler: FileSystemEventHandler | None = None
+        # The limits this process has said it found spent. Each is the machine's, so
+        # it is said once, however many directories are refused for it.
+        self.spent: set[str] = set()
 
     def holds(self, roots: dict[Path, bool]) -> bool:
         """Whether a watch in each root's recursion mode covers the directory now at
@@ -350,12 +353,9 @@ class _Native:
                 raise
         except SystemError:
             limit = _FSEVENTS_LIMIT
-        note(
-            Finding(
-                "watch-limit",
-                values={"limit": limit, "roots": [str(path)]},
-            )
-        )
+        if limit not in self.spent:
+            self.spent.add(limit)
+            note(Finding("watch-limit", values={"limit": limit}))
         return None
 
     def _schedule(self, path: Path, recursive: bool, *, polling: bool):

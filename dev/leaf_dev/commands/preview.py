@@ -131,8 +131,7 @@ from leaf_dev.serving import STOP_SIGNALS, terminated
 TMP = ROOT / ".tmp"
 # A slot names a page directory, so its name must stay inside the root.
 SLOT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-# The idle wake-up at which a preview checks its server and owning session, as often
-# as a page's server checks its own (`server_lifetime.LOOK_S`).
+# The idle wake-up at which a preview checks its server and owning session.
 WATCH_INTERVAL_SECS = 2
 # A refused bind is retried without requiring the author to edit the page. Keep
 # starts apart while the port is occupied; repeat diagnostics only when they change.
@@ -919,16 +918,13 @@ def serve_preview(
         finally:
             note(*release())
         print(f"Watching {source} and {runtime}; feedback stays in {page}", flush=True)
-        wanted = watch_roots(watched)
         while True:
             reported = next(changes)
             if service.ended:
                 return  # the service was stopped, or the owning session ended
             if service.user and not service.running:
                 service.serve_again()
-            if reported:
-                wanted = watch_roots(watched)
-            replaced = not changes.matches(wanted)
+            replaced = not changes.matches(watch_roots(watched))
             if replaced:
                 # Native directory watches expire when their directory is
                 # removed, even if its pathname and selected inputs return.
@@ -983,7 +979,6 @@ def serve_preview(
                 changes.close()
                 changes = watch_changes(rebuilt)
             watched = rebuilt
-            wanted = watch_roots(watched)
             if service.user and not service.running:
                 # A server that died, or that `page init` could not start again,
                 # which said why. The next watcher poll is another try.

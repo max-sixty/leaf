@@ -16,6 +16,7 @@ import sys
 import threading
 import urllib.parse
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1109,6 +1110,33 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
     monkeypatch.setattr(lifetime_model, "exit_serving", exited)
     with pytest.raises(Finished):
         lifetime_model.stop_when_service_ends(page_dir)
+
+
+def test_a_deadline_that_passes_while_its_listing_is_made_is_due_at_once(
+    page_dir, monkeypatch
+):
+    """A listing names the moment its activity next changes. Where that moment passes
+    before the listing is published, nothing else would move, so the next look has to
+    fold the page again."""
+    from leaf.serving.page_listing_publisher import PageListingPublisher
+
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    publisher = PageListingPublisher(page_dir, "deadline-test")
+    fold = publisher.service.page_listing
+    folds = []
+
+    def passing():
+        listing, reading, live = fold()
+        folds.append(listing)
+        if len(folds) == 1:
+            due = datetime.now(UTC).isoformat()
+            listing["activity"]["next_transition_at"] = due
+        return listing, reading, live
+
+    monkeypatch.setattr(publisher.service, "page_listing", passing)
+    publisher.refresh()
+    publisher.refresh()
+    assert len(folds) == 2
 
 
 def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(

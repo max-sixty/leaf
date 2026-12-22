@@ -2529,8 +2529,7 @@ _TEXT = {
     # A native file watch the system refused (`file_changes`).
     "watch-limit": lambda at, v: (
         f"the system has no native file watch left ({v['limit']} is reached), so"
-        f" this process looks for changes in {', '.join(v['roots'])} once a second"
-        " instead"
+        " this process hears of some changes up to a few seconds late"
     ),
     # A `leaf wait` (`session.Watch`, `session.read_watch_pass`): a server it brought
     # back or could not, and why it ended. A prompt hook that could not serve a

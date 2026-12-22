@@ -15,10 +15,12 @@ from typing import Any
 import pytest
 from interact_support import (
     FLOW_PAGE,
+    STATED_TIMEOUT,
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
     append_command,
+    claim_page,
     continued,
     declare_data_input,
     delivered,
@@ -52,6 +54,7 @@ from leaf.records.authored_checks.source import check_source
 from leaf.records.render_reading import read_reading
 from leaf.records.revisioning import activate_source
 from leaf.serving import handover_pass as handover_pass_model
+from leaf.serving.page_listing_publisher import PageListingPublisher
 from leaf.serving.served_state.context import read_page
 from leaf.source.revision_artifact import read_artifact
 
@@ -186,17 +189,31 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     assert len(pass_page.reads) == 2
 
 
-def test_a_reading_starts_once_the_page_moves_and_its_save_has_stood(
+def test_a_waiting_server_reads_once_its_listing_hears_the_handover(
     pass_page, monkeypatch
 ):
-    """The pass sleeps until it hears that the page or its session moved, as the turn's
-    close moves it, and then until the save has stood, with nothing else to wake it."""
+    """Between looks the pass sleeps, with no clock of its own: the listing publisher
+    wakes it as the turn's close moves the session, and it then waits out the save's
+    quiet."""
     monkeypatch.delenv(handover_pass_model.VARIABLE, raising=False)
     monkeypatch.setattr(handover_pass_model, "QUIET_S", 0.5)
+    publisher = PageListingPublisher(pass_page.dir, "fixture-server")
     write_unread(pass_page.dir, "Said")
-    threading.Thread(target=pass_page.passes.run, daemon=True).start()
+    look, looked = pass_page.passes.look, threading.Event()
+
+    def observed():
+        try:
+            return look()
+        finally:
+            looked.set()
+
+    monkeypatch.setattr(pass_page.passes, "look", observed)
+    threading.Thread(
+        target=pass_page.passes.run, args=(publisher.moved,), daemon=True
+    ).start()
+    assert looked.wait(STATED_TIMEOUT)
     sessions_model.close_session_turn("s1")
-    pass_page.passes.moved()
+    publisher.refresh()
     wait_for(lambda: pass_page.reads, bool, failure="no reading followed the handover")
 
 
@@ -282,11 +299,16 @@ def test_saves_with_no_turn_open_wait_until_the_version_stands(pass_page, monkey
     assert len(pass_page.reads) == 1
 
 
-def test_a_page_nobody_holds_has_nobody_to_tell(pass_page):
+def test_a_page_nobody_holds_waits_for_a_session_to_tell(pass_page):
+    """The session that takes up a page hears of the revision nobody was there to hear
+    of, though taking it moves none of the page's source."""
     save(pass_page.dir, "after the session")
     sessions_model.end_session("s1")
     pass_page.passes.look()
     assert pass_page.reads == []
+    claim_page(pass_page.dir)
+    pass_page.passes.look()
+    assert len(pass_page.reads) == 1
 
 
 def test_a_page_its_agent_closed_has_nobody_to_tell(pass_page):

@@ -224,6 +224,20 @@ def _overdue(activity: dict) -> int:
     )
 
 
+def test_a_registry_record_rewritten_in_place_is_read_again():
+    """Claude Code rewrites a session's status in place, and `busy` is as long as
+    `idle`, so a record is read again even where its size and modification time stay."""
+    registry = claude_code_model.claude_code_sessions()
+    registry.mkdir(parents=True, exist_ok=True)
+    record = registry / "1.json"
+    record.write_text(json.dumps({"sessionId": "s1", "status": "busy"}))
+    before = record.stat()
+    assert [r["status"] for r in claude_code_model.claude_code_registry()] == ["busy"]
+    record.write_text(json.dumps({"sessionId": "s1", "status": "idle"}))
+    os.utime(record, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert [r["status"] for r in claude_code_model.claude_code_registry()] == ["idle"]
+
+
 def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pid):
     """Claude Code publishes each session's live status in its session registry,
     dated by its last change: `idle` (or `shell`, with a background command) once no

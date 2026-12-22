@@ -1371,7 +1371,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     source_path = named_source("code-comparison")
     source = source_path.read_text(encoding="utf-8")
     page = open_page(browser, live_url(serve(source_path)))
-    page.get_by_role("tab", name="Comment on the reader").click()
+    page.get_by_role("tab", name="Comment on the code").click()
     page.locator("#target-reader-heading").scroll_into_view_if_needed()
     page.keyboard.press("l")
     page.locator("#target-reader-heading").click()
@@ -1400,7 +1400,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     assert not [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
-    revised = source.replace("Reader sample", "Revised reader treatment")
+    revised = source.replace("Code sample", "Revised reader treatment")
     stamp = stamp_page(serve.page_dir, revised, "Align the reader treatment")
     wait_for_revision(page, stamp["revision"])
     expect(page.locator("#target-reader-heading")).to_have_text(
@@ -1684,7 +1684,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
     preset replaced."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     playground = page.locator("#shadow-playground")
-    presets = playground.get_by_role("group", name="Scale presets")
+    presets = playground.get_by_role("group", name="Start from")
     soft, deep, flat = (
         presets.get_by_role("button", name=name, exact=True)
         for name in ("Soft", "Deep", "Flat")

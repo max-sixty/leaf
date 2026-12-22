@@ -3785,7 +3785,7 @@ def page_end(page: Page) -> None:
 
 def code_reader_feedback(page: Page) -> None:
     """The built reader and the place where its author receives design feedback."""
-    page.get_by_role("tab", name="Comment on the reader").click()
+    page.get_by_role("tab", name="Comment on the code").click()
     settle(page)
     page.locator("#code-reader-feedback").scroll_into_view_if_needed()
 

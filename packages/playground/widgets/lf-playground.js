@@ -86,6 +86,7 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { holdsSecret } from "/runtime/lib/secret-field.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -106,7 +107,10 @@ const ONE_PRESS = [
   'label:has(> input:is([type="checkbox"], [type="radio"]))',
   'input:is([type="checkbox"], [type="radio"], [type="range"])',
 ].join(", ");
-const UNHELD = new Set(["button", "submit", "reset", "image", "file", "password"]);
+const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
+// Whether a field's words never leave it, by its `type` and `autocomplete`.
+const unheld = (type = "", autocomplete = "") =>
+  UNHELD.has(type.toLowerCase()) || holdsSecret(type, autocomplete);
 const TYPED = new Set(["text", "search", "url", "email", "tel"]);
 // What a press on a reset button does instead of the author's words for it.
 const UNDO_CHANGES = "Undo changes";
@@ -479,8 +483,8 @@ const isOutside = (node               )          =>
 
 const holdsValue = (node               )          =>
   node.tag === "select" ||
-  node.tag === "textarea" ||
-  (node.tag === "input" && !UNHELD.has(attrOf(node, "type")));
+  (["input", "textarea"].includes(node.tag) &&
+    !unheld(node.attrs.type, node.attrs.autocomplete));
 const isField = (node               )          =>
   Boolean(node.attrs.name) && holdsValue(node);
 
@@ -1144,17 +1148,22 @@ const namesIn = (host             , form                        ) =>
 /** The button Enter presses. */
 const submitOf = (host             ) => submitsOf(host)[0];
 
-// A field its author wrote for a password stays one whatever type a script gives it.
-const holdsPassword = (control              ) =>
-  drawnFrom(control)?.attrs.type?.toLowerCase() === "password";
+// A field its author wrote for a secret stays one whatever a script makes of it.
+const sendsNothing = (control              ) => {
+  if (control instanceof HTMLSelectElement) return false;
+  const { type, autocomplete } = drawnFrom(control)?.attrs ?? {};
+  return (
+    unheld(control.type, control.getAttribute("autocomplete") ?? "") ||
+    holdsSecret(type, autocomplete)
+  );
+};
 
 function fieldControls(host             ) {
   const sent = submitOf(host)?.form;
   const listed = formsOf(host).flatMap((form) =>
     elementsIn(form)
       .filter(isControl)
-      .filter(({ name, type }) => name && !UNHELD.has(type))
-      .filter((control) => !holdsPassword(control)),
+      .filter((control) => control.name && !sendsNothing(control)),
   );
   const names = new Set(
     listed.flatMap(({ name, form }) => (form === sent ? [name] : [])),

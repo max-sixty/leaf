@@ -19,10 +19,11 @@ handler's `preventDefault()` doesn't. The example of `lf-playground` sends:
 
 `values` holds the enabled, named fields of that form, an empty one as `""`, or as
 `null` for a number or a radio group with none picked. A lone checkbox is `true` or
-`false`, in CSS and presets too, and a multiple choice or a repeated name is a list.
-`changed` lists the fields that differ from your markup, a script's values included. It
-doesn't say what the reader decided: go ahead with the others and name them in your
-reply. Where you need a decision on each row, write radio buttons with none picked.
+`false`, in CSS and presets too, and a multiple choice or several boxes of one name are
+a list. `changed` lists the fields that differ from your markup, a script's values
+included. It doesn't say what the reader decided: go ahead with the others and name them
+in your reply. Where you need a decision on each row, write radio buttons with none
+picked.
 
 A button with no `name` gives its place to Undo, and Leaf says that you have it, until
 something changes. Where one press decides, make each answer a button with the same

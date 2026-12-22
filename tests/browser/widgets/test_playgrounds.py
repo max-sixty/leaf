@@ -1097,6 +1097,35 @@ def test_a_change_from_another_tab_leaves_the_words_being_typed(
     expect(instead).to_have_value("Two big trays")
 
 
+def test_a_script_may_clear_what_the_user_picked_as_they_press_a_preset(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Trip",
+                """<h1>Trip</h1><lf-playground id="trip" label="Where?"><form id="trip-form">
+<label>Country <input name="country" value="France"></label>
+<label>City <input name="city"></label>
+<lf-playground-preset id="japan" label="Go to Japan"><lf-playground-setting for="country"
+ value="Japan"></lf-playground-setting></lf-playground-preset>
+<button>Go there</button></form></lf-playground><script>
+  const { country, city } = document.getElementById("trip-form").elements;
+  country.addEventListener("input", () => { if (city.value) city.value = ""; });
+</script>""",
+            )
+        ),
+    )
+    page.get_by_label("City").fill("Paris")
+    page.get_by_role("button", name="Go to Japan").click()
+    expect(page.get_by_label("Country")).to_have_value("Japan")
+    with sending(page, "the trip"):
+        page.get_by_role("button", name="Go there").click()
+    assert actions(serve.page_dir)[-1]["detail"]["values"] == {
+        "country": "Japan",
+        "city": "",
+    }
+
+
 def test_a_choice_names_the_fields_that_differ_from_the_page(browser, serve):
     """The agent can tell the proposals the user left alone from those they changed. Each
     send is compared with the page, not with the send before it."""
@@ -2811,7 +2840,8 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
 
 def test_on_me_and_the_digits_send_only_what_the_form_would(browser, serve):
     """A button the page has disabled answers from nowhere, and a form that a field
-    elsewhere on the page has joined with a value is answered on the page."""
+    elsewhere on the page has joined with a value, or that needs a tick, is answered on
+    the page."""
     page = open_page(
         browser,
         serve(
@@ -2824,15 +2854,21 @@ def test_on_me_and_the_digits_send_only_what_the_form_would(browser, serve):
   <button name="act" value="wait">Wait</button></form></lf-playground>
 <lf-playground id="later" label="Delay it?"><form id="later-form">
   <button name="act" value="delay">Delay</button></form></lf-playground>
+<lf-playground id="read" label="Agree it?"><form>
+  <label><input type="checkbox" required> I have read it</label>
+  <button name="act" value="agree">Agree</button></form></lf-playground>
 <script>document.getElementById("yes").disabled = true;</script>""",
             )
         ),
     )
+    # What the author hears of the box, which has no name on purpose.
+    consume_browser_errors(page, "which has no name")
     card = open_on_me(page).locator(".lf-fp-on-item")
     answers = ".lf-fp-answer"
     expect(card.filter(has_text="Ship it?").locator(answers)).to_have_text(["Wait"])
-    expect(card.filter(has_text="Delay it?")).to_have_count(1)
-    expect(card.filter(has_text="Delay it?").locator(answers)).to_have_count(0)
+    for asked in ("Delay it?", "Agree it?"):
+        expect(card.filter(has_text=asked)).to_have_count(1)
+        expect(card.filter(has_text=asked).locator(answers)).to_have_count(0)
     page.keyboard.press("Escape")
     page.locator("#ship").get_by_role("button", name="Wait").focus()
     page.keyboard.press("1")
@@ -3026,6 +3062,12 @@ def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
     # Undo is narrower than the button, so the second click of two lands beside it. A key
     # held on Undo takes the answer back once.
     past_a_double_press(page)
+    rest.focus()
+    page.keyboard.down("Tab")
+    page.keyboard.down("Tab")
+    page.keyboard.up("Tab")
+    expect(back).not_to_be_focused()
+    back.focus()
     page.keyboard.down("Enter")
     page.keyboard.down("Enter")
     save = page.get_by_role("button", name="Save scale")

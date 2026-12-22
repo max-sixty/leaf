@@ -1020,19 +1020,17 @@ function wayBack(props: Props, model: Model, names: readonly string[]) {
     return { says: UNDO_RESET, to: cleared };
   const recorded = recordedChoice(props.state);
   if (!recorded || settled(props)) return null;
-  const { values: sent } = recorded;
-  const held = fields.filter(
-    (field) =>
-      field.sent && names.includes(field.name) && holds(field, sent[field.name]),
+  const sent = Object.fromEntries(
+    fields.flatMap((field) =>
+      field.sent &&
+      names.includes(field.name) &&
+      Object.hasOwn(recorded.values, field.name)
+        ? [[field.name, fitted(field, recorded.values[field.name])]]
+        : [],
+    ),
   );
-  return held.some(({ name }) => !same(sent[name], values[name]))
-    ? {
-        says: UNDO_CHANGES,
-        to: picked(
-          sent,
-          held.map(({ name }) => name),
-        ),
-      }
+  return Object.entries(sent).some(([name, value]) => !same(value, values[name]))
+    ? { says: UNDO_CHANGES, to: sent }
     : null;
 }
 
@@ -1197,8 +1195,9 @@ type ShowArgs = typeof ShowArgs.Type;
 type Hearing = Readonly<{
   signal: AbortSignal;
   send: (message: Msg) => void;
-  /** Hears that the user typed or picked in a field. */
-  typed: (control: FieldControl) => void;
+  /** Hears that the user set a field, or pressed a preset, which a page's script may
+   *  answer by clearing one. */
+  typed: (control: FieldControl | null) => void;
   /** Reads the form, and tells the model what the user or a page script changed. */
   look: () => void;
   instruction: () => string;
@@ -1289,6 +1288,7 @@ const hearing = (
         const { target, timeStamp } = event;
         if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
         if (!ours(event)) return;
+        if (target.closest(".lf-playground-preset")) typed(null);
         const soon = timeStamp - last.at < DOUBLE_MS;
         const sends = !!target.closest(`[${STANDING}]`);
         if (!sends && !target.closest(`[${PLACED}] button`)) {
@@ -1311,6 +1311,7 @@ const hearing = (
       const { target } = event;
       if (
         event.repeat &&
+        (event.key === "Enter" || event.key === " ") &&
         target instanceof Element &&
         target.closest(`[${STANDING}], [${PLACED}] button`)
       )
@@ -1642,12 +1643,14 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
                 ?.offsetWidth ?? 0,
             labels: submits.map(labelOn),
             shut: submits.map((button) => !enabled(button)),
-            startsEmpty: readForm(host, reported).every(
-              ({ field: { sent, initial }, controls }) =>
-                !sent ||
-                (!words(initial === false ? null : initial) &&
-                  !controls.some((control) => control.required)),
-            ),
+            startsEmpty:
+              readForm(host, reported).every(
+                ({ field: { sent, initial } }) =>
+                  !sent || !words(initial === false ? null : initial),
+              ) &&
+              !(submits[0]?.form ? elementsIn(submits[0].form) : []).some((each) =>
+                each.matches(":required"),
+              ),
           }),
         );
       };
@@ -1681,7 +1684,7 @@ const showing = (host: HTMLElement, args: ShowArgs, changes: Stream.Stream<ShowA
             ? hearing(host, {
                 signal,
                 send,
-                typed: ({ name }) => typed.add(name),
+                typed: (control) => (control ? typed.add(control.name) : typed.clear()),
                 look,
                 telling: () => telling,
                 focusedSample: () => latest.focusedSample,

@@ -348,6 +348,11 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 
 
+// The drawing a part such as a chart's point belongs to (`side-drawing`), or `about`
+// itself where it is no drawing's part.
+export const drawingOf = (about         ) =>
+  visualOwner(about, { unclaimed: false })?.element ?? about;
+
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
@@ -359,7 +364,7 @@ export function attachmentClearance(
 )                                                 {
   if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
-  const drawing = visualOwner(about, { unclaimed: false })?.element ?? about;
+  const drawing = drawingOf(about);
   const [subject, row] = drawing === about ? [target, point] : [drawing, about];
   const clips = new Map();
   const shown = union(

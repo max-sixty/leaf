@@ -21,9 +21,22 @@
    the thread is drawn with, which is one place with it (destination.ts, `threadHere`): a
    card beside the words it is about, a seat under a diff's line. From there it answers
    at the page's `card` place (key-reading.ts, `PLACES`), after the scopes around the
-   user, as a thread drawn beside their place stands after what they are on. */
-import { Atom, Equal, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+   user, as a thread drawn beside their place stands after what they are on. Which
+   thread that is the keys read from where the user is among the threads (`ThreadsHere`),
+   the same reading `c` writes to the thread's reply from
+   (annotations/composing/comment-destination.js). */
+import {
+  Atom,
+  Context,
+  Effect,
+  Equal,
+  Html,
+  Layer,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { randomId } from "../../base/ids.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
@@ -42,7 +55,7 @@ import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { questionScope, threadAskedQuestions } from "../../state/work/source.js";
 import { questionAt } from "../current-target.js";
 import { placedThread } from "./placement.js";
-
+import { createStateAtom,               } from "../../base/state-atom.js";
 
 
 const TITLE = "In a thread";
@@ -85,20 +98,42 @@ export const drawingScopes = (names        , question               ) =>
 // Where the user stands with a thread drawn beside them
 // ---------------------------------------------------------------------------
 
-// The thread drawn with the place the user stands at, as the thread's destinations read
-// it (destination.ts, `threadHere`), and each drawing's element by its thread scope.
-let threadAtPlace                                    = () => null;
+/** Where the user is among the page's threads, the thread opening's readings of the
+ *  place they stand at (destination.ts, `createThreadDestinations`), which the
+ *  application provides: the thread drawn there (`threadHere`), and the thread there
+ *  whether or not it is drawn (`threadAtCurrentLocation`). The keys of a drawing answer
+ *  from the first (`threadKeysLayer`), and `c` from both
+ *  (annotations/composing/comment-destination.js). */
+export class ThreadsHere extends Context.Service
+
+
+
+
+
+ ()("leaf/ThreadsHere") {}
+// The reading the keys answer from while `threadKeysLayer` stands, and each drawing's
+// element by its thread scope.
+const here = createStateAtom                                                  (null);
 const drawn = new WeakMap                 ();
-/** Read the thread drawn with the user's place from `threadHere`. */
-export const standThreadsAt = (threadHere                                   ) => {
-  threadAtPlace = threadHere;
-};
+/** The drawings' keys answer at the place the user stands from where the user is among
+ *  the threads, for as long as the document's root stands. */
+export const threadKeysLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const threads = yield* ThreadsHere;
+    yield* registered(() => {
+      here.set(threads);
+      return () => {
+        if (here.peek() === threads) here.set(null);
+      };
+    });
+  }),
+);
 /** Say which drawing's thread scope `element` stands for, as it starts to. */
 export const nameDrawing = (element         , scope        ) =>
   void drawn.set(element, scope);
 
 const besideScope = Atom.make((get) => {
-  const at = threadAtPlace(get);
+  const at = get(here.atom)?.threadHere(get) ?? null;
   return at ? (drawn.get(at) ?? null) : null;
 });
 // Whether the user stands at the place the drawing a scope names is drawn with: one

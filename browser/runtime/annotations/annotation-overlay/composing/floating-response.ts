@@ -74,6 +74,7 @@ import {
   commentReference,
   commentBoundary,
   commentPlacement,
+  drawingOf,
   windowCorner,
 } from "../comment-placement.js";
 import { railEdge, railStandsBeside } from "../margin-layout.js";
@@ -358,7 +359,7 @@ export function placeComment(boxElement: HTMLElement) {
         }
         update();
       });
-      sizes.observe(reference.contextElement);
+      sizes.observe(drawingOf(reference.contextElement));
       sizes.observe(floating);
       watchedRegion = { sizes, region: pageScroller };
       watchRegion();

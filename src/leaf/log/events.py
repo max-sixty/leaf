@@ -982,10 +982,13 @@ def restated_reading(action: dict, restated: set) -> dict | None:
     unpicked stays unpicked), and restating the widget itself leaves the set whole.
     The reading is the action without the rewritten members in its value and its
     dependencies, so it rests on them no longer, and without the answer it gave as a
-    whole. Any other decision is of what the revision rewrote, as a draft's words or a
+    whole. A child the user added stands until the revision rewrites that child. Any
+    other decision is of what the revision rewrote, as a draft's words or a
     suggestion's outcome are of the draft or the suggestion, so it no longer
     applies."""
     meaning = action["meaning"]
+    if meaning.get("creates") and meaning["unit"] not in restated:
+        return action
     if ((meaning.get("state") or {}).get("record") or {}).get("kind") != "attribute":
         return None
     value = action["detail"]["value"]
@@ -1035,8 +1038,8 @@ class InForce:
     still in force brings back the one before it, as the revision reads that one.
 
     The revision's floor reaches an action made on an earlier revision that arrives
-    after it, as from a tab still showing that revision, the same way: a set stands
-    without the rewritten members, and any other decision never comes into force.
+    after it, as from a tab still showing that revision, the same way, though admission
+    refuses one that would stand nowhere (`event_contracts.stale_decision_error`).
 
     A step reports a `Change` only where the winner moved: taking out an action
     that was not winning changes no coordinate's reading. A reached winner that still

@@ -3,13 +3,13 @@
 ## Design
 
 What would make this page exceptionally useful to the person opening it?
-Someone choosing a typeface could try each face on their own words at the
-size they’ll print them. Someone checking a service all day needs to spot
-the one thing that changed without hunting for it each time.
+Someone checking a service all day needs to spot the one thing that changed
+without hunting for it each time.
 
 Give that experience the best space on the page. Keep titles, introductions,
 callouts, and navigation compact so the first screen on desktop shows the
-main finding, visual, comparison, or decision controls. Choose type,
+main finding, visual, comparison, or decision controls. Let size, weight and
+space say what matters most, not a coloured edge on a box. Choose type,
 colour, spacing and tone that belong to the subject. A draft or screenshot can
 tell you exactly what the page must hold while leaving its whole design open.
 

@@ -87,7 +87,7 @@
    - opening the thread: the floating panel's view opening it, which shows it in the
      card the view draws (panel/thread.js, `showOpened`), or a
      package's reader changing what it shows, which shows it in the places that reader
-     draws (primary-reader.js, `release`);
+     draws (primary-reader.js, `showReaderHeld`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, a question, a link, Tab, whatever route took them (focus.js,
      `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
@@ -762,7 +762,7 @@ export type Measure = Readonly<{
  *    (null where it draws the thread as it stands), whose news is `change`;
  *  - `Released`: a gesture that takes the user to the thread shows what every place
  *    holds, or each place `places` names where it names some, as a primary reader's
- *    layout shows its own (primary-reader.js, `release`);
+ *    layout shows its own (primary-reader.js, `showReaderHeld`);
  *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
 export type PlaceNews =
   | Readonly<{

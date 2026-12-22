@@ -113,23 +113,12 @@ jobs:
           compression-level: 0
 
       # Where this fails, the deploy goes out without the live release's files and opens at
-      # once. A fork's pull request can save an artifact of any name in this repository,
-      # so only one that a run on this repository's `main` saved is deployed.
+      # once.
       - name: Carry the live release's files
         continue-on-error: true
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          live=$(curl --fail --silent --show-error --head https://leaf.page/ | tr -d '\r' | sed -n 's/^leaf-release: //p')
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site-assets-$live" --jq '
-            [.artifacts[].workflow_run
-             | select(.head_branch == "main" and .head_repository_id == .repository_id)
-            ][0].id')
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "site-assets-$live" --dir .tmp/live
-          mkdir .tmp/live-release
-          tar --zstd -xf .tmp/live/site-assets.tar.zst -C .tmp/live-release
-          uv run leaf-dev site carry .tmp/live-release
+        run: uv run leaf-dev site carry
 
       - name: Deploy public Leaf pages
         working-directory: worker

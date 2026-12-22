@@ -70,7 +70,7 @@ tar -cf "$saved/$release.tar" -C "$repo_root/.tmp/site-assets" .
 if [[ "$live" != "$release" && -f "$saved/$live.tar" ]]; then
   carried=$(mktemp -d "$repo_root/.tmp/live-release.XXXXXX")
   tar -xf "$saved/$live.tar" -C "$carried"
-  uv run --project "$repo_root" leaf-dev site carry "$carried"
+  uv run --project "$repo_root" leaf-dev site carry --tree "$carried"
 fi
 
 "$worker_root/wrangler-deploy.sh" "${deploy_arguments[@]}"

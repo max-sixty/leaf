@@ -43,8 +43,12 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A new main push replaces an earlier publish even when it is stuck before a runner starts.
-  cancel-in-progress: true
+  # A publish that has started finishes, and of those waiting GitHub keeps the newest.
+  # Cancelling the running one would ship nothing while pushes land faster than a publish
+  # takes, which on a busy day is hours. One still waiting for a runner holds the rest
+  # back; the job's timeout doesn't count that wait, so cancel it by hand if GitHub never
+  # starts it.
+  cancel-in-progress: false
 
 jobs:
   deploy-site:

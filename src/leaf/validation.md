@@ -113,8 +113,13 @@ another site can open a live page in a window or its own tab, and the page then 
 what any visit does: it marks the messages and revision it shows as read and seen, and
 records that window's size as the reader's. The other site can't read the page or post
 to it itself, since fetches, frames and form posts from another site carry no `Lax`
-cookie. Every response carries `X-Content-Type-Options: nosniff`, and the data and media
+cookie. A JSON route takes only a body declared `application/json`, which a browser
+sends to another origin only once that origin allows it, as only a live sample's routes do.
+Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image types, so neither can become a script module.
+An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+An agent's message is refused where it holds markup turbohtml's sanitizer removes under
+every policy (`message-markup`).
 
 ## Browser validation
 

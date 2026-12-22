@@ -34,7 +34,12 @@ from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.serving import media as media_model
-from leaf.source.render_probes import HANDOVER_DEADLINE_MS, rendered, wait_until_ready
+from leaf.source.render_probes import (
+    HANDOVER_DEADLINE_MS,
+    RENDER_VIEWPORT,
+    rendered,
+    wait_until_ready,
+)
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -389,6 +394,293 @@ plot.fillRect(0, 0, 30, 20);
     ) != page.locator("#sample-code code").evaluate(
         "code => getComputedStyle(code).color"
     )
+
+
+def test_an_export_without_scripts_shows_every_tab_and_card(browser, serve, tmp_path):
+    """Nothing in the default file can open another tab or card, so it shows them all, one
+    after another under their names, each with what its content draws once shown, and
+    leaves out the controls that would have opened them. A view the page shuts again while
+    the file is being drawn shows too."""
+    card = (
+        '<lf-group id="{0}" label="{1}"><h3>{1}</h3><lf-options id="{0}-pick">'
+        '<lf-option id="{0}-yes">Yes, {0}</lf-option>'
+        '<lf-option id="{0}-no">No, {0}</lf-option></lf-options></lf-group>'
+    )
+    serve(
+        leaf_page(
+            "Every view",
+            '<h1>Every view</h1><section><lf-tabs id="plans">'
+            '<lf-tab id="redis" label="Keep Redis"><p>No new service.</p></lf-tab>'
+            '<lf-tab id="postgres" label="Move to Postgres">'
+            '<lf-chart id="load"><pre>{ariaLabel: "Load by plan", '
+            "marks: [Plot.barY([1, 3, 2])]}</pre></lf-chart></lf-tab>"
+            '<lf-tab id="later" label="Decide later"><p id="late">Not drawn</p></lf-tab>'
+            "</lf-tabs></section>"
+            '<lf-tabs id="queue" list="side">'
+            '<lf-tab id="canary" label="Canary" group="Noise"><p>Mute it.</p></lf-tab>'
+            '<lf-tab id="lag" label="Export lag" group="Real"><p>Keep it.</p></lf-tab>'
+            "</lf-tabs>"
+            f'<lf-deck id="deck">{card.format("store", "Which store?")}'
+            f"{card.format('notes', 'Post the notes?')}</lf-deck>",
+            head='<script type="module" src="/page/draw.js"></script>',
+        ),
+        page_files={
+            "draw.js": """
+const late = document.querySelector("#late");
+new ResizeObserver(() => {
+  if (!late.offsetWidth) return;
+  late.textContent = "Drawn on showing";
+  late.closest("lf-tab").hidden = true;
+}).observe(late);
+""",
+        },
+    )
+    out = tmp_path / "views.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    for words in (
+        "No new service.",
+        "Drawn on showing",
+        "Mute it.",
+        "Keep it.",
+        "Yes, store",
+        "Yes, notes",
+    ):
+        expect(page.get_by_text(words, exact=True)).to_be_visible()
+    chart = page.locator("#load svg[role=img]")
+    expect(chart).to_be_visible()
+    assert (
+        chart.bounding_box()["width"]
+        == page.locator("#postgres").bounding_box()["width"]
+    )
+    # Chromium reads the strings of one name back joined, and other engines apart.
+    assert page.locator("lf-tab").evaluate_all(
+        "tabs => tabs.map((tab) => getComputedStyle(tab, '::before').content"
+        ".replaceAll('\" \"', ''))"
+    ) == [
+        '"Keep Redis"',
+        '"Move to Postgres"',
+        '"Decide later"',
+        '"Noise · Canary"',
+        '"Real · Export lag"',
+    ]
+    expect(page.locator("[role=tab], .lf-tabbar, .lf-deck-bar")).to_have_count(0)
+
+
+def test_an_export_without_scripts_opens_views_and_shuts_folds_inside_each_other(
+    browser, serve, tmp_path
+):
+    """However views and disclosures nest, the default file shows every view and leaves
+    each disclosure as the page had it, for its reader to open."""
+    serve(
+        leaf_page(
+            "Nesting",
+            "<h1>Nesting</h1><details><summary>Regions</summary>"
+            '<lf-tabs id="regions">'
+            '<lf-tab id="eu" label="Europe"><p>Europe words.</p></lf-tab>'
+            '<lf-tab id="us" label="America"><p>America words.</p></lf-tab>'
+            '</lf-tabs></details><section><lf-tabs id="outer">'
+            '<lf-tab id="plan" label="Plan"><p>Plan words.</p></lf-tab>'
+            '<lf-tab id="rest" label="Rest">'
+            "<details><summary>Aside</summary><p>Aside words.</p></details>"
+            '<lf-tabs id="inner">'
+            '<lf-tab id="before" label="Before"><p>Before words.</p></lf-tab>'
+            '<lf-tab id="after" label="After"><p>After words.</p></lf-tab></lf-tabs>'
+            '<lf-deck id="deck">'
+            '<lf-group id="one" label="One?"><p>First card.</p></lf-group>'
+            '<lf-group id="two" label="Two?"><p>Second card.</p></lf-group></lf-deck>'
+            "</lf-tab></lf-tabs></section>",
+        )
+    )
+    out = tmp_path / "nesting.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+
+    def seen(*words):
+        for word in words:
+            expect(page.get_by_text(word, exact=True)).to_be_visible()
+
+    seen("Plan words.", "Before words.", "After words.", "First card.", "Second card.")
+    for summary, inside in (
+        ("Regions", ("Europe words.", "America words.")),
+        ("Aside", ("Aside words.",)),
+    ):
+        for word in inside:
+            expect(page.get_by_text(word, exact=True)).to_be_hidden()
+        page.get_by_text(summary, exact=True).click()
+        seen(*inside)
+
+
+def test_an_export_without_scripts_keeps_a_page_whose_own_script_failed(
+    browser, serve, tmp_path
+):
+    """An error in the page's own script leaves the rest of the page working, so the
+    default file holds the page as Leaf drew it."""
+    serve(
+        leaf_page(
+            "Broken script",
+            '<h1>Broken script</h1><section><lf-tabs id="plans">'
+            '<lf-tab id="a" label="First"><p>First words.</p></lf-tab>'
+            '<lf-tab id="b" label="Second"><p>Second words.</p></lf-tab></lf-tabs></section>',
+            head='<script type="module" src="/page/broken.js"></script>',
+        ),
+        page_files={"broken.js": 'throw new Error("the page\'s own");'},
+    )
+    out = tmp_path / "broken.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    expect(page.get_by_text("Second words.", exact=True)).to_be_visible()
+
+
+def test_an_export_without_scripts_is_written_after_its_last_redraw(
+    browser, serve, tmp_path
+):
+    """What measures its own room, as a chart does, shows the room it has in the default
+    file, where a tab draws no box. A redraw can come as late as the machine is busy, so
+    here none comes once the file is being written."""
+    serve(
+        leaf_page(
+            "Measured",
+            '<h1>Measured</h1><section><lf-tabs id="plans">'
+            '<lf-tab id="a" label="First"><p>First words.</p></lf-tab>'
+            '<lf-tab id="b" label="Second"><p id="room"></p></lf-tab></lf-tabs></section>',
+            head='<script type="module" src="/page/measure.js"></script>',
+        ),
+        page_files={
+            "measure.js": """
+const room = document.querySelector("#room");
+let writing = false;
+new ResizeObserver(() => {
+  if (!writing) room.textContent = String(room.offsetWidth);
+}).observe(room);
+const exporter = globalThis.__leafStaticExport;
+const write = exporter?.document;
+if (exporter) exporter.document = () => {
+  writing = true;
+  return write();
+};
+""",
+        },
+    )
+    out = tmp_path / "measured.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(
+        java_script_enabled=False, viewport=RENDER_VIEWPORT
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    room = page.locator("#room")
+    expect(room).to_have_text(str(room.evaluate("room => room.offsetWidth")))
+
+
+def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
+    browser, serve, tmp_path
+):
+    """The default file shows every tab, so a contents list in one stands at that tab's top
+    rather than over the other tabs' lists. The page's own list stays the map beside the
+    column, each marker at its heading's place on the page as the file lays it out."""
+
+    def tab(name, heights):
+        return (
+            f'<lf-tab id="{name}" label="{name.title()}"><lf-toc id="{name}-list"></lf-toc>'
+            + "".join(
+                f'<h2 id="{name}-{at}">{name.title()} {at}</h2>'
+                f'<div style="height: {height}px"></div>'
+                for at, height in enumerate(heights)
+            )
+            + "</lf-tab>"
+        )
+
+    serve(
+        leaf_page(
+            "Lists",
+            '<h1 id="top">Lists</h1><lf-toc id="page-list"></lf-toc>'
+            f'<lf-tabs id="tabs" flow="page">{tab("plan", (500, 900))}'
+            f"{tab('cost', (700, 600))}</lf-tabs>",
+        )
+    )
+    out = tmp_path / "lists.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    page = browser.new_context(
+        java_script_enabled=False, viewport=RENDER_VIEWPORT
+    ).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    expect(page.locator("#page-list")).to_have_css("position", "fixed")
+    for name in ("plan", "cost"):
+        listed = page.locator(f"#{name}-list")
+        expect(listed).to_have_css("position", "static")
+        assert (
+            page.locator(f"#{name}").bounding_box()["y"]
+            < listed.bounding_box()["y"]
+            < page.locator(f"#{name}-0").bounding_box()["y"]
+        )
+    off = page.evaluate("""() => {
+      const main = document.querySelector("main");
+      const top = (el) => el.getBoundingClientRect().top;
+      const start = top(document.querySelector("#top"));
+      const end = top(main) + main.scrollHeight - parseFloat(getComputedStyle(main).paddingBottom);
+      const track = document.querySelector("#page-list .lf-toc-rows").offsetHeight;
+      const markers = document.querySelectorAll("#page-list .lf-toc-marker");
+      return [...document.querySelectorAll("h1, h2")].map((heading, at) => Math.abs(
+        parseFloat(markers[at].style.getPropertyValue("--lf-toc-at"))
+          - ((top(heading) - start) / (end - start)) * track));
+    }""")
+    assert len(off) == 5 and max(off) < 2, off
+
+
+def test_an_export_without_scripts_links_its_contents_to_every_heading(
+    browser, serve, tmp_path
+):
+    """A contents link reaches its heading in the default file whether or not the author
+    gave an id to the heading or to what it titles, though no script is left to scroll
+    there."""
+    filler = '<div style="height: 1500px"></div>'
+    shapes = {
+        "Named": '<h2 id="heading-1">Named</h2>',
+        "Unnamed": "<h2>Unnamed</h2>",
+        "Grouped": "<hgroup><p>An eyebrow</p><h2>Grouped</h2></hgroup>",
+        "Named in a group": '<hgroup><h2 id="own">Named in a group</h2></hgroup>',
+        "In a named section": '<section id="part"><h2>In a named section</h2></section>',
+        "In a section": "<section><h2>In a section</h2></section>",
+        "Grouped in a section": "<section><hgroup><h2>Grouped in a section</h2></hgroup></section>",
+        "In a header": "<header><h2>In a header</h2></header>",
+    }
+    serve(
+        leaf_page(
+            "Contents",
+            '<hgroup><p>Reference</p><h1>Contents</h1></hgroup><lf-toc id="toc"></lf-toc>'
+            + "".join(shape + filler for shape in shapes.values())
+            + '<lf-tabs id="tabs" flow="page"><lf-tab id="a" label="First">'
+            f"<h2>In a tab</h2>{filler}</lf-tab>"
+            '<lf-tab id="b" label="Second"><hgroup><h2>Grouped in a tab</h2></hgroup>'
+            f'{filler}</lf-tab></lf-tabs><lf-deck id="deck">'
+            f"<section><p>First card.</p>{filler}</section>"
+            f"<section><hgroup><p>An eyebrow</p><h2>Grouped in a card</h2></hgroup>{filler}"
+            "</section></lf-deck>",
+        )
+    )
+    out = tmp_path / "contents.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+
+    context = browser.new_context(
+        java_script_enabled=False, viewport={"width": 390, "height": 800}
+    )
+    for name in (*shapes, "In a tab", "Grouped in a tab", "Grouped in a card"):
+        page = context.new_page()
+        page.goto(out.as_uri(), wait_until="load")
+        expect(page.locator('lf-toc a[href="#"]')).to_have_count(0)
+        page.locator("lf-toc summary").click()
+        page.get_by_role("link", name=name, exact=True).click()
+        heading = page.get_by_role("heading", name=name, exact=True)
+        expect(heading).to_be_in_viewport()
+        assert heading.bounding_box()["y"] < 200
 
 
 def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_path):

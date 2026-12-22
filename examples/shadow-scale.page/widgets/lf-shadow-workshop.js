@@ -10,9 +10,9 @@ const DEFAULT_SCALE = {
   overlay: [L(0, 2, 3, 0, 8), L(0, 7, 6, 0, 8), L(0, 15, 8, 0, 8), L(0, 26, 10, 0, 8)],
 };
 const LEVELS = [
-  ["resting", "Resting", "Stationary surfaces"],
-  ["raised", "Raised", "Interactive planes"],
-  ["overlay", "Overlay", "Transient surfaces"],
+  ["resting", "Resting", "Cards on the page"],
+  ["raised", "Raised", "Cards under the pointer"],
+  ["overlay", "Overlay", "Menus and dialogs"],
 ];
 const SLIDERS = [
   ["x", "Horizontal", -20, 20],
@@ -88,10 +88,8 @@ const cardView = (h, boxShadow) =>
     .class("decision-card")
     .style({ boxShadow })
     .children(
-      h.span.class("decision-card__eyebrow").children("Decision"),
-      h.p
-        .class("decision-card__title")
-        .children("A shared decision stays close to the work."),
+      h.span.class("decision-card__eyebrow").children("Question"),
+      h.p.class("decision-card__title").children("Move the team’s stand-up to 10:00?"),
       h.div.class("decision-card__meta").children(h.span, h.span),
     );
 
@@ -191,8 +189,8 @@ const ShadowWorkshop = Html.component({
           .attr("data-lf-said", "")
           .children(
             h.div.children(
-              h.div.class("ws-eyebrow").children("Elevation"),
-              h.h3.class("ws-title").children("Shadow scale"),
+              h.div.class("ws-eyebrow").children("Preview"),
+              h.h3.class("ws-title").children("Three heights"),
             ),
             h.div.class("ws-stage-levels").children(
               LEVELS.map(([key, name, role]) =>
@@ -247,7 +245,7 @@ const ShadowWorkshop = Html.component({
               .attr("role", "group")
               .attr("aria-labelledby", "ws-presets-label")
               .children(
-                h.span.attr("id", "ws-presets-label").children("Scale presets"),
+                h.span.attr("id", "ws-presets-label").children("Start from"),
                 PRESETS.map((preset) =>
                   h.button
                     .key(preset.name)

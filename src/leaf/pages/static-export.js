@@ -9,10 +9,18 @@
    reader can still open one: a <details> by its summary, the other by the browser's
    find-in-page. So the file holds what each fold draws once open, such as a collapsed
    diff file's lines. Unfolding sets the fold's own state and fires no `beforematch`, so
-   no widget moves its selection. A tab not shown is plain `hidden`, which no reader of
-   the file can open, so it stays as it is.
-   Refolding puts each fold back as it was and lets the page answer, so a control that
-   shows whether folds are open, such as a diff's expand-all, says what it said.
+   no widget moves its selection.
+   Refolding puts each fold back as it was, gives the page the file's layout, and lets the
+   page answer, so a control that shows whether folds are open, such as a diff's
+   expand-all, says what it said.
+
+   A view an author wrote that isn't shown, such as an unopened tab or a deck's later
+   card, is plain `hidden`, and only a script opens it. So the file shows every view, and
+   reads as a page the runtime can't run in does (`fault`, prepaint.ts): the root isn't
+   marked interactive, and each sheet lays its widget out as it does there, the views one
+   after another under their names and a gloss's explanation beside its phrase. What
+   would have opened a view is left out. A view a widget made for itself, such as a text
+   document's Source, holds the same words as the one shown, so it stays shut.
 
    The file keeps what the runtime drew and leaves out what only a script can work:
    Leaf's chrome, every script and inline handler, the key shortcuts elements name, and
@@ -73,9 +81,26 @@
   // named <details> group does.
   /** @type {Map<Element, {open: boolean, hidden: string | null}>} */
   const folds = new Map();
+  // Every view an author wrote, which `unfold` opens so that it draws what it holds. It is
+  // seen once, as a fold is. The page's scripts run until the file is written, so
+  // `serialize` opens each again, whatever shut it.
+  /** @type {Set<Element>} */
+  const views = new Set();
+  /** @param {Element} view */
+  function openView(view) {
+    view.removeAttribute("hidden");
+    view.removeAttribute("inert");
+  }
   async function unfold() {
     let opened = 0;
-    for (const tree of trees())
+    for (const tree of trees()) {
+      for (const view of tree.querySelectorAll("[data-lf-view]")) {
+        if (views.has(view)) continue;
+        if (view.closest("[data-lf-views]")?.hasAttribute("data-lf-gen")) continue;
+        views.add(view);
+        if (view.hasAttribute("hidden")) opened++;
+        openView(view);
+      }
       for (const fold of tree.querySelectorAll('details, [hidden="until-found"]')) {
         if (folds.has(fold)) continue;
         const open = fold instanceof HTMLDetailsElement && fold.open;
@@ -89,15 +114,26 @@
           opened++;
         }
       }
+    }
     await nextRendering();
     return opened;
   }
+  // What stands in the page and only a script can work: the Leaf icon's seat, and what a
+  // view holder draws to open one of its views.
+  const IDLE = "lf-leaf-icon, [data-lf-views] > [data-lf-offer]";
   async function refold() {
     for (const [fold, { open, hidden }] of folds) {
       if (fold instanceof HTMLDetailsElement) fold.open = open;
       if (hidden === null) fold.removeAttribute("hidden");
       else fold.setAttribute("hidden", hidden);
     }
+    // The page takes the file's layout here, so what measures itself, such as a chart or a
+    // contents map, settles in it before `document` reads the page. A page that started
+    // after reporting an error keeps `data-lf-startup-error`, which without the mark would
+    // say it couldn't start (prepaint.ts), so that goes too.
+    for (const idle of document.querySelectorAll(IDLE)) idle.setAttribute("hidden", "");
+    for (const mark of ["data-lf-interactive", "data-lf-startup-error"])
+      document.documentElement.removeAttribute(mark);
     await nextRendering();
   }
 
@@ -208,7 +244,7 @@
       files.map(([path, url]) => [url, path.slice(path.lastIndexOf("/") + 1)]),
     );
     for (const node of document.querySelectorAll(
-      ".lf-chrome, body [data-lf-runtime], lf-leaf-icon",
+      `.lf-chrome, body [data-lf-runtime], ${IDLE}`,
     ))
       node.remove();
     markHighlights();
@@ -246,11 +282,13 @@
     }
     const html = document.documentElement;
     const roots = shown.filter((tree) => tree instanceof ShadowRoot);
-    const serialize = () =>
-      `<!doctype html><html${Array.from(
+    const serialize = () => {
+      views.forEach(openView);
+      return `<!doctype html><html${Array.from(
         html.attributes,
         ({ name, value }) => ` ${name}=${quoted(value)}`,
       ).join("")}>${html.getHTML({ shadowRoots: roots })}</html>`;
+    };
 
     /** @type {Map<string, Promise<Blob>>} */
     const bodies = new Map();

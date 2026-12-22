@@ -58,7 +58,8 @@ exec flock -o -n "$lock" sh -c "$refresh" _ "$p"
 '''
 
 # Prepare a new worktree while the agent starts working. The foreground entry below is
-# the test barrier: it waits for this one's `node_modules` install to finish.
+# the test barrier: it waits for any install already writing this checkout's
+# `node_modules`, then verifies the dependencies itself.
 [post-start]
 setup = "uv run --frozen leaf-dev setup"
 

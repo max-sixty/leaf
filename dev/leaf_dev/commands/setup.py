@@ -13,8 +13,9 @@ each of the other things two setups can both write:
   outlast, and apt's fails at once. Behind this lock a setup waits until the one before
   it has finished with them.
 - **One checkout's `node_modules`.** pnpm lets two installs write it at once. Behind this
-  lock a foreground setup waits for the hook's install, so nothing is still writing the
-  directory when the foreground one returns. Other checkouts' installs run beside it.
+  lock a setup waits for any install already writing this checkout's `node_modules`, so a
+  foreground setup returns with a complete install whichever of the two went first. Other
+  checkouts' installs run beside it.
 """
 
 import os
@@ -54,7 +55,7 @@ def setup() -> None:
     """Install this checkout's assets, browsers and Node dependencies.
 
     Worktrunk's post-start hook runs this in the background. Invoke `wt setup`
-    before testing to wait for that install and verify the checkout.
+    before testing to wait for any install under way and verify the checkout.
     """
     try:
         with flocked(state_home() / "browsers.lock"):

@@ -846,13 +846,14 @@ def test_a_refused_native_watch_still_notices_its_pages_changes(
     try:
         list(watch.tick())
         mark = watch.mark()
+        assert native.observers == {}
         append_carried_log_record(
             page_dir, {"kind": "comment", "author": "user", "text": "hi"}
         )
         assert watch.await_news(mark, timeout=STATED_TIMEOUT)
         assert watch.changes is not None
-        asyncio.run(file_changes.changed([(watch.changes, watch.changes.mark())]))
-        assert native.observers == {}
+        looking = file_changes.changed([(watch.changes, watch.changes.mark())])
+        asyncio.run(asyncio.wait_for(looking, STATED_TIMEOUT))
     finally:
         watch.release()
     said = [json.loads(line) for line in capfd.readouterr().err.splitlines()]

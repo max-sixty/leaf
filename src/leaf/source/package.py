@@ -12,7 +12,7 @@ import os
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
-from functools import cached_property, lru_cache
+from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
 
@@ -24,6 +24,7 @@ from leaf.base.schema import (
     PACKAGE_DIRS,
     PACKAGE_FILES,
 )
+from leaf.source.styles import CssReading, composed_css, package_css
 
 
 @dataclass(frozen=True, eq=False)
@@ -70,7 +71,7 @@ class Package:
         except UnicodeDecodeError as error:
             raise Refused(f"{self.root / path} must be UTF-8") from error
 
-    def sheet(self, path: str, importers: tuple[str, ...] = ()) -> str:
+    def sheet(self, path: str) -> CssReading:
         """One sheet as a page receives it: validated, its EOF recovery completed, its
         comments dropped, and each `@import` replaced by the sheet it names.
 
@@ -81,12 +82,18 @@ class Package:
         against the page's copy of the importing sheet. The page then receives complete
         sheets and asks for no import, which an adopted sheet couldn't make anyway. A
         dependency's sheet, which an install has no `node_modules` to read, is bundled
-        into a file beside its importer (`build/styles.mjs`). `importers` is the chain of
-        sheets importing it."""
+        into a file beside its importer (`build/styles.mjs`)."""
+        return composed_css(self.marked_sheet(path))
+
+    def marked_sheet(self, path: str, importers: tuple[str, ...] = ()) -> str:
+        """`sheet`'s `CssReading.marked`. `importers` is the chain of sheets importing it."""
         opened = (*importers, path)
         source = self.root / path
+        errors, rules = package_css(self.text(path))
+        if errors:
+            raise Refused(str(errors[0].but(values={"sheet": str(source)})))
         parts = []
-        for part in _sheet_parts(self.text(path), source):
+        for part in rules:
             if isinstance(part, str):
                 parts.append(part)
                 continue
@@ -102,7 +109,7 @@ class Package:
                     "stylesheets import each other: "
                     + " -> ".join(str(self.root / each) for each in cycle)
                 )
-            sheet = self.sheet(target, opened)
+            sheet = self.marked_sheet(target, opened)
             parts.append(f"@layer {layer} {{\n{sheet}}}\n" if layer else sheet)
         serialized = "".join(parts).translate(_CSS_SURROGATES)
         return serialized if serialized.endswith("\n") else serialized + "\n"
@@ -229,38 +236,19 @@ def _stands(path: Path) -> bool:
 _CSS_SURROGATES = dict.fromkeys(range(0xD800, 0xE000), 0xFFFD)
 
 
-def _is_import(node) -> bool:
-    return node.type == "at-rule" and node.lower_at_keyword == "import"
-
-
 def _imports(css: bytes, path: str, root: Path) -> list[str]:
     """The path in the package each `@import` of the sheet at `path` names, without one
     that composing refuses (`_import`)."""
     if b"@import" not in css.lower():
         return []
-    from leaf.source.styles import css_stylesheet
-
     found = []
-    for node in filter(_is_import, css_stylesheet(css.decode(errors="replace"))):
+    _, rules = package_css(css.decode(errors="replace"))
+    for rule in rules:
+        if isinstance(rule, str):
+            continue
         with suppress(Refused):
-            found.append(_beside(path, _import(node, root / path)[0], root))
+            found.append(_beside(path, _import(rule, root / path)[0], root))
     return found
-
-
-@lru_cache(maxsize=512)
-def _sheet_parts(css: str, source: Path) -> tuple:
-    """The sheet's import rules interleaved with normalized CSS. `source` names it in a
-    refusal."""
-    import tinycss2
-
-    from leaf.source.styles import css_stylesheet, css_syntax_errors
-
-    if errors := css_syntax_errors(css, str(source)):
-        raise Refused(str(errors[0]))
-    return tuple(
-        node if _is_import(node) else tinycss2.serialize([node])
-        for node in css_stylesheet(css)
-    )
 
 
 def _import(rule, source: Path) -> tuple[str, str | None]:
@@ -276,8 +264,9 @@ def _import(rule, source: Path) -> tuple[str, str | None]:
         layer = tinycss2.serialize(conditions[0].arguments).strip() or None
     unplaced = conditions[1:] if layer else conditions
     if target is None or target.type not in ("string", "url") or unplaced:
+        prelude = tinycss2.serialize(rule.prelude).strip()
         raise Refused(
-            f"{source}: `@import {tinycss2.serialize(rule.prelude).strip()}` takes a "
+            f"{source}: `@import {composed_css(prelude).text}` takes a "
             "file's relative path and at most `layer(name)`; wrap the imported rules in "
             "@media or @supports inside that file"
         )

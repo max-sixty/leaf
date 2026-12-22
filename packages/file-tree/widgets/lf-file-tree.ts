@@ -447,7 +447,7 @@ export const FileTree = Html.component({
     const label = attrs?.label ?? "";
     const files = value?.files ?? [];
     const empty = !value
-      ? "No files available."
+      ? "No files yet."
       : !files.length
         ? "No files."
         : model.rows === 0

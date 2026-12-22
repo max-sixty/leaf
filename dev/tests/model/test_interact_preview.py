@@ -162,7 +162,7 @@ def test_product_previews_prepare_the_authored_layer_and_media(
     layer_2 = layer_record(page)
     assert layer_2 is not None
     assert (
-        read_package(package).sheet("overrides.css").rstrip()
+        read_package(package).sheet("overrides.css").text.rstrip()
         in selected_layer(layer_2, page).files["/theme.css"].decode()
     )
     watched = preview.watch_paths(source, ROOT, [])

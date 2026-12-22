@@ -446,6 +446,41 @@
         </ul>
       </section>
 
+      <section id="before">
+        <h2>Before you install</h2>
+        <ul id="before-list">
+          <li id="before-sessions">
+            <strong
+              >Claude Code often opens a page unasked, for work you’d look over.</strong
+            >
+            In
+            <a href="https://github.com/max-sixty/leaf/blob/main/notes/unasked-pages.md"
+              >test sessions</a
+            >
+            with nobody at the terminal, it did for 9 of 12 code reviews, 4 of 4 audits,
+            4 of 4 sets of designs and 2 of 4 comparisons. It answered every question,
+            fix and plan in the chat. Codex opened none in 12 sessions. To have pages
+            only when you ask, add “Only open a Leaf page when I ask for one.” to your
+            <code>CLAUDE.md</code> or <code>AGENTS.md</code>. With that line, none of 28
+            sessions opened one.
+          </li>
+          <li id="before-cost">
+            <strong>A page takes longer and costs more than a plain one.</strong> Over
+            <a
+              href="https://github.com/max-sixty/leaf/blob/main/notes/whole-sessions.md"
+              >six test sessions</a
+            >, an agent with Leaf worked 1.2 to 2.3 times as long as the same agent
+            asked for a plain HTML page, and cost 1.5 to 2.6 times as much.
+            <a href="#tokens">Where the tokens go</a>.
+          </li>
+          <li id="before-share">
+            <strong>A page is for you, on your computer.</strong> By default its link
+            works only there, and comments carry no names, so a team can’t share one. To
+            show a page to someone, ask your agent to export it as one HTML file.
+          </li>
+        </ul>
+      </section>
+
       <section id="machine">
         <h2>What Leaf runs, stores and sends</h2>
         <ul id="machine-parts">
@@ -498,19 +533,25 @@
         <p id="machine-update">
           Leaf stays at the version you installed until you update it. In Claude Code,
           run <code>claude plugin update leaf@leaf</code>, then
-          <code>/reload-plugins</code> in an open session. In Codex, run
-          <code>git -C ~/.codex/leaf pull && codex plugin add leaf@leaf</code>, start
-          Codex again and choose “Trust all and continue”.
+          <code>/reload-plugins</code> in an open session. To update in Codex, quit it
+          and run the command below, which replaces <code>~/.codex/leaf</code> once the
+          new copy has unpacked. Then start Codex again straight away and choose “Trust
+          all and continue”.
         </p>
+        <pre
+          id="machine-update-codex"
+        ><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-main ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
         <p id="machine-removal">
           To remove it, run <code>/plugin marketplace remove leaf</code> in Claude Code,
           <code
             >codex plugin remove leaf@leaf && codex plugin marketplace remove leaf && rm
             -rf ~/.codex/leaf</code
           >, <code>agy plugin uninstall leaf</code> or
-          <code>pi remove git:github.com/max-sixty/leaf</code>. Your pages and Leaf’s
-          other records stay in <code>~/.local/state/leaf</code>, or a project’s
-          <code>.leaf</code>, until you delete them.
+          <code>pi remove git:github.com/max-sixty/leaf</code>. In the Codex or Claude
+          desktop app, archive the chats that have Leaf pages too, since a chat keeps
+          its pages running until then. Your pages and Leaf’s other records stay in
+          <code>~/.local/state/leaf</code>, or a project’s <code>.leaf</code>, until you
+          delete them.
         </p>
       </section>
 
@@ -537,9 +578,10 @@
           </li>
           <li id="access-code">
             <strong>A page runs whatever JavaScript the agent wrote or loaded.</strong>
-            The script can send the page’s contents elsewhere and act on the page as you
-            can, for example by posting a comment in your name, which the agent takes as
-            yours. Trust a page as much as any other code the agent writes for you.
+            A script on a page has your access to Leaf. It can send what it reads
+            elsewhere and act as you, for example by posting a comment in your name,
+            which the agent takes as yours. Trust a page as you would any other code
+            your agent writes or loads.
           </li>
         </ul>
       </section>
@@ -550,8 +592,7 @@
           <li id="tokens-html">
             <strong>The page itself.</strong> HTML is longer than Markdown, so a page
             takes more tokens and more time to write than a chat reply. A later change
-            is an edit to part of the file. The agent may write a page without being
-            asked, so tell it when you would rather have the answer in chat.
+            is an edit to part of the file.
           </li>
           <li id="tokens-instructions">
             <strong>Leaf’s instructions.</strong> A Claude Code session without a page

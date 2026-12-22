@@ -4104,7 +4104,7 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
         assert aim and aim["style"] == "solid" and aim["offset"] == 0, aim
         page.keyboard.up("Alt")
 
-    with subtests.test(target="joined cell"):
+    with subtests.test(target="option"):
         cell = page.locator("#ship-thursday")
         cell.hover(position={"x": 300, "y": 10})
         page.keyboard.down("Alt")

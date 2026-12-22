@@ -1,15 +1,11 @@
 /* The chip, the compact face a small fact rides in (tokens.css, `--lf-chip-pad`), on the
- * labels this package's widgets draw (`.lf-chip`) and on the `recommended` chip
- * options.css draws (`::before` on titled cards and paper, `::after` on bare-label rows
- * on screen). An author's chip is Leaf's tag (`.lf-tag`, idioms.css), which reads the
- * same chip tokens, so the two stand alike wherever both apply. This face stays the
- * package's own because the recommended chip is a pseudo-element of a widget the
- * kernel's rules can't name, and a widget's chip takes its tone from `data-lf-tone`,
- * since a module writes no bare class such as `ok`. At a class's weight, first in the
- * package, so a widget's own rule for where its chip sits wins a tie. */
-.lf-chip,
-:where(lf-option[recommended])::before,
-:where(lf-option:not([label])[recommended])::after {
+ * labels this package's widgets draw (`.lf-chip`). An author's chip is Leaf's tag
+ * (`.lf-tag`, idioms.css), which reads the same chip tokens, so the two stand alike
+ * wherever both apply. This face stays the package's own because a widget's chip takes
+ * its tone from `data-lf-tone`, since a module writes no bare class such as `ok`. At a
+ * class's weight, first in the package, so a widget's own rule for where its chip sits
+ * wins a tie. */
+.lf-chip {
   display: inline-block;
   font: var(--lf-font-chip);
   padding: var(--lf-chip-pad);
@@ -27,25 +23,11 @@
   background: var(--lf-ok-tint);
   color: var(--lf-ok-ink);
 }
-/* The agent recommends in blue. Only the user picks in green. */
-.lf-chip[data-lf-tone="accent"],
-:where(lf-option[recommended])::before,
-:where(lf-option:not([label])[recommended])::after {
+.lf-chip[data-lf-tone="accent"] {
   background: var(--lf-accent-tint);
   color: var(--lf-accent);
 }
 .lf-chip[data-lf-tone="warn"] {
   background: var(--lf-warn-tint);
   color: var(--lf-warn-ink);
-}
-.lf-chip[data-lf-tone="danger"] {
-  background: var(--lf-danger-tint);
-  color: var(--lf-danger-ink);
-}
-/* Paper prints bare-label `recommended` on `::before` so `lf-option[selected]::after`
- * carries a plain check without inheriting this sheet's screen chip face. */
-@media print {
-  :where(lf-option:not([label])[recommended])::after {
-    all: revert-layer;
-  }
 }

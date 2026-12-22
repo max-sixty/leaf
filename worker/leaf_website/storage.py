@@ -12,7 +12,9 @@ release at the same page protocol serves the visitor's page as they left it, as 
 local Leaf serves a page an earlier Leaf wrote, rather than reading their log against
 the revisions it publishes itself. Captured responses are disposable delivery output
 and never an input to a fold. Responses retain their exact bytes: the separately
-bundled public assets are a different module graph.
+bundled public assets are a different module graph. A page that owes an answer saves no
+`api/news`, so a tab left open on it wakes the next container, which takes the answer up
+(`server.take_up`).
 
 The user's drafts change with every keystroke and move no page reading
 (`page_inputs.UNWATCHED`), so they take a path of their own. Each write of a page's
@@ -399,18 +401,18 @@ async def _responses(
     snapshot = replace(
         snapshot, source_error=source_error, frozen_drafts=read_drafts(page.page_dir)
     )
-    paths = {"", "api/state", "api/news", "api/drafts", "registry.json"}
+    paths = {"", "api/state", "api/drafts", "registry.json"}
+    if not snapshot.context.work.answers:
+        paths.add("api/news")
     paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)
     page_entry = manifest["pages"][root]
     published = set(page_entry["revisions"])
     for item, name in snapshot.revision_names.items():
-        if name.removesuffix(".html") in published:
+        released = published_revision_root(page.page_dir, snapshot, page_entry, item)
+        if released is not None and name.removesuffix(".html") in published:
             continue
         paths.add(f"revisions/{name}")
-        if (
-            published_revision_root(page.page_dir, snapshot, page_entry, item)
-            is not None
-        ):
+        if released is not None:
             continue
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root
@@ -577,17 +579,18 @@ class Publications:
         self.watches: dict[Path, FileChanges] = {}
         self.closing = threading.Event()
 
-    def open(self, page_dir: Path) -> None:
+    def open(self, page_dir: Path) -> bool:
         """Take `page_dir` as the store holds it, where the server hasn't yet, and
-        follow it from now on, in a thread of its own. A page the site doesn't serve
-        is left alone."""
+        follow it from now on, in a thread of its own. Return whether this is the first
+        opening of a page the server restored. A page the site doesn't serve is left
+        alone."""
         page_dir = page_dir.resolve()
         if page_dir not in self.roots:
-            return
+            return False
         page = self._page(page_dir)
         with self.lock:
             if page.followed or self.closing.is_set():
-                return
+                return False
             page.followed = True
             follower = threading.Thread(
                 target=self._follow,
@@ -597,6 +600,7 @@ class Publications:
             )
             self.followers.append(follower)
         follower.start()
+        return self.roots[page_dir] in self.restored
 
     def close(self) -> None:
         """Stop following the site's pages, as the server does when it stops, and

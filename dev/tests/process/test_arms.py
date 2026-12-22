@@ -41,3 +41,10 @@ def test_the_head_is_the_working_tree_as_the_run_starts(tmp_path, monkeypatch):
     assert (copy / "edited.py").read_text() == "EDITED = True\n"
     assert (copy / "untracked.py").read_text() == "UNTRACKED = True\n"
     assert not (copy / "ignored.py").exists()
+
+
+def test_a_committed_arm_holds_what_an_install_leaves_out(tmp_path):
+    arms.copy_committed(["dev/leaf_dev", "tests/AGENTS.md"], tmp_path, "HEAD")
+
+    assert (tmp_path / "dev/leaf_dev/arms.py").is_file()
+    assert (tmp_path / "tests/AGENTS.md").is_file()

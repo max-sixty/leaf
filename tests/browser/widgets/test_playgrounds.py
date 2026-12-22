@@ -2170,6 +2170,77 @@ def test_an_author_can_take_away_what_was_sent(
     }
 
 
+def test_a_settled_form_says_nothing_is_unsent(browser, serve):
+    """Once the author has ended the question nothing is owed, whatever they have since
+    made of the fields, and whether or not a choice was ever sent. A press still sends."""
+
+    def source(attrs, fields):
+        return leaf_page(
+            "Shifts",
+            f"""<h1>Shifts</h1><lf-playground id="shifts" label="Which shifts?"{attrs}><form>
+{fields}<lf-playground-output>Book <output for="day"></output>.</lf-playground-output>
+<button>Save</button><button type="reset">Start again</button></form></lf-playground>""",
+        )
+
+    asked = source(
+        "",
+        '<label>Day <input name="day" value="Monday"></label>'
+        '<label>Desk <input name="desk" value="Oak"></label>'
+        '<label>Till <input name="till" value="noon"></label>',
+    )
+    # One renamed, one left out, one added and one the author has set since.
+    ended = source(
+        " settled",
+        '<label>Day <input name="day" value="Friday"></label>'
+        '<label>Hall <input name="hall" value="Oak"></label>'
+        '<label>Tea <input name="tea" value="green"></label>',
+    )
+    page = open_page(browser, live_url(serve(asked)))
+    playground = page.locator("#shifts")
+    save, reset = playground.locator("form > button").all()
+    unsent = re.compile("[Nn]ot sent|was |Undo changes")
+
+    def quiet():
+        expect(playground).not_to_contain_text(unsent, use_inner_text=True)
+        expect(page.locator("[data-lf-playground-changed]")).to_have_count(0)
+        expect(page.locator("[data-lf-playground-was]")).to_have_count(0)
+        lead = "node => getComputedStyle(node, '::before').content"
+        assert not unsent.search(
+            playground.locator("lf-playground-output").evaluate(lead)
+        )
+
+    page.get_by_label("Day").fill("Tuesday")
+    with sending(page, "the shifts"):
+        save.click()
+    page.get_by_role("heading", name="Shifts").click()
+    page.get_by_label("Desk").fill("Elm")
+    expect(playground).to_contain_text(unsent, use_inner_text=True)
+    page.get_by_label("Desk").fill("Oak")
+    page.get_by_role("heading", name="Shifts").click()
+    stamp_page(serve.page_dir, ended, "settled")
+    wait_for_revision(page, 2)
+    expect(page.get_by_label("Hall")).to_have_value("Oak")
+    quiet()
+    page.reload()
+    wait_until_ready(page)
+    quiet()
+    page.get_by_label("Tea").fill("black")
+    quiet()
+    with sending(page, "one more answer"):
+        save.click()
+    expect(page.locator(".lf-playground-note")).to_contain_text("Undo")
+    assert actions(serve.page_dir)[-1]["detail"]["values"]["tea"] == "black"
+
+    # One settled before anything was sent.
+    fresh = open_page(browser, serve(ended))
+    playground = fresh.locator("#shifts")
+    assert not unsent.search(
+        playground.locator("lf-playground-output").evaluate(
+            "node => getComputedStyle(node, '::before').content"
+        )
+    )
+
+
 LONG_NAME = 'Thursday: what can "he" cook?'
 # A form whose script sets its fields itself and sends no event for them. `set` gives it a
 # round of values, and it answers the user's own change and the press with the next.
@@ -2663,10 +2734,17 @@ def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):
 
 
 @pytest.mark.parametrize(
-    ("style", "fits"), [("", True), ("height: 60px", False), ("width: 100%", True)]
+    ("style", "fits"),
+    [
+        ("", True),
+        ("box-sizing: border-box; padding: 8px", True),
+        ("height: 60px", False),
+        ("width: 100%", True),
+    ],
 )
 def test_a_text_box_grows_with_its_words(browser, serve, style, fits):
-    """It starts at its `rows`, and a height the page sets stays."""
+    """It starts with room for its `rows`, whatever its sizing, and a height the page sets
+    stays."""
     page = open_page(
         browser,
         serve(
@@ -2680,10 +2758,11 @@ def test_a_text_box_grows_with_its_words(browser, serve, style, fits):
     )
     box = page.get_by_label("Condition")
     size = "box => [box.offsetWidth, box.offsetHeight, box.scrollHeight - box.clientHeight]"
-    lines = "box => box.clientHeight / parseFloat(getComputedStyle(box).lineHeight)"
     width, height, _ = box.evaluate(size)
     if fits:
-        assert 3 <= box.evaluate(lines) < 4
+        # Three lines typed into it leave it as it was.
+        box.fill("Only if\nDana agrees\nby noon")
+        assert box.evaluate(size) == [width, height, 0]
     box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
     after, taller, hidden = box.evaluate(size)
     assert after == width

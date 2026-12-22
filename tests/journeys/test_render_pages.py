@@ -936,12 +936,9 @@ def test_a_question_and_a_callout_keep_the_column_and_widen_to_what_they_hold(
     for selector in ("#pulled", "#spilled"):
         assert boxes[selector]["left"] >= boxes["room"]["left"], boxes
         assert boxes[selector]["right"] <= boxes["room"]["right"], boxes
-    # The padded box's words stay on the prose and its padding is blank, so it stands
-    # in no margin; the window still clips the padding it carries past the page.
-    misplaced = evaluate_probe(column, "misplacedBoxes")
-    assert [(m["code"], m["at"]) for m in misplaced] == [
-        ("clipped-out", "<div id=padded>"),
-    ], misplaced
+    # The padded box's words stay on the prose and its padding is blank, so the author
+    # hears nothing of the padding, in the margins or past the window's edge.
+    assert evaluate_probe(column, "misplacedBoxes") == []
 
     board = (
         '<lf-board id="board"><lf-column id="board-c" label="Open">'

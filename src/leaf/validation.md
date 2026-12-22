@@ -131,6 +131,9 @@ Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image, video and audio types, so neither can become
 a script module.
 An SVG in page media answers under a `sandbox` policy, so it opens as a picture.
+Every answer under a live sample's address carries the sandbox its frame has
+(`http_security.SAMPLE_POLICY`), so the sample keeps an origin of its own however it is
+opened.
 
 ## Passages
 

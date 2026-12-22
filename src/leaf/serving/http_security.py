@@ -263,6 +263,14 @@ def delivery_headers(
     return out
 
 
+# Every answer under a sample's address carries this, with the permissions its frame's
+# `sandbox` gives (`host/sample.ts`).
+SAMPLE_POLICY = (
+    "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox "
+    "allow-modals allow-downloads allow-pointer-lock"
+)
+
+
 def sample_cors_headers(request_headers: Mapping[str, str]) -> dict[str, str]:
     """Headers allowing an opaque child-capability frame to read every HTTP result.
 

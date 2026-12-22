@@ -28,8 +28,8 @@ so do a dropped connection, silence past `STREAM_SILENCE`, and any fault; for th
 follower interrupts the provider turn, since nothing else is reading it. Every ending
 closes the Leaf turn and gives each update the turn read or started with, and still
 owed an answer, the `turn_failed` failure answer. The ending then starts the page's next
-update owed an answer (`_continue_page`), one a hook handed over and the model never read
-included, because no other code looks for it.
+update owed an answer (`_continue_page`), because no other code looks for it. That can be
+one a hook handed the ended turn and its model never read.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
@@ -852,8 +852,8 @@ class WebsiteCodexHarness:
 
     def close(self) -> None:
         """Stop the App Server and release this harness's listening proof, and return
-        once each turn it followed has ended. A turn the stop cuts off writes its
-        move's failure answer as it ends, and the server's stop publishes the page only
+        once each turn it followed has ended. A turn the stop cuts off writes the
+        failure answers it owes as it ends, and the server's stop publishes the page only
         after this returns (`close_on_signal`), so the answer reaches the page store."""
         self.stop_event.set()
         with self.lock:

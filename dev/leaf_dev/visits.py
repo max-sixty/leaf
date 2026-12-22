@@ -139,9 +139,7 @@ def visits(
                 read(arm, visit)
                 return visit
             visit.page = page = held.enter_context(
-                tab(
-                    browser, window, scheme, motion=motion, scale=scale, person=leaf
-                )
+                tab(browser, window, scheme, motion=motion, scale=scale, person=leaf)
             )
             record_interaction = bool(record and (inputs or run))
             with (

@@ -2667,6 +2667,34 @@ def test_a_double_tap_leaves_the_answer_sent(browser, serve):
     expect(undo).to_be_visible()
 
 
+@pytest.mark.parametrize(
+    ("style", "fits"), [("", True), ("height: 60px", False), ("width: 100%", True)]
+)
+def test_a_text_box_grows_with_its_words(browser, serve, style, fits):
+    """It starts at its `rows`, and a height the page sets stays."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Roll back",
+                f"""<h1>Roll back</h1><lf-playground id="roll" label="Roll back?"><form>
+<label>Condition <textarea name="condition" rows="3" style="{style}"></textarea></label>
+<button>Roll back to 4.11</button></form></lf-playground>""",
+            )
+        ),
+    )
+    box = page.get_by_label("Condition")
+    size = "box => [box.offsetWidth, box.offsetHeight, box.scrollHeight - box.clientHeight]"
+    lines = "box => box.clientHeight / parseFloat(getComputedStyle(box).lineHeight)"
+    width, height, _ = box.evaluate(size)
+    if fits:
+        assert 3 <= box.evaluate(lines) < 4
+    box.fill("Only if Dana hasn't confirmed the fix by noon. " * 12)
+    after, taller, hidden = box.evaluate(size)
+    assert after == width
+    assert (taller > height, hidden <= 1) == (fits, fits)
+
+
 def test_words_beside_an_answer_are_part_of_it(browser, serve):
     page = open_page(
         browser,

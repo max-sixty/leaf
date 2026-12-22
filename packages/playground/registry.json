@@ -1,43 +1,31 @@
 {
   "lf-playground": {
-    "description": "A live preview where the user can explore settings, compare designs or submit a configuration.",
+    "description": "A form whose values drive a live preview. With a submit button it asks the user for a choice and records it; without one it is for exploring.",
     "attributes": {
       "properties": {
-        "contract": {
-          "type": "string"
+        "label": {
+          "type": "string",
+          "minLength": 1
         },
         "controls": {
           "type": "string",
-          "enum": ["rail"]
-        },
-        "explore": {
-          "type": "boolean"
-        },
-        "submit-label": {
-          "type": "string",
-          "minLength": 1
+          "enum": ["top", "rail"]
         }
       }
     },
+    "flow": { "when": { "controls": [false] } },
     "awaits": {
       "value": "choose",
-      "when": {
-        "explore": [false]
-      }
+      "submits": true
     },
     "verbs": {
       "choose": {
-        "contract": {
-          "field": "values",
-          "attribute": "contract"
-        },
         "detail": {
           "properties": {
             "values": {
               "type": "object",
-              "minProperties": 1,
               "propertyNames": {
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                "pattern": "^[A-Za-z0-9_-]+$"
               },
               "additionalProperties": {}
             },
@@ -46,7 +34,7 @@
               "minLength": 1
             }
           },
-          "required": ["values", "instruction"]
+          "required": ["values"]
         }
       },
       "tune": {
@@ -56,7 +44,7 @@
               "type": "object",
               "minProperties": 1,
               "propertyNames": {
-                "pattern": "^[a-z0-9][a-z0-9-]*$"
+                "pattern": "^[A-Za-z0-9_-]+$"
               },
               "additionalProperties": {}
             }
@@ -66,11 +54,11 @@
         "unsent": true
       }
     },
-    "instructions": "A preview can follow the fields with CSS alone. Each named field—including controls inside a direct `<form method=\"dialog\">`—sets `--lf-playground-field-NAME` and `data-lf-playground-field-NAME` on `lf-playground` and its `lf-sample` roots. Numbers are bare, text inputs are quoted for `content`, and multiple selections are space-separated.\n\n`lf-playground[data-lf-playground-chosen]` matches while the current values and instruction match the recorded choice, and `lf-playground[data-lf-playground-edited]` matches while a recorded choice stands and the current values or instruction differ from it. Use them to style the chosen or edited state.\n\nWrite submitted fields as native form controls (`input`, `select`, `textarea` with `name`). Radios sharing a name are one field, which sends `null` until one is picked. A field's name is lowercase letters, digits and hyphens. Range and number inputs send numbers, checkboxes booleans, multiple selects arrays, and the rest strings. A direct `<form method=\"dialog\">` child holds local scene controls, excluded from submission and Reset, in a detached neutral Scene bar (below a top controls bar, or at the top otherwise). A direct `<aside>` child holds shared controls in a sticky top bar (labelled Choices unless `explore` is set) by default, with any `<lf-playground-preset>` buttons above it, or in a sticky right rail with `controls=\"rail\"` (which moves above the stage when its enclosing container is narrower than `44rem`; wrap a multi-element stage in one container when using `controls=\"rail\"`). Radio `<fieldset>`s inside `<aside>` or `<form method=\"dialog\">` draw as `fieldset.lf-radio-group` capsules automatically; stage `<fieldset>`s keep native radios unless they opt in with `class=\"lf-radio-group\"`. Add boolean `explore` for a live appearance explorer with no decision, no actions bar (Submit, Reset, or Show instruction), no `<lf-playground-output>`, no `tune` or `choose` events, and no question on On Me. `<output for=\"NAME\">` shows field NAME's value.\n\nA `<small>` in an option inside `<aside>` or `<form method=\"dialog\">` shows in a tooltip on pointer devices, and inline on touch screens and paper. An `lf-gloss` in a legend explains the setting. A preview that adapts to its width with `@container` gives itself a container. Curb its motion under `prefers-reduced-motion: reduce`.\n\nWhere the reader edits something a field can't hold, such as filter rows or a graph, write a page widget (`page/registry.json` and `page/widgets/<tag>.js`, `references/extending-leaf.md`) inside the playground. It imports `PlaygroundShare` and `PlaygroundMessage` from `/widgets/lf-playground.js`:\n\n- Read `{ values, instruction, chosen, choosable }` through `reads: { playground: { provider: PlaygroundShare, optional: true } }`. The widget can mount before its playground, so a required read fails it there.\n- Declare its data as structured slices in that read, with `report: () => ({ slices: { filters: { default: DEFAULT_FILTERS } } })`. Keep slice names distinct from field names, and leave `name` off the editor's controls. Add `editor: \"query-editor\"` to a slice whose editor should keep focus apart from the previews, and `actions: true` in `report` when the widget draws its own Submit, Undo and Reset, marking its submit button `data-lf-playground-choose`.\n- Send `PlaygroundMessage.SetValues({ values: { filters: next } })`, `SetInstruction({ text })`, `Choose()` and `Reset()` with `$.send(PlaygroundShare, …)`.\n- Point `contract` on `lf-playground` at a `$data.contracts` entry in `page/registry.json` for the values' shape.\n\nKeep that data in one slice that doesn't depend on the view, with stable keys for its items and for the ends of their relations. Turn canvas or SVG pointer input into the data's coordinates, give it a keyboard route, and dispatch `lf-layout` after its geometry changes.",
-    "example": "<style>\n  #programme .talk {\n    padding: 1.25rem;\n    border: 1px solid var(--lf-rule);\n    border-radius: calc(var(--lf-playground-field-radius) * 1px);\n  }\n  #programme[data-lf-playground-field-surface=\"plain\"] .talk { border-color: transparent; }\n</style>\n<lf-group id=\"talks\">\n  <h2>How should talks look in the programme?</h2>\n  <lf-playground id=\"programme\" submit-label=\"Use this design\">\n    <aside>\n      <fieldset id=\"surface\">\n        <legend>Surface</legend>\n        <label id=\"surface-card\"><input type=\"radio\" name=\"surface\" value=\"card\" checked> Card</label>\n        <label id=\"surface-plain\"><input type=\"radio\" name=\"surface\" value=\"plain\"> Plain</label>\n      </fieldset>\n      <label id=\"corners\">Corner radius\n        <input type=\"range\" name=\"radius\" min=\"0\" max=\"24\" value=\"12\"> <output for=\"radius\"></output> px\n      </label>\n    </aside>\n    <article class=\"talk\" id=\"ink\"><time>10:30</time> Screenprinting with two inks</article>\n    <article class=\"talk\" id=\"paper\"><time>11:15</time> Making paper from old jeans</article>\n    <lf-playground-output>Set each talk on a <output for=\"surface\"></output> surface with <output for=\"radius\"></output> px corners. Show me the first day.</lf-playground-output>\n  </lf-playground>\n</lf-group>"
+    "instructions": "Put it round a plain `<form>` and whatever should follow the form's values. It draws no box, so the page's own layout, styles and scripts work as they did.\n\nThe form works as on any web page. Its submit button (a `<button>`, or `<input type=\"submit\">`) makes the playground a question on On Me, and pressing it records the named fields. Once recorded, the button reads “Undo choice”, and “Update choice” after the user changes a setting. The browser checks `required`, `min`, `pattern` and `formnovalidate`, Enter submits, a disabled field is left out, and a field elsewhere joins with `form=\"ID\"`. Where several submit buttons have a `name`, the pressed one's value is recorded too. `<button type=\"reset\">` restores the authored values. A form with no submit button sends nothing, so a playground whose forms have none is for exploring: it asks for nothing and records nothing. Give settings that change only how the preview is seen, such as a width or a theme, a second form with no submit button. Write the submit button and any presets in plain HTML, outside any other widget in the form.\n\nEach field sets `data-lf-playground-field-NAME` and `--lf-playground-field-NAME` on `lf-playground` and its `lf-sample` roots, so CSS alone can draw a preview. Numbers are bare, text is quoted for `content`, and multiple selections are space-separated. A page script can listen for the form's `input` event instead, which it also gets when Leaf sets a field, as after a reload, a preset or an undo. An `<output for>` naming a field, or its id, shows the field's value until a page script writes there.\n\n`lf-playground[data-lf-playground-chosen]` matches while the settings are the recorded choice, and `[data-lf-playground-edited]` once they have moved on from it. `data-lf-playground-sent` holds the recorded names and values as JSON while a choice stands, for a page script that shows what was decided.\n\nWithout a layout of your own, add `controls=\"rail\"` for the form beside the preview, or `controls=\"top\"` for a bar above it. The first form holds the settings and takes Leaf's faces, and stays in view as the preview scrolls. A rail needs a Layout on `main`, or a container of your own round the playground, and stands above the preview where that is narrower than 44rem.",
+    "example": "<style>\n  #programme .talk {\n    margin: 0 0 .5rem;\n    padding: 1.25rem;\n    background: var(--lf-paper);\n    border: 1px solid var(--lf-rule);\n    border-radius: calc(var(--lf-playground-field-radius) * 1px);\n  }\n  #programme[data-lf-playground-field-surface=\"plain\"] .talk { background: transparent; border-color: transparent; }\n  #programme[data-lf-playground-field-compact=\"true\"] .talk { padding: .5rem; }\n  #programme time { color: var(--lf-accent); font-weight: bold; }\n</style>\n<h2>How should talks look in the programme?</h2>\n<lf-playground id=\"programme\" label=\"How should talks look in the programme?\" controls=\"top\">\n  <form>\n    <fieldset id=\"surface\">\n      <legend>Surface</legend>\n      <label id=\"surface-card\"><input type=\"radio\" name=\"surface\" value=\"card\" checked> Card</label>\n      <label id=\"surface-plain\"><input type=\"radio\" name=\"surface\" value=\"plain\"> Plain</label>\n    </fieldset>\n    <label id=\"corners\"><span>Corner radius, <output for=\"radius\"></output> px</span>\n      <input type=\"range\" name=\"radius\" min=\"0\" max=\"24\" value=\"12\">\n    </label>\n    <label id=\"density\"><input type=\"checkbox\" name=\"compact\"> Compact</label>\n    <button type=\"reset\">Reset</button>\n    <button>Use this design</button>\n  </form>\n  <div>\n    <article class=\"talk\" id=\"ink\"><time>10:30</time> · Print studio<br><strong>Screenprinting with two inks</strong></article>\n    <article class=\"talk\" id=\"paper\"><time>11:15</time> · Courtyard<br><strong>Making paper from old jeans</strong></article>\n  </div>\n  <lf-playground-output>Use a <output for=\"surface\"></output> surface with <output for=\"radius\"></output> px corners in the programme, then show me the first day’s talks.</lf-playground-output>\n</lf-playground>"
   },
   "lf-playground-preset": {
-    "description": "A button that sets several controls at once, for a combination worth trying whole, with an `<lf-playground-setting for=\"NAME\" value=\"…\">` for each. One that repeats a single control adds nothing.",
+    "description": "A button that sets several of the playground's controls at once.",
     "attributes": {
       "properties": {
         "label": {
@@ -81,8 +69,8 @@
       "required": ["id", "label"]
     },
     "content": "members",
-    "owners": ["lf-playground"],
-    "instructions": "A control the preset has no setting for keeps its current value."
+    "instructions": "Write it where its button should stand, such as in the form. A field the preset has no setting for keeps its value.",
+    "example": "<lf-playground id=\"notice\" controls=\"rail\">\n  <form>\n    <lf-playground-preset id=\"preset-incident\" label=\"Incident alert\">\n      <lf-playground-setting for=\"tone\" value=\"urgent\"></lf-playground-setting>\n      <lf-playground-setting for=\"radius\" value=\"0\"></lf-playground-setting>\n    </lf-playground-preset>\n    <fieldset>\n      <legend>Tone</legend>\n      <label><input type=\"radio\" name=\"tone\" value=\"calm\" checked> Calm</label>\n      <label><input type=\"radio\" name=\"tone\" value=\"urgent\"> Urgent</label>\n    </fieldset>\n    <label>Corner radius <input type=\"range\" name=\"radius\" min=\"0\" max=\"16\" value=\"8\"></label>\n    <button>Use this style</button>\n  </form>\n  <p>Checkout latency exceeded 800 ms.</p>\n</lf-playground>"
   },
   "lf-playground-setting": {
     "description": "One control value applied by a playground preset.",
@@ -99,11 +87,10 @@
     },
     "content": "empty",
     "owners": ["lf-playground-preset"],
-    "instructions": "Set `for` to a field or declared slice name in this playground. For fields, match the field's `value` attribute (number, true/false, radio/option value, or space-separated values for `<select multiple>`). For slices, write JSON or a plain string."
+    "instructions": "Set `for` to a field's name in this playground, and write `value` as the field's own `value` attribute holds it (number, true/false, radio/option value, or space-separated values for `<select multiple>`)."
   },
   "lf-playground-output": {
-    "description": "The instruction sent with the chosen settings, shown in the actions bar's “Show instruction” popover. A child widget can supply it instead with `PlaygroundMessage.SetInstruction({ text })`.",
-    "owners": ["lf-playground"],
-    "instructions": "Authored markup renders as ordinary HTML: use `<p>`, `<ul>`, or `<br>` for separate lines, because bare newlines collapse. When copied or sent, Leaf preserves rendered block boundaries and preformatted whitespace, and trims leading and trailing whitespace. Plain text supplied via `PlaygroundMessage.SetInstruction({ text })` preserves line breaks and indentation without trimming."
+    "description": "Optional words recorded with the choice, such as the task to carry out with it. Without it, the names and values are recorded alone.",
+    "instructions": "It shows where you write it, as ordinary HTML, with `<output for=\"NAME\">` for each value it needs. Put it in a `<details>`, or give it `hidden`, to keep it out of the way. A page script can write words of its own into an element inside it. Use `<p>`, `<ul>` or `<br>` for separate lines, which the recorded text keeps."
   }
 }

@@ -1,17 +1,18 @@
-Settings the user tries on a live preview, or designs they compare through the same states,
-and then send you with the same controls (`lf-playground`).
+A form the user fills in, settings they tune on a live preview, or designs they compare
+through the same states, sent to you with the form's own button (`lf-playground`).
 
-With `explore` they look without choosing.
+Write a plain HTML form and put `<lf-playground>` round it and round what follows its
+values. Its submit button records the choice. A form with no submit button is for looking.
 
 Let the reader see the result while their hand is still on the control. Someone tuning a
 line of type for a book cover needs to see the whole cover, and which word wraps first on
 the smaller paperback.
 
-The **preview** shows the result, `<aside>` holds the **choices** that change the design,
-and **presets** set several at once. A direct `<form method="dialog">` holds **Scene**
-controls, which change the conditions a design is seen under, such as the theme or the
-sample data, and are never sent. Show every design in the same scene, at the same scale and
-with the same content, with the real component and its assets where you can.
+The **preview** shows the result, **choices** change the design, and **presets** set several
+at once. **Scene** controls change the conditions a design is seen under, such as the theme
+or the sample data, and go in a second form with no submit button, so they are never sent.
+Show every design in the same scene, at the same scale and with the same content, with the
+real component and its assets where you can.
 
 An existing design stands beside the alternatives as **Existing**, or under its branch's
 name, and the version that follows the choices is **Proposed**. A preset that brings the
@@ -27,13 +28,9 @@ Name each option in a few words and say what it means and costs in a `<small>` a
 name. Give each `<fieldset>`, option `<label>` and `<lf-playground-preset>` an `id`, so the
 reader can comment on it.
 
-A tool that is the whole page goes, in its `lf-group`, in `<main class="layout-workspace">`,
-and one inside a longer page takes `data-width="available"`.
+Once you have applied a choice, make it the fields' authored values.
 
-Submitting records the choice and sends you what `lf-playground-output` says. Write the task
-to carry out there, so that it reads on its own: what to do, where the result belongs
-and how to check it. Once you have applied a choice, make it the fields' default.
-
-A script that computes from the settings reads `data-lf-playground-field-NAME` on the
-`lf-playground`, and watches it with a `MutationObserver` on `document.body` given
-`{ subtree: true, attributeFilter: ["data-lf-playground-field-NAME"] }`.
+Where the reader edits something no control holds, such as filter rows or a graph, keep it
+as JSON in a hidden field. The page's script draws an editor from the field's value, and
+sets an edit as the reader's own would be: `input.value = JSON.stringify(next)`, then
+`input.dispatchEvent(new Event("input", { bubbles: true }))`.

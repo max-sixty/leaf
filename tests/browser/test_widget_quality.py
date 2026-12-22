@@ -188,8 +188,8 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
 
 INITIAL_DRAWING_PAGE = """
 <h1 id="title">First drawing</h1>
-<lf-group id="drawing-q" label="How should the field note look?"><lf-playground id="drawing">
-  <aside>
+<lf-group id="drawing-q" label="How should the field note look?"><lf-playground id="drawing" controls="top">
+  <form>
     <label id="field-note-title">Title <input name="title" value="Field note"></label>
     <label id="radius">Corner radius, px <input type="range" name="radius" min="0" max="24" value="12"></label>
     <label id="compact"><input type="checkbox" name="compact" role="switch"> Compact spacing</label>
@@ -197,7 +197,7 @@ INITIAL_DRAWING_PAGE = """
       <label id="tone-quiet"><input type="radio" name="tone" value="quiet" checked> Quiet</label>
       <label id="tone-bold"><input type="radio" name="tone" value="bold"> Bold</label>
     </fieldset>
-  </aside>
+  <button>Use these settings</button></form>
   <p id="drawing-words">The actual preview, with its own words.</p>
   <lf-playground-output>Build <output for="title"></output> with
     <output for="radius"></output>px corners and

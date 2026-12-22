@@ -10,8 +10,8 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
-  Playground,
   PlaygroundMessage as Message,
+  Playground,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -49,10 +49,11 @@ const verbs = ({
 });
 
 const defaultChildren = parseChildren(`
-  <aside>
+  <form>
     <input name="title" value="Field note">
     <input name="tone" value="quiet">
-  </aside>
+    <button>Use it</button>
+  </form>
   <lf-playground-output>Build it.</lf-playground-output>
 `);
 
@@ -85,6 +86,9 @@ const story = (state, body) =>
     body(s);
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync);
+
+// The form sent by its first button, every field enabled.
+const sent = Message.Submitted({ left: [], button: 0 });
 
 const names = (s) => s.pending.map(({ command }) => command.name);
 const command = (s, name) => {
@@ -135,10 +139,11 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
 test("a preset pressed while no tune can be recorded is recorded once one can", () =>
   Effect.gen(function* () {
     const presetChildren = parseChildren(`
-      <aside>
+      <form>
         <input name="title" value="Field note">
         <input name="tone" value="quiet">
-      </aside>
+        <button>Use it</button>
+  </form>
       <lf-playground-preset label="Bold">
         <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
       </lf-playground-preset>
@@ -148,7 +153,7 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
       Playground,
       props(verbs({ available: false }), presetChildren),
     );
-    s.send(Message.PressedPreset({ index: 0 }));
+    s.send(Message.PressedPreset({ settings: { tone: "bold" } }));
     settleKept(s);
     s.send(Message.Ended());
     settleKept(s);
@@ -166,147 +171,60 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("the submission withdraws the choice its values and instruction match", () => {
+test("sending the choice in force again records nothing, and its button takes it back", () => {
   const values = { title: "Field note", tone: "quiet" };
-  story(
-    verbs({ choose: { values, instruction: "Build it." }, undoable: true }),
-    (s) => {
-      s.send(Message.Choose());
-      assert.deepEqual(command(s, "leaf/TakeBack").args, { verb: "choose" });
-      assert.ok(!names(s).includes("leaf/RecordAction"));
-    },
-  );
+  story(verbs({ choose: { values }, undoable: true }), (s) => {
+    s.send(sent);
+    assert.deepEqual(names(s), []);
+    s.send(Message.TookBack());
+    assert.deepEqual(command(s, "leaf/TakeBack").args, { verb: "choose" });
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+  });
 });
 
 test("an edited configuration submits a replacement choice, recording its settings first", () => {
   const values = { title: "Field note", tone: "quiet" };
-  story(
-    verbs({ choose: { values, instruction: "Build it." }, undoable: true }),
-    (s) => {
-      s.send(Message.Edited({ name: "tone", value: "bold" }));
-      settleKept(s);
-      s.send(Message.Choose());
-      const recorded = s.pending
-        .filter(({ command }) => command.name === "leaf/RecordAction")
-        .map(({ command }) => command.args.verb);
-      assert.deepEqual(recorded, ["tune", "choose"]);
-    },
-  );
+  story(verbs({ choose: { values }, undoable: true }), (s) => {
+    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    settleKept(s);
+    s.send(sent);
+    const recorded = s.pending
+      .filter(({ command }) => command.name === "leaf/RecordAction")
+      .map(({ command }) => command.args.verb);
+    assert.deepEqual(recorded, ["tune", "choose"]);
+  });
 });
 
-test("a slice joins with the value the log already holds for it", () =>
-  story(
-    verbs({ tune: { title: "Field note", tone: "quiet", scale: { size: 3 } } }),
-    (s) => {
-      assert.deepEqual(s.model.pending, { scale: { size: 3 } });
-      s.send(
-        Message.CollectedReports({
-          reports: [
-            { slices: { scale: { default: { size: 1 }, editor: "scale-editor" } } },
-          ],
-        }),
-      );
-      assert.deepEqual(s.model.values.scale, { size: 3 });
-      assert.deepEqual(s.model.defaults.scale, { size: 1 });
-      assert.deepEqual(s.model.pending, {});
-    },
-  ));
-
-test("each edit a child sets holds, and setting the values held changes nothing", () =>
-  story(verbs(), (s) => {
-    s.send(
-      Message.CollectedReports({
-        reports: [{ slices: { filters: { default: "", editor: "editor" } } }],
-      }),
-    );
-    s.send(Message.SetValues({ values: { filters: "n" } }));
-    settleKept(s);
-    s.send(Message.SetValues({ values: { filters: "na" } }));
-    settleKept(s);
-    assert.equal(s.model.values.filters, "na");
-    const before = s.model;
-    s.send(Message.SetValues({ values: s.model.values }));
-    assert.equal(s.model, before);
-  }));
-
-test("a preset applies fields and declared slices in one tune step and refuses undeclared targets", () =>
+test("a preset sets a control and a hidden field's data in one tune step", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(
       Playground,
       props(
         verbs(),
         parseChildren(`
-          <aside>
-            <input name="title" value="Field note">
+          <form>
             <input name="tone" value="quiet">
-          </aside>
+            <input type="hidden" name="filters" value='{"level":"info"}'>
+            <button>Use it</button>
+  </form>
           <lf-playground-preset id="p-errors" label="Errors">
             <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
             <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
           </lf-playground-preset>
+          <lf-playground-output>Build it.</lf-playground-output>
         `),
       ),
     );
-    // Before `filters` declares, pressing the preset refuses without mutating values.
-    s.send(Message.PressedPreset({ index: 0 }));
-    assert.equal(
-      command(s, "PlaygroundRefusal").args.words,
-      "preset Errors names no field or slice filters",
-    );
-    assert.equal(s.model.values.tone, "quiet");
-    settle(s);
-
-    // A second child may still be mounting when the first reports its editor.
-    const first = { slices: { limit: { default: 10 } } };
-    s.send(Message.CollectedReports({ reports: [first] }));
-    assert.ok(!names(s).includes("PlaygroundRefusal"));
     s.send(
-      Message.CollectedReports({
-        reports: [
-          first,
-          { slices: { filters: { default: { level: "info" }, editor: null } } },
-        ],
+      Message.PressedPreset({
+        settings: { tone: "bold", filters: '{"level":"error"}' },
       }),
     );
-    s.send(Message.PressedPreset({ index: 0 }));
     settleKept(s);
     s.send(Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: {
-        title: "Field note",
-        tone: "bold",
-        limit: 10,
-        filters: { level: "error" },
-      },
+      values: { tone: "bold", filters: '{"level":"error"}' },
     });
-    settle(s);
-  }).pipe(Effect.scoped, Effect.runSync));
-
-test("SettledSetup refuses unknown preset targets on field-only playgrounds and missing instructions", () =>
-  Effect.gen(function* () {
-    const s = yield* Story.make(
-      Playground,
-      props(
-        verbs(),
-        parseChildren(`
-          <aside>
-            <input name="title" value="Field note">
-            <input name="tone" value="quiet">
-          </aside>
-          <lf-playground-preset id="p-typo" label="Typo">
-            <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
-          </lf-playground-preset>
-        `),
-      ),
-    );
-    s.send(Message.SettledSetup());
-    const refusals = s.pending
-      .filter(({ command }) => command.name === "PlaygroundRefusal")
-      .map(({ command }) => command.args.words);
-    assert.deepEqual(refusals, [
-      "preset Typo names no field or slice cutoff",
-      "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
-    ]);
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
@@ -326,24 +244,6 @@ test("kept unsent edits are pruned once the recorded tune holds them", () =>
     assert.equal(clear.args.value, undefined);
   }));
 
-test("an unsent null slice value is kept and holds through a tune from elsewhere", () =>
-  story(verbs(), (s) => {
-    s.send(
-      Message.CollectedReports({
-        reports: [{ slices: { note: { default: "initial", editor: null } } }],
-      }),
-    );
-    s.send(Message.SetValues({ values: { note: null } }));
-    assert.deepEqual(command(s, "leaf/Kept.set").args.value, { note: null });
-    settleKept(s);
-    s.props((current) => ({
-      ...current,
-      state: verbs({ tune: { title: "Field note", tone: "bold" } }),
-    }));
-    s.send(Message.ReadTune());
-    assert.equal(s.model.values.note, null);
-  }));
-
 test("adopting another copy's kept edit updates values without starting a second pause", () =>
   story(verbs(), (s) => {
     s.props((current) => ({ ...current, kept: { unsent: { title: "Other copy" } } }));
@@ -353,98 +253,49 @@ test("adopting another copy's kept edit updates values without starting a second
     assert.ok(!names(s).includes("PlaygroundPause"));
   }));
 
-test("Revert restores the recorded choice without a redundant tune when the edit was unsent, and tunes back when already recorded", () => {
-  const recorded = { title: "Field note", tone: "bold" };
-  // Unsent edit (Pause not finished yet): Revert restores recorded values and posts no tune.
-  story(
-    verbs({
-      tune: recorded,
-      choose: { values: recorded, instruction: "Build it." },
-      undoable: true,
-    }),
-    (s) => {
-      s.send(Message.Edited({ name: "tone", value: "quiet" }));
-      settleKept(s);
-      s.send(Message.Revert());
-      assert.deepEqual(s.model.values, recorded);
-      assert.deepEqual(s.model.retained, {});
-      assert.ok(!names(s).includes("leaf/RecordAction"));
-      assert.ok(names(s).includes("PlaygroundFocusSubmit"));
-    },
-  );
-  // Already-tuned edit: Revert restores recorded values, instruction, and posts a tune back.
-  story(
-    verbs({
-      tune: { title: "Draft", tone: "quiet" },
-      choose: { values: recorded, instruction: "Build it." },
-      undoable: true,
-    }),
-    (s) => {
-      s.send(Message.ReadInstruction({ text: "Draft instruction." }));
-      s.send(Message.Blanked({ name: "title" }));
-      s.send(Message.Revert());
-      assert.deepEqual(s.model.values, recorded);
-      assert.deepEqual(s.model.blank, []);
-      assert.equal(s.model.authoredInstruction, "Build it.");
-      assert.deepEqual(command(s, "leaf/RecordAction").args, {
-        verb: "tune",
-        detail: { values: recorded },
-        says: "Changed the playground's settings",
-      });
-      assert.ok(names(s).includes("PlaygroundFocusSubmit"));
-    },
-  );
-});
+test("a choice records what the form sends: its enabled fields, the button pressed and any words", () =>
+  Effect.gen(function* () {
+    const children = parseChildren(`
+      <form>
+        <input name="title" value="Field note">
+        <input name="tone" value="quiet">
+        <input type="submit" name="plan" value="solo">
+        <input type="submit" name="plan" value="team">
+      </form>`);
+    const s = yield* Story.make(Playground, props(verbs(), children));
+    s.send(Message.ReadInstruction({ text: "Build it." }));
+    s.send(Message.Submitted({ left: ["tone"], button: 1 }));
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
+      values: { title: "Field note", plan: "team" },
+      instruction: "Build it.",
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
 
-test("authored output drift and added fields relabel Submit to Update choice without showing a dead-end Revert control", () => {
-  const recorded = { title: "Field note", tone: "bold" };
-  const start = (state, children = defaultChildren) => {
-    const s = HtmlScene.start(Playground, props(state, children));
+test("the button that sent the choice says what a press now does, and the others keep their words", () => {
+  const children = parseChildren(`
+    <form>
+      <input name="seats" value="3">
+      <button name="plan" value="solo">Choose Solo</button>
+      <button name="plan" value="team">Choose Team</button>
+    </form>`);
+  const start = (values) => {
+    const s = HtmlScene.start(
+      Playground,
+      props(verbs({ choose: { values }, undoable: true }), children),
+    );
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, false);
     return s;
   };
-
-  // Authored <lf-playground-output> wording changed while values still match:
-  // Submit says "Update choice", no Revert note renders, and Revert leaves authoredInstruction intact.
-  const outputDrift = verbs({
-    tune: recorded,
-    choose: { values: recorded, instruction: "Old wording." },
-    undoable: true,
-  });
-  const driftScene = start(outputDrift);
-  driftScene
-    .expect(Locator.className("lf-playground-submit"))
-    .toHaveText("Update choice");
-  driftScene.expect(Locator.className("lf-playground-revert")).toHaveCount(0);
-  story(outputDrift, (s) => {
-    s.send(Message.Revert());
-    assert.equal(s.model.authoredInstruction, "Build it.");
-    assert.ok(!names(s).includes("PlaygroundFocusSubmit"));
-  });
-
-  // Page revision added a new field (`radius`) missing from the recorded choice:
-  // Submit says "Update choice" and omits the dead-end Revert control.
-  const addedFieldChildren = parseChildren(`
-    <aside>
-      <input name="title" value="Field note">
-      <input name="tone" value="quiet">
-      <input type="range" name="radius" min="0" max="24" value="8">
-    </aside>
-    <lf-playground-output>Build it.</lf-playground-output>
-  `);
-  const addedScene = start(
-    verbs({
-      tune: recorded,
-      choose: { values: recorded, instruction: "Build it." },
-      undoable: true,
-    }),
-    addedFieldChildren,
-  );
-  addedScene
-    .expect(Locator.className("lf-playground-submit"))
-    .toHaveText("Update choice");
-  addedScene.expect(Locator.className("lf-playground-revert")).toHaveCount(0);
+  const chosen = start({ seats: "3", plan: "team" });
+  chosen.expect(Locator.className("lf-playground-says")).toHaveCount(1);
+  chosen
+    .expect(Locator.className("lf-playground-says"))
+    .toHaveText("Choose TeamUndo choice");
+  start({ seats: "9", plan: "team" })
+    .expect(Locator.className("lf-playground-says"))
+    .toHaveText("Choose TeamUpdate choice");
 });
 
 test("a refused tune keeps edited values across intervening clicks and consecutive edits without retry loops, and clears Kept once admitted", () =>
@@ -461,7 +312,7 @@ test("a refused tune keeps edited values across intervening clicks and consecuti
     s.keepPending(tune1);
     assert.deepEqual(s.model.retained, { tone: false });
 
-    // Optimistic pending tune and an intervening click (e.g. Show instruction) must not
+    // Optimistic pending tune and an intervening click (e.g. opening a disclosure) must not
     // clear retained edits or Kept while RecordAction is in flight.
     s.props((current) => ({
       ...current,
@@ -508,87 +359,13 @@ test("a refused tune keeps edited values across intervening clicks and consecuti
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("required submitted fields disable submission until filled, while dialog fields do not", () => {
-  const requiredChildren = parseChildren(`
-    <form method="dialog">
-      <input type="radio" name="scene" value="light" required>
-    </form>
-    <aside>
-      <label><input type="radio" name="timing" value="a" required> A</label>
-      <label><input type="radio" name="timing" value="b"> B</label>
-      <input type="number" name="limit" required>
-    </aside>
-    <lf-playground-output>Ship it.</lf-playground-output>
-  `);
-  const startScene = (state) => {
-    const s = HtmlScene.start(Playground, props(state, requiredChildren));
-    s.shared(ScopeBindings, {});
-    s.shared(AdvertisesKeys, false);
-    return s;
-  };
-
-  // Unset required radio keeps Submit disabled even when the other required field is filled.
-  startScene(verbs({ tune: { timing: null, limit: 0 } }))
-    .expect(Locator.className("lf-playground-submit"))
-    .toHaveAttribute("aria-disabled", "true");
-
-  // Filling submitted required fields (including 0) enables Submit while dialog radio stays unset.
-  startScene(verbs({ tune: { timing: "a", limit: 0 } }))
-    .expect(Locator.className("lf-playground-submit"))
-    .toHaveAttribute("aria-disabled", false);
-
-  // An unset required radio alone blocks Choose; picking it unblocks Choose; blanking limit blocks it again.
-  Effect.gen(function* () {
-    const s = yield* Story.make(Playground, props(verbs(), requiredChildren));
-    const edit = (name, value) => {
-      s.send(Message.Edited({ name, value }));
-      for (const { command: c } of [...s.pending])
-        if (c.name.startsWith("leaf/Kept")) s.resolve(c, Component.noop);
-        else if (c.name === "PlaygroundPause") s.keepPending(c);
-    };
-
-    edit("limit", 0);
-    s.send(Message.Choose());
-    assert.ok(!names(s).includes("leaf/RecordAction"));
-
-    edit("timing", "a");
-    s.send(Message.Choose());
-    assert.ok(
-      s.pending.some(
-        ({ command: c }) => c.name === "leaf/RecordAction" && c.args.verb === "choose",
-      ),
-    );
-    settle(s);
-
-    s.send(Message.Blanked({ name: "limit" }));
-    s.send(Message.Choose());
-    assert.ok(!names(s).includes("leaf/RecordAction"));
-  }).pipe(Effect.scoped, Effect.runSync);
-
-  // Undoing an already-recorded choice stays allowed even if a required field is empty.
-  Effect.gen(function* () {
-    const s = yield* Story.make(
-      Playground,
-      props(
-        verbs({
-          choose: { values: { timing: null, limit: null }, instruction: "Ship it." },
-          undoable: true,
-        }),
-        requiredChildren,
-      ),
-    );
-    s.send(Message.Choose());
-    assert.equal(command(s, "leaf/TakeBack").args.verb, "choose");
-    settle(s);
-  }).pipe(Effect.scoped, Effect.runSync);
-});
-
-test("revising authored field defaults refreshes untouched values while keeping edits, tunes, and slice defaults", () => {
+test("revising authored field defaults refreshes untouched values while keeping edits and tunes", () => {
   const revisedChildren = parseChildren(`
-    <aside>
+    <form>
       <input name="title" value="Updated note">
       <input name="tone" value="bold">
-    </aside>
+      <button>Use it</button>
+  </form>
     <lf-playground-output>Build it.</lf-playground-output>
   `);
   // Untouched fields adopt the new defaults on live revision.
@@ -608,60 +385,52 @@ test("revising authored field defaults refreshes untouched values while keeping 
     assert.deepEqual(s.model.values, { title: "Typing", tone: "bold" });
     assert.deepEqual(s.model.retained, { title: true });
   });
-  // A recorded tune stays standing while defaults refresh for added fields, removed fields,
-  // slice preservation, and Reset.
+  // A recorded tune stays standing while defaults refresh for added fields, removed fields
+  // and Reset.
   story(verbs({ tune: { title: "Saved", tone: "quiet" } }), (s) => {
-    s.send(
-      Message.CollectedReports({
-        reports: [{ slices: { scale: { default: { size: 1 }, editor: "scale-ed" } } }],
-      }),
-    );
     s.props((current) => ({
       ...current,
       children: parseChildren(`
-        <aside>
+        <form>
           <input name="title" value="Updated note">
           <input name="radius" value="8">
-        </aside>
+          <button>Use it</button>
+  </form>
         <lf-playground-output>Build it.</lf-playground-output>
       `),
     }));
     s.send(Message.ReadTune());
     assert.deepEqual(s.model.defaults, {
-      scale: { size: 1 },
       title: "Updated note",
       radius: "8",
     });
     assert.deepEqual(s.model.values, {
-      scale: { size: 1 },
       title: "Saved",
       radius: "8",
     });
-    s.send(Message.Reset());
+    s.send(Message.WasReset({ names: ["title", "radius"] }));
     assert.deepEqual(s.model.values, {
-      scale: { size: 1 },
       title: "Updated note",
       radius: "8",
     });
   });
 });
 
-test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
+test("a form that sends nothing refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {
     const fields = (title, tone, note) =>
       parseChildren(`
-      <aside>
+      <form>
         <input name="title" value="${title}">
         <select name="tone">
           <option value="quiet" selected>Quiet</option>
           <option value="${tone}">${tone}</option>
         </select>
         <input name="note" value="${note}">
-      </aside>
+  </form>
     `);
     const s = yield* Story.make(Playground, {
       ...props(undefined, fields("Field note", "bold", "Keep me")),
-      attrs: { id: "settings", explore: "" },
     });
     s.send(Message.Edited({ name: "tone", value: "bold" }));
     s.send(Message.Edited({ name: "note", value: "My note" }));

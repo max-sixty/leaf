@@ -158,7 +158,14 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
     update moved the page protocol too."""
     activate_source(claimed)
     fixture_service(claimed, 1)
-    monkeypatch.setattr(hosting_model, "start_server", lambda *_, **__: None)
+    started = []
+    monkeypatch.setattr(
+        hosting_model,
+        "start_server",
+        lambda page_dir, **_: started.append(
+            event_contracts_model.write_refusal(page_dir)
+        ),
+    )
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -168,6 +175,7 @@ def test_a_session_keeps_its_page_through_a_change_of_the_claims_shape(
 
     run_hook(monkeypatch, "UserPromptSubmit")
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert started == [None]
     [batch] = inlined(context["additionalContext"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]
     assert transaction_model.held_pages("s1") == [claimed]

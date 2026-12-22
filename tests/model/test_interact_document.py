@@ -3825,7 +3825,7 @@ def test_report_feed_orders_clock_ties_by_log_causality(page_dir, monkeypatch):
     )
     stamp_version(page_dir)
     tied = "2026-08-24T12:00:00-07:00"
-    monkeypatch.setattr(events_model, "now_iso", lambda: tied)
+    monkeypatch.setattr(event_contracts_model, "now_iso", lambda: tied)
     first = append_command(
         page_dir,
         {

@@ -45,6 +45,7 @@ from leaf.base.files import (
     file_stamp,
     latest_revision,
     revision_event,
+    revision_name,
 )
 from leaf.base.findings import Finding, note
 from leaf.base.locations import location_is_within, path_location
@@ -731,7 +732,7 @@ def read_artifact(page_dir: Path, revision: int) -> RevisionArtifact:
     The page keeps the last few descriptors (`_Artifacts`) by name alone: a name
     carries its manifest's digest, so it means one revision for good, and a server
     answering a page's few hundred resource requests reads none of its files again."""
-    name = revision_event(page_dir, revision)["activation"]
+    name = revision_name(page_dir, revision)
     return memo(page_dir, _Artifacts).read(page_dir.absolute(), name)
 
 

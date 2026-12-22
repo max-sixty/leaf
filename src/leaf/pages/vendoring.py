@@ -423,7 +423,7 @@ def _reinit(
     if not plan.changed:
         return [], plan
     with reading_page(page_dir):
-        _refuse_unreadable(page_dir, read_events(page_dir))
+        _refuse_unreadable(page_dir)
     with (
         serving_locked(page_dir, deadline=deadline)
         if lock is None
@@ -439,14 +439,15 @@ def _reinit(
             return _init_page(page_dir, selected, still)
 
 
-def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
-    """Refuse a page this Leaf can't read, whose log is `events`, before a renewal takes
-    it from the Leaf that can: every reading skips an event of a type this Leaf doesn't
+def _refuse_unreadable(page_dir: Path) -> None:
+    """Refuse a page this Leaf can't read before a renewal takes it from the Leaf that
+    can: every reading skips an event of a type this Leaf doesn't
     know, as one an update renamed or dropped, and what was said on a version whose
     files it can't find would be read on another, or nowhere. The page keeps its record,
     so each later renewal refuses it again, and its server goes on serving the user."""
     from leaf.source.revision_artifact import manifest_path
 
+    events = read_events(page_dir)
     if unknown := {event["kind"] for event in events} - kernel_event_kinds().keys():
         raise PageUnreadable(
             f"its log holds events of types this Leaf doesn't know: "
@@ -541,7 +542,7 @@ def _init_page(
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
             return [], plan
-        _refuse_unreadable(page_dir, page.events)
+        _refuse_unreadable(page_dir)
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:

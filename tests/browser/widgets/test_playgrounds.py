@@ -2015,7 +2015,7 @@ again</button></footer></form><div>{"<p>The preview runs past the window.</p>" *
         ),
     ],
 )
-def test_leafs_row_of_buttons_stays_still_as_the_choice_is_sent(
+def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     request, serve, engine, buttons, sentence
 ):
     """At a phone's width and a desk's, each button is as wide as its words and stands
@@ -2276,8 +2276,8 @@ def test_a_settled_form_says_nothing_is_unsent(browser, serve):
     )
     page = open_page(browser, live_url(serve(asked)))
     playground = page.locator("#shifts")
-    save, reset = playground.locator("form > button").all()
-    unsent = re.compile("[Nn]ot sent|was |Undo changes")
+    save = playground.locator("form > button").first
+    unsent = re.compile("(?:Not|not) sent|was |Undo changes")
 
     def quiet():
         expect(playground).not_to_contain_text(unsent, use_inner_text=True)

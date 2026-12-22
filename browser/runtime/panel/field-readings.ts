@@ -85,7 +85,7 @@
  * says a mode's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
  * whatever the field says, and the live region still hears what passes. A newer page that
- * waits for the user stands on a line over the row meanwhile (field.ts, `covered`). */
+ * waits for the user is said outside the field meanwhile (field.ts, `covered`). */
 import {
   leafSays,
   saidBy,

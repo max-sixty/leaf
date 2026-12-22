@@ -2367,7 +2367,7 @@ const cellOf = ({ cells }: Segment, own: ReadonlySet<Element | null>) => {
 };
 // Words in reading order as one string with a way back to the nodes they came from: a
 // space or an edge between each two (`spacedFrom`), and a fence wherever the passage cell
-// they stand in changes. The page's `prose` leaves out the words of its parts, with a
+// or the part they stand in changes. The page's `prose` leaves out the words of its parts, with a
 // fence where they stood, and a run read only to find a selection of it again is `one
 // cell`.
 function indexed(
@@ -2381,14 +2381,15 @@ function indexed(
   const fences: number[] = [];
   let length = 0;
   let previousCell: Element | null = null;
-  let passedPart = false;
+  let previousPart: Element | null = null;
   for (const segment of segments) {
-    if (read === "prose" && segment.part) {
-      passedPart = true;
+    const part = read === "one cell" ? null : segment.part;
+    if (read === "prose" && part) {
+      previousPart = part;
       continue;
     }
     const cell = read === "one cell" ? null : cellOf(segment, own);
-    if (cell !== previousCell || passedPart) fences.push(length);
+    if (cell !== previousCell || part !== previousPart) fences.push(length);
     const previous = placed.at(-1);
     if (previous) {
       texts.push(spacedFrom(segment, previous) ? " " : EDGE);
@@ -2399,9 +2400,9 @@ function indexed(
     texts.push(segment.node.data);
     length += segment.end - segment.start;
     previousCell = cell;
-    passedPart = false;
+    previousPart = part;
   }
-  if (previousCell || passedPart) fences.push(length);
+  if (previousCell || previousPart) fences.push(length);
   return { raw: texts.join(""), positions, fences, segments: placed };
 }
 /** The outline of the document `scope` (`authoredScope`): the page's, kept with its

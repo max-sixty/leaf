@@ -245,7 +245,8 @@ class BrowserCheck:
                 "next": (
                     'before handover, follow page-checkpoints.md, "Pre-handover review"'
                     if "render check" in self.gates
-                    else "look at it as the page's reader would before you serve the page"
+                    else "open them all in one step, and look as the page's reader would before you"
+                    " serve the page"
                 ),
             }
         return reading

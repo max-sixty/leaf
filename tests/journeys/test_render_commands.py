@@ -533,11 +533,11 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
 def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     serve, headless_shell
 ):
-    """The author looks at the page before serving it, so plain `page check` saves one
-    picture of the reader's window as the page opens, whatever else it finds. Here the
+    """The author looks at the page before serving it, so plain `page check` saves
+    pictures of its top at the reader's window, whatever else it finds. Here the
     markup asks a question with no words, which refuses the source, and a chart's body
-    throws: one check names both, and its picture shows the drawn page. The next check
-    replaces the picture. Markup that leaves nothing to draw is reported alone."""
+    throws: one check names both, and its pictures show the drawn page. The next check
+    replaces them. Markup that leaves nothing to draw is reported alone."""
     asked = '<lf-options id="pick"><lf-option id="a">One</lf-option></lf-options>'
     broken = leaf_page(
         "Two faults",
@@ -565,7 +565,8 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     browser, errors = check(broken, 1)
     assert errors == ["unnamed-question", "page-report"]
     [view] = browser["screens"]["views"]
-    assert view["shows"].startswith("desktop, the first of the page's "), view
+    assert view["shows"].startswith("desktop, the first 3 of the page's "), view
+    assert len(view["files"]) == 3, view
     picture = Path(browser["screens"]["directory"]) / view["files"][0]
     with Image.open(picture) as drawn:
         assert drawn.size == (1280, 720)

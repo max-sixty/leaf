@@ -5,7 +5,7 @@
 `findings.Finding.json` gives it, the markup checks' first; and `browser`, the browser
 gates `asked` for and those that `ran`, in which browser or why none could, at which
 window, with the saved screens even where a gate reports findings, unless the page
-was not ready for them: the window as the page opens, and with `--render` the render
+was not ready for them: the top of the page, and with `--render` the render
 check's. Each gate runs on a page an earlier one failed where the page can still be
 drawn, so one check names every fault it can see. Refused markup that leaves nothing to
 draw ends the check, and `browser` is null: a source with no capture to serve, as one

@@ -663,8 +663,8 @@ def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
     help=(
         "Check PAGE/index.html without making it live.\n\nPrints `findings`, each an "
         "`error`, which exits 1, or `advice`. Reads the markup, then draws the page in "
-        "a browser, which runs its code and saves a picture of it as the user's window "
-        "opens it, named in `browser.screens`. The browser is Firefox where the user last viewed "
+        "a browser, which runs its code and saves pictures of the top of it at the user's "
+        "window, named in `browser.screens`. The browser is Firefox where the user last viewed "
         "the page in it and this host has it, else the executable "
         f"{' or '.join(BROWSER_VARIABLES)} names, else the installed Chrome, else "
         "the first browser on PATH. `browser` says what ran there, and is null where an "

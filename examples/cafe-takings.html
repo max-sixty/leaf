@@ -14,13 +14,6 @@
         --coffee: light-dark(#7a4b2a, #d9a877);
         --milk: light-dark(#cfae8f, #7d6048);
       }
-      hgroup > p.asked {
-        max-width: 60ch;
-        color: var(--lf-ink-2);
-        font: var(--lf-t-5) / 1.5 var(--lf-sans);
-        letter-spacing: 0;
-        text-transform: none;
-      }
 
       /* The week's eighteen shifts, and beside them what the pressed one is worth. In a
          narrow window its loss stands over the grid, where a press can be seen to
@@ -31,14 +24,15 @@
       }
       #week > div {
         display: grid;
-        grid-template: "loss" "grid" "year" / minmax(0, 1fr);
+        grid-template: "loss" "grid" "year" "send" / minmax(0, 1fr);
         gap: var(--lf-sp-2) var(--lf-sp-5);
       }
       @container week (width >= 44rem) {
         #week > div {
           grid-template:
             "grid loss" auto
-            "grid year" 1fr / minmax(0, 6fr) minmax(0, 5fr);
+            "grid year" 1fr
+            "send send" auto / minmax(0, 6fr) minmax(0, 5fr);
         }
       }
 
@@ -123,17 +117,17 @@
 
       /* A year of one shift, a step a week, as tall as its takings: in a cell and large.
          Both are drawn on one scale, £0 to £1,000. */
-      .takings {
+      .weeks {
         display: block;
         width: 100%;
         fill: url(#year-tone);
       }
-      #shifts .takings {
+      #shifts .weeks {
         position: absolute;
         inset-block-end: 0;
         height: calc(100% - 1.3rem);
       }
-      #shifts label:has(:checked) .takings {
+      #shifts label:has(:checked) .weeks {
         opacity: 0.35;
       }
       #year-tone .before {
@@ -146,35 +140,42 @@
       #year {
         grid-area: year;
         margin: 0;
-        font-size: var(--lf-t-6);
-        line-height: 1.5;
       }
-      #year .plot {
+      :is(#year, #lunch-figure) {
+        font: var(--lf-t-6) / 1.5 var(--lf-sans);
+      }
+      .plot {
         position: relative;
         margin-block: 1.2rem 2rem;
         margin-inline-start: 2.9rem;
         border-block-end: 1px solid var(--lf-ink-2);
       }
-      #year .plot .takings {
+      .plot .weeks {
         height: 9rem;
       }
-      #year .plot span {
+      .plot span {
         position: absolute;
         color: var(--lf-ink-2);
         font-size: 0.75rem;
         line-height: 1;
         white-space: nowrap;
       }
-      #year .plot .pounds {
+      .plot .mark {
         inset-inline: -2.9rem 0;
         border-block-start: 1px solid var(--lf-rule);
         padding-block-start: 3px;
       }
-      #year .plot .when {
+      .plot .when {
         inset-block-start: calc(100% + 6px);
       }
       #year p {
         margin: 0;
+      }
+      #send {
+        grid-area: send;
+        margin: 0;
+        font-size: var(--lf-t-6);
+        text-align: end;
       }
       .small-print {
         color: var(--lf-ink-2);
@@ -223,7 +224,7 @@
         for (const slot of shift.querySelectorAll("[data-say]"))
           slot.textContent = say[slot.dataset.say];
         document
-          .querySelector("#year .takings path")
+          .querySelector("#year .weeks path")
           .setAttribute(
             "d",
             pick.nextElementSibling.firstElementChild.getAttribute("d"),
@@ -239,33 +240,19 @@
   </head>
   <body>
     <main class="layout-column">
-      <hgroup id="top">
-        <p class="asked">
-          You asked: “This is the last year of takings from my café. What’s going on,
-          and which shift can I cut?”
-        </p>
-        <h1>Wednesday afternoon is the shift to cut</h1>
-      </hgroup>
-      <p id="answer">
-        It takes about £140 a week, the least of your eighteen. Weekday lunches fell by
-        a quarter in October, but even now each of them takes more than any weekday
-        afternoon.
-      </p>
-
       <lf-group id="shift-q">
-        <h2>Which shift should go?</h2>
-        <p>
-          Press any shift to see what you’d lose. Send me the one you settle on, and
-          I’ll write the new rota and a notice for the door.
-        </p>
+        <hgroup>
+          <h1>Which shift can your café do without?</h1>
+          <p>You have to drop one a week. Press any of them to see what you’d lose.</p>
+        </hgroup>
         <lf-playground id="shift" submit-label="Cut this shift" data-width="wide">
           <div id="week">
             <div>
               <p id="loss" aria-live="polite">
-                Without <span data-say="name"></span> you’d lose
-                <strong data-say="loss"></strong>
-                That’s <span data-say="share"></span> of all you take.
-                <span data-say="rank"></span>
+                Without <span data-say="name">Wednesday afternoons</span> you’d lose
+                <strong data-say="loss">£140 a week</strong>
+                That’s <span data-say="share">2%</span> of all you take.
+                <span data-say="rank">No other shift takes less.</span>
               </p>
               <table id="shifts">
                 <thead>
@@ -291,7 +278,7 @@
                           data-cakes="8"
                           data-food="15"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -314,7 +301,7 @@
                           data-cakes="8"
                           data-food="27"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -337,7 +324,7 @@
                           data-cakes="14"
                           data-food="5"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -363,7 +350,7 @@
                           data-cakes="9"
                           data-food="16"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -386,7 +373,7 @@
                           data-cakes="10"
                           data-food="28"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -409,7 +396,7 @@
                           data-cakes="18"
                           data-food="7"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -435,7 +422,7 @@
                           data-cakes="8"
                           data-food="16"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -458,7 +445,7 @@
                           data-cakes="8"
                           data-food="28"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -482,7 +469,7 @@
                           data-food="4"
                           checked
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -508,7 +495,7 @@
                           data-cakes="10"
                           data-food="18"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -531,7 +518,7 @@
                           data-cakes="9"
                           data-food="33"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -554,7 +541,7 @@
                           data-cakes="19"
                           data-food="7"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -580,7 +567,7 @@
                           data-cakes="10"
                           data-food="18"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -603,7 +590,7 @@
                           data-cakes="10"
                           data-food="33"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -626,7 +613,7 @@
                           data-cakes="20"
                           data-food="8"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -652,7 +639,7 @@
                           data-cakes="14"
                           data-food="28"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -675,7 +662,7 @@
                           data-cakes="18"
                           data-food="72"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -698,7 +685,7 @@
                           data-cakes="29"
                           data-food="11"
                         /><svg
-                          class="takings"
+                          class="weeks"
                           viewBox="0 0 53 1000"
                           preserveAspectRatio="none"
                           aria-hidden="true"
@@ -714,13 +701,13 @@
               </table>
               <figure id="year">
                 <figcaption>
-                  <strong data-say="title"></strong>, week by week
+                  <strong data-say="title">Wednesday afternoon</strong>, week by week
                 </figcaption>
                 <div class="plot">
-                  <span class="pounds" style="inset-block-start: 0">£1,000</span>
-                  <span class="pounds" style="inset-block-start: 50%">£500</span>
+                  <span class="mark" style="inset-block-start: 0">£1,000</span>
+                  <span class="mark" style="inset-block-start: 50%">£500</span>
                   <svg
-                    class="takings"
+                    class="weeks"
                     viewBox="0 0 53 1000"
                     preserveAspectRatio="none"
                     aria-hidden="true"
@@ -731,19 +718,25 @@
                         <stop class="since" offset="0.8113" />
                       </linearGradient>
                     </defs>
-                    <path />
+                    <path
+                      d="M0 1000V866h1V862h1V859h1V853h1V879h1V860h1V843h1V869h1V856h1V862h1V853h1V830h1V849h1V866h1V843h1V894h1V863h1V841h1V830h1V882h1V866h1V822h1V872h1V878h1V856h1V863h1V847h1V882h1V854h1V844h1V875h1V862h1V879h1V839h1V860h1V863h1V866h1V844h1V851h1V868h1V852h1V854h1V829h1V848h1V877h1V858h1V861h1V858h1V858h1V864h1V864h1V840h1V868h1V1000z"
+                    />
                   </svg>
                   <span class="when" style="inset-inline-start: 0">December 2025</span>
                   <span class="when" style="inset-inline-end: 18.87%">12 October</span>
                 </div>
                 <p>
-                  A typical one now sells <span data-say="coffee"></span> coffees,
-                  <span data-say="drinks"></span> other drinks,
-                  <span data-say="cakes"></span> cakes and
-                  <span data-say="food"></span> items of food. Over the whole year it
-                  took <span data-say="year"></span>.
+                  A typical one now sells <span data-say="coffee">16</span> coffees,
+                  <span data-say="drinks">7</span> other drinks,
+                  <span data-say="cakes">11</span> cakes and
+                  <span data-say="food">4</span> items of food. Over the whole year it
+                  took <span data-say="year">£7,515</span>.
                 </p>
               </figure>
+              <p id="send">
+                Send me the one you settle on, and I’ll write the new rota and a notice
+                for the door.
+              </p>
             </div>
           </div>
           <lf-playground-output
@@ -759,39 +752,33 @@
       </lf-group>
 
       <section id="lunch">
-        <h2>Lunch fell in a single week</h2>
+        <h2>Weekday lunches</h2>
         <p>
-          Until 10 October you sold about 45 items of food at lunch on a weekday. From
-          Monday 12 October it has been about 30. Weekday lunches now take about £140 a
-          day less, which comes to £7,000 so far.
+          Lunch is the bigger loss. Until 10 October you sold about 45 items of food at
+          lunch on a weekday, and since Monday 12 October it has been about 30. Weekday
+          lunches now take £140 a day less, which comes to £7,000 so far.
         </p>
         <figure id="lunch-figure">
-          <lf-chart id="lunch-food" data-height="280">
-            <script type="text/plain">
-                            {
-                              ariaLabel: "Lunch food items sold per weekday, by week: between 42 and 52 until early October, then between 27 and 31 from the week of 12 October",
-                              x: {type: "utc", label: null, ticks: width < 500 ? 5 : 10},
-                              y: {grid: true, domain: [0, 60], label: "lunch food items per weekday"},
-                              marks: [
-                                Plot.ruleX(["2026-10-12"], {x: (d) => new Date(d), stroke: "currentColor", strokeOpacity: 0.5}),
-                                Plot.text(["12 October"], {x: () => new Date("2026-10-12"), y: 57, text: (d) => d, textAnchor: "end", dx: -7}),
-                                Plot.lineY(
-                                  Object.entries({
-              "2025-12-15": 42.6, "2025-12-22": 42.3, "2025-12-29": 43.8, "2026-01-05": 45.4, "2026-01-12": 44.4, "2026-01-19": 43, "2026-01-26": 45.4, "2026-02-02": 44.6, "2026-02-09": 43, "2026-02-16": 45.2, "2026-02-23": 45.6, "2026-03-02": 44.4, "2026-03-09": 51.6, "2026-03-16": 43.4, "2026-03-23": 50.2, "2026-03-30": 42, "2026-04-06": 45.2, "2026-04-13": 47.2, "2026-04-20": 50, "2026-04-27": 43, "2026-05-04": 42.2, "2026-05-11": 45.4, "2026-05-18": 43, "2026-05-25": 46.4, "2026-06-01": 45.2, "2026-06-08": 45.2, "2026-06-15": 48.8, "2026-06-22": 42.6, "2026-06-29": 43, "2026-07-06": 45.2, "2026-07-13": 44, "2026-07-20": 46, "2026-07-27": 47, "2026-08-03": 49.8, "2026-08-10": 44.8, "2026-08-17": 44, "2026-08-24": 43.2, "2026-08-31": 46.4, "2026-09-07": 46.4, "2026-09-14": 45.6, "2026-09-21": 46.2, "2026-09-28": 45.4, "2026-10-05": 46.2, "2026-10-12": 28.6, "2026-10-19": 28.8, "2026-10-26": 29.8, "2026-11-02": 30.6, "2026-11-09": 30.6, "2026-11-16": 29.2, "2026-11-23": 29.4, "2026-11-30": 30.6, "2026-12-07": 27.6, "2026-12-14": 30.2
-                                  }).map(([week, items]) => ({week, items})),
-                                  {
-                                    x: (d) => new Date(d.week),
-                                    y: "items",
-                                    stroke: "var(--coffee)",
-                                    strokeWidth: 2,
-                                    marker: true,
-                                    title: (d) => `Week of ${d.week}\n${d.items} items per weekday`,
-                                  },
-                                ),
-                              ],
-                            }
-            </script>
-          </lf-chart>
+          <figcaption>
+            Food sold at lunch on an average weekday, week by week
+          </figcaption>
+          <div class="plot">
+            <span class="mark" style="inset-block-start: 16.67%">50</span>
+            <span class="mark" style="inset-block-start: 58.33%">25</span>
+            <svg
+              class="weeks"
+              viewBox="0 0 53 60"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Between 42 and 52 items a weekday until early October, then between 27 and 31 from the week of 12 October"
+            >
+              <path
+                d="M0 60V17.4h1V17.7h1V16.2h1V14.6h1V15.6h1V17h1V14.6h1V15.4h1V17h1V14.8h1V14.4h1V15.6h1V8.4h1V16.6h1V9.8h1V18h1V14.8h1V12.8h1V10h1V17h1V17.8h1V14.6h1V17h1V13.6h1V14.8h1V14.8h1V11.2h1V17.4h1V17h1V14.8h1V16h1V14h1V13h1V10.2h1V15.2h1V16h1V16.8h1V13.6h1V13.6h1V14.4h1V13.8h1V14.6h1V13.8h1V31.4h1V31.2h1V30.2h1V29.4h1V29.4h1V30.8h1V30.6h1V29.4h1V32.4h1V29.8h1V60z"
+              />
+            </svg>
+            <span class="when" style="inset-inline-start: 0">December 2025</span>
+            <span class="when" style="inset-inline-end: 18.87%">12 October</span>
+          </div>
         </figure>
         <p>
           It isn’t the run-up to Christmas. In the same week last December you sold 43

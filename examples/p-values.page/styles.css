@@ -9,16 +9,6 @@ main :is(h1, h2, h3) {
   font-family: var(--lf-sans);
   letter-spacing: -0.015em;
 }
-hgroup > p.asked {
-  max-width: 60ch;
-  color: var(--lf-ink-2);
-  font: var(--lf-t-5) / 1.5 var(--lf-sans);
-  letter-spacing: 0;
-  text-transform: none;
-}
-.term {
-  white-space: nowrap;
-}
 .key {
   color: var(--extreme);
   font-weight: 700;
@@ -96,40 +86,72 @@ hgroup > p.asked {
   padding: 0;
   font-weight: 600;
 }
+/* A column for each number of heads, in the shaded part where it is at least as extreme
+   as the reader's coin, whose mark stands over its own column. */
 #chart {
-  min-height: 250px;
+  position: relative;
+  padding-block-start: 1.5rem;
 }
-#chart svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
+#chart ol {
+  display: grid;
+  grid-template-columns: repeat(21, minmax(0, 1fr));
+  height: 13rem;
+  margin: 0;
+  padding: 0;
+  border-block-end: 1px solid var(--lf-ink-2);
+  list-style: none;
 }
-#chart text {
-  fill: var(--lf-ink-2);
-  font: 12px var(--lf-sans);
+#chart li {
+  position: relative;
+  display: grid;
+  align-items: end;
+  margin: 0;
 }
-#chart .ordinary .bar {
-  fill: var(--ordinary);
+#chart li.extreme {
+  background: var(--extreme-ground);
 }
-#chart .ordinary .ground {
-  fill: transparent;
+#chart i {
+  margin-inline: 1px;
+  background: var(--ordinary);
 }
-#chart .extreme .bar {
-  fill: var(--extreme);
+#chart .extreme i {
+  background: var(--extreme);
 }
-#chart .extreme .ground {
-  fill: var(--extreme-ground);
+#chart li span {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline: 0;
+  color: var(--lf-ink-2);
+  font-size: 0.75rem;
+  line-height: 1;
+  text-align: center;
 }
-#chart .axis {
-  stroke: var(--lf-ink-2);
+#yours {
+  position: absolute;
+  inset-block: 1.2rem 0;
+  inset-inline-start: calc((var(--heads) + 0.5) / 21 * 100%);
+  border-inline-start: 2px solid var(--extreme);
 }
-#chart line.yours {
-  stroke: var(--extreme);
-  stroke-width: 2;
+/* The words shift from the mark's right to its left as it crosses, and stay inside. */
+#yours span {
+  position: absolute;
+  inset-block-end: calc(100% + 3px);
+  color: var(--extreme);
+  font-size: 0.8rem;
+  line-height: 1;
+  white-space: nowrap;
+  translate: calc(var(--heads) / -20 * 100%);
 }
-#chart text.yours {
-  fill: var(--extreme);
-  font-weight: 600;
+#lab .axis {
+  margin: 1.4rem 0 0;
+  color: var(--lf-ink-2);
+  font-size: 0.75rem;
+  text-align: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chart i {
+    transition: height 300ms ease-out;
+  }
 }
 #coins {
   display: flex;

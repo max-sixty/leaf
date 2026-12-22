@@ -4,7 +4,7 @@
     <title>P-values, by coin toss</title>
     <meta
       name="description"
-      content="A lesson for a student whose statistics exam is two weeks away. Toss a fair coin a thousand times and watch a p-value appear, then find out which statements about it you get right."
+      content="A lesson for a student with a statistics exam in two weeks. Toss 1,000 fair coins, watch a p-value appear, then test yourself on what it means."
     />
     <link rel="stylesheet" href="/page/styles.css" />
     <script type="module" src="/page/lesson.js"></script>
@@ -12,31 +12,19 @@
   <body>
     <main class="layout-column">
       <hgroup id="top">
-        <p class="asked">
-          You asked: “I’ve got a statistics exam on 8 January and I still don’t get
-          <span class="term">p-values</span> and hypothesis testing. Can you teach me?”
-        </p>
-        <h1>Is this coin fair, or were you just lucky?</h1>
+        <p>P-values for your exam on 8 January</p>
+        <h1>You got 15 heads in 20 tosses. Is the coin fair?</h1>
       </hgroup>
       <p id="opening">
-        You toss a coin 20 times and get 15 heads. Suspicious? To judge, find out what a
-        <em>fair</em> coin does. Press <strong>1,000 runs</strong>, then move the
-        slider.
+        Toss 1,000 coins that you know are fair, and see how many do the same.
       </p>
 
       <div id="lab" data-width="wide">
-        <div class="plot">
-          <div id="chart"></div>
-          <p id="coins"></p>
-        </div>
         <div class="controls">
-          <div>
-            <strong>Toss a fair coin 20 times</strong>
-            <div class="tosses">
-              <button type="button" data-toss="1">1 run</button>
-              <button type="button" data-toss="1000">1,000 runs</button>
-              <button type="button" id="clear">Clear</button>
-            </div>
+          <div class="tosses">
+            <button type="button" data-toss="1000">Toss 1,000 fair coins</button>
+            <button type="button" data-toss="1">Toss one</button>
+            <button type="button" id="clear">Clear</button>
           </div>
           <div>
             <label for="heads">Your coin’s heads, out of 20 <b id="k">15</b></label>
@@ -54,14 +42,57 @@
             >
           </fieldset>
         </div>
-        <div id="readout">
-          <strong id="pval"></strong>
-          <p id="say" aria-live="polite"></p>
+        <div class="plot">
+          <div
+            id="chart"
+            role="img"
+            aria-label="How many fair coins landed on each number of heads. 1 coin so far, with 9 heads."
+          >
+            <ol>
+              <li class="extreme"><i></i><span>0</span></li>
+              <li class="extreme"><i></i><span>1</span></li>
+              <li class="extreme"><i></i><span>2</span></li>
+              <li class="extreme"><i></i><span>3</span></li>
+              <li class="extreme"><i></i><span>4</span></li>
+              <li class="extreme"><i></i><span>5</span></li>
+              <li><i></i><span>6</span></li>
+              <li><i></i><span>7</span></li>
+              <li><i></i><span>8</span></li>
+              <li><i style="height: 20%"></i><span>9</span></li>
+              <li><i></i><span>10</span></li>
+              <li><i></i><span>11</span></li>
+              <li><i></i><span>12</span></li>
+              <li><i></i><span>13</span></li>
+              <li><i></i><span>14</span></li>
+              <li class="extreme"><i></i><span>15</span></li>
+              <li class="extreme"><i></i><span>16</span></li>
+              <li class="extreme"><i></i><span>17</span></li>
+              <li class="extreme"><i></i><span>18</span></li>
+              <li class="extreme"><i></i><span>19</span></li>
+              <li class="extreme"><i></i><span>20</span></li>
+            </ol>
+            <strong id="yours" style="--heads: 15"><span>your coin: 15</span></strong>
+          </div>
+          <p class="axis">heads in 20 tosses of a fair coin</p>
+          <p id="coins">
+            <span>Last coin:</span><i class="head">H</i><i>T</i><i>T</i
+            ><i class="head">H</i><i>T</i><i class="head">H</i><i class="head">H</i
+            ><i>T</i><i>T</i><i>T</i><i class="head">H</i><i>T</i><i class="head">H</i
+            ><i>T</i><i>T</i><i class="head">H</i><i class="head">H</i><i>T</i
+            ><i class="head">H</i><i>T</i><span>9 heads</span>
+          </p>
+        </div>
+        <div id="readout" aria-live="polite">
+          <strong id="pval">p = ?</strong>
+          <p id="say">
+            How many fair coins land in the shaded part, at least as extreme as yours?
+            That share is the <strong>p-value</strong>.
+          </p>
         </div>
       </div>
 
       <section id="definition">
-        <h2>The shaded share is the p-value</h2>
+        <h2>What a p-value is</h2>
         <p>
           A <strong>p-value</strong> is the probability of getting a result
           <span class="key">at least as extreme as yours</span>,
@@ -86,7 +117,7 @@
       </section>
 
       <section id="test">
-        <h2>A hypothesis test adds a decision rule</h2>
+        <h2>The five steps of a hypothesis test</h2>
         <p>
           You settle in advance how small p must be before you stop believing the null.
           That cut-off is the <strong>significance level, α</strong>, usually 0.05.
@@ -233,7 +264,7 @@
       </lf-group>
 
       <section id="means">
-        <h2>Testing a mean is the same idea with a different curve</h2>
+        <h2>Testing a mean</h2>
         <p id="means-q">
           Crisp packets claim a mean weight of 150 g. The standard deviation is known to
           be 5.4 g. A sample of 36 packets has mean 148 g. Test at the 5% level whether
@@ -280,7 +311,7 @@
       </section>
 
       <section id="errors">
-        <h2>A test can be wrong in two ways</h2>
+        <h2>Type I and Type II errors</h2>
         <table id="error-table">
           <thead>
             <tr>

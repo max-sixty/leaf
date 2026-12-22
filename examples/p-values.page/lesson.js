@@ -1,7 +1,7 @@
 const TOSSES = 20;
 const COINS = Array.from({ length: TOSSES + 1 }, (_, heads) => heads);
 
-/* The coins of the run the page opens on, 9 of them heads. */
+/* The coin the page opens on, which its markup draws: 9 heads. */
 const FIRST = [..."HTTHTHHTTTHTHTTHHTHT"].map((coin) => coin === "H");
 
 /* The chance that a fair coin lands exactly this many heads. */
@@ -16,53 +16,24 @@ const sum = (numbers) => numbers.reduce((total, n) => total + n, 0);
 const headsIn = (run) => run.filter(Boolean).length;
 const count = (n) => n.toLocaleString("en-GB");
 
-/* How many runs landed on each number of heads, and the coins of the latest run. */
+/* How many coins landed on each number of heads, and the tosses of the latest one. */
 let tally;
 let last;
 function clear() {
   tally = COINS.map(() => 0);
   last = null;
 }
-function record(run) {
-  last = run;
-  tally[headsIn(run)] += 1;
+function record(tosses) {
+  last = tosses;
+  tally[headsIn(tosses)] += 1;
 }
 clear();
 record(FIRST);
 
-/* Toss one more run, or enough to bring the count to the next whole thousand. */
-function toss(runs) {
-  for (let run = sum(tally) % runs; run < runs; run++)
+/* Toss one more coin, or enough to bring the count to the next whole thousand. */
+function toss(coins) {
+  for (let coin = sum(tally) % coins; coin < coins; coin++)
     record(Array.from({ length: TOSSES }, () => Math.random() < 0.5));
-}
-
-function histogram(yours, isExtreme) {
-  const width = Math.max(260, $("chart").clientWidth);
-  const [height, top, base] = [250, 24, 212];
-  const slot = width / COINS.length;
-  const tallest = Math.max(5, ...tally) * 1.05;
-  const middle = (heads) => (heads + 0.5) * slot;
-  const label = (x, y, words, more = "") =>
-    `<text x="${x}" y="${y}" text-anchor="middle" ${more}>${words}</text>`;
-
-  const columns = COINS.map((heads) => {
-    const left = heads * slot;
-    const tall = tally[heads] && Math.max(1, (tally[heads] / tallest) * (base - top));
-    const side = isExtreme(heads) ? "extreme" : "ordinary";
-    return `<g class="${side}"><title>${heads} heads: ${count(tally[heads])} of ${count(sum(tally))}</title>
-      <rect class="ground" x="${left}" y="${top}" width="${slot + 0.5}" height="${base - top}"/>
-      <rect class="bar" x="${left + 1}" y="${base - tall}" width="${slot - 2}" height="${tall}"/>
-      ${heads % 2 === 0 || slot > 26 ? label(middle(heads), base + 16, heads) : ""}</g>`;
-  });
-  const anchor = yours > 16 ? "end" : yours < 4 ? "start" : "middle";
-  return `<svg viewBox="0 0 ${width} ${height}" height="${height}" role="img"
-      aria-label="Heads in each of ${count(sum(tally))} runs of 20 tosses. Runs with 0 to 20 heads: ${tally.join(", ")}.">
-    ${columns.join("")}
-    <line class="axis" x1="0" x2="${width}" y1="${base}" y2="${base}"/>
-    ${label(width / 2, height - 4, "heads in 20 tosses of a fair coin")}
-    <line class="yours" x1="${middle(yours)}" x2="${middle(yours)}" y1="${top - 6}" y2="${base}"/>
-    <text class="yours" x="${middle(yours)}" y="12" text-anchor="${anchor}">your coin: ${yours}</text>
-  </svg>`;
 }
 
 function drawLab() {
@@ -71,33 +42,42 @@ function drawLab() {
   const twoTailed = $("two").checked;
   const isExtreme = (heads) =>
     twoTailed ? Math.abs(heads - 10) >= away : heads >= yours;
-  const p = sum(chance.filter((_, heads) => isExtreme(heads)));
-  const landed = sum(tally.filter((_, heads) => isExtreme(heads)));
-  const runs = sum(tally);
+  const coins = sum(tally);
+  const tallest = Math.max(5, ...tally);
 
   $("k").textContent = yours;
-  $("chart").innerHTML = histogram(yours, isExtreme);
+  $("yours").firstElementChild.textContent = `your coin: ${yours}`;
+  $("yours").style.setProperty("--heads", yours);
+  document.querySelectorAll("#chart li").forEach((column, heads) => {
+    column.classList.toggle("extreme", isExtreme(heads));
+    column.title = `${heads} heads: ${count(tally[heads])} of ${count(coins)} coins`;
+    column.querySelector("i").style.height = `${(tally[heads] / tallest) * 100}%`;
+  });
+  $("chart").ariaLabel =
+    `How many of ${count(coins)} fair coins landed on each number of heads, from 0 to 20: ${tally.join(", ")}.`;
   $("coins").innerHTML = last
-    ? `Last run: ${last.map((head) => `<i class="${head ? "head" : "tail"}">${head ? "H" : "T"}</i>`).join("")} ${headsIn(last)} heads`
-    : "No runs yet.";
+    ? `<span>Last coin:</span>${last.map((head) => (head ? '<i class="head">H</i>' : "<i>T</i>")).join("")}<span>${headsIn(last)} heads</span>`
+    : "No coins tossed yet.";
 
+  /* The p-value comes with enough coins to see it in, and then follows the slider. */
+  if (coins < 100) {
+    $("pval").textContent = "p = ?";
+    $("say").innerHTML =
+      "How many fair coins land in the shaded part, at least as extreme as yours? That share is the <strong>p-value</strong>.";
+    return;
+  }
+  const p = sum(chance.filter((_, heads) => isExtreme(heads)));
+  const landed = sum(tally.filter((_, heads) => isExtreme(heads)));
   const range = !twoTailed
     ? `${yours} or more heads`
     : away === 0
       ? "any number of heads"
-      : `${10 - away} or fewer, or ${10 + away} or more, heads`;
-  const often =
-    p > 0.9995
-      ? "every time"
-      : p < 0.001
-        ? "less than 0.1% of the time"
-        : `${(p * 100).toFixed(1)}% of the time`;
+      : `${10 - away} or fewer heads, or ${10 + away} or more`;
+  const share = p < 0.001 ? "less than 0.1%" : `${(p * 100).toFixed(1)}%`;
   $("pval").textContent = p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`;
   $("say").innerHTML =
-    `<strong>If the coin were fair</strong>, a result this extreme (${range}) would happen ${often}. ` +
-    (runs < 100
-      ? "Toss a fair coin 1,000 times and see how many runs land in the shaded part."
-      : `In your ${count(runs)} runs it happened ${count(landed)} times (${((landed / runs) * 100).toFixed(1)}%).`);
+    `<strong>${count(landed)} of ${count(coins)} fair coins</strong> were at least as extreme as yours: ${range}. ` +
+    `Toss more and more of them and the share settles at ${share}. That is the <strong>p-value</strong>.`;
 }
 
 /* Say under each statement whether the answer given is right. The playground keeps the
@@ -126,11 +106,8 @@ document.body.addEventListener("click", (event) => {
   drawLab();
 });
 
-const resized = new ResizeObserver(drawLab);
 const answered = new MutationObserver(markQuiz);
 document.addEventListener("lf-page-interface", () => {
-  resized.disconnect();
-  resized.observe($("chart"));
   answered.observe($("quiz"), { attributes: true });
   drawLab();
   markQuiz();

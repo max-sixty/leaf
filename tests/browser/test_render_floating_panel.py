@@ -5603,8 +5603,7 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 
 def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):
     """Words at the window's foot, where the row would open over them and the handles
-    being dragged, leave the panel folded. Scrolling them clear unfolds it, and so does
-    a press on the Leaf icon where they stand."""
+    being dragged, leave the panel folded, and a press on the Leaf icon offers them."""
     lines = "".join(f'<p id="line-{i}">Harbour note {i}.</p>' for i in range(60))
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
@@ -5614,32 +5613,29 @@ def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser,
     )
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    row_top = panel.bounding_box()["y"]
+    words = page.locator("#line-30")
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    words.evaluate(
+        "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+    )
+    page.evaluate(
+        """top => scrollBy({
+          top: document.querySelector('#line-30').getBoundingClientRect().top - top,
+          behavior: 'instant' })""",
+        panel.bounding_box()["y"],
+    )
+    scroll_settled(page)
 
-    def scroll_words_to(top):
-        page.evaluate(
-            """top => scrollBy({
-              top: document.querySelector('#line-30').getBoundingClientRect().top - top,
-              behavior: 'instant' })""",
-            top,
-        )
-        scroll_settled(page)
-        rendered(page)
-
-    scroll_words_to(row_top)
-    page.evaluate("getSelection().selectAllChildren(document.querySelector('#line-30'))")
+    words.tap()
     rendered(page)
+    assert page.evaluate("getSelection().toString()") == "Harbour note 30."
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
-    scroll_words_to(300)
-    expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(selection_field(page)).to_be_visible()
-
-    scroll_words_to(row_top)
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.locator(".lf-fp-leaf").tap()
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(selection_field(page)).to_be_visible()
+    expect(selection_field(page)).to_have_attribute(
+        "placeholder", "Comment on “Harbour note 30.”"
+    )
 
 
 def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):

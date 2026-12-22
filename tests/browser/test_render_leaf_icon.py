@@ -652,11 +652,11 @@ def test_leaf_icon_is_stripped_from_static_export(browser, serve, tmp_path):
 
 @pytest.mark.parametrize("touch", [False, True], ids=["desktop", "touch"])
 def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
-    """With a mouse, pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is
-    selected unfolds the bare row when Menu would open (which would clear the selection
-    by focusing search), while keeping Threads reachable with selection and field intact
-    once an unread thread waits. Words a finger selects unfold the row themselves, and
-    pressing the Leaf icon folds it and lets go of them."""
+    """Pressing the Leaf icon folded onto `<lf-leaf-icon>` while text is selected
+    unfolds the bare row when Menu would open (which would clear a desktop selection by
+    focusing search and hide the selection field behind Menu search on touch), while
+    keeping Threads reachable with selection and field intact once an unread thread
+    waits."""
     url = serve(TOP_PAGE)
     context = (
         browser.new_context(
@@ -687,23 +687,16 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         rendered(page)
 
     select_intro()
-    if not touch:
-        expect(panel).to_have_attribute("data-lf-rest", "mark")
-        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
-        leaf.click()
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
+    leaf.tap() if touch else leaf.click()
 
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert page.evaluate("() => getSelection().toString()") == "Panel opens"
     expect(field).to_be_visible()
 
-    if touch:
-        expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
-        leaf.tap()
-        expect(panel).to_have_attribute("data-lf-rest", "mark")
-        assert page.evaluate("() => getSelection().toString()") == ""
-    else:
-        # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
-        # selection and selection field preserved.
+    # Once an unread thread waits, pressing the Leaf icon still opens Threads with the
+    # selection and selection field preserved.
+    if not touch:
         leaf.click()
         panel_comment(serve.page_dir, "Check wording", author="agent")
         told(page)
@@ -713,6 +706,30 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         expect(panel).to_have_attribute("data-lf-open", "threads")
         assert page.evaluate("() => getSelection().toString()") == "Panel opens"
         expect(field).to_be_visible()
+
+
+def test_words_a_finger_selects_unfold_the_row_at_a_seated_leaf_icon(browser, serve):
+    """Words a finger selects clear of a seated Leaf icon unfold the row to offer them,
+    and pressing the Leaf icon folds it and lets go of them."""
+    context = browser.new_context(
+        has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+    )
+    page = open_page(browser, serve(MIDDLE_PAGE), context=context)
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    # A finger's hold selects no words under emulation, so the tap's click does.
+    title = page.locator("#title")
+    title.evaluate(
+        "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+    )
+    title.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Close\b"))
+
+    leaf.tap()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    assert page.evaluate("() => getSelection().toString()") == ""
 
 
 def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):

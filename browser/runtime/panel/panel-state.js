@@ -651,28 +651,30 @@ export const panelSearch = (get           = readAtom)             =>
       : get(panelAtom).searching && panelShows("threads", get)
         ? "threads"
         : "";
-// Whether the words selected on the page stand so near the Leaf icon that the row would
-// open over them, or over the handles the user drags: it opens on the icon's own line, or
-// above or below a seated icon. There the panel stays folded, and a press on the Leaf
-// icon or a scroll that clears the words unfolds it.
+// Whether a folded panel unfolds to offer a finger the words it selects. The row opens on
+// the Leaf icon's own line, or above or below a seated icon, so it stays folded for words
+// within its reach there, which it would cover with the handles being dragged; a press on
+// the Leaf icon unfolds it for those. Decided as the words are offered, so no scroll
+// folds or unfolds it.
 const ROW_REACH = 64;
-const besideLeaf = () => {
+const unfoldsToOffer = Atom.make((get) => {
+  if (!offersToFinger(get)) return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();
-  return Boolean(
+  return !(
     leaf &&
     words &&
     words.bottom > leaf.top - ROW_REACH &&
-    words.top < leaf.bottom + ROW_REACH,
+    words.top < leaf.bottom + ROW_REACH
   );
-};
+});
 export const panelRow = (get           = readAtom) => {
   const anchored = get(panelAnchoredAtom);
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const offers = offersToFinger(get) && !besideLeaf();
+  const offers = get(unfoldsToOffer);
   const folded = get(restAtom) === "mark" && bare && !(anchored && inMode) && !offers;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;

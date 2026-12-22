@@ -840,7 +840,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The whole words of each element an action or report names, by id, but one that encloses another it names, that a move puts a unit into, or whose unsent settings change. A Done has the words of the pick it confirms, and an option the user added what they typed.",
+                  "description": "The whole words of each element an action or report names, by id. Three are only in `names`: an element that encloses another one named, the list a move puts a unit into, and a widget whose unsent work changes. A Done has the words of the pick it confirms, and an option the user added what they typed.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },

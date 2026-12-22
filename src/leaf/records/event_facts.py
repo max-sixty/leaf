@@ -1,5 +1,4 @@
-"""What Leaf derives about a logged event beyond its stored fields, read the same
-way wherever an event is reported.
+"""What Leaf reports about a logged event, read the same way wherever one is reported.
 
 A delivery adds these facts to each event it carries, and `leaf page state` adds
 them to each event it prints: every action in force, and every message in a
@@ -14,8 +13,8 @@ delivery's own.
   (`thread_context.thread_memberships`).
 - `says` and `names`: the elements an event names, in the words and names admission
   recorded (`action_words`), and on a comment the names of the elements on screen as
-  the user wrote it. An undo carries its action's. A section-anchored thread's heading and bounded excerpt live on the thread
-  itself (`action_words.anchor_context`).
+  the user wrote it. An undo carries its action's. A section-anchored thread's heading
+  and bounded excerpt live on the thread itself (`action_words.anchor_context`).
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read
   as it now reads keeps its latest rewrite's in `edited` instead.

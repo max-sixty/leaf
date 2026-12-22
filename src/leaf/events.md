@@ -257,8 +257,8 @@ Admission also records in `facts` what the document an event was made in said: t
 event's revision, or the message holding the widget as it then read. Every description
 of an event takes its words from there, so rewording or removing an element later, or
 taking the version's files away, changes nothing the event says. `$events.kinds.comment`
-declares the fields, and `log/action_words.py` says what the words of an action are. No
-reading a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
+declares the fields, and `log/action_words.py` says what the words of an action are.
+Nothing a tab is sent carries `facts`; only the raw log (`GET /api/events`) does.
 
 - An `action` or `report` records the whole words and the names of the elements it names
   (`says`, `names`). A Done on a multiple choice records the options picked at that

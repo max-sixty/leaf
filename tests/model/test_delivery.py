@@ -42,6 +42,7 @@ from leaf.base import schema as schema_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.log.action_words import action
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
@@ -2050,3 +2051,26 @@ def test_a_message_keeps_the_settings_it_was_written_beside():
     assert tuned["facts"] == {"says": {}, "names": {}, "sent": False}
     delivered = event_facts(log.work.durable, [message])[message["id"]]
     assert [work["id"] for work in delivered["unsent"]] == [tuned["id"]]
+
+
+def test_a_move_into_an_untitled_list_names_it_by_its_words():
+    """A list a package lets go unlabelled is named by what it holds, not by its id, and
+    an empty one by its id."""
+    registry = deepcopy(model.model_layer())
+    registry["lf-column"]["attributes"]["required"] = ["id"]
+    board = (
+        '<lf-board id="board"><lf-column id="todo"><lf-card id="a">One</lf-card>'
+        '</lf-column><lf-column id="full"><lf-card id="b">Two</lf-card></lf-column>'
+        '<lf-column id="empty"></lf-column></lf-board>'
+    )
+    move = {"kind": "action", "revision": 1, "widget": "board", "verb": "move"}
+    log = model._fold(
+        board,
+        [
+            {**move, "detail": {"unit": "a", "value": to, "rank": "n"}}
+            for to in ("full", "empty")
+        ],
+        registry=registry,
+    ).events
+    assert [action(event)["to"] for event in log] == ["Two", "empty"]
+    assert [event["facts"]["says"] for event in log] == [{"a": "One"}, {"a": "One"}]

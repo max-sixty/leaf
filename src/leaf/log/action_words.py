@@ -2,10 +2,10 @@
 
 An event records ids, which are words only to whoever still holds its document: the
 revision it names, or the message holding the widget. Admission holds that document, so
-it records there and then, in the event's `facts`, what a later reader would need it
-for (`event_contracts.recorded_facts`). A later revision or edit that rewords or removes
-an option therefore changes nothing the user chose, and no reading of the log opens an
-earlier version. The served history, the undo offer, deliveries and `leaf page state`
+it records in the event's `facts` what a later reader would otherwise reopen the
+document for (`event_contracts.recorded_facts`). A later revision or edit that rewords
+or removes an option therefore changes nothing the user chose, and no description of an
+event opens an earlier version. The served history, the undo offer, deliveries and `leaf page state`
 all read these facts, whose schema (`$events.kinds.comment` in
 `browser/runtime/kernel-registry.json`) says what each one holds. For an action or
 report (`widget_facts`):
@@ -15,8 +15,9 @@ report (`widget_facts`):
   the rule the browser's `addressableName` reads off the live page.
 - An element that encloses another named one, or that a move puts a unit into, has only
   a name: its words are those of everything in it, so a list would otherwise travel
-  whole with every row pressed in it, and a column with every card moved to it. So does
-  the widget whose unsent settings change, since each change would record all its words.
+  whole with every row pressed in it, and a column with every card moved to it. A widget
+  whose unsent work changes has only a name too: the work is in the action's `detail`,
+  and one drag of a slider can record many changes.
 - A child the user wrote through a `creates` verb is in no document, so it says what
   they typed.
 - Done names no option, so it says the ones its widget's `awaits.value` verb held as the
@@ -131,6 +132,10 @@ def widget_facts(
         ):
             named_only.add(widget)
         facts = _said(depends, reading, written, named_only)
+        # A list a move names and nothing titles goes by its words, cut to fit.
+        for i in named_only - {widget, *facts["names"]}:
+            if words := reading.spoken[i].words:
+                facts["names"][i] = fitted(words, SECTION_EXCERPT_CHARS)
     if acted.get("unsent"):
         facts["sent"] = False
     return facts

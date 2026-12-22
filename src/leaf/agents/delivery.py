@@ -298,18 +298,17 @@ _DELIVERED_EVENT = {
         },
         {
             "says": described(
-                "The whole words of each element the event names, by id, as the page "
-                "it was made on wrote them, but one that encloses another it names, "
-                "that a move puts a card into, or whose unsent settings change. A Done "
-                "has the words of the pick it confirms, and an option the user added "
-                "what they typed.",
+                "The words of each element the event names, by id, as the page it was "
+                "made on wrote them. One that holds others may be only in `names`. A "
+                "Done has the words of the pick it confirms, and an option the user "
+                "added what they typed.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(
                 "The name of each element the event names, by id, in the same "
-                "document (its declared name or leading title, else its words), and "
-                "the declared name or leading title of each visible element in "
-                "`viewing`.",
+                "document (its declared name or leading title, else its words in "
+                "`says`), and the declared name or leading title of each visible "
+                "element in `viewing`.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "was": described(
@@ -405,8 +404,8 @@ _BATCH = object_schema(
         ),
         "events": described(
             "In log order, each the logged record less the browser's `attempt` "
-            "and internal `facts` and `meaning.state`, with what the delivery reads of it "
-            "(`batch_data`, `handled`).",
+            "and internal `facts` and `meaning.state`, with what the delivery reads "
+            "of it (`batch_data`, `handled`).",
             {"type": "array", "items": _DELIVERED_EVENT},
         ),
     },

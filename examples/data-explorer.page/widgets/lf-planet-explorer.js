@@ -721,7 +721,7 @@ function bars(h, range, model, counts) {
             .attr("role", "listbox")
             .attr("aria-orientation", "horizontal")
             .attr("aria-multiselectable", "true")
-            .attr("aria-label", `${name}, ${unit}`)
+            .attr("aria-label", [name, unit].filter(Boolean).join(", "))
             .attr("aria-activedescendant", at === null ? undefined : option(at))
             .attr("tabindex", "0")
             .attr("data-run", run ? run.join(" ") : undefined)
@@ -747,7 +747,10 @@ function bars(h, range, model, counts) {
                   .attr("role", "option")
                   .attr("id", option(bin))
                   .attr("aria-selected", String(Boolean(run) && inside))
-                  .attr("aria-label", `${words(bin)} ${unit}, ${counted(count)}`)
+                  .attr(
+                    "aria-label",
+                    `${[words(bin), unit].filter(Boolean).join(" ")}, ${counted(count)}`,
+                  )
                   .children(count ? h.i.style({ "--h": String(count / top) }) : null);
               }),
               earth

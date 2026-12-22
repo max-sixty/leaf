@@ -19,7 +19,7 @@
   --star-2: #ffe27d;
   --star-3: #f1f4ff;
   --star-4: #83aaff;
-  padding: 16px 24px calc(var(--lf-foot-room, 60px) + 12px);
+  padding: 16px 24px 72px;
   font: 400 14px/1.4 var(--lf-sans);
 }
 :where(#explorer) :is(h1, p, ul) {
@@ -716,7 +716,7 @@ lf-planet-explorer .change b {
     position: sticky;
     bottom: 0;
     z-index: 4;
-    padding: 0 64px calc(14px + var(--lf-safe-bottom, 0px)) 0;
+    padding: 0 64px calc(14px + env(safe-area-inset-bottom, 0px)) 0;
     border-top: 1px solid var(--quiet);
     background: var(--lf-paper);
   }

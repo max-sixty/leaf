@@ -21,9 +21,16 @@ Let the user judge each option by its result rather than a description of it, wh
 the change shows on a screen or only in how the code behaves: something to operate, a
 drawing of what happens under each option in the same case, a capture, the wording as it
 would appear, or a diff for someone who works in that code. Put each option's own picture
-inside that option, and vary only what the choice changes. Show a proposed change beside
-today, above the options. The asking widget's registry entry covers card titles, the
-recommendation mark and columns.
+inside that option, and vary only what the choice changes. The asking widget's registry
+entry covers card titles, the recommendation mark and columns.
+
+When comparing current behavior against a proposed change (accept-or-reject or a
+recommended fix with alternatives), lead the question's group above the options with one
+aligned comparison naming each side by its state, instead of splitting current and
+proposed into separate option cards. Use a before-and-after capture pair when both states
+are captured, or today's capture beside a concrete sketch when it is not built yet. Keep
+alternative variants, diagnostic captures, and deeper tradeoffs out of that primary view,
+and show any concrete visual downside visually rather than in prose alone.
 
 When the user tries the options by operating them, such as stepping each through the same
 states or dragging a width across a threshold, let the control that tries an option also

@@ -576,9 +576,7 @@ def panel_unreachable(page: Page) -> None:
     without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
-        "placeholder", re.compile("Page offline")
-    )
+    expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
 
 
 def panel_unsent(page: Page) -> None:

@@ -11,7 +11,9 @@ the gaps found so far, so a feature that isn't here may still differ.
 
 - **Chrome and Edge.** Where option cards stand side by side and one card's labels wrap,
   its title can sit a line lower than the others'. In version 132 itself, pointing at a
-  code block in a message shows no Copy button; Enter on the block copies it.
+  code block in a message shows no Copy button; Enter on the block copies it. Before
+  version 161, a row that a widget moves can stay drawn in its old place, or the tab can
+  close, when the row holds a widget drawn in a shadow tree of its own.
 - **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
   single word. Comment boxes have no dictation. A thread card opened by a click shows no
   focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
@@ -628,14 +630,44 @@ diff's filter has folded away.
 Leaf moves nodes with `moveBefore`, which keeps focus, the caret and a frame's document
 (`browser/runtime/dom/dom-move.ts`). WebKit lacks it, so there Leaf inserts the node the
 ordinary way and puts focus and caret back, and a moved frame reloads.
-`test_retained_moves_keep_native_editor_and_frame_state` exercises both paths.
+`test_retained_moves_keep_native_editor_and_frame_state` exercises both paths. An
+ordinary insertion also ends the pointer capture of what it moves, so a board gives a
+dragging pointer back to its card's grip after each move (`lf-board.ts`, `KeepPointer`).
+Recheck: `test_dragging_a_card_from_far_down_a_board_holds_the_page_still` passes in
+WebKit without `KeepPointer`.
 
-Chromium has two gaps of its own after such a move. `:hover` can stay on the ancestors a
+Chromium has gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and
 `stills` correct for (`catch_up_hover`). Chromium 153 also left a focused node that
 moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), so a
 selector for the focused editor asks for `:focus`. A plain page shows that in none of
 149, 159 and 160, so whether it has closed isn't known.
+
+`moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
+moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the
+page where it is. Effect UI moves keyed nodes this way, so a card holds no focus while a
+pointer moves it to another column (`lf-board.ts`, `LeaveCards`). Recheck: on a page of
+60 paragraphs scrolled to 3,750px, move the paragraph whose button has focus to the top
+of the page; the gap closes once the page stays. `LeaveCards` stays even then, since the
+board itself brings a moved card that holds focus into view.
+
+Chromium before 161.0.8208 lays a moved row out in its old place, and in builds that
+check the layout tree, such as Linux Chromium, ends the tab. It does so when `moveBefore`
+moves the row while a shadow tree inside the row has a sheet of its own and is owed a
+style update, and the page's CSS holds a sibling rule ending in `*`, as Leaf's sheets do.
+A folded `<details>` puts off its contents' style updates until it opens, so a folded row
+restyled at any time before the move is enough. Leaf keeps `<lf-age>`'s tree free of
+sheets for this, and the age's `white-space` stands on its host
+(`browser/styles/components/surfaces.css`). A row that holds a widget's shadow stage,
+which carries Leaf's shadow sheets, or an author's element whose tree has a sheet, still
+meets the fault until Chrome 161. Recheck in Chromium 160 (build 1259) and in 161.0.8208
+or later with `test_a_folded_row_holding_an_age_stands_where_a_move_puts_it`, after
+giving the age a sheet again (`shadow: { styles: [":host { white-space: nowrap; }"] }` in
+`browser/runtime/age.ts`): Chromium 160 lays the moved row out third. Without Leaf, the
+same shows on a page whose CSS holds `i + * { color: red }`, with a list of folded
+`<details>` rows, each holding an element whose shadow tree has `<style>:host {
+white-space: nowrap }</style>`: restyle a paragraph in one folded row and `moveBefore`
+the row to the top in the same task.
 
 ### Clearing a shadow host unloads its frames in WebKit
 

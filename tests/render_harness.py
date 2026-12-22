@@ -240,19 +240,18 @@ def wait_for_revision(page, revision: int) -> None:
     told(page)
 
 
-def with_deck_keys(source: str, *, spares: tuple[str, ...] = ()) -> str:
+def with_deck_keys(source: str) -> str:
     """`source` with a slide deck's shortcut code on the document, as a page's inline
     script adds it. Leaf runs a page's scripts once it has drawn the page
     (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, whether or not Leaf prevented it,
-    as a deck that asks nothing of the key does, and prevents it unless `spares` names
-    it."""
-    script = f"""<script>
+    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
+    asks nothing of the key does."""
+    script = """<script>
 window.deckHeard = [];
-document.addEventListener('keydown', (event) => {{
+document.addEventListener('keydown', (event) => {
   window.deckHeard.push(event.key);
-  if (!{list(spares)!r}.includes(event.key)) event.preventDefault();
-}});
+  event.preventDefault();
+});
 </script>
 """
     return source.replace("</head>", f"{script}</head>", 1)
@@ -2290,9 +2289,8 @@ def latest_press(page):
 
 def open_latest(page):
     """Run what Open latest at the panel field's end runs, which moves no focus, for a
-    test whose caret stands in a box. There the press's keys type letters, so the end
-    shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
-    word it shows alone is the route that keeps the caret where it is."""
+    test that takes the latest whatever else the field's end offers (panel/field.ts,
+    `OPEN_LATEST`)."""
     version_picker.open_latest(page)
 
 
@@ -2959,6 +2957,10 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     reaches a test without them is a page whose errors that test does not check and
     whose routes it cannot rely on.
 
+    A test drives the page as its user does, so the page also stands in for the user's
+    browser (`leaf_dev.browser.stand_for_person`), and what it shows counts as read. An
+    `unwatched` page is an agent's, driven by a script.
+
     They are therefore installed where a page is made rather than asked for by each
     test, which is what `WatchedBrowser` is for. A page that already carries them is
     left alone, since a second console listener would report every problem twice.
@@ -2976,6 +2978,7 @@ def readable(page, *, java_script_enabled=True, native_frames=False):
     # page's; the page inherits it.
     page.context.set_default_timeout(render_probes_model.SERVED_TIMEOUT_MS)
     page.lf_armed = False
+    dev_browser.stand_for_person(page)
     if getattr(page.context, "lf_routed", False):
         _arm(page)
     watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)
@@ -3029,8 +3032,8 @@ class WatchedBrowser:
     """Wrap a browser so every test page is instrumented before navigation.
 
     `readable` installs the error collector and interception arm.
-    `unwatched` exposes the underlying browser for product gates that deliberately
-    open faulty pages and report those faults themselves. Ordinary clean-page
+    `unwatched` exposes the underlying browser for an agent's visit, such as a product
+    gate's, which reports a faulty page's faults itself. Ordinary clean-page
     journeys use the wrapped browser. Fixture policy lives in `tests/AGENTS.md`,
     "Browser errors"."""
 

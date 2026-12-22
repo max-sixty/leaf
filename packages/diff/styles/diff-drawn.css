@@ -60,7 +60,7 @@
     box-sizing: border-box;
     block-size: var(--lf-diff-head-h);
     white-space: nowrap;
-    overflow: hidden;
+    overflow: clip;
   }
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary::before,
   :scope

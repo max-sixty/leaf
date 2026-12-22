@@ -663,13 +663,16 @@ test("explore mode refreshes untouched field defaults and drops removed select o
       attrs: { id: "settings", explore: "" },
     });
     s.send(Message.Edited({ name: "tone", value: "bold" }));
+    settleKept(s);
     s.send(Message.Edited({ name: "note", value: "My note" }));
+    settleKept(s);
     const revise = (tone) => {
       s.props((current) => ({
         ...current,
         children: fields("Revised note", tone, "Changed default"),
       }));
       s.send(Message.ReadTune());
+      settleKept(s);
     };
     revise("bold");
     assert.deepEqual(s.model.values, {
@@ -690,3 +693,71 @@ test("explore mode refreshes untouched field defaults and drops removed select o
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("an explorer keeps what the user set, records none of it, and lets go of what they put back or reset", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(
+        verbs(),
+        parseChildren(`
+          <aside>
+            <input name="title" value="Field note">
+            <input name="tone" value="quiet">
+          </aside>
+          <lf-playground-preset id="loud" label="Loud">
+            <lf-playground-setting for="tone" value="loud"></lf-playground-setting>
+          </lf-playground-preset>
+        `),
+      ),
+      attrs: { id: "settings", explore: "" },
+    });
+    // What the tab keeps once the gesture that `message` starts has ended.
+    let unsent;
+    const keptAfter = (message) => {
+      for (const each of [message, Message.ReadTune(), Message.Ended()]) {
+        s.send(each);
+        for (const { command } of s.pending)
+          if (command.name === "leaf/Kept.set") unsent = command.args.value;
+        settleKept(s);
+        s.props((current) => ({ ...current, kept: { unsent } }));
+      }
+      return unsent;
+    };
+    const edit = (value) => Message.Edited({ name: "title", value });
+    assert.deepEqual(keptAfter(edit("Ridge note")), { title: "Ridge note" });
+    assert.deepEqual(keptAfter(Message.PressedPreset({ index: 0 })), {
+      title: "Ridge note",
+      tone: "loud",
+    });
+    assert.deepEqual(keptAfter(edit("Field note")), { tone: "loud" });
+    assert.equal(keptAfter(Message.Reset()), undefined);
+    assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+for (const explore of [true, false])
+  test(`kept edits return to the fields that still take them ${explore ? "in an explorer" : "in a playground that sends"}`, () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(Playground, {
+        ...props(
+          verbs(),
+          parseChildren(`
+            <aside>
+              <input name="title" value="Revised note">
+              <select name="tone"><option>calm</option><option>quiet</option></select>
+              <input name="size" value="8">
+            </aside>
+            <lf-playground-output>Build it.</lf-playground-output>
+          `),
+        ),
+        attrs: { id: "settings", ...(explore && { explore: "" }) },
+        kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
+      });
+      assert.deepEqual(s.model.values, {
+        title: "Ridge note",
+        tone: "calm",
+        size: "8",
+      });
+      settle(s);
+    }).pipe(Effect.scoped, Effect.runSync));

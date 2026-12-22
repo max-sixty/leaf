@@ -160,6 +160,7 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, “Draft is ready” | *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 
 ## Versions and identities
@@ -191,10 +192,10 @@ protocol and each record's format.
 |---|---|---|---|
 | **Update** | One input the user sends the agent, of any kind; the agent's and a worker's writes aren't updates | `comment`, `reply`, `edit`, `action`, `Workflow.input` | *move*, *feedback*, *gesture*, an *input* |
 | **Action** | A user's update through a widget | `action`, `verb` | *gesture* |
-| **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report`, `page report` | |
+| **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report`, `page report`; “Agent's change” | |
 | **Gesture** | Pointer or key input, in the platform's sense | | |
 | **In force** | An event that no undo, restating revision or version note has taken back (`events.InForce`) | `in_force` | *stands* |
-| **Withdrawn** | An event the user's undo took back, which the log keeps | `withdrawn`; “Deleted”, “withdrawn” | *undone*, *taken back* |
+| **Withdrawn** | An event the user's undo took back, which the log keeps | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused | *taken back* |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” | |
 
 ## Pages, packages and layers

@@ -59,6 +59,7 @@ from render_harness import (
     panel_menu,
     panel_settled,
     panel_view,
+    preferred_rest,
     preview_parts,
     preview_text,
     put_preview_away,
@@ -3931,11 +3932,13 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     panel_menu(page).locator('[data-lf-row="errors"]').click()
     listed = page.locator(panel_view("errors")).locator(".lf-fp-error")
     listed.get_by_role(
-        "button", name=re.compile(r"^Copy with page details: That writing place")
+        "button", name=re.compile(r"^Copy with page details: Unsent words are kept")
     ).click()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
     raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
-    assert raised.startswith("Leaf error: That writing place is unavailable\nraised: ")
+    assert raised.startswith(
+        "Leaf error: Unsent words are kept, but can't be edited here\nraised: "
+    )
     assert "\nrevision: r1\n" in raised
     assert "raisedFrom" in raised
     shown = next(block for block in details if block.startswith("Page version\n"))
@@ -4484,7 +4487,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(page.locator(panel_view("threads"))).to_be_visible()
 
     # When On Me waits on the user, clicking the badged Leaf icon of the folded panel
-    # unfolds it and opens On Me in one click.
+    # opens On Me in one click.
     page.keyboard.press("Escape")
     panel_comment(serve.page_dir, "Ready to ship?", author="agent", question=True)
     told(page)
@@ -4496,6 +4499,75 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     leaf_button.click()
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(page.locator(panel_view("on-list"))).to_be_visible()
+
+
+def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
+    """Looking at On Me from the folded Leaf icon leaves the panel folded, however the
+    user puts it away and whichever tab they turned to, and changes nothing about the
+    rest saved for every page. `.` folds the open view away too, and focus that lands
+    under it takes it off the page. A view opened from the row still closes to the row."""
+    page = floating(browser, serve(QUESTION_PAGE))
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    on_me = page.locator(panel_view("on-list"))
+
+    def look():
+        leaf.click()
+        expect(on_me).to_be_visible()
+        # The view opens from the icon's corner, so where it stands is read at rest.
+        settled(page)
+
+    page.locator("body").focus()
+    if panel.get_attribute("data-lf-rest") != "mark":
+        page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rest = preferred_rest(page)
+    puts_away = {
+        "the icon again": leaf.click,
+        "Escape": lambda: page.keyboard.press("Escape"),
+        "Escape from Threads": lambda: (
+            page.locator(".lf-fp-tab", has_text="Threads").click(),
+            expect(page.locator(panel_view("threads"))).to_be_visible(),
+            page.keyboard.press("Escape"),
+            expect(page.locator(".lf-fp-view")).to_have_count(0),
+        ),
+        "its close": page.locator(".lf-fp-close").click,
+        "a press beside it": lambda: page.mouse.click(5, 5),
+        "the fold key": lambda: page.keyboard.press("."),
+        "a page's key taking focus under it": lambda: (
+            page.evaluate(
+                """() => {
+                  const view = document.querySelector('.lf-fp-view');
+                  const under = view.getBoundingClientRect();
+                  const link = document.createElement('a');
+                  link.href = '#t';
+                  link.textContent = 'Under the view';
+                  link.style.cssText = `position: fixed; left: ${under.left + 40}px;`
+                    + ` top: ${under.top + 60}px; width: 90px; height: 20px`;
+                  document.querySelector('main').append(link);
+                  document.addEventListener('keydown', (event) => {
+                    if (event.key === 'F8') link.focus();
+                  });
+                }"""
+            ),
+            page.keyboard.press("F8"),
+        ),
+    }
+    for name, put_away in puts_away.items():
+        look()
+        put_away()
+        expect(on_me, name).to_have_count(0)
+        expect(panel, name).to_have_attribute("data-lf-rest", "mark")
+        expect(leaf, name).to_have_attribute("aria-expanded", "false")
+        assert preferred_rest(page) == rest, name
+
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    look()
+    page.keyboard.press("Escape")
+    expect(on_me).to_have_count(0)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
 def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
@@ -5871,7 +5943,7 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
 
     source = (serve.page_dir / "index.html").read_text()
     stamp_page(serve.page_dir, source.replace("Filler.", "Filler!", 1), "revised")
-    newer = re.compile("New page available → open v2")
+    newer = re.compile("Open latest · v2")
     told(page)
     assert page.evaluate(boxes) == before
     close_panel_menu(page)
@@ -7513,7 +7585,7 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     expect(field(page)).to_have_js_property("value", "Make it the weekend.")
     # The resume has drawn whatever it decided, an error included.
     rendered(page)
-    expect(page.get_by_text("That writing place is unavailable")).to_have_count(0)
+    expect(page.get_by_text("Unsent words are kept")).to_have_count(0)
 
 
 def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
@@ -7543,7 +7615,9 @@ def test_the_field_s_ring_stands_over_what_covers_its_words(browser, serve):
         "\n".join(faults)
     )
 
-    raised_errors.raise_about(field(page), "That writing place is unavailable")
+    raised_errors.raise_about(
+        field(page), "Unsent words are kept, but can't be edited here"
+    )
     expect(page.locator(".lf-fp-field .lf-compose-error")).to_be_visible()
     rendered(page)
     assert not (faults := ring_faults(rings_drawn(page), "under an error")), "\n".join(

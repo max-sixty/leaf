@@ -689,7 +689,7 @@ def test_leaf_icon_unfolds_row_for_selection(browser, serve, touch):
         rendered(page)
 
     select_intro()
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold Leaf\b"))
+    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel\b"))
     leaf.tap() if touch else leaf.click()
 
     expect(panel).to_have_attribute("data-lf-rest", "row")
@@ -816,9 +816,18 @@ def test_the_seated_leaf_says_only_what_the_page_and_leaf_do_not_show(browser, s
     """Folded onto its seat, the Leaf icon says over the page only what nothing there
     shows, and for no longer than a notice's time, since it draws no press to wait for.
     A Resolve leaves it silent, though a listener hears the words, since the thread
-    closed under the user's press. Undo names the gesture it took, and a press that does
-    nothing says why."""
-    url = serve(FIXTURE)
+    closed under the user's press, and so does a control pressed again to take its own
+    answer back. ⌘Z names the gesture it took, and a press that does nothing says why."""
+    url = serve(
+        FIXTURE.replace(
+            "</main>",
+            """<lf-group id="finish" label="Which finishes?"><h2 id="finish-h">Which finishes?</h2>
+<lf-options id="finishes" multiple>
+  <lf-option id="finish-oil" selected>Oil</lf-option>
+  <lf-option id="finish-wax">Wax</lf-option>
+</lf-options></lf-group></main>""",
+        )
+    )
     panel_comment(serve.page_dir, "Is the rail wide enough?")
     page = open_page(clocked(browser, native_frames=True), url)
     panel = page.locator(".lf-floating-panel")
@@ -834,6 +843,14 @@ def test_the_seated_leaf_says_only_what_the_page_and_leaf_do_not_show(browser, s
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     # Read once the fold has drawn, when the pill would stand, as the undo's does below.
     panel_settled(page, open=False)
+    assert not peek.is_visible()
+
+    done = page.get_by_role("button", name="Done")
+    with sending(page, "the answer"):
+        done.click()
+    with sending(page, "taking the answer back"):
+        done.click()
+    expect(live).to_have_text(re.compile("^Undone: "))
     assert not peek.is_visible()
 
     page.keyboard.press("t")

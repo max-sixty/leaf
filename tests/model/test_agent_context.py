@@ -190,14 +190,12 @@ def _distinct_clauses(registry: dict) -> tuple[dict[str, dict], dict[str, int]]:
 def _measure_envelope(
     page: Path, batch_events: list[dict], delivery_id: str
 ) -> dict[str, int]:
-    """Freeze a real delivery envelope for `batch_events` on `page` and measure
+    """Build a real delivery envelope for `batch_events` on `page` and measure
     its serialized size (exact `json_block.json_block`) broken down by section."""
     with transaction_model.PageTransaction(page) as txn:
-        raw_batch = delivery_model.batch_data(page, txn, batch_events)
-    env = delivery_model.freeze_delivery(
-        [raw_batch],
-        delivery_id=delivery_id,
-        created_at=1790096400.0,
+        captured = delivery_model.batch_data(page, txn, batch_events)
+    env = delivery_model.DELIVERY.stored(
+        delivery_model.envelope(delivery_id, 1790096400.0, [captured])
     )
     [handled] = env["batches"]
     # Normalize variable-length path, claim id, and timestamps for stable byte counts.

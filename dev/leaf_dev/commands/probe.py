@@ -8,8 +8,8 @@ path, built fresh and served by a copy of this working tree taken as the probe
 starts, uncommitted edits included, so an edit made after it doesn't reach the Leaf
 the probe reads. A URL is opened as it is, with no copy. `--state NAME` opens a state
 of `leaf_dev.states` instead: its page, in its window, brought there by its input
-before any `--do` step. `--base` adds the same page on an arm at the merge base with
-`main`, or at the ref it names (`leaf_dev.arms.choose_arms`).
+before any `--do` step. `--base` adds the same page on an arm at the merge base,
+or at the ref it names (`leaf_dev.arms.choose_arms`).
 
 Each arm runs through `leaf_dev.visits`, the loop `leaf-dev stills` runs too. An arm
 that fails prints the stage and error, with its traceback under `.tmp/probe/`, and

@@ -122,9 +122,9 @@ def starting_browser(engine: str = "chromium"):
     (`browser.launch_browser`), beside the caller's block, and yield `run`, which the
     block calls at most once: `run(read)` returns what `read` finds with the browser,
     with the browser's name, or raises `NoBrowser`. The browser ends with that call, or
-    with a block that made none. Leaf runs without a browser, and a page
-    reports its errors to its author whenever one draws it, so a host without one loses
-    the early reading and not the command.
+    with a block that made none. Leaf runs without a browser, and a page reports its
+    errors to its author whenever one draws it, so a host without one loses the early
+    reading and not the command.
 
     Playwright runs on a thread of its own. Its sync API refuses a thread that already
     drives another instance or runs an event loop, and a command runs this from
@@ -149,9 +149,9 @@ def starting_browser(engine: str = "chromium"):
             reads.put(None)
 
 
-def _launch(asked, engine):
-    """What the reading `asked` waits for finds, with the browser's name, or why no
-    browser ran it. `asked` returns None where the caller has none after all."""
+def _launch(awaited, engine):
+    """What the reading `awaited` waits for finds, with the browser's name, or why no
+    browser ran it. `awaited` returns None where the caller has none after all."""
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
@@ -178,7 +178,7 @@ def _launch(asked, engine):
                 f"{browser_hint()}"
             )
         stack.callback(end_browser, browser)
-        read = asked()
+        read = awaited()
         return read and read(browser), browser_name
 
 
@@ -271,11 +271,12 @@ def browser_check(
     screens: bool = True,
 ) -> BrowserCheck:
     """Serve the candidate source once and, in the browser that `run` reads in
-    (`starting_browser`), the one `user_engine` chooses, drawing in the scheme `user_scheme` chooses at the window
-    `desktop_viewport` chooses, run the page's own code (`page_code` says which errors
-    fail it), then, with `render`, the render invariants, saving the screens the author
-    reads where `screens` asks, including when there are findings. Each gate reads what
-    it can of a page an earlier one failed, so one check names every fault it can see.
+    (`starting_browser`), the one `user_engine` chooses, drawing in the scheme
+    `user_scheme` chooses at the window `desktop_viewport` chooses, run the page's own
+    code (`page_code` says which errors fail it), then, with `render`, the render
+    invariants, saving the screens the author reads where `screens` asks, including when
+    there are findings. Each gate reads what it can of a page an earlier one failed, so
+    one check names every fault it can see.
 
     A screen is taken of a ready page. A page that never got ready, for its code or for
     the render reading (`RenderReading.complete`, `not-ready`), ends the check before

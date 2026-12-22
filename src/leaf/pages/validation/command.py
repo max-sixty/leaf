@@ -72,7 +72,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
     (`data.data_version`), with what the browser read
     (`render_check.command.BrowserCheck`), else None. Freezes the checked source and data
     before running slow, read-only browser work. The browser starts while the source is
-    checked, since each takes about as long as the other and few sources are refused."""
+    checked."""
     from leaf.pages.render_check.command import starting_browser, user_engine
 
     with starting_browser(user_engine(page_dir)) as run:

@@ -190,7 +190,8 @@ lf-card {
    and takes the card's width. An inline child ignores `clear`. The word a screen reader
    hears for a card's provenance, such as "my change" once the user moves it, stands
    before the card's first child (readings/widget-primitives.js, `quietWord`) and out of flow, so
-   the child after it is still the card's first. */
+   the child after it is still the card's first. So is it once Leaf draws something else
+   of its own before it, such as the grip's tooltip. */
 @media screen {
   html[data-lf-interactive] lf-board:not(:where([data-lf-exhibit]) *) {
     --lf-grip-room: var(--lf-icon-action-hit);
@@ -212,7 +213,7 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  lf-card > :not([data-lf-gen], :nth-child(1 of :not([data-lf-gen]))) {
+  lf-card > :not([data-lf-gen], .lf-ui, :nth-child(1 of :not([data-lf-gen], .lf-ui))) {
     clear: right;
   }
 }
@@ -240,43 +241,70 @@ lf-card > details > summary {
   font: var(--lf-font-compact);
   color: var(--lf-muted);
 }
-/* A dragged card stands as the slot the drop would fill. */
-lf-card.lf-ghost {
-  opacity: 0.4;
-  border-style: dashed;
-  border-color: var(--lf-accent);
-}
 /* A held card says so with its contour. The lift's shadow alone does not show on the
    dark paper, which left a card grabbed by keyboard looking exactly like one whose grip
    is merely focused. */
 lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
-  border-color: var(--lf-accent);
+  border: 1px dashed var(--lf-accent);
 }
-/* The label under the pointer carries a compact card label without duplicating its live
- * controls, in the face of the title it repeats (`lf-card > strong`) rather than the
- * page's prose around the board. The board gives it the card's width and the title
- * takes up to two lines. */
-lf-board .lf-motion-preview {
-  position: fixed;
-  z-index: 1;
+/* Where a held card would land: its column, and a line in the gap beside the card it
+   lands next to. The column says it alone where that line is out of view, as at the end
+   of a short column beside a long one. */
+lf-column.lf-lands-in {
+  background: var(--lf-field);
+  border-radius: var(--lf-r);
+}
+lf-column.lf-lands-in:not(:has(> lf-card))::after {
   box-sizing: border-box;
-  /* Follow the grip until an edge would cut off the title. */
-  --lf-label-height: calc(2lh + 2 * var(--lf-sp-2) + 2px);
-  width: min(var(--lf-drag-width), 100%);
-  left: clamp(0px, var(--lf-drag-x), 100% - var(--lf-drag-width));
-  top: clamp(0px, var(--lf-drag-y), 100% - var(--lf-label-height));
+  border: 3px solid var(--lf-accent);
+}
+lf-card:is(.lf-lands-before, .lf-lands-after)::after {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  inset-block-start: calc(-1px - var(--lf-sp-2) / 2 - 1.5px);
+  block-size: 3px;
+  border-radius: var(--lf-r);
+  background: var(--lf-accent);
+}
+/* On the card's edge rather than under it, since a line past the last card's foot would
+   give the board something to scroll to. */
+lf-card.lf-lands-after::after {
+  inset-block: auto -1px;
+}
+/* The card's name under the pointer that drags it, no wider than its words, so the line
+   beside it shows. `Sortable` writes how far the pointer has gone from the press, plus
+   what the page has scrolled, which the anchor makes up for. */
+lf-column:has(> lf-card.lf-inhand),
+lf-card.lf-inhand {
+  z-index: 1;
+}
+lf-card.lf-inhand {
+  anchor-name: --lf-inhand;
+  color: var(--lf-muted);
+  cursor: grabbing;
+}
+lf-card.lf-inhand > * {
+  opacity: 0.4;
+}
+lf-card.lf-inhand::after {
+  content: attr(label);
+  position: fixed;
+  position-anchor: --lf-inhand;
+  inset: anchor(top) anchor(right) auto auto;
+  translate: var(--sortable-drag-x, 0px) var(--sortable-drag-y, 0px);
+  max-inline-size: calc(0.75 * anchor-size(width));
+  box-sizing: border-box;
   padding: var(--lf-sp-2) var(--lf-card-inset);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
   font: var(--lf-font-title);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
+}
+lf-card.lf-inhand:not([label])::after {
+  content: attr(id);
 }

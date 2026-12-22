@@ -637,6 +637,13 @@ moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), s
 selector for the focused editor asks for `:focus`. A plain page shows that in none of
 149, 159 and 160, so whether it has closed isn't known.
 
+`moveBefore` also scrolls Chromium's page to the focused element it moves, or that the
+moved node holds, in the same call. `insertBefore`, and Firefox's `moveBefore`, leave the
+page where it is. Effect UI moves keyed nodes this way, so a drag of a board's card
+gives its grip no focus and takes off what it has (`lf-board.ts`, `TrackCards`). Recheck: on a page of 60
+paragraphs scrolled to 3,750px, move the paragraph whose button has focus to the top of
+the page; the gap closes once the page stays.
+
 ### Clearing a shadow host unloads its frames in WebKit
 
 `replaceChildren()` on an element with a shadow root unloads every frame in that shadow

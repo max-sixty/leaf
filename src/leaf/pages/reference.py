@@ -19,8 +19,12 @@ from pathlib import Path
 
 from leaf.base.locations import paths_same
 from leaf.base.refusals import Refused
-from leaf.base.schema import BUNDLED_PACKAGES, DEFAULT_PACKAGE, INSTRUCTIONS_DIR
-from leaf.source.layer import selectable_packages, selected_vocabulary
+from leaf.base.schema import BUNDLED_PACKAGES, INSTRUCTIONS_DIR
+from leaf.source.layer import (
+    LayerVocabulary,
+    selectable_packages,
+    selected_vocabulary,
+)
 from leaf.source.registry.contract import read_registry_declarations
 from leaf.source.registry.storage import require_layer
 from leaf.source.vocabulary import require_candidate
@@ -61,15 +65,14 @@ def _named(name: str, registry: dict, record: dict, page_dir: Path) -> list[str]
     """`name` in full. A name the page's layer doesn't declare is read from the package
     that would add it, so an author can read of an element before choosing its package."""
     layer = selected_vocabulary(record, page_dir)
-    here = _sections(name, registry, layer.instructions)
-    if name in registry or name in layer.instructions.get("author", {}):
+    here = _sections(name, registry, layer)
+    if name in registry or name in [root.name for root in layer.roots]:
         return here
     package = next(
         (
             package
             for package, root in selectable_packages().items()
-            if package not in (DEFAULT_PACKAGE.name, *record["packages"])
-            and (name == package or name in _declared(root))
+            if root not in layer.roots and (name == package or name in _declared(root))
         ),
         None,
     )
@@ -80,7 +83,7 @@ def _named(name: str, registry: dict, record: dict, page_dir: Path) -> list[str]
         return [
             *here,
             f"This page doesn't select the package `{package}`, which would add:",
-            *_sections(name, wider.registry, wider.instructions),
+            *_sections(name, wider.registry, wider),
         ]
     if not here:
         raise Refused(
@@ -94,13 +97,12 @@ def _declared(root: Path) -> dict:
     return read_registry_declarations(root / "registry.json") or {}
 
 
-def _sections(name: str, registry: dict, instructions: dict) -> list[str]:
+def _sections(name: str, registry: dict, layer: LayerVocabulary) -> list[str]:
     contracts = registry["$data"]["contracts"]
-    entries = {**contracts, **registry, "$instructions": instructions}
-    guide = instructions.get("author", {}).get(name)
-    if guide is not None and name not in entries:
-        root = selectable_packages().get(name)
-        added = _elements(_declared(root)) if root else []
+    entries = {**contracts, **registry, "$instructions": layer.instructions}
+    if name not in entries and (at := [r for r in layer.roots if r.name == name]):
+        guide = layer.instructions.get("author", {}).get(name, "")
+        added = _elements(_declared(at[-1]))
         return [_guide(name, guide), *(_element(key, entries[key]) for key in added)]
     return [
         section for key in _answering(entries, name) for section in _whole(key, entries)

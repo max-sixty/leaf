@@ -373,8 +373,11 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
     page.locator("#trace-secret").press_sequentially("x")
     # Once it is a text field, Chromium fires selectionchange at the field itself.
     page.locator("#trace-secret").select_text()
-    # Firefox says at the document that a selection in a field changed.
+    # A script selects in it while the user is elsewhere, and tabbing back selects too,
+    # which Firefox says at the document.
     page.locator("#trace-entry").focus()
+    page.evaluate("document.querySelector('#trace-secret').setSelectionRange(0, 7)")
+    rendered(page)
     page.keyboard.press("Shift+Tab")
     with page.expect_response(holds_entry):
         page.locator("#trace-entry").press_sequentially("visible")

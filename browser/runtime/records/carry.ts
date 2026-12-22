@@ -125,9 +125,7 @@ const holdsTick = (node: Element): node is HTMLInputElement =>
 const holdsValue = (node: Element): node is HTMLElement & { value: string } =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
-    (node instanceof HTMLInputElement &&
-      node.type !== "file" &&
-      !holdsTick(node)));
+    (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
 const controlState = (node: Element): ControlState | null => {
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)

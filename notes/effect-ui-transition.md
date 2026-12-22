@@ -330,7 +330,7 @@ The landings, in order:
   their forward declarations in `application.ts`, and the `standOverlay` slot.
   CodeMirror stays behind `<leaf-text>` (`text-field.ts`), whose textarea-like host 25
   runtime modules and 150 test files address.
-- **3c. Opening and moving a thread: done (#PR).** One opening
+- **3c. Opening and moving a thread: done (#10667).** One opening
   (`records/thread/destination.ts`) holds the open thread and the reader asked for, and
   what each reader reports it can draw, each registered for its supplier's life: the
   margin's card (`supplyCard`, `MarginCard`: its entries, their geometry, the opener)

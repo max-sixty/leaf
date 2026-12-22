@@ -26,13 +26,12 @@ be shared.
 
 ## Address and authentication
 
-The URL's key, kept in a browser cookie, covers every page on the machine, so sharing
-one page's URL gives access to all of them. Leaf opens no public tunnel. A new page
-serves on the `host` set in `~/.config/leaf/config.toml`, else on the address an SSH
-session arrived at, else on loopback. A name set there or with `--host` opens the port
-on every interface, except that `localhost` or a loopback address opens it to no
-network. An SSH address opens it only on the network the session crossed. A page keeps
-its host and port across restarts, so its URL stays the same.
+The URL's key, kept in a browser cookie, covers every page on the machine. Leaf opens no
+public tunnel. A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
+on the address an SSH session arrived at, else on loopback. A name set there or with
+`--host` opens the port on every interface, except that `localhost` or a loopback
+address opens it to no network. An SSH address opens it only on the network the session
+crossed. A page keeps its host and port across restarts, so its URL stays the same.
 
 Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
 `X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
@@ -43,18 +42,12 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-Only the user can report a URL that doesn't load. Where it is on the address an SSH
-session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
-their own machine: `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`, with the URL's port and
-address and the HOST they connect to. While it runs, the URL opens there with
-`127.0.0.1` in place of its address. Or restart on a hostname their browser can reach:
-an overlay-network name works even where this machine can't resolve it, and a container
-with a published port takes the name of the machine that runs it. Export the page if no
-route works:
-
-```bash
-leaf server start <page> --host <reachable-name>
-```
+Where a URL that doesn't load is on the address an SSH session arrived at, as on a cloud
+machine behind NAT, offer the user a forward to run on their own machine:
+`ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
+`127.0.0.1` in place of its address. Or restart the page with `--host` and a name their
+browser can reach: an overlay-network name works even where this machine can't resolve it,
+and a container with a published port takes the name of the machine that runs it.
 
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.

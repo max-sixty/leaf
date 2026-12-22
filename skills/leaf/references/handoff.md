@@ -23,32 +23,31 @@ URL; harnesses with an embedded panel use their handoff link).
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
 needn't be told, and one on another address opens only where the network reaches it.
 
-When the user wants the page on another of their devices, such as their phone, and its URL
-doesn't open there, ask once in the chat, before you write the page, whether to open it to
-their network, and carry on while they answer. Say that the link opens every Leaf page on
-this computer, not only this one, so anyone on that network who gets it can read them all
-and act on them as the user. On a yes, run `leaf server start <page> --host <name>`, where
-`<name>` is this computer's name on that network, and give them the new URL: they can
-comment and choose there. On a no, or with no answer by the time the page is ready, make
-them a copy. After a later yes, say that the copy won't follow the page.
+When the user wants the page on another device, such as their phone, and its URL doesn't
+open there, ask once in the chat, before you write the page, whether to open it to their
+network, and carry on meanwhile. Say that the link opens every Leaf page on this
+computer, not only this one, so anyone on that network who gets it can read them all and
+act on them as the user. On a yes, run `leaf server start <page> --host <name>`, with
+this computer's name on that network, and give them the new URL. On a no, or with no
+answer by the time the page is ready, make them a copy. After a later yes, say that the
+copy won't follow the page.
 
 Anyone else gets a copy. When nobody will be there to ask, as with a scheduled report, make
-it at the first handoff. Otherwise say that you can make one, and make it from the page as
-it stands when the user sends it on:
+it at the first handoff. Otherwise offer one, and make it from the page as it stands when
+the user sends it on:
 
 ```bash
 leaf page export <page> --draft -o <file>
 ```
 
 The copy is one file that opens on a phone or a computer, and prints. It needs no
-connection unless the page loads something from another site. It shows the page as it
-stands and keeps nothing done in it, such as a pick or a ticked box, so the user makes
-their choices on the page first. It doesn't follow the page: say so, and make a new one
-when a change matters to whoever reads it. Send the user the file if your harness can.
-Otherwise write it where they can get it from the device they're on, and tell them to
-pass it to anyone else who needs it.
+connection unless the page loads something from another site. It keeps nothing done in
+it, such as a pick or a ticked box, so the user makes their choices on the page first.
+It doesn't follow the page: say so, and make a new one when a change matters to whoever
+reads it. Send the user the file if your harness can. Otherwise write it where they can
+get it from the device they're on.
 
-Ask in the chat whatever the page would ask of someone reading a copy.
+Ask a copy's reader in the chat what the page would ask them.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`, except when

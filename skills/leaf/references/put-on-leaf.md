@@ -1,13 +1,11 @@
 # Put a finished page on Leaf
 
-The page keeps its layout, words, controls and script. Leaf already serves it, and the user
-may be reading it and commenting on any passage. What they press or type in it doesn't
-reach you yet, so change only what takes an answer from them. Each save redraws the page
-they are reading, so work on a copy, where your own presses aren't recorded as theirs:
+The page keeps its layout, words, controls and script: change only what takes an answer from
+the user. They may be reading it already, so make all of the changes in one save, after the
+command that lets the page use the element:
 
 ```bash
-leaf page init --package playground <copy> && cp -R <page>/page <page>/index.html <copy>
-leaf server start --lifetime persistent <copy>
+leaf page init --package playground <page>
 ```
 
 ## Take each answer
@@ -44,12 +42,14 @@ as on any page.
 ## Keep the page's own record of it
 
 What the page shows of a decision, such as its confirmation, a count or a table of answers,
-stays too. Draw it from what Leaf holds, so that it is right after a reload and after Undo:
+stays too. What follows from a field, such as a list that a swap changes, is still drawn
+from the field, which Leaf fills in again after a reload, sending its `input` event. What
+was sent comes from Leaf:
 
 ```js
 // What was sent, such as {action: "refund", note: "…"}, or null before that and after Undo.
 const sent = (id) => JSON.parse(document.getElementById(id).getAttribute("data-lf-playground-chosen"));
-document.addEventListener("lf-page-interface", draw);  // on load, and after each of your saves
+document.addEventListener("lf-page-interface", draw);
 new MutationObserver(draw).observe(document.body, { subtree: true, attributeFilter: ["data-lf-playground-chosen"] });
 ```
 
@@ -65,17 +65,11 @@ Where a tab or a script hides something with an `id`, use `hidden="until-found"`
 document.addEventListener("beforematch", (event) => show(event.target.id));
 ```
 
-## Compare the two, then move it over
+## Look at it once more
 
-`leaf page check <copy>` says what keeps the page from showing. Fix each `error`, and weigh
-each `advice`. Then picture both pages at the user's window size, from top to bottom.
-Nothing should have moved or gone. On the copy, answer, reload and undo, and read the
-page's own record each time. `"$(leaf --root)/.venv/bin/python"` has Playwright, and a
-served page never reaches `networkidle`, so wait for an element.
-
-```bash
-leaf server stop <copy>
-leaf page init --package playground <page> && cp -R <copy>/page <copy>/index.html <page>
-```
+Sending, Undo and coming back after a reload are Leaf's own, and need no trying. What can
+still be wrong is your `draw`. To see it, open `index.html` from disk with your browser
+script, set `data-lf-playground-chosen` on the element to what a press would send, and take
+it off again. Don't press anything on the served page, where Leaf records it as the user's.
 
 End your turn with the page's URL and what you need from the user. Their input wakes you.

@@ -54,11 +54,9 @@ export function slotMove(
   return { kept, fresh: words() };
 }
 
-/** Put prose and two parts before the outro, each saying `needle`, and take every match
- *  a search for it finds, in order: the words of the text node it starts in, and
- *  whether the search had by then asked any element inside the second part where it
- *  stands. */
-export function needles(): [string, boolean][] {
+/** Put prose and two parts before the outro, each saying `needle`, and take the text
+ *  node each match a search for it finds starts in, in order. */
+export function needles(): string[] {
   const box = document.createElement("section");
   box.innerHTML =
     "<p>needle in the intro</p>" +
@@ -67,20 +65,5 @@ export function needles(): [string, boolean][] {
     datum("b", "<p>b needle in b</p><p>needle again in b</p>") +
     "<p>last needle</p>";
   outro().before(box);
-  const second = box.querySelector("#b");
-  if (!second) throw new Error("the section holds no #b");
-  const { matches } = Element.prototype;
-  let asked = 0;
-  Element.prototype.matches = function (this: Element, selector: string) {
-    if (this !== second && second.contains(this)) asked += 1;
-    return matches.call(this, selector);
-  } as typeof matches;
-  const taken: [string, boolean][] = [];
-  try {
-    for (const match of pageMatches("needle"))
-      if (match?.[0]) taken.push([match[0].node.data, asked > 0]);
-    return taken;
-  } finally {
-    Element.prototype.matches = matches;
-  }
+  return [...pageMatches("needle")].flatMap((match) => match?.[0]?.node.data ?? []);
 }

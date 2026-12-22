@@ -153,8 +153,8 @@ const said = (
   element: Element,
   format: "prose" | "lines" = "prose",
   whole: boolean = reading.whole,
-  bound: { upTo?: number; lines?: number } = { upTo: READ },
-) => excerpt(element, { format, drawn: !whole, until: reading.stop, ...bound });
+  upTo: number = READ,
+) => excerpt(element, { format, drawn: !whole, until: reading.stop, upTo });
 const words = (element: Element, whole: boolean = reading.whole): Inline => {
   const { inline, cut } = excerptInlineOf(element, {
     drawn: !whole,
@@ -330,12 +330,11 @@ function drawn(element: Element, parts: Part[]) {
   else if (element.localName === "pre") {
     // Its first lines, and where the block runs on, the ellipsis cut prose ends in
     // (lib/words.js, `excerptWords`).
-    const { text, cut } = said(element, "lines", reading.whole, {
-      lines: LINES,
-      upTo: CODE,
-    });
-    const lines = text.trimEnd();
-    if (lines.trim()) parts.push({ kind: "code", lines: cut ? `${lines}…` : lines });
+    const { text, cut } = said(element, "lines", reading.whole, CODE);
+    const all = text.trimEnd();
+    const lines = all.split("\n").slice(0, LINES).join("\n").trimEnd();
+    if (lines.trim())
+      parts.push({ kind: "code", lines: cut || lines !== all ? `${lines}…` : lines });
   } else if (textual) {
     part(parts, "text", words(element));
     if (holdsStop) reading.ended = true;

@@ -41,12 +41,7 @@ import {
   invalidation,
   readAtom,
 } from "../../base/state-atom.js";
-import {
-  PageWalk,
-  pageText,
-  readingHolding,
-  quoteFrom,
-} from "../../readings/passages.js";
+import { PageWalk, pageText, wholePage, quoteFrom } from "../../readings/passages.js";
 import {
   passageStart,
   rangeOf,
@@ -222,8 +217,7 @@ export class PageSearchAsks extends Context.Service
 const matches = createStateAtom         ([]);
 // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
 // slice in the task the query changed in, each later one in a task of its own, so no
-// search holds the page while it reads documents the page hasn't read or checks a
-// million matches. `matches` holds what has arrived, in reading order. Its state atom
+// search holds the page while it checks a million matches. `matches` holds what has arrived, in reading order. Its state atom
 // changes as the first match arrives, and the array grows in place after. `pending`
 // finds the rest, a state atom as it starts and ends: with the first match, all the arrows'
 // availability reads (`searchStands`). A step or a choice takes matches at once until
@@ -1130,10 +1124,7 @@ function moveMatch(direction      ) {
 // at a text node's edge is parted by a space, as words in separate nodes most often
 // are.
 function matchDescription(segments       ) {
-  const { before, after } = contextAround(
-    readingHolding(segments[0]?.node ?? document.body),
-    segments,
-  );
+  const { before, after } = contextAround(wholePage(), segments);
   const first = segments[0];
   const last = segments.at(-1);
   const inWord = (a                    , b                    ) =>

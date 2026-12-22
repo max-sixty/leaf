@@ -1020,10 +1020,10 @@ class WebsiteCodexHarness:
     ) -> None:
         """Start the page's next unanswered move, failing each start that cannot.
 
-        This is `next_unaccepted_agent_event`'s only caller and it runs once per turn
-        ending, and once as a container first opens a page it restored (`take_up`),
-        so a move still outstanding when it returns has no delivery holding
-        it, no dispatch behind it and no later scan coming: the page reads
+        It runs once per turn ending, and once as a container first opens a page it
+        restored that owes an answer (`take_up`), so a move still outstanding when it
+        returns has no delivery holding it, no dispatch behind it and no later scan
+        coming until another container restores the page: the page reads
         `ready` against that move until its user sends another one. A start
         that throws therefore cannot be the end of the chain. Its move gets the
         `startup_failed` failure answer — nobody else can write one, because the user's

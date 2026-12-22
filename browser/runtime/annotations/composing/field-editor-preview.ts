@@ -587,7 +587,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       // is unseen while the caret is away from the table, so reaching the table moves no
       // word. The message drops the spaces after a cell's words too, and they stay hidden
       // until the caret touches them: a space typed there would be hidden as it landed,
-      // and WebKit and Firefox would then put the letters after it out of order. The
+      // and browsers would then put the letters after it out of order. The
       // delimiter row is the rule under the head, its source unseen while the caret
       // is away and standing for the rule once shown.
       const aligns = token.lfSource?.aligns ?? [];

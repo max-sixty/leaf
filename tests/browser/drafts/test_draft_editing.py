@@ -962,7 +962,8 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
     """Words typed at the end of a cell keep the order they were typed in, spaces and
     all, and stay in the cell. End goes to the end of the last cell's words, past an
     escaped `|` and into a cell with none, Home to the start of the first's, and the
-    right arrow takes the caret from one to the other."""
+    right arrow takes the caret from one to the other. On the empty line under a table,
+    in a quote or out of one, End stays on that line."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
@@ -971,6 +972,7 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
                 '<h1>Cells</h1><lf-draft id="cells"><pre>Words.</pre></lf-draft>',
             )
         ),
+        init_script=MARGIN_EDITOR_ROOTS,
     )
 
     def draft():
@@ -1000,6 +1002,21 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
                 page.keyboard.press("ArrowRight")
             page.keyboard.type(" it all")
             stands("| Freeze |", "| Freeze it all |")
+            rendered(page)
+            x, y = field.evaluate(
+                """field => {
+                  const walker = document.createTreeWalker(
+                    window.marginEditorRoots.get(field), NodeFilter.SHOW_TEXT);
+                  while (!walker.nextNode().data.includes('Ana'));
+                  const words = document.createRange();
+                  words.selectNodeContents(walker.currentNode);
+                  const {right, top, height} = words.getBoundingClientRect();
+                  return [right - 1, top + height / 2];
+                }"""
+            )
+            page.mouse.click(x, y)
+            page.keyboard.type(" and Bob")
+            stands("| Ana |", "| Ana and Bob |")
             at = "field => field.selectionStart"
             page.keyboard.press("End")
             last = field.evaluate(at)
@@ -1017,6 +1034,24 @@ def test_words_typed_in_a_table_s_cells_stand_as_they_were_typed(
             page.keyboard.press("End")
             page.keyboard.type(" or so")
             stands(r"noon \| |", r"noon \| or so |")
+            for lead in ("", "> ", "- ", "  "):
+                table = CELLS.replace("\n", "\n" + lead.replace("-", " "))
+                write(field, lead + table)
+                held = lead + table
+                page.keyboard.press("End")
+                page.keyboard.type(" at noon")
+                stands("| Monday |", "| Monday at noon |")
+                page.keyboard.press("Home")
+                page.keyboard.type("Deep ")
+                stands("| Freeze |", "| Deep Freeze |")
+                page.keyboard.press("ControlOrMeta+End")
+                page.keyboard.press("Enter")
+                under = field.evaluate("field => [field.value, field.selectionStart]")
+                page.keyboard.press("End")
+                assert (
+                    field.evaluate("field => [field.value, field.selectionStart]")
+                    == under
+                )
 
 
 def test_a_new_bullet_moves_the_rows_below_once(browser, serve):

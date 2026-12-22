@@ -19,6 +19,7 @@ from leaf.source.registry.contract import (
 )
 from leaf.source.registry.kernel import kernel_passages
 from leaf.source.structure import (
+    HEADINGS,
     SECTION_TAGS,
     VOID_TAGS,
     SourceDocument,
@@ -233,6 +234,16 @@ def _file_formulas(state) -> None:
                 code.attrJoin("class", "language-math")
 
 
+def _underscores(state, silent: bool) -> bool:
+    """Two or more underscores together as words (lib/markdown.js, `underscores`)."""
+    if silent or not state.src.startswith("__", state.pos):
+        return False
+    length = state.scanDelims(state.pos, False).length
+    state.pending += "_" * length
+    state.pos += length
+    return True
+
+
 @lru_cache(maxsize=3)
 def markdown_dialect(message: bool, html: bool = False):
     """The browser's safe Markdown dialect for one of its readings, with its linkify
@@ -265,6 +276,7 @@ def markdown_dialect(message: bool, html: bool = False):
             _line_start,
             {"alt": ["paragraph", "list", "blockquote"]},
         )
+        parser.inline.ruler.before("emphasis", "underscores", _underscores)
         if html:
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     else:
@@ -737,9 +749,6 @@ class Spoken(NamedTuple):
 # that is here and silent is not this: it has a chain, which is what lets a fold
 # reach a card holding one diagram.
 EMPTY = Spoken("", ())
-
-
-HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 
 
 def _is_element(node) -> bool:

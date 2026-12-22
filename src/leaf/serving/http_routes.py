@@ -11,14 +11,16 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
-from starlette.requests import Request
 from starlette.responses import Response
 
+from leaf.agents.llm import LLMError, generate
 from leaf.base.files import (
     missing_revision,
     revision_num,
     stamped_version,
+    version_name,
     version_num,
     version_revisions,
 )
@@ -31,20 +33,27 @@ from leaf.base.schema import (
     REVISION_NAME,
     SERVED_PATH,
 )
-from leaf.log.observation_log import admit_batch, append_observations, client_records
+from leaf.log.observation_log import (
+    admit_batch,
+    append_observations,
+    client_records,
+    kept,
+)
 from leaf.serving import event_endpoint
 from leaf.serving.drafts import write_draft
 from leaf.serving.http_assets import (
     IMMUTABLE_CACHE_CONTROL,
     addressed_execution,
     assets_root,
+    execution_for_revision,
     resource_response,
-    scope_page_urls,
     serve_file_beside,
 )
+from leaf.serving.http_connections import ConnectionError, fetch
 from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
 from leaf.serving.media import MediaUploadError, store_uploaded_media
 from leaf.serving.news import news_route
+from leaf.serving.page_inspection import inspect_artifact
 from leaf.serving.reader import observe_reader
 from leaf.serving.revision_delivery import DeliveryAddress, deliver_resource
 from leaf.serving.samples import Samples
@@ -55,7 +64,6 @@ from leaf.source.file_bindings import (
     read_file,
     save_file,
 )
-from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.revision_artifact import Resource, RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
@@ -74,7 +82,6 @@ class EventServer(Protocol):
 class RouteEndpoint(Protocol):
     """The per-request endpoint surface page routes read, update, and answer through."""
 
-    request: Request
     server: EventServer
     path: str
     query: dict[str, list[str]]
@@ -115,7 +122,6 @@ class RouteEndpoint(Protocol):
     def sample_asset_root(self, revision: int) -> str | None: ...
     def content(self, status: int, ctype: str, body: bytes) -> Response: ...
     def json(self, obj: Any, status: int = 200) -> Response: ...
-    def json_body(self, obj: Any, status: int = 200) -> Response: ...
     def not_found(self) -> Response: ...
     def refuse(self, error: str, status: int = 400) -> Response: ...
     def record_fault(self, error: Exception) -> None: ...
@@ -133,7 +139,7 @@ class PostRoute:
 
     handler: Callable[..., Response]
     gates: tuple[Callable[[RouteEndpoint], Response | None], ...] = ()
-    decode: Callable[[bytes | None], tuple[Any, str | None]] = parse_posted_json
+    decode: Callable[[bytes | None, str], tuple[Any, str | None]] = parse_posted_json
     events: bool = False
 
     def answer(self, endpoint: RouteEndpoint, arguments: dict[str, str]) -> Response:
@@ -211,7 +217,7 @@ def child_interaction_page(page_root: str, owner_root: str) -> str:
     return page_root[len(owner_root) :]
 
 
-def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
+def serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
     match = re.fullmatch(
         r"/revisions/(?P<identity>[0-9a-f]+)/(?P<resource>.+)", endpoint.path
     )
@@ -239,11 +245,49 @@ def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
     return response
 
 
+def _document_revision(endpoint: RouteEndpoint) -> int | None:
+    """The revision shown by the document that made this request: the one its address
+    pins, which the browser sends as the referrer, or else the active one, which the
+    document at the page root follows. Nothing in that document's requests names what it
+    shows, so while it holds an arriving revision off what the user is doing, its
+    scripts already read the new revision's files."""
+    source = endpoint.source
+    pinned = {f"/revisions/{name}": n for n, name in source.revision_names.items()} | {
+        f"/versions/{version_name(version)}": revision
+        for version, revision in version_revisions(source.events()).items()
+    }
+    address = urlsplit(endpoint.headers.get("Referer", "")).path
+    return pinned.get(
+        address.removeprefix(endpoint.page_root), source.active_revision()
+    )
+
+
+def _serve_page_file(endpoint: RouteEndpoint) -> Response | None:
+    """A file the page ships, at the path the page names it by (`/page/…`).
+
+    Delivery sends each reference it can read, such as a link or an import, to the
+    file's address under its revision. An address a page's script builds, as for a
+    `fetch` or an image it draws, reaches the server as written, so the file is found
+    here in the revision of the document that asked."""
+    revision = _document_revision(endpoint)
+    if revision is None:
+        return None
+    return endpoint.revision_resource(
+        endpoint.source.artifact(revision),
+        endpoint.path,
+        assets_root(
+            endpoint.page_root,
+            execution_for_revision(endpoint.page_dir, endpoint.source, revision),
+        ),
+    )
+
+
 def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
-    """Resolve one non-API page path: revision assets, documents, registry, data, or media."""
+    """Resolve one non-API page path: documents, registry, data, media, or a file the
+    page ships. An execution's resources are answered before (`serve_artifact_resource`)."""
     path = endpoint.path
-    if (served := _serve_artifact_resource(endpoint)) is not None:
-        return served
+    if path.startswith("/page/"):
+        return _serve_page_file(endpoint)
     if path.startswith("/versions/"):
         version = version_num(Path(path).name)
         events = endpoint.source.events()
@@ -271,9 +315,10 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
         revision = endpoint.source.active_revision()
         if revision is None:
             return None
-        # The registry the active revision's documents load beside its resources
-        # (`runtime_selection.executing`), which follows a package installed since,
-        # as the identity a tab's probe reads here does.
+        # The active revision's whole vocabulary, which the render check reads. Its
+        # documents load the browser's part from their own address
+        # (`contract.browser_registry`). It follows a package installed since, as the
+        # identity a tab's probe reads here does.
         registry = executing(endpoint.source.artifact(revision)).registry
         endpoint.response_layer = registry["$layer"]["identity"]
         return endpoint.json(registry)
@@ -330,11 +375,11 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     if path == "/api/news":
         return news_route(endpoint)
     if path == "/api/drafts":
-        return endpoint.json_body(endpoint.source.drafts())
+        return endpoint.json(endpoint.source.drafts())
     if path == "/api/events":
         # The log as logged, for a reader that folds it itself; a tab reads the
         # readings `/api/state` makes of it (`served_state.page`).
-        return endpoint.json_body(endpoint.source.events())
+        return endpoint.json(endpoint.source.events())
     if path == "/api/state":
         # Versions pass through the endpoint's own view, so a preview state
         # agrees with the version it serves.
@@ -345,13 +390,13 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         # The layer the state was read in, which names the revision it shows: reading
         # state activates the page's source, which may leave a newer revision active
-        # than the one `_answer` resolved before the read.
+        # than the one `_get` resolved before the read.
         endpoint.response_layer = state["layer"]["identity"]
-        answer = endpoint.json_body(endpoint.sent(state))
-        # What the answer holds turns on the reading, data and revision the tab
-        # names (`CACHE_CONTROL`).
+        answer = endpoint.json(endpoint.sent(state))
+        # What the answer holds turns on the page, reading, data and revision the
+        # tab names (`CACHE_CONTROL`).
         answer.headers["Vary"] = (
-            "Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
+            "Leaf-Page, Leaf-Held-Basis, Leaf-Data-Version, Leaf-View-Revision"
         )
         return answer
     if path == "/api/view":
@@ -365,8 +410,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
             return endpoint.json({"error": str(error)}, 400)
         return endpoint.json(comparison)
     if path == "/api/inspect":
-        from leaf.serving.page_inspection import inspect_artifact
-
         try:
             revision = requested_view_revision(endpoint.query, endpoint.headers)
             if revision is None:
@@ -386,7 +429,7 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     # worth asserting on (the browser render suite).
     if path == "/favicon.ico":
         return endpoint.content(204, "image/x-icon", b"")
-    if path.startswith("/revisions/") or SERVED_PATH.fullmatch(path):
+    if path.startswith(("/page/", "/revisions/")) or SERVED_PATH.fullmatch(path):
         if (served := _serve_page_path(endpoint)) is not None:
             # The one media type that is a document opens as a picture, as a bound
             # file's neighbors do (`http_assets.serve_file_beside`). A recording's own
@@ -406,34 +449,31 @@ def writable_gate(endpoint: RouteEndpoint) -> Response | None:
 
 
 def capture_gate(endpoint: RouteEndpoint) -> Response | None:
-    """Answer what the runtime sends of its own accord from a page shown from a capture
-    (`page_snapshot.PageSnapshot`), which records nothing, or from one of its samples:
-    an error report with no content, and a bookkeeping event, such as the `read` a page
-    sends once it has shown an agent message whole, as refused for good, so the page
-    doesn't send it again. Neither answer is an error status, because Chrome reports a
+    """Answer with no content the error reports the runtime sends of its own accord from
+    a page shown from a capture (`page_snapshot.PageSnapshot`), which records nothing, or
+    from one of its samples. The answer isn't an error status, because Chrome reports a
     failed fetch as a console error, which a check of the page would count against it.
-    A page that writes without a gesture still meets `writable_gate`'s refusal."""
-    if endpoint.interaction_owner().source.writable:
-        return None
-    kind = endpoint.posted.get("kind")
-    if kind != "error" and kind not in kinds_declaring("bookkeeping"):
+    Any other event goes on to `writable_gate`, which refuses the capture's own."""
+    if (
+        endpoint.interaction_owner().source.writable
+        or endpoint.posted.get("kind") != "error"
+    ):
         return None
     endpoint.housekeeping = True
-    if kind == "error":
-        return endpoint.content(204, "application/json", b"")
-    return endpoint.refuse("a capture records no reading", 200)
+    return endpoint.content(204, "application/json", b"")
 
 
 def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
     The tab names the revision it reads (`named_revision`) and sends the layer
-    identity it was built from. A stale runtime gets the identity it should
-    speak (`revision_layer`) instead of a verdict in a vocabulary it no longer
-    speaks; the body was already read, so the connection stays reusable. The
-    revision it held the write to is `layer_revision`, which a handler reads
-    rather than resolving the active revision again after an activation may have
-    moved it, and the identity is resolved from that same reading."""
+    identity it was built from. A stale runtime's write is refused rather than judged
+    in a vocabulary the tab no longer speaks; the body was already read, so the
+    connection stays reusable. The refusal answers 200, since only a success's
+    `Leaf-Layer` has the tab reload (`transport/server-client.js`). The revision it held the write to is
+    `layer_revision`, which a handler reads rather than resolving the active revision
+    again after an activation may have moved it, and the identity is resolved from that
+    same reading."""
     try:
         endpoint.layer_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source
@@ -442,20 +482,13 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
         return endpoint.refuse(str(error))
     endpoint.response_layer = revision_layer(endpoint.source, endpoint.layer_revision)
     if endpoint.headers.get("Leaf-Layer") != endpoint.response_layer:
-        return endpoint.json({"layer": endpoint.response_layer})
+        return endpoint.refuse("Leaf has been updated", 200)
     return None
 
 
 def body_gate(endpoint: RouteEndpoint) -> Response | None:
     if endpoint.posted_error:
         return endpoint.refuse(endpoint.posted_error)
-    return None
-
-
-def same_origin_gate(endpoint: RouteEndpoint) -> Response | None:
-    expected_origin = f"{endpoint.request.url.scheme}://{endpoint.request.url.netloc}"
-    if endpoint.headers.get("Origin") != expected_origin:
-        return endpoint.refuse("This request requires this page's origin.", 403)
     return None
 
 
@@ -473,8 +506,6 @@ connection_gate = _live_page_gate("HTTP connections are")
 
 
 def fetch_connection(endpoint: RouteEndpoint, name: str) -> Response:
-    from leaf.serving.http_connections import ConnectionError, fetch
-
     try:
         return endpoint.json(fetch(endpoint.page_dir, name, endpoint.posted))
     except ConnectionError as error:
@@ -482,9 +513,6 @@ def fetch_connection(endpoint: RouteEndpoint, name: str) -> Response:
 
 
 def generate_llm(endpoint: RouteEndpoint) -> Response:
-    # Keep inference off page startup and ordinary request paths.
-    from leaf.agents.llm import LLMError, generate
-
     try:
         return endpoint.json(generate(endpoint.page_dir, endpoint.posted))
     except LLMError as error:
@@ -502,7 +530,7 @@ def save_file_route(endpoint: RouteEndpoint, name: str) -> Response:
 
 def write_draft_route(endpoint: RouteEndpoint) -> Response:
     try:
-        return endpoint.json_body(write_draft(endpoint.page_dir, endpoint.posted))
+        return endpoint.json(write_draft(endpoint.page_dir, endpoint.posted))
     except ValueError as error:
         return endpoint.refuse(str(error))
 
@@ -535,7 +563,7 @@ def record_interactions(endpoint: RouteEndpoint) -> Response:
         else "/"
     )
     append_observations(
-        owner.page_dir, client_records(batch["tab"], page, batch["entries"])
+        owner.page_dir, client_records(batch["tab"], page, kept(batch["entries"]))
     )
     return endpoint.content(204, "text/plain", b"")
 
@@ -607,16 +635,15 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
     state = endpoint.page_state(view_revision)
     if answer.get("ok") and endpoint.server.on_admitted is not None:
         endpoint.server.on_admitted()
-    envelope = scope_page_urls(answer, endpoint.page_root)
-    return endpoint.json_body(
-        event_endpoint.with_state(envelope, state, endpoint.sent(state)), status
+    return endpoint.json(
+        event_endpoint.with_state(answer, state, endpoint.sent(state)), status
     )
 
 
 # Every POST a page answers, by path pattern. A route lists its gates in the
 # order they refuse; its body is already read when the first one runs. File
 # writes are mechanical editing, outside event admission and layer vocabulary,
-# so only the mutable, same-origin page writes them. Bound files stand outside
+# so only the mutable page writes them. Bound files stand outside
 # revisions (`page-storage.md`, `files.json`), so a tab yet to take in the
 # newest revision saves as any other does, and the file revision a save names
 # refuses a stale one. A sample allocates an
@@ -625,12 +652,12 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 POST_ROUTES: Mapping[str, PostRoute] = {
     r"/api/connections/(?P<name>[^/]+)": PostRoute(
         fetch_connection,
-        (connection_gate, same_origin_gate, body_gate),
+        (connection_gate, body_gate),
     ),
-    "/api/llm": PostRoute(generate_llm, (llm_gate, same_origin_gate, body_gate)),
+    "/api/llm": PostRoute(generate_llm, (llm_gate, body_gate)),
     r"/api/files/(?P<name>[^/]+)": PostRoute(
         save_file_route,
-        (writable_gate, same_origin_gate, body_gate),
+        (writable_gate, body_gate),
     ),
     "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),

@@ -14,7 +14,7 @@ The steps, in order:
 - `release`: while the session is idle, the user posts the release ask; Leaf
   wakes the conversation via `agentapi send-message`, `PreInvocation` delivers
   the comment, the agent updates the page and replies, and the page server
-  titles the thread via `agy -p --json-schema`;
+  titles the thread via `agy`;
 - `mid-turn`: a comment posted during the user's running shell command enters
   the same turn via `PreInvocation` (`invocationNum > 0`) and is answered before
   the turn closes;
@@ -346,7 +346,7 @@ def answering(
         (config_dir / "leaf").mkdir(parents=True)
         # Bind the dual-stack wildcard (`::`) on every host, not only machines
         # whose personal `~/.config/leaf/config.toml` sets `host`.
-        (config_dir / "leaf" / "config.toml").write_text('host = "127.0.0.1"\n')
+        (config_dir / "leaf" / "config.toml").write_text('host = "0.0.0.0"\n')
         env = environment(
             XDG_STATE_HOME=str(place.state), XDG_CONFIG_HOME=str(config_dir)
         )

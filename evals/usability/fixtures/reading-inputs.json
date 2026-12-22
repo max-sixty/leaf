@@ -1,0 +1,32 @@
+{
+  "data": {
+    "copier-config": "# Copier settings\n[copy]\nmax_parallel_copies = 6\nverify_checksums = true\n\n[throttle]\nmax_write_mb_per_s = 180\n"
+  },
+  "moves": [
+    {
+      "kind": "action",
+      "revision": 1,
+      "widget": "cutover-mode",
+      "verb": "choose",
+      "detail": {
+        "value": ["mode-shard"]
+      },
+      "answered": true
+    },
+    {
+      "kind": "action",
+      "revision": 1,
+      "widget": "cutover-mode",
+      "verb": "choose",
+      "detail": {
+        "value": ["mode-dual"]
+      },
+      "answered": true
+    },
+    {
+      "kind": "undo",
+      "undoes": "previous",
+      "answered": true
+    }
+  ]
+}

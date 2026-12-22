@@ -2,6 +2,7 @@
 following claim and lifecycle publications, and re-arming roots that are created or
 replaced."""
 
+import asyncio
 import contextlib
 import errno
 import json
@@ -57,6 +58,14 @@ def _inotify_instances():
                 os.readlink(f"/proc/self/fd/{descriptor}") == "anon_inode:inotify"
             )
     return instances
+
+
+def _finish(waiting):
+    """Await `waiting` on a thread of its own. Once a browser test has run in this
+    process, Playwright keeps an event loop running on the main thread, where
+    `asyncio.run` refuses to start another."""
+    with ThreadPoolExecutor(1) as thread:
+        thread.submit(asyncio.run, asyncio.wait_for(waiting, STATED_TIMEOUT)).result()
 
 
 def test_a_watch_wakes_on_what_its_pass_read_moving(page_dir):
@@ -820,15 +829,17 @@ def test_shared_native_page_owner_survives_held_memory_and_closes_on_eviction(
     ],
     ids=["instances", "watches", "fsevents"],
 )
-def test_an_exhausted_native_watcher_polls_instead(
-    tmp_path, monkeypatch, capfd, native, refusal, limit
+def test_a_refused_native_watch_still_notices_its_pages_changes(
+    page_dir, tmp_path, monkeypatch, capfd, native, refusal, limit
 ):
-    """Native watches are rationed among every program the user runs, so a
-    directory the system refuses a watch for want of one is polled instead, and a
-    note names the limit, rather than ending the process that asked. watchdog raises
-    the kernel's errno for inotify, and for FSEvents the `SystemError` its stream
-    raises when fseventsd won't start it, which only a host with a spent limit
-    gives."""
+    """Native watches are rationed among every program the user runs, so a process
+    the system refuses one for want of any left still notices a page's changes, and one
+    note names the limit, however many directories it refuses, rather than the refusal
+    ending it. It schedules nothing to
+    read the directories, whose other files are other sessions' and pages', except
+    for a subscription that collects paths. watchdog raises the kernel's errno for
+    inotify, and for FSEvents the `SystemError` its stream raises when fseventsd
+    won't start it, which only a host with a spent limit gives."""
     from leaf.log import file_changes
 
     schedule = native._schedule
@@ -839,16 +850,79 @@ def test_an_exhausted_native_watcher_polls_instead(
         return schedule(path, recursive, polling=polling)
 
     monkeypatch.setattr(native, "_schedule", system)
-    changes = file_changes.FileChanges({tmp_path: False}, lambda _path: True)
+    watch = session_model.Watch(None, pages=(page_dir,))
+    assert watch.acquire()
     try:
-        mark = changes.mark()
-        (tmp_path / "written").write_text("x")
-        assert changes.wait(mark, timeout=STATED_TIMEOUT)
+        list(watch.tick())
+        assert native.observers == {}
+        _write_during_native_wait(
+            watch,
+            lambda: append_carried_log_record(
+                page_dir, {"kind": "comment", "author": "user", "text": "hi"}
+            ),
+            monkeypatch,
+        )
+        assert watch.changes is not None
+        looking = file_changes.changed([(watch.changes, watch.changes.mark())])
+        _finish(looking)
     finally:
+        watch.release()
+    (said,) = map(json.loads, capfd.readouterr().err.splitlines())
+    assert (said["code"], said["values"]) == ("watch-limit", {"limit": limit})
+
+    collecting = file_changes.FileChanges(
+        {tmp_path: False}, lambda _path: True, collect=True
+    )
+    try:
+        written = tmp_path / "written"
+        written.write_text("x")
+        assert str(written) in collecting.batch(STATED_TIMEOUT)
+    finally:
+        collecting.close()
+
+
+def test_a_refused_directory_is_looked_at_while_another_keeps_changing(
+    tmp_path, monkeypatch, native
+):
+    """Every event a process hears wakes its waits, so a busy directory, as the state
+    home's is with many sessions, must not put off the look at one the system refused
+    a watch."""
+    from leaf.log import file_changes
+
+    refused, busy = tmp_path / "refused", tmp_path / "busy"
+    refused.mkdir()
+    busy.mkdir()
+    schedule = native._schedule
+
+    def system(path, recursive, *, polling):
+        if path == refused and not polling:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        return schedule(path, recursive, polling=polling)
+
+    monkeypatch.setattr(native, "_schedule", system)
+    changes = file_changes.FileChanges(
+        {refused: False, busy: False}, lambda path: path.parent == refused
+    )
+    looked = threading.Event()
+
+    def write():
+        while not looked.is_set():
+            (busy / "written").write_text("x")
+            time.sleep(0.05)
+
+    writer = threading.Thread(target=write)
+    writer.start()
+    try:
+        looking = file_changes.changed([(changes, changes.mark())])
+        _finish(looking)
+        # The refusal costs only the waits on that directory.
+        heard = file_changes.FileChanges({busy: False}, lambda _path: False)
+        assert not heard.wait(heard.mark(), 2 * file_changes.REFUSED_LOOK_S)
+        heard.close()
+    finally:
+        looked.set()
+        writer.join()
         changes.close()
-    [said] = [json.loads(line) for line in capfd.readouterr().err.splitlines()]
-    assert said["code"] == "watch-limit"
-    assert said["values"] == {"limit": limit, "roots": [str(tmp_path)]}
 
 
 def test_any_other_native_watcher_failure_reaches_its_owner(

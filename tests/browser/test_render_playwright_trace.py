@@ -19,6 +19,7 @@ from render_harness import (
     told,
 )
 
+from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
@@ -552,7 +553,7 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
         before.locator(".lf-trace-position").text_content(),
         after.locator(".lf-trace-position").inner_text(),
     ] == expected_positions
-    after.get_by_role("button", name="Start", exact=True).click()
+    after.get_by_role("button", name="First capture", exact=True).click()
     user.get_by_role("radio", name="Before", exact=True).click()
     wait_until_ready(user)
     expect(before.locator(".lf-trace-phase")).to_be_visible()
@@ -943,7 +944,7 @@ def test_trace_playback_frames_stand_over_the_capture_they_replace(browser, serv
     user.goto(serve(named_source("playwright-trace-gallery")))
     wait_until_ready(user)
     widget = user.locator("lf-trace")
-    widget.get_by_role("button", name="Start", exact=True).click()
+    widget.get_by_role("button", name="First capture", exact=True).click()
     rendered(user)
     # The fitted capture is narrower than its canvas: the window is short enough for
     # the stage's height, not its width, to bound the capture.
@@ -1235,11 +1236,19 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
     expect(after.locator(f'img[data-lf-datum="{key}"]')).to_be_visible()
 
 
+def recording_names(page):
+    """The name each recording of the page's comparison draws over itself."""
+    return page.locator("lf-trace-compare lf-trace").evaluate_all(
+        "traces => traces.map((trace) => getComputedStyle(trace, '::before').content)"
+    )
+
+
 def test_paper_prints_the_recording_a_comparison_hides_laid_out_as_on_screen(
     browser, serve
 ):
-    """Paper has no control to show the other recording, so it prints both, the hidden
-    one in the column its own rules lay a recording out in rather than as a block."""
+    """Paper has no control to show the other recording, so it prints both, each under its
+    name, the hidden one in the column its own rules lay a recording out in rather than as
+    a block."""
     viewers = "".join(
         f'<lf-trace id="{name}" label="{name.title()}" source="recording"></lf-trace>'
         for name in ("before", "after")
@@ -1262,6 +1271,38 @@ def test_paper_prints_the_recording_a_comparison_hides_laid_out_as_on_screen(
       return [style.display, style.flexDirection];
     })""")
     assert layout == [["flex", "column"], ["flex", "column"]], layout
+    expect(page.locator(".lf-trace-compare-controls")).to_be_hidden()
+    assert recording_names(page) == ['"Before"', '"After"']
+
+
+def test_an_exported_comparison_names_each_recording_and_leaves_out_its_chooser(
+    browser, serve, tmp_path
+):
+    """The default export has no script to switch recordings, so it shows them all, each
+    under the name the live page's chooser says, a recording inside a figure and one named
+    by its source alone included."""
+    url = serve(
+        leaf_page(
+            "Exported comparison",
+            '<h1>Exported comparison</h1><lf-trace-compare id="pair">'
+            '<lf-trace id="before" source="recording"></lf-trace>'
+            '<figure><lf-trace id="after" label="After the fix" source="recording"></lf-trace>'
+            "<figcaption>With the fix.</figcaption></figure></lf-trace-compare>",
+        ),
+        packages=("playwright",),
+    )
+    live = open_page(browser, url)
+    expect(live.get_by_role("radio")).to_have_text(["recording", "After the fix"])
+    assert recording_names(live) == ["none", "none"]
+
+    out = tmp_path / "comparison.html"
+    exporting_model.cmd_export(serve.page_dir, out, None)
+    page = browser.new_context(java_script_enabled=False).new_page()
+    page.goto(out.as_uri(), wait_until="load")
+    expect(page.locator("#before")).to_be_visible()
+    expect(page.locator("#after")).to_be_visible()
+    assert recording_names(page) == ['"recording"', '"After the fix"']
+    expect(page.locator(".lf-trace-compare-controls")).to_have_count(0)
 
 
 def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
@@ -1301,7 +1342,7 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     after = user.locator("#after")
     expect(before.get_by_role("button", name="Play", exact=True)).to_be_visible()
     expect(before.locator(".lf-trace-position")).to_be_visible()
-    before.get_by_role("button", name="Start", exact=True).click()
+    before.get_by_role("button", name="First capture", exact=True).click()
     # Freeze playback so it is still running when the user switches sources.
     user.clock.install(time=0)
     user.clock.pause_at(1)
@@ -1369,7 +1410,7 @@ def test_a_capture_left_before_its_image_arrives_builds_no_second_viewer(
     expect(before.get_by_role("button", name="Play", exact=True)).to_be_visible()
     held = []
     user.route("**/media/**", lambda route: held.append(route))
-    before.get_by_role("button", name="Start", exact=True).click()
+    before.get_by_role("button", name="First capture", exact=True).click()
     holding(user, held, 1, "the first capture's image")
     user.get_by_role("radio", name="After", exact=True).click()
     user.get_by_role("radio", name="Before", exact=True).click()
@@ -1397,7 +1438,7 @@ def test_trace_reveal_of_a_part_it_lacks_draws_playback_stopped(browser, serve):
     user.goto(serve(named_source("playwright-trace-gallery")))
     wait_until_ready(user)
     widget = user.locator("lf-trace").first
-    widget.get_by_role("button", name="Start", exact=True).click()
+    widget.get_by_role("button", name="First capture", exact=True).click()
     rendered(user)
     widget.get_by_role("button", name="Play", exact=True).click()
     play = widget.locator(".lf-trace-play")

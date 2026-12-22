@@ -1,33 +1,37 @@
 /* Compiled from message-part.ts by build/typescript.mjs; edit that file. */ /* A thread's message drawn on its own, as On Me draws the question an agent's message
-   asks (panel/on-list-view.ts), and what the parts a view draws of a thread hold of its
-   news.
+   asks (panel/on-list-view.ts) and a package's reader draws a message part
+   (primary-reader.ts), and what the parts a view draws of a thread hold of its news.
 
    A message part is one of its thread's turns (state/thread/model.js, `turns`), drawn as
    every surface draws a message (transcript.ts, `ThreadMessage`), in a box that stands
    for its thread (`MessagePart`): the box names the thread's key scopes, so the thread's
-   keys act from it as from a card, and declares itself the thread whole, holding no
-   reply (selectors.js, `threadPart`). A press on the message's reactions shows what the
-   thread holds, as a card's does, and a rewrite opens through the thread's rewrites
-   over the part (message-edit.js, `threadRewrites`). A primary reader that draws parts
-   in a package's outlets draws its own (primary-reader.ts).
+   keys act from it as from a card, and declares itself the thread whole (selectors.js,
+   `threadPart`). Its reply is the box of the reply part the same view draws of the
+   thread, where it draws one (`partsReply`), so Enter or `c` on it writes there as on a
+   card. A press on the message's reactions shows what the thread holds, as a card's
+   does, and a rewrite opens through the rewrites its view passes in (`commands`).
 
-   The parts a view draws of a thread are one place of it (held-news.ts, `PARTS`), which
-   holds back news that would move what the reader sees of them: the view measures each
-   thread it draws parts of once, across all of them (`MeasureParts`, `partsMove`), and
-   each part draws the thread as the place shows it, the first part of a thread with the
-   notice of what the place holds in its head. A thread the view comes to draw a part of
-   shows what every place holds of it, as a primary reader's paint that draws a part
-   anew does. */
+   Each part stands in a box of its view's marked with its thread's key
+   (`data-lf-part-of`) and, for a message, the message's (`data-lf-message`). The parts a
+   view draws of a thread are one place of it (held-news.ts, `PARTS`), which holds back
+   news that would move what the reader sees of them: the view measures each thread it
+   draws parts of once, across all of them (`measuringParts`, `partsMove`), and each part
+   draws the thread as the place shows it, the one its view names with the notice of
+   what the place holds in its head. */
 import {
   Atom,
+  AtomRegistry,
+  Command,
   Component,
   Effect,
   Html,
   Mount,
+  Option,
   Renderer,
   Schema,
   Stream,
   UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { randomId } from "../../base/ids.js";
@@ -36,6 +40,7 @@ import { onCurrentLocation } from "../../dom/focus.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
+import { drawingWidget } from "../../base/widget-roots.js";
 import { under } from "../../lib/shadow-tree.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { agentAtom } from "../../state/semantic-state.js";
@@ -52,7 +57,8 @@ import {
 import { threadRewrites } from "./message-edit.js";
 import { messageReading } from "./messages.js";
 
-import { declareThreadParts, THREAD } from "./selectors.js";
+import { declareThreadParts, THREAD, threadPart } from "./selectors.js";
+import { landInThread } from "./landing.js";
 import {
   askedQuestion,
   drawingScopes,
@@ -91,7 +97,7 @@ const partsMove = (
 /** Tells the parts place of the thread `reading` reads (`PARTS`) what the drawing `by`
  *  measured of its parts `parts` against what they draw: whether its news would move
  *  what the reader sees of them (`partsMove`). */
-export const measureParts = (
+const measureParts = (
   by        ,
   reading               ,
   parts                                                      ,
@@ -111,6 +117,7 @@ export const measureParts = (
       moves: Boolean(change && partsMove(parts, change)),
       resolution: false,
       inside: false,
+      seen: false,
       folded: false,
       kept: [],
     },
@@ -149,7 +156,7 @@ export const watchHeldParts = (view         , again            ) => {
  *  nothing: the hold would keep the controls below it still, and so move what the user
  *  arrived on up by the news. A drop leaves the user in the thread, for its owner to
  *  put them back in, and a return measures nothing. Returns the end of following. */
-export const followPartArrivals = (
+const followPartArrivals = (
   partAt                                                         ,
   held                          ,
   measure                                         ,
@@ -170,24 +177,45 @@ export const followPartArrivals = (
 
 // The thread `key` names as the parts drawn of it show it, held news included, else as
 // it stands.
-const partsShownAtom = Atom.family((key        ) =>
+export const partsShownAtom = Atom.family((key        ) =>
   Atom.make((get)                     => {
     const reading = get(threadReadingAtom(key));
     return reading && (shownIn(get(placesAtom(key)), PARTS) ?? plain(reading));
   }),
 );
-const PartsShown = UiAtom.family(partsShownAtom, { name: "MessagePart.shown" });
+/** The thread as the parts drawn of it show it (`partsShownAtom`), by the thread's key. */
+export const PartsShown = UiAtom.family(partsShownAtom, { name: "MessagePart.shown" });
 const Agent = UiAtom.share(agentAtom, { name: "MessagePart.agent" });
+
+/** The boxes `view` draws the parts of the thread `key` in (the header), in document
+ *  order. */
+export const drawnParts = (view            , key        ) => [
+  ...view.querySelectorAll             (`[data-lf-part-of="${CSS.escape(key)}"]`),
+];
+/** The reply box of the thread `key` that a reply part `view` draws holds, else null. */
+export const partsReply = (view            , key        ) => {
+  for (const part of drawnParts(view, key)) {
+    if (part.dataset.lfMessage !== undefined) continue;
+    const box = part.querySelector(":scope > .lf-primary-part");
+    const input = box && threadPart(box, "reply");
+    if (input) return input;
+  }
+  return null;
+};
 
 /** What a message part acts by (transcript.ts, `ThreadMessage`): the thread's acts, with
  *  a press on its reactions showing what the thread holds (`partCommands`). */
 
 
 /** What the message parts a view draws act by: the threads' acts `commands`, a press on
- *  a message's reactions showing what its thread holds, as in a card. The parts draw
- *  the questions the agent's messages ask, so none of the user's messages, which a
- *  rewrite opens on, is among them. */
-export const partCommands = (commands                )               => ({
+ *  a message's reactions showing what its thread holds, as in a card, and the rewrites
+ *  `rewrites` opens over the parts, none by default. On Me draws the questions the
+ *  agent's messages ask, none of which is the user's for a rewrite to open on; a
+ *  package's reader passes the rewrites over its parts (primary-reader.ts). */
+export const partCommands = (
+  commands                ,
+  rewrites                                                = {},
+)               => ({
   ...commands,
   reaction: { ...commands.reaction, pressed: showHeld },
   edit: threadRewrites({
@@ -199,57 +227,89 @@ export const partCommands = (commands                )               => ({
       if (!home) throw new Error("A message part must stand in its drawn thread");
       return home;
     },
+    ...rewrites,
   }).edit,
 });
 
 // The part's box stands for its thread: its key scopes report under `scope`, and it is
-// the thread whole, holding no reply of its own.
+// the thread whole, whose reply is the box of the reply part its view draws of the
+// thread `thread`, where `replies`.
 const PartBox = Mount.make(
   "MessagePart.box",
-  { args: { scope: Schema.String }, beforeCommit: true },
-  (node             , { scope }) =>
-    Effect.sync(() => {
-      nameDrawing(node, scope);
+  {
+    args: { scope: Schema.String, thread: Schema.String, replies: Schema.Boolean },
+    beforeCommit: true,
+  },
+  (node             , args, changes) =>
+    Effect.gen(function* () {
+      let { replies, thread } = args;
+      nameDrawing(node, args.scope);
       declareThreadParts(node, {
-        reply: () => null,
+        reply: () =>
+          replies ? partsReply(drawingWidget(node) ?? document, thread) : null,
         resolution: () => null,
         move: () => null,
         whole: (part) => part,
         controls: () => null,
       });
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          ({ replies, thread } = next);
+        }),
+      );
       return Component.noop;
     }),
 );
 
+const BoxRef = Html.ref("MessagePart.box", "div");
+// Enter or `c` on the part writes in the reply its view draws of the thread.
+const LandInReply = Command.make(
+  "MessagePart.reply",
+  { args: { thread: Schema.String } },
+  ({ thread }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const box = Option.getOrNull(yield* refs.lookup(BoxRef));
+      if (box) landInThread(partsReply(drawingWidget(box) ?? document, thread));
+      return Component.noop;
+    }),
+);
+const MessagePartMessage = UiSchema.TaggedEnum({ RequestedReply: {} });
+
 /** A message of a thread drawn on its own: `MessagePart(h, { key, props: { thread,
- *  message, notice, commands } })`, `thread` and `message` naming them by key, `notice`
- *  whether it is the first part the view draws of the thread, which draws the notice of
- *  what the thread's parts hold, and `commands` what it acts by (`partCommands`). The
- *  view drawing it measures its thread's news (`MeasureParts`). */
+ *  message, notice, replies, commands } })`, `thread` and `message` naming them by key,
+ *  `notice` whether it draws the notice of what the thread's parts hold, `replies`
+ *  whether its view draws a reply part of the thread, which Enter on it writes in, and
+ *  `commands` what it acts by (`partCommands`). The view drawing it measures its
+ *  thread's news (`measuringParts`). */
 export const MessagePart = Html.component({
   name: "leaf/MessagePart",
   props: Schema.Struct({
     thread: Schema.String,
     message: Schema.String,
     notice: Schema.Boolean,
+    replies: Schema.Boolean,
     commands: MessageCommandsSchema,
   }),
   model: Schema.Struct({ thread: Schema.String, messages: Schema.String }),
-  message: Schema.Never,
+  message: MessagePartMessage,
   reads: {
     shown: { provider: PartsShown, select: (_model, props) => props.thread },
     agent: Agent,
   },
 }).make({
   init: () => threadScopes(),
-  update: {},
+  update: {
+    RequestedReply: ($) => $.run(LandInReply.make({ thread: $.props.thread })),
+  },
   view: (h, model) => {
     const { shown, agent } = h.reads;
-    const { message, notice, commands } = h.props;
+    const { thread, message, notice, replies, commands } = h.props;
     const record = shown?.source.msgs.find(({ key }) => key === message) ?? null;
     if (!shown || !record) return contents(h, []);
     return h.div
       .class("lf-page-thread lf-ui lf-primary-part")
+      .ref(BoxRef)
       .attr("data-lf-focus-face", "over")
       .attr("data-lf-kind", "message")
       .attr("tabindex", "-1")
@@ -263,7 +323,7 @@ export const MessagePart = Html.component({
           askedQuestion(shown.source),
         ),
       )
-      .onMount(PartBox({ scope: model.thread }))
+      .onMount(PartBox({ scope: model.thread, thread, replies }))
       .children(
         ThreadMessage(h, {
           key: message,
@@ -289,26 +349,137 @@ export const MessagePart = Html.component({
               thread: model.thread,
               messages: model.messages,
               of: shown.id,
-              replies: false,
+              replies,
             },
             commands,
           },
-          onEmit: () => undefined,
+          onEmit: {
+            RequestedReply: () => MessagePartMessage.RequestedReply(),
+            MatchedFold: () => undefined,
+            OpenedCoveredRewrite: () => undefined,
+          },
         }),
       );
   },
 });
 
-/** Measures each thread whose message parts the view drawing it on its element holds,
- *  `threads` naming each by key with the messages it draws of it, in the order they
- *  stand, once across all of them, as the thread's parts place (`PARTS`): as each
- *  thread's reading changes, as the view comes to draw a part of it, which shows what
+/** Measures each thread whose parts `view` holds, `threads` giving each by key with the
+ *  messages it draws of it as the view's drawing changes, once across all of them, as
+ *  the thread's parts place (`PARTS`): as each thread's reading changes, as a part
+ *  holding news leaves the reader's sight or the reading breaks, and as the user
+ *  arrives in a part from outside it, which shows what the thread holds, a press aside,
+ *  and holds the control they arrive on still (readings/user-place.js,
+ *  `holdUserPlace`). Where `shows`, a thread the view comes to draw a part of shows what
  *  every place holds of it first, since what the place holds back may lack the part's
- *  message, as a part holding news leaves the reader's sight or the reading breaks,
- *  and as the user arrives in a part from outside it, which shows what the thread
- *  holds, a press aside, and holds the control they arrive on still
- *  (readings/user-place.js, `holdUserPlace`). A thread the view stops drawing leaves
- *  the place. */
+ *  message, as On Me's question; a view whose parts draw what the place shows, as a
+ *  package's reader lays out the turns it is told of (primary-reader.ts), takes up what
+ *  another place held instead, so the hold survives the move. A thread the view stops
+ *  drawing leaves the place. Runs until its scope closes. */
+export const measuringParts =    (
+  view         ,
+  threads
+
+
+
+   ,
+  { shows }                    ,
+) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    // The view's name among the drawings of each thread (held-news.ts, `decide`).
+    const by = randomId();
+    const measure = (key        ) => {
+      const reading = registry.get(threadReadingAtom(key));
+      if (reading)
+        measureParts(
+          by,
+          reading,
+          drawnParts(view, key).map((node) => ({
+            node,
+            message: node.dataset.lfMessage ?? null,
+          })),
+        );
+    };
+    // Each thread the view draws parts of: the messages it draws, and the end of its
+    // following.
+
+    let drawing                               = new Map();
+    const held = (key        ) => Boolean(registry.get(partsShownAtom(key))?.held);
+    const watchHeld = watchHeldParts(view, () => {
+      for (const key of drawing.keys()) measure(key);
+      watch();
+    });
+    const watch = () => watchHeld([...drawing.keys()].some(held));
+    const follow = (
+      next                                                            ,
+    ) => {
+      const now = new Map                 ();
+      for (const { thread: key, messages } of next) {
+        const was = drawing.get(key);
+        if (!was || messages.some((message) => !was.messages.includes(message))) {
+          if (shows) showHeld(key);
+          measure(key);
+        }
+        now.set(key, {
+          messages,
+          stop:
+            was?.stop ??
+            registry.subscribe(threadReadingAtom(key), () => {
+              measure(key);
+              watch();
+            }),
+        });
+      }
+      for (const [key, { stop }] of drawing)
+        if (!now.has(key)) {
+          stop();
+          registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
+        }
+      drawing = now;
+      watch();
+    };
+    // An arrival in a part keeps the control the user arrived on still once the parts
+    // the measure shows have drawn (`keeping`).
+    let keeping                      = null;
+    yield* Renderer.onFlush({
+      after: () => {
+        const keep = keeping;
+        keeping = null;
+        keep?.();
+      },
+    });
+    const stopArrivals = followPartArrivals(
+      (node) => {
+        const part = under(node, view)
+          ? node.closest             ("[data-lf-part-of]")
+          : null;
+        const key = part?.dataset.lfPartOf;
+        return part && key
+          ? { box: part.querySelector(":scope > .lf-primary-part") ?? part, key }
+          : null;
+      },
+      held,
+      (key, keep) => {
+        keeping = keep;
+        measure(key);
+      },
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopArrivals();
+        watchHeld(false);
+        for (const [key, { stop }] of drawing) {
+          stop();
+          registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
+        }
+      }),
+    );
+    yield* Stream.runForEach(threads, (next) => Effect.sync(() => follow(next)));
+  });
+
+/** Measures the threads whose message parts the view drawing it on its element holds,
+ *  `threads` naming each by key with the messages it draws of it (`measuringParts`), a
+ *  thread the view comes to draw a part of showing what every place holds of it. */
 export const MeasureParts = Mount.make(
   "MessagePart.measure",
   {
@@ -319,98 +490,9 @@ export const MeasureParts = Mount.make(
     },
   },
   (view             , _args, changes) =>
-    Effect.gen(function* () {
-      const { registry } = documentRuntime;
-      // The view's name among the drawings of each thread (held-news.ts, `decide`).
-      const by = randomId();
-      // Each part the view draws of the thread `key`, and the message it draws.
-      const partsOf = (key        ) =>
-        [
-          ...view.querySelectorAll             (
-            `[data-lf-part-of="${CSS.escape(key)}"]`,
-          ),
-        ].map((node) => ({ node, message: node.dataset.lfMessage ?? null }));
-      const measure = (key        ) => {
-        const reading = registry.get(threadReadingAtom(key));
-        if (reading) measureParts(by, reading, partsOf(key));
-      };
-      // Each thread the view draws parts of: the messages it draws, and the end of its
-      // following.
-
-      let drawing                               = new Map();
-      const held = (key        ) => Boolean(registry.get(partsShownAtom(key))?.held);
-      const watchHeld = watchHeldParts(view, () => {
-        for (const key of drawing.keys()) measure(key);
-        watch();
-      });
-      const watch = () => watchHeld([...drawing.keys()].some(held));
-      const follow = (
-        threads                                                            ,
-      ) => {
-        const next = new Map                 ();
-        for (const { thread: key, messages } of threads) {
-          const was = drawing.get(key);
-          if (!was || messages.some((message) => !was.messages.includes(message))) {
-            showHeld(key);
-            measure(key);
-          }
-          next.set(key, {
-            messages,
-            stop:
-              was?.stop ??
-              registry.subscribe(threadReadingAtom(key), () => {
-                measure(key);
-                watch();
-              }),
-          });
-        }
-        for (const [key, { stop }] of drawing)
-          if (!next.has(key)) {
-            stop();
-            registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
-          }
-        drawing = next;
-        watch();
-      };
-      // An arrival in a part keeps the control the user arrived on still once the parts
-      // the measure shows have drawn (`keeping`).
-      let keeping                      = null;
-      yield* Renderer.onFlush({
-        after: () => {
-          const keep = keeping;
-          keeping = null;
-          keep?.();
-        },
-      });
-      const stopArrivals = followPartArrivals(
-        (node) => {
-          const part = under(node, view)
-            ? node.closest             ("[data-lf-part-of]")
-            : null;
-          const key = part?.dataset.lfPartOf;
-          return part && key
-            ? { box: part.querySelector(":scope > .lf-primary-part") ?? part, key }
-            : null;
-        },
-        held,
-        (key, keep) => {
-          keeping = keep;
-          measure(key);
-        },
-      );
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          stopArrivals();
-          watchHeld(false);
-          for (const [key, { stop }] of drawing) {
-            stop();
-            registry.set(placesAtom(key), { _tag: "Left", place: PARTS, by });
-          }
-        }),
-      );
-      yield* Stream.runForEach(changes, ({ threads }) =>
-        Effect.sync(() => follow(threads)),
-      );
-      return Component.noop;
-    }),
+    measuringParts(
+      view,
+      Stream.map(changes, ({ threads }) => threads),
+      { shows: true },
+    ).pipe(Effect.as(Component.noop)),
 );

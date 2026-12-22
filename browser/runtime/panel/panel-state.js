@@ -29,18 +29,19 @@ import { onListsAtom } from "../state/on-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
-import {
-  anchoredCommentBoxOpen,
-  commentSeat,
-} from "../annotations/composing/anchored-comment-box.js";
+import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
+import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
+import {
+  drawn,
+  handedOn,
+  leave,
+  primaryOwner,
 
-
-
-
+} from "../records/thread/destination.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import {                  chromeRest } from "../state/storage.js";
@@ -529,10 +530,6 @@ export function createPanelStore(
 
 
 
-
-
-
-
 // Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
 // `chromeRest` preference untouched while anchored. Pages without a seat never write
 // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
@@ -549,8 +546,7 @@ const restAtom                            = Atom.writable(
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-/** Whether the row is folded to the Leaf icon or stands, where the panel is drawn now. */
-export const panelRestAtom                        = restAtom;
+/** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest            ) =>
   documentRuntime.registry.set(restAtom, rest);
 /** The same for a panel seated in the page, now or once its seat returns. */
@@ -564,31 +560,18 @@ export const restSeated = (rest            ) => anchoredRest.set(rest);
 // from a thread let go of it: the editing session of its reply ends, keeping the
 // draft, since the field no longer draws that reply, and the thread closes unless the
 // reading has moved it to the page, where it stays (`leave`).
-// The application makes the thread destinations and the panel each with acts of the
-// other's, so the destinations come to this module as a registration for the life of
-// the panel's Layer (panel.js, `features`), until the destination is a Layer of its own
-// that the panel's acquires as it is built.
-const destinations = createStateAtom                           (null);
-/** Reads where the open thread is drawn from `from` until what this returns lets go. */
-export function readThreadsFrom(from                    ) {
-  destinations.set(from);
-  return () => {
-    if (destinations.peek() === from) destinations.set(null);
-  };
-}
 const store = createPanelStore(document, {
   reading: (get) => {
-    const from = get(destinations.atom);
-    const owner = from?.primaryOwner(get) ?? null;
+    const owner = primaryOwner(get);
     return {
-      drawn: from?.drawn(get) ?? null,
-      handedOn: from?.handedOn(get) ?? null,
+      drawn: drawn(get),
+      handedOn: handedOn(get),
       primary: owner !== null && owner === panelNodes(get)?.host,
     };
   },
   letGo: (key) => {
     dismissReply(key);
-    destinations.peek()?.leave(key);
+    leave(key);
   },
 });
 /** The panel's state, as its views, keys and parts read it. */
@@ -656,17 +639,21 @@ export const panelSearch = (get           = readAtom)             =>
         : "";
 export const panelRow = (get           = readAtom) => {
   const anchored = get(panelAnchoredAtom);
-  const response = get(anchoredCommentBoxOpen.atom) && get(commentSeat) === "panel";
+  const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const folded = get(restAtom) === "mark" && bare && !(anchored && inMode);
+  // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
+  // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
+  // disturbs nothing, leaves a fold as it stands.
+  const held = pageModesStand(get);
+  const folded = get(restAtom) === "mark" && bare && !held;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
     ? !folded && (Boolean(panelTop(get)) || bareAnchored || response)
     : onViewStands(get);
-  return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  return { anchored, response, held, canClose, folded, bareAnchored, leafCloses };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

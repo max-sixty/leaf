@@ -671,10 +671,10 @@ describe("product-site delivery", () => {
         sequence: 4,
         type: "sample",
         phase: "phase secret",
-        host: -1,
-        allocation: Infinity,
+        host: "host-secret",
+        allocation: "allocation-secret",
         revision: "4",
-        elapsed: -1,
+        elapsed: "elapsed-secret",
         sample: "/?token=capability-secret",
         document: "document-secret",
         leafDocument: "header-secret",
@@ -731,7 +731,7 @@ describe("product-site delivery", () => {
           sampleReference: "645988520964",
           documentReference: "706379782844",
           status: 200,
-          leafDocument: 4,
+          leafDocument: "4",
         },
         {
           monotonic_ms: 123,
@@ -763,9 +763,7 @@ describe("product-site delivery", () => {
           revision: 4,
           elapsed: 101,
           sampleReference: "645988520964",
-          documentReference: null,
           reason: "destroyed",
-          leafDocument: null,
         },
         {
           monotonic_ms: 123,
@@ -833,7 +831,7 @@ describe("product-site delivery", () => {
           observed_at: "2026-09-25T12:00:01.000Z",
           sequence: 2,
           type: "input",
-          target: ['input[name="private-token"]:nth-of-type(2)'],
+          target: ['input[name="private-token"]'],
           key: "s",
           code: "KeyS",
           location: "/?token=location-secret#fragment-secret",
@@ -844,6 +842,7 @@ describe("product-site delivery", () => {
           clipboard: "clipboard-secret",
           label: "label-secret",
           error: "error-secret",
+          userAgent: "agent-secret",
           json: "json-secret",
           arbitrarySecret: "arbitrary-secret",
         },
@@ -930,7 +929,7 @@ describe("product-site delivery", () => {
             observed_at: "2026-09-25T12:00:01.000Z",
             sequence: 2,
             type: "input",
-            target: ["input:nth-of-type(2)"],
+            target: ["input"],
           },
           {
             monotonic_ms: 123,
@@ -2921,7 +2920,11 @@ describe("website page agent", () => {
             ),
           ),
           {
-            headers: { "x-request-id": "upstream-request" },
+            headers: {
+              "x-request-id": "upstream-request",
+              "x-ratelimit-limit-tokens": "2000000",
+              "x-ratelimit-remaining-tokens": "1900000",
+            },
           },
         ),
     );
@@ -2963,6 +2966,10 @@ describe("website page agent", () => {
         requestKind: "turn",
         threadId: "app-thread",
         turnId: "app-turn",
+      });
+      expect(records[1]).toMatchObject({
+        tokenLimit: 2_000_000,
+        tokensLeft: 1_900_000,
       });
       expect(records[3]).toMatchObject({
         responseEvent: "response.output_item.added",
@@ -3125,14 +3132,14 @@ describe("website page agent", () => {
 
       expect(response.status).toBe(200);
       expect(waitUntil).toHaveBeenCalledOnce();
+
+      resolveAgentStart(Response.json({ status: "started", thread: "codex-thread" }));
+      await waitUntil.mock.calls[0][0];
       expect(env.WEBSITE_EVENTS.writeDataPoint).toHaveBeenCalledWith({
         indexes: [eventId],
         blobs: [route, _kind, "comment", null, RELEASE, sessionReference],
         doubles: [1, 1],
       });
-
-      resolveAgentStart(Response.json({ status: "started", thread: "codex-thread" }));
-      await waitUntil.mock.calls[0][0];
 
       const startRequest = containerFetch.mock.calls[1][0];
       expect(await startRequest.json()).toEqual({ event: eventId });
@@ -3140,21 +3147,64 @@ describe("website page agent", () => {
     },
   );
 
+  it("starts the agent for a comment whose browser drops the request", async () => {
+    const eventId = "03".repeat(16);
+    let admit: (response: Response) => void = () => undefined;
+    const admitted = new Promise<Response>((resolve) => {
+      admit = resolve;
+    });
+    const containerFetch = vi
+      .fn()
+      .mockReturnValueOnce(admitted)
+      .mockResolvedValueOnce(
+        Response.json({ status: "started", thread: "codex-thread" }),
+      );
+    getByName.mockReturnValue({ fetch: containerFetch } as never);
+    const waitUntil = vi.fn();
+
+    // The browser drops this request once a state reading shows it the event
+    // (`browser/runtime/host/delivery.ts`, `deliver`), which can come before the answer,
+    // and the runtime then cancels whatever `waitUntil` doesn't hold.
+    void worker.fetch(
+      new Request("https://leaf.page/examples/triage-board/api/event", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `__Host-leaf-page=${"04".repeat(16)}`,
+        },
+        body: JSON.stringify({ kind: "comment", attempt: "dropped-attempt-1" }),
+      }),
+      environment(),
+      executionContext(waitUntil),
+    );
+    await vi.waitFor(() => expect(waitUntil).toHaveBeenCalledOnce());
+    admit(
+      Response.json({
+        ok: true,
+        event: { id: eventId, attempt: "dropped-attempt-1", kind: "comment" },
+        needs_reply: true,
+      }),
+    );
+    await waitUntil.mock.calls[0][0];
+
+    expect(await containerFetch.mock.calls[1][0].json()).toEqual({ event: eventId });
+  });
+
   it("does not dispatch work after Leaf says the accepted event is settled", async () => {
     const sessionId = "06".repeat(16);
     const attempt = "settled-attempt-1";
-    getByName.mockReturnValue({
-      fetch: async () =>
-        Response.json({
-          ok: true,
-          event: { id: "07".repeat(16), attempt, kind: "comment", revision: 1 },
-          needs_reply: false,
-          state: {
-            events: [{ id: "07".repeat(16), attempt, kind: "comment", revision: 1 }],
-            activity: { answers: [] },
-          },
-        }),
-    } as never);
+    const containerFetch = vi.fn(async () =>
+      Response.json({
+        ok: true,
+        event: { id: "07".repeat(16), attempt, kind: "comment", revision: 1 },
+        needs_reply: false,
+        state: {
+          events: [{ id: "07".repeat(16), attempt, kind: "comment", revision: 1 }],
+          activity: { answers: [] },
+        },
+      }),
+    );
+    getByName.mockReturnValue({ fetch: containerFetch } as never);
     const waitUntil = vi.fn();
 
     await worker.fetch(
@@ -3170,7 +3220,8 @@ describe("website page agent", () => {
       executionContext(waitUntil),
     );
 
-    expect(waitUntil).not.toHaveBeenCalled();
+    await waitUntil.mock.calls[0][0];
+    expect(containerFetch).toHaveBeenCalledOnce();
   });
 
   it("settles an over-limit direct dispatch visibly", async () => {

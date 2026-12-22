@@ -45,30 +45,32 @@ turn a later claim rests on, so they run in every session, except that no hook r
 before a Leaf first has for this user (`bin/leaf`). Claude Code's PreToolUse runs
 once before each `leaf` command, and in an unclaimed session opens the turn the
 skipped prompt hook would have, so a claim that command makes joins it. Hooks that
-do run with no retained claim avoid page reading. Page-owning prompt and Stop hooks
-reach `hook_transport`; Codex's tool and Stop hooks reach its delivery records in
-`codex`. Claude Code's background Stop and prompt hooks and Pi's extension watch
-between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
+do run with no retained claim avoid page reading. The prompt, tool-boundary and Stop
+hooks of a session holding a page reach `hook_transport`. Claude Code's background Stop
+and prompt hooks and Pi's extension watch between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
 Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
 prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
 with `--fork` (`cmd_fork`; `instructions.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
 
-Claude Code's PostToolBatch carries pending input before the next model call,
-after successful or failed tools, using the same envelope and ack as its
-prompt hook. A boundary with nothing pending adds no response-debt reminders.
-Claude Code may still drop what a hook hands over, so each of its hooks first
+Leaf's Claude Code module runs PostToolBatch after a tool call, successful or
+failed, where something waits for the model's next request (`hook_transport.step_waits`),
+and it carries that with the same envelope and ack as the prompt hook. A boundary adds
+no response-debt reminders. Stop closes the turn and carries nothing, since no event
+Claude Code raises for every user's plugins continues a turn; the watch opens the next
+for what waits, and a plain `claude --print` run ends with it unsaid.
+Claude Code and Codex may still drop what a hook hands over, so each of their hooks first
 records the ack of what its transcript shows entered the model's context
-(`delivery.confirm_entered`). Its hooks name the turn by `prompt_id`
+(`delivery.confirm_entered`). Claude Code's hooks name the turn by `prompt_id`
 (`ClaudeCodeHarness.hook_payload`).
 
 Before it opens its turn, the prompt hook serves again each page the session still
 means to serve whose ownership or server is down, as a resumed session's are. The
 turn hears only of a page that did not start (`reconnect`). A SessionStart opens no
 turn and claims nothing; after a compaction it tells an agent holding a page which of
-Leaf's instructions the compaction removed (`reload_skill`). Claude Code's module
-runs Leaf's start hook only then (`hooks/claude-code.ts`), since a resumed session's
+Leaf's instructions the compaction removed (`reload_skill`). Claude Code runs
+Leaf's start hook only then (`hooks/hooks.json`), since a resumed session's
 first reply waits for its start hooks.
 
 Each harness's registrations name it (`--harness`) and its payload names the
@@ -83,7 +85,7 @@ import tempfile
 import time
 from typing import NoReturn
 
-from leaf.base.claims import held_claims
+from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -94,7 +96,7 @@ from leaf.base.leases import (
 from leaf.base.loaded_copy import CopyReplaced
 from leaf.base.machine import settings_path, user_instructions
 from leaf.base.page_memory import memory_of
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import SKILL_FILE
 from leaf.base.sessions import (
     advance_turn,
@@ -103,6 +105,7 @@ from leaf.base.sessions import (
     record_hook_seen,
     session_lock_path,
     session_record,
+    step_turn,
     turn_closed,
 )
 from leaf.base.state import (
@@ -113,18 +116,7 @@ from leaf.base.state import (
     still_named,
 )
 from leaf.log.observation_log import record_follower
-from leaf.records.transaction import held_pages
-
-
-def worker_tool_batch(harness: str, payload: dict) -> bool:
-    """A Claude Code subagent's batch, which names its parent's session and the
-    subagent (`agent_id`), but receives none of that session's input: the main
-    session owns its delivery and passes a subagent what it needs."""
-    return (
-        harness == "claude-code"
-        and payload.get("hook_event_name") == "PostToolBatch"
-        and bool(payload.get("agent_id"))
-    )
+from leaf.records.transaction import held_pages, reading_page
 
 
 def cmd_hook(
@@ -145,14 +137,14 @@ def cmd_hook(
     from leaf.base.harness import hook_harness
 
     sid = payload.get("session_id") or ""
-    if worker_tool_batch(harness, payload):
-        return
     if not sid:
         return
-    # Capability evidence for hook transport and open-turn activity, plus the
-    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`).
-    moved = record_hook_seen(sid)
     hooked = hook_harness(harness, sid)
+    # Capability evidence for hook transport and open-turn activity, plus the
+    # Leaf root this hook runs (`sessions.SESSION_RUNTIME`). A command hook that runs
+    # where nothing hands over input, as Claude Code's after a compaction does without
+    # Leaf's module, is no such evidence.
+    moved = not hooked.hooks_silent() and record_hook_seen(sid)
     event = payload.get("hook_event_name")
     assert isinstance(event, str)
     if moved and event != "UserPromptSubmit":
@@ -203,6 +195,9 @@ def cmd_hook(
                 if record["provider"] or event != "PostToolUse":
                     return
                 expected = advance_turn(sid, turn_id, running=True)
+            elif event == "PostToolUse":
+                # Codex says nothing of a running turn, so each step dates it.
+                expected = step_turn(record)
             else:
                 expected = record
     if event == "Interrupt":
@@ -217,13 +212,15 @@ def cmd_hook(
         )
         return
     if (
-        event in {"UserPromptSubmit", "PostToolBatch", "Stop"}
+        event in {"UserPromptSubmit", "PostToolBatch", "PostToolUse", "Stop"}
         and hooked.delivery_ack == "transcript"
+        and held_claims(sid)
     ):
         from leaf.agents.delivery import confirm_entered
 
         confirm_entered(hooked, payload)
-    if not unserved and not held_pages(sid):
+    closes = event == "Stop" and not hooked.stop_continues
+    if closes or (not unserved and not held_pages(sid)):
         if event == "Stop":
             close_session_turn(
                 sid,
@@ -234,7 +231,7 @@ def cmd_hook(
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 
-    ended, expected = carry_turn(
+    ended = carry_turn(
         hooked, event, sid, payload, expected, started=started, unserved=unserved
     )
     if ended:
@@ -380,6 +377,8 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     if not held_pages(sid):
         print(json.dumps(_listing(sid, claude, [], [])), flush=True)
         return
+    if claude:
+        from leaf.commands.hook_transport import step_waits
 
     from leaf.agents.completions import listed as completions_listed
     from leaf.agents.completions import watch
@@ -454,6 +453,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                             *(item for items in lines.values() for item in items),
                         ],
                         counted,
+                        waiting=claude and bool(held) and step_waits(sid),
                     )
                 )
                 if listed != shown:
@@ -461,7 +461,6 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                     shown = listed
                 if not held:
                     return
-                end_if_terminated()
                 wait(marks, max(0.0, presence_due - time.monotonic()))
                 if time.monotonic() >= presence_due:
                     break
@@ -473,11 +472,18 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
 
 def _listing(
-    sid: str, claude: bool, live: list, do: list, counted: bool = True
+    sid: str,
+    claude: bool,
+    live: list,
+    do: list,
+    counted: bool = True,
+    *,
+    waiting: bool = False,
 ) -> dict:
     """What the follower prints: the pages `live` holds, each marked where it is a
     developer preview (`preview`), the instructions `do`,
-    and under Claude Code the name the session takes to show how much On Me holds
+    and under Claude Code whether anything waits for the turn's next step
+    (`hook_transport.step_waits`), and the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
     (`hooks/claude-code.ts`). Where `counted` is false, a served page had no listing
@@ -501,6 +507,7 @@ def _listing(
     if claude:
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
+        listed["waiting"] = waiting
         on_me = sum(len(listing["on_user_items"]) for _, listing in live)
         if counted and (title := claude_code_retitle(sid, on_me)):
             listed["title"] = title
@@ -529,7 +536,7 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
     from leaf.source.page_inputs import page_reading
 
     try:
-        with reading_page():
+        with reading_page(page_dir):
             stamp = page_reading(page_dir)
             kept = looked.get(page_dir)
             if kept is not None and kept[0] == stamp:
@@ -616,7 +623,9 @@ def main(
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    unclaimed = if_claimed and (not sid or not held_claims(sid))
+    unclaimed = if_claimed and not (
+        sid and (held_claims(sid) or pages_at_another_shape(sid))
+    )
     if unclaimed and (watch or pages or fork):
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:

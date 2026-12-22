@@ -752,7 +752,7 @@ async function recordInteractions(
 async function acceptedEvent(response: Response): Promise<AcceptedEvent | null> {
   if (!response.ok) return null;
   try {
-    const answer = (await response.clone().json()) as ServedEventResponse;
+    const answer = (await response.json()) as ServedEventResponse;
     if (answer.ok !== true) return null;
     return { event: answer.event, needsReply: answer.needs_reply };
   } catch {
@@ -1031,9 +1031,8 @@ export default {
         return response;
       }
     }
-    const posted = request.method === "POST" && route.inside === "api/event";
-    const response = await env.PAGES.getByName(privateContainer).fetch(request);
-    if (posted) {
+    const answered = env.PAGES.getByName(privateContainer).fetch(request);
+    const handOver = async (response: Response) => {
       const accepted = await acceptedEvent(response);
       if (accepted) {
         // The release of the container that admitted it.
@@ -1052,13 +1051,18 @@ export default {
         agentLog("event_accepted", params, {
           durationMs: Date.now() - requestStarted,
         });
-        // Accepted page events are already durable; active Codex turn identity
-        // belongs to the running process.
-        // TODO: a dispatch does not yet survive its container (issue #4080,
-        // "Make a leaf.page dispatch survive its container").
-        ctx.waitUntil(dispatchAgentTask(env, params));
+        // TODO: an event starts no agent where the container's answer to it is lost on
+        // the way here and the container runs on (issue #4080), until a turn ends or
+        // another container restores the page.
+        await dispatchAgentTask(env, params);
       }
+    };
+    if (request.method === "POST" && route.inside === "api/event") {
+      const copy = answered.then((response) => response.clone());
+      ctx.waitUntil(copy.then(handOver));
+      await copy;
     }
+    const response = await answered;
     let body: BodyInit | null = response.body;
     if (request.method === "POST" && route.inside === "api/samples" && response.ok) {
       const answer = (await response.json()) as ServedSampleResponse;

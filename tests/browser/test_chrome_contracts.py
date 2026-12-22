@@ -5,6 +5,7 @@ import io
 import json
 import re
 import sys
+from contextlib import contextmanager
 from itertools import pairwise
 from types import SimpleNamespace
 from urllib.parse import urljoin
@@ -30,6 +31,7 @@ from render_harness import (
     PANEL,
     expect_design_mode,
     expect_panel_says,
+    hold_routes,
     leaf_page,
     open_page,
     open_threads,
@@ -498,10 +500,14 @@ def questions_page(sections: int) -> str:
     )
 
 
+@contextmanager
 def comment_ready(browser, serve, sections: int):
     """`questions_page(sections)` with a comment written on the first section's words,
-    ready to send. Reduced motion keeps the card from easing in over as many frames as
-    the host's speed allows, so each count is the same on every run."""
+    ready to send. What the page then draws is the same on every run: reduced motion
+    keeps the card from easing in over as many frames as the host's speed allows, and
+    the page's state reads are held, so a send draws from its own answer alone. On a busy
+    host the news of a send can reach the page before that answer does, and the read the
+    news starts draws the thread a second time."""
     page = open_page(browser, serve(questions_page(sections)))
     page.emulate_media(reduced_motion="reduce")
     page.evaluate("""() => {
@@ -512,7 +518,8 @@ def comment_ready(browser, serve, sections: int):
     page.locator(".lf-anchored-comment-box-draft leaf-text").focus()
     page.keyboard.insert_text("Why this section?")
     rendered(page)
-    return page
+    with hold_routes(page, "**/api/state*"):
+        yield page
 
 
 def send_comment(page):
@@ -1474,7 +1481,7 @@ def test_a_dialog_a_script_closes_stays_closed(browser, serve):
     page.locator("body").focus()
     page.keyboard.press("?")
     closes(
-        page.get_by_role("dialog", name="Command reference"), "#lf-command-reference"
+        page.get_by_role("dialog", name="Keyboard shortcuts"), "#lf-command-reference"
     )
 
     page.keyboard.press("g")
@@ -1731,7 +1738,7 @@ def test_a_phone_starts_the_page_and_comments_on_a_selection(iphone, serve, view
     # The panel's field quotes the selection, where the finger that made it finds it,
     # and the Leaf icon keeps its place; the Leaf menu stays shut.
     comment = selection_field(page)
-    expect(comment).to_have_attribute("placeholder", "“Paragraph one”")
+    expect(comment).to_have_attribute("placeholder", "Comment on “Paragraph one”")
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator(".lf-fp-leaf")).to_be_visible()
     box = comment.bounding_box()

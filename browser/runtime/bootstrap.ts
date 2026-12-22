@@ -136,7 +136,7 @@ import type {
     status.setAttribute("role", "status");
     status.textContent = page
       ? "Leaf couldn't start: this page has a problem its author needs to fix."
-      : "Leaf couldn't start. Waiting for Leaf to update.";
+      : "Leaf couldn't start. This page reloads when it can.";
     // Reload asks for the page now, rather than when a server that can start it answers.
     if (!page) {
       const reload = document.createElement("button");
@@ -183,7 +183,9 @@ import type {
         const probe = script.getAttribute("data-lf-probe");
         if (probe === null)
           throw new Error("Startup recovery requires its delivery probe");
-        const response = await fetch(probe, { cache: "no-store" });
+        // Unlike every other request (transport/http.js, `pageFetch`), this names no
+        // page: a document that hasn't started asks whichever server stands here now.
+        const response = await window.fetch(probe, { cache: "no-store" });
         // The release this document names is gone, so nothing this document can load
         // will come back and only a newer one can start the page. A marked document
         // that arrives still naming the dead release says something between here and

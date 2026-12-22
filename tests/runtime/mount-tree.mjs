@@ -15,9 +15,11 @@ import { seatLayer } from "/runtime/host/widget-seat.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes } from "/runtime/readings/authored-tree.js";
-import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+import { afterDraw, withKeyboard } from "./chrome-root.mjs";
 import { documentContextFor } from "/runtime/base/document-context.js";
-import { relayedKeyboard } from "/runtime/dom/keyboard/outside-keys.js";
+import { keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { settled } from "./keyboard-host.mjs";
 
 let trees = 0;
@@ -30,11 +32,13 @@ export const drawSettled = async () => {
   await afterDraw(() => {});
 };
 
-/** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children.
+/** Mount an isolated `AuthoredTree` drawing `nodes` directly as `container`'s children,
+ *  beside the keyboard where the tree's widgets are to run their keys (`keys`).
  *  @param {Element} container
  *  @param {readonly any[]} nodes
+ *  @param {boolean} [keys]
  */
-export function mountTree(container, nodes) {
+export function mountTree(container, nodes, keys = false) {
   const sourceAtom = Atom.make(nodes);
   const TreeSource = UiAtom.share(sourceAtom, { name: "TreeSource" });
   const AuthoredTree = Html.component({
@@ -50,10 +54,15 @@ export function mountTree(container, nodes) {
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   Effect.runSync(
-    // The tree hosts the keyboard's shared keys, as a root of the chrome's own does, so a
-    // widget reports its keys as it would on a page.
+    // The tree hosts the keys the document's root hosts, so a widget reports its keys as
+    // it would on a page.
     mountRoot(
-      Component.provide(Component.provide(AuthoredTree, seatLayer), relayedKeyboard()),
+      Component.provide(
+        keys
+          ? withKeyboard(Component.provide(AuthoredTree, seatLayer))
+          : Component.provide(AuthoredTree, seatLayer),
+        [...keyboardProviders, TooltipDismissal],
+      ),
       {},
       container,
       {

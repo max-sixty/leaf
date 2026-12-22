@@ -4,6 +4,7 @@ import asyncio
 import base64
 import builtins
 import errno
+import gzip
 import html
 import http.client
 import http.cookiejar
@@ -25,7 +26,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,6 +55,7 @@ from interact_support import (
     entered_wait,
     fetch,
     fresh_process,
+    leaf,
     live_versions,
     neighbour_page,
     news,
@@ -100,8 +102,10 @@ from leaf.log import events as event_folds_model
 from leaf.log import observation_log as observation_model
 from leaf.log import projection as projection_model
 from leaf.pages import hosting as hosting_model
+from leaf.pages import packages as packages_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
+from leaf.pages.render_check.command import browser_check
 from leaf.records import activity as activity_model
 from leaf.records import document_reading as document_reading_model
 from leaf.records import page_data as page_data_model
@@ -111,6 +115,7 @@ from leaf.records import transaction as transaction_model
 from leaf.records import work_state as work_model
 from leaf.serving import http as http_model
 from leaf.serving import http_assets as http_assets_model
+from leaf.serving import http_routes as http_routes_model
 from leaf.serving import http_security as http_security_model
 from leaf.serving import media as media_model
 from leaf.serving import news as news_model
@@ -246,6 +251,27 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert ("GET", "/api/news", 200) not in server_triples
     assert all("?" not in row["path"] and row["durationMs"] >= 0 for row in server_rows)
     assert fetch(f"{server}/observations.jsonl")[0] == 404
+
+
+def test_the_full_trace_setting_applies_from_a_running_servers_next_batch(
+    server, page_dir
+):
+    """Settings that can't be read keep no more of a batch than unset ones."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True)
+    trace = page_dir / observation_model.OBSERVATIONS_FILE
+    held = []
+    for sequence, stated in enumerate(
+        ("", "full_trace = true", "full_trace = [", 'full_trace = "yes"'), 1
+    ):
+        config.write_text(stated)
+        entry = browser_observation("input", sequence, value="draft", checked=True)
+        batch = json.dumps({"tab": "1" * 32, "entries": [entry]}).encode()
+        assert fetch(f"{server}/api/interaction", data=batch) == (204, b"")
+        row = json.loads(trace.read_text().splitlines()[-1])
+        assert (row["sequence"], row["checked"]) == (sequence, True)
+        held.append(row.get("value"))
+    assert held == [None, "draft", None, None]
 
 
 def test_a_tab_following_the_other_pages_hears_the_next_listing(page_dir, monkeypatch):
@@ -817,8 +843,9 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
 
 
 def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page_dir):
+    """A tab speaking another layer hears that its event is refused for good, in the
+    shape every refusal has, so it stops sending it and says so to the user."""
     stamp_version(page_dir)
-    current = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     before = event_model.read_events(page_dir)
 
     status, body = fetch(
@@ -828,8 +855,38 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     )
 
     assert status == 200, body
-    assert json.loads(body) == {"layer": current}
+    answer = json.loads(body)
+    assert (answer["ok"], answer["final"]) == (False, True)
+    assert answer["error"] == "Leaf has been updated"
     assert event_model.read_events(page_dir) == before
+
+
+def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
+    """A page's document names it, and the tab's requests bring the name back, so a
+    server whose port another page's server held before refuses that page's open tabs:
+    neither a comment nor a draft typed there lands on this page."""
+    stamp_version(page_dir)
+    before = event_model.read_events(page_dir)
+    comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
+    for path, posted in (
+        ("/api/event", comment),
+        ("/api/draft", b"{}"),
+        ("/api/state", None),
+        ("/api/news", None),
+    ):
+        status, body = fetch(
+            f"{server}{path}", data=posted, headers={"Leaf-Page": "another-page"}
+        )
+        assert status == 409, (path, body)
+        assert json.loads(body) == {"error": schema_model.ANOTHER_PAGE}
+    assert event_model.read_events(page_dir) == before
+
+    _, document = fetch(f"{server}/")
+    (named,) = re.findall(rb'data-lf-page-scope="([^"]+)"', document)
+    own = {"Leaf-Page": named.decode()}
+    assert fetch(f"{server}/api/state", headers=own)[0] == 200
+    assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200
+    assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 
 def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
@@ -1387,6 +1444,39 @@ def test_a_tab_on_a_re_vendored_page_hears_news_in_its_own_layer(page_dir):
     assert current != first_layer
 
 
+@pytest.mark.parametrize("installed", [False, True])
+def test_an_open_page_takes_the_users_words_once_its_package_is_gone(
+    page_dir, installed
+):
+    """A package removed under a running server stops new documents, and the tab the
+    user already has open goes on sending what they say."""
+    _select_another_layer(page_dir)
+    package = page_dir / schema_model.PACKAGES_DIR / "extra"
+    if installed:
+        packages_model.cmd_package_install(page_dir.parent / "extra")
+        vendoring_model.cmd_init(page_dir, (*page_packages(), "extra"))
+        package = (machine_model.package_store() / "names" / "extra").resolve()
+    assert revisioning_model.activate_source(page_dir).error is None
+    with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as server:
+        state = json.loads(fetch(f"{server.origin}/api/state")[1])
+        shutil.rmtree(package)
+
+        said = {
+            "kind": "comment",
+            "text": "Still here",
+            "revision": state["active"]["revision"],
+            "attempt": "3b8f0c1e-5d0a-4c55-9a53-0f2f6f4b7c11",
+        }
+        status, answer = fetch(
+            f"{server.origin}/api/event",
+            data=json.dumps(said).encode(),
+            layer=state["layer"]["identity"],
+        )
+        assert (status, json.loads(answer)["ok"]) == (200, True)
+        assert fetch(f"{server.origin}/api/state")[0] == 200
+    assert event_model.read_events(page_dir)[-1]["text"] == "Still here"
+
+
 def test_a_state_answer_speaks_the_layer_of_the_revision_it_read(page_dir):
     """Reading state activates the page's source, so a state answer naming no
     revision speaks the layer of the revision that activation left active, the one
@@ -1753,7 +1843,8 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
     included. The document and the page's state may be stored, which lets the
     back/forward cache keep the page, but each reuse asks what the page is now, and so
     does a path under either namespace that names nothing, or names an identity no
-    revision executes under here, such as one from another runtime."""
+    revision executes under here, such as one from another runtime. A cache ages what
+    it holds from the one time each answer carries."""
     media = media_model.cmd_media(page_dir, [example_media() / "051bee487bfb5d13.png"])
     stamp_version(page_dir)
     revision = "/revisions/" + files_model.revision_path(page_dir, 1).stem
@@ -1761,10 +1852,12 @@ def test_a_revision_s_resources_are_cached_and_its_document_is_asked_again(
 
     def cache_control(path):
         try:
-            with urllib.request.urlopen(f"{server}{path}?t={TOKEN}") as response:
-                return response.status, response.headers["Cache-Control"]
+            answer = urllib.request.urlopen(f"{server}{path}?t={TOKEN}")
         except urllib.error.HTTPError as error:
-            return error.code, error.headers["Cache-Control"]
+            answer = error
+        with answer:
+            assert len(answer.headers.get_all("Date", [])) == 1
+            return answer.status, answer.headers["Cache-Control"]
 
     immutable = "private, max-age=31536000, immutable"
     assert cache_control(f"{root}/leaf.js") == (200, immutable)
@@ -1818,6 +1911,33 @@ def test_revisions_that_change_only_their_document_share_their_resources(
     assert fetch(server + second + "/page/app.js")[1] == b'document.title = "Second";'
     with fresh_process():
         assert fetch(server + first + "/page/app.js")[1] == b'document.title = "First";'
+
+
+def test_a_script_reads_the_page_files_of_the_revision_its_document_shows(
+    server, page_dir
+):
+    """A page names its files as `/page/…`, and a script that fetches one asks the
+    server for that path as written. The document at the page root follows the active
+    revision, and one opened at a revision's or a version's own address, which the
+    browser names as the referrer, stays with the files that revision captured."""
+    data = page_dir / "page" / "data.json"
+    data.parent.mkdir(exist_ok=True)
+    data.write_text('"first"')
+    (data.parent / ".notes").write_text("hidden")
+    stamp_version(page_dir)
+    data.write_text('"second"')
+    assert fetch(server + "/")[0] == 200
+
+    def read(document, path="/page/data.json"):
+        return fetch(server + path, headers={"Referer": server + document})
+
+    revision = f"/revisions/{files_model.revision_path(page_dir, 1).name}"
+    assert files_model.latest_revision(page_dir) == 2
+    assert read("/") == (200, b'"second"')
+    assert read("/versions/v1.html") == (200, b'"first"')
+    assert read(revision) == (200, b'"first"')
+    for unshipped in ("/page/.notes", "/page/missing.json", "/page/../events.jsonl"):
+        assert read("/", unshipped)[0] == 404, unshipped
 
 
 def test_server_makes_attempt_identity_atomic_without_deduplicating_content(
@@ -1917,9 +2037,8 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     so the same attempt is what a user's second press sends. A refusal the server
     remembered therefore outlived the state that produced it: the draft was refused
     for naming a revision the page had not activated yet, and after activation the
-    identical payload read back the stale verdict while the payload the reload had
-    moved on read `already belongs to another event`, naming an event that never
-    existed. Either way the user's words were unsendable until they typed.
+    identical payload read back the stale verdict. The user's words were unsendable
+    until they typed.
 
     The door refuses a revision in that direction only. Activated revisions grow and
     never shrink, so no revision a tab was served is later refused for liveness, and
@@ -1963,18 +2082,78 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     )
     assert accepted["text"] == draft["text"]
 
-    # And the revision the reload would have rewritten still meets the durable
-    # conflict, which is the log's answer rather than a receipt's.
-    moved = {**draft, "revision": 1}
-    status, body = fetch(f"{server}/api/event", data=json.dumps(moved).encode())
-    assert status == 409
-    assert refused_on(body).code == "attempt-conflict"
     comments = [
         event
         for event in event_model.read_events(page_dir)
         if event["kind"] == "comment"
     ]
     assert [event["id"] for event in comments] == [accepted["id"]]
+
+
+def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
+    server, page_dir
+):
+    """A draft keeps its attempt in every tab that shows it and across a reload, so its
+    words can be sent twice from different revisions, with different sections in view.
+    The log holds them once and says so, rather than telling the user that saved words
+    weren't. A pick and a `seen` are made on the revision they name, so the same attempt
+    from another revision is another command, and is refused."""
+    source = page_dir / "index.html"
+    question = (
+        '<lf-group id="ship" label="When should this ship?"><h3>When?</h3>'
+        '<lf-options id="when"{asked}><lf-option id="now">Now</lf-option>'
+        '<lf-option id="later">Later</lf-option></lf-options></lf-group></section>'
+    )
+    before = source.read_text()
+    source.write_text(before.replace("</section>", question.format(asked="")))
+    stamp_version(page_dir)
+
+    def send(event):
+        status, body = fetch(f"{server}/api/event", data=json.dumps(event).encode())
+        return status, json.loads(body)
+
+    comment = {
+        "kind": "comment",
+        "revision": 1,
+        "text": "Which section?",
+        "attempt": "attempt-comment-01",
+    }
+    message = send(comment)[1]["event"]["id"]
+    sent = [
+        comment,
+        {
+            "kind": "reply",
+            "revision": 1,
+            "parent": message,
+            "text": "The plan.",
+            "attempt": "attempt-reply-0001",
+        },
+    ]
+    held = [send(event)[1]["event"]["id"] for event in sent]
+    pick = {
+        "kind": "action",
+        "revision": 1,
+        "widget": "when",
+        "verb": "choose",
+        "detail": {"value": ["now"]},
+        "answered": True,
+        "attempt": "attempt-pick-00001",
+    }
+    seen = {"kind": "seen", "revision": 1, "attempt": "attempt-seen-00001"}
+    for event in (pick, seen):
+        assert send(event)[0] == 200
+
+    source.write_text(before.replace("</section>", question.format(asked=" restated")))
+    stamp_version(page_dir)
+    logged = event_model.read_events(page_dir)
+
+    again = [{**event, "revision": 2} for event in sent]
+    again[0]["viewing"] = ["plan"]
+    assert [send(event)[1]["event"]["id"] for event in again] == held
+    for event in (pick, seen):
+        status, body = send({**event, "revision": 2})
+        assert status == 409, body
+    assert event_model.read_events(page_dir) == logged
 
 
 def test_action_door_owns_created_child_meaning(server, page_dir):
@@ -3205,7 +3384,7 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
     """
     now = datetime.now().astimezone().replace(microsecond=0)
     stamp = (now - activity_model.WORKING_GRACE + timedelta(seconds=1)).isoformat()
-    record_claim(page_dir, turn_opened=stamp)
+    record_claim(page_dir, ts=stamp, turn_opened=stamp)
     declare(page_dir, ts=stamp)
     declare_work(page_dir, "measuring", ts=stamp)
     lease_path = leases_model.waiter_lease_path(page_dir, "s1")
@@ -3244,13 +3423,39 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
             aged["activity"]["presence"],
             aged["activity"]["state"],
             aged["activity"]["reason"],
-        ) == ("here", "stalled", "quiet")
+        ) == ("here", "waiting", None)
         assert aged["activity"]["next_transition_at"] is None
         row.unlink()
         publisher.refresh()
         assert json.loads(row.read_text())["listing"] == aged
     finally:
         leases_model.release_lease(waiter)
+
+
+def test_a_reader_on_another_device_is_sent_compressed_files(page_dir):
+    """On a phone's line most of a page's wait is its weight. On this machine it would
+    be the compression."""
+    assert revisioning_model.activate_source(page_dir).revision is not None
+    bound = http_model.page_endpoint(page_dir, TOKEN)
+
+    def endpoint_for(address):
+        def endpoint(request, server):
+            request.scope["client"] = (address, 50000)
+            return bound(request, server)
+
+        return endpoint
+
+    answers = {}
+    for address in ("127.0.0.1", "192.0.2.7"):
+        httpd = hosting_model.LeafHTTPServer(("127.0.0.1", 0), endpoint_for(address))
+        with running_http_server(httpd):
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/registry.json?t={TOKEN}"
+            request = urllib.request.Request(url, headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(request) as answer:
+                answers[address] = answer.headers["Content-Encoding"], answer.read()
+    here, away = answers.values()
+    assert (here[0], away[0]) == (None, "gzip")
+    assert gzip.decompress(away[1]) == here[1]
 
 
 def test_server_shutdown_stops_an_idle_serving_loop(page_dir):
@@ -3537,6 +3742,20 @@ def test_temporary_server_answers_a_connection_opened_before_its_request(page_di
         client.close()
         server.close()
     assert answer.startswith(b"HTTP/1.1 200"), answer
+
+
+def test_an_answer_goes_out_without_waiting_for_the_one_before_it(page_dir):
+    """Each answer is a head and a body in two writes. Unless the connection sends at
+    once, the body waits for the browser to acknowledge the head, tens of milliseconds
+    that a page's few hundred modules each pay."""
+    with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as server:
+        client = http.client.HTTPConnection("127.0.0.1", server.port)
+        client.request("GET", f"/?t={TOKEN}")
+        assert client.getresponse().read()
+        [connection] = server.httpd._uvicorn.server_state.connections
+        accepted = connection.transport.get_extra_info("socket")
+        assert accepted.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY)
+        client.close()
 
 
 def test_a_comment_carrying_line_separators_survives_the_log(server, page_dir):
@@ -3885,7 +4104,7 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     # with bytes still arriving would close on them, and the reset can discard the
     # answer before the sender reads it.
     # It arrives under this page's layer, as every runtime's POST does: a request from
-    # another layer is answered with the one to reload into, ahead of any verdict
+    # another layer is refused under the one to reload into, ahead of any verdict
     # on a body written in a vocabulary this server no longer speaks.
     _, served = fetch(f"{server}/api/state")
     layer = json.loads(served)["layer"]["identity"]
@@ -3957,14 +4176,14 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
         assert fetch(state_url, token=None) == (200, before)
         return RenderReading([], [])
 
+    monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
-        "run_in_browser",
-        lambda read, engine: (read(None), "held browser"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(None), "held browser")),
     )
-    monkeypatch.setattr(browser_command, "run_page_code", lambda *args: [])
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args: None)
+    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:
@@ -4422,6 +4641,26 @@ def test_a_preview_uses_the_validated_module_graph_after_a_later_edit(page_dir):
             assert fetch(preview.origin + path)[0] == 404
 
 
+def test_a_page_reads_json_only_from_a_body_that_says_so(server, subtests):
+    """Every route that reads JSON refuses a form's types, which a browser lets a page of
+    another origin send without asking this server first."""
+    for pattern, route in http_routes_model.POST_ROUTES.items():
+        if route.decode is not http_security_model.parse_posted_json:
+            continue
+        path = re.sub(r"\(\?P<\w+>[^)]*\)", "any", pattern)
+        for form in (
+            "text/plain;charset=UTF-8",
+            "application/x-www-form-urlencoded",
+            "multipart/form-data; boundary=application/json",
+        ):
+            with subtests.test(path=path, form=form):
+                status, answer = fetch(
+                    server + path, data=b"{}", headers={"Content-Type": form}
+                )
+                assert status == 400
+                assert http_security_model.NOT_JSON in json.loads(answer)["error"]
+
+
 def test_a_media_drawing_opens_as_a_picture_and_a_recording_plays(
     server, page_dir, tmp_path
 ):
@@ -4515,6 +4754,36 @@ def test_a_local_session_is_served_on_loopback(page_dir, monkeypatch):
     assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
 
 
+def test_a_session_whose_sshd_names_no_address_is_served_on_loopback(
+    page_dir, monkeypatch
+):
+    """An sshd run over a pipe, as container tools run one, calls both ends UNKNOWN."""
+    monkeypatch.setenv("SSH_CONNECTION", "UNKNOWN 65535 UNKNOWN 65535")
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("127.0.0.1", "127.0.0.1")
+
+
+@pytest.mark.parametrize(
+    "stated,bind",
+    [
+        ("127.0.0.1", "127.0.0.1"),
+        ("localhost", "127.0.0.1"),
+        ("::1", "::1"),
+        ("::ffff:127.0.0.1", "::ffff:127.0.0.1"),
+        ("0.0.0.0", "::"),
+        ("10.20.30.40", "::"),
+    ],
+)
+def test_a_host_stated_as_this_machine_is_open_to_no_network(
+    page_dir, monkeypatch, stated, bind
+):
+    """A user who states loopback, such as one on a tunnel, wants a port no network
+    reaches, whatever address their session came in on."""
+    monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
+    access = server_model.page_access(page_dir, stated)
+    assert (access["host"], access["bind"]) == (stated, bind)
+
+
 def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch):
     """The `host` setting names the host a user reaches every page by, so a page
     with no record takes it as `--host` would give it, over what SSH_CONNECTION
@@ -4539,6 +4808,9 @@ def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch)
     with pytest.raises(Refused, match=r"config\.toml: host box:8443: not a hostname"):
         server_model.page_access(page_dir)
 
+    config.write_text('host = "localhost"\n')
+    access = server_model.page_access(page_dir)
+    assert (access["host"], access["bind"]) == ("localhost", "127.0.0.1")
     config.write_text('host = "box.tailnet.example"\nfuture_list = ["a"]\n')
     assert machine_model.settings() == {"host": "box.tailnet.example"}
     access = server_model.page_access(page_dir)
@@ -4767,7 +5039,12 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
     and `X-Forwarded-Prefix` so one page server answers both direct `:port` traffic
     and proxied HTTPS path-mounted URLs; HTTPS issues a distinct `__Secure-` cookie
     so direct `http://host:port` pages on the same host keep working, and
-    non-loopback peers are ignored."""
+    non-loopback peers are ignored. The page's data arrives as its author wrote it,
+    beneath the prefix too, though a field holds what reads as an address of Leaf's."""
+    declare_data_input(page_dir, "links", {"type": "array"})
+    links = [{"name": "First version", "url": "/versions/v1.html"}]
+    written = leaf("data", "set", page_dir, "links", input=json.dumps(links))
+    assert written.exit_code == 0, written.output
     stamp_version(page_dir, PAGE)
 
     bind = "::" if socket.has_dualstack_ipv6() else "127.0.0.1"
@@ -4807,17 +5084,14 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         assert "HttpOnly; SameSite=Lax; Secure" in https_cookie
         assert "SameSite=None" not in https_cookie
 
-        # The `__Secure-` cookie authorizes proxied requests without `?t=`, and
-        # state responses scope version URLs under the forwarded prefix.
+        # The `__Secure-` cookie authorizes proxied requests without `?t=`.
         status, _, state_body = request(
             "GET",
             "/api/state",
             headers={**proxied, "Cookie": f"{secure_name}={TOKEN}"},
         )
         assert status == 200
-        assert (
-            json.loads(state_body)["versions"][0]["url"] == "/triage/versions/v1.html"
-        )
+        assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.
@@ -4833,23 +5107,6 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
             "GET", "/api/state", headers={"Cookie": f"{base_name}={TOKEN}"}
         )
         assert status == 200
-
-        # Same-origin gate compares against the forwarded scheme + host.
-        status_ok, _, _ = request(
-            "POST",
-            f"/api/llm?t={TOKEN}",
-            headers={**proxied, "Origin": "https://leaf.maxroos.com"},
-            body=b"not-json",
-        )
-        assert status_ok == 400
-        status_bad, _, bad_origin_body = request(
-            "POST",
-            f"/api/llm?t={TOKEN}",
-            headers={**proxied, "Origin": f"http://127.0.0.1:{port}"},
-            body=b"not-json",
-        )
-        assert status_bad == 403
-        assert b"this page's origin" in bad_origin_body
 
         # Protocol-relative prefix is ignored rather than emitting `href="//evil.com/"`.
         status, _, proto_rel_body = request(

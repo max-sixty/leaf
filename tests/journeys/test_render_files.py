@@ -566,7 +566,9 @@ def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
     editor = page.locator("lf-file-editor").get_by_role(
         "textbox", name="File contents", exact=True
     )
-    expect(editor).to_contain_text("No file is bound as 'notes'.")
+    expect(editor).to_contain_text(
+        "No file is bound as 'notes'. Run `leaf file bind` to choose one."
+    )
     bind_file(edited_dir, "notes", file)
     told(page)
     preview = page.locator("#preview .lf-text-document-preview")
@@ -637,10 +639,10 @@ def test_sample_file_editor_resize_keeps_classic_scrollbars_inside_its_document(
     expect(editor).to_have_attribute("aria-readonly", "true")
     # The status says why it can't save when pointed at.
     expect(child.locator(".lf-file-editor-status")).to_have_attribute(
-        "title", "No file is bound as 'notes'."
+        "title", "No file is bound as 'notes'. Run `leaf file bind` to choose one."
     )
     expect(child.locator(".cm-placeholder")).to_have_text(
-        "No file is bound as 'notes'."
+        "No file is bound as 'notes'. Run `leaf file bind` to choose one."
     )
     editor.click()
     expect(editor).to_be_focused()

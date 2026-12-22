@@ -2,7 +2,7 @@
 inline/pointer delivery, Stop continuation and cancellation,
 ConversationService live turn & title polling, agentapi nudges with Desktop App
 endpoint recovery, framed loopback cookie headers, and
-`agy -p --json-schema` structured inference."""
+structured inference through `agy`."""
 
 import io
 import json
@@ -11,6 +11,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from email.message import Message
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -761,9 +762,15 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     }
 
 
-def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_path):
-    """`antigravity_generate` runs `agy -p --output-format json --json-schema`,
-    strips session identity vars, validates output, and maps 429 to `RateLimited`."""
+def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
+    monkeypatch, tmp_path
+):
+    """`antigravity_generate` runs `agy` as an agent that lists no tools and leaves out
+    the default ones, whose system prompt holds the instructions and the schema, and
+    hands it the request on stdin, never in its arguments. What `agy` then offers the
+    model is `agy`'s to say (`AGENT_HEAD`). It strips session identity vars, validates the
+    answer, maps 429 to `RateLimited`, and sends no request to an `agy` that doesn't say
+    it can run the agent."""
     schema = {
         "type": "object",
         "properties": {"title": {"type": "string"}},
@@ -777,13 +784,16 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     seen = []
 
     def fake_run(cmd, **kwargs):
-        seen.append((cmd, kwargs))
+        if "--version" in cmd:
+            return SimpleNamespace(returncode=0, stdout="1.5.25\n", stderr="")
+        [agent] = Path(kwargs["cwd"]).rglob("*.md")
+        seen.append((cmd, kwargs, agent.parent.name, agent.read_text()))
         return SimpleNamespace(
             returncode=0,
             stdout=json.dumps(
                 {
                     "status": "SUCCESS",
-                    "structured_output": {"title": "Short thread title"},
+                    "response": '{"title": "Short thread title"}\n',
                     "usage": {"input_tokens": 110, "output_tokens": 9},
                 }
             ),
@@ -801,8 +811,13 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     assert result["model"] == antigravity_inference.ANTIGRAVITY_MODEL
     assert result["usage"] == {"inputTokens": 110, "outputTokens": 9}
     assert isinstance(result["durationMs"], int)
-    cmd, kwargs = seen[0]
-    assert "--json-schema" in cmd
+    [(cmd, kwargs, agent, definition)] = seen
+    assert cmd[cmd.index("--agent") + 1] == agent
+    _, head, system = definition.split("---\n", 2)
+    assert "tools: []\nexcludeDefaultComponents: true\n" in head
+    assert system == inference_base.answering("Return a concise title.", schema)
+    assert kwargs["input"] == "Comment text"
+    assert not [argument for argument in cmd if "Comment text" in argument]
     assert "ANTIGRAVITY_CONVERSATION_ID" not in kwargs["env"]
 
     # Wired into harness_generator for antigravity claims.
@@ -811,14 +826,50 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     )
     assert gen is not None
 
+    def failing(stderr, version="1.5.25", exited=0):
+        def run(cmd, **kwargs):
+            if "--version" in cmd:
+                return SimpleNamespace(
+                    returncode=exited, stdout=f"{version}\n", stderr=""
+                )
+            return SimpleNamespace(returncode=1, stdout="", stderr=stderr)
+
+        return run
+
+    # An `agy` too old for the agent, or whose version can't be read, gets no request.
+    for version, exited in (
+        ("1.3.3", 0),
+        ("1.2.30-rc1", 0),
+        ("", 0),
+        ("command failed", 0),
+        ("1.5.25", 1),
+    ):
+        monkeypatch.setattr(
+            subprocess, "run", failing("asked anyway", version=version, exited=exited)
+        )
+        with pytest.raises(RuntimeError, match=r"needs agy 1\.3\.4 or later"):
+            antigravity_inference.antigravity_generate(
+                "Comment", tmp_path, schema=schema, instructions=""
+            )
+    # A suffix on a new enough version is no reason to refuse it.
+    monkeypatch.setattr(subprocess, "run", failing("asked", version="1.6.0-beta.2"))
+    with pytest.raises(RuntimeError, match="without an answer: asked"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
+    # A stalled `agy` fails the same way whichever call stalls.
+    def stalled(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", stalled)
+    with pytest.raises(TimeoutError, match="no structured answer within"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
     # Rate limit error maps to inference_base.RateLimited.
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda cmd, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr="429 RESOURCE_EXHAUSTED"
-        ),
-    )
+    monkeypatch.setattr(subprocess, "run", failing("429 RESOURCE_EXHAUSTED"))
     with pytest.raises(inference_base.RateLimited):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
@@ -829,13 +880,7 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
     long_stderr = "invalid model selection: foo\nAvailable models:\n" + "\n".join(
         f"  Gemini 4 Model {i}" for i in range(40)
     )
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda cmd, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr=long_stderr
-        ),
-    )
+    monkeypatch.setattr(subprocess, "run", failing(long_stderr))
     with pytest.raises(RuntimeError, match="invalid model selection: foo"):
         antigravity_inference.antigravity_generate(
             "Comment", tmp_path, schema=schema, instructions=""
@@ -919,6 +964,7 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     (plugin / ".antigravity-plugin" / "plugin.json").write_text('{"name":"leaf"}\n')
     (plugin / "src" / "leaf" / "source").mkdir(parents=True)
     (plugin / "src" / "leaf" / "source" / "layer.py").write_text("# v1\n")
+    (plugin / "src/leaf/source/archived.txt").write_text("$Format:%H %cI$\n")
     (plugin / ".venv").mkdir()
 
     # 1. Provenance omits `commit` and formats `installed <ts>`.
@@ -1417,11 +1463,10 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
 ):
     """A waking line queued mid-turn waits until `Stop` closes the turn and
     `wake_session` nudges it. `wake_queued` skips when a live watch holds the
-    session lease, when a page claim already stands `nudged` for the same turn
+    session lease, when the session was already woken for the same turn
     ending, or when `Harness.input_wakes` is false."""
     from leaf.agents import agent_queue as agent_queue_model
     from leaf.base import leases as leases_model
-    from leaf.records import transaction as transaction_model
 
     page_dir, sid = agy_claimed
     nudged = []
@@ -1470,12 +1515,8 @@ def test_wake_queued_runs_at_stop_and_respects_watch_nudged_and_input_wakes(
     assert agent_queue_model.waking(sid) == [notice]
     can_wake[0] = True
 
-    # A page claim already `nudged` for this turn ending lets the incoming turn's
-    # prompt hook carry the queued line instead of double-nudging.
-    with transaction_model.PageTransaction(page_dir) as txn:
-        claim = txn.active_claim
-        assert claim is not None
-        mark = wake_model.turn_ending(claim)
-        txn.update_wake(wake_model.mark_nudged(claim.get("wake"), mark))
+    # A session already woken for this turn ending lets the incoming turn's prompt
+    # hook carry the queued line instead of double-nudging.
+    wake_model.note_woken(sid)
     assert wake_model.wake_queued(sid) is False
     assert agent_queue_model.waking(sid) == [notice]

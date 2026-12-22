@@ -3,6 +3,7 @@ and reduced motion beyond light DOM, reading regions, and the effective colour
 scheme."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from in_page import startup_presentation
@@ -12,10 +13,13 @@ from render_cases_interaction import live_url
 from render_cases_navigation import data_projection_page
 from render_harness import (
     PANEL,
+    hide_and_show,
     hold_routes,
     holding,
     leaf_page,
     open_page,
+    over_plain_http,
+    prefer_rest,
     rendered,
     stamp_page,
     wait_for_revision,
@@ -98,24 +102,76 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     expect(page.locator(PANEL)).to_be_visible()
 
 
-def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
-    """The panel's rest is the reader's chrome preference for every page on the
-    origin, so folding the panel to the Leaf icon in one tab folds it in another tab
-    already open, which the browser tells of the write, and unfolding it there unfolds
-    it in the first tab again."""
-    url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    here = open_page(browser, url, context=context)
-    there = open_page(browser, url, context=context)
-    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+@pytest.mark.parametrize("address", ["loopback", "plain http"])
+def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
+    browser, serve, address
+):
+    """The panel's rest is the reader's chrome preference for every page on the host,
+    though `leaf server start` serves each page on a port of its own. Folding the panel
+    to the Leaf icon on one page folds it on a page opened later on another port, and
+    unfolding it there unfolds it on the first page as the reader comes back to that
+    tab. A loopback address is a secure context and a plain `http` address another
+    machine reads is not, and the choice carries at both. The cookies every request to
+    the host carries hold that choice alone."""
+    first, second = (
+        serve(leaf_page(title, f"<h1>{title}</h1><p>Body.</p>", layout="column"))
+        for title in ("First", "Second")
+    )
+    assert urlsplit(first).port != urlsplit(second).port
+    if address == "plain http":
+        context, remote = over_plain_http(browser, first)
+        first, second = remote, second.replace("127.0.0.1", urlsplit(remote).hostname)
+    else:
+        context = browser.new_context(viewport={"width": 1200, "height": 900})
+    here = open_page(browser, first, context=context)
     here.locator("body").focus()
     here.keyboard.press(".")
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    there = open_page(browser, second, context=context)
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     there.locator("body").focus()
     there.keyboard.press(".")
     expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    hide_and_show(here)
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
+    assert sent == {"lf-chrome-rest"}
+
+
+def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(
+    browser, serve
+):
+    """A browser keeps no cookie for a file, such as an exported page, and still keeps
+    web storage."""
+    page = open_page(
+        browser,
+        serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column")),
+        init_script="""
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
+        """,
+    )
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    page.reload()
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+
+
+def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
+    """A browser ends a cookie a set time after its last write, so a choice the reader
+    leaves alone lasts only if each visit writes it again."""
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    url = serve(leaf_page("Fold", "<h1>Fold</h1><p>Body.</p>", layout="column"))
+    page = open_page(browser, url, context=context)
+    # `prefer_rest` keeps a cookie that ends with the browser's session.
+    prefer_rest(page, "mark")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    [kept] = [c for c in context.cookies() if c["name"] == "lf-chrome-rest"]
+    assert kept["expires"] > 0
 
 
 def test_column_starts_as_row_while_other_layouts_start_folded_until_chosen(
@@ -1051,11 +1107,7 @@ def test_reader_snapshot_reads_the_documents_forced_scheme(browser, serve):
         '<h1 id="heading">A dark document</h1>',
         head="<style>:root { color-scheme: only dark; }</style>",
     )
-    context = browser.new_context(color_scheme="light")
-    context.add_init_script(
-        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-    )
-    open_page(browser, serve(source), context=context)
+    open_page(browser, serve(source), color_scheme="light")
     observed = wait_for(
         lambda: reader_model.read_reader(serve.page_dir),
         bool,

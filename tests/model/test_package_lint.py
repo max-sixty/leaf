@@ -16,6 +16,7 @@ from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.packages import cmd_package_check, cmd_package_init
 from leaf.source.css_lint import CssLintOptions, lint_css
 from leaf.source.js_lint import JsLintOptions, lint_js
+from leaf.source.package import read_package
 from leaf.source.package_lint import lint_package
 
 
@@ -450,13 +451,13 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     # 4. Copying a bundled package (`default`) elsewhere produces the exact same 0 findings.
     copied_default = tmp_path / "default-copy"
     shutil.copytree(BUNDLED_PACKAGES / "default", copied_default)
-    assert lint_package(copied_default) == []
+    assert lint_package(read_package(copied_default)) == []
 
     # 5. Author-style test fixtures pass without false positives on plain custom elements
     #    or combobox key handlers.
     fixtures = PLUGIN_ROOT / "tests/fixtures/packages"
     for pkg in sorted(p for p in fixtures.iterdir() if p.is_dir()):
-        findings = lint_package(pkg)
+        findings = lint_package(read_package(pkg))
         false_positives = [
             f for f in findings if f.code in {"js-widget-keyboard", "js-widget-state"}
         ]
@@ -522,7 +523,7 @@ def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkey
     page = tmp_path / "demo-page"
     assert cmd_init(page, ("reading", "./demo-kit"))["packages"] == [
         "reading",
-        "./packages/demo-kit",
+        "./package-copies/demo-kit",
     ]
     (page / "index.html").write_text(
         "<!doctype html><html><head><title>Demo</title></head><body><main>"

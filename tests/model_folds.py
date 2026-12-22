@@ -57,6 +57,7 @@ NOW = "2026-09-19T12:00:00+00:00"
 UNCLAIMED = {
     "handover": {},
     "listening": False,
+    "unanswered_wake": None,
     "cursor": 0,
     "user_unacknowledged": 0,
     "agent": "Agent",
@@ -68,7 +69,9 @@ UNCLAIMED = {
     "turn_closed": None,
     "turn_opened": None,
     "session_began": None,
+    "claimed_at": None,
     "turn_takes_input": False,
+    "input_reaches": True,
     "input_wakes": False,
     "session_cwd": None,
 }

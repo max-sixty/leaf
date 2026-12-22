@@ -12,6 +12,7 @@ from in_page import (
     anchored_box,
     anchors,
     current_location,
+    diff_holds,
     focus,
     landing,
     page_words,
@@ -254,7 +255,7 @@ def test_a_widgets_attribute_takes_a_comment_like_any_other_passage(browser, ser
     )
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     quoted = anchored_comment_box_quote(page)["text"]
     assert quoted.strip("“”") == "In flight"
@@ -1264,7 +1265,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
         page.locator(block).click(click_count=3)
         page.locator(".lf-response-control").click()
         page.wait_for_function(
-            "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+            "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
         )
 
     # Read off the anchored comment box's description of its own anchor, which is the captured quote
@@ -1345,7 +1346,7 @@ def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve
     page.locator("#q").click(click_count=3)
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
 
     # The click that selected #q also scrolled it into view. Bring the other passage
@@ -1362,7 +1363,7 @@ def test_an_open_anchored_comment_box_does_not_eat_the_next_click(browser, serve
     page.locator("#p").click(click_count=3)
     page.locator(".lf-response-control").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-anchored-comment-box-draft').hasAttribute('data-lf-open')"
+        "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
     page.mouse.click(*mark_point(page, "lf-pending"))
     rendered(page)
@@ -4680,26 +4681,6 @@ def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
     expect(status).to_have_text("Earlier data")
 
 
-# Hold the second file's textual rendering, which Pierre's renderer draws. Its
-# complete Git evidence is already checked before either closed row is shown.
-HOLD_SECOND_FILE = """
-          (() => {
-            const install = async () => {
-              const { DiffHunksRenderer } = await import('/vendor/pierre-diffs.esm.js');
-              const render = DiffHunksRenderer.prototype.asyncRender;
-              DiffHunksRenderer.prototype.asyncRender = async function(file, ...rest) {
-                if (file.name === 'second.py' && !window.__leafReleaseSecond)
-                  await new Promise(resolve => { window.__leafReleaseSecond = resolve; });
-                return render.call(this, file, ...rest);
-              };
-            };
-            if (document.readyState === 'loading')
-              window.addEventListener('DOMContentLoaded', install, { once: true });
-            else void install();
-          })();
-"""
-
-
 @pytest.mark.parametrize(
     ("activation", "superseded"),
     [("mouse", False), ("keyboard", False), ("mouse", True)],
@@ -4738,7 +4719,6 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
     page = open_page(
         browser,
         url,
-        init_script=HOLD_SECOND_FILE,
     )
 
     expect(page.locator("lf-diff details")).to_have_count(2)
@@ -4759,13 +4739,14 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
     [thread] = comment_ids(serve.page_dir)
     quote = thread_head(page, thread)
     expect(quote).not_to_have_attribute("data-lf-detached", "")
+    diff_holds.hold_diffs(page)
     show_on_page(page, key=activation == "keyboard")
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     search = page.locator("lf-diff .lf-diff-search input")
     if superseded:
         search.click()
         expect(search).to_be_focused()
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     second = page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
     expect(second).to_be_in_viewport()
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(1)
@@ -5179,18 +5160,19 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
             "anchor": {"element": "patch", "datum": '["second.py","new",280]'},
         },
     )
-    page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
+    page = open_page(browser, url)
     page.evaluate("location.hash = 'title'")
     page.evaluate("scrollTo(0, 0)")
     # Hash navigation focuses `#title`, whose resting comment box covers the
     # diff's pinned marker in a wide margin (`floating-response.ts`, #6128).
     focus.release_focus(page)
     entries = page.evaluate("history.length")
+    diff_holds.hold_diffs(page)
     page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     page.go_back()
     page.wait_for_function("location.hash === ''")
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     line = page.locator('lf-diff [data-lf-datum=\'["second.py","new",280]\']')
     expect(line).to_have_count(1)
     page.evaluate(
@@ -5220,7 +5202,7 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", TWO_FILE_MANIFEST)
-    page = open_page(browser, url, init_script=HOLD_SECOND_FILE)
+    page = open_page(browser, url)
     page.locator("lf-diff summary").first.click()
     first = page.locator('lf-diff [data-lf-datum=\'["first.py","new",1]\']')
     expect(first).to_have_count(1)
@@ -5228,10 +5210,11 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
     page.keyboard.press("]")
     expect(page.locator(".lf-live")).to_contain_text("Hunk 1 of 1")
 
+    diff_holds.hold_diffs(page)
     page.keyboard.press("]")
-    page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
+    diff_holds.holds.wait(page, 1)
     page.locator("#title").click()
-    page.evaluate("window.__leafReleaseSecond()")
+    diff_holds.release_diffs(page)
     expect(
         page.locator('lf-diff [data-lf-datum=\'["second.py","new",1]\']')
     ).to_have_count(1)

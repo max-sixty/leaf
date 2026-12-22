@@ -773,17 +773,13 @@ def test_codex_knows_each_setting_a_request_turns_off(tmp_path):
     assert checked.returncode == 0, checked.stderr
 
 
-def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
+def test_lazy_titling_waits_for_the_sessions_follower(page_dir):
     """Claiming a session's first page while no follower is up does NOT prematurely
     stamp `fallback_title`: once the follower starts, `PageListingPublisher` infers real
-    model titles, while sessions without any follower still fall back cleanly on reply.
-    Long-lived delivery capture (`start_title_inference`)
-    infers titles asynchronously without mutating the log during batch projection."""
-    from leaf.agents import delivery as delivery_model
+    model titles, while sessions without any follower still fall back cleanly on reply."""
     from leaf.agents import thread as thread_model
     from leaf.base.harnesses import claude_code as claude_code_harness
     from leaf.pages import hosting as hosting_model
-    from leaf.records import transaction as transaction_model
     from leaf.serving import page_listing_publisher as publisher_model
 
     # 1. Session's first page claimed while no follower is up yet: neither
@@ -860,33 +856,3 @@ def test_lazy_titling_on_claim_and_delivery_capture(page_dir):
         spoken["id"]: fit_excerpt(spoken["text"], FALLBACK_TITLE_CHARS),
         quoted["id"]: "Export runs nightly",
     }
-
-    # 3. `batch_data` / `freeze_delivery` stays pure and never spawns a doomed thread;
-    # long-lived delivery capture (`start_title_inference`, as in `codex.offer_delivery`)
-    # infers titles asynchronously.
-    delivered = append_carried_log_record(
-        page_dir,
-        {"kind": "comment", "author": "user", "text": "Should we drop old snapshots?"},
-    )
-    with claude_code_module("s1", '{"title": "Snapshot retention"}') as asked:
-        before_batch = events_model.read_events(page_dir)
-        with transaction_model.PageTransaction(page_dir) as tx:
-            batch = delivery_model.batch_data(page_dir, tx, [delivered])
-        assert events_model.read_events(page_dir) == before_batch
-        delivery_model.freeze_delivery([batch])
-        assert asked == []
-        thread_titles.start_title_inference(page_dir, [delivered["id"]])
-        wait_for(
-            lambda: [
-                e["title"]
-                for e in events_model.read_events(page_dir)
-                if e["kind"] == "thread_title" and e["thread"] == delivered["id"]
-            ],
-            bool,
-            failure="delivery capture never inferred the title",
-        )
-    assert [
-        e["title"]
-        for e in events_model.read_events(page_dir)
-        if e["kind"] == "thread_title" and e["thread"] == delivered["id"]
-    ] == ["Snapshot retention"]

@@ -13,13 +13,19 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
     """`artifact` as it runs under a runtime and a layer of these files
     (`runtime_selection.executing`), with the vocabulary the delivering Leaf
     composes from the revision's layer selection and its own declarations."""
-    from leaf.source.revision_artifact import Resource
+    from leaf.source.revision_artifact import Resource, resource_type
 
     served = ServingRuntime(
-        MappingProxyType({path: data.encode() for path, data in runtime.items()}),
+        MappingProxyType(
+            {
+                path: Resource(data.encode(), resource_type(path))
+                for path, data in runtime.items()
+            }
+        ),
         None,
         frozenset(),
         MappingProxyType({}),
+        (),
     )
     layer = {
         path: Resource(data.encode(), "application/javascript")
@@ -504,14 +510,24 @@ def test_document_resource_collection_preserves_external_and_layer_resources(
 
 
 @pytest.mark.parametrize(
-    "value", ["https:", "https:/", "https:#x", "mailto:hello@example.com"]
+    "markup",
+    [
+        '<p title="https:">Hi</p>',
+        '<p title="https:/">Hi</p>',
+        '<p title="https:#x">Hi</p>',
+        '<p title="mailto:hello@example.com">Hi</p>',
+        '<div data="page/notes.txt">Hi</div>',
+        '<a href="mailto:hello@example.com">Hi</a>',
+        '<a href="#page/notes.txt">Hi</a>',
+        '<a href="/versions/v1.html">Hi</a>',
+        '<a href="https://example.com/page/notes.txt">Hi</a>',
+        '<iframe src="about:blank"></iframe>',
+    ],
 )
-def test_resource_collection_does_not_interpret_arbitrary_attributes_as_dependencies(
-    value,
-):
+def test_resource_collection_leaves_what_names_no_page_file(markup):
     from leaf.source.structure import SourceDocument
 
-    document = SourceDocument(f'<p title="{value}">Hi</p>')
+    document = SourceDocument(markup)
     assert not document.authoring.media_refs
     assert not document.authoring.resource_refs
 

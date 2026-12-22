@@ -1,63 +1,67 @@
 {
-  "lf-release-query-explorer": {
-    "description": "Filterable release query builder and result table synchronized with the enclosing playground's filters slice and limit.",
+  "lf-planet-explorer": {
+    "description": "Every planet of a `planet-catalogue` source, narrowed by filters that count what each would leave: ranges picked on their histograms, the star's color, how the planet was found and its name. A comment on a row names the planet as its `datum`. One on the planets showing names them by the filters that leave them, such as `size=0.8..1.25&star=red,orange&found=2020..` (a range's open end is left empty), or `all`; `page/planets.js` defines the fields and reads a spelling (`parse`, `read`). A link to `#<id>:<datum>` brings back those filters or that row. What the element holds is the frame that stands while the explorer loads.",
     "attributes": {
-      "properties": {},
-      "required": ["id"]
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "color": {
+          "description": "What the chart’s dots are colored by: `star`, the star’s color, which is the default, or `how`, the way the planet was found. The Star color list or the Found by list beside the chart then says what each color means.",
+          "enum": ["star", "how"]
+        },
+        "dots": {
+          "description": "How many times their usual size the chart’s dots are, from `0.1` to `9.9`, such as `2`.",
+          "type": "string",
+          "pattern": "^([1-9]([.][0-9]+)?|0[.][1-9][0-9]*)$"
+        },
+        "filters": {
+          "description": "The filters the page opens with, as conditions joined by `&amp;`, such as `distance=..50&amp;star=red,orange`. `size` and `light` (× Earth’s), `distance` (light-years), `orbit` (days) and `found` (the year) take `low..high`: from the low number up to the high one, which is itself left out, except that `found` takes in both years. Either number may be left out. `star` takes any of `red,orange,yellow,white,blue`, and `how` any of `dimmed,tugged,timed,pictured,other`. `name` takes part of a name and comes last. The reader can change these filters, and what they set stays until a revision changes this attribute.",
+          "type": "string",
+          "pattern": "^(?!&)(all|((^|&)(star=(red|orange|yellow|white|blue)(,(red|orange|yellow|white|blue))*|how=(dimmed|tugged|timed|pictured|other)(,(dimmed|tugged|timed|pictured|other))*|(size|light|distance|orbit|found)=([0-9]*[.]?[0-9]+)?[.][.]([0-9]*[.]?[0-9]+)?))*((^|&)name=[^&]+)?)$"
+        },
+        "labels": {
+          "description": "The planets to label with their names on the chart, spelled as in `filters`: `size=0.8..1.25&amp;light=0.25..1.6` names the twelve most like Earth, and `name=TRAPPIST-1` that star’s seven. A white ring marks each of them that the reader’s filters leave. Names go to the 40 nearest us, beside the dot or on a line from it, and a planet with no free space near it keeps only its ring.",
+          "type": "string",
+          "pattern": "^(?!&)(all|((^|&)(star=(red|orange|yellow|white|blue)(,(red|orange|yellow|white|blue))*|how=(dimmed|tugged|timed|pictured|other)(,(dimmed|tugged|timed|pictured|other))*|(size|light|distance|orbit|found)=([0-9]*[.]?[0-9]+)?[.][.]([0-9]*[.]?[0-9]+)?))*((^|&)name=[^&]+)?)$"
+        }
+      },
+      "required": ["id", "source"]
     },
-    "content": "empty"
+    "content": "markup",
+    "inputs": {
+      "catalogue": {
+        "contract": "planet-catalogue",
+        "source": "source",
+        "property": "catalogue"
+      }
+    },
+    "example": "<lf-planet-explorer id=\"planets\" source=\"planets\"></lf-planet-explorer>"
   },
   "$data": {
     "contracts": {
-      "data-explorer-values": {
-        "description": "The release query playground with one page-owned aggregate configuration.",
+      "planet-catalogue": {
+        "description": "The confirmed planets around other stars whose size, sunlight, distance, orbit and star are all known, nearest first, as `read` from the Encyclopaedia of exoplanetary systems on that day; `known` counts every confirmed planet it held. Each planet is its name; its size in Earth radii; 1 where that size is estimated from its mass, else 0; the sunlight it gets against Earth's; its distance in light-years; its orbit in days; the year it was found; its star's color (0 red, 1 orange, 2 yellow, 3 white, 4 blue); and how it was found (0 it dimmed its star, 1 it tugged its star, 2 timing, 3 a photograph, 4 another way).",
         "schema": {
           "type": "object",
           "properties": {
-            "limit": {
-              "type": "number",
-              "minimum": 1,
-              "maximum": 6
+            "read": {
+              "type": "string",
+              "format": "date"
             },
-            "filters": {
-              "type": "object",
-              "properties": {
-                "rows": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "pattern": "^filter-[1-9][0-9]*$"
-                      },
-                      "field": {
-                        "enum": ["region", "risk", "owner"]
-                      },
-                      "operator": {
-                        "enum": ["is", "above", "contains"]
-                      },
-                      "value": {
-                        "type": "string"
-                      }
-                    },
-                    "required": ["id", "field", "operator", "value"],
-                    "additionalProperties": false
-                  }
-                },
-                "order": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "pattern": "^filter-[1-9][0-9]*$"
-                  }
-                }
-              },
-              "required": ["rows", "order"],
-              "additionalProperties": false
+            "known": {
+              "type": "integer"
+            },
+            "planets": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 9,
+                "maxItems": 9
+              }
             }
           },
-          "required": ["limit", "filters"],
+          "required": ["read", "known", "planets"],
           "additionalProperties": false
         }
       }

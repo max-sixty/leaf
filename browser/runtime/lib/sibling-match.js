@@ -5,8 +5,14 @@
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 
 /** A node; a `key` equal for two that are the same, an element's `id` or else all it
- *  holds; and its `kind`, which it shares with a rewrite of it, or null where only an
- *  equal key makes two the same (`elementKind`). */
+ *  holds; its `kind`, which it shares with a rewrite of it, or null where only an
+ *  equal key makes two the same (`elementKind`); and its `signs`, any of which says two
+ *  are the same where their keys differ, as they do once a save names one. */
+
+
+
+
+
 
 
 const PRESSED_OR_FILLED = new Set(["a", "button", "input", "select", "textarea"]);
@@ -26,9 +32,9 @@ export const elementKind = (
     : tag;
 
 /** Each node of `wanted` with the node of `held` it stands for. A key that each list
- *  holds once pairs wherever it moved. Between those pairs, equal keys pair in order. In
- *  each gap still left, siblings of one kind pair first with first, so a rewrite never
- *  takes the node of a sibling beyond one that didn't change. */
+ *  holds once pairs wherever it moved, and then so does a sign. Between those pairs, equal
+ *  keys pair in order. In each gap still left, siblings of one kind pair first with first,
+ *  so a rewrite never takes the node of a sibling beyond one that didn't change. */
 export function matchSiblings   (
   held                       ,
   wanted                       ,
@@ -70,20 +76,35 @@ export function matchSiblings   (
     }
   };
 
-  const single = singles(held);
-  for (const [key, to] of singles(wanted)) {
-    const from = single.get(key);
-    if (from && to) pair(from, to);
+  for (const marks of [
+    ({ key }            ) => [key],
+    ({ signs }            ) => signs?.() ?? [],
+  ]) {
+    const single = singles(
+      held.filter(({ node }) => !taken.has(node)),
+      marks,
+    );
+    for (const [mark, to] of singles(
+      wanted.filter(({ node }) => !matches.has(node)),
+      marks,
+    )) {
+      const from = single.get(mark);
+      if (from && to && !taken.has(from.node) && !matches.has(to.node)) pair(from, to);
+    }
   }
   align(held, wanted, [({ node }) => matches.get(node) ?? node, ({ key }) => key]);
   return matches;
 }
 
-/** Each key `list` holds, with its sibling, or null where several share it. */
-function singles   (list                       ) {
+/** Each mark `list` holds, with its sibling, or null where several share it. */
+function singles   (
+  list                       ,
+  marks                                            ,
+) {
   const found = new Map                           ();
   for (const sibling of list)
-    found.set(sibling.key, found.has(sibling.key) ? null : sibling);
+    for (const mark of marks(sibling))
+      found.set(mark, found.has(mark) ? null : sibling);
   return found;
 }
 

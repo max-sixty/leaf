@@ -1,12 +1,12 @@
 /* A chart is Plot's drawing, and the page dresses it the way it dresses its own text.
  * Plot writes its axes, ticks and legends in `currentColor`, and its series take the
  * author's `var(--lf-series-N)`, so the whole chart is painted by the page's cascade and a
- * scheme flipped mid-read repaints it. The face is the fine font (base.css), whose 10px
- * is the size Plot lays its axes out for: at the theme's 11.5px an axis label lands
- * on the tick beside it. Plot writes its face as attributes, which any rule here
- * outranks; the same adapter below supplies the legend face. */
+ * scheme flipped mid-read repaints it. The face is the small font, the legend's size.
+ * Plot lays its axes out for 10px words, and at 12px the y axis's title reaches the tick
+ * label below it. Plot writes its face as attributes, which any rule here outranks; the
+ * same adapter below supplies the legend face. */
 lf-chart .lf-chart-drawing {
-  font: var(--lf-font-fine);
+  font: var(--lf-font-small);
   color: var(--lf-muted);
 }
 /* Where the runtime runs, the chart's box holds the height it will draw at, its
@@ -18,6 +18,7 @@ lf-chart .lf-chart-drawing {
   html[data-lf-interactive]
     lf-chart:not(:has(> .lf-chart-drawing:not(:empty), > .lf-error)) {
     box-sizing: border-box;
+    block-size: 400px;
     block-size: attr(data-height px, 400px);
     overflow: clip;
   }
@@ -40,6 +41,12 @@ lf-chart .lf-chart-drawing svg {
   display: block;
   font: inherit;
   height: attr(height px, auto);
+}
+html:not([data-lf-interactive]) lf-chart .lf-chart-drawing {
+  block-size: auto !important;
+  & svg {
+    height: auto;
+  }
 }
 lf-chart .lf-chart-drawing svg[role="img"] {
   --plot-background: var(--lf-ground);

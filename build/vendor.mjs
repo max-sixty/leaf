@@ -947,49 +947,56 @@ const bundles = {
       {
         file: /@observablehq\/plot\/dist\/plot\.js$/,
         edit: (source) =>
-          seam(
-            seam(
-              seam(
-                seam(
-                  source,
-                  "\nfunction getSourceChannels(channels, scales) {",
-                  "\nexport function getSourceChannels(channels, scales) {",
-                  "Plot tip sources",
-                ),
-                "\nfunction* formatChannels(i, index, channels, scales, values) {",
-                "\nexport function* formatChannels(i, index, channels, scales, values) {",
-                "Plot tip rows",
-              ),
-              // Categorical color scales up to `$series.steps` default to Leaf's theme
-              // series tokens; larger domains keep Plot's 10-color palette so categories
-              // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
-              // continuous scales keep Plot's own defaults.
+          [
+            [
+              '  const valueType = typeof value;\n  return valueType === "string"',
+              `  const valueType = typeof value;
+  const has = (row) => typeof row !== "object" || row === null || Array.isArray(row) || value in row || value in Object(row.properties);
+  if (valueType === "string" && Array.isArray(data) && data.length && !data.some(has))
+    throw new Error(\`a mark reads "\${value}", a column no row has. The rows have \${Object.keys({ ...data[0], ...data[0].properties }).join(", ")}\`);
+  return valueType === "string"`,
+              "Plot column no row has",
+            ],
+            [
+              'labelAnchor ?? (scale.bandwidth ? "center" : "top")',
+              'labelAnchor ?? "top"',
+              "Plot vertical axis title default",
+            ],
+            [
+              "\nfunction getSourceChannels(channels, scales) {",
+              "\nexport function getSourceChannels(channels, scales) {",
+              "Plot tip sources",
+            ],
+            [
+              "\nfunction* formatChannels(i, index, channels, scales, values) {",
+              "\nexport function* formatChannels(i, index, channels, scales, values) {",
+              "Plot tip rows",
+            ],
+            // Categorical color scales up to `$series.steps` default to Leaf's theme
+            // series tokens; larger domains keep Plot's 10-color palette so categories
+            // past `$series.steps` do not silently repeat colors. Ordinal, boolean, and
+            // continuous scales keep Plot's own defaults.
+            [
               '    if (scheme === undefined && range === undefined) {\n      scheme = type === "ordinal" ? "turbo" : "observable10";\n    }',
               `    if (scheme === undefined && range === undefined) {\n      if (type === "ordinal") scheme = "turbo";\n      else {\n        const leafSeries = ${JSON.stringify(seriesColors())};\n        range = (d) => d.length <= leafSeries.length ? leafSeries : ordinalScheme("observable10");\n      }\n    }`,
               "Plot categorical color default",
-            ),
-            // Plot's 30px default horizontal-axis margin puts the tick baseline 16.1px
-            // and the axis-label baseline 27px from the frame (10.9px apart). That is
-            // shorter than 10px `system-ui`'s font box (12px in Chromium, 13px in
-            // Firefox), crowding descenders and exceeding `coveredWords`'s 2px slack in
-            // Firefox. Give `x` and `fx` axes 40px when no margin is specified unless
-            // `label: null` (matching Plot's label-mark guard, since `axisKx` runs
-            // before inferred labels resolve). `label: null` stays at 30px; explicit
-            // margins and `labelOffset` values are kept.
-            "    margin,\n" +
-              '    marginTop = margin === undefined ? (anchor === "top" ? 30 : 0) : margin,\n' +
-              "    marginRight = margin === undefined ? 20 : margin,\n" +
-              '    marginBottom = margin === undefined ? (anchor === "bottom" ? 30 : 0) : margin,\n' +
-              "    marginLeft = margin === undefined ? 20 : margin,\n" +
-              "    label,",
-            "    label,\n" +
+            ],
+            [
               "    margin,\n" +
-              '    marginTop = margin === undefined ? (anchor === "top" ? (label === null ? 30 : 40) : 0) : margin,\n' +
-              "    marginRight = margin === undefined ? 20 : margin,\n" +
-              '    marginBottom = margin === undefined ? (anchor === "bottom" ? (label === null ? 30 : 40) : 0) : margin,\n' +
-              "    marginLeft = margin === undefined ? 20 : margin,",
-            "Plot horizontal axis margin default",
-          ),
+                '    marginTop = margin === undefined ? (anchor === "top" ? 30 : 0) : margin,\n' +
+                "    marginRight = margin === undefined ? 20 : margin,\n" +
+                '    marginBottom = margin === undefined ? (anchor === "bottom" ? 30 : 0) : margin,\n' +
+                "    marginLeft = margin === undefined ? 20 : margin,\n" +
+                "    label,",
+              "    label,\n" +
+                "    margin,\n" +
+                '    marginTop = margin === undefined ? (anchor === "top" ? (label === null ? 30 : 44) : 0) : margin,\n' +
+                "    marginRight = margin === undefined ? 20 : margin,\n" +
+                '    marginBottom = margin === undefined ? (anchor === "bottom" ? (label === null ? 30 : 44) : 0) : margin,\n' +
+                "    marginLeft = margin === undefined ? 20 : margin,",
+              "Plot horizontal axis margin default",
+            ],
+          ].reduce((text, edit) => seam(text, ...edit), source),
       },
     ],
     banner: {
@@ -1150,14 +1157,23 @@ const bundles = {
         // field breaks the tree's role for assistive technology. The role moves to
         // the scroller, which holds only the rows; the root keeps the keys and the
         // layout, which `style.js`'s seam below moves with it.
+        //
+        // A press elsewhere on the page blurs the search, which closes. Trees still
+        // counts itself the focus's owner then, so its next draw takes the focus back to
+        // a row: the page scrolls to the tree and the press lands on nothing.
         edit: (source) =>
           seam(
             seam(
               seam(
-                source,
-                "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
-                "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
-                "Trees viewport clamp",
+                seam(
+                  source,
+                  "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
+                  "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
+                  "Trees viewport clamp",
+                ),
+                'onBlur: () => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n',
+                'onBlur: (event) => {\n\t\t\t\t\t\tif (searchBlurBehavior === "keep" || searchBlurBehavior === "retain" && !searchInputUserInteractedRef.current) return;\n\t\t\t\t\t\tif (!rootRef.current?.contains(event.relatedTarget)) domFocusOwnerRef.current = false;\n',
+                "Trees search blur",
               ),
               '\t\trole: "tree",\n\t\ttabIndex: -1,',
               "\t\ttabIndex: -1,",

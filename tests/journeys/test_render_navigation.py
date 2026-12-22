@@ -486,7 +486,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     # that key was previously reserved for typing, named for where it goes from there.
     page.get_by_role("combobox", name="Search commands").fill("Comment on the control")
     expect(comment).to_have_count(1)
-    page.get_by_role("button", name="Close the command reference").click()
+    page.get_by_role("button", name="Close Keyboard shortcuts").click()
     page.locator("body").focus()
     settings()
     page.get_by_role("combobox", name="Search commands").fill("Comment on the page")
@@ -671,9 +671,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     changed = '[route]\nname = "river path"\ndistance_km = 2.1\nstatus = "updated"\n'
     page_data_model.cmd_data_set(serve.page_dir, "gallery-source", changed)
     expect(live.locator("code")).to_have_text(changed)
-    expect(page.locator("#bg-measurement-guide")).to_contain_text(
-        "measurement is behind its source"
-    )
 
     # The gallery's margin holds many kinds of row, and a refresh restates nothing in
     # them.

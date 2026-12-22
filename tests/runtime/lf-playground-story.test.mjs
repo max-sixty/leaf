@@ -93,14 +93,14 @@ const command = (s, name) => {
   return pending.command;
 };
 
-test("an edit is recorded once input pauses, as one tune of the whole configuration", () =>
+test("an edit is recorded once input pauses, as one tune of what the user set", () =>
   story(verbs(), (s) => {
     s.send(Message.Edited({ name: "title", value: "Ridge note" }));
     assert.deepEqual(s.model.retained, { title: true });
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
       verb: "tune",
-      detail: { values: { title: "Ridge note", tone: "quiet" } },
+      detail: { values: { title: "Ridge note" } },
       says: "Changed the playground's settings",
     });
     assert.deepEqual(s.model.retained, { title: false });
@@ -131,6 +131,29 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.equal(command(s, "leaf/RecordAction").args.verb, "tune");
   }));
+
+test("Reset while no tune can be recorded holds only what the record has to let go of", () => {
+  const tune = { title: "Ridge note" };
+  return story(verbs({ tune, available: false }), (s) => {
+    s.send(Message.Edited({ name: "tone", value: "bold" }));
+    settleKept(s);
+    s.send(Message.Reset());
+    assert.deepEqual(command(s, "leaf/Kept.set").args.value, { title: "Field note" });
+    settleKept(s);
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune }),
+      children: parseChildren(`
+        <aside><input name="title" value="Scree note"><input name="tone" value="calm"></aside>
+        <lf-playground-output>Build it.</lf-playground-output>`),
+    }));
+    s.send(Message.ReadTune());
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "calm" });
+    settleKept(s);
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, { values: {} });
+  });
+});
 
 test("a preset pressed while no tune can be recorded is recorded once one can", () =>
   Effect.gen(function* () {
@@ -272,12 +295,7 @@ test("a preset applies fields and declared slices in one tune step and refuses u
     settleKept(s);
     s.send(Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
-      values: {
-        title: "Field note",
-        tone: "bold",
-        limit: 10,
-        filters: { level: "error" },
-      },
+      values: { tone: "bold", filters: { level: "error" } },
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -381,14 +399,12 @@ test("Revert restores the recorded choice without a redundant tune when the edit
     }),
     (s) => {
       s.send(Message.ReadInstruction({ text: "Draft instruction." }));
-      s.send(Message.Blanked({ name: "title" }));
       s.send(Message.Revert());
       assert.deepEqual(s.model.values, recorded);
-      assert.deepEqual(s.model.blank, []);
       assert.equal(s.model.authoredInstruction, "Build it.");
       assert.deepEqual(command(s, "leaf/RecordAction").args, {
         verb: "tune",
-        detail: { values: recorded },
+        detail: { values: { tone: "bold" } },
         says: "Changed the playground's settings",
       });
       assert.ok(names(s).includes("PlaygroundFocusSubmit"));
@@ -560,9 +576,10 @@ test("required submitted fields disable submission until filled, while dialog fi
     );
     settle(s);
 
-    s.send(Message.Blanked({ name: "limit" }));
+    edit("limit", null);
     s.send(Message.Choose());
     assert.ok(!names(s).includes("leaf/RecordAction"));
+    settle(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
   // Undoing an already-recorded choice stays allowed even if a required field is empty.
@@ -646,6 +663,59 @@ test("revising authored field defaults refreshes untouched values while keeping 
   });
 });
 
+test("the record holds what the user set, so the other fields follow the author", () =>
+  story(verbs({ tune: { title: "Ridge note", later: 3 } }), (s) => {
+    const author = (title, tone) => {
+      s.props((current) => ({
+        ...current,
+        children: parseChildren(`
+          <aside><input name="title" value="${title}"><input name="tone" value="${tone}"></aside>
+          <lf-playground-output>Build it.</lf-playground-output>`),
+      }));
+      s.send(Message.ReadTune());
+    };
+    const edit = (...edits) => {
+      for (const [name, value] of edits) {
+        s.send(Message.Edited({ name, value }));
+        settleKept(s);
+      }
+      s.resolve(command(s, "PlaygroundPause"), Message.Ended());
+      return recorded();
+    };
+    const recorded = () => {
+      const tune = command(s, "leaf/RecordAction");
+      const { values } = tune.args.detail;
+      s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
+      s.resolve(tune, "admitted");
+      settleKept(s);
+      return values;
+    };
+    author("Ridge note", "loud");
+    assert.deepEqual(s.model.values, { title: "Ridge note", tone: "loud" });
+    // The title stays the user's though the author now writes the same words, and a slice
+    // whose child has yet to mount stays in the record.
+    assert.deepEqual(edit(["tone", "bold"]), {
+      title: "Ridge note",
+      tone: "bold",
+      later: 3,
+    });
+    author("Scree note", "calm");
+    assert.deepEqual(s.model.values, { title: "Ridge note", tone: "bold" });
+    // Put back to the author's values, they are the author's again.
+    assert.deepEqual(edit(["title", "Scree note"], ["tone", "calm"]), { later: 3 });
+    assert.deepEqual(s.model.retained, {});
+    author("Fell note", "quiet");
+    assert.deepEqual(s.model.values, { title: "Fell note", tone: "quiet" });
+    // Reset gives back every field, one whose value the author has since taken included.
+    assert.deepEqual(edit(["title", "Ridge note"]), { title: "Ridge note", later: 3 });
+    author("Ridge note", "quiet");
+    s.send(Message.Reset());
+    assert.deepEqual(recorded(), {});
+    assert.deepEqual(s.model.retained, {});
+    author("Scree note", "quiet");
+    assert.deepEqual(s.model.values, { title: "Scree note", tone: "quiet" });
+  }));
+
 test("explore mode refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {
     const fields = (title, tone, note) =>
@@ -664,13 +734,16 @@ test("explore mode refreshes untouched field defaults and drops removed select o
       attrs: { id: "settings", explore: "" },
     });
     s.send(Message.Edited({ name: "tone", value: "bold" }));
+    settleKept(s);
     s.send(Message.Edited({ name: "note", value: "My note" }));
+    settleKept(s);
     const revise = (tone) => {
       s.props((current) => ({
         ...current,
         children: fields("Revised note", tone, "Changed default"),
       }));
       s.send(Message.ReadTune());
+      settleKept(s);
     };
     revise("bold");
     assert.deepEqual(s.model.values, {
@@ -691,3 +764,110 @@ test("explore mode refreshes untouched field defaults and drops removed select o
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("an explorer keeps what the user set, records none of it, and lets go of what they put back or reset", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(
+        verbs(),
+        parseChildren(`
+          <aside>
+            <input name="title" value="Field note">
+            <input name="tone" value="quiet">
+          </aside>
+          <lf-playground-preset id="loud" label="Loud">
+            <lf-playground-setting for="tone" value="loud"></lf-playground-setting>
+          </lf-playground-preset>
+        `),
+      ),
+      attrs: { id: "settings", explore: "" },
+    });
+    // What the tab keeps once the gesture that `message` starts has ended.
+    let unsent;
+    const keptAfter = (message) => {
+      for (const each of [message, Message.ReadTune(), Message.Ended()]) {
+        s.send(each);
+        for (const { command } of s.pending)
+          if (command.name === "leaf/Kept.set") unsent = command.args.value;
+        settleKept(s);
+        s.props((current) => ({ ...current, kept: { unsent } }));
+      }
+      return unsent;
+    };
+    const edit = (value) => Message.Edited({ name: "title", value });
+    assert.deepEqual(keptAfter(edit("Ridge note")), { title: "Ridge note" });
+    assert.deepEqual(keptAfter(Message.PressedPreset({ index: 0 })), {
+      title: "Ridge note",
+      tone: "loud",
+    });
+    assert.deepEqual(keptAfter(edit("Field note")), { tone: "loud" });
+    assert.equal(keptAfter(Message.Reset()), undefined);
+    assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+for (const explore of [true, false])
+  test(`a Scene control keeps what the user set, and none of it is recorded, ${explore ? "in an explorer" : "in a playground that sends"}`, () =>
+    Effect.gen(function* () {
+      const children = (zoom) =>
+        parseChildren(`
+          <form method="dialog">
+            <select name="theme"><option>light</option><option>dark</option></select>
+            <input type="number" name="zoom" value="${zoom}">
+            <input name="gone" value="">
+          </form>
+          <aside><input name="title" value="Field note"></aside>
+          <lf-playground-output>Build it.</lf-playground-output>
+        `);
+      const s = yield* Story.make(Playground, {
+        ...props(verbs(), children("100")),
+        attrs: { id: "settings", ...(explore && { explore: "" }) },
+        kept: { unsent: { "scene:theme": "dark", "scene:retired": "Words" } },
+      });
+      assert.deepEqual(s.model.localValues, { theme: "dark" });
+      assert.deepEqual(s.model.pending, {});
+      s.send(Message.EditedLocal({ name: "zoom", value: 50 }));
+      const unsent = { "scene:theme": "dark", "scene:zoom": 50 };
+      assert.deepEqual(command(s, "leaf/Kept.set").args.value, unsent);
+      settleKept(s);
+      s.props((current) => ({ ...current, kept: { unsent } }));
+      s.send(Message.ReadTune());
+      s.send(Message.Ended());
+      s.send(Message.Reset());
+      assert.ok(!names(s).includes("leaf/RecordAction"));
+      assert.deepEqual(s.model.localValues, { theme: "dark", zoom: 50 });
+      // The author writes the zoom the user set, so it is the author's from here on.
+      s.props((current) => ({ ...current, children: children("50") }));
+      s.send(Message.ReadTune());
+      assert.deepEqual(command(s, "leaf/Kept.set").args.value, {
+        "scene:theme": "dark",
+      });
+      settle(s);
+    }).pipe(Effect.scoped, Effect.runSync));
+
+for (const explore of [true, false])
+  test(`kept edits return to the fields that still take them ${explore ? "in an explorer" : "in a playground that sends"}`, () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(Playground, {
+        ...props(
+          verbs(),
+          parseChildren(`
+            <aside>
+              <input name="title" value="Revised note">
+              <select name="tone"><option>calm</option><option>quiet</option></select>
+              <input name="size" value="8">
+            </aside>
+            <lf-playground-output>Build it.</lf-playground-output>
+          `),
+        ),
+        attrs: { id: "settings", ...(explore && { explore: "" }) },
+        kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
+      });
+      assert.deepEqual(s.model.values, {
+        title: "Ridge note",
+        tone: "calm",
+        size: "8",
+      });
+      settle(s);
+    }).pipe(Effect.scoped, Effect.runSync));

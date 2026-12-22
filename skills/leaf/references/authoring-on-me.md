@@ -8,6 +8,9 @@ agent's own list.
 
 ## What a question holds
 
+Ask about outcomes the user would notice, steps that can't be undone, and what only they
+know or can permit. Settle the rest yourself, and say what you chose.
+
 Make each question self-contained, so the user can decide from it alone, without
 recalling the conversation or reading your notes. Say why the choice arises, what each
 option leads to in a case the user can picture, and what each costs, including the one
@@ -15,6 +18,11 @@ you recommend, so they could reach your recommendation or turn it down for reaso
 question gives. Find out what an option does before asking. Beside each pull request,
 issue, or commit the question mentions, describe what it does in words the user uses:
 title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
+
+Say above the options what you will do once the user answers, so they can tell before
+pressing whether a pick starts work, and how far that work goes: “Once you pick, I'll make
+the change with its tests and leave it uncommitted”, or “Your pick settles the design; the
+code stays as it is until you ask for the change”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep

@@ -1687,15 +1687,18 @@ export const Playground = Html.component({
     const standing = interactive ? standingChoice(props, model, forms) : null;
     const chosen = standing?.chosen ?? false;
     // A copy with nobody to send to says so on the button, where a finger reads it too.
-    const refused = choose?.unavailable ? `Can’t send: ${choose.unavailable}` : null;
+    const refused = choose?.unavailable
+      ? chosen
+        ? `Sent to ${agent}`
+        : `Can’t send: ${choose.unavailable}`
+      : null;
     const saysOn = (node                           ) =>
-      refused && !chosen
-        ? refused
-        : !standing || node !== standing.button
-          ? null
-          : chosen
-            ? UNDO_SEND
-            : SEND_CHANGES;
+      refused ??
+      (!standing || node !== standing.button
+        ? null
+        : chosen
+          ? UNDO_SEND
+          : SEND_CHANGES);
     const ready = (said               ) =>
       Boolean(said === UNDO_SEND ? choose?.undoable : choose?.available);
     const [first] = submits;

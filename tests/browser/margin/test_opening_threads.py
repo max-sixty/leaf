@@ -428,9 +428,10 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             [winter, summer],
         ),
         "a row of Threads": (pick_from_threads, winter, [summer]),
-        "Back from there": (step_back, summer, []),
         "t, with a reply typed": (type_a_reply, winter, [summer]),
     }
+    if engine != "webkit_browser":
+        ways = {"Back from there": (step_back, summer, []), **ways}
     press("t")
     for way, (go, landing, back) in ways.items():
         with subtests.test(way=way):

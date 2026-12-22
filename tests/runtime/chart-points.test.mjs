@@ -127,6 +127,46 @@ test("a point shows Plot's rows in their original order and format", () => {
   });
 });
 
+test("a value whose column a chart doesn't know is said without Plot's name for it", () => {
+  const rows = [{ day: "Mon", queue: "sorting", team: "blue team", minutes: 8 }];
+  /** @param {any} marks @param {any} [options] */
+  const only = (marks, options) => lines(read({ ...options, marks }).points[0] ?? null);
+  const hidden = { fy: { label: null }, color: { label: null } };
+  assert.deepEqual(
+    only([Plot.barX(rows, { x: "minutes", y: "day", fy: "queue" })], hidden),
+    ["minutes 8", "day Mon", "sorting"],
+  );
+  assert.deepEqual(only([Plot.barX(rows, { x: "minutes", y: "day", fy: "queue" })]), [
+    "minutes 8",
+    "day Mon",
+    "queue sorting",
+  ]);
+  // Values read by functions name no column. The axes keep the names readers know them
+  // by, and a channel the author named keeps that name.
+  const dot = Plot.dot(rows, {
+    x: /** @param {any} d */ (d) => d.day,
+    y: /** @param {any} d */ (d) => d.minutes,
+    fx: /** @param {any} d */ (d) => d.queue,
+    r: /** @param {any} d */ (d) => d.minutes,
+    fill: /** @param {any} d */ (d) => d.team,
+    channels: { note: /** @param {any} d */ (d) => d.team },
+  });
+  const [point] = read({ marks: [dot] }).points;
+  assert.ok(point);
+  assert.deepEqual([...(lines(point) ?? [])].sort(), [
+    "8",
+    "blue team",
+    "note blue team",
+    "sorting",
+    "x Mon",
+    "y 8",
+  ]);
+  assert.equal(
+    datumWords(datumOf(point)),
+    "sorting, blue team, note blue team, x Mon, y 8, 8",
+  );
+});
+
 test("a chart's data marks say their values unless the author picks others", () => {
   const rows = [
     { x: 1, y: 2 },
@@ -662,7 +702,7 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumPoint(line, datumOf(moment)), moment);
   assert.equal(
     datumWords(datumOf(day)),
-    "stroke back end; ops, x 2026-05-04, y 31, z back end; ops",
+    "back end; ops, x 2026-05-04, y 31",
   );
   // A channel an author names with a space keeps the token one token.
   const named = read({

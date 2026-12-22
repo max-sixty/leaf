@@ -85,7 +85,7 @@ import tempfile
 import time
 from typing import NoReturn
 
-from leaf.base.claims import held_claims
+from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -96,7 +96,7 @@ from leaf.base.leases import (
 from leaf.base.loaded_copy import CopyReplaced
 from leaf.base.machine import settings_path, user_instructions
 from leaf.base.page_memory import memory_of
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import SKILL_FILE
 from leaf.base.sessions import (
     advance_turn,
@@ -116,7 +116,7 @@ from leaf.base.state import (
     still_named,
 )
 from leaf.log.observation_log import record_follower
-from leaf.records.transaction import held_pages
+from leaf.records.transaction import held_pages, reading_page
 
 
 def cmd_hook(
@@ -537,7 +537,7 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
     from leaf.source.page_inputs import page_reading
 
     try:
-        with reading_page():
+        with reading_page(page_dir):
             stamp = page_reading(page_dir)
             kept = looked.get(page_dir)
             if kept is not None and kept[0] == stamp:
@@ -624,7 +624,9 @@ def main(
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    unclaimed = if_claimed and (not sid or not held_claims(sid))
+    unclaimed = if_claimed and not (
+        sid and (held_claims(sid) or pages_at_another_shape(sid))
+    )
     if unclaimed and (watch or pages or fork):
         return
     if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:

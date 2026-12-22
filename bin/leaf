@@ -96,7 +96,7 @@ if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
 fi
 uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
 if [ -z "$uv" ]; then
-    why="Leaf needs uv and can't find it. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    why="Leaf needs uv, which isn't in ~/.local/bin or on the PATH your agent started with. This installs it in ~/.local/bin: curl -LsSf https://astral.sh/uv/install.sh | sh"
     case "$*" in
     "hook --harness codex"*)
         case "$(cat)" in

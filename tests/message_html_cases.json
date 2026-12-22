@@ -126,5 +126,11 @@
     "html": false,
     "elements": ["ul", "li", "li", "p", "blockquote", "ul", "li", "p"],
     "words": "- one 2. two after quoted reply"
+  },
+  {
+    "source": "__init__, __context__ and __cause__, a__b__c, __two words__, ___all___, **bold**, _one_",
+    "html": false,
+    "elements": ["p", "strong", "em"],
+    "words": "__init__, __context__ and __cause__, a__b__c, __two words__, ___all___, bold, one"
   }
 ]

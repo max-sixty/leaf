@@ -295,18 +295,23 @@ installing a new version of Leaf never frees a page by accident:
 
 - After a change to the lifecycle's shape, the session's next prompt starts a generation
   and serves its pages again.
-- After a change to the claim's shape, the session has no claim the new Leaf can read,
-  so nothing moves its pages to the new copy. Their servers go on under the old one, and
-  their input waits until the session runs `leaf page claim` on each.
+- After a change to the claim's shape, the session's next prompt, such as the one its
+  older copy's watch wakes it with, takes its pages back and serves them again
+  (`reconnect.to_serve`). The session's own links to its pages say which it holds
+  (`claims.pages_at_another_shape`). It takes back no page that another session claimed
+  since. Where the links leave the holder in doubt, or the page's service record changed
+  shape too, the page's input waits for a `leaf page claim`. Where the page protocol moved too, the prompt tells the agent to run
+  that.
 - A session that ended under the older Leaf left that Leaf's records standing, so its
   pages stay held until an agent's session takes each over.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the others
 for the session until `/reload-plugins`, so that a broken launcher is reported once. A
 failure of the follower, the process that lists the session's pages above the prompt,
-does the same (`hooks/claude-code.ts`). A page whose log this Leaf can't read pauses
-nothing: the hooks and watch skip it, and the prompt hook names it to the agent
-(`refusals.PageUnreadable`).
+does the same (`hooks/claude-code.ts`). A page this Leaf can't read, for its log or for
+a package that broke, pauses nothing: the hooks and watch skip it, and the prompt hook
+names it to the agent (`refusals.PageUnreadable`). A `leaf wait` given that page, or left
+with no other, refuses with its repair.
 
 ### A session's files
 

@@ -14,7 +14,9 @@ that isn't here may still differ.
   its title can sit a line lower than the others'. In version 132 itself, pointing at a
   code block in a message shows no Copy button; Enter on the block copies it. Before
   version 137, a comment on words that run into or out of a formula or a file tree quotes
-  only the side the selection began on.
+  only the side the selection began on. Before version 161, a row that a widget moves can
+  stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
+  a shadow tree of its own.
 - **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
   single word. Comment boxes have no dictation. A thread card opened by a click shows no
   focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
@@ -35,8 +37,6 @@ that isn't here may still differ.
   someone commented on doesn't open their thread, which opens from its marker beside the
   words. A draft opens for editing with the caret at its end, not at the word you tapped.
   A button that a page wires to a widget by `command` does nothing, as in Chrome before 135.
-- **Safari 26.0 to 26.3, on a Mac or an iPhone.** The words in a thread, a comment box or
-  the box for another option stand against its left edge.
 - **Safari 18, on a Mac or an iPhone.** The same as before 26.2. The floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
   the heading below it, and a comment box opened from that button doesn't follow its
@@ -483,6 +483,36 @@ load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and ru
 `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
 closes once loading 256 sections costs no more CPU that way.
 
+### Four style rules Safari 26 loses
+
+Seen in Safari 26.5 on a Mac and an iPhone, and gone by 27.2. Together they drew every
+anchored comment box unstyled and as tall as the window, and took the padding from buttons.
+
+- **`@scope` skips an element with a shadow root**, its light children and what they
+  hold, and a scope whose own root has one. The chrome's private rules are nested in
+  `:where(.lf-chrome)` instead (`chrome.css`), which weighs the same. A scope that no
+  such element stands in works, so the reading faces keep theirs. So does a package's
+  `chrome.css`, since only a scope keeps `body:has(&)` off the page. In Safari 26 its
+  rules therefore miss a text field, which still inherits the tokens they set.
+- **`revert-layer` drops a logical shorthand that holds a `var()`**, such as
+  `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
+  guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
+  for it write the longhands.
+- **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
+  window**, from Safari 18.2. The anchored comment box is a flex column
+  (`annotation-chrome.css`).
+- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. A message's gaps
+  are spelled out by count instead (`rendered.css`), and a block's anchor name is written
+  into its style (`records/block-controls.ts`).
+
+A page's own sheet meets the first too: its `@scope` rules miss a Leaf widget that has a
+shadow root and what stands inside one.
+
+Recheck each on a plain page: a rule in `@scope` for a custom element with a shadow root
+beside one without; `all: revert-layer` over a layered `padding-block: var(--x)`;
+`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`; and
+`CSS.supports("margin-top", "calc(attr(data-x type(<integer>), 0) * 1px)")`.
+
 ## Focus, keys and selection
 
 ### Composed ranges in Safari 18 and in Chrome before 137
@@ -494,7 +524,7 @@ takes them as plain arguments and throws at the options. Chrome has no such call
 the edge of the tree the selection began in, though Chrome paints both sides. Delete
 each form once the browsers that need it are below the versions at the top of this file.
 
-### What Safari lacks before 18, 18.2, 26, 26.2, 26.4 and 27.3
+### What Safari lacks before 18, 18.2, 26, 26.2 and 27.3
 
 - **Before 18**, `URL.parse`, by which Leaf reads every link, so `prepaint.ts` turns the
   browser away.
@@ -507,10 +537,6 @@ each form once the browsers that need it are below the versions at the top of th
   no `window.navigation` keeps no place in its history entries, as a sandboxed sample's
   page does (`browser/runtime/records/history.ts`). Where the caret can't be read, a press
   on words names their element.
-- **From 26.0, before 26.4**, `all: revert-layer` (`chrome-guard.css`) drops a lower
-  layer's `padding-inline` where a `var()` gives one of two values. Left as it is.
-- **In 18.2 and 26.0**, a `1fr` row in a positioned box grows to the box's `max-height`,
-  so the comment box caps its row by `fit-content()` (`annotation-chrome.css`).
 
 `test_an_older_safari_answers_comments_and_hears_back` takes away what 18 lacks. Safari
 18.6 last did the whole job on December 22, 2026, on an iPhone simulator.
@@ -671,7 +697,7 @@ dragging pointer back to its card's grip after each move (`lf-board.ts`, `KeepPo
 Recheck: `test_dragging_a_card_from_far_down_a_board_holds_the_page_still` passes in
 WebKit without `KeepPointer`.
 
-Chromium has two gaps of its own after such a move. `:hover` can stay on the ancestors a
+Chromium has gaps of its own after such a move. `:hover` can stay on the ancestors a
 node moved away from until the pointer crosses them again, which `leaf-dev probe` and
 `stills` correct for (`catch_up_hover`). Chromium 153 also left a focused node that
 moved through a hidden parent unmatched by `:focus-within` (October 12, 2026), so a
@@ -685,6 +711,24 @@ pointer moves it to another column (`lf-board.ts`, `LeaveCards`). Recheck: on a 
 60 paragraphs scrolled to 3,750px, move the paragraph whose button has focus to the top
 of the page; the gap closes once the page stays. `LeaveCards` stays even then, since the
 board itself brings a moved card that holds focus into view.
+
+Chromium before 161.0.8208 lays a moved row out in its old place, and in builds that
+check the layout tree, such as Linux Chromium, ends the tab. It does so when `moveBefore`
+moves the row while a shadow tree inside the row has a sheet of its own and is owed a
+style update, and the page's CSS holds a sibling rule ending in `*`, as Leaf's sheets do.
+A folded `<details>` puts off its contents' style updates until it opens, so a folded row
+restyled at any time before the move is enough. Leaf keeps `<lf-age>`'s tree free of
+sheets for this, and the age's `white-space` stands on its host
+(`browser/styles/components/surfaces.css`). A row that holds a widget's shadow stage,
+which carries Leaf's shadow sheets, or an author's element whose tree has a sheet, still
+meets the fault until Chrome 161. Recheck in Chromium 160 (build 1259) and in 161.0.8208
+or later with `test_a_folded_row_holding_an_age_stands_where_a_move_puts_it`, after
+giving the age a sheet again (`shadow: { styles: [":host { white-space: nowrap; }"] }` in
+`browser/runtime/age.ts`): Chromium 160 lays the moved row out third. Without Leaf, the
+same shows on a page whose CSS holds `i + * { color: red }`, with a list of folded
+`<details>` rows, each holding an element whose shadow tree has `<style>:host {
+white-space: nowrap }</style>`: restyle a paragraph in one folded row and `moveBefore`
+the row to the top in the same task.
 
 ### Clearing a shadow host unloads its frames in WebKit
 

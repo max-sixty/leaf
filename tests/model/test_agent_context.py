@@ -193,10 +193,7 @@ def _measure_envelope(
     """Build a real delivery envelope for `batch_events` on `page` and measure
     its serialized size (exact `json_block.json_block`) broken down by section."""
     with transaction_model.PageTransaction(page) as txn:
-        raw_batch = delivery_model.batch_data(page, txn, batch_events)
-    captured = delivery_model.handled(
-        raw_batch, delivery_model._registry(page), delivery_id, 0
-    )
+        captured = delivery_model.batch_data(page, txn, batch_events)
     env = delivery_model.DELIVERY.stored(
         delivery_model.envelope(delivery_id, 1790096400.0, [captured])
     )

@@ -970,53 +970,115 @@ def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
     )
 
 
-def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
-    """A strip whose names outrun its one row scrolls them sideways, and keeps the open
-    tab in the row and clear of the press at either edge: when the window narrows under
-    it, and when a walk opens another tab, the tab already open included. The press
-    stands at the strip's edge, so no name shows unfaded beside it. A side list instead
-    collapses to its thin-width queue bar and keeps its selected tab in view when the
-    drawer opens."""
+def test_a_tab_strip_shows_every_name_and_sticks_while_they_fit_one_row(browser, serve):
+    """Names that outrun a strip's row wrap onto more rows, so every one shows, and the
+    arrows walk them in order across the rows, right to left too. A strip of one row
+    sticks over the panel it names and a wrapped one scrolls away, so a strip inside the
+    panel sticks under the first and at the window's top without it."""
 
-    def views(key, summary):
+    def views(key):
         return "".join(
-            f'<lf-tab id="{key}-{i}" label="View {key} {i}"'
-            + (f' summary="sev {i} · suggested fix"' if summary else "")
-            + f'><p id="{key}-words-{i}">View {key} {i}.</p></lf-tab>'
-            for i in range(12)
+            f'<lf-tab id="{key}-{i}" label="View {key} {i}">'
+            f'<lf-tabs id="{key}-{i}-inner"><lf-tab id="{key}-{i}-a" label="A">'
+            f'<div style="height:1600px"><p id="{key}-words-{i}">View {key} {i}.</p>'
+            f'</div></lf-tab><lf-tab id="{key}-{i}-b" label="B"><p>B</p></lf-tab>'
+            "</lf-tabs></lf-tab>"
+            for i in range(5)
         )
 
     source = leaf_page(
-        "Long strips",
+        "Strips",
         '<h1 id="title">Strips</h1><section id="framed-section">'
-        f'<lf-tabs id="framed">{views("framed", False)}</lf-tabs></section>'
-        f'<lf-tabs id="queue" list="side">{views("queue", True)}</lf-tabs>'
-        f'<section id="rtl-section" dir="rtl"><lf-tabs id="rtl">{views("rtl", False)}'
+        f'<lf-tabs id="framed">{views("framed")}</lf-tabs></section>'
+        f'<section id="rtl-section" dir="rtl"><lf-tabs id="rtl">{views("rtl")}'
         "</lf-tabs></section>",
     )
     page = open_page(browser, serve(source))
+
+    def rows(key):
+        return page.evaluate(
+            """key => {
+          const strip = document.querySelector(`#${key} > .lf-tabstrip`);
+          const room = strip.getBoundingClientRect();
+          const names = [...strip.querySelectorAll('.lf-tab-name')]
+            .map((name) => name.getBoundingClientRect());
+          return {
+            all: names.every(({left, right}) => room.left <= left && right <= room.right),
+            rows: new Set(names.map(({top}) => Math.round(top))).size,
+          };
+        }""",
+            key,
+        )
+
+    def strips_scrolled():
+        """Where the framed set's strip ends, and its open panel's own strip starts, with
+        the page scrolled into the panel."""
+        page.locator("#framed-section").evaluate(
+            "section => scrollTo(0, section.getBoundingClientRect().top + scrollY + 500)"
+        )
+        return page.evaluate("""() => ({
+          outer: document.querySelector('#framed > .lf-tabstrip')
+            .getBoundingClientRect().bottom,
+          inner: document.querySelector('#framed-0-inner > .lf-tabstrip')
+            .getBoundingClientRect().top,
+        })""")
+
     resized(page, 1200, 900)
-    # The open tab inside the strip and clear of every press showing, with at least
-    # `presses` of them showing.
-    shown = """([id, presses]) => {
-      const strip = document.querySelector(`#${id} > .lf-tabstrip`);
-      const room = strip.getBoundingClientRect();
-      const tab = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
-      const faces = [...strip.querySelectorAll('.lf-tabstrip-scroll > span')]
-        .filter((face) => face.checkVisibility())
-        .map((face) => face.getBoundingClientRect());
-      return strip.scrollWidth > strip.clientWidth && faces.length >= presses
-        && room.left <= tab.left && tab.right <= room.right
-        && faces.every((face) => face.right <= tab.left || tab.right <= face.left);
-    }"""
-    # Focus brings itself into view, so the tabs opened before the window narrows are
-    # left unfocused.
-    # A side list's row is named by the words it shows, its summary included.
-    for name in ("View framed 11", "View queue 11 sev 11 · suggested fix"):
-        tab = page.get_by_role("tab", name=name, exact=True)
-        tab.click()
-        tab.blur()
-    # The tablist says which way its names run: the column down, the row across.
+    assert rows("framed") == rows("rtl") == {"all": True, "rows": 1}
+    stuck = strips_scrolled()
+    assert stuck["outer"] > 0
+    assert stuck["inner"] == pytest.approx(stuck["outer"], abs=0.5)
+
+    resized(page, 390, 844)
+    wrapped = page.locator(".lf-tabstrip[data-lf-wrapped]")
+    expect(wrapped).to_have_count(2)
+    for key in ("framed", "rtl"):
+        found = rows(key)
+        assert found["all"] and found["rows"] > 1, found
+    scrolled = strips_scrolled()
+    assert scrolled["outer"] < 0
+    assert scrolled["inner"] == pytest.approx(0, abs=0.5)
+
+    # In a right-to-left strip the names run from the right, so ArrowLeft is ahead.
+    for key, ahead in (("framed", "ArrowRight"), ("rtl", "ArrowLeft")):
+        tabs = page.locator(f"#{key} > .lf-tabstrip").get_by_role("tab")
+        tabs.first.focus()
+        for at in range(1, 5):
+            page.keyboard.press(ahead)
+            expect(tabs.nth(at)).to_be_focused()
+            expect(tabs.nth(at)).to_have_attribute("aria-selected", "true")
+    resized(page, 1200, 900)
+    expect(wrapped).to_have_count(0)
+
+
+def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(
+    browser, serve
+):
+    """The open panel's growth leaves the list where the user scrolled it. A side list
+    collapses to its thin-width queue bar and keeps its open row in view when the drawer
+    opens."""
+    source = leaf_page(
+        "Long queue",
+        '<h1 id="title">Queue</h1><section id="before"><p>'
+        + "Words over the queue. " * 40
+        + '</p></section><lf-tabs id="queue" list="side">'
+        + "".join(
+            f'<lf-tab id="queue-{i}" label="View queue {i}"'
+            f' summary="sev {i} · suggested fix"><p>View queue {i}.</p></lf-tab>'
+            for i in range(12)
+        )
+        + "</lf-tabs>",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1200, 500)
+    # A side list's row is named by the words it shows, its summary included. Focus
+    # brings itself into view, so the row is left unfocused.
+    tab = page.get_by_role(
+        "tab", name="View queue 11 sev 11 · suggested fix", exact=True
+    )
+    tab.click()
+    tab.blur()
+    # The tablist says which way its names run.
     queue_strip = page.locator("#queue > .lf-tabstrip")
     expect(queue_strip).to_have_attribute("aria-orientation", "vertical")
     # Growing the open panel's height must not resize the observed bar or reset the
@@ -1030,37 +1092,11 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
       document.querySelector('#queue-11').append(spacer);
     }""")
     page.wait_for_function(
-        "() => document.querySelector('#queue').getBoundingClientRect().height > 400"
+        "() => document.querySelector('#queue-11').getBoundingClientRect().height > 400"
     )
     assert queue_strip.evaluate("el => el.scrollTop") == 0
     page.evaluate("document.querySelector('#panel-growth').remove()")
-    # Sample the first resized layout before paint, not the settled endpoint: the
-    # selected tab must never disappear for a frame as a horizontal strip narrows.
-    page.evaluate("""() => {
-      window.firstStripResize = {};
-      const observer = new ResizeObserver(entries => {
-        for (const {target} of entries) {
-          const id = target.closest('lf-tabs').id;
-          const strip = target.getBoundingClientRect();
-          if (innerWidth !== 390 || id in firstStripResize) continue;
-          const tab = target.querySelector('[aria-selected="true"]').getBoundingClientRect();
-          firstStripResize[id] = {left: tab.left - strip.left,
-            right: tab.right - strip.left, width: strip.width,
-            before: target.hasAttribute('data-lf-more-before'),
-            after: target.hasAttribute('data-lf-more-after')};
-        }
-      });
-      observer.observe(document.querySelector('#framed > .lf-tabstrip'));
-      window.stripResizeObserver = observer;
-    }""")
     resized(page, 390, 844)
-    first_resize = page.evaluate("firstStripResize")
-    assert set(first_resize) == {"framed"}, first_resize
-    for box in first_resize.values():
-        assert box["left"] >= 0 and box["right"] <= box["width"], first_resize
-        assert box["before"] and not box["after"], first_resize
-    page.evaluate("stripResizeObserver.disconnect()")
-    page.wait_for_function(shown, arg=["framed", 0])
     # A side list collapses to its thin-width queue bar and keeps its selected tab in
     # view vertically when opened as a drawer.
     queue_bar = page.locator("#queue > .lf-tabbar")
@@ -1090,59 +1126,6 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
     assert flipped["stripHeight"] > 150, flipped
     page.keyboard.press("Escape")
     expect(queue_strip).to_be_hidden()
-    resized(page, 390, 844)
-
-    framed = page.locator("#framed").get_by_role("tab")
-    framed.last.focus()
-    page.keyboard.press("Home")
-    expect(framed.first).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["framed", 1])
-    # Walking to the tab already open brings it back after a scroll took most of it
-    # away. A sliver stays in the strip: with none, the tab is out of sight, so the key
-    # lets go of it and acts from what the user reads (panel/page-keys/controller.js).
-    page.evaluate("""() => {
-      const strip = document.querySelector('#framed > .lf-tabstrip');
-      const tab = strip.querySelector('[aria-selected="true"]');
-      strip.scrollLeft += tab.getBoundingClientRect().right
-        - strip.getBoundingClientRect().left - 8;
-    }""")
-    assert not page.evaluate(shown, ["framed", 1])
-    page.keyboard.press("Home")
-    page.wait_for_function(shown, arg=["framed", 1])
-    page.keyboard.press("ArrowLeft")
-    expect(framed.last).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["framed", 1])
-    for _ in range(4):
-        page.keyboard.press("ArrowLeft")
-    expect(framed.nth(7)).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["framed", 2])
-
-    # In a right-to-left strip the names run from the right, so ArrowLeft is ahead.
-    rtl = page.locator("#rtl").get_by_role("tab")
-    rtl.first.focus()
-    page.keyboard.press("ArrowLeft")
-    expect(rtl.nth(1)).to_have_attribute("aria-selected", "true")
-    page.wait_for_function(shown, arg=["rtl", 1])
-    page.keyboard.press("ArrowRight")
-    expect(rtl.first).to_have_attribute("aria-selected", "true")
-
-    # Paging observes the live motion preference too, in both text directions.
-    page.emulate_media(reduced_motion="reduce")
-    for strip_id, sign in (("framed", 1), ("rtl", -1)):
-        paged = page.evaluate(
-            """async ([id, sign]) => {
-          const strip = document.querySelector(`#${id} > .lf-tabstrip`);
-          strip.scrollLeft = 0;
-          const expected = sign * Math.min(
-            0.8 * strip.clientWidth, strip.scrollWidth - strip.clientWidth);
-          strip.querySelector('.lf-tabstrip-scroll[data-lf-to="end"] > span').click();
-          // The press pages the names as the set draws it, a microtask after it.
-          await new Promise((resolve) => setTimeout(resolve));
-          return {expected, actual: strip.scrollLeft};
-        }""",
-            [strip_id, sign],
-        )
-        assert paged["actual"] == pytest.approx(paged["expected"], abs=1), paged
 
 
 def test_tab_reaches_the_open_panel_and_no_closed_one(browser, serve):

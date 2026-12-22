@@ -108,12 +108,15 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     close()
 
     words = "For the first page."
+    # What the other page's server answers the page's requests, less the icon a browser
+    # asks for by itself.
     answers = []
     page.on(
         "response",
         lambda answer: (
             answers.append((urlsplit(answer.url).path, answer.status))
             if answer.request.resource_type in ("fetch", "xhr")
+            and not answer.url.endswith("/favicon.ico")
             else None
         ),
     )
@@ -140,7 +143,7 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
         "aria-label", re.compile("Hit a problem")
     )
-    expect_panel_says(page, "Comment not through yet")
+    expect_panel_says(page, "v1 not loaded")
 
     other.close()
     serve_at(first)

@@ -469,10 +469,10 @@ load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and ru
 `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
 closes once loading 256 sections costs no more CPU that way.
 
-### Three style rules Safari 26 loses
+### Four style rules Safari 26 loses
 
 Seen in Safari 26.5 on a Mac and an iPhone, and gone by 27.2. Together they drew every
-anchored comment box unstyled and as tall as the window.
+anchored comment box unstyled and as tall as the window, and took the padding from buttons.
 
 - **`@scope` skips an element with a shadow root**, its light children and what they
   hold, and a scope whose own root has one. The chrome's private rules are nested in
@@ -484,10 +484,17 @@ anchored comment box unstyled and as tall as the window.
   for it write the longhands.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
+- **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. A message's gaps
+  are spelled out by count instead (`rendered.css`), and a block's anchor name is written
+  into its style (`records/block-controls.ts`).
+
+A page's own sheet meets the first too: its `@scope` rules miss a Leaf widget that has a
+shadow root and what stands inside one.
 
 Recheck each on a plain page: a rule in `@scope` for a custom element with a shadow root
-beside one without; `all: revert-layer` over a layered `padding-block: var(--x)`; and
-`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`.
+beside one without; `all: revert-layer` over a layered `padding-block: var(--x)`;
+`position: fixed; display: grid; height: max-content; grid-template-rows: 1fr`; and
+`CSS.supports("margin-top", "calc(attr(data-x type(<integer>), 0) * 1px)")`.
 
 ## Focus, keys and selection
 

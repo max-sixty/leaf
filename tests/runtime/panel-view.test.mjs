@@ -127,7 +127,6 @@ const scene = (props, steps) =>
     s.shared(AdvertisesKeys, true);
     // No comment box stands in the panel's row (box.js).
     s.shared(CommentSeat, null);
-    s.shared(SearchAsks, 0);
     s.shared(PanelSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";

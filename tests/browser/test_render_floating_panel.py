@@ -4549,6 +4549,68 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_on_me_opened_from_the_folded_icon_closes_to_it(request, serve, engine):
+    """Looking at On Me from the folded Leaf icon leaves the panel folded, however the
+    user puts it away and whichever tab they turned to, and changes nothing about the
+    rest saved for every page. `.` folds the open view away too, and focus that lands
+    under it takes it off the page. A view opened from the row still closes to the row."""
+    page = floating(request.getfixturevalue(engine), serve(QUESTION_PAGE))
+    panel = page.locator(".lf-floating-panel")
+    leaf = page.locator(".lf-fp-leaf")
+    on_me = page.locator(panel_view("on-list"))
+    kept = "() => localStorage.getItem('lf-chrome-rest')"
+
+    def look():
+        leaf.click()
+        expect(on_me).to_be_visible()
+
+    page.locator("body").focus()
+    if panel.get_attribute("data-lf-rest") != "mark":
+        page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    rest = page.evaluate(kept)
+    puts_away = {
+        "the icon again": leaf.click,
+        "Escape": lambda: page.keyboard.press("Escape"),
+        "Escape from Threads": lambda: (
+            page.locator(".lf-fp-tab", has_text="Threads").click(),
+            expect(page.locator(panel_view("threads"))).to_be_visible(),
+            page.keyboard.press("Escape"),
+            expect(page.locator(".lf-fp-view")).to_have_count(0),
+        ),
+        "its close": page.locator(".lf-fp-close").click,
+        "a press beside it": lambda: page.mouse.click(5, 5),
+        "the fold key": lambda: page.keyboard.press("."),
+        "focus landing under it": lambda: page.evaluate(
+            """() => {
+              const under = document.querySelector('.lf-fp-view').getBoundingClientRect();
+              const link = document.createElement('a');
+              link.href = '#t';
+              link.textContent = 'Under the view';
+              link.style.cssText = `position: fixed; left: ${under.left + 40}px;`
+                + ` top: ${under.top + 60}px; width: 90px; height: 20px`;
+              document.querySelector('main').append(link);
+              link.focus();
+            }"""
+        ),
+    }
+    for name, put_away in puts_away.items():
+        look()
+        put_away()
+        expect(on_me, name).to_have_count(0)
+        expect(panel, name).to_have_attribute("data-lf-rest", "mark")
+        assert page.evaluate(kept) == rest, name
+
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    look()
+    page.keyboard.press("Escape")
+    expect(on_me).to_have_count(0)
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+
+
 def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
     """The menu's Fold row folds as `.` does, and the Leaf icon's dot is written once:
     the menu's put-away stands the empty field in the row, which says an error about

@@ -1814,9 +1814,12 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
         init_script=OVERLAID_KEYBOARD,
     )
     page.set_viewport_size({"width": 402, "height": 714})
+    rendered(page)
     page.evaluate("scrollTo(0, 1000)")
     rendered(page)
-    page.locator("#words").evaluate("(node) => getSelection().selectAllChildren(node)")
+    words = page.locator("#words")
+    assert words.bounding_box()["y"] == top
+    words.evaluate("(node) => getSelection().selectAllChildren(node)")
     selection_field(page).tap()
     field = page.locator(".lf-anchored-comment-box leaf-text")
     expect(field).to_be_focused()
@@ -1838,7 +1841,11 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     page.wait_for_function(
         f"() => ({lines})().every((line) => line.reached && line.foot <= 367)"
     )
-    assert len(page.evaluate(lines)) == 2
+    # The box can come to rest over words that stood clear a moment before.
+    rendered(page)
+    stood = page.evaluate(lines)
+    assert len(stood) == 2
+    assert all(line["reached"] and line["foot"] <= 367 for line in stood), stood
     box = field.bounding_box()
     assert box["y"] >= 0, box
     assert box["y"] + box["height"] <= 367, box

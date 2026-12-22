@@ -140,35 +140,27 @@ error in page state and the browser.
 You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
 Widget actions and resolutions can be undone; sent words stay in the log.
 
-## Check and review
+## Look once
 
-Before the first handoff, run `leaf page check <page>`, fix every failure, and open all the
-pictures it saves (`browser.screens`) in one step: the top of the page, a window at a time,
-as the user will see it. Fix what they would notice there, such as an empty chart or a decision pushed out of view, in one
-save, and put a result on the page only once you have seen it. The user is waiting, so then
-serve the page and give them its URL before anything else you do to it: `leaf server start`
-checks the saved source and prints an error in it as `source_error`, and each later save
-reaches their open tab. A fix to wording or spacing needs no second check.
+The user is waiting, so give them the page, or the answer to what they wrote, as soon as it
+is right for them. Look at it once as they will see it, fix in one save what would stop or
+mislead them, such as an empty chart or a decision out of view, and stop there. When your
+turn ends, Leaf draws the page at every size itself and wakes you with what broke.
 
-A revision answering a user's message, on the page or in chat, gets no review. Work out
-what you'd tell them and say it where they wrote, before you write the edit. Then change
-what they asked for in one save, look once at their window's size if you rebuilt something
-they look at, such as a chart or table, and stop: Leaf draws the page at other sizes itself
-and wakes you if something fails.
+For a first page, run `leaf page check <page>`, fix every failure, and open all the pictures
+it saves (`browser.screens`) in one step: the top of the page at the user's window. Put a
+result on the page only once you have seen it. Then serve the page and give them its URL,
+before you try its controls or do anything else to it: each later save reaches their open
+tab, and `leaf server start` prints an error in the saved source as `source_error`.
 
-`leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
-review", find problems markup checks can't, such as unreadable tables and broken phone
-layouts, but take minutes. They are worth those minutes in proportion to how long the user
-will rely on the page as it stands, within this conversation as much as after it, how much
-it holds and how much of its layout is your own, weighed against how urgently the user is
-waiting. So review an important page before you end the turn that made it and, after
-replying, at later checkpoints such as an approved plan or a settled stage of work. A
-quick page the user reacts to once and then revises or drops needs no browser review.
+For a message, on the page or in chat, work out what you'd tell them and say it where they
+wrote, before you write the edit. Then change what they asked for. That change needs a look
+only where it rebuilt something they look at, such as a chart or a table.
 
-A record is a page used beyond this conversation, so it is always important.
-After each review of a record, run
+A page used beyond this conversation is a record. Review it (`references/page-checkpoints.md`,
+"Review a record") once the user has it, and at later checkpoints such as an approved plan
+or a settled stage of work. After each review run
 `leaf page stamp <page> --text "<version note>"`.
-`references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
 
 Read `references/handoff.md` to serve the page and end that turn.
 
@@ -284,8 +276,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
   message or page work to a subagent.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handover review, stamping,
-  or ending a page.
+- `references/page-checkpoints.md`: before reviewing or stamping a record, or ending a
+  page.
 
 ### Serve or extend a page
 

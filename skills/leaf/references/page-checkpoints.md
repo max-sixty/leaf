@@ -1,8 +1,8 @@
 # Page checkpoints and ending
 
-## Pre-handover review
+## Review a record
 
-`SKILL.md`, "Check and review", says when to review. Start with the browser check, which
+`SKILL.md`, "Look once", says when to review. Start with the browser check, which
 includes the markup check:
 
 ```bash

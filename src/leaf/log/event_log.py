@@ -71,18 +71,23 @@ APPEND_STAMPED = {"id": "pending", "ts": "pending", "seq": 1}
 
 
 def _attempt_payload(event: dict) -> dict:
-    # Kind is part of the command. Only fields the server assigns disappear from
-    # the equality check: the append envelope, what admission derives, the author
-    # each writer stamps, and the activation a revision write names with what it
-    # records of the revision it replaces.
-    assigned = {
+    # Kind is part of the command. The equality check leaves out the fields the server
+    # assigns: the append envelope, what admission derives, the author each writer
+    # stamps, and the activation a revision write names with what it records of the
+    # revision it replaces. It also leaves out where the sender stood, the revision it
+    # read and the sections in view: one draft generation keeps its attempt in every tab
+    # that shows it and across a reload, so the same act can come again from another
+    # place.
+    left_out = {
         *APPEND_STAMPED,
         *kernel_event_ownership()["derived"],
         "author",
         "activation",
         "replaced",
+        "revision",
+        "viewing",
     }
-    return {key: value for key, value in event.items() if key not in assigned}
+    return {key: value for key, value in event.items() if key not in left_out}
 
 
 def matching_attempt(events: list[dict], event: dict) -> dict | None:

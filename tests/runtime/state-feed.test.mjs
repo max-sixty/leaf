@@ -35,6 +35,7 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readLivePages } = await import("/runtime/widget-api.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
+const { ServerClient } = await import("/runtime/transport/server-client.js");
 const startFeed = (t, options, initialRead) => {
   const core = coreServicesLayer;
   const appLayer = StateApplication.layer({
@@ -439,7 +440,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   await setImmediate();
 });
 
-test("a read waits while the news stream stands and ends when the stream fails", async (t) => {
+test("a read and a send wait while the news stream stands and end when the stream fails", async (t) => {
   t.after(() => window.happyDOM.cancelAsync());
   const listeners = [];
   const add = document.addEventListener.bind(document);
@@ -450,14 +451,15 @@ test("a read waits while the news stream stands and ends when the stream fails",
   t.after(() => {
     for (const args of listeners) document.removeEventListener(...args);
   });
-  // Only the stream ends a read here: no bound comes due on its own.
+  // Only the stream ends a request here: no bound comes due on its own.
   t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   heldTimers(t);
   const server = newsServer(() => "initial");
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
-    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
       init.signal.addEventListener("abort", () => reject(init.signal.reason)),
@@ -473,14 +475,24 @@ test("a read waits while the news stream stands and ends when the stream fails",
     Promise.resolve({ state: state("initial") }),
   );
   await setImmediate();
+  const serverClient = getService(ServerClient);
+  serverClient.revealLayer();
+  let ended = false;
+  const sent = serverClient
+    .postEvent({ kind: "comment", text: "sent", attempt: "attempt-sent" })
+    .catch(() => {
+      ended = true;
+    });
   server.say("moved");
   await setImmediate();
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "reached");
+  assert.equal(ended, false);
   server.drop();
-  await setImmediate();
+  await sent;
   await setImmediate();
   assert.equal(applicationState.peek().reach.reach, "unreachable");
+  assert.equal(ended, true);
 });
 
 test("a matching response completes from its held data after a newer admission", async (t) => {

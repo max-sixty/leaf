@@ -554,7 +554,10 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         Effect.gen(function* () {
           const payload = yield* executeHttp(
             config.pageUrl("api/drafts"),
-            { headers: serverClient.layerHeaders() },
+            {
+              headers: serverClient.layerHeaders(),
+              signal: serverClient.answerSignal(),
+            },
             (response) =>
               Effect.gen(function* () {
                 if (!serverClient.admitResponse(response)) {
@@ -601,6 +604,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               record,
             }),
             keepalive,
+            signal: serverClient.answerSignal(),
           },
           (response) =>
             Effect.gen(function* () {

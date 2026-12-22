@@ -1947,9 +1947,8 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     so the same attempt is what a user's second press sends. A refusal the server
     remembered therefore outlived the state that produced it: the draft was refused
     for naming a revision the page had not activated yet, and after activation the
-    identical payload read back the stale verdict while the payload the reload had
-    moved on read `already belongs to another event`, naming an event that never
-    existed. Either way the user's words were unsendable until they typed.
+    identical payload read back the stale verdict. The user's words were unsendable
+    until they typed.
 
     The door refuses a revision in that direction only. Activated revisions grow and
     never shrink, so no revision a tab was served is later refused for liveness, and
@@ -1993,12 +1992,12 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     )
     assert accepted["text"] == draft["text"]
 
-    # And the revision the reload would have rewritten still meets the durable
-    # conflict, which is the log's answer rather than a receipt's.
-    moved = {**draft, "revision": 1}
+    # The same words sent again from where another tab, or this one reloaded, stands:
+    # its revision and the sections in view differ, and the comment is still the one
+    # the log holds, so nobody is told their saved words weren't.
+    moved = {**draft, "revision": 1, "viewing": ["plan"]}
     status, body = fetch(f"{server}/api/event", data=json.dumps(moved).encode())
-    assert status == 409
-    assert refused_on(body).code == "attempt-conflict"
+    assert status == 200, body
     comments = [
         event
         for event in event_model.read_events(page_dir)

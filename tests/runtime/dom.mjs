@@ -21,12 +21,23 @@
 
 import { Buffer } from "node:buffer";
 import { registerHooks } from "node:module";
+import { setTimeout as hostTimeout } from "node:timers";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { effectUiAdaptations } from "../../build/vendor.mjs";
 import { served, typescriptSource } from "../served-paths.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
+// happy-dom's `AbortSignal.timeout` sets an ordinary timer, which holds a finished test
+// file's process open until it fires, as a request's two-minute bound would
+// (transport/server-client.js, `answerSignal`). A browser's and Node's hold nothing.
+AbortSignal.timeout = (milliseconds) => {
+  const controller = new AbortController();
+  const expire = () =>
+    controller.abort(new DOMException("signal timed out", "TimeoutError"));
+  hostTimeout(expire, milliseconds).unref();
+  return controller.signal;
+};
 // happy-dom does not implement custom element states. These tests inspect DOM
 // ownership rather than :state() styling, so keep the native state's set semantics.
 HTMLElement.prototype.attachInternals ??= function () {

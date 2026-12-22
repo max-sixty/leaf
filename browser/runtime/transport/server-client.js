@@ -18,13 +18,24 @@
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
    different document to give and a page that reloads without one never stops. A forced
-   delivery reload waits while the user types and runs as they stop (`dom/focus.js`,
-   `typing`). A page's record survives replacement of its serving process, including a website
+   delivery reload waits while the user types (`dom/focus.js`, `typing`) and while
+   anything they did is still being sent, since the reload would drop it, and runs once
+   both have ended. A server updated under the page still takes the page's gestures, so
+   an answer to one that this document can't read still says the log holds it
+   (`logged`). A page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
    response: it is the page cut off from its log rather than an answer about any
    request, so the event door throws it as it throws a lost connection and the page
    status names the link that ends it.
+
+   A request can wait forever on a connection that died without a word, as one to a
+   server that hangs or across a network that changed. So every request whose answer the
+   page waits for, a read or a send, ends as a lost one when the page's news stream
+   fails, the sign that the server no longer answers (host/state-feed.js,
+   `abandonRequests`), and at `ANSWER_TIMEOUT_MS` where no stream stands to say so
+   (`answerSignal`). Each is asked again as any lost request is, and a gesture's attempt
+   keeps a send the server did take from being logged twice.
 
    `reportPageError` is the common runtime error surface. A widget failure shows in the
    widget so the rest of the page and Threads remain usable, but a presentation
@@ -68,6 +79,7 @@ import { InteractionLog,                            } from "./interaction-log.js
 import { Notifications,                           } from "./notifications.js";
 import { Errors,                    } from "./errors.js";
 import { DocumentConfig, runtime,                          } from "../state/context.js";
+import { applicationState } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { createStateAtom,                } from "../base/state-atom.js";
 import { inSample } from "../base/sample-port.js";
@@ -253,12 +265,20 @@ const encoder = new window.TextEncoder();
 const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 
+// How long a request may go unanswered before it ends on time alone. While the page
+// follows its news, a failed stream ends it first, so this bound decides only for a
+// request that hangs while the stream stands, and for those no stream stands beside: the
+// first read, since the stream opens once it is answered, and any request out while the
+// page follows no news, because it is hidden, a sample or a passive leaf.page session.
+// The first read sets the value: the interface is usable at upgrade while it finishes,
+// so its network slot is bounded outside the hosted deploy gate's 120-second revision
+// wait, rather than aborting a live container's answer while the gate is still waiting
+// for it.
+const ANSWER_TIMEOUT_MS = 120_000;
 
-
-
-
-
-
+/** What the server answered a gesture or a bookkeeping event: the answer decoded, or
+ *  why it couldn't be, or, from a server running another Leaf, whose state this
+ *  document can't read, only the event the log holds for it. */
 
 
 
@@ -304,7 +324,7 @@ function createServerClient({
   errors,
   runProbe,
   runPromise,
-  afterTyping,
+  onceIdle,
   subscribeActive,
   sessionActive,
   onBroadcastActive,
@@ -361,13 +381,24 @@ function createServerClient({
 
   let unloadAsked = false;
   let layerReloading = false;
-  // The reload a forced delivery owes and what it tells the user, which the user
-  // stopping typing or a Send pays (`payReload`), whichever comes first.
+  // The reload a forced delivery owes and what it tells the user, which the page
+  // falling idle (`onceIdle`) or a Send pays (`payReload`), whichever comes first.
   let owedReload                = null;
   let agentStopped = false;
   const { promise: layerReady, resolve: layerRevealed }                             =
     Promise.withResolvers();
   let layerKnown = false;
+  let abandonment = new AbortController();
+  const answerSignalFn = () =>
+    globalThis.AbortSignal.any([
+      globalThis.AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+      abandonment.signal,
+    ]);
+  // End every request still out as a lost one, and give later ones a signal of their own.
+  const abandonRequestsFn = () => {
+    abandonment.abort();
+    abandonment = new AbortController();
+  };
   const reportedReasons = new WeakSet();
   const reportedPrimitives = new Set();
   const reportedErrors = new Set();
@@ -389,7 +420,7 @@ function createServerClient({
     if (layerReloading) return;
     layerReloading = true;
     owedReload = message;
-    afterTyping(payReload);
+    onceIdle(payReload);
   }
 
   function reloadDelivery(message        ) {
@@ -547,24 +578,30 @@ function createServerClient({
   const requestJsonFn =    (url        , init             , what        )             =>
     runPromise(requestJsonEffectFn   (url, init, what));
 
+  // What an answer this document can't read says of `event`: the event the log holds for
+  // it, from a server whose layer gate let it through (http_routes.py, `layer_gate`), as
+  // an updated Leaf's does, or null where the gate turned it away. Any other answer, as
+  // one from something between the page and its server, says nothing of the event, so the
+  // send is tried again.
+  const logged = async (response          , event                ) => {
+    const layer = response.headers.get("Leaf-Layer");
+    if (layer && layer !== layerIdentity) return null;
+    const answer = await response.json();
+    if (answer.event?.attempt !== event.attempt)
+      throw new EventPostError({ message: "the answer names no event for this send" });
+    return { logged: answer.event                };
+  };
+
   const postEventEffectFn = (
     event                ,
     held = heldReading(),
-
-
-
-
-
-
-  ) =>
+  )                                             =>
     Effect.gen(function* () {
       if (config.offlineInteractive)
         return yield* new EventPostError({
           message: "no agent or server is available in an interactive export",
         });
-      if (layerReloading) return null;
       if (!layerKnown) yield* Effect.promise(() => layerReady);
-      if (layerReloading) return null;
       return yield* Effect.acquireUseRelease(
         Effect.sync(() => {
           traffic.count("sends");
@@ -590,6 +627,7 @@ function createServerClient({
               // keepalive bodies in flight and the browser refuses a request past that, so
               // a longer message goes out tied to its document.
               keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
+              signal: answerSignalFn(),
             },
             (response) =>
               Effect.gen(function* () {
@@ -598,7 +636,8 @@ function createServerClient({
                   attempt: event.attempt ?? null,
                   status: response.status,
                 });
-                if (!admitResponseFn(response)) return null;
+                if (!admitResponseFn(response))
+                  return yield* Effect.tryPromise(() => logged(response, event));
                 // A refused key is no answer to the event: the server read none of it, so the
                 // send failed the way a lost connection fails and is retried as one. The page
                 // status names the link that ends it.
@@ -636,13 +675,12 @@ function createServerClient({
       );
     });
 
+  // A page about to reload sends no bookkeeping: the next document observes it again.
   const postEventFn = (
     event                ,
     held = heldReading(),
-
-
-
-          ) => runPromise(postEventEffectFn(event, held));
+  )                              =>
+    layerReloading ? Promise.resolve(null) : runPromise(postEventEffectFn(event, held));
 
   const uploadMediaFn = async (file      ) => {
     if (config.offlineInteractive)
@@ -717,6 +755,8 @@ function createServerClient({
         layerKnown = true;
         layerRevealed();
       },
+      answerSignal: answerSignalFn,
+      abandonRequests: abandonRequestsFn,
       postEvent: postEventFn,
       postEventEffect: postEventEffectFn,
       uploadMedia: uploadMediaFn,
@@ -743,10 +783,11 @@ export class ServerClient extends Context.Service                               
       const runProbe = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
-      const runAfterTyping = yield* FiberHandle.makeRuntime                    ().pipe(
+      const runOnceIdle = yield* FiberHandle.makeRuntime                    ().pipe(
         Effect.map(unhandledRunner),
       );
-      const typingNow = Atom.make(typing);
+      const sending = applicationState.select((root) => root.effective.sending);
+      const busy = Atom.make((get) => typing(get) || get(sending.atom).length > 0);
       const runPromise = yield* FiberSet.makeRuntimePromise();
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
@@ -770,13 +811,14 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing, or at once where they aren't, read as each
-        // move is delivered, once the script that made it has ended, so focus a script
-        // passes through on its way to another editor ends nothing.
-        afterTyping: (act) =>
-          runAfterTyping(
-            Atom.toStream(typingNow).pipe(
-              Stream.filter(() => !registry.get(typingNow)),
+        // Acts once the user isn't typing and nothing they did is still being sent, or
+        // at once where neither holds, read as each move is delivered, once the script
+        // that made it has ended, so focus a script passes through on its way to another
+        // editor ends nothing.
+        onceIdle: (act) =>
+          runOnceIdle(
+            Atom.toStream(busy).pipe(
+              Stream.filter(() => !registry.get(busy)),
               Stream.runHead,
               Effect.andThen(Effect.sync(act)),
               Effect.provideService(AtomRegistry.AtomRegistry, registry),

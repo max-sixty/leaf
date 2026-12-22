@@ -127,6 +127,8 @@ function createDelivery({
       const kind = eventKindWord(event);
       const outcome =
         event.kind === "undo" ? "the undo goes through" : `the ${kind} saves`;
+      const notSaved = (reason: string) =>
+        `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${reason}`;
       const answered = yield* serverClient.postEventEffect(event, held).pipe(
         Effect.mapError(() => new DeliveryRetry({})),
         Effect.tapError(() =>
@@ -141,7 +143,11 @@ function createDelivery({
           }),
         ),
       );
-      if (!answered) return { accepted: null };
+      if (!answered)
+        return { accepted: null, refusal: notSaved("Leaf has been updated") };
+      // The page reloads onto the server that took it once the queue is empty, and that
+      // document draws it.
+      if ("logged" in answered) return { accepted: answered.logged };
       const { response, decoded } = answered;
       // `503` is the server saying it cannot take this yet, as leaf.page's container
       // host does while no container is free for the page. The loop already retries;
@@ -176,7 +182,7 @@ function createDelivery({
         return {
           accepted: null,
           ...(answer.state ? { state: completeState(answer.state, held) } : {}),
-          refusal: `${event.kind === "undo" ? "Not undone" : `${capitalized(kind)} not saved`} — ${answer.error || "it was refused"}`,
+          refusal: notSaved(answer.error || "it was refused"),
         };
       }
       retrying(`${capitalized(kind)} not through yet — trying again…`);
@@ -304,7 +310,12 @@ async function deliverBookkeeping(
   } catch {
     return "unreached";
   }
-  if (!answered || answered.response.status === 503 || "error" in answered.decoded)
+  if (
+    !answered ||
+    "logged" in answered ||
+    answered.response.status === 503 ||
+    "error" in answered.decoded
+  )
     return "unreached";
   const { response } = answered;
   const answer: EventResponse = answered.decoded.answer;

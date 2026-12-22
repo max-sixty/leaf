@@ -195,7 +195,9 @@ test("a pointer's drag records where it ends, and nothing outside every column",
     assert.deepEqual(s.model.drag.to, { column: "doing", index: 0 });
     dragged(s, { _tag: "Out", id: "heater" });
     assert.equal(s.model.drag.to, null);
-    release(s);
+    release(s)
+      .expectExact(said("heater — move cancelled"))
+      .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
     start(s, "heater");
     over(s, "doing");

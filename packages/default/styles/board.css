@@ -60,7 +60,9 @@ lf-board {
   ); /* the card's two 1px borders */
   grid-auto-columns: 1fr;
   gap: var(--lf-sp-3);
-  margin: 14px 0;
+  /* Room inside the board's clip for the tint around a column (`.lf-lands-in`). */
+  margin: calc(14px - var(--lf-sp-2)) calc(-1 * var(--lf-sp-2));
+  padding: var(--lf-sp-2);
   align-items: stretch;
   overflow-x: auto;
   scroll-snap-type: inline proximity;
@@ -253,6 +255,7 @@ lf-card.lf-lift {
 lf-column.lf-lands-in {
   background: var(--lf-field);
   border-radius: var(--lf-r);
+  box-shadow: 0 0 0 var(--lf-sp-2) var(--lf-field);
 }
 lf-column.lf-lands-in:not(:has(> lf-card))::after {
   box-sizing: border-box;
@@ -288,7 +291,8 @@ lf-card.lf-inhand > * {
   opacity: 0.4;
 }
 lf-card.lf-inhand::after {
-  content: attr(label);
+  content: attr(data-lf-hand);
+  white-space: pre-line;
   position: fixed;
   position-anchor: --lf-inhand;
   inset: anchor(top) anchor(right) auto auto;
@@ -303,7 +307,4 @@ lf-card.lf-inhand::after {
   font: var(--lf-font-title);
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
-}
-lf-card.lf-inhand:not([label])::after {
-  content: attr(id);
 }

@@ -1044,6 +1044,10 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
             else:
                 page.mouse.move(*over_later)
                 expect(page.locator("#later.lf-lands-in")).to_have_count(1)
+                # The line can be far above the window, so the words say the place.
+                assert "Later, position " in page.locator(
+                    f"#report-{i}"
+                ).evaluate("card => getComputedStyle(card, '::after').content")
                 scroll_settled(page)
                 assert page.evaluate("scrollY") == before, i
             page.mouse.up()

@@ -71,7 +71,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { onCurrentLocation } from "/runtime/widget-api.js";
+import { focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
 import {
   Announce,
   asReadingRegion,
@@ -85,6 +85,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import { Choice } from "./choice-schema.js";
@@ -481,6 +482,8 @@ const BoardCardSlot = Html.component({
     face: Schema.NullOr(CardFace),
     // The classes that say the user holds the card, or that a held one lands beside it.
     wears: Schema.String,
+    // The words under the pointer that drags the card.
+    hand: Schema.UndefinedOr(Schema.String),
   }),
   model: Schema.Null,
   message: CardSlotEvent,
@@ -489,13 +492,14 @@ const BoardCardSlot = Html.component({
   init: () => null,
   update: ($, msg) => $.emit(msg),
   view: (h) => {
-    const { cardId, node, face, wears } = h.props;
+    const { cardId, node, face, wears, hand } = h.props;
     return wrapBoardCardScope(h, cardId, face, () =>
       drawSource(h, node, {
         attrs: {
           role: "listitem",
           class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
           [Sortable.item]: cardId,
+          "data-lf-hand": hand,
         },
       }),
     );
@@ -658,6 +662,12 @@ export const Board = Html.component({
         : cardId === mark?.beside
           ? mark.wears
           : "";
+    const hand = (cardId: string) =>
+      cardId === model.drag?.card && model.drag.pointer
+        ? [titleOf(cards, cardId), mark && where(columns, model.drag, model.drag.to!)]
+            .filter(Boolean)
+            .join("\n")
+        : undefined;
     return {
       cards: Component.childMany(BoardCardSlot, {
         keys: cards.map((card) => card.id),
@@ -666,6 +676,7 @@ export const Board = Html.component({
           node: byId.get(cardId)!.node,
           face: faces[cardId] ?? null,
           wears: wears(cardId),
+          hand: hand(cardId),
         }),
         onEmit: (event): Message =>
           event._tag === "ChoiceChanged"
@@ -751,8 +762,14 @@ export const Board = Html.component({
       }
       const card = drag?.pointer && cardOf(cards, drag.card);
       if (!card) return $.model;
-      if (event._tag === "Dropped") return drop($, columns, cards, drag);
-      if (event._tag === "Cancelled") return cancel($);
+      if (event._tag === "Dropped" && drag.to) return drop($, columns, cards, drag);
+      if (event._tag === "Dropped" || event._tag === "Cancelled") {
+        // The keys may have moved the card before the pointer took it.
+        const to = slotOf(drag.placement, drag.card)!;
+        return sameSlot(drag.from, to)
+          ? cancel($)
+          : drop($, columns, cards, { ...drag, to });
+      }
       const over =
         event._tag === "Over" &&
         takesOf(columns, card, drag.from.column).includes(event.to.list) &&
@@ -905,6 +922,12 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host: HTMLElement) =
             Queue.offerUnsafe(queue, BoardMessage.Dragged({ event }));
             if (event._tag === "Started")
               host.querySelector<HTMLElement>(".lf-grip:focus")?.blur();
+            if (event._tag === "Dropped" || event._tag === "Cancelled")
+              nextFrame(() => {
+                const grip = host.querySelector(`#${CSS.escape(event.id)} > .lf-grip`);
+                if (grip && document.activeElement === document.body)
+                  focusDestination(grip, "return");
+              });
           }),
         ),
       );

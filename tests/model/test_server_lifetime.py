@@ -1053,7 +1053,8 @@ def another_start(page_dir: Path, port: int) -> None:
 
 
 def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
-    """Retained servers publish listings and retire without spending native watchers.
+    """Retained servers publish listings and retire without spending native watchers,
+    or searching the claims of every page on the machine.
 
     Advance maintenance after a log append and then a service withdrawal. Both
     loops must still read the files and act on the next look.
@@ -1065,7 +1066,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
 
     def forbidden(*_args, **_kwargs):
-        pytest.fail("server maintenance allocated a native subscription")
+        pytest.fail("idle server maintenance watched files or searched the claims")
 
     monkeypatch.setattr(file_changes, "FileChanges", forbidden)
     publisher = page_listing_publisher.PageListingPublisher(
@@ -1106,6 +1107,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
         assert status == 0
         raise Finished
 
+    monkeypatch.setattr(cleanup_model.Record, "others", forbidden)
     monkeypatch.setattr(lifetime_model, "time", SimpleNamespace(sleep=stop_after_check))
     monkeypatch.setattr(lifetime_model, "exit_serving", exited)
     with pytest.raises(Finished):

@@ -1624,10 +1624,11 @@ _TEXT = {
     "layer-unavailable": _refuses(
         _SELECTED,
         lambda at, v: (
-            f"this Leaf cannot compose the page's layer: {v['error']}; repair that"
-            " package at its source, then select the page's packages again with `leaf"
-            " page init --package`, or install one selected by name again with `leaf"
-            " package install`"
+            f"this Leaf cannot compose the page's layer: {v['error']}; repair the"
+            " package at its source, or where that is gone put a directory of its name"
+            " whose registry.json is `{}` in its place. Then select the page's packages"
+            " again with `leaf page init --package`, or for a package selected by name"
+            " run `leaf package install`"
         ),
     ),
     "no-layer": _refuses(

@@ -64,7 +64,6 @@ def named_package(name: str) -> Path | None:
         if not snapshot.is_dir():
             raise Refused(
                 f"installed package {name!r} has lost {snapshot}; install it again"
-                " with `leaf package install`"
             )
         return snapshot
     bundled = BUNDLED_PACKAGES / name

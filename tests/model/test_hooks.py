@@ -3084,14 +3084,26 @@ def test_a_fault_of_leafs_reads_as_one_on_a_page_whose_packages_hold(
     assert "leaf page init --package" not in context
 
 
+def renewed_over_an_older_log(page_dir: Path) -> None:
+    logged_under_an_older_protocol(page_dir)
+    vendoring_model.renew_layer(page_dir, harness_model.session_harness())
+
+
+def left_without_its_package(page_dir: Path) -> None:
+    ask_verdict(page_dir, package_path(VERDICT))
+    verdict_removed(page_dir / schema_model.PACKAGES_DIR / "verdict")
+
+
+@pytest.mark.parametrize(
+    "broken", [renewed_over_an_older_log, left_without_its_package]
+)
 def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
-    claimed, tmp_path, monkeypatch, capsys
+    claimed, tmp_path, monkeypatch, capsys, broken
 ):
     """The watch between turns and the pages follower read every page the session
     holds too, so a page this Leaf can't read leaves them running for the rest: the
     watch delivers the other page's input."""
-    logged_under_an_older_protocol(claimed)
-    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    broken(claimed)
     sibling, waiting = holding_a_readable_sibling(tmp_path)
 
     delivered = []

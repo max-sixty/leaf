@@ -432,11 +432,15 @@ show news it held back. The widget needs an `id`.
 
 In SVG, an `id` on each shape is enough. Round a canvas or a photo, put an `lf-` element
 under a name no package has, and have the page's script name the part under the pointer.
-Here, a cell of a 120 × 80 board:
+For a cell of a 120 × 80 board, declare the element in `page/registry.json`:
+
+```json
+{ "lf-cells": { "description": "A board.", "visual": { "prefixes": ["cell:"] } } }
+```
+
+Then, in the page:
 
 ```html
-<!-- page/registry.json:
-{ "lf-cells": { "description": "A board.", "visual": { "prefixes": ["cell:"] } } } -->
 <lf-cells id="board" style="display: grid; width: fit-content; position: relative">
   <canvas width="960" height="640"></canvas>
   <div id="marks"></div>

@@ -53,9 +53,10 @@ Leaf asks five things of page code:
 
 - **Give each part you draw an `id`**: the user can point at anything you draw and ask
   about it, and unless they select words, you are told only the nearest element's `id`. So
-  draw a row, dot, block or region as an element whose `id` says which it is, kept through
-  redraws: an SVG shape, a button, or an empty box laid over it. Where there are too many,
-  or for a place in a canvas or a photo, see `extending-leaf.md`, "Parts of a picture".
+  draw a row, dot, block or region as its own element, with an `id` that says which it is
+  and stays through redraws. On a canvas or a photo that can be an empty box over the part.
+  Where the parts are too many to cover, or are places the user can zoom to, see
+  `extending-leaf.md`, "Parts of a picture".
 - **Persist user answers through widgets**: send anything the agent must receive through
   a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
   page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,

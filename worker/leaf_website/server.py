@@ -230,13 +230,12 @@ def log_agent(event: str, **fields) -> None:
         else (fields,)
     )
     for reading in readings:
-        print(
-            json.dumps(
-                {"component": "leaf-agent", "event": event, **reading},
-                separators=(",", ":"),
-            ),
-            flush=True,
+        line = json.dumps(
+            {"component": "leaf-agent", "event": event, **reading},
+            separators=(",", ":"),
         )
+        # One write, newline included, since other threads log too.
+        print(f"{line}\n", end="", flush=True)
 
 
 def elapsed_ms(started: float) -> int:

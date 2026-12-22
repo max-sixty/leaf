@@ -38,9 +38,8 @@ leaf.page still stores it, with no end date, only because nothing deletes copies
 they can't delete it themselves. No other visitor can open it, but whoever runs leaf.page
 can read all of this.
 
-For any other comment, a question too, tell the visitor what you will change, in one
-short line written for them and sent as a message with your first command. Do these three
-in order:
+For any other comment, a question too, do the three steps below in order. With your first
+command, send a message that tells the visitor, in one short line, what you will change.
 
 1. Read the page around their passage. Find its element's id in `index.html` with
    `grep -n`, print the lines about it with `sed -n`, and search the page for whatever

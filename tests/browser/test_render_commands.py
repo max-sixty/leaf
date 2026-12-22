@@ -1332,6 +1332,8 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
         pytest.param(
             (1200, 800), ((400, 200), (200, 400)), "2", id="small-at-two-times"
         ),
+        # The first is capped by the size it was captured at, the second by the window.
+        pytest.param((1440, 900), ((390, 844), (780, 1688)), "2", id="two-caps"),
     ],
 )
 def test_a_pair_at_two_widths_shows_each_capture_whole(
@@ -1340,8 +1342,8 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
     """Captures at two widths, such as a laptop beside a phone, share no coordinates to
     slide, flip or subtract. The pair shows both whole, side by side at their own
     proportions, inside the window and never past the size they were captured at, with
-    neither the views that need shared coordinates nor their options. A press opens the
-    original."""
+    neither the views that need shared coordinates nor their options. A `view` and a
+    `focus` kept from a pair at one width change nothing. A press opens the original."""
     data = {
         side: solid_png(*size, colour)
         for side, size, colour in zip(
@@ -1356,7 +1358,8 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
         "Two widths",
         f"""<h1>Two widths</h1><lf-shot id="widths" alt="two widths" density="{density}"
         before="{sources["before"]}" after="{sources["after"]}"
-        before-label="Laptop" after-label="Phone"></lf-shot>""",
+        before-label="Laptop" after-label="Phone"
+        view="slider" focus="10 10 260 190"></lf-shot>""",
     )
     page = open_page(
         browser,
@@ -1367,6 +1370,10 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(shot.get_by_role("radio")).to_have_count(0)
     expect(shot.get_by_role("button", name="Image options")).to_have_count(0)
+    # The rectangle that marks a focus in the full frame.
+    assert shot.locator(".lf-shotplane").evaluate_all(
+        "planes => planes.map(plane => getComputedStyle(plane, '::after').content)"
+    ) == ["none", "none"]
     boxes = [image.bounding_box() for image in shot.locator(".lf-shotframe img").all()]
     # Each frame ends where its capture does, so no blank page seems to follow it, and
     # its name stands over it.
@@ -1379,6 +1386,9 @@ def test_a_pair_at_two_widths_shows_each_capture_whole(
         expect(name).to_have_text(label)
         assert name.bounding_box()["x"] == pytest.approx(box["x"], abs=3)
         assert name.bounding_box()["y"] < box["y"]
+    # The header holds no empty row above the names.
+    tools = shot.locator(".lf-shot-tools").bounding_box()
+    assert names[0].bounding_box()["y"] - tools["y"] - tools["height"] < 40
     for box, (width, height) in zip(boxes, sizes, strict=True):
         assert box["width"] / box["height"] == pytest.approx(width / height, rel=0.02)
         assert box["width"] <= width / float(density) + 1

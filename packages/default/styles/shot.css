@@ -550,9 +550,15 @@ lf-shot {
       block-size: auto;
       aspect-ratio: auto;
     }
+    /* The captured size limits the window rather than the picture: a frame is sized
+       around its contents, and a limit that is part percentage doesn't count in that. */
+    .lf-shotviewport {
+      inline-size: fit-content;
+      max-inline-size: var(--lf-shot-own-width);
+    }
     .lf-shotplane > img {
       inline-size: auto;
-      max-inline-size: min(100%, var(--lf-shot-own-width));
+      max-inline-size: 100%;
       max-block-size: calc(
         var(--lf-shot-room) - var(--lf-shot-label-height) - var(--lf-shot-gap)
       );

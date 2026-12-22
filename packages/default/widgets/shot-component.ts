@@ -15,7 +15,8 @@
  * visible.
  * Captures at two widths, such as a laptop beside a phone or 1x beside 2x, share no
  * coordinates to slide, flip, subtract or crop, so they show whole in Pair alone, each
- * fitted to its own half, and the views and options that need shared coordinates go.
+ * fitted to its own half. The views and options that need shared coordinates go, and an
+ * author's `view` and `focus` don't apply.
  * Captures at one width share one source scale. The retained header belongs to the
  * allocated viewport, outside the image canvas. Controls stay in place when views
  * or scale change. Source labels are passive, and images never change modes.
@@ -147,7 +148,6 @@ const Capture = Schema.Struct({
   sources: Sources,
   metadata: Metadata,
   urls: Sources,
-  width: Schema.Number,
   height: Schema.Number,
   widths: Schema.Struct({ before: Schema.Number, after: Schema.Number }),
 });
@@ -265,9 +265,9 @@ function loadImage(source: string) {
 function inspectCapture(sources: Sources, metadata: Metadata, images: Images): Capture {
   const [before, after] = images;
   const widths = { before: before.naturalWidth, after: after.naturalWidth };
-  const { focus, pixelRatio = 1 } = metadata;
+  const { pixelRatio = 1 } = metadata;
+  const focus = widths.before === widths.after ? metadata.focus : undefined;
   if (
-    widths.before === widths.after &&
     focus &&
     images.some(
       (image) =>
@@ -280,9 +280,8 @@ function inspectCapture(sources: Sources, metadata: Metadata, images: Images): C
     );
   return {
     sources,
-    metadata,
+    metadata: { ...metadata, focus },
     urls: { before: before.src, after: after.src },
-    width: Math.max(widths.before, widths.after),
     height: Math.max(before.naturalHeight, after.naturalHeight),
     widths,
   };
@@ -576,8 +575,9 @@ function metadataOf(shown: Evidence, props: Props) {
 }
 function sourceOf(shown: Evidence, props: Props) {
   const { focus, pixelRatio = 1 } = metadataOf(shown, props);
+  const { before, after } = shown.capture?.widths ?? { before: 0, after: 0 };
   return {
-    sourceWidth: (shown.capture?.width ?? 0) / pixelRatio,
+    sourceWidth: Math.max(before, after) / pixelRatio,
     sourceHeight: (shown.capture?.height ?? 0) / pixelRatio,
     focus,
   };
@@ -593,10 +593,6 @@ const fresh = <A>(result: Result<A>) =>
 // Whether a pair shares coordinates, as two captures at one width do.
 const alignedPair = (capture: Capture | null) =>
   !capture || capture.widths.before === capture.widths.after;
-// Whether each frame carries its own name, where the header's two ends don't stand over
-// the frames: a stacked pair, and one whose captures differ in width.
-const framesNamed = (aligned: boolean, model: Model, geometry: ShotGeometry | null) =>
-  !aligned || (model.view === "pair" && geometry?.layout === "stack");
 // A reading and a mask read the pixels of the pair whose frames are drawn.
 const drawnPair = (capture: Result<Capture>) => {
   const drawn = valueOf(capture);
@@ -753,7 +749,7 @@ export const Shot = Html.component({
     // Two widths leave the reader's choices kept for a pair they suit.
     const model: Model = aligned
       ? inspected
-      : { ...inspected, view: "pair", scale: "fit", full: true, pixelsVisited: false };
+      : { ...inspected, view: "pair", scale: "fit", pixelsVisited: false };
     const source = sourceOf(shown, h.props);
     const geometry =
       model.room &&
@@ -764,7 +760,8 @@ export const Shot = Html.component({
         actual: model.scale === "actual",
         view: model.view,
       });
-    const named = framesNamed(aligned, model, geometry);
+    // Each frame carries its own name where the header's two ends don't stand over them.
+    const named = !aligned || (model.view === "pair" && geometry?.layout === "stack");
     const frames = sides.map((side) =>
       h.children.frames(side, {
         slots: { frame: shotFrame(h, side, labels[side], model, shown, alt, named) },
@@ -844,7 +841,6 @@ export const Shot = Html.component({
           : frames;
     const style = geometry
       ? Object.fromEntries([
-          ["--lf-shot-room", layoutPx(geometry.room)],
           ...Object.entries(geometry.lengths).map(([name, value]) => [
             `--lf-shot-${name}`,
             layoutPx(value),
@@ -868,7 +864,7 @@ export const Shot = Html.component({
         })
         .style(style)
         .children(
-          toolbar(h, model, shown, optionsId, geometry, h.props),
+          toolbar(h, model, shown, optionsId, geometry, named, h.props),
           // The stage's own mount measures it, so it scrolls the capture's reading region
           // from a part's layer beside that mount.
           ReadingRegions(h, {
@@ -1034,25 +1030,22 @@ function shotViewport(
         .class("lf-shotplane")
         .attrs(generated)
         .children(
-          h.img
-            .attrs({
-              crossorigin: "anonymous",
-              alt: `${label}: ${alt}`,
-              src: source,
-            })
-            .style({
-              "--lf-shot-own-width":
-                shown.capture &&
-                layoutPx(
-                  shown.capture.widths[side] / (shown.capture.metadata.pixelRatio ?? 1),
-                ),
-            }),
+          h.img.attrs({
+            crossorigin: "anonymous",
+            alt: `${label}: ${alt}`,
+            src: source,
+          }),
           marks ?? undefined,
         ),
     );
   return h.div
     .pipe(asReadingRegion({ name: side }))
     .class("lf-shotviewport lf-media-frame")
+    .style({
+      "--lf-shot-own-width":
+        shown.capture &&
+        layoutPx(shown.capture.widths[side] / (shown.capture.metadata.pixelRatio ?? 1)),
+    })
     .attrs({
       ...generated,
       "data-lf-focus-face": "",
@@ -1077,11 +1070,11 @@ function toolbar(
   shown: Evidence,
   optionsId: string,
   geometry: ShotGeometry | null,
+  named: boolean,
   props: Props,
 ) {
   const metadata = metadataOf(shown, props);
   const aligned = alignedPair(shown.capture);
-  const named = framesNamed(aligned, model, geometry);
   const offer = offerAttributes;
   const scaleSays = (scale: typeof Scale.Type) =>
     scale === "actual"

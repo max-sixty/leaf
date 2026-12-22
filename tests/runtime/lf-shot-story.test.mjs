@@ -44,7 +44,6 @@ const captureOf = ({ sources, metadata }) => ({
   sources,
   metadata,
   urls: sources,
-  width: 600,
   height: 300,
   widths: { before: 600, after: 600 },
 });

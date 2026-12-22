@@ -289,9 +289,10 @@ the user's decisions:
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
-   late doesn't answer it, and undoing the only action made since the question was asked
-   again leaves it open, whatever older decision that brings back. Editing the markup
-   without `restated` asks nothing again.
+   late doesn't answer it. Undoing the only action made since then leaves the question
+   open, even where an older decision stands again, while undoing an action made before
+   it follows the undo's `answered`. Editing the markup without `restated` asks nothing
+   again.
 
 The server serves each decision as it now stands (`value`), and the browser folds that
 rather than the event's own detail.

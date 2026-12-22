@@ -120,9 +120,9 @@ def action_answers(
     so this reads the word and decides nothing again. A revision that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier revision that arrives after it. The user's
-    next action on the widget says otherwise. An undo's word is worked out from the state
-    it brings back, which may answer the question as it stood before that revision, so
-    one taking back the only action made since leaves the question open.
+    next action on the widget says otherwise. While no action made since stands, the undo
+    of one leaves the question open: the browser works out an undo's word from the
+    decision it brings back, which here answered the question as it stood before.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view

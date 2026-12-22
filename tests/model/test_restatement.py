@@ -258,32 +258,33 @@ def test_a_pick_from_a_tab_on_the_older_version_asks_again():
     assert asks(state)
 
 
-def test_undoing_the_only_pick_since_a_question_was_asked_again_leaves_it_asked():
+def test_undoing_every_pick_since_a_question_was_asked_again_leaves_it_asked():
     """The user picked a, a version rewrote b, and the user picked b on it. Undoing that
     pick brings a back, whose word was worked out on the question the version rewrote,
-    so the question asks again. With a pick of c between them, undoing b brings back an
-    answer to the question as it is now asked. The view of the version before reads
-    neither the rewrite nor what followed it."""
+    so the question asks again. The view of the version before still reads it answered."""
     documents = {1: group(), 2: group(restated=("b",))}
     asked_again = [picked("a", answered=True), rewrote("b")]
     pick_b = {**picked("b", answered=True), "revision": 2}
     pick_c = {**picked("c", answered=True), "revision": 2}
+    undo = lambda event: {"kind": "undo", "undoes": event, "answered": True}
 
-    events = [*asked_again, pick_b, {"kind": "undo", "undoes": "e3", "answered": True}]
-    only = model.reading(documents, events)
-    assert standing(only, CHOOSE) == ["a"]
-    assert asks(only)
+    events = [*asked_again, pick_b, undo("e3")]
+    state = model.reading(documents, events)
+    assert standing(state, CHOOSE) == ["a"]
+    assert asks(state)
     before = model.reading(documents, events, view_revision=1)
     assert standing_model.answered(question(before, 1))
 
-    one_of_two = model.reading(
-        documents,
-        [
-            *asked_again,
-            pick_c,
-            pick_b,
-            {"kind": "undo", "undoes": "e4", "answered": True},
-        ],
-    )
-    assert standing(one_of_two, CHOOSE) == ["c"]
-    assert standing_model.answered(question(one_of_two))
+    # With two picks made since, the first undo brings back the other, an answer to the
+    # question as it is now asked, and the second leaves none.
+    events = [*asked_again, pick_c, pick_b, undo("e4")]
+    state = model.reading(documents, events)
+    assert standing(state, CHOOSE) == ["c"]
+    assert standing_model.answered(question(state))
+    assert asks(model.reading(documents, [*events, undo("e3")]))
+
+    # A pick of c from a tab on the older version stands, and is no answer either.
+    late = [*asked_again, pick_b, picked("c", answered=True), undo("e3")]
+    state = model.reading(documents, late)
+    assert standing(state, CHOOSE) == ["c"]
+    assert asks(state)

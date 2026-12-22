@@ -2,8 +2,9 @@
 
 **On average today's Leaf costs more dollars than page first in all three requests: 2.56, 1.76
 and 1.52 times plain HTML, against 1.94, 1.50 and 1.24.** It is two runs a request against four,
-and single runs of the two overlap in every request. On time they can't be ranked. The person preferred today's Leaf in 6 of 6, clearly in 3. Page first was preferred
-in 12 of 12, clearly in 5. Both sides got every decision, condition, change and answer right.
+and single runs of the two overlap in every request. On time they can't be ranked. The person
+preferred today's Leaf in 6 of 6, clearly in 3. Page first was preferred in 12 of 12, clearly in
+5. Both sides got every decision, condition, change and answer right.
 
 "Page first" is `d54e4ce1f`, four runs a request: `results-4/` for compare-options and
 plan-meals, and `results-5/` on `claude/leaf-real-job-eval-mzpwla` for patch-review. Every
@@ -194,8 +195,8 @@ The Leaf session beyond its plain one, means of two sessions a side in each colu
 | **measured extra**                                            | **141 s, $0.91** | **66 s, $1.05** | **54 s, $0.87** |
 
 - **Instructions and hooks are 85% to 123% of the extra dollars**, and the extra seconds
-  are in the later turns and, outside plan-meals, the checks. A Leaf session reads 33,000 to 54,000 tokens of
-  instructions and pays to carry them on every later call.
+  are in the later turns and, outside plan-meals, the checks. A Leaf session reads 33,000 to
+  54,000 tokens of instructions and pays to carry them on every later call.
 - **Leaf's first page isn't dearer to write**, and in patch-review it is much cheaper,
   probably because the diff and the file tree are Leaf's.
 - Of (c) in compare-options, 42 of the 68 seconds are the stalled download. In
@@ -225,7 +226,7 @@ dinners' first page above. It is left as it was, so that the step tables match t
   reads its request from `evals/patch-review/request.md`. The two older jobs in it are the same. The first message of each request matches the earlier sets' in its words.
 - The person and both agents ran on one model, the rig's own setting, in every record.
 - **`main` lacked nothing the rig needs.** Of the scripts that measure, `score.py` is
-  `results-5`'s, and `waits.py` is `results-4`'s with patch-review's patterns added.
+  `results-5`'s, and `waits.py` counts as `results-4`'s does, with patch-review's patterns added.
   `saved.py` is new and keeps the plain side's versions. `tables.py` is new and, run on
   `results-4`, gives the figures printed there. `extra.py` is new.
 - The build under test holds `02c4040b26`'s `skills/` and `packages/` unchanged, by `diff`.

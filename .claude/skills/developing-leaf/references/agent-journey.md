@@ -34,8 +34,9 @@ checks CI runs, and `worker/README.md`, "Local development", how to reproduce a 
 or container failure. Only the `publish-site` workflow's journey against the deployed
 release reads production.
 
-To try a landed change in Codex, run the README's update command, start Codex again and
-trust Leaf's hooks, which it asks about once after each update. After a change to
+To try a landed change in Codex, run the update command that `docs/how-it-works.html`
+gives (`#machine-update`), start Codex again and trust Leaf's hooks, which it asks about
+once after each update. After a change to
 `hooks/codex.json` it asks again at the start after that, unless you run
 `codex app-server daemon restart` after updating. Run no `leaf` from the clone at
 `~/.codex/leaf`, since Codex would copy the `.venv` it makes.

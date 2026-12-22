@@ -2538,8 +2538,12 @@ function draw(
                 .style(
                   pointShown && coordinate && inputViewport
                     ? {
-                        "--lf-trace-point-x": coordinate.x / inputViewport.width,
-                        "--lf-trace-point-y": coordinate.y / inputViewport.width,
+                        "--lf-trace-point-x": String(
+                          coordinate.x / inputViewport.width,
+                        ),
+                        "--lf-trace-point-y": String(
+                          coordinate.y / inputViewport.width,
+                        ),
                       }
                     : {},
                 )

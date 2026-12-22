@@ -185,11 +185,13 @@ def test_a_replacement_cut_short_leaves_the_page_to_be_served(claimed, monkeypat
     next prompt serves again, rather than one that reads as stopped. The record ends
     the old server by naming another."""
     harness = harness_model.session_harness()
+    assert harness is not None
     serving(claimed, available_loopback_port(), "session")
     seen = []
 
     def old_server_exits(_seconds):
         service = server_model.read_service(claimed)
+        assert service is not None
         seen.append(
             (
                 service["enabled"],

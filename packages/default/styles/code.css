@@ -71,8 +71,7 @@ lf-code {
 /* The author's source while the module loads, in the frame and columns it will be drawn
    in, so its words stand where the drawn lines will. */
 lf-code[inert][aria-busy] > pre {
-  padding-block: var(--lf-code-inset-block)
-    calc(var(--lf-code-inset-block) - var(--lf-text-scroll-clearance));
+  padding-block: var(--lf-code-inset-block);
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
   border: 1px solid var(--lf-code-border);
@@ -81,6 +80,9 @@ lf-code[inert][aria-busy] > pre {
   color: var(--lf-code-ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  &::after {
+    content: none;
+  }
 }
 /* A line wraps inside the frame, on screen as on paper. Scrolled, a line longer than the
    frame hid its end behind a scrollbar at the block's foot, and the end is where a log

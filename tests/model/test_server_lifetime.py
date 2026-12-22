@@ -61,7 +61,7 @@ from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import reconnect as reconnect_model
-from leaf.log.event_log import read_events
+from leaf.base.event_reader import read_events
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model

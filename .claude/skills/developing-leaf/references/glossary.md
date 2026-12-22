@@ -15,7 +15,7 @@ stable identity.
 Where an existing name disagrees with its row, rename it rather than adding an alias.
 Change the row, then every layer, then prose, CLI help and visible copy. Search with
 `rg --hidden`, and cover hand-written JavaScript in examples, page widgets, tests and
-dev tools, and in Python `evaluate` strings (`.name`, `name:` and `["name"]`).
+dev tools, and in Python `evaluate` strings.
 
 ## Reader-facing words
 
@@ -68,9 +68,9 @@ the On lists. `src/leaf/records/goals.py` owns goals.
 | **On list** | On Me, what waits on the user, or On *agent*, the agent's open tasks | `on_lists`, `on_user`, `on_agent`; “On Me”, “On Claude” | *queue*, *Tasks* |
 | **Done items** | Ended questions and tasks, at the foot of the On view | `on_lists.done`; “Done” | |
 | **Resend** | The task of an update a harness handed back; it waits for the user to send the update again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
-| **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `steps` | *parent*, *heading* |
-| **Step** | A task or question opened under a goal | `steps` | |
-| **Plan** | The page's goals with their steps, as drawn; not in the log | `planAtom`, `lf-work-plan`; “Plan”, “Not in the plan” | *outline* |
+| **Goal** | An own task that other records opened under | `parent_task`, `--parent` | *heading* |
+| **Step** | A task or question under a goal | `steps` | |
+| **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” | |
 | **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 on Claude” | *progress indicator*, *counter* |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` | |
 
@@ -163,6 +163,7 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
+| **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” | |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number | *Draft is ready*, *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 

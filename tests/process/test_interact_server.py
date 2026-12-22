@@ -4,6 +4,7 @@ import asyncio
 import base64
 import builtins
 import errno
+import gzip
 import html
 import http.client
 import http.cookiejar
@@ -3424,6 +3425,32 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
         assert json.loads(row.read_text())["listing"] == aged
     finally:
         leases_model.release_lease(waiter)
+
+
+def test_a_reader_on_another_device_is_sent_compressed_files(page_dir):
+    """On a phone's line most of a page's wait is its weight. On this machine it would
+    be the compression."""
+    assert revisioning_model.activate_source(page_dir).revision is not None
+    bound = http_model.page_endpoint(page_dir, TOKEN)
+
+    def endpoint_for(address):
+        def endpoint(request, server):
+            request.scope["client"] = (address, 50000)
+            return bound(request, server)
+
+        return endpoint
+
+    answers = {}
+    for address in ("127.0.0.1", "192.0.2.7"):
+        httpd = hosting_model.LeafHTTPServer(("127.0.0.1", 0), endpoint_for(address))
+        with running_http_server(httpd):
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/registry.json?t={TOKEN}"
+            request = urllib.request.Request(url, headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(request) as answer:
+                answers[address] = answer.headers["Content-Encoding"], answer.read()
+    here, away = answers.values()
+    assert (here[0], away[0]) == (None, "gzip")
+    assert gzip.decompress(away[1]) == here[1]
 
 
 def test_server_shutdown_stops_an_idle_serving_loop(page_dir):

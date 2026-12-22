@@ -75,6 +75,10 @@
           "description": "The newest revision a tab showed the user while they were there, posted as they left (`read_state.seen_revision`), from which the browser counts what changed since (host/since-seen.js). Null before any, and on a hosted copy, whose reader is not the page's user.",
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
+        "last_visit": {
+          "description": "The newest revision older than the live one that the user saw, from which the browser counts what changed where no version is stamped at or before it (host/since-seen.js). Null where there is none, and on a hosted copy.",
+          "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
+        },
         "source_error": {
           "description": "Why activating the page's authored source failed once handed over (`activity.source_handed_over`), or null while valid or before a live claimant hands the save over.",
           "type": ["string", "null"]
@@ -287,6 +291,7 @@
         "versions",
         "revision_labels",
         "seen",
+        "last_visit",
         "source_error",
         "data",
         "files",

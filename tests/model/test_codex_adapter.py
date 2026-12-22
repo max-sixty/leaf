@@ -6,6 +6,7 @@ recovering after a restart, and the adapter process's lifetime."""
 import itertools
 import json
 import os
+import platform
 import select
 import shlex
 import shutil
@@ -2333,12 +2334,15 @@ def test_queued_delivery_read_on_resume_before_any_hook(
 
 
 def test_a_wait_is_acknowledged_in_a_turn_no_hook_has_recorded(
-    page_dir, idle_desktop_chat
+    page_dir, idle_desktop_chat, monkeypatch
 ):
     """A task whose hooks aren't running reads its input with `leaf wait`, in a turn
     only the transcript names. Its acknowledgement records the input as read in that
     turn, so the page shows it delivered and the next wait has nothing to return."""
-    waited = leaf("wait", page_dir)
+    with monkeypatch.context() as here:
+        # The chat's app is macOS's, and the wait watches files on this machine.
+        here.setattr(sys, "platform", platform.system().lower())
+        waited = leaf("wait", page_dir)
     assert waited.exit_code == 0, waited.output
     delivery = json.loads(waited.stdout)["id"]
     with pytest.raises(Refused, match="receiving provider turn has ended"):

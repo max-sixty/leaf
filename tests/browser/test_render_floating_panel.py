@@ -3394,12 +3394,13 @@ def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, 
     expect(page.locator("#elsewhere")).to_be_focused()
 
 
-@pytest.mark.parametrize("hidden_by", ["draft", "fold"])
+@pytest.mark.parametrize("shown_by", ["placeholder", "menu", "peek"])
 def test_floating_status_records_feedback_only_when_its_words_show(
-    browser, serve, request, hidden_by
+    browser, serve, request, shown_by
 ):
     """Authored status words retain their exact source through the native placeholder
-    slot and folded peek. A draft, focus, or folded panel cannot claim them visible.
+    slot, the menu's head and the folded peek. A draft, focus, or folded panel cannot
+    claim them visible.
     """
     from browser.threads import claim_for_codex
 
@@ -3407,7 +3408,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
     root = panel_comment(serve.page_dir, "Can we simplify the logging?")
     claim_for_codex(serve.page_dir, request)
     page = floating(browser, url)
-    if hidden_by == "draft":
+    if shown_by != "peek":
         write(field(page), "Keep my unfinished question")
     else:
         page.locator(".lf-fp-leaf").click()
@@ -3443,7 +3444,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
     with page.expect_response(lambda response: batch_has(response, "click")):
         page.locator("h1").first.click()
     assert visible() == []
-    if hidden_by == "draft":
+    if shown_by == "placeholder":
         field(page).click()
         page.keyboard.press("ControlOrMeta+a")
         with page.expect_response(lambda response: batch_has(response, "keydown")):
@@ -3454,8 +3455,13 @@ def test_floating_status_records_feedback_only_when_its_words_show(
         ).to_have_text("⏎")
         assert visible() == []
     with page.expect_response(lambda response: batch_has(response, "reply_visible")):
-        if hidden_by == "draft":
+        if shown_by == "placeholder":
             page.locator("h1").first.click()
+        elif shown_by == "menu":
+            page.locator(".lf-fp-leaf").click()
+            expect(page.locator(".lf-fp-summary")).to_contain_text(
+                "Reading the diagnostic transport"
+            )
         else:
             page.locator(".lf-fp-leaf").hover()
             expect(page.locator(PREVIEW)).to_contain_text(

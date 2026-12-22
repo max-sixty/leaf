@@ -3056,7 +3056,6 @@ describe("website page agent", () => {
       ).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_completed",
       ]);
@@ -3071,12 +3070,12 @@ describe("website page agent", () => {
         tokenLimit: 2_000_000,
         tokensLeft: 1_900_000,
       });
-      expect(records[3]).toMatchObject({
+      expect(records[2]).toMatchObject({
         responseEvent: "response.output_item.added",
         outputType: "reasoning",
         upstreamRequestId: "upstream-request",
       });
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         status: 200,
       });
       expect(JSON.stringify(records)).not.toContain("private");
@@ -3195,11 +3194,10 @@ describe("website page agent", () => {
       expect(records.map((record) => record.event)).toEqual([
         "model_request_started",
         "model_response_headers",
-        "model_response_first_byte",
         "model_response_first_output",
         "model_response_cancelled",
       ]);
-      expect(records[4]).toMatchObject({
+      expect(records[3]).toMatchObject({
         bytes: keepalive.byteLength,
         idleMs: expect.any(Number),
         status: 200,

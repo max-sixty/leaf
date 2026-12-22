@@ -502,7 +502,8 @@ def test_a_rate_limit_that_holds_a_turn_up_is_said_until_the_agent_speaks(page_d
     line = (waiting["id"], website_server.CROWDED)
     assert said_after(refused(status=None), refused(status=503)) == []
     assert said_after(refused(retried=False)) == []
-    assert said_after(refused(), refused()) == [line]
+    assert said_after(refused()) == [line]
+    assert said_after(refused()) == []
     assert said_after(spoken) == [(waiting["id"], "I'll shorten it.")]
     assert said_after(refused(), refused()) == [line]
 

@@ -5,10 +5,10 @@
  * host, so the Worker's key never enters a model-visible process. The handler forwards
  * only the hosted model's Responses requests, at the model's standard rate, applies the
  * per-container model rate limit, turns a refusal for the OpenAI account's own limit into
- * a 429 that Codex waits out (`retrySeconds`), and logs request, header, first-byte,
- * first-output and refusal, completion or cancellation timings. Of the streamed response
- * it records only the type of the first output event and its item, never content.
- * `worker/README.md`, "Sandbox and rate limits", describes the limits.
+ * a 429 that Codex waits out (`retrySeconds`), and logs request, header, first-output and
+ * refusal, completion or cancellation timings. Of the streamed response it records only
+ * the type of the first output event and its item, never content. `worker/README.md`,
+ * "Sandbox and rate limits", describes the limits.
  */
 
 import * as Effect from "effect/Effect";
@@ -152,7 +152,6 @@ function observeModelBody(
 ): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   let bytes = 0;
-  let firstByte = true;
   let firstOutput = true;
 
   const parser = createParser({
@@ -198,14 +197,6 @@ function observeModelBody(
       }
       lastChunk = Date.now();
       bytes += value.byteLength;
-      if (firstByte) {
-        modelLog("model_response_first_byte", request, {
-          durationMs: lastChunk - started,
-          status,
-          upstreamRequestId,
-        });
-        firstByte = false;
-      }
       if (firstOutput) {
         parser.feed(decoder.decode(value, { stream: true }));
       }

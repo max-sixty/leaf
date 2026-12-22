@@ -956,7 +956,7 @@
   --lf-font-tip: 500 var(--lf-t-6) / 1.4 var(--lf-sans);
   --lf-font-chip: var(--lf-t-6) / var(--lf-chip-lh) var(--lf-sans); /* a small fact (above) */
   --lf-font-count: 600 var(--lf-t-7) / 1 var(--lf-sans); /* a number on a mark */
-  /* A tooltip's second line, a status under a drawing, or a chart's axes. */
+  /* A tooltip's second line, or a status under a drawing. */
   --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
   --lf-font-code: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono); /* an error or a path, verbatim */
   /* An emoji set as a picture at an icon's size, as the reaction palette holds them. */

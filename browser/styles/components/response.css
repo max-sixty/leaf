@@ -921,8 +921,20 @@ leaf-text.lf-response-control {
   padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-send-end);
   overflow-y: auto;
 }
+/* Under a mouse the words keep the room Send takes beyond their end padding as a margin,
+   which the box's own sizing counts and their width doesn't, since a percentage reads
+   as `auto` there. So a box as wide as its words (annotation-chrome.css) widens by
+   their width and Send's room, and a first line stays short of Send while the box can
+   still grow. At the measure the words fill the field, as the card's do, and a line
+   reaching Send's corner hides it as in any field (above). Rejected: a box exactly as
+   wide as its words, which hid Send for as long as a first line widened the box, so a
+   mouse found no Send; and Send's room at the end of every line, as under a finger,
+   which ends each line short of where the card Send opens ends it. */
 @media (hover: hover) and (pointer: fine) {
   leaf-text.lf-response-control {
+    margin-inline-end: calc(
+      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
+    );
     padding-inline-end: var(--lf-compose-pad-inline-start);
   }
 }

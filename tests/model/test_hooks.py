@@ -24,6 +24,7 @@ from interact_support import (
     acknowledged_through,
     activity_reading,
     append_carried_log_record,
+    append_command,
     claim_page,
     continued,
     declare_work,
@@ -1078,6 +1079,122 @@ def test_claude_codes_turn_confirms_what_its_hooks_hand_over(claimed, capsys):
     assert page_state(claimed)["user_unacknowledged"] == 0
 
 
+def save_letter(page_dir: Path, words: str) -> dict:
+    """The user's edit of a draft that asks nothing, on a page given one."""
+    source = page_dir / "index.html"
+    if "lf-draft" not in source.read_text():
+        source.write_text(
+            PAGE.replace(
+                "</section>",
+                '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
+            )
+        )
+        stamp_version(page_dir)
+    return append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": words},
+            "answered": True,
+        },
+    )
+
+
+def test_the_transcript_confirms_a_change_that_went_after_the_last_comment(
+    claimed, capsys, monkeypatch
+):
+    """The user comments and then saves the letter while a tool runs, and its boundary
+    hands over both, which the letter's mark then says was delivered. Once the
+    transcript shows them, the ack passes the edit as well as the comment, so the agent
+    hears of it once, and hears if the user takes it back."""
+    contexts = []
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "entered_context",
+        lambda harness, payload, marker: contexts,
+    )
+
+    def boundary() -> list[str]:
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": "PostToolBatch", "session_id": "s1"}
+        )
+        context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
+            "additionalContext"
+        ]
+        contexts.append(context)
+        [batch] = inlined(context)["batches"]
+        return [event["id"] for event in batch["events"]]
+
+    def comment(text: str) -> dict:
+        return append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": text}
+        )
+
+    def mark() -> tuple[str, str, bool]:
+        [letter] = [
+            workflow
+            for workflow in page_state(claimed)["workflows"]
+            if workflow["subject"] == {"kind": "widget", "id": "letter"}
+        ]
+        return letter["input"], letter["state"], letter["taken_in"]
+
+    first = save_letter(claimed, "Pay by 13 January.")
+    asked = comment("Thanks, please send it.")
+    second = save_letter(claimed, "Pay by 15 January.")
+    assert mark() == (second["id"], "waiting", False)
+    assert boundary() == [asked["id"], second["id"]]
+    assert mark() == (second["id"], "waiting", True)
+    again = comment("Is it sent?")
+    assert boundary() == [again["id"]]
+    assert acknowledged_through(claimed) == second["seq"]
+
+    undo = append_command(
+        claimed,
+        {"kind": "undo", "author": "user", "undoes": second["id"], "answered": True},
+    )
+    last = comment("I put the date back.")
+    assert mark() == (first["id"], "waiting", False)
+    assert boundary() == [first["id"], undo["id"], last["id"]]
+    assert mark() == (first["id"], "waiting", True)
+
+
+def test_a_saved_draft_alone_wakes_no_claude_code_session(
+    claimed, interactive, monkeypatch, capsys
+):
+    """Nothing asks for the agent, so no hook hands the edit over, no Stop holds the
+    turn, the watch after it ends without a wake, and the server sends no nudge."""
+    serving(claimed, 1)
+    save_letter(claimed, "Pay by 13 January.")
+    for event in ("PostToolBatch", "Stop"):
+        hooks_model.cmd_hook(
+            "claude-code", {"hook_event_name": event, "session_id": "s1"}
+        )
+        assert capsys.readouterr().out == ""
+    nudged = []
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "nudge",
+        lambda harness, line, **_kw: nudged.append(line()) or True,
+    )
+    runs = iter([True])
+    monkeypatch.setattr(
+        claude_code_model.ClaudeCodeHarness,
+        "process_runs",
+        lambda harness: next(runs, False),
+    )
+    monkeypatch.setattr(
+        session_model.Watch, "await_news", lambda watch, mark, timeout=0: False
+    )
+    stop = {"hook_event_name": "Stop", "session_id": "s1"}
+    assert hooks_model.cmd_watch("claude-code", stop) is None
+    wake_model.wake_pending_page(claimed)
+    assert nudged == []
+
+
 def prompt_watch(
     prompt_id: str, monkeypatch
 ) -> tuple[threading.Thread, list, threading.Event]:
@@ -1113,8 +1230,9 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     """Escape while another plugin's prompt hook still runs drops the whole prompt,
     Leaf's context with it, after Leaf's hook has handed its delivery over, and the
     transcript shows none of it. Claude Code's record then reads idle, so the turn
-    reads ended and what it was handed is input again, both an update that owes a
-    reply and one that owes none.
+    reads ended and what it was handed is input again: an update that owes a reply,
+    one that owes none, and the draft the user had saved before them, which only goes
+    along with input.
 
     Claude Code submits a queued prompt, such as a watch's wake, again under a prompt
     id of its own (46 ms after the Escape at 2.1.316). That prompt's hook hands the
@@ -1125,6 +1243,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     to the composer, where nothing submits it, so that watch wakes the session once
     no successor has come within the hooks' time, and the woken prompt is handed the
     input again. Once the transcript shows it, the next hook confirms."""
+    saved = save_letter(claimed, "Pay by 13 January.")
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -1173,7 +1292,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
             },
         )
 
-    updates = [asked["id"], withdrawn["id"], resolve["id"]]
+    updates = [saved["id"], asked["id"], withdrawn["id"], resolve["id"]]
     context_record.dropped = {"p1"}
     assert handed_over("p1") == updates
     # While the turn runs, its prompt's watch wakes nobody.

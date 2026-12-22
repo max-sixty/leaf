@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -841,8 +841,9 @@ def test_frozen_preview_samples_use_snapshot_inputs_without_parent_writes(
 
 
 def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page_dir):
+    """A tab speaking another layer hears that its event is refused for good, in the
+    shape every refusal has, so it stops sending it and says so to the user."""
     stamp_version(page_dir)
-    current = json.loads(fetch(f"{server}/api/state")[1])["layer"]["identity"]
     before = event_model.read_events(page_dir)
 
     status, body = fetch(
@@ -852,7 +853,9 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     )
 
     assert status == 200, body
-    assert json.loads(body) == {"layer": current}
+    answer = json.loads(body)
+    assert (answer["ok"], answer["final"]) == (False, True)
+    assert answer["error"] == "Leaf has been updated"
     assert event_model.read_events(page_dir) == before
 
 
@@ -1999,9 +2002,8 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     so the same attempt is what a user's second press sends. A refusal the server
     remembered therefore outlived the state that produced it: the draft was refused
     for naming a revision the page had not activated yet, and after activation the
-    identical payload read back the stale verdict while the payload the reload had
-    moved on read `already belongs to another event`, naming an event that never
-    existed. Either way the user's words were unsendable until they typed.
+    identical payload read back the stale verdict. The user's words were unsendable
+    until they typed.
 
     The door refuses a revision in that direction only. Activated revisions grow and
     never shrink, so no revision a tab was served is later refused for liveness, and
@@ -2045,18 +2047,78 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     )
     assert accepted["text"] == draft["text"]
 
-    # And the revision the reload would have rewritten still meets the durable
-    # conflict, which is the log's answer rather than a receipt's.
-    moved = {**draft, "revision": 1}
-    status, body = fetch(f"{server}/api/event", data=json.dumps(moved).encode())
-    assert status == 409
-    assert refused_on(body).code == "attempt-conflict"
     comments = [
         event
         for event in event_model.read_events(page_dir)
         if event["kind"] == "comment"
     ]
     assert [event["id"] for event in comments] == [accepted["id"]]
+
+
+def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
+    server, page_dir
+):
+    """A draft keeps its attempt in every tab that shows it and across a reload, so its
+    words can be sent twice from different revisions, with different sections in view.
+    The log holds them once and says so, rather than telling the user that saved words
+    weren't. A pick and a `seen` are made on the revision they name, so the same attempt
+    from another revision is another command, and is refused."""
+    source = page_dir / "index.html"
+    question = (
+        '<lf-group id="ship" label="When should this ship?"><h3>When?</h3>'
+        '<lf-options id="when"{asked}><lf-option id="now">Now</lf-option>'
+        '<lf-option id="later">Later</lf-option></lf-options></lf-group></section>'
+    )
+    before = source.read_text()
+    source.write_text(before.replace("</section>", question.format(asked="")))
+    stamp_version(page_dir)
+
+    def send(event):
+        status, body = fetch(f"{server}/api/event", data=json.dumps(event).encode())
+        return status, json.loads(body)
+
+    comment = {
+        "kind": "comment",
+        "revision": 1,
+        "text": "Which section?",
+        "attempt": "attempt-comment-01",
+    }
+    message = send(comment)[1]["event"]["id"]
+    sent = [
+        comment,
+        {
+            "kind": "reply",
+            "revision": 1,
+            "parent": message,
+            "text": "The plan.",
+            "attempt": "attempt-reply-0001",
+        },
+    ]
+    held = [send(event)[1]["event"]["id"] for event in sent]
+    pick = {
+        "kind": "action",
+        "revision": 1,
+        "widget": "when",
+        "verb": "choose",
+        "detail": {"value": ["now"]},
+        "answered": True,
+        "attempt": "attempt-pick-00001",
+    }
+    seen = {"kind": "seen", "revision": 1, "attempt": "attempt-seen-00001"}
+    for event in (pick, seen):
+        assert send(event)[0] == 200
+
+    source.write_text(before.replace("</section>", question.format(asked=" restated")))
+    stamp_version(page_dir)
+    logged = event_model.read_events(page_dir)
+
+    again = [{**event, "revision": 2} for event in sent]
+    again[0]["viewing"] = ["plan"]
+    assert [send(event)[1]["event"]["id"] for event in again] == held
+    for event in (pick, seen):
+        status, body = send({**event, "revision": 2})
+        assert status == 409, body
+    assert event_model.read_events(page_dir) == logged
 
 
 def test_action_door_owns_created_child_meaning(server, page_dir):
@@ -3621,6 +3683,20 @@ def test_temporary_server_answers_a_connection_opened_before_its_request(page_di
     assert answer.startswith(b"HTTP/1.1 200"), answer
 
 
+def test_an_answer_goes_out_without_waiting_for_the_one_before_it(page_dir):
+    """Each answer is a head and a body in two writes. Unless the connection sends at
+    once, the body waits for the browser to acknowledge the head, tens of milliseconds
+    that a page's few hundred modules each pay."""
+    with hosting_model.TemporaryPageServer(page_dir, token=TOKEN) as server:
+        client = http.client.HTTPConnection("127.0.0.1", server.port)
+        client.request("GET", f"/?t={TOKEN}")
+        assert client.getresponse().read()
+        [connection] = server.httpd._uvicorn.server_state.connections
+        accepted = connection.transport.get_extra_info("socket")
+        assert accepted.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY)
+        client.close()
+
+
 def test_a_comment_carrying_line_separators_survives_the_log(server, page_dir):
     """U+2028, U+2029 and U+0085 are legal raw in JSON strings and line breaks to
     splitlines(): unescaped, one pasted separator split an event across "lines",
@@ -3967,7 +4043,7 @@ def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     # with bytes still arriving would close on them, and the reset can discard the
     # answer before the sender reads it.
     # It arrives under this page's layer, as every runtime's POST does: a request from
-    # another layer is answered with the one to reload into, ahead of any verdict
+    # another layer is refused under the one to reload into, ahead of any verdict
     # on a body written in a vocabulary this server no longer speaks.
     _, served = fetch(f"{server}/api/state")
     layer = json.loads(served)["layer"]["identity"]
@@ -4042,8 +4118,8 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
     monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
-        "run_in_browser",
-        lambda read, engine: (read(None), "held browser"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(None), "held browser")),
     )
     monkeypatch.setattr(browser_command, "render_revision", held_browser)
     monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)

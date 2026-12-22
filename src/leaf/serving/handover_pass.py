@@ -36,11 +36,11 @@ the revision to stand, then for the reading.
 
 **What it costs.** A reading costs a little less than `page check --render`, which also
 saves the screens, and more on larger pages; on a page that fails plain check it stops
-at the markup check, as the check does. Under load a reading takes as long at this
-niceness as at 0. A session saving 100 times in one turn pays one reading. A page that
-nothing moves costs nothing, since its server looks only once its listing publisher
-finds that the page or its session moved (`PageListingPublisher.moved`) and once a save
-handed over has stood.
+at the markup check, as the check does, its browser started and unread. Under load a
+reading takes as long at this niceness as at 0. A session saving 100 times in one turn
+pays one reading. A page that nothing moves costs nothing, since its server looks only
+once its listing publisher finds that the page or its session moved
+(`PageListingPublisher.moved`) and once a save handed over has stood.
 
 **What it tells.** The findings the page's latest reading didn't hold, as a `render`
 event (`events.md`) whose handling clause tells failures from advice. A reading is kept

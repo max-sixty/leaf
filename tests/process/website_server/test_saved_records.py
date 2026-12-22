@@ -842,6 +842,7 @@ def test_a_settle_after_one_whose_source_moved_as_it_was_checked_publishes(
         assert len(stored["publications"]) == 3
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every directory")
 # A directory whose names can't be listed, and one whose names can be listed but whose
 # files can't be looked at.
 @pytest.mark.parametrize("mode", [0, 0o400])

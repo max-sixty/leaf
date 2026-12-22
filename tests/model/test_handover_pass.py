@@ -484,6 +484,10 @@ def test_advice_alone_wakes_nobody_and_goes_with_what_next_reaches_the_agent(
     _, batch, shown = delivered(capsys)
     assert [e["id"] for e in shown] == [event["id"], comment["id"]]
     assert batch["handling"][shown[0]["handling"][0]].startswith("Leaf's render check")
+    # Its pickup names the advice, which the page draws nowhere and which owes nothing.
+    [pickup] = [e for e in events_of(claimed) if e["kind"] == "pickup"]
+    assert pickup["events"] == [event["id"], comment["id"]]
+    assert [w["input"] for w in state_json(claimed)["workflows"]] == [comment["id"]]
     # The ack moved the cursor past it, so it reaches the agent once.
     assert event["id"] not in [e["id"] for e in deliverable(claimed)]
 

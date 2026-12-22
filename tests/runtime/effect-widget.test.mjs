@@ -3885,7 +3885,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
 const GeneratedMessage = UiSchema.TaggedEnum({ Bumped: {} });
 
 // A widget that draws a view holder of its own (`data-lf-gen`, `data-lf-views`) with no
-// `id`, as extending-leaf.md lets a package draw one, and a button that draws it again.
+// `id`, and a button that draws it again.
 const GeneratedViews = Html.component({
   name: "GeneratedViews",
   props: Schema.Struct(widgetProps),

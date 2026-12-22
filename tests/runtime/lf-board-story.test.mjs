@@ -84,16 +84,27 @@ const said = (/** @type {string} */ words) => Announce.make({ words });
 const step = (column = 0, row = 0, crosses = false) =>
   BoardMessage.PressedStep({ column, row, crosses });
 const place = (/** @type {string} */ list, index = 0) => ({ list, index });
-/** What `Sortable` tells of a pointer's drag. */
-const dragged = (/** @type {any} */ s, /** @type {any} */ event) =>
-  s.send(BoardMessage.Dragged({ event }));
-/** A pointer starts to drag `id`. */
-const start = (/** @type {any} */ s, /** @type {string} */ id) =>
-  dragged(s, { _tag: "Started", id, from: place("") });
-const over = (/** @type {any} */ s, /** @type {string} */ list, index = 0) =>
-  dragged(s, { _tag: "Over", id: s.model.drag.card, to: place(list, index) });
-const release = (/** @type {any} */ s) =>
-  dragged(s, { _tag: "Dropped", id: "", from: place(""), to: place("") });
+/** What `Sortable` tells of a drag of `id` from its place in the page, `from`: it starts,
+ *  is over each slot, and is let go, over the last of them or, with none, where a drop
+ *  would move nothing. */
+const drag = (/** @type {any} */ s, /** @type {string} */ id, from = place("todo")) => {
+  const tell = (/** @type {any} */ event) =>
+    s.send(BoardMessage.Dragged({ event: { id, ...event } }));
+  let /** @type {any} */ to = null;
+  tell({ _tag: "Started", from });
+  return {
+    over: (/** @type {string} */ list, index = 0) => {
+      to = place(list, index);
+      tell({ _tag: "Over", to });
+    },
+    out: () => {
+      to = null;
+      tell({ _tag: "Out" });
+    },
+    release: () => tell(to ? { _tag: "Dropped", from, to } : { _tag: "Cancelled" }),
+    escape: () => tell({ _tag: "Cancelled" }),
+  };
+};
 
 /** Grab `id` by its keys, past the announcement of where it starts and its keys. */
 const grab = (
@@ -134,7 +145,9 @@ test("a card dropped where it was grabbed records nothing", () =>
     s.send(step(0, -1))
       .expectExact(said("heater — Todo, position 1 of 2"))
       .resolve(Announce, Component.noop);
-    s.send(BoardMessage.PressedDrop());
+    s.send(BoardMessage.PressedDrop())
+      .expectExact(said("heater — move cancelled"))
+      .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
   }));
 
@@ -183,25 +196,27 @@ test("nothing grabs while the board's move is unavailable", () =>
     },
     (s) => {
       s.send(BoardMessage.PressedGrab({ card: "heater" }));
-      start(s, "heater");
+      drag(s, "heater");
       assert.equal(s.model.drag, null);
     },
   ));
 
 test("a pointer's drag records where it ends, and nothing outside every column", () =>
   tell({}, (s) => {
-    start(s, "heater");
-    over(s, "doing");
+    let hand = drag(s, "heater");
+    hand.over("doing");
     assert.deepEqual(s.model.drag.to, { column: "doing", index: 0 });
-    dragged(s, { _tag: "Out", id: "heater" });
+    hand.out();
     assert.equal(s.model.drag.to, null);
-    release(s)
+    hand
+      .release()
       .expectExact(said("heater — move cancelled"))
       .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
-    start(s, "heater");
-    over(s, "doing");
-    release(s)
+    hand = drag(s, "heater");
+    hand.over("doing");
+    hand
+      .release()
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -245,17 +260,15 @@ test("a drop ranks the card among the neighbours the user saw, though another ta
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
   }));
 
-test("a cancelled drag records nothing, and what ends no drag leaves a grab standing", () =>
+test("a cancelled drag records nothing", () =>
   tell({}, (s) => {
-    start(s, "heater");
-    over(s, "done");
-    dragged(s, { _tag: "Cancelled", id: "heater" })
+    const hand = drag(s, "heater");
+    hand.over("done");
+    hand
+      .escape()
       .expectExact(said("heater — move cancelled"))
       .resolve(Announce, Component.noop);
     assert.equal(s.model.drag, null);
-    grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
-    dragged(s, { _tag: "Cancelled", id: "camera" });
-    assert.equal(s.model.drag.card, "heater");
   }));
 
 test("a drag of the grabbed card carries on from where the keys put it, as one move", () =>
@@ -264,10 +277,11 @@ test("a drag of the grabbed card carries on from where the keys put it, as one m
     s.send(step(1))
       .expectExact(said("heater — Doing, position 1 of 2"))
       .resolve(Announce, Component.noop);
-    start(s, "heater");
+    const hand = drag(s, "heater", place("doing"));
     assert.deepEqual(s.model.drag.placement.doing, ["heater", "camera"]);
-    over(s, "done");
-    release(s)
+    hand.over("done");
+    hand
+      .release()
       .expectExact(
         RecordAction.make({
           verb: "move",
@@ -276,6 +290,19 @@ test("a drag of the grabbed card carries on from where the keys put it, as one m
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
+  }));
+
+test("a cancelled drag of the grabbed card undoes what the keys did", () =>
+  tell({}, (s) => {
+    grab(s, "heater", "heater grabbed — Todo, position 1 of 2");
+    s.send(step(1))
+      .expectExact(said("heater — Doing, position 1 of 2"))
+      .resolve(Announce, Component.noop);
+    drag(s, "heater", place("doing"))
+      .escape()
+      .expectExact(said("heater — move cancelled"))
+      .resolve(Announce, Component.noop);
+    assert.equal(s.model.drag, null);
   }));
 
 test("a phone's button moves the card to the end of its column", () =>
@@ -341,8 +368,7 @@ test("a card showing a choice stands where the choice puts it, whatever the boar
       assert.deepEqual(s.model.drag.placement, { todo: [], doing: ["rail"], done: [] });
       s.send(BoardMessage.PressedCancel()).resolve(Announce, Component.noop);
       // A pointer changes only its column: "soon" isn't a value one option carries.
-      start(s, "rail");
-      over(s, "done");
+      drag(s, "rail", place("doing")).over("done");
       assert.equal(s.model.drag.to, null);
     },
   ));

@@ -568,7 +568,7 @@ function drop(
 ) {
   const { card, from, to } = drag;
   return !to || sameSlot(from, to)
-    ? $.evolve({ drag: null })
+    ? cancel($)
     : send($, columns, cards, { drag: null }, card, from.column, to, drag);
 }
 
@@ -762,14 +762,8 @@ export const Board = Html.component({
       }
       const card = drag?.pointer && cardOf(cards, drag.card);
       if (!card) return $.model;
-      if (event._tag === "Dropped" || event._tag === "Cancelled") {
-        // A pointer that puts the card nowhere new leaves it where the keys had put it.
-        const picked = slotOf(drag.placement, drag.card) ;
-        const to = (event._tag === "Dropped" && drag.to) || picked;
-        return sameSlot(drag.from, to)
-          ? cancel($)
-          : drop($, columns, cards, { ...drag, to });
-      }
+      if (event._tag === "Cancelled") return cancel($);
+      if (event._tag === "Dropped") return drop($, columns, cards, drag);
       const over =
         event._tag === "Over" &&
         takesOf(columns, card, drag.from.column).includes(event.to.list) &&

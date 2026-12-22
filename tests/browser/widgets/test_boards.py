@@ -1048,25 +1048,6 @@ def test_a_finger_that_lifts_as_its_card_crosses_drops_it_there(browser, serve):
     expect(page.locator("#col-done > #card-heater")).to_have_count(1)
 
 
-@pytest.mark.parametrize("ends", ["the same spot", "Escape"])
-def test_a_card_the_keys_moved_stays_where_they_put_it(browser, serve, ends):
-    page = open_page(browser, serve(BOARD_PAGE))
-    page.locator("#card-heater .lf-grip").focus()
-    page.keyboard.press("Enter")
-    page.keyboard.press("ArrowRight")
-    x, y = centre(page.locator("#col-done > #card-heater .lf-grip"))
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x, y + 12, steps=3)
-    expect(page.locator(".lf-inhand")).to_have_count(1)
-    with sending(page, "the keys' move"):
-        if ends == "Escape":
-            page.keyboard.press("Escape")
-        page.mouse.up()
-    expect(page.locator(".lf-lift")).to_have_count(0)
-    expect(page.locator("#col-done > #card-heater .lf-grip")).to_be_focused()
-
-
 # The last move and the release in one task, as a busy page hears them, which the driver
 # can't send.
 RELEASED_AS_IT_CROSSES = """(grip, [clientX, clientY]) => {

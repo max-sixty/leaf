@@ -1021,47 +1021,93 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
 
 
 @pytest.mark.parametrize("width", [320, 390])
-def test_a_phone_shows_the_whole_of_a_file_s_own_name(browser, serve, tmp_path, width):
-    """The open file's own name takes a row to itself, whole, however long its folders
-    are, which give way beside the editor's status."""
-    folders = "services/receipts_worker/adapters/settlement"
+def test_a_phone_shows_a_file_s_whole_path_in_every_status(
+    browser, serve, tmp_path, width
+):
+    """Every character of the open file's path is in view, its own name on a row to
+    itself, so files that differ only in a folder read differently. The heading keeps
+    its height as a save fails and as the file changes on disk."""
     files = {
-        "values": tmp_path / folders / "ValuesProduction.yaml",
-        "runbook": tmp_path / "docs/runbook.md",
+        "production": "services/receipts_worker/overlays/production/values.yaml",
+        "staging": "services/receipts_worker/overlays/staging/values.yaml",
+        "java": "src/main/java/com/acme/receipts/ReceiptsBacklogMonitor.java",
+        "runbook": "runbook.md",
     }
+    links = "".join(f'<a href="#config:{name}">{name}</a> ' for name in files)
     url = serve(
         leaf_page(
             "Deploy files",
-            '<lf-file-editor id="config" source="values runbook"></lf-file-editor>',
+            f'<p>{links}</p><lf-file-editor id="config" source="{" ".join(files)}">'
+            "</lf-file-editor>",
         ),
         packages=["file-editor"],
     )
-    for binding, file in files.items():
-        file.parent.mkdir(parents=True)
+    for binding, path in files.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("replicas: 3\n")
         bind_file(serve.page_dir, binding, file)
     context = browser.new_context(viewport={"width": width, "height": 844})
     page = open_page(browser, live_url(url), context=context)
-    name = page.locator(".lf-file-editor-name")
-    expect(name).to_have_text(f"{folders}/ValuesProduction.yaml")
-    reading = page.locator(".lf-file-editor-head").evaluate(
-        """head => {
-          const [folders, own] = head.querySelectorAll('.lf-file-editor-name > span');
-          const words = new Range();
-          words.selectNodeContents(own);
-          const [ink] = words.getClientRects();
-          const box = head.getBoundingClientRect();
-          const status = head.querySelector('.lf-file-editor-status');
-          return {
-            rows: words.getClientRects().length,
-            inside: ink.left >= box.left && ink.right <= box.right,
-            clear: ink.top >= status.getBoundingClientRect().bottom - 1,
-            beside: folders.getBoundingClientRect().right
-              <= status.getBoundingClientRect().left + 1,
-          };
-        }"""
-    )
-    assert reading == {"rows": 1, "inside": True, "clear": True, "beside": True}
+    widget = page.locator("lf-file-editor")
+    head = widget.locator(".lf-file-editor-head")
+
+    def shown():
+        return head.evaluate(
+            """head => {
+              const name = head.querySelector('.lf-file-editor-name');
+              const at = new Range();
+              const rows = (node) => {
+                const tops = new Set();
+                let text = '';
+                const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+                for (let t = texts.nextNode(); t; t = texts.nextNode())
+                  for (let i = 0; i < t.data.length; i++) {
+                    at.setStart(t, i);
+                    at.setEnd(t, i + 1);
+                    const { left, right, top, bottom } = at.getBoundingClientRect();
+                    const hit = document.elementFromPoint(
+                      (left + right) / 2, (top + bottom) / 2);
+                    if (name.contains(hit)) text += t.data[i];
+                    tops.add(Math.round(top));
+                  }
+                return { text, tops: [...tops] };
+              };
+              const own = rows(name.lastElementChild);
+              const folders = name.children.length > 1
+                ? rows(name.firstElementChild) : { text: '', tops: [] };
+              return {
+                path: folders.text + own.text,
+                alone: own.tops.length === 1 && !folders.tops.includes(own.tops[0]),
+              };
+            }"""
+        )
+
+    for binding, path in files.items():
+        page.get_by_role("link", name=binding).click()
+        expect(widget.locator(".lf-file-editor-name")).to_have_text(path)
+        assert shown() == {"path": path, "alone": True}
+
+    page.get_by_role("link", name="production").click()
+    expect(widget.locator(".lf-file-editor-name")).to_have_text(files["production"])
+    resting = head.bounding_box()["height"]
+
+    def fail_write(route):
+        route.abort() if route.request.method == "POST" else route.continue_()
+
+    page.route("**/api/files/production", fail_write)
+    widget.get_by_role("textbox", name="File contents", exact=True).click()
+    page.keyboard.insert_text("# draft\n")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    assert head.bounding_box()["height"] == resting
+    assert shown()["path"] == files["production"]
+    page.unroute("**/api/files/production", fail_write)
+    (tmp_path / files["production"]).write_text("# from elsewhere\n")
+    retry.click()
+    expect(widget.locator(".lf-file-editor-conflict")).to_be_visible()
+    assert head.bounding_box()["height"] == resting
+    assert shown()["path"] == files["production"]
 
 
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):

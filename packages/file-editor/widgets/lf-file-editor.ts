@@ -1157,7 +1157,10 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
             .class("lf-file-editor-name")
             .attr("data-lf-said", "")
             .children(
-              folders && h.span.class("lf-file-editor-folders").children(folders),
+              folders &&
+                h.span
+                  .class("lf-file-editor-folders")
+                  .children(folders.split(/(?<=\/)/).flatMap((part) => [part, h.wbr])),
               h.span.children(name.slice(folders.length)),
             ),
           h.span

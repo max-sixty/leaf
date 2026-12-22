@@ -193,8 +193,6 @@ lf-file-editor {
     :scope .lf-file-editor-view {
       --lf-file-editor-default-height: max(22rem, 60vh);
     }
-    /* The folders share their row with the status and give way to it, and the file's own
-     * name takes the width of the row below. */
     :scope .lf-file-editor-head {
       display: grid;
       padding-inline: 0.7rem;
@@ -203,23 +201,18 @@ lf-file-editor {
       grid-area: 1 / 1;
     }
     :scope .lf-file-editor-name {
-      align-self: center;
+      padding-block-start: calc(
+        (max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
+      );
     }
-    :scope .lf-file-editor-name > span {
-      display: block;
-    }
-    :scope .lf-file-editor-name > span:only-child::before {
+    :scope .lf-file-editor-name::before {
       content: "";
       float: inline-end;
       inline-size: 9rem;
       block-size: 1lh;
     }
-    :scope .lf-file-editor-folders {
-      margin-inline-end: 9rem;
-      line-height: max(1.5em, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad));
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    :scope .lf-file-editor-name > span:last-child {
+      display: block;
     }
     :scope .lf-file-editor-status {
       place-self: start end;

@@ -73,7 +73,9 @@ what a later replay scores.
 what the fork is asked or how Leaf takes its answer (`dev/leaf_dev/fork_eval.py`).
 """
 
+import re
 from collections import Counter
+from itertools import batched
 from pathlib import Path
 
 from leaf.agents import agent_queue, instructions, page_repair
@@ -92,13 +94,13 @@ GUIDANCE = (
 )
 # The agent's guidance that the writer follows for an ask's thread (`writer`). It opens no
 # file, so everything it needs is in these paragraphs and the example after each, which
-# shows the markup, such as `recommended` on the option the agent advises.
+# shows the markup, such as `recommended` on the option the agent advises. Two of the
+# agent's paragraphs are left out, on a question that can be answered from it alone and on
+# options drawn as results, since a thread stands beside its passage.
 WRITING = (
     ("threads.md", "Threads lists each thread by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
-    ("authoring-on-me.md", "Make each question self-contained"),
     ("authoring-on-me.md", "Each option is a result the user can pick"),
-    ("authoring-on-me.md", "Let the user judge each option by its result"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
     ("threads.md", "When a message asks the user to choose among answers"),
     ("threads.md", "A thread shows in a narrow card"),
@@ -114,7 +116,10 @@ WRITER = (
     "the user in a long session, left these asks to the user in its replies, and notes "
     "from that session say what the user needs to decide on each. You see the notes, "
     "not the conversation, so say only what the notes say: ask what they ask, offer "
-    "the answers they give, and advise only where they say the agent advised. The "
+    "the answers they give, and advise only where they quote the agent's advice. The "
+    "user reads each thread beside the page passage it stands on, so the notes leave out "
+    "what that passage shows: say what they do say, each thing once, and keep in full any "
+    "wording they quote for the user to judge. The "
     "agent's guidance for asking and for threads follows; write each thread as it says "
     "the agent writes one."
 )
@@ -191,28 +196,10 @@ ANSWER = {
     "additionalProperties": False,
 }
 
-# The writer's reply (`writer`): a thread for each of the fork's asks, naming the ask
-# by its number in the writer's prompt.
-WRITTEN = {
-    "type": "object",
-    "properties": {
-        "threads": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "ask": {"type": "integer", "minimum": 1},
-                    "title": instructions.WORDS,
-                    "text": instructions.WORDS,
-                },
-                "required": ["ask", "title", "text"],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["threads"],
-    "additionalProperties": False,
-}
+# The line that begins each thread in the writer's reply (`writer`): the number of its
+# ask in the writer's prompt, then its title. The message is what follows, as written: in a
+# JSON string, a quote the writer leaves unescaped in its HTML would lose the thread.
+THREAD = re.compile(r"^=== (\d+): (.+)$", re.MULTILINE)
 
 
 def answer_form() -> str:
@@ -431,10 +418,10 @@ def writer(answer: dict, asked: dict | None, run: dict) -> dict:
         for number, ask in enumerate(answer["asks"], 1)
     )
     prompt = (
-        f"{notes}\n\nReply with only this JSON object, no code fence, with a thread "
-        'for each ask above, each title short plain text: {"threads": [{"ask": '
-        '<its number>, "title": "<title>", '
-        '"text": "<the message, Markdown and HTML as `leaf thread` takes it>"}]}'
+        f"{notes}\n\nReply with only the threads, one for each ask above. Begin each "
+        "with a line of its ask's number and its title, short plain text: "
+        "`=== <number>: <title>`. Its message follows from the next line, Markdown and "
+        "HTML as `leaf thread` takes it."
     )
     return instructions.complete(
         f"ask:{uuid.uuid4().hex}",
@@ -729,7 +716,7 @@ def apply_answer(
 
 def written(session_id: str, payload: dict) -> dict:
     """Apply the fork's answer once the writer has reported (`hooks.cmd_fork`). The
-    report's `text` holds a thread for each ask (`WRITTEN`), and its `basis` the fork's
+    report's `text` holds a thread for each ask (`THREAD`), and its `basis` the fork's
     answer, the turn it read and its run (`writer`). An ask that exactly one thread names
     takes that thread's title and message, keeping the fork's own in `notes`. Any other
     ask, which is every ask where the writer failed, goes to the agent to put to the
@@ -737,7 +724,6 @@ def written(session_id: str, payload: dict) -> dict:
     step itself failed, the module reports again with `step_failed`, which applies
     nothing and only notes why. Returns what Leaf
     wrote, changed and told, and a line for the module's debug log."""
-    from leaf.base.refusals import Refused
     from leaf.records.transaction import held_pages
 
     held = payload["basis"]
@@ -763,13 +749,15 @@ def written(session_id: str, payload: dict) -> dict:
     if payload.get("text") is None:
         threads, unwritten = {}, f"the writer gave no reply: {payload.get('failed')}"
     else:
-        try:
-            replied = instructions.read_answer(payload["text"], WRITTEN)["threads"]
-            named = Counter(thread["ask"] for thread in replied)
-            threads = {t["ask"]: t for t in replied if named[t["ask"]] == 1}
-            unwritten = "the writer wrote no thread for it, or more than one"
-        except Refused as error:
-            threads, unwritten = {}, f"the writer's reply was refused: {error}"
+        _, *parts = THREAD.split(payload["text"])
+        replied = [
+            {"ask": int(number), "title": title.strip(), "text": message.strip()}
+            for number, title, message in batched(parts, 3)
+            if message.strip()
+        ]
+        named = Counter(thread["ask"] for thread in replied)
+        threads = {t["ask"]: t for t in replied if named[t["ask"]] == 1}
+        unwritten = "the writer wrote no thread for it, or more than one"
     asks = [
         {
             **ask,

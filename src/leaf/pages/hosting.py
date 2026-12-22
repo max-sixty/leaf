@@ -123,6 +123,9 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     def bound(family: int, host: str) -> socket.socket:
         sock = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
         try:
+            # Accepted connections inherit it. asyncio sets it only on a socket whose
+            # `proto` names TCP, and one accepted on macOS never does.
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             if sys.platform == "linux" or port:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             if family == socket.AF_INET6:

@@ -483,12 +483,13 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
     """Hold a write to the vocabulary the tab speaks.
 
     The tab names the revision it reads (`named_revision`) and sends the layer
-    identity it was built from. A stale runtime gets the identity it should
-    speak (`revision_layer`) instead of a verdict in a vocabulary it no longer
-    speaks; the body was already read, so the connection stays reusable. The
-    revision it held the write to is `layer_revision`, which a handler reads
-    rather than resolving the active revision again after an activation may have
-    moved it, and the identity is resolved from that same reading."""
+    identity it was built from. A stale runtime's write is refused rather than judged
+    in a vocabulary the tab no longer speaks; the body was already read, so the
+    connection stays reusable. The refusal answers 200, since only a success's
+    `Leaf-Layer` has the tab reload (`transport/server-client.js`). The revision it held the write to is
+    `layer_revision`, which a handler reads rather than resolving the active revision
+    again after an activation may have moved it, and the identity is resolved from that
+    same reading."""
     try:
         endpoint.layer_revision = named_revision(
             endpoint.query, endpoint.headers, endpoint.source
@@ -497,7 +498,7 @@ def layer_gate(endpoint: RouteEndpoint) -> Response | None:
         return endpoint.refuse(str(error))
     endpoint.response_layer = revision_layer(endpoint.source, endpoint.layer_revision)
     if endpoint.headers.get("Leaf-Layer") != endpoint.response_layer:
-        return endpoint.json({"layer": endpoint.response_layer})
+        return endpoint.refuse("Leaf has been updated", 200)
     return None
 
 

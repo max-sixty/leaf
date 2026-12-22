@@ -62,12 +62,12 @@ $ARGUMENTS
    recommend it, and shows them their whole answer in one place: each choice, its note, and
    what happens next. A page they will only read or work from asks them nothing. Write
    `<page>/index.html` with its style and script inside it, so that one save changes the
-   whole page. A file it loads, such as an image, goes in `<page>/page/`. Give each section,
-   table and figure an `id`: a link or a comment lands there. Where a tab or a script hides
-   one, use `hidden="until-found"` and show it on `beforematch`.
+   whole page. A file it loads goes in `<page>/page/`. Give each section, table and figure an
+   `id`: a link or a comment lands there. Where a tab or a script hides one, use
+   `hidden="until-found"` and show it on `beforematch`.
 
-   Take the user's choice with a plain `<form>` in the page's own design, written in the
-   HTML rather than by a script. One element round it sends it to you:
+   Take the user's choice with a plain `<form>`, written in the HTML rather than by a
+   script. One element round it sends it to you, and no button outside it does:
 
    ```html
    <lf-playground id="store-ask" label="Which retry store should we build?">
@@ -87,10 +87,10 @@ $ARGUMENTS
    what you propose share one form, with one button to accept them all. `label` is the
    question as the user's list, On Me, shows it, so it names its subject. Where one press
    decides, each choice is a button: `<button name="action" value="refund">Refund</button>`.
-   Leave out a box that is only for remarks.
+   The element's `data-lf-playground-chosen` then holds what was sent, as JSON, for the page
+   to draw. Leave out a box that is only for remarks.
 
-   Save `index.html` once the page says what it has to say: that is when the user starts
-   reading.
+   Save `index.html` once the page says what it has to say: the user starts reading then.
 
 3. **Look at it** at the user's window size, and try its controls, in the file opened from
    disk, since Leaf records a press on the served page as the user's. Fix what is broken or
@@ -106,10 +106,10 @@ then on the page, so end the turn in chat with a line.
 
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs
-no copy, check or reading first. Look again where it could upset the layout, and take out a
-question they have answered in chat. A save that leaves the script as it was doesn't run it
-again, so what a script draws from the page it draws again on the document's
-`lf-page-interface` event, looking each element up anew.
+no copy, check or reading first. Where they answered a question in chat, take it out before
+you start the work. A save that leaves the script as it was doesn't run it again, so what a
+script draws from the page it draws again on the document's `lf-page-interface` event,
+looking each element up anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when someone who will read

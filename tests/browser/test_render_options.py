@@ -61,6 +61,7 @@ from render_harness import (
     rgb_pixels,
     root_overflow,
     round_trip,
+    scroll_settled,
     select,
     sending,
     stamp_page,
@@ -82,7 +83,10 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def assert_selected_mark(mark):
-    """The selected box paints ink around a check cut out of its centre."""
+    """The selected mark's square is ink around a check cut out of its centre.
+
+    The square is `::before`, which no script can measure, and a card's mark also holds
+    its digit's seat, so the square is where the ink stands in the mark's box."""
     # A canvas resolves the computed colour, which may be `oklab(…)`, to sRGB.
     ink = mark.evaluate(
         """el => {
@@ -94,14 +98,19 @@ def assert_selected_mark(mark):
         }"""
     )
     shot = Image.open(BytesIO(mark.screenshot(animations="disabled"))).convert("RGB")
-    x, y = shot.width // 2, shot.height // 2
-    centre = shot.crop((x - 3, y - 3, x + 4, y + 4))
-    painted = [
-        sum(abs(a - b) for a, b in zip(pixel, ink, strict=True)) < 40
-        for pixel in rgb_pixels(centre)
-    ]
-    assert sum(painted) > 5, "the selected mark has no filled centre"
-    assert painted.count(False) > 5, "the selected mark has no cut-out check"
+    painted = Image.new("1", shot.size)
+    painted.putdata(
+        [
+            sum(abs(a - b) for a, b in zip(pixel, ink, strict=True)) < 40
+            for pixel in rgb_pixels(shot)
+        ]
+    )
+    square = painted.getbbox()
+    assert square, "the selected mark draws no ink"
+    x, y = (square[0] + square[2]) // 2, (square[1] + square[3]) // 2
+    bare = painted.crop((x - 3, y - 3, x + 4, y + 4)).histogram()[0]
+    assert bare < 44, "the selected mark has no filled centre"
+    assert bare > 5, "the selected mark has no cut-out check"
 
 
 def test_the_runtime_does_not_replace_a_pages_keyframes(browser, serve):
@@ -652,16 +661,10 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert washed, "nothing says which cell the keyboard is on"
     badge = option.locator(".lf-key-badge")
     expect(badge).to_be_visible()
-    assert mark.evaluate("el => getComputedStyle(el).opacity") == "0"
-    assert (
-        abs(
-            badge.bounding_box()["x"]
-            + badge.bounding_box()["width"]
-            - mark.bounding_box()["x"]
-            - mark.bounding_box()["width"]
-        )
-        < 0.5
-    ), "the binding badge does not replace the card's header state slot"
+    expect(mark).to_have_css("opacity", "1")
+    assert abs(badge.bounding_box()["x"] - mark.bounding_box()["x"]) < 0.5, (
+        "the binding badge does not stand in the mark's own box, beside its ring"
+    )
 
     page.evaluate("() => document.activeElement.blur()")
     before = option.bounding_box()
@@ -1871,51 +1874,17 @@ def test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words(
         # because it was centred in a box whose height was the word's, so a mark that
         # gained one lifted its own dot 3.4px out from under the pointer that had just
         # pressed it. Out of flow, over the row's own height, the dot stands where it
-        # stood.
+        # stood, though the press gives the row its digit and the mark's box the row's
+        # height.
         mark = page.locator("#job-heater .lf-pick")
-        box = "el => JSON.stringify(el.getBoundingClientRect())"
-        before = mark.evaluate(box)
+        dot = """el => { const {x, y, width} = el.getBoundingClientRect();
+                         return [x, y + parseFloat(getComputedStyle(el).paddingTop), width]; }"""
+        before = mark.evaluate(dot)
         page.locator("#job-heater").click()
         expect(mark).to_have_text("selected")
-        assert mark.evaluate(box) == before, "the press moved the mark it landed on"
-
-
-def test_only_bound_cards_yield_their_header_state_to_the_question(browser, serve):
-    """A question binding badge replaces only the state control on the card that owns it.
-
-    A package may contribute more actions than the nine contextual number bindings.
-    The remaining cards still need their checkboxes: hiding every sibling as soon as
-    one binding exists erases both the unbound action and the group's multiple-choice
-    arity from those cards.
-    """
-    options = "".join(
-        f'<lf-option id="route-{index}" label="Route {index}"><strong>Route {index}</strong> '
-        f"<p>Technical argument {index}.</p></lf-option>"
-        for index in range(1, 11)
-    )
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "ten routes",
-                '<h1 id="h">Ten routes</h1>'
-                '<lf-group id="routes-decision" label="Which routes survive?"><h2 id="routes-decision-h">Which routes survive?</h2>'
-                f'<lf-options id="routes" multiple>{options}</lf-options>'
-                "</lf-group>",
-            )
-        ),
-    )
-    resized(page, 900, 1200)
-
-    page.keyboard.press("m")
-    expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
-    expect(page.locator("#routes lf-option .lf-key-badge:not(:empty)")).to_have_count(9)
-    opacity = "el => getComputedStyle(el).opacity"
-    for index in range(1, 10):
-        assert page.locator(f"#route-{index} .lf-pick").evaluate(opacity) == "0"
-    assert page.locator("#route-10 .lf-pick").evaluate(opacity) == "1", (
-        "the unbound tenth action lost its visible checkbox to a sibling's binding badge"
-    )
+        assert mark.evaluate(dot) == pytest.approx(before, abs=0.1), (
+            "the press moved the mark it landed on"
+        )
 
 
 def test_a_nested_question_keeps_its_own_arity_and_commands(browser, serve, subtests):
@@ -2329,6 +2298,32 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     ] == [["wh-night"]], "the press in the row's digit column picked it other than once"
 
 
+def test_a_cards_mark_stays_put_and_in_sight_beside_its_digit(browser, serve):
+    """Coming into a question draws each card's digit beside its mark, which stays where
+    it was and shows whether the card is picked."""
+    page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
+    marks = page.locator("#storage-options lf-option > .lf-pick")
+    page.locator("#storage-evict .lf-pick").click()
+    page.locator("#storage-heading").click()
+    digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
+    expect(digits).to_have_count(0)
+    # Each mark's drawn ring, which its box holds at its end edge.
+    drawn = """marks => marks.map((mark) => {
+      const style = getComputedStyle(mark), ring = getComputedStyle(mark, '::before');
+      const right = mark.getBoundingClientRect().right - parseFloat(style.paddingRight);
+      return {left: right - parseFloat(ring.width), right, opacity: style.opacity,
+              position: ring.position};
+    })"""
+    at_rest = marks.evaluate_all(drawn)
+    page.locator("#storage-evict").click(position={"x": 100, "y": 16})
+    expect(digits).to_have_text(["1", "2"])
+    assert marks.evaluate_all(drawn) == at_rest
+    assert [ring["opacity"] for ring in at_rest] == ["1", "1"]
+    for ring, digit in zip(at_rest, digits.all(), strict=True):
+        box = digit.bounding_box()
+        assert box["x"] + box["width"] <= ring["left"], (ring, box)
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_click_beside_a_rows_selected_words_picks_it(engine, request, serve):
     """A click on a row past the end of its words picks it, though the words stand
@@ -2343,6 +2338,98 @@ def test_a_click_beside_a_rows_selected_words_picks_it(engine, request, serve):
     assert row["x"] + row["width"] - last["right"] > 80, "the words fill the row"
     page.mouse.click(last["right"] + 40, last["top"] + last["height"] / 2)
     expect(day).to_have_attribute("selected", re.compile(".*"))
+
+
+CLICKED_OPTIONS_PAGE = leaf_page(
+    "clicked options",
+    """
+<h1 id="h">Clicked options</h1>
+<lf-group id="card-q" label="Which store?"><h2>Which store?</h2>
+  <lf-options id="card">
+    <lf-option id="card-disk" label="On disk"><strong>On disk</strong> It survives a
+      restart.</lf-option>
+    <lf-option id="card-memory" label="In memory"><strong>In memory</strong> It is
+      fast.</lf-option>
+  </lf-options></lf-group>
+<lf-group id="row-q" label="Which day?"><h2>Which day?</h2>
+  <lf-options id="row"><lf-option id="row-mon">Monday, before noon</lf-option>
+    <lf-option id="row-tue">Tuesday, before noon</lf-option></lf-options></lf-group>
+<lf-group id="any-q" label="Which tools?"><h2>Which tools?</h2>
+  <lf-options id="any" multiple><lf-option id="any-saw">The long saw</lf-option>
+    <lf-option id="any-axe">The small axe</lf-option></lf-options></lf-group>
+<div style="height: 900px"></div>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_user_goes_on_from_the_option_whose_words_they_clicked(
+    engine, request, serve
+):
+    """A click on an option's words picks it and leaves the user on the option, so the
+    note they write next goes with it rather than with the whole page. Nothing else
+    changes for them: the page stays put and draws no keyboard ring, Space scrolls it
+    and keeps the answer, and a triple click still selects the words."""
+    page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
+    resized(page, 900, 420)
+    for option in ("card-memory", "row-tue", "any-axe"):
+        chosen = page.locator(f"#{option}")
+        # In sight, so Playwright scrolls nothing to press it, and at the window's top,
+        # where a browser that scrolls to keep its place would keep it by the option.
+        chosen.evaluate("el => el.scrollIntoView({block: 'start'})")
+        rendered(page)
+        stood = page.evaluate("scrollY")
+        chosen.click(position={"x": 100, "y": 16})
+        expect(chosen).to_have_attribute("selected", "")
+        expect(chosen).to_be_focused()
+        rendered(page)
+        assert page.evaluate("scrollY") == stood
+        expect(chosen).to_have_css("outline-style", "none")
+
+        page.keyboard.press("Space")
+        page.wait_for_function("stood => scrollY > stood", arg=stood)
+        scroll_settled(page)
+        expect(chosen).to_have_attribute("selected", "")
+        page.evaluate("stood => scrollTo(0, stood)", stood)
+        rendered(page)
+
+        page.keyboard.press("c")
+        box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+        expect(box).to_be_focused()
+        write(box, "Tell support first.")
+        with sending(page, "comment"):
+            page.keyboard.press("Enter")
+        *_, note = [
+            event
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "comment"
+        ]
+        assert note["anchor"] == {"element": option}
+
+    page.locator("#row-mon").click(position={"x": 100, "y": 16}, click_count=3)
+    page.wait_for_function("() => getSelection().toString().includes('Monday')")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_drag_from_a_rows_digit_over_its_words_keeps_the_answer(
+    engine, request, serve
+):
+    """A drag to select an answer's words often begins left of them, where the row's digit
+    stands after a click. It changes no answer."""
+    page = open_page(request.getfixturevalue(engine), serve(CLICKED_OPTIONS_PAGE))
+    resized(page, 900, 900)
+    chosen = page.locator("#row-tue")
+    chosen.click(position={"x": 100, "y": 16})
+    expect(chosen.locator(".lf-key-badge")).to_have_text("2")
+    digit, row = chosen.locator(".lf-key-badge").bounding_box(), chosen.bounding_box()
+    y = row["y"] + 16
+    page.mouse.move(digit["x"] + digit["width"] / 2, y)
+    page.mouse.down()
+    expect(chosen.locator(".lf-pick")).to_be_focused()
+    page.mouse.move(row["x"] + 200, y, steps=5)
+    page.mouse.up()
+    round_trip(page)
+    expect(chosen).to_have_attribute("selected", "")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -3125,11 +3212,10 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
 
 
 def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
-    """A titled card's pick mark and the digit the question walk puts in its place share one
-    seat in the card's corner, and a margin pin standing in that corner steps below the
-    controls it finds there. Finding the mark alone, the pin would stand over the lower
-    edge of the first card's digit. The mark takes the
-    digit's box, and every card wears its own digit. A chosen card is filled
+    """A titled card's pick mark and its digit stand side by side in the card's corner, and
+    a margin pin standing in that corner steps below the controls it finds there. The
+    mark's box holds the digit's seat, so the pin clears both, and every card wears its
+    own digit. A chosen card is filled
     in the tint of an ok chip, so its "recommended" chip keeps a ground of its own there."""
     url = serve(named_source("alert-review"))
     record_claim(serve.page_dir)

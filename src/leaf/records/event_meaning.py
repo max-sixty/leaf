@@ -7,10 +7,12 @@ referenced element still changes containment without changing an old event.
 
 from functools import cached_property
 
+from leaf.log.action_words import widget_facts
 from leaf.log.events import event_document
 from leaf.log.projection import page_reading
 from leaf.log.questions import action_answers
 from leaf.source.passages import enclosing_of
+from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     deciding_verb,
     matches_when,
@@ -174,4 +176,13 @@ def admit_widget_event(sender, event: dict, readings: AdmissionReadings) -> dict
     answers, closes = answer_meaning(record, admitted, readings)
     if answers:
         admitted["meaning"]["answer"] = closes
+    if scope == "page":
+        page = readings.page(event["revision"])
+        reading, projection = page.reading, page.projection
+    else:
+        structure = readings.thread.structure
+        message = structure.message_by_widget[event["widget"]]
+        reading = SourceReading(structure.fragments[message], readings.registry)
+        projection = readings.thread.projection
+    admitted["facts"] = widget_facts(admitted, reading, projection)
     return admitted

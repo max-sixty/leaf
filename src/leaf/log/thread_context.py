@@ -1,6 +1,5 @@
 """Thread identity, the widgets thread messages send, and bounded delivery context."""
 
-from collections.abc import Callable
 from itertools import groupby
 from pathlib import Path
 
@@ -540,88 +539,3 @@ def batch_threads(
         digest["actions"] = acted
         carried.append(digest)
     return carried
-
-
-def unsent_at_messages(
-    events: list, batch: list, within: dict, markup, unsent: Callable[[dict], bool]
-) -> dict[str, list]:
-    """Input id → the unsent work in force when the user wrote it, on each widget
-    their words were about, for the batch's messages and edits that had any.
-
-    Unsent work (`$verbs.unsent`) asks for nothing, so no batch carries it, and a
-    message about a playground's preview would reach the agent without the settings
-    the preview showed; current state may hold later ones. `unsent` says whether an
-    action's verb declares it, which takes the page's vocabulary.
-
-    A message is about the widgets enclosing its thread's anchor as it stood then,
-    in the live page's containment, and about the widgets sent in its thread. An
-    edit is the user speaking again, so it reads its message's thread at its own
-    position. Two walks read the log at each input rather than at the end. The first
-    reads where the input's thread was anchored: at the last event that placed it
-    (`placements`). No undo before the input can have taken that event back: the
-    only placement an undo withdraws is a thread's opening comment, and admission
-    keeps an input's thread in force (`event_contracts._parent_error`,
-    `_edit_error`). A comment withdrawn after the input still counts, as it stood
-    then. The second walk is the one `thread_memberships` makes, so an action withdrawn
-    after an input still counts and one withdrawn before it doesn't. The walk keeps,
-    for each widget, the coordinates whose winner records unsent work, updated at
-    each step that moves a winner, so an input reads only the work it carries, in
-    the order `InForce.winners` keeps it."""
-    spoken = [
-        event
-        for event in batch
-        if event["author"] == "user"
-        and (event["kind"] in kinds_declaring("message") or event["kind"] == "edit")
-    ]
-    if not spoken:
-        return {}
-    names = markup.thread_by_name
-    sent = {}
-    for widget, holder in markup.thread_by_widget.items():
-        sent.setdefault(holder, set()).add(widget)
-    inputs = {
-        event["id"]: names.get(
-            event["message"] if event["kind"] == "edit" else event["id"]
-        )
-        for event in spoken
-    }
-    anchors = {}
-    about = {}
-    for event in events:
-        for thread, anchor in placements(event, names).items():
-            anchors[thread] = anchor or {}
-        if event["id"] in inputs:
-            thread = inputs[event["id"]]
-            element = anchors.get(thread, {}).get("element")
-            about[event["id"]] = set(within.get(element, ())) | sent.get(thread, set())
-    if not any(about.values()):
-        return {}
-    in_force = InForce(within)
-    first = {}
-    unsent_at = {}
-
-    found = {}
-    for event in events:
-        if (widgets := about.get(event["id"])) and (
-            standing := sorted(
-                (
-                    item
-                    for widget in widgets
-                    for item in unsent_at.get(widget, {}).items()
-                ),
-                key=lambda item: first[item[0]],
-            )
-        ):
-            found[event["id"]] = [
-                {key: action[key] for key in ACTION_FIELDS}
-                for _coordinate, action in standing
-            ]
-        for change in in_force.step(event):
-            coordinate = change.coordinate
-            first.setdefault(coordinate, len(first))
-            held = unsent_at.setdefault(coordinate[0], {})
-            if change.after is not None and unsent(change.after):
-                held[coordinate] = change.after
-            else:
-                held.pop(coordinate, None)
-    return found

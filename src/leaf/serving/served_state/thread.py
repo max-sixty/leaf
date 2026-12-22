@@ -12,14 +12,15 @@ from leaf.log.events import (
     updates_to_answer,
 )
 from leaf.records.read_state import content_version, unread_content
+from leaf.serving.served_state.wire import served_event
 
 
 def _named(event: dict) -> dict:
     """One served thread event, an agent's carrying the name it is shown under
     (`agent_name`). Any other author's carries no `agent`, so the event stays the record
     its kind declares."""
-    name = agent_name(event)
-    return {**event, "agent": name} if name is not None else event
+    name, served = agent_name(event), served_event(event)
+    return {**served, "agent": name} if name is not None else served
 
 
 def unread_open_threads(threads: list[dict]) -> list[dict]:

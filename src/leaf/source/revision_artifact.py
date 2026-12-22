@@ -839,13 +839,6 @@ class RevisionReading(SourceReading):
             self.manifest, self._declarations(), self.page_dir, self.layer
         )
 
-    def kept[T](self, key, read: Callable[[], T]) -> T:
-        """`SourceReading.kept`, kept in the page's memory beside the reading's layer
-        (`_Facts`) rather than on this reading, so it outlives the eviction of the
-        parse it was read from, and not the layer it was read in."""
-        held = memo(self.page_dir, _Facts).of(self.name, (self.layer,))
-        return once(held, key, read)
-
     def under(self, registry: dict) -> SourceReading:
         """This revision's document read under `registry`: this held reading where
         that is the captured vocabulary itself, else a reading of its own. A caller
@@ -916,12 +909,7 @@ class _Readings:
     to 8 MB, a median example's 11 KB to 0.2 MB). So 8 MB of source keeps one page's
     parses under about 160 MB. A reading is charged its source once it parses its
     document (`RevisionReading.document`), and nothing before, since until then it
-    holds little more than the revision's manifest, once read. A state read asks
-    earlier revisions for small facts, such as the words of an element an action
-    names, and `_Facts` keeps each once read, so most of those readings never parse.
-    Charging
-    them their source would push the active revision's parse out of a long
-    history's budget, to be parsed again on the next read. A normal history fits
+    holds little more than the revision's manifest, once read. A normal history fits
     whole: some 180 revisions of the largest shipped example page (44 KB), about 700
     of the median one. A longer one re-parses an evicted revision a reader asks for
     again.
@@ -956,21 +944,6 @@ class _Readings:
                 _, evicted = self.held.pop(next(iter(self.held)))
                 self.size -= evicted
         return reading
-
-
-class _Facts(Stamped):
-    """Small values kept for each stored revision (`RevisionReading.kept`), such as
-    its authored orders, the action holding each Done's pick, and the tag, name and
-    words of an element an action names. They last as long as the page's memory,
-    outside `_Readings`' budget.
-
-    A state read asks many earlier revisions for such values: history rows and undo
-    offers describe each action in the words of the revision it was made on. A
-    revision's values take a small fraction of the memory its parse does, so a long
-    page's whole history of them fits where two of its parses would not, and a value
-    one read took costs a later read no parse. Under a byte budget, a walk longer
-    than the budget would miss on every step of every read, since each step evicts
-    the revision the next read asks for first."""
 
 
 def active_enclosing(page_dir: Path) -> dict:

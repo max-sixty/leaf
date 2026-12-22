@@ -15,7 +15,7 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import element_words
+from leaf.log.action_words import described, element_names
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
@@ -38,7 +38,7 @@ from leaf.log.projection import (
     recorded_owner,
 )
 from leaf.log.questions import questions_in_words
-from leaf.log.thread_context import thread_names
+from leaf.log.thread_context import ACTION_FIELDS, thread_names
 from leaf.records.event_meaning import AdmissionReadings, admit_widget_event
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
@@ -60,7 +60,7 @@ from leaf.source.registry.kernel import (
     kinds_declaring,
     verb_writers,
 )
-from leaf.source.registry.schema import schema_complaint
+from leaf.source.registry.schema import schema_complaint, with_leaf_resources
 from leaf.source.registry.storage import IncompatibleLayer, layer_record
 from leaf.source.structure import quoted_in
 
@@ -79,7 +79,7 @@ class OpenTransaction(Protocol):
 
 def event_record_error(contract: dict, event: dict) -> Finding | None:
     """The first complaint from one event kind's stored-record contract."""
-    return invalid_event(contract["record"], event)
+    return invalid_event(with_leaf_resources(contract["record"]), event)
 
 
 def command_record_schema(contract: dict) -> dict:
@@ -826,18 +826,44 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
     return None
 
 
-def placed_element(view, event: dict, registry: dict) -> dict:
-    """The message with what the element its anchor names is in the revision it
-    was made on (`action_words.element_words`), read under `registry`, that revision's own.
-    So a thread about the element, or moved onto it off words in it, names it without
-    reading that revision again (`action_words.thread_element`). A message on a datum
-    or on no element records none."""
+def message_facts(event: dict, readings: AdmissionReadings) -> dict:
+    """The `facts` of a message or a rewrite of one (`action_words`), empty where it
+    has none. A message on a datum or on no element names no element."""
+    facts: dict = {}
     anchor = event.get("anchor") or {}
-    named = anchor.get("element")
-    if not named or "datum" in anchor:
-        return event
-    element = element_words(view.reading(event["revision"], registry), named)
-    return event if element is None else {**event, "element": element}
+    if viewing := event.get("viewing"):
+        reading = readings.page(event["revision"]).reading
+        facts["names"] = element_names(reading, viewing)
+    if anchor.get("element") and "datum" not in anchor:
+        reading = readings.page(event["revision"]).reading
+        facts["element"] = described(reading, anchor["element"])
+    if event["author"] == "user":
+        facts["unsent"] = unsent_work(event, readings)
+    return {key: fact for key, fact in facts.items() if fact}
+
+
+def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
+    """The work the user hasn't sent (`$verbs.unsent`) as they write `event`, on each
+    widget their words are about: those enclosing its thread's anchor on the revision
+    they wrote on, and those sent in its thread.
+
+    Such work asks for nothing, so no batch carries it, and a message about a
+    playground's preview would reach the agent without the settings the preview showed;
+    current state may hold later ones."""
+    work = readings.work
+    thread = work.thread.thread_by_name.get(event.get("parent", event.get("message")))
+    anchor = work.threads[thread]["anchor"] if thread else event.get("anchor")
+    page = readings.page(event["revision"]) if "revision" in event else work.page
+    about = {
+        *page.within.get((anchor or {}).get("element"), ()),
+        *(w for w, home in work.thread.thread_by_widget.items() if home == thread),
+    }
+    return [
+        {key: action[key] for key in ACTION_FIELDS}
+        for projection in (page.projection, work.thread.projection)
+        for (widget, _unit, _verb), (action, _spec) in projection.actions.items()
+        if widget in about and action["facts"].get("sent") is False
+    ]
 
 
 def admitted_event(view, events: list, event: dict) -> dict:
@@ -864,8 +890,10 @@ def admitted_event(view, events: list, event: dict) -> dict:
         raise EventRefused(error, event)
     if kind in verb_writers():
         event = admit_widget_event(view.document(event["revision"]), event, readings)
-    if kind in ("comment", "reply"):
-        event = placed_element(view, event, registry)
+    if kind in ("comment", "reply", "edit") and (
+        facts := message_facts(event, readings)
+    ):
+        event = {**event, "facts": facts}
     if opens_on_newest(event):
         # The revision the task was opened against, so views of older revisions
         # hide widget tasks opened after them (`annotation-inventory.ts`).

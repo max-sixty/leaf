@@ -3168,7 +3168,8 @@ WHOLE_READER = (WIDGET_FIXTURES / "whole-reader.js").read_text()
 def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, serve):
     """A page's own reader (`PrimaryReader`) registered while the panel shows a thread
     takes that thread: the panel's view goes and the reader is asked to show it at the
-    message the user was located on, with focus moving into the revealed message."""
+    message the user was located on, and the user goes on standing on the control they
+    were on in that message (features/thread-routes.js, passive moves)."""
     url = live_url(
         serve(
             LONG_PAGE,
@@ -3202,7 +3203,9 @@ def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, ser
     )
     assert asked == {"part": "message", "message": stood_on}
     expect(
-        page.locator(f'#late-reader .lf-msg[data-lf-message="{stood_on}"]')
+        page.locator(f'#late-reader .lf-msg[data-lf-message="{stood_on}"]').get_by_role(
+            "button", name="Edit message"
+        )
     ).to_be_focused()
 
 

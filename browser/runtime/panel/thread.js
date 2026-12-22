@@ -54,11 +54,13 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
 import { ON_CARD } from "../records/questions/view-elements.js";
+import {
+  drawn as whereDrawn,
+  record,
 
 
 
-
-
+} from "../records/thread/destination.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { PANEL, showHeld } from "../records/thread/held-news.js";
@@ -139,9 +141,6 @@ export function createPanelThread({
   moveThread,
   firstUnread,
 }
-
-
-
 
 
 
@@ -401,7 +400,7 @@ export function createPanelThread({
     // here before the route, or the one the thread arrives in place of, whose reply's
     // editing session then ends, as the way back ends it (`createPanelStore`, `letGo`).
     const standing = drawnThreadId(shownView());
-    const drawn = threadOpening.drawn(readAtom);
+    const drawn = whereDrawn(readAtom);
     const again = standing !== null && standing === drawn?.id;
     const before = panelNow().under?.thread;
     if (standing && !again && before && before !== key) dismissReply(before);
@@ -427,7 +426,7 @@ export function createPanelThread({
       return Promise.resolve(
         openInPackage(key, { part: "thread", focus, travel: false }),
       ).then(() => true);
-    threadOpening.record(key, "primary");
+    record(key, "primary");
     const route = panelTop();
     if (
       !route?.thread ||

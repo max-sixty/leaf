@@ -278,9 +278,9 @@ import type {
   ThreadDrawn,
   ThreadPart,
   ThreadReader,
-  createThreadDestinations,
   OpenThread,
 } from "../../records/thread/destination.js";
+import type * as Opening from "../../records/thread/destination.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { Side } from "./comment-placement.js";
 
@@ -470,7 +470,7 @@ export function createMarginCard({
   // thread, a step to the next thread at its passage moves it on, and a close lets it go;
   // and where the margin reports what its card can draw (`supplyCard`).
   opening: Pick<
-    ReturnType<typeof createThreadDestinations>,
+    typeof Opening,
     "record" | "advance" | "release" | "supplyCard"
   >;
 }) {
@@ -1876,21 +1876,5 @@ export function createMarginCard({
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector<HTMLElement>(".lf-page-thread") ?? null,
-    replying: () => {
-      const card = cardElement();
-      return (
-        under(focused(readAtom), card) &&
-        Boolean(closestAcross(focused(readAtom), REPLY_BOX))
-      );
-    },
-    hasPlacement: () => {
-      const shown = readAtom(shownCardAtom);
-      const control = openerControl(readAtom);
-      return Boolean(
-        shown &&
-        control &&
-        threadCardPlace(shown.entry, shown.item.thread, control).place,
-      );
-    },
   };
 }

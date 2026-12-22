@@ -153,7 +153,6 @@ def test_a_post_held_for_the_preview_shift_sweep_never_reaches_the_server(
         page = open_render_page(browser.unwatched)
         page.goto(preview)
         wait_until_ready(page, fixed_server=True)
-        render_check_scheme.answer_reports(page)
         with render_check_scheme.holding_presses(page):
             with page.expect_request("**/api/event"):
                 page.evaluate(_POST_ACTION)

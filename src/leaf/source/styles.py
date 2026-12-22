@@ -169,6 +169,19 @@ def _is_stylesheet_url(url: str) -> bool:
     return reference is None or Path(reference[0]).suffix == ".css"
 
 
+# The nodes of tinycss2's tree that hold others, and where: every other is a leaf, as
+# nearly all of a sheet's tokens are.
+_CSS_HOLDS = {
+    "qualified-rule": ("prelude", "content"),
+    "at-rule": ("prelude", "content"),
+    "declaration": ("value",),
+    "function": ("arguments",),
+    "() block": ("content",),
+    "[] block": ("content",),
+    "{} block": ("content",),
+}
+
+
 def _css_references(tokens, refused: list[Finding], invalid: list):
     """Yield each token in parsed CSS whose value is a URL the stylesheet loads, add
     each finding about one that it doesn't yield to `refused`, whose code says whether
@@ -231,9 +244,8 @@ def _css_references(tokens, refused: list[Finding], invalid: list):
                 continue
             yield from imported
             continue
-        for attribute in ("prelude", "content", "arguments", "value"):
-            nested = getattr(token, attribute, None)
-            if isinstance(nested, list):
+        for attribute in _CSS_HOLDS.get(token.type, ()):
+            if (nested := getattr(token, attribute)) is not None:
                 yield from _css_references(nested, refused, invalid)
 
 

@@ -1007,7 +1007,7 @@ def marks(base) -> None:
     """Compare marks on one sample, grouped by the questions a reader asks."""
     os.environ.update(linux_font_environment())
     out = run_directory(OUT)
-    with tempfile.TemporaryDirectory(prefix="leaf-marks-") as built:
+    with tempfile.TemporaryDirectory(dir=out) as built:
         scratch = Path(built)
         arms = choose_arms(base, scratch)
         for arm in arms:

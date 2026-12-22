@@ -1,10 +1,11 @@
 # Codex integration
 
-What running each route into the Codex desktop app showed, how to try them again, and the MCP designs that nobody is building.
-The adapter's own header (`src/leaf/agents/codex_desktop.py`) holds how the route Leaf
-uses works, [Session lifetime, “Watchers”](../src/leaf/session-lifetime.md#watchers)
-today's delivery, and [#4051](https://github.com/max-sixty/leaf/issues/4051) what the
-app would have to change.
+What running each route into the Codex desktop app showed, how to try them again, and
+the MCP designs that nobody is building. The adapter's own header
+(`src/leaf/agents/codex_desktop.py`) holds how the route Leaf uses works, [Session
+lifetime, “Watchers”](../src/leaf/session-lifetime.md#watchers) today's delivery, and
+[#4051](https://github.com/max-sixty/leaf/issues/4051) what the app would have to
+change.
 
 ## Delivery without user messages
 
@@ -36,7 +37,8 @@ input. In the Codex 0.177.1 schema (`codex app-server generate-json-schema
 - **An `<external_event>`** is drawn only for a subscription from the `codex_apps` MCP
   server, which Leaf has none of.
 
-The router, bundle and `<external_event>` readings are from desktop 26.1209.22210. The others are from desktop 26.1029.61003 and a Codex 0.166.0 daemon, on 4 November 2026.
+The router, bundle and `<external_event>` readings are from desktop 26.1209.22210. The
+others are from desktop 26.1029.61003 and a Codex 0.166.0 daemon, on 4 November 2026.
 
 ### Try a route without touching the user's app
 
@@ -136,7 +138,10 @@ The model still decides whether feedback calls for a reply, a revision, or both.
 
 ### MCP Apps
 
-Hosting the page as an MCP App is postponed in [#4086](https://github.com/max-sixty/leaf/issues/4086), and [comparisons.md, "MCP Apps"](comparisons.md#mcp-apps) lists the hosts' limits. The issue doesn't hold this reading of Codex's source and OpenAI's docs from October 2026.
+Hosting the page as an MCP App is postponed in
+[#4086](https://github.com/max-sixty/leaf/issues/4086), and [comparisons.md, "MCP
+Apps"](comparisons.md#mcp-apps) lists the hosts' limits. The issue doesn't hold this
+reading of Codex's source and OpenAI's docs from October 2026.
 
 A `thread` entrypoint would add Leaf to the conversation's panel picker, so the user
 could find, reopen and switch this chat's pages without an agent turn. That is a

@@ -1638,8 +1638,8 @@ def test_a_diff_refresh_leaves_an_inline_reply_to_its_thread_owner(
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", value(next_patch))
     told(page)
     rendered(page)
-    # The editor the user is located in, by `:focus`: Chromium before 160 leaves an editor
-    # carried through a hidden node unmatched by its own native `:focus-within`
+    # The editor the user is located in, by `:focus`: Chromium 153 left an editor carried
+    # through a hidden node unmatched by its own native `:focus-within`
     # (browser/browser-support.md, "State-preserving content reordering").
     current = page.locator(".lf-thread-reply leaf-text:focus")
     expect(current).to_have_js_property("value", draft)

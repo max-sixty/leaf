@@ -189,7 +189,7 @@
      colourful palette's neutrals stay neutral and a grey one's stay grey. The steps and
      factors are those that give the reading theme the palette it was tuned to by hand,
      each colour within two levels of one channel. The axes are scaled rather than
-     `oklch()`'s chroma because Chromium before 160 reads a near-grey colour's hue as
+     `oklch()`'s chroma because Chromium 158 and 159 read a near-grey colour's hue as
      none there, which drew these neutrals pink. */
   --lf-paper: Canvas;
   --lf-ink: CanvasText;

@@ -401,7 +401,8 @@ def _page_file_fetch(resources: Mapping[str, str]) -> str:
   const {{ fetch }} = window;
   window.fetch = (input, init) => {{
     const page = typeof input === "string" && input.startsWith("/page/");
-    const path = page && decodeURI(new URL(input, "https://page.invalid").pathname);
+    const path = page && decodeURIComponent(
+      new URL(input, "https://page.invalid").pathname);
     return fetch(files[path] ?? input, init);
   }};
 }}""",

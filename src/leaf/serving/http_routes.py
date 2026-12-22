@@ -243,9 +243,9 @@ def _serve_artifact_resource(endpoint: RouteEndpoint) -> Response | None:
 def _document_revision(endpoint: RouteEndpoint) -> int | None:
     """The revision shown by the document that made this request: the one its address
     pins, which the browser sends as the referrer, or else the active one, which the
-    document at the page root follows. That document can stand a revision behind for a
-    while, as when it holds an arriving one off what the user is doing. Its scripts are
-    the same in both, since a change to one reloads the page."""
+    document at the page root follows. Nothing in that document's requests names what it
+    shows, so while it holds an arriving revision off what the user is doing, its
+    scripts already read the new revision's files."""
     source = endpoint.source
     pinned = {f"/revisions/{name}": n for n, name in source.revision_names.items()} | {
         f"/versions/{version_name(version)}": revision

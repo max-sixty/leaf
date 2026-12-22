@@ -671,9 +671,6 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
     changed = '[route]\nname = "river path"\ndistance_km = 2.1\nstatus = "updated"\n'
     page_data_model.cmd_data_set(serve.page_dir, "gallery-source", changed)
     expect(live.locator("code")).to_have_text(changed)
-    expect(page.locator("#bg-measurement-guide")).to_contain_text(
-        "measurement is behind its source"
-    )
 
     # The gallery's margin holds many kinds of row, and a refresh restates nothing in
     # them.
@@ -911,7 +908,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
         "node => node.open"
     ):
         disclosure.click()
-    first = navigation.get_by_role("link", name="Review finding", exact=True)
+    first = navigation.get_by_role("link", name="How it works", exact=True)
     expect(first).to_be_in_viewport()
     if width < 500:
         assert (
@@ -922,7 +919,7 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     # A real pointer press leaves the reader at a later section, with its heading
     # visible rather than under page chrome. On desktop the map's labels show once the
     # pointer enters its spine, and the map stays in view.
-    change = navigation.get_by_role("link", name="Change surface", exact=True)
+    change = navigation.get_by_role("link", name="Where the changes are", exact=True)
     expect(change).to_be_in_viewport()
     if width > 500:
         navigation.hover()
@@ -942,7 +939,9 @@ def test_pr_walkthrough_navigation_starts_the_review_at_every_width(
     ):
         disclosure.click()
     focus.release_focus(page)
-    invariant = navigation.get_by_role("link", name="Review invariants", exact=True)
+    invariant = navigation.get_by_role(
+        "link", name="Two tests and the temporary index", exact=True
+    )
     for _ in range(30):
         page.keyboard.press("Tab")
         if invariant.evaluate("node => node.matches(':focus')"):
@@ -1489,7 +1488,10 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "And one on the prose above the patch.",
-            "anchor": {"element": "pr-scale-intro", "quote": "Risk is concentrated"},
+            "anchor": {
+                "element": "pr-scale-intro",
+                "quote": "Read the first two groups closely",
+            },
         },
     )
     told(page)

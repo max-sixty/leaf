@@ -163,6 +163,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Schema,
@@ -741,10 +742,12 @@ function heldReading(
 
 /** What a place measured of a reading against what it draws: whether growth where the
  *  news lands would move what its reader sees (`moves`), and growth at the resolution it
- *  draws in its body (`resolution`); whether the user stands in it (`inside`) and whether
- *  it stands folded in a closed disclosure (`folded`); and the summaries it keeps open
- *  once it shows the reading as it stands (`kept`): those it kept, and each arriving over
- *  a message the reader is on or reading (`keptOpenSummaries`). */
+ *  draws in its body (`resolution`); whether the user stands in it (`inside`), and there
+ *  where they see it (`seen`), and whether it stands folded in a closed disclosure
+ *  (`folded`); and the summaries it keeps open once it shows the reading as it stands
+ *  (`kept`): those it kept, and each arriving over a message the reader is on or
+ *  reading (`keptOpenSummaries`). */
+
 
 
 
@@ -776,7 +779,10 @@ function heldReading(
 
 /** One place's state: what it draws (`shown`), the reading it last measured
  *  (`standing`), the summaries it keeps open once it shows that reading (`kept`), so a
- *  release shows it at once, and the drawing that last measured there (`by`). */
+ *  release shows it at once, whether the user saw it from inside it as it last measured
+ *  (`seen`), which a surface moving the thread away reads (card.ts, `Shown`), and the
+ *  drawing that last measured there (`by`). */
+
 
 
 
@@ -899,25 +905,29 @@ export function decide(state        , news           , facts       )         {
       ? heldReading(drawn, reading, change, facts.agent)
       : null;
   const entry = state.places[place];
-  const kept = measure.kept;
-  if (
-    entry?.standing === reading &&
-    entry.by === by &&
-    entry.shown.held === Boolean(held) &&
-    sameIds(entry.kept, kept)
-  )
-    return state;
+  const { kept, seen } = measure;
+  // The same reading decided again, held again or shown again.
+  const again =
+    entry !== undefined &&
+    entry.standing === reading &&
+    entry.shown.held === Boolean(held);
+  const keepsOpen = entry !== undefined && sameIds(entry.kept, kept);
+  if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
     places: Object.freeze({
       ...state.places,
       [place]: Object.freeze({
-        // A hold decided again for the same reading keeps what it draws.
+        // A decision that leaves what the place draws as it was keeps the object it
+        // draws, so a change of who measured or whether the user saw it draws nothing:
+        // a hold decided again for the same reading, or the reading shown again with
+        // the same summaries kept open.
         shown:
-          entry?.standing === reading && entry.shown.held && held
+          again && (held !== null || keepsOpen)
             ? entry.shown
             : (held ?? plain(reading, kept)),
         standing: reading,
         kept: Object.freeze([...kept]),
+        seen,
         by,
       }),
     }),
@@ -926,8 +936,12 @@ export function decide(state        , news           , facts       )         {
   });
 }
 
+// Places compare by value, as Effect UI compares a shared value for the cards that read
+// it: a decision that gives places equal to those standing keeps the standing object. A
+// card's measure names the object it drew as what it was taken against (`decide`), so
+// the owner and the card must keep the same object.
 const placesValue = Atom.family((_key        ) =>
-  Atom.make        (NO_PLACES).pipe(Atom.keepAlive),
+  Atom.make        (NO_PLACES).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 /** What the places drawing the thread `key` names show (`Places`), which reads as none
  *  once the thread has left the page. Each place writes what it measured, a gesture's

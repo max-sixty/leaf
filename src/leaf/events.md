@@ -5,8 +5,8 @@ to code that didn't write it: who may write it, what it changes, and when it sto
 counting. The schema of each kind's record is `$events.kinds` in
 `../../browser/runtime/kernel-registry.json`, which the site's [Data
 structures](https://leaf.page/data-structures/#events) page shows field by field.
-`../../skills/leaf/references/threads.md` says what each `leaf thread` command does for
-the user and when an agent uses it.
+`leaf thread --help` documents each `leaf thread` command, and
+`../../skills/leaf/references/threads.md` says when an agent uses one.
 
 Every event carries `id`, `ts`, `author`, `kind`, `seq` (its line number in the log) and
 `attention` ("Authorship and attention"). An event about a document also carries the
@@ -289,7 +289,9 @@ the user's decisions:
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
-   late doesn't answer it. Editing the markup without `restated` asks nothing again.
+   late doesn't answer it, and nor does an undo that leaves no action made since, even
+   where an older decision stands again. Editing the markup without `restated` asks
+   nothing again.
 
 The server serves each decision as it now stands (`value`), and the browser folds that
 rather than the event's own detail.

@@ -1215,8 +1215,7 @@ export function createMarginProjection({
     // A row the rail hasn't drawn has no control to hand back to; a ThreadMark owns its
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
-    const back =
-      to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
+    const back = to === "entry" && opener?.id && rows.has(opener.entry) ? opener : null;
     const markBack =
       to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : null;
     Atom.batch(() => {

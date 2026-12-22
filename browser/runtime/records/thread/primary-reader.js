@@ -454,8 +454,8 @@ const messageId = (thread                            , message               ) =
 // wear a card's marks.
 const CARD = ".lf-page-thread[data-lf-thread]:not(.lf-primary-part)";
 
-/** Where a route lands in the threads drawn under `owner`, the reader's view, in its
- *  document or a shadow tree its view lays cards out in: on the message a route names,
+/** Where a route lands in the threads drawn under `owner`, the reader's view, which
+ *  draws them in the page's tree: on the message a route names,
  *  the thread whole, or its reply box (`destination`), in the thread's card, else in
  *  its parts, on the message, the first part, or the reply part's box. A message drawn
  *  as no row of its own, as a later reaction, is reached at its thread (focus.js,

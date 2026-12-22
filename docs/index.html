@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>leaf · generative UI for agents</title>
+    <title>leaf · a living page between you and your agent</title>
     <meta
       name="description"
-      content="Generative UI for Claude Code, Codex, and Antigravity. Review plans, make decisions, and follow live work in a page your agent can revise."
+      content="Generative UI for Claude Code, Codex and Antigravity. Your agent gives every plan, review and design an interface of its own, for you to explore, question and decide on."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -104,12 +104,11 @@
       <nav class="sitenav" aria-label="Site"></nav>
 
       <header class="hero" id="top">
-        <h1>Generative UI for Agents</h1>
+        <h1>A living page between you and your agent</h1>
         <p class="lf-lede" id="lede">
-          Get an interface shaped around what you’re trying to do. Mark up a plan, drill
-          into a dashboard, review sketches, anything from dozens of widgets, and
-          infinitely extensible—all running locally alongside your agent when you
-          install Leaf.
+          Your agent gives every plan, review and design an interface of its own.
+          Explore it, question any part, decide on the page, and watch the work change
+          in response.
         </p>
         <p class="hero-actions">
           <a href="#install">Install Leaf for Claude Code, Codex or Antigravity</a>
@@ -136,6 +135,19 @@
       <section id="range">
         <h2>Example pages</h2>
         <ul class="home-examples" id="example-pages">
+          <li id="example-data-explorer">
+            <a href="/examples/data-explorer/">
+              <img
+                alt="Thousands of planets on a dark chart by size and sunlight, with Earth marked among them."
+                loading="lazy"
+              />
+              <strong>Explore a data set</strong>
+              <span
+                >Narrow 5,840 planets down to the ones like Earth, then ask the agent
+                about them.</span
+              >
+            </a>
+          </li>
           <li id="example-notification-playground">
             <a href="/examples/notification-playground/">
               <img
@@ -173,16 +185,6 @@
                 >Read the findings on a 46-file pull request, comment on its diff, and
                 approve it.</span
               >
-            </a>
-          </li>
-          <li id="example-alert-review">
-            <a href="/examples/alert-review/">
-              <img
-                alt="A queue of alerts beside a chart of when one of them fired and three options for it."
-                loading="lazy"
-              />
-              <strong>Decide what to change</strong>
-              <span>See what each noisy alert caught, and pick a fix for it.</span>
             </a>
           </li>
         </ul>
@@ -225,7 +227,8 @@
             <h3>Codex</h3>
             <pre
               id="codex-install"
-            ><code class="language-bash">codex plugin marketplace add max-sixty/leaf
+            ><code class="language-bash">git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
+codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf</code></pre>
           </div>
           <div>
@@ -236,10 +239,9 @@ codex plugin add leaf@leaf</code></pre>
           </div>
         </div>
         <p id="first-invocation">
-          Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf
-          to make a dashboard showing the release steps.” It replies with a link to open
-          in your browser, served from your own machine, and your comments go back to
-          the same session. See
+          Then ask your agent: “Use Leaf to suggest three improvements to this project,
+          and let me pick one.” It replies with a link to open in your browser, served
+          from your own machine, and your comments go back to the same session. See
           <a href="/how-it-works/#harnesses"
             >how Claude Code, Codex and Antigravity differ</a
           >.

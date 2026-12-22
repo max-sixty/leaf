@@ -25,6 +25,7 @@ from render_harness import (
     panel_settled,
     post_event,
     put_preview_away,
+    rendered,
     reported_browser_errors,
     resized,
     round_trip,
@@ -1371,7 +1372,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     source_path = named_source("code-comparison")
     source = source_path.read_text(encoding="utf-8")
     page = open_page(browser, live_url(serve(source_path)))
-    page.get_by_role("tab", name="Comment on the reader").click()
+    page.get_by_role("tab", name="Comment on the code").click()
     page.locator("#target-reader-heading").scroll_into_view_if_needed()
     page.keyboard.press("l")
     page.locator("#target-reader-heading").click()
@@ -1400,7 +1401,7 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
     assert not [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
-    revised = source.replace("Reader sample", "Revised reader treatment")
+    revised = source.replace("Code sample", "Revised reader treatment")
     stamp = stamp_page(serve.page_dir, revised, "Align the reader treatment")
     wait_for_revision(page, stamp["revision"])
     expect(page.locator("#target-reader-heading")).to_have_text(
@@ -1518,6 +1519,46 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
         "count": 5,
         "accent": "#8b4a5f",
     }
+
+
+def test_a_number_box_records_what_it_shows(browser, serve):
+    """The digits on the way to a number stay in its box while they are below its
+    minimum, and a box the user empties records that it is empty, whether or not the
+    author gave it a number."""
+    source = leaf_page(
+        "Grant",
+        '<lf-group id="ask-q" label="How much?"><lf-playground id="ask">'
+        '<label id="pounds">Pounds <input type="number" name="pounds" min="500"'
+        ' max="5000"></label>'
+        '<label id="beds">Beds <input type="number" name="beds" value="4"></label>'
+        "<lf-playground-output>Ask for it.</lf-playground-output>"
+        "</lf-playground></lf-group>",
+    )
+    page = open_page(browser, serve(source))
+
+    def recorded():
+        return events_model.read_events(serve.page_dir)[-1]["detail"]["values"]
+
+    pounds, beds = page.get_by_label("Pounds"), page.get_by_label("Beds")
+    pounds.focus()
+    for typed in ("3", "35", "359", "3590"):
+        page.keyboard.press(typed[-1])
+        rendered(page)
+        expect(pounds).to_have_value(typed)
+    with sending(page, "the number"):
+        page.keyboard.press("Tab")
+    assert recorded() == {"pounds": 3590, "beds": 4}
+    for box in (pounds, beds):
+        box.focus()
+        page.keyboard.press("ControlOrMeta+a")
+        with sending(page, "the emptied box"):
+            page.keyboard.press("Delete")
+            page.keyboard.press("Tab")
+    assert recorded() == {"pounds": None, "beds": None}
+    page.reload()
+    wait_until_ready(page)
+    expect(pounds).to_have_value("")
+    expect(beds).to_have_value("")
 
 
 # The labels whose control or radio capsule wears the preset-aim preview (dashed capsule
@@ -1684,7 +1725,7 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
     preset replaced."""
     page = open_page(browser, serve(named_source("shadow-scale")))
     playground = page.locator("#shadow-playground")
-    presets = playground.get_by_role("group", name="Scale presets")
+    presets = playground.get_by_role("group", name="Start from")
     soft, deep, flat = (
         presets.get_by_role("button", name=name, exact=True)
         for name in ("Soft", "Deep", "Flat")

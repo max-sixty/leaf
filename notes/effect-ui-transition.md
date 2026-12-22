@@ -241,11 +241,12 @@ of lines where porting each piece removed hundreds, and the maintainer chose Mil
 
 ### Milestone 3 — Rebuild each remaining chrome area whole
 
-The maintainer chose on 21 Dec to rebuild every remaining area, one landing after
-another, with no decision between them; the escalation triggers and zoomed-out reviews
-below still stop dispatch. Each landing rebuilds its area around Effect UI state and
-commands, moves every caller with it and deletes the owners it replaces, and replaces
-its entry here with what now holds. Give no credit for code removed by leaving
+The maintainer chose on 21 Dec to rebuild every remaining area with no decision between
+them, and to run work concurrently by default: landings are built side by side unless
+there is a reason not to (execution rules below). The escalation triggers and zoomed-out
+reviews below still stop dispatch. Each landing rebuilds its area around Effect UI state
+and commands, moves every caller with it and deletes the owners it replaces, and
+replaces its entry here with what now holds. Give no credit for code removed by leaving
 behavior out.
 
 Every landing keeps these rules:
@@ -337,8 +338,8 @@ The landings, in order:
   it is drawn as the readers change, across a revision and a replaced primary reader
   too, each user navigation superseding the one before (`navigate`). The floating panel
   and the margin supply what they do as an arrival lands (`supplyClearance`,
-  `supplyFocus`). A package's primary reader draws its parts in the document's tree
-  (`ThreadPart`). Gone: `application.ts`'s two-way wiring, `readThreadsFrom`, travel's
+  `supplyFocus`). A package's primary reader draws its parts in the page's tree
+  (`ThreadPart`); one drawn inside a package's own shadow root went (Max, 22 Dec). Gone: `application.ts`'s two-way wiring, `readThreadsFrom`, travel's
   `travelling` map and intent counter, the primary's open controller, the panel's and
   margin's location keepers with `patchLocations`, `continueReply` and
   `replyDestination`, the panel's reading landing, and the primary reader's own roots.
@@ -359,6 +360,7 @@ The landings, in order:
 - **3e. Versions** (`features/version.ts`'s controller, `features/version-continuity.ts`).
   Revision admission and continuity rebuild around Effect state, a thread is restored
   through 3c's decision, and the construction cycles left in `application.ts` go.
+  Admission starts beside 3c; continuity follows from 3c's branch.
 
 Not rebuilt: the algorithms for authored readings (`readings/`), CodeMirror's editing,
 floating placement, the selection gesture and search slicing. Their view lifetimes,
@@ -432,20 +434,22 @@ without one before the transition is called complete.
   can reach, fixing any new over-limit reading or raised order before landing (root
   `AGENTS.md`, "Responsiveness"). Tend does routine PR review; cross-harness Codex
   review is reserved for contract moves and the zoomed-out review below.
+- **Concurrent by default.** Builders run side by side unless there is a reason not to
+  (the maintainer, 21 Dec). A builder whose area needs a contract another builder is
+  still writing starts from that builder's branch once the contract is written, and
+  merges after it; it doesn't build against a guess at the contract. No two builders
+  own one transition.
 - **Stop and escalate to the maintainer immediately when any trigger fires:**
-  1. **Before the second dependent port:** Do not dispatch parallel builders on a shared
-     interaction until the first interaction works end-to-end on the candidate head, its
-     old owner is deleted, and existing consumers pass.
-  2. **A settled contract becomes unsettled:** Any port that would reopen a recorded
+  1. **A settled contract becomes unsettled:** Any port that would reopen a recorded
      maintainer pick or merged contract (such as `#9669`'s forced thread return).
-  3. **Framework friction or scanner edits:** Any missing Effect capability, proposed
+  2. **Framework friction or scanner edits:** Any missing Effect capability, proposed
      patch in `build/vendor.mjs`, new `Works around Effect:` entry, or edit to
      `dev/leaf_dev/commands/effect_census.*` in a builder PR. Require a minimal
      reproduction and the user-visible cost of keeping the existing owner.
-  4. **Double ownership or weakened checks:** Any port that leaves two owners for one
+  3. **Double ownership or weakened checks:** Any port that leaves two owners for one
      transition, weakens a behavioral test, or needs more than one corrective attempt on
      the same failing invariant.
-  5. **Scope boundary:** Before dispatch, name the owner being deleted, every affected
+  4. **Scope boundary:** Before dispatch, name the owner being deleted, every affected
      subsystem, surviving consumers and permitted shared-contract changes. Stop for
      overlap with another active builder or if landing needs a change outside that
      scope.

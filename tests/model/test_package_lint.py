@@ -522,7 +522,7 @@ def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkey
     page = tmp_path / "demo-page"
     assert cmd_init(page, ("reading", "./demo-kit"))["packages"] == [
         "reading",
-        "./packages/demo-kit",
+        "./package-copies/demo-kit",
     ]
     (page / "index.html").write_text(
         "<!doctype html><html><head><title>Demo</title></head><body><main>"

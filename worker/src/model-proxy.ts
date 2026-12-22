@@ -7,7 +7,7 @@
  * per-container model rate limit, and logs request, header, first-byte, first-output
  * and completion or cancellation timings. Of the streamed response it records only the
  * type of the first output event and its item, never content. `worker/README.md`,
- * "Sandbox and rate limits" and "Hosted turns", describe both.
+ * "Sandbox and rate limits", describes the limits.
  */
 
 import * as Effect from "effect/Effect";
@@ -215,9 +215,7 @@ export async function proxyModelRequest(
   if (request.method !== "POST" || url.pathname !== "/v1/responses") {
     return new Response("blocked website agent request", { status: 403 });
   }
-  const capacity = await env.SOURCE_AGENT_RATE_LIMITER.limit({
-    key: `model:${containerId}`,
-  });
+  const capacity = await env.MODEL_RATE_LIMITER.limit({ key: containerId });
   if (!capacity.success) {
     return new Response("website agent model limit reached", { status: 429 });
   }

@@ -181,11 +181,16 @@ function takesItsWords(el) {
 // Advice about a declared space that doesn't do what it asks. A block breaks out only
 // from the column or a flow in it, so a holder can keep it in, and one that does break
 // out can take the words it holds off the column. Either may be deliberate, so this
-// reading never refuses a page.
+// reading never refuses a page. It leaves out a `content` block, which asks only for
+// the room its content needs and in a holder takes the holder's width, as a plain code
+// block does.
 function containedSpace() {
   const page = pageDocument();
   if (!page) return [];
-  return [...page.querySelectorAll("[data-lf-space]")].filter(inPage).flatMap((el) => {
+  const asking = page.querySelectorAll(
+    '[data-lf-space]:not([data-lf-space="content"])',
+  );
+  return [...asking].filter(inPage).flatMap((el) => {
     if (skipped(el) || !el.checkVisibility()) return [];
     if (breaksOut(getComputedStyle(el)) && takesItsWords(el))
       return [{ code: "words-off-column", at: at(el), place: place(el) }];
@@ -788,6 +793,7 @@ export function misplacedBoxes() {
   // the page scrolls, cannot see one. Wholly inside, because a box half
   // in the clip is half unreadable: the group above leaves 7px of a 192px note
   // showing, which is nothing an "overlaps at all" reading would have objected to.
+  // A box's blank padding is no loss, so what is asked is where its content stands.
   /** @param {CSSStyleDeclaration} s */
   const scrolls = (s) => userScrollport(s.overflowX);
   const lost = new Map();
@@ -840,19 +846,21 @@ export function misplacedBoxes() {
     // way --lf-block-frame is declared where the frame is drawn. The box itself still
     // answers here on its own turn.
     if (s.textOverflow !== "clip") continue;
-    const overL = band.left - b.left,
-      overR = b.right - band.right;
     // A scroller reaches its whole content on the side it scrolls toward, so only
     // its leading edge is asked — and asked from scroll position zero, since where
     // the container happens to be scrolled while the gate reads it says nothing
     // about where its content ends.
-    const past = Math.round(
-      !scrolls(s)
-        ? Math.max(overL, overR)
-        : s.direction === "rtl"
-          ? overR + a.scrollLeft
-          : overL - a.scrollLeft,
-    );
+    /** @param {{left: number, right: number}} box */
+    const pastClip = ({ left, right }) =>
+      Math.round(
+        !scrolls(s)
+          ? Math.max(band.left - left, right - band.right)
+          : s.direction === "rtl"
+            ? right - band.right + a.scrollLeft
+            : band.left - left - a.scrollLeft,
+      );
+    if (pastClip(b) <= 1) continue;
+    const past = pastClip(contentBounds(el, b));
     if (past > 1) lost.set(el, [past, a]);
   }
   for (const [el, [past, a]] of lost) {

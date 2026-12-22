@@ -46,6 +46,10 @@ embedded graphics, fonts and recordings require JavaScript. Media is
 embedded in full, including recordings: no size cap silently removes content, and
 the reported output byte count includes the base64 expansion.
 
+A file under `page/` that the page links or frames is embedded as its author wrote it.
+An HTML file is a document of its own there: it keeps its scripts, and what it names by
+a relative address, such as its stylesheet, isn't found, since the file holds no folder.
+
 Data is embedded beside media, not in the reading the composed document carries:
 the sources' values are one gzipped JSON object, embedded as one file, so they cost
 startup one object URL. The runtime decodes them when it reads the page's
@@ -63,7 +67,8 @@ import json
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import count
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -78,9 +83,11 @@ from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction
 from leaf.serving.revision_delivery import (
     Delivery,
+    attribute_insertion,
     compose_document,
     json_script,
     rebase_css,
+    runtime_element,
     runtime_settings,
 )
 from leaf.serving.served_state.service import PageStateService
@@ -102,7 +109,7 @@ from leaf.source.revision_artifact import (
     read_revision,
 )
 from leaf.source.runtime_selection import executing
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import SourceDocument, source_index, splice
 
 ResourceReader = Callable[[str], Resource]
 
@@ -116,6 +123,15 @@ DRAWING_URL = "https://leaf.invalid/"
 
 def _data_url(resource: Resource) -> str:
     return f"data:{resource.mime};base64,{base64.b64encode(resource.data).decode()}"
+
+
+def _embedded_type(resource: Resource) -> str:
+    """The type an embedded file is held under. Text that a link or a frame opens by
+    itself states its encoding there, as the server's answer does
+    (`http_assets.resource_response`), or the browser would guess one; a stylesheet is
+    read in its page's."""
+    alone = resource.mime.startswith("text/") and resource.mime != "text/css"
+    return f"{resource.mime};charset=utf-8" if alone else resource.mime
 
 
 def _data_body(values: dict) -> bytes:
@@ -385,6 +401,27 @@ def _page_data(page_dir: Path, document: SourceDocument, registry: dict) -> dict
     return data_of(read_data(page_dir, registry), bound)
 
 
+def _page_file_fetch(resources: Mapping[str, str | None]) -> str:
+    """The script that answers a page script's `fetch` of a file the page ships, by the
+    path the page names it by (`/page/…`), from the copy the file carries, since no
+    server is there to answer it (`http_routes._serve_page_file`)."""
+    files = {path: url for path, url in resources.items() if path.startswith("/page/")}
+    return runtime_element(
+        "script",
+        {},
+        f"""{{
+  const files = {json_script(files)};
+  const {{ fetch }} = window;
+  window.fetch = (input, init) => {{
+    const page = typeof input === "string" && input.startsWith("/page/");
+    const path = page && decodeURIComponent(
+      new URL(input, "https://page.invalid").pathname);
+    return fetch(files[path] ?? input, init);
+  }};
+}}""",
+    )
+
+
 def export_document(
     artifact: RevisionArtifact,
     document: SourceDocument,
@@ -468,6 +505,7 @@ def export_document(
         delivery=Delivery(
             address=address,
             inline_stylesheet=inliner.stylesheet,
+            head=_page_file_fetch(embedded_resources),
             import_map={
                 "imports": {
                     f"leaf:{path}": url for path, url in sorted(modules.items())
@@ -495,7 +533,7 @@ def export_document(
             "prefix": inliner.prefix,
             "resources": {
                 token: {
-                    "mime": resource.mime,
+                    "mime": _embedded_type(resource),
                     "base64": base64.b64encode(resource.data).decode(),
                 }
                 for token, resource in inliner.embedded.items()
@@ -533,6 +571,23 @@ def export_document(
     # once they have loaded: Firefox lays out a document whose stylesheets are still
     # loading when `document.open()` retires it, and warns that it did.
     return fallback[:body] + note + f"<script>{bootstrap}</script>" + fallback[body:]
+
+
+def _addressed(document: SourceDocument) -> str:
+    """`document`'s markup with an id on each heading and each `hgroup` that has none. A
+    contents list takes an entry to one or the other (`sourceDestinationFor`, lf-toc.ts),
+    linking to it by its id and scrolling to one without an id by script, which the
+    default file leaves out."""
+    taken = set(document.all_ids)
+    ids = (name for n in count(1) if (name := f"heading-{n}") not in taken)
+    index = source_index(document.html)
+    edits = []
+    for element in document.tree.select("h1, h2, h3, h4, h5, h6, hgroup"):
+        if element.attrs.get("id") or element.closest("template"):
+            continue
+        at = attribute_insertion(element, index)
+        edits.append((at, at, f' id="{next(ids)}"'))
+    return splice(document.html, edits)
 
 
 def static_document(bundle: str) -> str:
@@ -637,6 +692,8 @@ def cmd_export(
         page_dir,
         source=snapshot,
     ).page_state(revision)
+    if not runtime:
+        artifact = replace(artifact, html=_addressed(document).encode())
     html = export_document(
         artifact,
         document,

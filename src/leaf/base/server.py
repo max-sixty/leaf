@@ -159,12 +159,20 @@ def loopback_only(page_dir: Path) -> bool:
     host beyond this machine binds the wildcard, which is not loopback, and says
     nothing."""
     service = read_service(page_dir)
-    if service is None:
-        return False
+    return service is not None and is_loopback(service["bind"])
+
+
+def is_loopback(host: str) -> bool:
+    """Whether `host` is an address only this machine reaches; a name is not one."""
     try:
-        return ipaddress.ip_address(service["bind"]).is_loopback
+        address = ipaddress.ip_address(host)
     except ValueError:
         return False
+    # Python 3.12.0–3.12.3 (Ubuntu 24.04) returns False for `::ffff:127.0.0.1`
+    # in `IPv6Address.is_loopback` (fixed in 3.12.4, CPython gh-117566).
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_loopback
 
 
 def page_access(
@@ -214,10 +222,8 @@ def page_access(
         # The record's one door checks what it keeps: a scheme, a port, or a
         # path pasted into --host would mint a URL no browser resolves, handed
         # to the one user who can't report it.
-        bind = "127.0.0.1" if stated.lower() == "localhost" else "::"
         try:
-            if ipaddress.ip_address(stated).is_loopback:
-                bind = stated
+            ipaddress.ip_address(stated)
         except ValueError:
             if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?", stated):
                 source = (
@@ -231,6 +237,8 @@ def page_access(
         # is reached, and the record's other facts — the exact port an open tab
         # polls, the persistent lifetime — restate nothing and must survive, or
         # the recovery this flag exists for demotes the dashboard it recovers.
+        address = "127.0.0.1" if stated.lower() == "localhost" else stated
+        bind = address if is_loopback(address) else "::"
         access = {**(access or {}), "host": stated, "bind": bind}
     else:
         ssh = os.environ.get("SSH_CONNECTION", "").split()

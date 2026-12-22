@@ -27,6 +27,7 @@ from interact_support import (
     start_server_command,
     wait_for,
     woken,
+    write_record,
 )
 
 from leaf.agents import presence as presence_model

@@ -6,7 +6,6 @@ trust, handover-key cookie verification, default cache-control policy, and
 """
 
 import hashlib
-import ipaddress
 import json
 import math
 import secrets
@@ -15,6 +14,7 @@ from collections.abc import Callable, Mapping
 from starlette.datastructures import Headers, MutableHeaders
 
 from leaf.base.schema import KEY_COOKIE_MAX_AGE
+from leaf.base.server import is_loopback
 from leaf.source.runtime_selection import serving_runtime
 
 # How deeply a POSTed body may nest its arrays and objects. What reads a body after the
@@ -166,17 +166,7 @@ def apply_loopback_proxy_headers(scope: dict) -> tuple[dict, str]:
     trust check and leaves non-loopback peers untouched.
     """
     client = scope.get("client")
-    try:
-        address = ipaddress.ip_address(client[0]) if client else None
-    except ValueError:
-        return scope, ""
-    if address is None:
-        return scope, ""
-    # Python 3.12.0–3.12.3 (Ubuntu 24.04) returns False for `::ffff:127.0.0.1`
-    # in `IPv6Address.is_loopback` (fixed in 3.12.4, CPython gh-117566).
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    if not address.is_loopback:
+    if not client or not is_loopback(client[0]):
         return scope, ""
     headers = Headers(scope=scope)
     proto = (headers.get("x-forwarded-proto") or "").split(",", 1)[0].strip().lower()

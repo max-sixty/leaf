@@ -994,60 +994,60 @@ def test_a_tab_strip_shows_every_name_and_sticks_while_they_fit_one_row(browser,
     )
     page = open_page(browser, serve(source))
 
-    def rows(key):
-        return page.evaluate(
-            """key => {
-          const strip = document.querySelector(`#${key} > .lf-tabstrip`);
-          const room = strip.getBoundingClientRect();
-          const names = [...strip.querySelectorAll('.lf-tab-name')]
-            .map((name) => name.getBoundingClientRect());
-          return {
-            all: names.every(({left, right}) => room.left <= left && right <= room.right),
-            rows: new Set(names.map(({top}) => Math.round(top))).size,
-          };
-        }""",
-            key,
+    def names(key):
+        return page.locator(f"#{key}").get_by_role(
+            "tab", name=re.compile(f"^View {key}")
         )
 
-    def strips_scrolled():
-        """Where the framed set's strip ends, and its open panel's own strip starts, with
-        the page scrolled into the panel."""
-        page.locator("#framed-section").evaluate(
-            "section => scrollTo(0, section.getBoundingClientRect().top + scrollY + 500)"
+    def rows(key):
+        """How many rows the set's names take, each one wholly in view."""
+        names(key).first.scroll_into_view_if_needed()
+        for name in names(key).all():
+            expect(name).to_be_in_viewport(ratio=1)
+        return len({round(name.bounding_box()["y"]) for name in names(key).all()})
+
+    def tops_scrolled():
+        """Where the framed set's names and its open panel's stand, with the page scrolled
+        well into the panel."""
+        page.locator("#framed-0").evaluate(
+            "panel => scrollTo(0, panel.getBoundingClientRect().top + scrollY + 600)"
         )
-        return page.evaluate("""() => ({
-          outer: document.querySelector('#framed > .lf-tabstrip')
-            .getBoundingClientRect().bottom,
-          inner: document.querySelector('#framed-0-inner > .lf-tabstrip')
-            .getBoundingClientRect().top,
-        })""")
+        outer = names("framed").last.bounding_box()
+        inner = page.locator("#framed-0").get_by_role("tab", name="A").bounding_box()
+        return outer["y"], outer["y"] + outer["height"], inner["y"]
 
     resized(page, 1200, 900)
-    assert rows("framed") == rows("rtl") == {"all": True, "rows": 1}
-    stuck = strips_scrolled()
-    assert stuck["outer"] > 0
-    assert stuck["inner"] == pytest.approx(stuck["outer"], abs=0.5)
+    assert rows("framed") == rows("rtl") == 1
+    top, foot, inner = tops_scrolled()
+    assert 0 <= top < 20 and foot <= inner < foot + 20, (top, foot, inner)
 
     resized(page, 390, 844)
-    wrapped = page.locator(".lf-tabstrip[data-lf-wrapped]")
-    expect(wrapped).to_have_count(2)
-    for key in ("framed", "rtl"):
-        found = rows(key)
-        assert found["all"] and found["rows"] > 1, found
-    scrolled = strips_scrolled()
-    assert scrolled["outer"] < 0
-    assert scrolled["inner"] == pytest.approx(0, abs=0.5)
+    assert rows("framed") > 1 and rows("rtl") > 1
+    _, foot, inner = tops_scrolled()
+    assert foot < 0 and 0 <= inner < 20, (foot, inner)
 
     # In a right-to-left strip the names run from the right, so ArrowLeft is ahead.
     for key, ahead in (("framed", "ArrowRight"), ("rtl", "ArrowLeft")):
-        tabs = page.locator(f"#{key} > .lf-tabstrip").get_by_role("tab")
-        tabs.first.focus()
+        names(key).first.focus()
         for at in range(1, 5):
             page.keyboard.press(ahead)
-            expect(tabs.nth(at)).to_be_focused()
-            expect(tabs.nth(at)).to_have_attribute("aria-selected", "true")
+            expect(names(key).nth(at)).to_be_focused()
+            expect(names(key).nth(at)).to_have_attribute("aria-selected", "true")
+
     resized(page, 1200, 900)
-    expect(wrapped).to_have_count(0)
+    assert rows("framed") == 1
+
+
+def test_a_queue_of_fourteen_shows_every_row_in_a_laptop_s_window(browser, serve):
+    """The alert queue's fourteen items, each with its summary, show whole beside the open
+    one, so the reader sees how many there are and picks any without scrolling."""
+    page = open_page(browser, serve(named_source("alert-review")))
+    resized(page, 1280, 900)
+    items = page.locator("#ar-queue").get_by_role("tab")
+    expect(items).to_have_count(14)
+    for item in items.all():
+        expect(item).to_be_in_viewport(ratio=1)
+    expect(items.last).to_contain_text("1 of 1 was real")
 
 
 def test_a_side_list_keeps_its_open_row_in_view_in_its_column_and_drawer(

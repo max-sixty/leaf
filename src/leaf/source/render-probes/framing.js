@@ -55,8 +55,7 @@ const moduleOwnsBox = (el) => {
 //
 // Two exclusions, both about what a margin means where it stands. A flex or grid
 // container collapses no margin anywhere, so a margin on an item at its edge is a
-// placement rather than room that could not get out — the switch under a screenshot
-// pair carries 3px of exactly that, the UA's own on a checkbox. And an edge whose box
+// placement rather than room that could not get out. And an edge whose box
 // is a generated one (a pseudo-element, a label a module draws, an injected control) is
 // the layer's own paint, stated in the same rule as the frame: what the trim looks for
 // is the first and last block the page itself put there, so this looks for the same,

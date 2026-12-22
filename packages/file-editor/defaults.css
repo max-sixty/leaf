@@ -94,7 +94,7 @@ lf-file-editor {
   }
   :scope .lf-file-editor-retry,
   :scope .lf-file-editor-conflict {
-    /* On its edge (base.css, "Where it stands"): it fills the header's line. */
+    /* On its edge (tokens.css, "Where it stands"): it fills the header's line. */
     --lf-ring-at: 0px;
   }
   :scope .lf-file-editor-conflict {

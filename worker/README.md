@@ -568,11 +568,11 @@ late changes nothing, and the container works from the store the object answers 
 The Durable Object serves each saved response with the headers Python gave it,
 so the browser caches it as it would the live answer, and Back restores a page the
 visitor has acted on from the back/forward cache, as it does a locally served page
-([browser support](../browser/browser-support.md), "Page cache"). File modification
-dates survive restore, including the publication date of an unstamped revision. A deploy keeps every session's records until the page
-protocol or the store's format moves (`worker/src/storage.ts`), and so does
-container replacement. `docs/website.html`, **Private sessions**, owns the
-storage and identity contract.
+(`CACHE_CONTROL` in `src/leaf/serving/http_security.py`). File modification dates
+survive restore, including the publication date of an unstamped revision. A deploy keeps
+every session's records until the page protocol or the store's format moves
+(`worker/src/storage.ts`), and so does container replacement. `docs/website.html`,
+**Private sessions**, owns the storage and identity contract.
 
 The server publishes each page one publication at a time (`Publications`), so the store
 holds at most one staged successor per page. Preparation stores its descriptor

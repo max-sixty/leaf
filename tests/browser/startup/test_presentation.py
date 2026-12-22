@@ -136,8 +136,6 @@ def test_the_panel_s_rest_follows_the_reader_to_every_page_on_the_host(
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     sent = {cookie["name"] for cookie in context.cookies() if not cookie["httpOnly"]}
     assert sent == {"lf-chrome-rest"}
-    # A request still on its way through `over_plain_http`'s route needs its server.
-    context.unroute_all(behavior="wait")
 
 
 def test_a_page_that_keeps_no_cookie_keeps_the_panel_s_rest_through_a_reload(

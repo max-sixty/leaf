@@ -2725,8 +2725,13 @@ def over_plain_http(browser, local_url):
     context = allow_clipboard(browser.new_context())
 
     def fetch_from_loopback(route):
-        response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
-        route.fulfill(response=response)
+        try:
+            response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
+        except PlaywrightError:
+            # The server stops before the context closes, and the page may still ask.
+            refuse(route)
+        else:
+            route.fulfill(response=response)
 
     context.route(f"http://{host}:**/*", fetch_from_loopback)
     return context, local_url.replace("127.0.0.1", host)

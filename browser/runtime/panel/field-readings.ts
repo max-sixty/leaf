@@ -67,7 +67,7 @@
  * Under a finger an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
- * space until tapped. They chose a notice's press, so a Resolve that moves the panel on
+ * space until tapped. The page's field says Comment on before selected words the same way. They chose a notice's press, so a Resolve that moves the panel on
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
  * Resolve. They chose Next On Me at rest, while `m` would take them anywhere, over
  * Comment and c, since from reading or backing out `m` is the press they most often make

@@ -1789,29 +1789,33 @@ OVERLAID_KEYBOARD = """(() => {
     [
         *(("shortens the window", top, 0) for top in (250, 285, 300, 420)),
         *(("stands over the page", top, 0) for top in (250, 285, 300, 420)),
-        # Safari scrolls the page to the field as its keyboard opens.
+        # Safari scrolls the page to the field as its keyboard opens, which can take the
+        # words off the top.
         ("stands over the page", 250, 300),
     ],
 )
 def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     iphone, serve, keyboard, top, panned
 ):
-    """Wherever a two-line selection stands as an on-screen keyboard opens, both lines end
-    up in view above it, clear of the panel and of the comment box."""
+    """Wherever a two-line selection midway down a page stands as an on-screen keyboard
+    opens, both lines end up in view above it, clear of the panel and of the comment box."""
     page = open_page(
         None,
         serve(
             leaf_page(
                 "Two lines",
-                f"<h1>Two lines</h1><p id='words' style='position: absolute; top: {top}px; "
+                "<h1>Two lines</h1><p id='words' style='position: absolute; "
+                f"top: {1000 + top}px; "
                 "inset-inline: 16px; margin: 0'>The kiln held its heat through the night, "
-                "so the second firing started warm.</p><div style='height: 1900px'></div>",
+                "so the second firing started warm.</p><div style='height: 3000px'></div>",
             )
         ),
         context=iphone,
         init_script=OVERLAID_KEYBOARD,
     )
     page.set_viewport_size({"width": 402, "height": 714})
+    page.evaluate("scrollTo(0, 1000)")
+    rendered(page)
     page.locator("#words").evaluate("(node) => getSelection().selectAllChildren(node)")
     selection_field(page).tap()
     field = page.locator(".lf-anchored-comment-box leaf-text")

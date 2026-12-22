@@ -1,14 +1,21 @@
 """Prepare development dependencies from either a background hook or `wt setup`.
 
 Worktrunk owns background execution and its logs; this command owns the setup
-pipeline and its success. A machine-wide lock serializes callers because browser
-system packages are shared, and concurrent installs in one checkout would replace
-each other's node_modules. A foreground caller waits, then refreshes against warm
-caches; there is no separate readiness record to invalidate.
+pipeline and its success. Each run asks every installer to bring its part up to date,
+and one that finds nothing to do returns quickly, so no readiness record exists to
+invalidate.
 
-The pinned assets come after that lock is released. They land in a cache the machine's
-checkouts share (`leaf_dev.leaf_assets`), so a slow download holds only the setups that
-need the same revision, each with its other dependencies already installed.
+pnpm locks its store and `pinned_assets` its cache. Setup takes a lock of its own for
+each of the other things two setups can both write:
+
+- **The machine's browsers and system packages.** Playwright and apt each keep a second
+  run out, but Playwright's fails after waiting several minutes, which a download can
+  outlast, and apt's fails at once. Behind this lock a setup waits until the one before
+  it has finished with them.
+- **One checkout's `node_modules`.** pnpm lets two installs write it at once. Behind this
+  lock a setup waits for any install already writing this checkout's `node_modules`, so a
+  foreground setup returns with a complete install whichever of the two went first. Other
+  checkouts' installs run beside it.
 """
 
 import os
@@ -31,39 +38,48 @@ def run(*command: str, check: bool = True) -> int:
     return subprocess.run(command, cwd=ROOT, check=check).returncode
 
 
+def install_system_packages() -> None:
+    # Installing Playwright's packages refreshes every apt package list first, which
+    # needs sudo and the network, so setup installs them only where one is missing.
+    # The dry run asks apt without either.
+    if run(*PLAYWRIGHT, "install-deps", "--dry-run", *BROWSERS, check=False):
+        run(*PLAYWRIGHT, "install-deps", *BROWSERS)
+    # Playwright installs browser libraries, but not the complete DejaVu faces the
+    # suite's fixed fontconfig requires.
+    privilege = () if os.geteuid() == 0 else ("sudo",)
+    run(*privilege, "apt-get", "install", "-y", "fonts-dejavu")
+
+
 @click.command()
 def setup() -> None:
     """Install this checkout's assets, browsers and Node dependencies.
 
     Worktrunk's post-start hook runs this in the background. Invoke `wt setup`
-    before testing to wait for other installs and verify the current checkout.
+    before testing to wait for any install under way and verify the checkout.
     """
-    lock = state_home() / "development-setup.lock"
-    lock.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with flocked(lock):
-            # Installing system packages refreshes every apt package list first,
-            # which needs sudo and the network, so setup installs the browsers'
-            # packages only where one is missing. The dry run asks apt without
-            # either, and finds nothing missing outside Linux.
-            missing = run(
-                *PLAYWRIGHT, "install-deps", "--dry-run", *BROWSERS, check=False
-            )
+        with flocked(state_home() / "browsers.lock"):
+            if sys.platform == "linux":
+                install_system_packages()
+            # Unless told `--no-remove`, Playwright first reads every checkout's
+            # Playwright on the machine to remove the browsers none of them uses, and
+            # every setup behind this one would wait for that too. A plain
+            # `playwright install` reclaims that space.
+            #
+            # Where CI is set, Playwright reinstalls Chrome on every run, on Linux
+            # through apt. Otherwise it installs Chrome only where the host has none,
+            # and ends the whole install at a Chrome it finds, so Chrome comes last.
             run(
+                "env",
+                "CI=",
                 *PLAYWRIGHT,
                 "install",
-                *(("--with-deps",) if missing else ()),
+                "--no-remove",
                 *BROWSERS,
+                "chrome",
             )
-            # Where CI is set, Playwright reinstalls Chrome on every run, refreshing
-            # apt's package lists to do it. Otherwise it installs Chrome only where
-            # the host has none.
-            run("env", "CI=", *PLAYWRIGHT, "install", "chrome")
-            if sys.platform == "linux":
-                # Playwright installs browser libraries, but not the complete
-                # DejaVu faces the suite's fixed fontconfig requires.
-                privilege = () if os.geteuid() == 0 else ("sudo",)
-                run(*privilege, "apt-get", "install", "-y", "fonts-dejavu")
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+        with flocked(ROOT / ".tmp" / "node_modules.lock"):
             run("pnpm", "install", "--frozen-lockfile")
         click.echo(f"✓ {pinned_assets()}")
     except subprocess.CalledProcessError as error:

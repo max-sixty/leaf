@@ -2379,7 +2379,9 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"{v['item']!r} is not an open task of yours; pass the id a delivered update"
-            " or `leaf task create` gave you"
+            " or `leaf task create` gave you. To show work that goes on after you have"
+            ' answered, open a task: `leaf task create <page> <thread> --title "<the'
+            ' task>" --status running --text "<what you are doing>"`'
         ),
     ),
     "update-status": _refuses(
@@ -2430,7 +2432,13 @@ _TEXT = {
     "ended-task": _refuses(
         _ENDED, lambda at, v: f"task {v['task']!r} has already ended ({v['state']})"
     ),
-    "unknown-task": _refuses(_NAMES, lambda at, v: f"unknown task {v['task']!r}"),
+    "unknown-task": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"no task {v['task']!r} on this page; an update you have answered is settled"
+            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+        ),
+    ),
     "unknown-gate-target": _refuses(
         _NAMES,
         lambda at, v: (

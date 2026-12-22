@@ -9,7 +9,7 @@ import subprocess
 import pytest
 from conftest import LEAF_COMMAND
 from in_page import render_check, render_commands
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import (
@@ -210,6 +210,51 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
     assert "<lf-unlinked" in failure["text"], failure
     assert "/runtime/widget-api.js" in failure["text"], failure
     assert "notExported" in failure["text"], failure
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
+    tmp_path, monkeypatch, fails
+):
+    """Chrome asked to close can take seconds to go, which every check waited out. The
+    check kills the browser it launched instead, whether its reading finished or
+    raised, and neither a process of that browser nor its profile folder outlasts
+    it."""
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    killed = []
+    kill = os.kill
+    monkeypatch.setattr(
+        browser_model.os,
+        "kill",
+        lambda pid, sent: (killed.append(pid), kill(pid, sent)),
+    )
+
+    def running():
+        named = subprocess.run(
+            ["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True
+        ).stdout
+        return [
+            int(line.split(None, 1)[0])
+            for line in named.splitlines()
+            if str(tmp_path) in line
+        ]
+
+    def read(browser):
+        browser.new_page().goto("about:blank")
+        assert running() and list(tmp_path.glob("playwright*"))
+        if fails:
+            raise ValueError("the reading failed")
+        return "read"
+
+    if fails:
+        with pytest.raises(ValueError, match="the reading failed"):
+            render_command_model.run_in_browser(read)
+    else:
+        assert render_command_model.run_in_browser(read)[0] == "read"
+    assert len(killed) == 1
+    # Each helper goes once it finds its browser gone.
+    wait_for(running, lambda left: not left, failure="a browser process stayed")
+    assert list(tmp_path.glob("playwright*")) == []
 
 
 TOUCH_ONLY = UNLINKED | {
@@ -1320,6 +1365,88 @@ def test_a_shot_narrower_than_its_box_keeps_its_labels_on_its_frames(
         assert after["x"] + after["width"] == pytest.approx(right, abs=1), (view, after)
         held = held or tools.bounding_box()
         assert tools.bounding_box() == held, view
+
+
+@pytest.mark.parametrize(
+    ("viewport", "sizes", "density"),
+    [
+        pytest.param(
+            (1200, 800), ((1280, 800), (390, 844)), "1", id="laptop-and-phone"
+        ),
+        pytest.param(
+            (1200, 800), ((600, 300), (1200, 600)), "1", id="one-and-two-times"
+        ),
+        pytest.param((390, 844), ((1280, 800), (390, 844)), "1", id="on-a-phone"),
+        pytest.param(
+            (1200, 800), ((400, 200), (200, 400)), "2", id="small-at-two-times"
+        ),
+        # The first is capped by the size it was captured at, the second by the window.
+        pytest.param((1440, 900), ((390, 844), (780, 1688)), "2", id="two-caps"),
+    ],
+)
+def test_a_pair_at_two_widths_shows_each_capture_whole(
+    browser, serve, viewport, sizes, density
+):
+    """Captures at two widths, such as a laptop beside a phone, share no coordinates to
+    slide, flip or subtract. The pair shows both whole, side by side at their own
+    proportions, inside the window and never past the size they were captured at, with
+    neither the views that need shared coordinates nor their options. A `view` and a
+    `focus` kept from a pair at one width change nothing. A press opens the original."""
+    data = {
+        side: solid_png(*size, colour)
+        for side, size, colour in zip(
+            ("before", "after"), sizes, ((210, 220, 235), (235, 215, 205)), strict=True
+        )
+    }
+    sources = {
+        side: f"/media/{hashlib.sha256(value).hexdigest()[:16]}.png"
+        for side, value in data.items()
+    }
+    source = leaf_page(
+        "Two widths",
+        f"""<h1>Two widths</h1><lf-shot id="widths" alt="two widths" density="{density}"
+        before="{sources["before"]}" after="{sources["after"]}"
+        before-label="Laptop" after-label="Phone"
+        view="slider" focus="10 10 260 190"></lf-shot>""",
+    )
+    page = open_page(
+        browser,
+        serve(source, media={sources[side]: value for side, value in data.items()}),
+    )
+    resized(page, *viewport)
+    shot = page.locator("#widths")
+    expect(shot.locator(".lf-error")).to_have_count(0)
+    expect(shot.get_by_role("radio")).to_have_count(0)
+    expect(shot.get_by_role("button", name="Image options")).to_have_count(0)
+    # The rectangle that marks a focus in the full frame.
+    assert shot.locator(".lf-shotplane").evaluate_all(
+        "planes => planes.map(plane => getComputedStyle(plane, '::after').content)"
+    ) == ["none", "none"]
+    boxes = [image.bounding_box() for image in shot.locator(".lf-shotframe img").all()]
+    # Each frame ends where its capture does, so no blank page seems to follow it, and
+    # its name stands over it.
+    frames = shot.locator(".lf-shotframe .lf-shotviewport").all()
+    names = shot.locator(".lf-shotframe .lf-shotcap").all()
+    for box, frame, name, label in zip(
+        boxes, frames, names, ("Laptop", "Phone"), strict=True
+    ):
+        assert frame.bounding_box() == pytest.approx(box, abs=1.5)
+        expect(name).to_have_text(label)
+        assert name.bounding_box()["x"] == pytest.approx(box["x"], abs=3)
+        assert name.bounding_box()["y"] < box["y"]
+    # The header holds no empty row above the names.
+    tools = shot.locator(".lf-shot-tools").bounding_box()
+    assert names[0].bounding_box()["y"] - tools["y"] - tools["height"] < 40
+    for box, (width, height) in zip(boxes, sizes, strict=True):
+        assert box["width"] / box["height"] == pytest.approx(width / height, rel=0.02)
+        assert box["width"] <= width / float(density) + 1
+        assert box["height"] <= viewport[1]
+        assert box["x"] >= 0 and box["x"] + box["width"] <= viewport[0]
+    before, after = boxes
+    assert before["x"] + before["width"] < after["x"]
+    assert before["y"] == pytest.approx(after["y"], abs=1)
+    shot.get_by_role("link", name="Open Phone image").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
 
 
 def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(

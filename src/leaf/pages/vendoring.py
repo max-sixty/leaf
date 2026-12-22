@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.claims import claim_path, remove_claim
-from leaf.base.event_reader import read_events
+from leaf.base.event_reader import read_events, revision_events
 from leaf.base.files import refuse_stray_link
 from leaf.base.findings import Finding, hold, note, release
 from leaf.base.harness import claim_harness, session_harness
@@ -453,11 +453,12 @@ def _refuse_unreadable(page_dir: Path, events: list[dict]) -> None:
             f"{', '.join(sorted(unknown))}",
             page_dir,
         )
-    names = {e["revision"]: e["activation"] for e in events if "activation" in e}
+    live = revision_events(page_dir)
     for revision in sorted({e["revision"] for e in events if "revision" in e}):
-        if (name := names.get(revision)) is None or not manifest_path(
-            page_dir, name
-        ).is_file():
+        if (
+            revision not in live
+            or not manifest_path(page_dir, live[revision]["activation"]).is_file()
+        ):
             raise PageUnreadable(
                 f"this Leaf finds no files for r{revision}, a revision its log names",
                 page_dir,

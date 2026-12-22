@@ -761,6 +761,19 @@ def test_an_anchorless_comment_uses_the_last_good_revision_during_an_edit(page_d
     assert (anchored.code, anchored.values["operation"]) == ("invalid-source", "anchor")
 
 
+@pytest.mark.parametrize(
+    "html,title",
+    [
+        ("<title>Launch\n  &amp;&nbsp;learn </title><p>Text.", "Launch &\u00a0learn"),
+        ("<svg><title>Drawing</title></svg><title>Page</title>", "Page"),
+        ("<template><title>Sample</title></template><title>Page</title>", "Page"),
+        ("<svg><title>Drawing</title></svg>", ""),
+    ],
+)
+def test_a_page_is_named_by_its_own_title_as_a_browser_reads_it(html, title):
+    assert structure_model.SourceDocument(html).title == title
+
+
 def test_file_readings_follow_browser_tree_recovery():
     html = (
         '<main id="page"><table id="grid"><p id="lead">Lead'
@@ -4612,7 +4625,7 @@ def test_a_process_keeps_the_pages_it_read_most_recently(page_dir):
             artifact_model.read_revision(other, revision)
         gc.collect()
         assert kept() is None
-        assert artifact_model.read_revision(page_dir, revision).document.authoring.title
+        assert artifact_model.read_revision(page_dir, revision).document.title
         assert artifact_model.read_revision(held_page, revision) is sample_reading
         assert page_memory_model.memory_of(held_page) is holder
 

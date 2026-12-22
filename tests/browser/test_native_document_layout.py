@@ -235,9 +235,6 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_framed_image_keeps_its_height_as_it_loads(request, serve, engine):
-    """An image with padding, a border and its true `width` and `height` holds the room
-    it will fill, so nothing below it moves when it loads. One in a table cell or an
-    inline block still shrinks to the room there is."""
     src = SHOT_SRC["before"]
     image = f'<img src="{src}" loading="lazy" width="600" height="300" alt="Wide">'
     source = leaf_page(

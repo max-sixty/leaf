@@ -199,9 +199,6 @@ export function unmarkableElements() {
   return found;
 }
 
-// Each label the page shows that labels no control, by its `for` or by holding one. One
-// that an `aria-labelledby` names does its work that way, as a custom listbox's does.
-// A label in a closed disclosure or tab counts as hidden, so it isn't read.
 export const deadLabels = () =>
   unique(
     [...document.querySelectorAll("label")].flatMap((label) =>

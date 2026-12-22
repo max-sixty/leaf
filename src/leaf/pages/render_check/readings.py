@@ -214,9 +214,7 @@ def _keyed(records: list) -> dict[tuple[str, str], Finding]:
 def _overflow(
     overflow: int, misplaced: list, widest: list[dict] | None
 ) -> dict[tuple[str, str], Finding]:
-    """The sideways readings at one width, each keyed by its element's place and kind.
-    `widest` is absent where the page stays in the window, or where `misplaced` names
-    every element that takes it out (`overflowCulprits`)."""
+    """The sideways readings at one width, each keyed by its element's place and kind."""
     found = {}
     if widest is not None:
         values = {"past": overflow, **({"widest": widest} if widest else {})}

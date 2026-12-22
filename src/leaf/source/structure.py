@@ -703,14 +703,11 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     )
 
 
-# What names the block beside it, and what draws nothing of its own.
 NAMING_TAGS = HEADINGS | {"hgroup", "figcaption"}
 UNDRAWN_TAGS = {"script", "source", "style", "template"}
 
 
 def _holds_only(parent, child) -> bool:
-    """Whether `parent` shows nothing beside `child` but the heading or caption that
-    names it."""
     return all(
         node is child
         or (

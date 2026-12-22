@@ -1248,10 +1248,6 @@ SAMPLE_FAULT = (
 
 
 def test_a_label_that_labels_no_control_is_reported(browser, serve):
-    """A shown label whose `for` names no control, or that has no `for` and holds none,
-    looks right on the page and labels nothing. One that reaches its control either way
-    is left alone, as is one the page hides, and one an `aria-labelledby` names, such as
-    a custom listbox's visible name."""
     source = leaf_page(
         "Labels",
         """<h1>Labels</h1>
@@ -4601,9 +4597,6 @@ customElements.define("x-overflow-cap", class extends HTMLElement {
 
 
 def test_text_past_a_misplaced_box_is_a_finding_of_its_own(browser, serve):
-    """A box wider than a phone's column explains the page's scroll as far as its own
-    edge. Unwrapped text that runs on past it still takes the page out once the box
-    fits, so the page is said to scroll there too, by as far as the text reaches."""
     line = "unbroken-overflow-token-" * 6
     source = leaf_page(
         "Text past its box",

@@ -42,10 +42,8 @@ const MAX_OVERFLOWING = 3;
 // The deepest drawn page elements reaching farthest past the root scrollport's
 // scrollable edge (at scroll position zero), skipping elements clipped horizontally
 // by an ancestor, fixed to the viewport, or inside an SVG (whose overflow is ink-only
-// and does not expand `scrollWidth`). What reaches no further than the edge of a box
-// around it that a finding already names (`misplacements`) is left out, since that box's
-// remedy brings it in. Text that runs past the box's own edge is still listed, because
-// fixing the box doesn't bring it in. Null where the named boxes account for every element. Called only when
+// and does not expand `scrollWidth`). Leaves out what stops at the edge of a box that
+// `named` already reports, and is null where that is all of it. Called only when
 // `rootOverflow() > 0`.
 /**
  * @param {Element[]} drawn
@@ -497,7 +495,6 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
 // `overflow`.
 export const misplacedBoxes = () => misplacements().found;
 
-// Those findings, and the boxes they say stand past an edge (`overflowCulprits`).
 function misplacements() {
   // shownBand is the runtime's own: what a container lets the user see of what it
   // holds, or nothing where it shows all of it. Imported rather than restated, so the

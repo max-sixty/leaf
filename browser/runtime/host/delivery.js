@@ -303,6 +303,15 @@ export class Delivery extends Context.Service                           ()(
           errors,
           runDrain,
         });
+        // A closed page's gestures wait in this document alone, so leaving it asks first.
+        const onBeforeUnload = (event                   ) => {
+          if (readAtom(pageClosedAtom) && options.ledger.nextSending())
+            event.preventDefault();
+        };
+        addEventListener("beforeunload", onBeforeUnload);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => removeEventListener("beforeunload", onBeforeUnload)),
+        );
         return {
           drain,
           drainEffect,

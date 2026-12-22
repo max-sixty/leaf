@@ -79,7 +79,8 @@ export const RESOLVED = leafSays("Resolved");
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says no session holds the page, or, sent once the page had closed, when it goes.
+// page says no session holds the page, or, waiting here once the page closed, when it
+// goes.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   const { state, reason } = workflow;

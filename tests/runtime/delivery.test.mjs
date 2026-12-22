@@ -269,7 +269,7 @@ test("retry errors name a reaction and lost access, and an undo says it goes thr
   assert.equal((await second.answer).attempt, second.event.attempt);
 });
 
-test("a send on a closed page waits without an error", async (t) => {
+test("a send on a closed page waits without an error, and leaving asks first", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   const held = servedState({ taken: ++seq, reading: `held-${seq}` });
   applicationState.adopt({
@@ -278,6 +278,8 @@ test("a send on a closed page waits without an error", async (t) => {
     activity: { ...held.activity, presence: "gone" },
   });
   applicationState.setReach({ reach: "unreachable" });
+  const leave = () =>
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   let calls = 0;
   let handle;
   t.mock.method(globalThis, "fetch", async (url) => {
@@ -294,11 +296,13 @@ test("a send on a closed page waits without an error", async (t) => {
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.deepEqual(readAtom(errorsAtom), []);
+      assert.equal(leave(), false);
       yield* TestClock.adjust(2000);
       yield* Fiber.join(fiber);
     }).pipe(Effect.provide(TestClock.layer())),
   );
   assert.equal((await handle.answer).attempt, handle.event.attempt);
+  assert.equal(leave(), true);
   applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` }));
 });
 

@@ -121,10 +121,12 @@ import {
 
 
 // What the placement reads of the box: whether it stands open or rests, and whether it
-// floats, no outlet drawing it, on what it stands beside.
+// floats, no outlet drawing it: an open box, on a subject or none, or the box at rest
+// beside its target.
 const isOpen = () => commentBox.peek().on !== null;
 const rests = () => restingOn.peek() !== null;
-const floats = () => subject() !== null && readAtom(commentSeatAtom) === null;
+const floats = () =>
+  (isOpen() || subject() !== null) && readAtom(commentSeatAtom) === null;
 const input = () => stood.peek()?.input ?? null;
 
 /** Places the floating box `boxElement` beside its target for as long as it stands. */

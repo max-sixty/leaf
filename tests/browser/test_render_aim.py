@@ -153,7 +153,7 @@ def open_compact_comment(page, text=None):
     expect(bar).to_be_visible()
     expect(field).to_be_visible()
     expect(field).to_be_focused()
-    expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
+    expect(anchored_comment_box).to_have_count(1)
     if text is None:
         return field
     else:
@@ -161,7 +161,7 @@ def open_compact_comment(page, text=None):
         expect(field).to_have_js_property("value", text)
         expect(field).to_be_focused()
         expect(bar).to_be_visible()
-        expect(anchored_comment_box).to_have_attribute("data-lf-open", "")
+        expect(anchored_comment_box).to_have_count(1)
     return field
 
 

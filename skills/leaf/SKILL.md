@@ -127,7 +127,8 @@ then on the page, so end the turn in chat with a line.
 **Change the page by saving it.** Edit `<page>/index.html` itself. A save keeps the user's
 place and the words and picks they haven't sent, so a change of words, figures or data needs
 no copy, check or reading first. Look at the page again where it could upset the layout.
-Where they answered a question in chat, take it out before you start the work.
+Where they answered a question in chat, take it out before you start the work, but leave
+the controls they may use again, without its button.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when someone who will read

@@ -1,7 +1,6 @@
 """What `leaf page reference` prints: how to write the page a package selection gives.
 
-An author runs it once, before writing, so with no entry named it is one read that
-holds everything a first page needs: what each selected package is for, then every
+With no entry named it says what each selected package is for, then gives every
 element with its purpose, its attributes and an example to copy, then the packages the
 page could add. It is Markdown, since the examples are HTML an author copies and JSON
 would escape them.

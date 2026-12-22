@@ -159,12 +159,15 @@ def folded(findings: list[dict]) -> list[dict]:
     """`findings` with each kind of advice on an element told once, on the first. A
     page whose every field moves the list below it otherwise fills the delivery that
     brings the user's next words, and the agent has to fetch those with a command."""
-    foldable = [f for f in findings if f["severity"] == "advice" and f.get("at")]
-    alike = Counter(f["code"] for f in foldable)
+
+    def foldable(finding: dict) -> bool:
+        return finding["severity"] == "advice" and bool(finding.get("at"))
+
+    alike = Counter(finding["code"] for finding in findings if foldable(finding))
     kept, told = [], set()
     for finding in findings:
         code, more = finding["code"], alike[finding["code"]] - 1
-        if finding in foldable and more > 0:
+        if foldable(finding) and more > 0:
             if code in told:
                 continue
             told.add(code)

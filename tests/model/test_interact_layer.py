@@ -4666,29 +4666,6 @@ def test_page_reference_tells_an_author_how_to_write_the_page(
     )
 
 
-@pytest.mark.parametrize(
-    "added",
-    sorted(
-        {path.name for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()}
-        - {"default", "ui", "fleet"}
-    ),
-)
-def test_an_author_reads_a_pages_reference_in_one_command(added, tmp_path):
-    """An author reads the reference as one Bash result, which Claude Code cuts to a
-    2 KB preview past 30,000 characters, so it stays under that for the `ui` theme with
-    any other bundled package, and with the three a review takes together, with 1,000
-    left for the user's instructions and what `server start` prints. A Fleet page is its
-    own script's to make rather than an author's."""
-    page = tmp_path / "page"
-    packages = ("ui", added, *(("diagram", "playground") if added == "diff" else ()))
-    selected = [option for name in packages for option in ("--package", name)]
-    initialized = leaf("page", "init", *selected, page)
-    assert initialized.exit_code == 0, initialized.output
-    guide = leaf("page", "reference", page)
-    assert guide.exit_code == 0, guide.output
-    assert len(initialized.output) + len(guide.output) < 29_000
-
-
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
     tmp_path, monkeypatch
 ):

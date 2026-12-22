@@ -74,10 +74,10 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    Otherwise it asks them nothing. On the first screen, show the answer or state of things, what
    it rests on, and what you ask of the user; background comes after. Let size, weight and
    space say what matters most, not a coloured edge on a box. Write `<page>/index.html` with
-   its style and script inside it, so that one save changes the whole page. A file it loads
-   goes in `<page>/page/`. Give each section, table and figure an `id`: a link or a comment
-   lands there. Where a tab or a script hides one, use `hidden="until-found"` and show it on
-   `beforematch`.
+   its `<head>` and `<body>` tags, and its style and script inside it, so that one save
+   changes the whole page. A file it loads goes in `<page>/page/`. Give each section, table
+   and figure an `id`: a link or a comment lands there. Where a tab or a script hides one,
+   use `hidden="until-found"` and show it on `beforematch`.
 
    Take each choice with a plain `<form>` in the page's own design, with room for a condition on
    it, written in the HTML rather than by a script. One element round it sends it to you, and no
@@ -94,9 +94,10 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
 
    Once it is sent, Leaf says so in the button's place, with Undo; where each choice is a
    button, it says so under the form, so leave a clear line there. After a reload it fills
-   the fields in again and sends the form's `input` event, on which the page draws whatever
-   follows from them, the condition included. So the page needs no `submit` handler, saved
-   copy or “sent” of its own.
+   the fields in again before the page's script runs, and a save doesn't run an unchanged
+   script again. So the script draws what follows from the fields, the condition included,
+   as it starts, on each `input`, and on the document's `lf-page-interface` event, looking
+   each element up anew. The page needs no `submit` handler, saved copy or “sent” of its own.
 
    A question the user can answer by itself has a form of its own. Settings that start on what
    you propose share one form, with one button to accept them all. Say in words which answer you
@@ -131,10 +132,6 @@ decided, in your reply and on the page, so that it no longer reads as waiting fo
 Write `settled` on the widget that asked, such as its `lf-playground`: the question leaves
 their list, and its button still sends you a change. Take the form out only where no choice
 is left.
-
-A save that leaves the script as it was doesn't run it again, so what a script draws from
-the page it draws again on the document's `lf-page-interface` event, looking each element up
-anew.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when the user wants the page

@@ -10,6 +10,7 @@ import { Component, Effect } from "/vendor/effect-ui.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
+  AgentName,
   PlaygroundMessage as Message,
   Playground,
 } from "../../packages/playground/widgets/lf-playground.js";
@@ -272,30 +273,41 @@ test("a choice records what the form sends: its enabled fields, the button press
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("the button that sent the choice says what a press now does, and the others keep their words", () => {
-  const children = parseChildren(`
-    <form>
-      <input name="seats" value="3">
-      <button name="plan" value="solo">Choose Solo</button>
-      <button name="plan" value="team">Choose Team</button>
-    </form>`);
-  const start = (values) => {
+test("an answer keeps its words and reads pressed, and an action says what a press now does", () => {
+  const start = (values, buttons) => {
     const s = HtmlScene.start(
       Playground,
-      props(verbs({ choose: { values }, undoable: true }), children),
+      props(
+        verbs({ choose: { values }, undoable: true }),
+        parseChildren(`<form><input name="seats" value="3">${buttons}</form>`),
+      ),
     );
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, false);
+    s.shared(AgentName, "Claude");
     return s;
   };
-  const chosen = start({ seats: "3", plan: "team" });
-  chosen.expect(Locator.className("lf-playground-says")).toHaveCount(1);
-  chosen
+  const answers = `<button name="plan" value="solo">Solo</button>
+    <button name="plan" value="team">Team <kbd aria-hidden="true">2</kbd></button>`;
+  for (const seats of ["3", "9"]) {
+    const s = start({ seats, plan: "team" }, answers);
+    s.expect(Locator.className("lf-playground-says")).toHaveCount(0);
+    s.expect(Locator.attr("value", "team")).toHaveAttribute("aria-pressed", "true");
+    s.expect(Locator.attr("value", "solo")).toHaveAttribute("aria-pressed", "false");
+    s.expect(Locator.className("lf-playground-note")).toHaveCount(
+      seats === "3" ? 0 : 1,
+    );
+  }
+  start({ seats: "9", plan: "team" }, answers)
+    .expect(Locator.className("lf-playground-note"))
+    .toHaveText("Not sent yet. Press “Team” again to send.");
+  const action = "<button>Use it</button>";
+  start({ seats: "3" }, action)
     .expect(Locator.className("lf-playground-says"))
-    .toHaveText("Choose TeamUndo send");
-  start({ seats: "9", plan: "team" })
+    .toHaveText("Use itUndo send");
+  start({ seats: "9" }, action)
     .expect(Locator.className("lf-playground-says"))
-    .toHaveText("Choose TeamSend changes");
+    .toHaveText("Use itSend changes");
 });
 
 test("a refused tune keeps edited values across intervening clicks and consecutive edits without retry loops, and clears Kept once admitted", () =>

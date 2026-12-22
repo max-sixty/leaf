@@ -20,6 +20,11 @@ lf-playground {
     visibility: hidden;
   }
 }
+/* A page that draws its own pressed face for an answer keeps it. */
+:where([data-lf-playground-submit][aria-pressed="true"]) {
+  outline: 2px solid var(--lf-ok);
+  outline-offset: 1px;
+}
 [data-lf-playground-submit="refused"] {
   opacity: 0.6;
   cursor: not-allowed;
@@ -43,7 +48,7 @@ lf-playground {
     font-size: 0.9em;
     opacity: 0.75;
   }
-  &[data-lf-playground-sent] {
+  :where(lf-playground[data-lf-playground-chosen]:not([data-lf-playground-edited])) & {
     border-color: color-mix(in srgb, var(--lf-ok) 45%, transparent);
     background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
   }
@@ -61,8 +66,26 @@ lf-playground {
 }
 /* A field the user has changed since they sent the choice. */
 [data-lf-playground-changed]:not([type="hidden"]) {
+  anchor-name: --lf-playground-changed;
   outline: 2px dotted var(--lf-accent);
   outline-offset: 2px;
+}
+/* What an answer's own words leave unsaid, on the lower edge of what it is about, so it
+ * moves nothing on the page. */
+.lf-playground-note {
+  position: absolute;
+  inset: anchor(bottom) anchor(right) auto auto;
+  translate: 0 -50%;
+  position-visibility: anchors-valid;
+  z-index: 1;
+  max-inline-size: 22rem;
+  padding: 1px 8px;
+  border: 1px solid var(--lf-accent);
+  border-radius: var(--lf-r);
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  font: var(--lf-font-small);
+  pointer-events: none;
 }
 
 /* The digit that submits stands on the corner of the form's default button. */
@@ -245,6 +268,12 @@ lf-playground[controls] {
   }
 }
 
+:where(lf-playground[controls] lf-playground-output) {
+  background-color: var(--lf-card);
+  color: var(--lf-ink-2);
+  font: var(--lf-font-widget);
+}
+
 /* The fields of a form in Leaf's layout, at no specificity so a page's rule wins. */
 @scope (lf-playground[controls] > form) to (lf-playground) {
   :where(fieldset) {
@@ -253,9 +282,7 @@ lf-playground[controls] {
     padding: 0;
     border: 0;
   }
-  :where(output:not(lf-playground-output *)) {
-    color: var(--lf-muted);
-    font: var(--lf-font-code);
+  :where(output) {
     font-variant-numeric: tabular-nums;
   }
   :where(
@@ -319,9 +346,6 @@ lf-playground[controls] {
   }
   :where(lf-playground-output[data-lf-playground-lead]) {
     flex: 999 1 22rem;
-    background-color: var(--lf-card);
-    color: var(--lf-ink-2);
-    font: var(--lf-font-widget);
   }
   /* Both buttons fill a line of their own, and keep to their words beside the sentence. */
   :where(footer > button) {
@@ -333,6 +357,7 @@ lf-playground[controls] {
   :where(
     [data-lf-playground-submit]:not(
       [data-lf-playground-submit="chosen"],
+      [aria-pressed],
       [aria-disabled]
     )
   ) {
@@ -344,7 +369,7 @@ lf-playground[controls] {
    * just changed (`showIn`, lf-playground.ts). */
   @media screen {
     :where(lf-playground-output[data-lf-playground-lead]) {
-      max-block-size: clamp(4lh, 100dvh - 33rem, 12lh);
+      max-block-size: calc(4lh + 1em);
       overflow-y: auto;
       --lf-holds-height: 1;
     }
@@ -355,6 +380,11 @@ lf-playground[controls] {
     :where(:scope > label:has(> input[type="range"])) {
       flex: none;
       max-inline-size: none;
+    }
+    @media screen {
+      :where(lf-playground-output[data-lf-playground-lead]) {
+        max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
+      }
     }
   }
 }

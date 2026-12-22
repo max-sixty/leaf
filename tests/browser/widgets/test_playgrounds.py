@@ -188,11 +188,11 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
         """</div>
   <button type="reset">Reset</button><button>Use these settings</button></form>""",
         """
-    <label>Native range<input id="native-range" type="range"></label>
-    <label>Region choice<select id="native-select"><option>Europe</option><option>Asia</option></select></label>
-    <label>Include archived<input id="native-checkbox" type="checkbox"></label>
-    <label>All regions<input id="native-radio" type="radio"></label>
-    <label>Notes<textarea id="native-textarea">Keep the stable release.</textarea></label>
+    <label>Native range<input form="" id="native-range" type="range"></label>
+    <label>Region choice<select form="" id="native-select"><option>Europe</option><option>Asia</option></select></label>
+    <label>Include archived<input form="" id="native-checkbox" type="checkbox"></label>
+    <label>All regions<input form="" id="native-radio" type="radio"></label>
+    <label>Notes<textarea form="" id="native-textarea">Keep the stable release.</textarea></label>
     <div id="native-editable" contenteditable="true" aria-label="Description"><span>Release report</span></div>
     <button id="editor-button" type="button">Add filter</button>
     </div>
@@ -654,8 +654,11 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         ),
     }
 
+    sent = action["detail"]["values"]
     expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
-    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
+    )
 
     page.reload()
     wait_until_ready(page)
@@ -663,15 +666,19 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     assert _field_values(playground)["title"] == "Ridge note; alert"
     # The playground keeps the words typed in its fields, so none join the page's draft.
     expect(panel_field(page)).to_have_js_property("value", "")
+    sent = action["detail"]["values"]
     expect(playground.get_by_role("button", name="Undo send")).to_be_visible()
-    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
+    )
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
     expect(playground.get_by_role("button", name="Send changes")).to_be_visible()
-    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(playground).to_have_attribute("data-lf-playground-edited", "")
     title.fill("Ridge note; alert")
-    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", json.dumps(sent, separators=(",", ":"))
+    )
     expect(playground).not_to_have_attribute("data-lf-playground-edited")
     page.route(
         "**/api/event",
@@ -1428,8 +1435,9 @@ PLAIN_PAGE = """<!doctype html><html lang="en"><head><title>Studio plan</title>
 
 def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     """A plain page wrapped in a playground keeps its layout and script. Its form is sent
-    by any of its own submit buttons as the browser decides, and the button that sent it
-    takes the choice back."""
+    by any of its own submit buttons as the browser decides. Each has a name, so it is an
+    answer: it keeps its words and its box, reads pressed while it stands, and pressed
+    again leaves no answer, whichever stood before."""
     url = serve(PLAIN_PAGE)
     page = open_page(browser, url)
     playground = page.locator("#plan")
@@ -1468,30 +1476,52 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
             "plan": "team",
         }
     }
-    expect(team).to_have_accessible_name("Undo send")
-    expect(solo).to_have_accessible_name("Choose Solo")
+    expect(team).to_have_attribute("aria-pressed", "true")
+    expect(solo).to_have_attribute("aria-pressed", "false")
+    expect(team).to_have_accessible_name("Choose Team")
     after = team.bounding_box()
     assert (after["height"], after["width"]) == pytest.approx(
         (size["height"], size["width"]), abs=1
     )
-    # A second Enter in the field is not a press on Undo send.
+    # A second Enter in the field is not a press on the answer that stands.
     email.press("Enter")
-    expect(team).to_have_accessible_name("Undo send")
+    expect(team).to_have_attribute("aria-pressed", "true")
 
     # The reader's settings, and what the page's script draws from them, outlast a reload.
     page.reload()
     wait_until_ready(page)
     expect(total).to_have_text("£32")
     expect(form.locator("output")).to_have_text("4 seats")
-    expect(team).to_have_accessible_name("Undo send")
+    expect(team).to_have_attribute("aria-pressed", "true")
+
+    # Words typed after the answer aren't sent with it. The answer stands, the box they
+    # are in says so and what sends them, and nothing moves.
+    note, where = page.locator(".lf-playground-note"), solo.bounding_box()
+    email.fill("grace@example.com")
+    expect(note).to_have_text("Not sent yet. Press “Choose Team” again to send.")
+    assert solo.bounding_box() == where
+    expect(playground).to_have_attribute(
+        "data-lf-playground-chosen", re.compile("ada@example.com")
+    )
+    expect(playground).to_have_attribute("data-lf-playground-edited", "")
+    with sending(page, "the newer words"):
+        team.click()
+    expect(note).to_have_count(0)
+    detail = actions(serve.page_dir)[-1]["detail"]
+    assert detail["values"]["email"] == "grace@example.com"
+
     with sending(page, "the other plan"):
         solo.click()
     assert actions(serve.page_dir)[-1]["detail"]["values"]["plan"] == "solo"
-    expect(solo).to_have_accessible_name("Undo send")
-    expect(team).to_have_accessible_name("Choose Team")
-    with sending(page, "the withdrawal"):
+    expect(solo).to_have_attribute("aria-pressed", "true")
+    expect(team).to_have_attribute("aria-pressed", "false")
+    assert not on_lists.on_lists(page)["onUser"]
+    with sending(page, "no answer"):
         solo.click()
-    expect(solo).to_have_accessible_name("Choose Solo")
+    expect(solo).to_have_attribute("aria-pressed", "false")
+    expect(team).to_have_attribute("aria-pressed", "false")
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
+    assert len(on_lists.on_lists(page)["onUser"]) == 1
     page.get_by_role("button", name="Start again").click()
     expect(total).to_have_text("£24")
     expect(playground).to_have_attribute("data-lf-playground-field-email", "")
@@ -1529,8 +1559,13 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     note = page.get_by_label("Note")
 
     def says(lead, *struck):
-        read = words.evaluate(SENTENCE)
-        assert (read["lead"].split(" to ")[0], read["struck"]) == (lead, list(struck))
+        wait_for(
+            lambda: words.evaluate(SENTENCE),
+            lambda read: (
+                (read["lead"].split(" to ")[0], read["struck"]) == (lead, list(struck))
+            ),
+            failure=f"the sentence never read {lead}, with {struck} struck",
+        )
 
     says("Not sent")
     page.get_by_label("This week").check()
@@ -1538,7 +1573,6 @@ def test_the_words_the_agent_gets_say_whether_it_has_them(browser, serve):
     expect(words).to_contain_text("Do it now for : Before the clocks change")
     with sending(page, "the first answer"):
         page.get_by_role("button", name="Send it").click()
-    expect(words).to_have_attribute("data-lf-playground-sent", "")
     says("✓ Sent")
     expect(page.get_by_role("button", name="Start again")).to_be_visible()
 

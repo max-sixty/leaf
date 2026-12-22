@@ -975,9 +975,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
                 source, page, ROOT / "bin/leaf", ROOT, state, service
             )
             assert (page / "index.html").read_bytes() == published
-            assert (
-                sources()["after"]["run"] == run
-            )
+            assert sources()["after"]["run"] == run
         # A current binding supersedes the stored contract even for equal values.
         source.write_bytes(published)
         captured.write_text("1")
@@ -994,10 +992,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         assert preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        assert (
-            sources()["after"]["contract"]
-            == "count"
-        )
+        assert sources()["after"]["contract"] == "count"
         companion.write_text(
             json.dumps({"$captures": {"after": {"file": "code.txt", "format": "json"}}})
         )
@@ -1010,10 +1005,7 @@ def test_resumed_preview_follows_capture_bindings_and_files_without_replaying_se
         assert not preview.refresh_preview(
             source, page, ROOT / "bin/leaf", ROOT, state, service
         )
-        assert (
-            type(sources()["after"]["value"])
-            is int
-        )
+        assert type(sources()["after"]["value"]) is int
     finally:
         service.stop()
 

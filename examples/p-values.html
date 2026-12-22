@@ -16,8 +16,8 @@
         <h1>You got 15 heads in 20 tosses. Is the coin fair?</h1>
       </hgroup>
       <p id="opening">
-        Toss 1,000 coins that you know are fair, and see how many come out this
-        lopsided.
+        Take 1,000 coins that you know are fair, toss each one 20 times, and see how
+        many come out this lopsided.
       </p>
 
       <div id="lab" data-width="wide">
@@ -47,7 +47,7 @@
           <div
             id="chart"
             role="img"
-            aria-label="How many fair coins landed on each number of heads. 1 coin so far, with 9 heads."
+            aria-label="How many fair coins landed on each number of heads, from 0 to 20, out of 1 tossed: 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0."
           >
             <ol>
               <li class="extreme"><i></i><span>0</span></li>
@@ -87,7 +87,7 @@
           <strong id="pval">p = ?</strong>
           <p id="say">
             How many fair coins land in the shaded part, at least as extreme as yours?
-            That share is the <strong>p-value</strong>.
+            Toss enough coins and that share settles at the <strong>p-value</strong>.
           </p>
         </div>
       </div>
@@ -102,27 +102,27 @@
         </p>
         <ul>
           <li>
-            <strong>Small p:</strong> a fair coin rarely does this, so “it’s fair” looks
-            doubtful.
+            <strong>Small p:</strong> a fair coin rarely gives a result this extreme, so
+            “it’s fair” looks doubtful.
           </li>
           <li>
-            <strong>Large p:</strong> a fair coin does this often, so you have no good
-            reason to doubt it.
+            <strong>Large p:</strong> a fair coin often gives a result this extreme, so
+            yours is no good reason to doubt it.
           </li>
         </ul>
         <p>
-          Try 12 heads, then 17. As your result moves away from 10, the shaded area
-          shrinks and p falls. Then switch to one-tailed at 15 heads: p halves, because
-          you’ve stopped counting the other side.
+          Once you’ve tossed 1,000 coins, try 12 heads, then 17. As your result moves
+          away from 10, the shaded area shrinks and p falls. Then switch to one-tailed
+          at 15 heads: p halves, because you’ve stopped counting the other side.
         </p>
       </section>
 
       <section id="test">
         <h2>The five steps of a hypothesis test</h2>
         <p>
-          You settle in advance how small p must be before you stop believing the null.
-          That cut-off is the <strong>significance level, α</strong>, usually 0.05.
-          Every test you meet follows these five steps.
+          You settle in advance how small p must be before you reject the null
+          hypothesis. That cut-off is the <strong>significance level, α</strong>,
+          usually 0.05. Every test you meet follows these five steps.
         </p>
         <table class="steps" id="steps">
           <thead>
@@ -275,7 +275,7 @@
           <li><strong>Hypotheses:</strong> H₀: μ = 150. H₁: μ ≠ 150.</li>
           <li><strong>Level:</strong> α = 0.05, two-tailed.</li>
           <li>
-            <strong>Test statistic:</strong> sample means typically wander by the
+            <strong>Test statistic:</strong> a sample mean is typically off by about the
             standard error, 5.4 ÷ √36 = 0.9 g. Yours is 2 g low, so z = (148 − 150) ÷
             0.9 = −2.22.
           </li>

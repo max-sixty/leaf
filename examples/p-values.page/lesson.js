@@ -65,7 +65,7 @@ function drawLab() {
   keeps(
     $("chart"),
     "aria-label",
-    `How many of ${count(coins)} fair coins landed on each number of heads, from 0 to 20: ${tally.join(", ")}.`,
+    `How many fair coins landed on each number of heads, from 0 to 20, out of ${count(coins)} tossed: ${tally.join(", ")}.`,
   );
   keepsHtml(
     $("coins"),
@@ -79,26 +79,29 @@ function drawLab() {
     keepsText($("pval"), "p = ?");
     keepsHtml(
       $("say"),
-      "How many fair coins land in the shaded part, at least as extreme as yours? That share is the <strong>p-value</strong>.",
+      "How many fair coins land in the shaded part, at least as extreme as yours? Toss enough coins and that share settles at the <strong>p-value</strong>.",
     );
     return;
   }
   const p = sum(chance.filter((_, heads) => isExtreme(heads)));
   const landed = sum(tally.filter((_, heads) => isExtreme(heads)));
-  const range = !twoTailed
-    ? `${yours} or more heads`
-    : away === 0
+  const atLeast = (heads) => (heads === TOSSES ? "20" : `${heads} or more`);
+  const atMost = (heads) => (heads === 0 ? "0" : `${heads} or fewer`);
+  const range =
+    p === 1
       ? "any number of heads"
-      : `${10 - away} or fewer heads, or ${10 + away} or more`;
-  const share = p < 0.001 ? "less than 0.1%" : `${(p * 100).toFixed(1)}%`;
+      : twoTailed
+        ? `${atMost(10 - away)} heads, or ${atLeast(10 + away)}`
+        : `${atLeast(yours)} heads`;
+  const share = p < 0.001 ? "less than 0.1%" : `${Number((p * 100).toFixed(1))}%`;
   keepsText($("pval"), p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
   keepsHtml(
     $("say"),
     `<strong>${count(landed)} of ${count(coins)} fair coins</strong> came out at least as extreme as yours: ${range}. ` +
-      `The more you toss, the closer that share gets to ${share}, the <strong>p-value</strong>. ` +
+      `Keep tossing and that share settles at ${share}, the <strong>p-value</strong>. ` +
       (p < 0.05
-        ? "That’s rare for a fair coin, so yours looks biased."
-        : "That’s nothing unusual for a fair coin, so yours may well be fair."),
+        ? "That’s below the usual 5% cut-off, so there’s reason to doubt that yours is fair."
+        : "That’s above the usual 5% cut-off, too common in fair coins to call yours biased."),
   );
 }
 

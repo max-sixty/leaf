@@ -208,7 +208,10 @@ describe("product-site delivery", () => {
     const sample = `/examples/triage-board/api/samples/${sampleId}~${objectId}`;
     const id = { toString: () => objectId } as DurableObjectId;
     const allocationFetch = vi.fn(async () =>
-      Response.json({ url: allocated, page: `/api/samples/${sampleId}` }),
+      Response.json(
+        { url: allocated, page: `/api/samples/${sampleId}` },
+        { headers: { "Leaf-Session": "active" } },
+      ),
     );
     getByName.mockReturnValue({ fetch: allocationFetch } as never);
     const containerFetch = vi.fn(async (request: Request) => {
@@ -238,6 +241,7 @@ describe("product-site delivery", () => {
         {
           headers: {
             "Access-Control-Allow-Origin": "*",
+            "Leaf-Session": "active",
             "Set-Cookie": "parent-cookie-must-not-reach-the-child=1",
           },
         },
@@ -262,6 +266,9 @@ describe("product-site delivery", () => {
     );
     // The edge passes on the release a container names, which this one leaves out.
     expect(allocation.headers.get("Leaf-Release")).toBeNull();
+    // The page showing the sample stays the published one.
+    expect(allocation.headers.get("Leaf-Session")).toBeNull();
+    expect(allocation.headers.get("Set-Cookie")).toBeNull();
     expect(await allocation.json()).toEqual({
       url: `${sample}/`,
       page: `/api/samples/${sampleId}~${objectId}`,
@@ -274,6 +281,7 @@ describe("product-site delivery", () => {
       ["GET", `${sample}/revisions/r1-0123456789abcdef/leaf.js`],
       ["GET", `${sample}/api/state`],
       ["POST", `${sample}/api/event`],
+      ["POST", `${sample}/api/release`],
       ["OPTIONS", `${sample}/api/event`],
       ["POST", `${sample}/api/samples`],
       ["GET", `${sample}/api/samples/${"07".repeat(16)}/api/state`],
@@ -295,6 +303,10 @@ describe("product-site delivery", () => {
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
         // The container names no release, and the edge adds none of its own.
         expect(response.headers.get("Leaf-Release")).toBeNull();
+        // The sample's own page is private; its release says nothing of the page round it.
+        if (method === "GET") expect(response.headers.get("Leaf-Session")).toBe("active");
+        if (path.endsWith("/api/release"))
+          expect(response.headers.get("Leaf-Session")).toBeNull();
         if (method === "POST" && path.endsWith("/api/samples"))
           expect(await response.json()).toEqual({
             url: `${sample}/api/samples/${"07".repeat(16)}/`,

@@ -958,6 +958,7 @@ export default {
       const fetched = await env.PAGES.get(id).fetch(forwarded);
       const response = new Response(fetched.body, fetched);
       response.headers.delete("Set-Cookie");
+      if (route.inside.endsWith("/api/release")) response.headers.delete("Leaf-Session");
       // Every answer reaches the opaque frame readable, including one the session
       // object gives for its stopped or lost container rather than Python.
       for (const [name, value] of Object.entries(sampleCorsHeaders(request.headers)))
@@ -1114,7 +1115,11 @@ export default {
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    if (!active && response.headers.has("Leaf-Session"))
+    // Showing a page's live samples writes nothing on it, so a published page stays one,
+    // whose open tab asks no container for news. The same goes for a sample's release.
+    if (request.method === "POST" && route.inside === "api/samples")
+      answer.headers.delete("Leaf-Session");
+    else if (!active && response.headers.has("Leaf-Session"))
       answer.headers.append("Set-Cookie", activeCookie(secure, route.root, scope));
     if (response.headers.get("Content-Type")?.startsWith("text/html")) {
       answer.headers.set("Server-Timing", `leaf;dur=${Date.now() - requestStarted}`);

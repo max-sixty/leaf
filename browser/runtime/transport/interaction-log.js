@@ -297,7 +297,7 @@ export class InteractionLog extends Context.Service
                 `Leaf interaction log rejected ${count} records: ${response.status}`,
               );
               queue.splice(0, count);
-              // Input is what a sample's page sends first at the user's next touch.
+              // This sample's server no longer holds it.
               if (response.status === 404) sendToHost({ type: "gone" });
               return;
             }

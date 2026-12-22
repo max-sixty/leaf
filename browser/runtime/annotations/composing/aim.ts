@@ -68,7 +68,7 @@ export const inspected: StateReading<Inspected | null> = named;
 // It comes off on blur as well as on keyup, because the sequence that switches windows takes
 // the keyup with it, and a page left armed under nobody's hand is a claim the user
 // cannot dismiss.
-let aiming = false;
+const aiming = createStateAtom(false);
 // Draw mode and Capture area take every press on the page, for ink or for the area, so
 // nothing aims while either stands, Design mode underneath Capture area included.
 export const pointerModeStands = (get: AtomRead) =>
@@ -85,7 +85,8 @@ const armedBy = (held: boolean) =>
   aimIsAvailable(readAtom) && (held || choosingTarget(readAtom));
 // The picker's promise under the pointer waits for a pointer that hovers: a finger's
 // last tap, on the menu entry that opened the picker, is not where it stands.
-const aimIsOn = () => armedBy(aiming) && (aiming || !coarsePointer.matches);
+const aimIsOn = () =>
+  armedBy(aiming.peek()) && (aiming.peek() || !coarsePointer.matches);
 // Modifier aim, declared once: the key listeners, the press guard (claimPress) and the
 // reference's row all read this modifier. It is the page's one row that is not a key —
 // a modifier held while the pointer clicks — so it binds nothing and the browser's
@@ -172,7 +173,7 @@ function pointedTarget(at: Element | null) {
   return target && { ...target, point };
 }
 function setAiming(on: boolean) {
-  aiming = on;
+  aiming.set(on);
   refreshAim();
 }
 // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
@@ -184,7 +185,7 @@ const pointerMove = (ev: PointerEvent) => {
   // The shared recorder was installed before this listener, so aimedTarget reads this
   // event's unrounded point when setAiming or refreshAim asks for it below.
   const held = ev.getModifierState(AIM_MODIFIER);
-  if (held !== aiming) setAiming(held);
+  if (held !== aiming.peek()) setAiming(held);
   else refreshAim();
 };
 // A mouse that leaves the window stands over nothing a press could take, so the hand and
@@ -322,9 +323,9 @@ export const aimLayer = Layer.effectDiscard(
     yield* registered(() => registry.subscribe(pageMoved, refreshAim));
     yield* registered(() =>
       watchModifier(
-        (ev) => (ev.key === AIM_MODIFIER ? ev.type === "keydown" : aiming),
+        (ev) => (ev.key === AIM_MODIFIER ? ev.type === "keydown" : aiming.peek()),
         (on) => {
-          if (on !== aiming) setAiming(on);
+          if (on !== aiming.peek()) setAiming(on);
         },
       ),
     );

@@ -882,10 +882,10 @@ export const widgetDraft = (widget        , verb        ) => `widget:${verb}:${w
 
 
 
-// A passage comment's draft, as the anchored comment box (annotations/composing/box-acts.js)
-// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, which
-// `createAnchoredCommentBox` explains, and `anchoredCommentBoxPayload` is the record kept beside the
-// words, touched now. DRAFT_FORMAT identifies the record's complete current shape, which
+// A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
+// keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
+// passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
+// now. DRAFT_FORMAT identifies the record's complete current shape, which
 // `anchoredCommentBoxRecord` checks before restoring its box.
 export const anchoredCommentBoxCtx = (anchor                      ) =>
   commentContext(anchorKey(anchor));

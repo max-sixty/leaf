@@ -39,7 +39,6 @@ export const pageLaidOut = invalidation();
 
 // The one placement frame of the floating comment box.
 let boxFrame = 0;
-let widthFrame = 0;
 const pageScrolled = () => {
   invalidate(pageMoved);
   geometryChanged();
@@ -72,22 +71,6 @@ export function refreshLayout() {
   shift();
 }
 
-let content = { width: 0, height: 0 };
-const layoutSizes = sizeObserver((entries) => {
-  for (const { contentRect } of entries) {
-    const { width, height } = contentRect;
-    const was = content;
-    content = { width, height };
-    if (width !== was.width)
-      widthFrame ||= nextRender(() => {
-        widthFrame = 0;
-        scheduleDocumentLayout();
-        refreshLayout();
-      });
-    else if (height !== was.height) pageShifted();
-  }
-});
-
 /** The doors, for as long as a live page's root stands. */
 export const pageGeometryLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -102,6 +85,24 @@ export const pageGeometryLayer = Layer.effectDiscard(
     const signal = yield* Effect.abortSignal;
     document.addEventListener(LAYOUT, pageShifted, { signal });
     addEventListener("resize", refreshLayout, { passive: true, signal });
+    // The body's content box as last seen, and the frame a width change lays the
+    // document out in.
+    let content = { width: 0, height: 0 };
+    let widthFrame = 0;
+    const layoutSizes = sizeObserver((entries) => {
+      for (const { contentRect } of entries) {
+        const { width, height } = contentRect;
+        const was = content;
+        content = { width, height };
+        if (width !== was.width)
+          widthFrame ||= nextRender(() => {
+            widthFrame = 0;
+            scheduleDocumentLayout();
+            refreshLayout();
+          });
+        else if (height !== was.height) pageShifted();
+      }
+    });
     yield* registered(() => {
       layoutSizes.observe(document.body);
       return () => {

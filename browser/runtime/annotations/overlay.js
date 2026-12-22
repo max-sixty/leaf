@@ -24,6 +24,11 @@ import { createStateAtom,                   } from "../base/state-atom.js";
 
 
 
+/** The floating box's placement as the box's view holds it (box-view.js,
+ *  `FloatingPlace`): what the box's acts ask of it, and its view's own starting afresh,
+ *  letting go of where the box stood, and letting go of the box. */
+
+
 const supplied = createStateAtom               (null);
 /** The margin the overlay supplies, or null while none stands. */
 export const margin                              = supplied;

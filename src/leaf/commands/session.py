@@ -31,7 +31,6 @@ from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.leases import (
-    end_if_terminated,
     release_lease,
     take_wait_lease,
     waiter_lease_path,
@@ -313,9 +312,6 @@ class Watch:
             if self.reading() != before:
                 return True
             remaining = deadline - time.monotonic()
-            # A stop whose raise a finalizer discarded ends the watch here, since
-            # nothing would interrupt the wait (`release_on_termination`).
-            end_if_terminated()
             if remaining <= 0 or not self.changes.wait(generation, remaining):
                 return False
             # Native APIs may coalesce diagnostics with their parent directory,

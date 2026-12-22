@@ -269,10 +269,11 @@ A change adds no comment, docstring or header text by default: the code, its nam
 its tests say what it does, and its commit message says why, where `git blame` leads.
 Two things earn a sentence or two beside their code: a mistake that a later agent would
 make there with no test to stop it, and a choice of the maintainer's, an accepted
-exception included, that the agent would otherwise undo. A module's header says what the
-module owns and what other code may rely on, and `src/leaf/*.md` holds the boundaries
-that modules share. A change that makes a passage wrong cuts the whole passage back to
-what this paragraph allows rather than extending it.
+exception included, that the agent would otherwise undo. Name the choice in the code
+even where a guide or contract explains it. A module's header says what the module owns
+and what other code may rely on, and `src/leaf/*.md` holds the boundaries that modules
+share. A change that makes a passage wrong cuts it back to this rather than extending
+it.
 
 State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
 no failure behind it, cut the rule. Text in the tree says what holds now; how it came to

@@ -165,7 +165,8 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     """Coming back to a page nobody has stamped says how much changed since the user's
     last visit. Versions lists that visit, and still lists it once they have looked away
     and reloaded, by then as an earlier one. A comparison with a visit follows them, so
-    each return marks what changed since they left."""
+    each return marks what changed since they left, and a return to nothing new names the
+    visit it still compares with an earlier one."""
     url = live_url(serve(PAGE))
     d = serve.page_dir
     (d / "events.jsonl").write_text("")
@@ -194,7 +195,14 @@ def test_a_page_with_no_version_counts_from_the_last_visit(browser, serve):
     expect(page.locator("#d[data-lf-ins-block]")).to_be_visible()
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
-    page.get_by_role("button", name="Hide changes since Your last visit").click()
+    hide = page.get_by_role("button", name="Hide changes since")
+    expect(hide).to_have_accessible_name("Hide changes since Your last visit")
+
+    visibility(page, "hidden")
+    wait_for_seen(d, [1, 2, 3], "leaving the page named no revision it showed")
+    visibility(page, "visible")
+    expect(hide).to_have_accessible_name("Hide changes since An earlier visit")
+    hide.click()
     expect(marked).to_have_count(0)
 
     visibility(page, "hidden")

@@ -15,9 +15,8 @@ tests/in_page/*.py linguist-generated=true
 dev/leaf_dev/in_page/*.js linguist-generated=true
 dev/leaf_dev/in_page/[!_]*.py linguist-generated=true
 
-# Left out of GitHub's archive, which Codex installs from: an installed Leaf never reads
-# them, and Codex reads every file of its copy before each hook. uv reads the two
-# project files kept.
+# Codex installs from GitHub's archive and reads its whole copy before each hook, so
+# the archive leaves out what an installed Leaf never reads. uv reads both project files.
 /.agents/skills export-ignore
 /.claude export-ignore
 /.codex export-ignore

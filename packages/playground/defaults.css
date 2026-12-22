@@ -4,10 +4,10 @@
  * in Leaf's own layout below. */
 lf-playground {
   display: contents;
-  anchor-scope: --lf-playground-submit;
+  anchor-scope: --lf-playground-submit, --lf-playground-changed;
 }
 
-/* The words a button shows in place of its own, over the room of those it may show. */
+/* The words a reset button shows in place of its own, over the room of those it may show. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: center;
@@ -28,10 +28,6 @@ lf-playground {
 [data-lf-playground-submit="refused"] {
   opacity: 0.6;
   cursor: not-allowed;
-
-  & > .lf-playground-says {
-    white-space: normal;
-  }
 }
 
 :where(lf-playground[controls] lf-playground-output) {
@@ -85,11 +81,12 @@ lf-playground {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }
-/* What an answer's own words leave unsaid, on the lower edge of what it is about, so it
- * moves nothing on the page. */
+/* What a button's own words leave unsaid, over the lower edge of what it is about and
+ * within the window, so it moves nothing on the page. */
 .lf-playground-note {
   position: absolute;
-  inset: anchor(bottom) anchor(right) auto auto;
+  inset: anchor(bottom) 0 auto;
+  justify-self: anchor-center;
   translate: 0 -50%;
   position-visibility: anchors-valid;
   z-index: 1;
@@ -102,7 +99,6 @@ lf-playground {
   font: var(--lf-font-small);
   pointer-events: none;
 }
-
 lf-playground [data-lf-playground-submit] {
   anchor-name: --lf-playground-submit;
 }
@@ -233,7 +229,6 @@ lf-playground[controls] {
       margin: 0;
       --lf-top: var(--lf-playground-top);
     }
-    /* Each block the author wrote after their first, past anything Leaf draws there. */
     & > :nth-child(n + 2 of :not(form:first-of-type, [data-lf-gen])) {
       margin-block-start: var(--lf-sp-3);
     }

@@ -131,6 +131,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     url = serve(FILTERS_PAGE)
     page = open_page(browser, url)
     playground = page.locator("#query-config")
+    submit = playground.locator("[data-lf-playground-submit]")
     field = page.get_by_role("textbox", name="Region filter")
     field.fill("us-east-1")
     expect(playground.locator("lf-playground-output")).to_have_text(
@@ -176,9 +177,9 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
             "button => button.click()"
         )
     holding(page, held, 1, "the query configuration")
-    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_visible()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
     field.fill("unsent-region")
-    expect(playground.get_by_role("button", name="Send changes")).to_be_visible()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     field.press("ArrowLeft")
     held[0].continue_()
     page.unroute("**/api/event")
@@ -193,7 +194,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "filters": '{"region":"chosen-region"}',
     }
     expect(field).to_have_value("unsent-region")
-    expect(playground.get_by_role("button", name="Send changes")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     expect(field).to_be_focused()
     assert field.evaluate("input => input.selectionStart") == len("unsent-region") - 1
     nudge(serve.page_dir)
@@ -233,19 +234,19 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
             "place": ["input#region-filter"],
         },
     )
-    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
     billing = playground.get_by_role("radio", name="Billing", exact=True)
     billing.click()
-    expect(playground.get_by_role("button", name="Send changes")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     round_trip(page)
     undo(page)
     expect(billing).not_to_be_checked()
     expect(field).to_have_value("chosen-region")
-    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
     page.reload()
     wait_until_ready(page)
     expect(field).to_have_value("chosen-region")
-    expect(playground.get_by_role("button", name="Withdraw choice")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "chosen")
 
     # A refused choice leaves the configuration the user sent in the controls, to
     # send again, while the earlier choice stays decided.
@@ -261,9 +262,9 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     page.route("**/api/event", refuse_choice)
     field.fill("refused-region")
     with sending(page, "the refused query configuration"):
-        playground.get_by_role("button", name="Send changes").click()
+        submit.click()
     expect(field).to_have_value("refused-region")
-    expect(playground.get_by_role("button", name="Send changes")).to_be_enabled()
+    expect(submit).to_have_attribute("data-lf-playground-submit", "edited")
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
 

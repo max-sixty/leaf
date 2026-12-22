@@ -234,6 +234,38 @@ test("a page's own script keeps its output, and hears the fields Leaf sets", asy
   }
 });
 
+test("a page's script hears a group's change from the radio picked and each box turned", async () => {
+  const box = (name, type, value, on = "") =>
+    `<input type="${type}" name="${name}" value="${value}" ${on}>`;
+  const pg = await playground(
+    "group-events",
+    `<form>
+      ${box("stall", "radio", "a", "checked")}${box("stall", "radio", "b")}${box("stall", "radio", "c")}
+      ${box("extra", "checkbox", "x", "checked")}${box("extra", "checkbox", "y")}${box("extra", "checkbox", "z")}
+      <lf-playground-preset id="other" label="Other">
+        <lf-playground-setting for="stall" value="c"></lf-playground-setting>
+        <lf-playground-setting for="extra" value="y"></lf-playground-setting>
+      </lf-playground-preset></form>`,
+  );
+  try {
+    /** @type {unknown[]} */
+    const heard = [];
+    pg.host.addEventListener("change", ({ target }) => {
+      const { value, checked } = /** @type {HTMLInputElement} */ (target);
+      heard.push([value, checked]);
+    });
+    /** @type {HTMLButtonElement} */ (pg.host.querySelector("button")).click();
+    await drawSettled();
+    assert.deepEqual(heard, [
+      ["c", true],
+      ["x", false],
+      ["y", true],
+    ]);
+  } finally {
+    pg.close();
+  }
+});
+
 test("a field a script derives as Leaf sets another is recorded, and so is a return to the start", async () => {
   const pg = await playground(
     "derived-field",

@@ -275,15 +275,15 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(offline.locator(".lf-floating-panel")).to_be_hidden()
     expect(offline.locator("[data-lf-playground-submit]")).to_be_disabled()
-    submit = offline.locator("[data-lf-playground-submit]")
-    expect(submit).to_have_accessible_name("Sent to Claude")
+    said = offline.locator("lf-playground-output")
+    expect(said).to_have_attribute("data-lf-playground-lead", "✓ Sent to Claude")
     if stem == "notification-playground":
         pressure = offline.get_by_role("slider", name="Concurrent release events")
         pressure.press("Home")
         pressure.press("ArrowRight")
         expect(offline.locator(".notification-demo-card-banner")).to_have_count(2)
         # The settings have moved on from the choice sent, which this copy can't send.
-        expect(submit).to_have_accessible_name(
+        expect(offline.locator(".lf-playground-note")).to_have_text(
             "Can’t send: no agent or server is available"
         )
     elif stem == "data-explorer":

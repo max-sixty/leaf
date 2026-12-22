@@ -14,16 +14,17 @@
  * `<lf-playground>` draws no box (`display: contents`), and the author's nodes are drawn
  * where they wrote them, so the page keeps its layout. `controls` opts into Leaf's
  * (`../defaults.css`). Leaf says where the choice stands on what the author wrote:
- * - A submit button with a `name` is an answer: it keeps its words, which On Me, the undo
- *   notice and the record call it by as the page shows them (`labelOn`). It reads pressed
+ * - A submit button keeps its words, which On Me, the undo notice and the record call it by
+ *   as the page shows them (`labelOn`). One with a `name` is an answer: it reads pressed
  *   while its value is the choice in force, and a second press takes that back. Once a setting
  *   has moved on, a note over that field's edge says to press it again. One with no name
- *   is an action, which reads Withdraw choice once pressed, and Send changes once a setting has
- *   moved on from what it sent.
+ *   is an action, which sends the settings again once they have moved on. The user takes
+ *   its choice back with Undo, as any gesture (⌘Z, On Me).
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset straight after it cleared the form. Otherwise it resets.
  * - `<lf-playground-output>` says above its words whether the agent has them, and strikes
- *   the value sent beside each one that has changed since.
+ *   the value sent beside each one that has changed since. Where the page shows no such
+ *   words, a note over an action's edge says it.
  *
  * - Fields, buttons and presets are read from Source, so the first draw is right.
  * - Each value stands on `<lf-playground>` (`data-lf-playground-field-*` and
@@ -97,9 +98,7 @@ const ONE_PRESS = [
 ].join(", ");
 const UNHELD = new Set(["button", "submit", "reset", "image", "file"]);
 const TYPED = new Set(["text", "search", "url", "email", "tel", "password"]);
-// What a press does instead of the author's words for it, once a choice stands.
-const WITHDRAW = "Withdraw choice";
-const SEND_CHANGES = "Send changes";
+// What a press on a reset button does instead of the author's words for it.
 const UNDO_CHANGES = "Undo changes";
 const UNDO_RESET = "Undo reset";
 // On each button that sends the form: whether the choice it sent stands.
@@ -286,6 +285,14 @@ function write(field: Field, controls: readonly FieldControl[], value: Json) {
       if (controls[0]) controls[0].value = words(value);
   }
 }
+
+const turns = ({ kind }: Field, control: FieldControl, from: Json, to: Json) =>
+  kind === "radios"
+    ? control.value === (to ?? from)
+    : kind !== "checkboxes" ||
+      !Array.isArray(from) ||
+      !Array.isArray(to) ||
+      from.includes(control.value) !== to.includes(control.value);
 
 function parseSetting(field: Field, raw: string): Json {
   switch (field.kind) {
@@ -658,7 +665,6 @@ function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
   return reading && "action" in reading ? reading : null;
 }
 
-// The words on the answer pressed, which a choice records under the button's name.
 const answersIn = (says: unknown) =>
   isRecord(says) ? Object.values(says).map(String) : [];
 
@@ -707,8 +713,11 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedSubmit: { button: Schema.Number },
   PressedReset: {},
   CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
-  // What the page shows now as `<lf-playground-output>` and on each submit button.
-  ReadWords: { instruction: Schema.String, labels: Schema.Array(Schema.String) },
+  ReadWords: {
+    instruction: Schema.String,
+    showsOutput: Schema.Boolean,
+    labels: Schema.Array(Schema.String),
+  },
   MeasuredControls: { height: Schema.Number },
   RestoreSampleFocus: {},
 });
@@ -743,8 +752,9 @@ const Model = Schema.Struct({
   // (waiting to commit), `false` means sent (in flight or kept after a refusal).
   retained: Schema.Record(Schema.String, Schema.Boolean),
   keptKey: Schema.String,
-  // What `<lf-playground-output>` and each submit button last read as.
+  // What the page last showed (`ReadWords`).
   instruction: Schema.String,
+  showsOutput: Schema.Boolean,
   labels: Schema.Array(Schema.String),
   controlsHeight: Schema.NullOr(Schema.Number),
   focusedSample: Schema.Boolean,
@@ -994,9 +1004,6 @@ const submitsOf = (host: HTMLElement) =>
     ...host.querySelectorAll<HTMLButtonElement | HTMLInputElement>(`[${STANDING}]`),
   ].filter((button) => belongsTo(host, button));
 
-/** The words the page shows on a submit button: its `aria-label`, or what its styles leave
- *  of its own. The page's own reading of the words it draws (`says`, `drawn`) finds none
- *  on a button in a tab put away, whose question On Me still lists. */
 const labelOn = (button: HTMLButtonElement | HTMLInputElement) => {
   const { visibility } = getComputedStyle(button);
   const shown = (node: Node): string => {
@@ -1010,7 +1017,8 @@ const labelOn = (button: HTMLButtonElement | HTMLInputElement) => {
       ? said
       : ` ${said} `;
   };
-  const own = button.getAttribute("aria-label") ?? [...button.childNodes].map(shown).join("");
+  const own =
+    button.getAttribute("aria-label") ?? [...button.childNodes].map(shown).join("");
   return own.replace(/\s+/g, " ").trim() || button.value || "Submit";
 };
 
@@ -1158,7 +1166,7 @@ const hearing = (
               },
               { signal },
             );
-          // A button whose choice stands takes it back rather than sending the form. The
+          // An answer that stands is taken back by its button, not sent again. The
           // browser also presses the first one for Enter in a field, with no click count
           // and focus still in the field, which sends the answer that stands again.
           host.addEventListener(
@@ -1185,7 +1193,11 @@ const hearing = (
               const standing = submitsOf(host).find((each) =>
                 each.getAttribute(STANDING),
               );
-              if (entered ? !standing : button.getAttribute(STANDING) !== "chosen")
+              if (
+                entered
+                  ? !standing
+                  : !button.name || button.getAttribute(STANDING) !== "chosen"
+              )
                 return;
               event.preventDefault();
               if (entered) button.form?.requestSubmit(standing);
@@ -1198,9 +1210,11 @@ const hearing = (
             (event) => {
               const form = ownForm(event);
               if (!form) return;
-              const button = submitsOf(host).find((each) => each === event.submitter);
+              const button = submitsOf(host).findIndex(
+                (each) => each === event.submitter,
+              );
               const sending = event.submitter
-                ? button !== undefined
+                ? button >= 0
                 : submitOf(host)?.form === form;
               // A dialog's form closes it; any other would leave the page.
               if (sending || form.method !== "dialog") event.preventDefault();
@@ -1212,8 +1226,8 @@ const hearing = (
                       ? [name]
                       : [],
                   ),
-                  button: button ? submitsOf(host).indexOf(button) : -1,
-                  ...(button && { says: labelOn(button) }),
+                  button,
+                  ...(button >= 0 && { says: labelOn(submitsOf(host)[button]!) }),
                 }),
               );
             },
@@ -1367,14 +1381,10 @@ const showing = (
             if (!control.id && held.length === 1)
               keeps(control, "data-lf-carry", field.name);
             // What the preset under the pointer or the keys would change.
-            const picks =
-              field.kind === "radios"
-                ? control.value === aimed
-                : field.kind !== "checkboxes" ||
-                  !Array.isArray(aimed) ||
-                  aimed.includes(control.value) !==
-                    (Array.isArray(value) && value.includes(control.value));
-            control.toggleAttribute("data-lf-playground-aimed", differs && picks);
+            control.toggleAttribute(
+              "data-lf-playground-aimed",
+              differs && turns(field, control, value, aimed),
+            );
           }
           const was = next.sent?.[field.name];
           const moved = field.sent && was !== undefined && !same(was, value);
@@ -1383,11 +1393,11 @@ const showing = (
           if (!held.length) continue;
           if (!same(read(field, held), value)) write(field, held, value);
           const told = telling.told.has(field.name)
-            ? telling.told.get(field.name)
+            ? telling.told.get(field.name)!
             : field.initial;
           if (same(told, value)) continue;
           telling.told.set(field.name, value);
-          news.push(held[0]!);
+          news.push(...held.filter((control) => turns(field, control, told, value)));
         }
         if (!next.interactive)
           for (const form of formsOf(host))
@@ -1413,14 +1423,16 @@ const showing = (
         telling.now = null;
         readWords();
       };
-      // What the output and the submit buttons read as now. A page script writes its words
-      // after the field they follow has drawn, and its styles may choose a button's by how
-      // the button stands, so their own changes read them again.
+      // A page script writes its words after the field they follow has drawn, so the
+      // output's own changes read it again.
       const readWords = () => {
         const output = outputElementOf(host);
         const submits = submitsOf(host);
         const next = output ? [output, ...submits] : submits;
-        if (next.length !== watched.length || next.some((node, at) => node !== watched[at])) {
+        if (
+          next.length !== watched.length ||
+          next.some((node, at) => node !== watched[at])
+        ) {
           watched = next;
           rewritten.disconnect();
           for (const node of next)
@@ -1435,6 +1447,7 @@ const showing = (
           queue,
           Message.ReadWords({
             instruction: output ? says(get, output, { format: "lines" }).trim() : "",
+            showsOutput: output?.checkVisibility() ?? false,
             labels: submits.map(labelOn),
           }),
         );
@@ -1598,10 +1611,10 @@ const drawPreset = (
     ],
   });
 
-/** An authored submit or reset button. While `says` names what a press does instead, its
- *  own words keep their room under those, so the button never shrinks, and with `room` for
- *  all it may say, as in Leaf's layout, it never grows. */
-const drawButton = (
+/** An authored reset button. While `says` names what a press does instead, its own words
+ *  keep their room under those, so the button never shrinks, and with `room` for all it
+ *  may say, as in Leaf's layout, it never grows. */
+const drawReset = (
   h: Html.H<Msg>,
   node: SourceElement,
   attrs: Record<string, string | undefined>,
@@ -1657,6 +1670,7 @@ export const Playground = Html.component({
       retained: {},
       keptKey: "",
       instruction: "",
+      showsOutput: true,
       labels: [],
       controlsHeight: null,
       focusedSample: false,
@@ -1761,7 +1775,7 @@ export const Playground = Html.component({
         RecordAction.make({
           verb: "choose",
           detail: {},
-          says: `Withdrew ${standing.says ? `“${standing.says}”` : named(props)}`,
+          says: `Withdrew “${standing.says}”`,
         }).pipe(Command.asNoop),
       );
     },
@@ -1771,10 +1785,15 @@ export const Playground = Html.component({
       $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
-    ReadWords: ($, words) =>
-      $.model.instruction === words.instruction && same($.model.labels, words.labels)
+    ReadWords: ($, { instruction, showsOutput, labels }) => {
+      const { model } = $;
+      return same(
+        [instruction, showsOutput, labels],
+        [model.instruction, model.showsOutput, model.labels],
+      )
         ? $
-        : $.evolve(words),
+        : $.evolve({ instruction, showsOutput, labels });
+    },
     MeasuredControls: ($, { height }) =>
       $.model.controlsHeight === height ? $ : $.evolve({ controlsHeight: height }),
   },
@@ -1801,37 +1820,32 @@ export const Playground = Html.component({
     const choose = verbOf(props.state, "choose");
     const standing = interactive ? standingChoice(props, model, forms) : null;
     const chosen = standing?.chosen ?? false;
-    // A copy with nobody to send to says so on the button, where a finger reads it too.
-    const refused = choose?.unavailable
-      ? chosen
-        ? `Sent to ${agent}`
-        : `Can’t send: ${choose.unavailable}`
-      : null;
+    const stands = chosen
+      ? `✓ Sent to ${agent}`
+      : standing
+        ? `Changes not sent to ${agent} yet`
+        : `Not sent to ${agent} yet`;
     // What a press on this button does with the choice in force, or null with none.
     const standsOn = (node: SourceElement | undefined) =>
       !standing || node !== standing.button ? null : chosen ? "chosen" : "edited";
-    const saysOn = (node: SourceElement | undefined) => {
-      const stands = standsOn(node);
-      return node?.attrs.name
-        ? null
-        : (refused ?? (stands && (stands === "chosen" ? WITHDRAW : SEND_CHANGES)));
-    };
-    // The words on a button, or before the page has drawn it those in its markup.
     const labelOf = (node: SourceElement) =>
       model.labels[submits.indexOf(node)] ?? sourceText(node).trim();
     const ready = Boolean(choose?.available);
     const [first] = submits;
-    // An answer keeps its own words, so what a press on it would do stands beside it.
     const answer = standing?.button?.attrs.name ? standing.button : null;
+    const refused = first && choose?.unavailable;
+    // A copy with nobody to send to says so here, where a finger reads it too.
     const note =
-      refused && first?.attrs.name
-        ? { words: refused, at: "--lf-playground-submit" }
+      refused && !chosen
+        ? { words: `Can’t send: ${refused}`, at: "--lf-playground-submit" }
         : answer && !chosen
           ? {
               words: `Not sent yet. Press “${labelOf(answer)}” again to send.`,
               at: "--lf-playground-changed",
             }
-          : null;
+          : standing && (refused || !answer) && !model.showsOutput
+            ? { words: stands, at: "--lf-playground-submit" }
+            : null;
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
@@ -1854,11 +1868,11 @@ export const Playground = Html.component({
               ...(offered
                 ? { contextKeys: digit, decision: true, commits: !answers }
                 : { keys: digit }),
-              title: saysOn(node) ?? labelOf(node),
+              title: labelOf(node),
               chosen: standsOn(node) !== null,
               when: ready,
               message:
-                standsOn(node) === "chosen"
+                answers && standsOn(node) === "chosen"
                   ? Message.Withdrew()
                   : Message.PressedSubmit({ button }),
             };
@@ -1912,11 +1926,7 @@ export const Playground = Html.component({
     }
     if (interactive && first && output)
       marks.set(output, {
-        "data-lf-playground-lead": chosen
-          ? `✓ Sent to ${agent}`
-          : standing
-            ? `Changes not sent to ${agent} yet:`
-            : `Not sent to ${agent} yet:`,
+        "data-lf-playground-lead": chosen ? stands : `${stands}:`,
       });
     return drawRoot(h, (root) =>
       root
@@ -1968,7 +1978,7 @@ export const Playground = Html.component({
                       const cleared = resets.get(node);
                       if (cleared) {
                         const undoes = wayBack(props, model, cleared)?.says ?? null;
-                        return drawButton(
+                        return drawReset(
                           h,
                           node,
                           {
@@ -1979,11 +1989,8 @@ export const Playground = Html.component({
                           laidOut ? [UNDO_CHANGES, UNDO_RESET] : [],
                         );
                       }
-                      const said = saysOn(node);
-                      return drawButton(
-                        h,
-                        node,
-                        {
+                      return drawSource(h, node, {
+                        attrs: {
                           [STANDING]: refused ? "refused" : (standsOn(node) ?? ""),
                           "aria-pressed": node.attrs.name
                             ? String(node === answer)
@@ -1991,9 +1998,7 @@ export const Playground = Html.component({
                           "aria-disabled": ready ? undefined : "true",
                           ...face(node, "commit"),
                         },
-                        said,
-                        laidOut && !node.attrs.name ? [WITHDRAW, SEND_CHANGES] : [],
-                      );
+                      });
                     },
                   ),
                   interactive && note

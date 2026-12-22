@@ -223,9 +223,7 @@ CONTROL_ARCHETYPES = (
         "target": "#stable-tabs .lf-tab-btn:nth-child(2)",
     },
     {
-        # A playground's Reset and send, beside each other after its fields. The send is the press with something to prove — it posts the
-        # configuration and turns to Withdraw choice, and a control that changes its own
-        # words on the press is where a neighbour moves.
+        # A playground's Reset and send, beside each other after its fields.
         "name": "playground-actions",
         "target": "#stable-playground [data-lf-playground-submit]",
     },

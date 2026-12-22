@@ -781,12 +781,23 @@ assert records[0]["reason"] == "disabled"
 
 
 def test_a_server_whose_install_is_deleted_goes_on_serving(
-    page_dir, tmp_path, spawn, monkeypatch
+    initialized_page, tmp_path, spawn
 ):
     """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
-    server that copy started goes on running. The page still loads, takes a comment,
-    shows a save, and runs a sample, with every file of the copy and its environment
-    gone."""
+    server that copy started goes on running. A page of Leaf's own packages still
+    loads, takes a comment, shows a save, and runs a sample, with every file of the
+    copy and its environment gone."""
+    page_dir = initialized_page(
+        tmp_path / "page",
+        ("reading",),
+        (
+            "ONE PARAGRAPH",
+            lambda template: (template / "index.html").write_text(
+                "<!doctype html><html lang='en'><head><title>P</title></head>"
+                "<body><main><h1>Page</h1><p>Words.</p></main></body></html>"
+            ),
+        ),
+    )
     install, deleted = tmp_path / "install", tmp_path / "deleted"
     for part in ("src", "browser", "packages"):
         shutil.copytree(

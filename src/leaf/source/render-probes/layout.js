@@ -16,6 +16,7 @@ import {
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import {
+  closings,
   isSVG,
   openRoot,
   renderedParent,
@@ -250,6 +251,8 @@ function containedSpace() {
 // to what the browser draws, leaving out skipped content such as a tab not chosen: a
 // reading of the view the user has asks nothing of it, and asking would make the
 // browser style and lay out each such subtree first (runtime/lib/shadow-tree.js, `skipped`).
+// Either way it stops at a closed box, such as a disclosure, whose arrangement no window
+// shows until the user opens it.
 /** @param {string[]} open */
 export function arrangedBoxes(open, { shown = false } = {}) {
   const page = pageDocument();
@@ -287,9 +290,10 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     const authored = widget ? authoredIn(el) : null;
     const container = authored ?? el;
     const basePath = authored ? pathBetween(el, authored, path) : path;
-    [...container.children].forEach((child, i) =>
-      walk(child, `${basePath} > :nth-child(${i + 1})`),
-    );
+    [...container.children].forEach((child, i) => {
+      if (!closings(container, child).length)
+        walk(child, `${basePath} > :nth-child(${i + 1})`);
+    });
   };
   walk(page, "body");
   return boxes.flatMap(([box, path]) => {

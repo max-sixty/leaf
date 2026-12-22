@@ -6,7 +6,7 @@ publishes a compatible `files` output with `for`. Choose exactly one. For exampl
 select both `file-tree` and `diff`, then place this beside the patch:
 
 ```html
-<lf-file-tree id="changed-files" for="patch" aria-label="Changed files"></lf-file-tree>
+<lf-file-tree id="changed-files" for="patch" label="Changed files"></lf-file-tree>
 <lf-diff id="patch" source="changes" view="file"></lf-diff>
 ```
 

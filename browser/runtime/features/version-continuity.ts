@@ -159,7 +159,7 @@ export function createVersionContinuity({
 }) {
   // A watcher continuity starts stands until its scope closes (`signal`).
   const whileOpen = (remove: () => unknown) =>
-    signal.addEventListener("abort", () => remove(), { once: true });
+    signal.addEventListener("abort", remove, { once: true });
 
   // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
   const savedViews = stateOf(tabValue("lf-view"));

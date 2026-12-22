@@ -127,12 +127,12 @@ def held_claims(session_id: str | None = None) -> list[dict]:
 
 def known_pages() -> list[Path]:
     """Existing page directories known to `state_home()`: subdirectories under
-    `pages/`, but hidden ones, and existing directories named by claims under `claims/`.
+    `pages/` and existing directories named by claims under `claims/`.
     Read-only: retires nothing."""
     root = state_home().resolve()
     pages = root / "pages"
     found = (
-        {p.resolve() for p in pages.iterdir() if p.is_dir() and p.name[0] != "."}
+        {p.resolve() for p in pages.iterdir() if p.is_dir()}
         if pages.is_dir()
         else set()
     )

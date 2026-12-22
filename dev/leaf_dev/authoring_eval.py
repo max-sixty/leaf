@@ -348,7 +348,7 @@ def execute(
                                 # A case that compares conditions judges each on
                                 # what all of them have, so Leaf's sweep stays the
                                 # author's feedback and isn't extra evidence.
-                                state / "leaf" / "pages" / ".screens"
+                                state / "leaf" / "screens"
                                 if metadata.get("conditions", ["leaf"]) == ["leaf"]
                                 else None,
                                 shots,

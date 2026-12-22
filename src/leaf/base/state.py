@@ -58,7 +58,7 @@ def state_home() -> Path:
     """$XDG_STATE_HOME/leaf (~/.local/state/leaf/) — pages/ holds page
     directories by convention, claims/ the last claimant of every known page,
     sessions/ the live watcher leases, packages/ the packages `package install` copied here,
-    pages/.screens/ the last render check's screens of each page, pages/.pictures/ the
+    screens/ the last render check's screens of each page, pictures/ the
     pictures `page picture` drew of its drawing comments, and access.json
     the one key every page here is served with (`server.host_key`), beside the
     access.lock its first mint takes. State, not config: claim records carry pids

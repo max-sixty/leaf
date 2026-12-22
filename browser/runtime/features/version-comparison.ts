@@ -20,10 +20,6 @@
  * neither, so it can't read as a change, marked or not. A changed block then marks the
  * live node its source node stands for (`standingFor`).
  *
- * What a block is comes from the page's reading (`words`, readings/passages.js), which
- * says for a quote too where one line's words end, and which widgets are opaque from the
- * registry, so a widget added to the vocabulary diffs on the strength of its declaration.
- *
  * The change's card (margin-bars.js draws it) answers what a change replaced without
  * travel to the other version and back, and without moving the page under the reader:
  * it stands over the change, in the chrome, and reads text from the two sources taken
@@ -99,7 +95,6 @@ export type Change = Readonly<{
   gap: "before" | "after" | "in" | null;
 }>;
 
-/** A marked block's own words in the two versions (`ownWords`). */
 export type ComparisonWords = { was: string | null; is: string | null };
 export type VersionSource = readonly SourceNode[];
 type RedlineBlock = { kind: "heading" | "code" | "text"; runs: TextRun[] };
@@ -125,8 +120,7 @@ const diffOpaqueSel = () =>
     "svg",
   ].join(",");
 
-// A containing prose block owns its words, not an opaque child's rendered data, nor
-// what the page never shows, such as a style sheet standing among them.
+// A containing prose block owns its words, not an opaque child's rendered data.
 // Use the same boundary for comparison keys, stored words and inline ranges.
 // The child has its own identity and binding key in diffBlocks below.
 const comparisonTextNodes = (root: Element, opaque: string = diffOpaqueSel()) =>
@@ -136,14 +130,11 @@ const comparisonTextNodes = (root: Element, opaque: string = diffOpaqueSel()) =>
 const comparisonWords = (root: Element, opaque?: string) =>
   quoteFrom(comparisonTextNodes(root, opaque));
 
-// Phrasing elements whose parts, such as a menu's options, HTML allows nowhere else and
-// draws as one thing in the line. The reading parts those parts' words with a space, as
-// options need, but none of them is a block a change can mark.
+// Phrasing elements whose parts, such as a menu's options, aren't phrasing themselves,
+// though the line draws the whole as one thing.
 const DRAWN_WHOLE = "select, datalist, math, ruby";
-// The block a segment's words belong to: the element they are read in (`words`,
-// readings/passages.js), which is the nearest around them that no line of words runs
-// through, whatever its tag. A data body is one source value. Its formatted paragraphs
-// are its reading, not independent source units, so its owner is their block.
+// A data body is one source value. Its formatted paragraphs are its reading, not
+// independent source units, so its owner is their block.
 function blockOf({ node, words }: Segment) {
   const body = words?.closest(".lf-markdown-body");
   if (body) return body.parentElement;
@@ -151,16 +142,13 @@ function blockOf({ node, words }: Segment) {
   while (block && phrasing(block)) block = block.parentElement;
   return block;
 }
-// The words a block holds itself, leaving those of the blocks inside it to them.
 const ownWords = (block: Element, opaque?: string) =>
   quoteFrom(
     comparisonTextNodes(block, opaque).filter((segment) => blockOf(segment) === block),
   );
 
-// The blocks of a painted source (`paintedSource`), each keyed by the authored text
-// (`wrote`) it holds itself, which leaves out what formatting generated, such as
-// Markdown's media button. So a change marks the innermost block it stands in, and not
-// the wrapper round that block.
+// The blocks of a painted source (`paintedSource`), each keyed by its own authored text
+// (`wrote`), which leaves out what formatting generated, such as Markdown's media button.
 function diffBlocks(root: Element, get: AtomRead): [Element, string][] {
   const keys = new Map<Element, string>();
   const opaque = diffOpaqueSel();
@@ -175,7 +163,6 @@ function diffBlocks(root: Element, get: AtomRead): [Element, string][] {
   const held = new Map<Element, Segment[]>();
   for (const segment of comparisonTextNodes(root, opaque)) {
     const block = blockOf(segment);
-    // Words standing straight in the body have no element to mark.
     if (!block || block === root || keys.has(block)) continue;
     const segments = held.get(block);
     if (segments) segments.push(segment);
@@ -513,7 +500,6 @@ export function changedSince(
   // child holding `by`, beside which a gap between them stands.
   const sharedWith = (by: Placed, near: Element) => {
     let child = by.source;
-    // A block holding both its own words and the taken one is what they share.
     if (by.was?.contains(near)) return { holder: child, child };
     const shared = by.was && around(near, by.was);
     if (shared)
@@ -625,8 +611,6 @@ export function changedSince(
   };
 }
 
-/** The blocks of `blocks`, in page order, that stand in no other of them, so what is
- * drawn over a block isn't drawn again over a block inside it. */
 export function outermost(blocks: Iterable<Element>) {
   const outer: Element[] = [];
   for (const block of blocks) {
@@ -993,8 +977,6 @@ function redlineOf(
   const words = blockWords(block, diffWordsOf);
   if (words?.was != null && words.is != null && words.was !== words.is)
     return { kind, runs: alignInlineText(words.was, words.is) };
-  // A widget that draws its own body holds no words of its own, so it shows the source's,
-  // and one drawn from a file has only its kind to say.
   const text = ownWords(block) || comparisonWords(block) || kindWord(block);
   return { kind, runs: [{ kind: diffPaired.has(block) ? "same" : "insert", text }] };
 }

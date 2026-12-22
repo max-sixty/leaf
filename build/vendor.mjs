@@ -1157,14 +1157,23 @@ const bundles = {
         // field breaks the tree's role for assistive technology. The role moves to
         // the scroller, which holds only the rows; the root keeps the keys and the
         // layout, which `style.js`'s seam below moves with it.
+        //
+        // A press elsewhere on the page blurs the search, which closes. Trees still
+        // counts itself the focus's owner then, so its next draw takes the focus back to
+        // a row: the page scrolls to the tree and the press lands on nothing.
         edit: (source) =>
           seam(
             seam(
               seam(
-                source,
-                "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
-                "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
-                "Trees viewport clamp",
+                seam(
+                  source,
+                  "if (scrollElement.scrollTop > maxScrollTop) scrollElement.scrollTop = maxScrollTop;",
+                  "if (scrollElement.scrollTop - maxScrollTop >= 1) scrollElement.scrollTop = maxScrollTop;",
+                  "Trees viewport clamp",
+                ),
+                "!searchInputUserInteractedRef.current) return;\n\t\t\t\t\t\tcontroller.closeSearch();",
+                "!searchInputUserInteractedRef.current) return;\n\t\t\t\t\t\tdomFocusOwnerRef.current = false;\n\t\t\t\t\t\tcontroller.closeSearch();",
+                "Trees search blur",
               ),
               '\t\trole: "tree",\n\t\ttabIndex: -1,',
               "\t\ttabIndex: -1,",

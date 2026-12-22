@@ -2312,8 +2312,6 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
 
 
 def test_a_comparison_view_explains_an_unpublished_page(server, page_dir):
-    for path in (page_dir / "revisions").glob("*.html"):
-        path.unlink()
     (page_dir / "index.html").unlink()
 
     status, body = fetch(f"{server}/api/view?revision=1&through_seq=0")
@@ -2543,16 +2541,11 @@ def test_a_refusal_from_corrupt_page_state_is_an_answered_fault(server, page_dir
     """A helper the server shares with the command line refuses corrupt state
     rather than exiting, so the request boundary answers it like any fault."""
     stamp_version(page_dir)
-    revisions = page_dir / "revisions"
-    [marker] = revisions.glob("r1-*.html")
-    duplicate = revisions / "r1-0000000000000000"
-    shutil.copytree(marker.with_suffix(""), duplicate)
-    duplicate.with_suffix(".html").write_bytes(marker.read_bytes())
+    name = files_model.revision_name(page_dir, 1)
+    shutil.rmtree(page_dir / "revisions")
     status, body = fetch(f"{server}/api/state")
     assert status == 500
-    assert json.loads(body) == {
-        "error": "Refused: more than one immutable revision has the same order"
-    }
+    assert f"it holds no files for {name}" in json.loads(body)["error"]
 
 
 def test_server_validates_an_action_against_its_version_and_widget(server, page_dir):

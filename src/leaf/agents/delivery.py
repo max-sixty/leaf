@@ -459,7 +459,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=82,
+    since=83,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 

@@ -65,6 +65,7 @@ from leaf.source import layer as layer_model
 from leaf.source import question_sources as question_sources_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import vocabulary as vocabulary_model
+from leaf.source.page_inputs import source_readings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.registry.validation import incoming_registry
 from leaf.source.structure import SourceDocument
@@ -78,6 +79,11 @@ def authored_tags(document: SourceDocument) -> set[str]:
     )
 
 
+def _held(page_dir):
+    """The answer the next activation gives without checking the source."""
+    return revisioning_model.held_activation(page_dir, source_readings(page_dir)[0])
+
+
 def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     source = page_dir / "index.html"
     source.write_text(PAGE)
@@ -88,7 +94,7 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     assert existing.error is None and not existing.created and existing.revision == 1
     # A page whose reading has not moved answers from its last activation rather than
     # checking the source again.
-    assert revisioning_model.activate_source(page_dir) is existing
+    assert _held(page_dir) == existing
 
     changed = PAGE.replace("<title>t</title>", "<title>working</title>")
     source.write_text(changed)
@@ -113,7 +119,7 @@ def test_valid_source_activates_once_and_a_bad_save_keeps_it_live(page_dir):
     assert refused.error and "issue" not in refused.error
     assert files_model.list_revisions(page_dir) == [1, 2]
     assert revision.read_text() == changed
-    assert revisioning_model.activate_source(page_dir) is refused
+    assert _held(page_dir) == refused
 
     # Holding the refusal does not hold back the save that repairs it.
     source.write_text(changed.replace("working", "repaired"))
@@ -155,7 +161,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
             "text": "is this still the flow?",
         },
     )
-    assert revisioning_model.activate_source(page_dir) is live
+    assert _held(page_dir) == live
 
     # Removing a thread's target activates immediately and detaches the thread;
     # the original anchor stays in the log.
@@ -197,7 +203,7 @@ def test_later_events_do_not_veto_source_readings(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "resolve", "author": "user", "thread": "c2"}
     )
-    assert revisioning_model.activate_source(page_dir) is refused
+    assert _held(page_dir) == refused
     source.write_text(PAGE.replace("<title>t</title>", "<title>repaired</title>"))
     repaired = revisioning_model.activate_source(page_dir)
     assert repaired.error is None and repaired.created and repaired.revision == 3

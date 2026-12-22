@@ -977,7 +977,8 @@ def admitted_events(view, log: list[dict], events: list[dict]) -> list[dict]:
     so a later one can name it."""
     trial = list(log)
     for event in events:
-        record = {"ts": now_iso(), **admitted_event(view, trial, voiced(event))}
+        record = admitted_event(view, trial, voiced(event))
+        record.setdefault("ts", now_iso())
         trial.append({**record, "seq": trial[-1]["seq"] + 1 if trial else 1})
     return trial[len(log) :]
 

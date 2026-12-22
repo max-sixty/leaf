@@ -575,6 +575,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
     assert events_model.read_events(page_dir) == before
     fresh = response_reference(page_dir, corrected)
     (page_dir / "events.jsonl").write_text("")
+    revisioning_model.activate_source(page_dir)
     append_command(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
@@ -583,7 +584,7 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         thread_model.post_answer(fresh, "Old log")
     cli_refuses(fresh, "Old log", "matches its page log")
     # A new owned delivery cannot be answered by another session, even if the id fits.
-    event = events_model.read_events(page_dir)[0]
+    event = events_model.read_events(page_dir)[-1]
     reference = response_reference(page_dir, event)
     record_claim(
         page_dir, id="owner", harness="embedded", app_server=os.getpid(), agent="Owner"
@@ -822,7 +823,7 @@ def test_addressed_progress_uses_active_revision_and_starts_work_atomically(page
     assert files_model.latest_revision(page_dir) == active
     assert source.read_text() == "<lf-unknown>Unfinished draft</lf-unknown>"
     events = events_model.read_events(page_dir)
-    assert [event["kind"] for event in events] == ["comment", "reply"]
+    assert [event["kind"] for event in events[1:]] == ["comment", "reply"]
     assert progress is not None
     assert progress["start"]["item"] == comment["id"]
     assert task_records.item_starts(events)[comment["id"]]["id"] == progress["id"]

@@ -1453,8 +1453,8 @@ def test_a_refused_stamp_does_not_publish_quote_fallbacks(page_dir):
     accepted = stamp(page_dir, "Revised")
     assert accepted.exit_code == 0, accepted.output
     events = events_model.read_events(page_dir)
+    assert events[-1]["kind"] == "version" and events[-1]["revision"] == 2
     assert list(events[-1]["moved"]) == [root["id"]]
-    assert events[-2]["kind"] == "version" and events[-2]["revision"] == 2
 
 
 def test_detach_is_a_distinct_reply_target_transition(page_dir):

@@ -43,6 +43,7 @@ from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 from render_cases_interaction import HOLD_MOTION
+from render_cases_widgets import chart_markup
 from render_harness import (
     FOLLOWER_MARK,
     SUBJECT_MARK,
@@ -905,6 +906,101 @@ def test_a_box_and_its_card_widen_away_from_the_edge_they_stand_by(
     wide = page.evaluate(RECT, ".lf-margin-preview")
     assert wide[held] == pytest.approx(sent[held], abs=0.5), (sent, wide)
     assert wide["right"] - wide["left"] > sent["right"] - sent["left"] + 1, (sent, wide)
+
+
+# A chart whose points are compared with one another, and a drawing the page's author
+# wrote with named parts, both as wide as the column.
+DRAWINGS = leaf_page(
+    "Parts of drawings",
+    """
+<h1 id="title">Parts of drawings</h1>
+<p>A comment on one part of a drawing is read against the parts round it.</p>
+"""
+    + chart_markup(
+        "weeks",
+        """{
+  ariaLabel: "Gas used by week, falling",
+  marks: [
+    Plot.dot(
+      [604, 588, 561, 512, 470].map((gas, i) => ({week: i + 1, gas})),
+      {x: "week", y: "gas", r: 4},
+    ),
+  ],
+}""",
+    )
+    + """
+<svg id="house" viewBox="0 0 700 260" width="700" height="260">
+<title>A house with three rooms</title>
+<g id="loft"><rect x="20" y="20" width="200" height="90" fill="#ccd"/></g>
+<g id="hall"><rect x="250" y="140" width="200" height="90" fill="#ccd"/></g>
+<g id="bath"><rect x="480" y="20" width="200" height="90" fill="#ccd"/></g>
+</svg>
+"""
+    + "<p>A page long enough to scroll.</p>" * 30,
+)
+
+
+@pytest.mark.parametrize("room", ["margin", "none"])
+def test_a_comment_on_a_part_of_a_drawing_leaves_the_other_parts_in_view(
+    browser, serve, room
+):
+    """A comment on a chart's dot, or on a part of a drawing the page's author named,
+    stands beside the whole drawing, level with the part, where the margin holds it, and
+    otherwise right under or over the part. Its card opens where the box stood."""
+    context = browser.new_context(
+        viewport={"width": 1440 if room == "margin" else 1000, "height": 900},
+        reduced_motion="reduce",
+    )
+    page = open_page(browser, serve(DRAWINGS), context=context)
+    expect(page.locator("#weeks svg[role=img]")).to_be_visible()
+    bar = page.locator(".lf-anchored-comment-box")
+    card = page.locator(".lf-margin-preview")
+    for drawing, part in (
+        ("#weeks", "#weeks [data-lf-plot=dot] circle >> nth=3"),
+        ("#house", "#hall"),
+    ):
+        page.locator(drawing).evaluate(
+            "node => node.scrollIntoView({block: 'center', behavior: 'instant'})"
+        )
+        rendered(page)
+        # A dot drawn as an outline leaves its middle to the drawing beneath, so the
+        # pointer goes to where the part stands.
+        at = page.locator(part).bounding_box()
+        page.keyboard.down("Alt")
+        page.mouse.click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+        page.keyboard.up("Alt")
+        side = re.compile("^right" if room == "margin" else "^(top|bottom)")
+        expect(bar, part).to_have_attribute("data-lf-placement", side)
+        page.keyboard.insert_text("Was the boiler off?")
+        rendered(page)
+        box = page.evaluate(RECT, ".lf-anchored-comment-box")
+        whole = page.evaluate(RECT, drawing)
+        if room == "margin":
+            assert box["left"] >= whole["right"], (part, box, whole)
+            level = first_slot(page, box) - at["y"]
+            assert abs(level) <= 2 * STILL, (part, box, at)
+        else:
+            assert box["left"] <= at["x"] <= box["right"], (part, box, at)
+            over = at["y"] - box["bottom"]
+            under = box["top"] - at["y"] - at["height"]
+            assert 0 <= max(over, under) <= NEAR, (part, box, at)
+        scrolled = page.evaluate("scrollY")
+        with sending(page, "the comment"):
+            page.keyboard.press("Enter")
+        expect(card).to_have_css("opacity", "1")
+        rendered(page)
+        stood = page.evaluate(RECT, ".lf-margin-preview")
+        carried = page.evaluate("scrollY") - scrolled
+        held = "bottom" if room == "none" and over >= 0 else "top"
+        assert stood["left"] == pytest.approx(box["left"], abs=1), (part, box, stood)
+        assert stood[held] + carried == pytest.approx(box[held], abs=1), (
+            part,
+            box,
+            stood,
+        )
+        page.keyboard.press("Escape")
+        page.mouse.click(4, 300)
+        expect(card).to_be_hidden()
 
 
 def test_a_box_carried_by_its_grip_holds_its_left_edge_where_it_was_dropped(

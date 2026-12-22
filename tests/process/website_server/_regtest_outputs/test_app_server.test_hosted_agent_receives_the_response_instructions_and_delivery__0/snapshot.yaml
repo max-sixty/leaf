@@ -81,16 +81,16 @@ turn/start:
            "threads": [
             "user-event"
            ],
-           "handling": [
-            "h1",
-            "h2"
-           ],
            "answer": {
             "kind": "reply",
             "parent": "user-event",
             "responds": "user-event",
             "ref": "00000001:0:user-event"
-           }
+           },
+           "handling": [
+            "h1",
+            "h2"
+           ]
           }
          ]
         }

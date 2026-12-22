@@ -22,8 +22,13 @@ export type Margin = Readonly<{
   reactionsShown: () => boolean;
   returnToCovered: (target: Element, control: Element) => void;
   scheduleMarginCardPosition: () => void;
-  placeComment: (box: HTMLElement) => BoxPlacement;
+  placeComment: (box: HTMLElement) => FloatingPlacement;
 }>;
+/** The floating box's placement as the box's view holds it (box-view.js,
+ *  `FloatingPlace`): what the box's acts ask of it, and its view's own starting afresh,
+ *  letting go of where the box stood, and letting go of the box. */
+export type FloatingPlacement = BoxPlacement &
+  Readonly<{ restart: () => void; clear: () => void; letGo: () => void }>;
 const supplied = createStateAtom<Margin | null>(null);
 /** The margin the overlay supplies, or null while none stands. */
 export const margin: StateReading<Margin | null> = supplied;

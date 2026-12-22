@@ -332,10 +332,10 @@ def test_product_pages_select_the_sources_packages(site):
         ], page.name
 
 
-@pytest.mark.parametrize("name", ["index", "using", "how-it-works"])
+@pytest.mark.parametrize("name", ["index", "how-it-works", "internals"])
 def test_published_product_page_renders(site, browser, name):
     """The render check passes the published product pages: the landing page, a
-    guide of prose, tables and a live sample, and the page that holds every widget
+    guide of prose, tables and live samples, and the page that holds every widget
     the docs use. The other routes share their sheet and parts, and
     `test_every_product_route_is_a_live_leaf_page` opens each of them."""
     product = site_build.product_page(site, f"{name}.html")
@@ -1227,7 +1227,7 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
                 f"{name}: the table of contents has no links"
             )
         assert site_page.served_claim(page)["publication"] == {"agent": "Agent"}
-        if name == "how-it-works.html":
+        if name == "internals.html":
             # The package can use the page margins beyond its prose-width figure.
             # Its own scrollport, rather than that wrapper, bounds the drawing.
             diagram = page.locator("#agent-browser-architecture")

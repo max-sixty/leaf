@@ -514,8 +514,6 @@ without one before the transition is called complete.
 
 ## Open maintainer decisions and upstream defects
 
-- **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
-  `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 - **Tracked upstream Effect issues:** `Effect-TS/effect#11759` is open. `#11584`,
   `#11760`, `#11909` and `#11931` (which restores scroll between same-URL history
   entries) are fixed on Effect's main and wait for a release after 4.2.1.

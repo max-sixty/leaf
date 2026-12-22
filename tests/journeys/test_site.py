@@ -596,7 +596,9 @@ def test_a_crawler_is_given_one_page_per_route(site):
 def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
     site, hosted
 ):
-    """Materialization reuses Leaf's delivery transforms rather than approximating them.
+    """Materialization reuses Leaf's delivery transforms rather than approximating them,
+    and adds only the copy of the page that shows before its runtime loads, after the
+    source template (`standing_copy`).
 
     Every address a page answers is checked, not just its root: the shell and the
     server compose the same transforms, and a route either of them composes
@@ -632,7 +634,11 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
             served = re.sub(
                 rb'data-lf-server="[^"]+"', b'data-lf-server="published"', served
             )
-        assert materialized == served, route
+            template, closing, foot = served.rpartition(b"</template>")
+            assert materialized.startswith(template + closing), route
+            assert materialized.endswith(foot), route
+        else:
+            assert materialized == served, route
 
 
 def test_every_published_page_keeps_its_canonical_page_record(site):

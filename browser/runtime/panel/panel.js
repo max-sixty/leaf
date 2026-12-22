@@ -248,6 +248,7 @@ import {
   Atom,
   AtomRegistry,
   Component,
+  Context,
   Effect,
   Html,
   Layer,

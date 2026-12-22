@@ -62,6 +62,8 @@ import {
   record,
   release,
   supplyCard,
+  type OpenThread,
+  type ShowElement,
 } from "./records/thread/destination.js";
 import {
   createThreadActions,
@@ -74,7 +76,7 @@ import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
 import { composeThread as composeThreadAt } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
-import { standThreadsAt } from "./records/thread/thread-keys.js";
+import { ThreadsHere, threadKeysLayer } from "./records/thread/thread-keys.js";
 import {
   nodeInRegion,
   pendingPlacement,
@@ -90,7 +92,14 @@ import {
   createItemActs,
 } from "./features/annotation-inventory.js";
 import { contributionEntries } from "./features/contributions.js";
-import { createAnchorTravel } from "./features/anchor-travel.js";
+import {
+  AnchorTravel,
+  anchorTravelLayer,
+  arrive,
+  focusForNavigation,
+  supplyClearance,
+  supplyFocus,
+} from "./features/anchor-travel.js";
 import {
   createVersionController,
   type takeInitialDocument,
@@ -105,7 +114,6 @@ import {
   commentLayer,
   PageField,
   showWhereCommentGoes,
-  ThreadsHere,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
 import { drawingLayer } from "./annotations/composing/drawing.js";
@@ -215,12 +223,19 @@ function createApplication({
   // stand (records/thread/destination.js, `supplyCard`, `attachPrimary`), and anchor
   // travel above it, the one owner of every route to a thread
   // (features/thread-routes.js), to which the floating panel and the margin supply what
-  // they do as an arrival lands (`supplyClearance`, `supplyFocus`).
+  // they do as an arrival lands (`supplyClearance`, `supplyFocus`). Travel stands with
+  // the document's root (`AnchorTravel`), so the owners made here before the root reach
+  // its navigations as they run, through the root's services.
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotations.threadIdsAt,
   });
-  const anchorTravel = createAnchorTravel({ opening: threadDestinations });
-  const { openPageThread, focusForNavigation } = anchorTravel;
+  const travelLayer = anchorTravelLayer(threadDestinations);
+  const travel = () => getService(AnchorTravel);
+  const openPageThread: OpenThread = (id, options) =>
+    travel().openPageThread(id, options);
+  const showElement: ShowElement = (target, intent) =>
+    travel().showElement(target, intent);
+  const moveThread = (id: string, to: "panel" | "page") => travel().moveThread(id, to);
 
   const dataProjectionLayer = createDataProjection({ placeAgain, refuse: refuseData });
 
@@ -287,7 +302,7 @@ function createApplication({
   const undo = createUndo({
     post,
     openThread: openPageThread,
-    showElement: anchorTravel.showElement,
+    showElement,
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
 
@@ -385,16 +400,15 @@ function createApplication({
     openPageMap,
     pageMapDialogContains,
     marksFor: (id) => getService(CommentMarkSurface).marksFor(id),
-    openInPanel: (id) => anchorTravel.moveThread(id, "panel"),
+    openInPanel: (id) => moveThread(id, "panel"),
     drawn,
     opening: { record, advance, release, supplyCard },
-    supplyFocus: anchorTravel.supplyFocus,
+    supplyFocus,
   });
 
-  standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
-  // Where the user is among the threads, as the comment box's `c` reads it
-  // (annotations/composing/comment-destination.js, `ThreadsHere`): the opening's
-  // readings of the thread the user is at.
+  // Where the user is among the threads, as the comment box's `c` and a drawn thread's
+  // keys read it (records/thread/thread-keys.js, `ThreadsHere`): the opening's readings
+  // of the thread the user is at.
   const threadsHere = {
     threadHere: threadDestinations.threadHere,
     threadAtCurrentLocation: (get: AtomRead) =>
@@ -598,7 +612,7 @@ function createApplication({
   // mounts (panel/panel.js, `PanelHost`).
   items = createQuestionView({
     focusForNavigation,
-    arrive: anchorTravel.arrive,
+    arrive,
     openPageThread,
     // The controls that act for a widget where a surface shows them now: each action
     // its contributions offer, as the margin's Accept and Reject for a suggestion.
@@ -616,7 +630,7 @@ function createApplication({
   onListWalk = createOnListWalk({
     arriveAtRecord: items.arriveAtRecord,
     arriveAtThread: navigation.arriveAtThread,
-    arrive: anchorTravel.arrive,
+    arrive,
   });
 
   floatingPanel = createPanel({
@@ -627,9 +641,9 @@ function createApplication({
     onMe: onListWalk.onMe,
     withdraw: undo.withdraw,
     threadOpening: threadDestinations,
-    showElement: anchorTravel.showElement,
-    moveThread: anchorTravel.moveThread,
-    supplyClearance: anchorTravel.supplyClearance,
+    showElement,
+    moveThread,
+    supplyClearance,
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),
     messageCommands: inlineView,
@@ -637,7 +651,7 @@ function createApplication({
   // The panel and Leaf's icon, as the document's root draws them (panel/panel.js).
   const panel = floatingPanel.features;
   writingResume = createWritingResume({
-    arriveEditor: anchorTravel.arriveEditor,
+    arriveEditor: (resolve, options) => travel().arriveEditor(resolve, options),
   });
   const goToSequence = createGoToSequence({
     heldByMode: floatingPanel.heldByMode,
@@ -663,18 +677,22 @@ function createApplication({
     threadActionsLayer,
     Layer.succeed(ThreadsHere, threadsHere),
     Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
-    Layer.succeed(PageNavigation, {
-      navigateToDatum: anchorTravel.navigateToDatum,
-      restoreSelection: anchorTravel.restoreSelection,
-      openWork,
-      nextOnMe: (within, caller) => {
-        const drawing = drawingOf(caller.scope);
-        const region = drawing && elementNamed(readAtom, within, drawing);
-        return region
-          ? onListWalk.nextWithin({ within: region })
-          : Promise.resolve(false);
-      },
-    }),
+    // What a widget asks of travel and the walks (host/leaf-services.js).
+    Layer.effect(
+      PageNavigation,
+      Effect.map(AnchorTravel, ({ navigateToDatum, restoreSelection }) => ({
+        navigateToDatum,
+        restoreSelection,
+        openWork,
+        nextOnMe: (within: string, caller: WidgetIdentity) => {
+          const drawing = drawingOf(caller.scope);
+          const region = drawing && elementNamed(readAtom, within, drawing);
+          return region
+            ? onListWalk.nextWithin({ within: region })
+            : Promise.resolve(false);
+        },
+      })),
+    ).pipe(Layer.provide(travelLayer)),
   );
   const layer = Layer.mergeAll(
     // What the owners hear on every page, the keys they offer among it, in the order the
@@ -689,11 +707,12 @@ function createApplication({
     read.layer,
     ...(overlay ? [overlay.layer] : []),
     threadDestinations.layer,
-    anchorTravel.layer,
+    travelLayer,
     onListWalk.layer,
     changeWalkLayer,
     restoreSelectionLayer,
     commentLayer,
+    threadKeysLayer,
     boxActsLayer,
     reactionsLayer,
     drawingLayer,
@@ -783,7 +802,7 @@ function createApplication({
     overlay,
     threadDestinations,
     version,
-    anchorTravel,
+    openPageThread,
     floatingPanel,
     panel: panel.panel,
     leafIcon: panel.icon,

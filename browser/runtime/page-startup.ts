@@ -61,6 +61,7 @@ import {
   urlThreadId,
   type OpenThread,
 } from "./records/thread/address.js";
+import { AnchorTravel } from "./features/anchor-travel.js";
 import type { InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
@@ -152,10 +153,10 @@ export const pageStartup = ({
       const serverClient = yield* ServerClient;
       const feed = yield* StateFeed;
       const notifications = yield* Notifications;
+      const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
       const {
         version,
-        anchorTravel,
         floatingPanel,
         items,
         writingResume,

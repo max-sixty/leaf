@@ -10,8 +10,8 @@
    disclosure opening for a resolved thread, then the card; else the primary as the
    last resort. A message part lands on its message there, or on the thread where the
    message has no row of its own (focus.js, `threadFocusDestination`). A route the
-   user's gesture starts is one navigation (anchor-travel.js, `navigate`), which a
-   newer one supersedes, ending an open under way in the primary.
+   user's gesture starts is one navigation (anchor-travel.js, `navigations`), an Effect
+   whose waits a newer navigation interrupts, ending an open under way in the primary.
 
    A route to the page alone (`reader: "page"`), Show on page's, skips the primary
    first and records the page's drawing it opens as a card asked for, so a window
@@ -73,23 +73,22 @@
    draw, or a revision that hides the passage an open card stands at or takes away the
    seat a thread was drawn in. Each lands a user who stood in the thread, or whom a draw
    dropped from it, on the same part where it is drawn now, moving no scroller and adding
-   no Back step, and the latest move supersedes one still waiting on its view. A
-   navigation to the thread under way lands the user itself (`travellingTo`). */
+   no Back step, and the latest move supersedes one still waiting on its view. A move
+   that opens the thread where it stands now records the opening, which changes the
+   reading under the move, so its route runs on in travel's scope and lands on its own
+   intent (`outlive`). A navigation to the thread under way lands the user itself
+   (`travellingTo`). */
 import {
   Atom,
   AtomRegistry,
-  Cause,
   Effect,
   Equal,
-  FiberSet,
-  Layer,
+  Fiber,
   Option,
-  Scheduler,
+  Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { aborted } from "../base/abort.js";
-import { syncScheduler } from "../base/effect-runtime.js";
-import { getService } from "../base/document-context.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
@@ -125,7 +124,6 @@ import { drawnThreadId, THREAD, threadPart } from "../records/thread/selectors.j
 import { draftThread, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { surfaceFocusTarget } from "../records/thread/surfaces.js";
 import { deleted, editable, threadKey } from "../state/thread/model.js";
-import { ServerClient } from "../transport/server-client.js";
 import type { Arrive, NavigationStep } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import {
@@ -152,15 +150,16 @@ import type {
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 type Opening = ReturnType<typeof createThreadDestinations>;
-/** A navigation the user's gesture started (anchor-travel.js, `navigate`): its intent,
- *  which a newer navigation or newer input ends, the signal its being superseded aborts,
- *  and its end, after which a passive move no longer waits on it. */
+type Route<A> = Effect.Effect<A, never, AtomRegistry.AtomRegistry>;
+/** A navigation the user's gesture started (anchor-travel.js, `navigations`): its
+ *  intent, which a newer navigation or newer input ends, and the run of its route, which
+ *  resolves with `superseded` once a newer navigation has interrupted it. */
 export type Navigation = {
   readonly intent: UserIntent;
-  readonly signal: AbortSignal;
-  readonly end: () => void;
+  readonly run: <A>(route: Route<A>, superseded: A) => Promise<A>;
 };
-/** Anchor travel's steps a route takes inside its own navigation. */
+/** Anchor travel's steps a route takes inside its own navigation, and the scope travel
+ *  stands in, which a passive move's route outlives the move in (`outlive`). */
 type TravelSteps = {
   navigate: (retained: UserIntent, thread: string | null) => Navigation;
   travellingTo: (id: string) => boolean;
@@ -179,11 +178,12 @@ type TravelSteps = {
     },
   ) => Promise<boolean>;
   revealThread: (id: string, intent: UserIntent) => Promise<boolean>;
+  scope: Scope.Scope;
 };
 
 export function createThreadRoutes(
   opening: Opening,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread }: TravelSteps,
+  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }: TravelSteps,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name: string) =>
@@ -194,34 +194,30 @@ export function createThreadRoutes(
 
   // A route the user's gesture starts is a navigation of its own (`navigate`), which a
   // newer one supersedes.
-  const openPageThread: OpenThread = async (id, options = {}) => {
+  const openPageThread: OpenThread = (id, options = {}) => {
     const { intent: retained = retainUserIntent() } = options;
-    if (!retained()) return null;
+    if (!retained()) return Promise.resolve(null);
     const navigation = navigate(retained, threadId(id));
-    try {
-      return await openIn(navigation, id, options);
-    } finally {
-      navigation.end();
-    }
+    return navigation.run(openIn(navigation.intent, id, options), null);
   };
-  // A route inside `navigation`, as `showElement`'s opening of the message it shows is.
-  function openIn(
-    navigation: Navigation,
+  // A route under `intent`, a navigation's, as `showElement`'s opening of the message it
+  // shows is.
+  const openIn = (
+    intent: UserIntent,
     id: string,
     { reader = null, ...options }: OpenThreadOptions = {},
-  ) {
-    if (!navigation.intent()) return Promise.resolve(null);
-    // A route to a thread placement has yet to read, as one a send started in this
-    // task, has it placed first, where the page stands (anchor-placement.js).
-    opening.placeFirst(id);
-    const asked = reader === "standing" ? opening.standingReader(id) : reader;
-    return route(
-      id,
-      { ...options, intent: navigation.intent, reader: asked },
-      navigation.signal,
-    );
-  }
-  async function route(
+  ) =>
+    Effect.suspend(() => {
+      if (!intent()) return Effect.succeed(null);
+      // A route to a thread placement has yet to read, as one a send started in this
+      // task, has it placed first, where the page stands (anchor-placement.js).
+      opening.placeFirst(id);
+      const asked = reader === "standing" ? opening.standingReader(id) : reader;
+      return route(id, { ...options, intent, reader: asked });
+    });
+  // Waits on `work`, which interrupting the route the wait stands in stops (the header).
+  const waiting = <A>(work: PromiseLike<A>) => Effect.promise(() => work);
+  const route = (
     id: string,
     {
       part = null,
@@ -233,389 +229,415 @@ export function createThreadRoutes(
       origin = null,
       reader = null,
     }: OpenThreadOptions & { reader?: ThreadReader } = {},
-    // Aborted once the route is superseded, which ends an open under way in the primary.
-    superseded: AbortSignal,
-  ) {
-    if (!intent()) return null;
-    part ??= openingPart();
-    const seatedPart = part;
-    // The page's drawing of the thread in the outlet a widget seats it in, as it stands.
-    const seated = () => surfaceFocusTarget(readAtom, id, { part: seatedPart });
-    const page = reader === "page";
-    const card = reader === "card";
-    // A navigation step moves the page, so a destination that may move no scroller takes none.
-    const navigationStep = travel && scroll;
-    // The return place, read before any reader is asked (the header).
-    const departure = navigationStep && history ? prepareNavigationStep() : null;
-    const standing = primaryNow();
-    const selected = standing?.owner.isConnected ? standing : null;
-    const thread = threadNamed(id, readAtom(threadStateAtom));
-    const primary = selected && thread ? { selected, thread } : null;
-    if (selected && !primary) return null;
-    // The reader the page's drawing records (the header): a route to the page alone
-    // that the page draws asks for the page's drawing, as one to a card does, so a
-    // window narrowing past cards gives the thread to the primary as Leaf's placement.
-    const pageReader: ThreadReader = page ? "card" : reader;
-    // A seat a widget draws the thread in holds it as long as the widget draws it, and
-    // has no close of its own, so the opening ends once the route has moved the thread
-    // there (`release`): a seat that later stops drawing it, once the user has moved on,
-    // gives it to no other view (the header).
-    const seatTakes = () => {
-      if (thread && drawnNow()?.at === "seat") release(thread.key);
-    };
-    // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
-    // page doesn't show it, as in a file the user closed or a line a diff's search
-    // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
-    const partUndrawn = () => {
-      const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
-      const placement = opening.placedAt(readAtom, id);
-      return Boolean(
-        placement &&
-        (anchor?.datum || anchor?.part) &&
-        (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
-      );
-    };
-    // The registered primary reader, which the opening now puts the thread in: the route
-    // records it, so the primary draws it, and lands the user there.
-    function inPrimary({ selected, thread }: NonNullable<typeof primary>) {
-      // The open ends once the route is superseded or the reader gives up its place.
-      const signal = AbortSignal.any([superseded, selected.released]);
-      const cancelled = aborted(signal);
-      const whileCurrent = <T>(work: T | PromiseLike<T>) =>
-        Promise.race([work, cancelled]);
-      // The reading still puts the thread in this primary: one it moved to the page
-      // while the primary opened it lands no one here (`carry`).
-      const mayPresent = () => {
-        const now = drawnNow();
-        return (
-          !signal.aborted &&
-          primaryNow() === selected &&
-          selected.owner.isConnected &&
-          now?.key === thread.key &&
-          now.at === "primary" &&
-          (focus === false ? intent.available() : intent())
+  ): Route<Element | null> =>
+    Effect.gen(function* () {
+      if (!intent()) return null;
+      part ??= openingPart();
+      const seatedPart = part;
+      // The page's drawing of the thread in the outlet a widget seats it in, as it stands.
+      const seated = () => surfaceFocusTarget(readAtom, id, { part: seatedPart });
+      const page = reader === "page";
+      const card = reader === "card";
+      // A navigation step moves the page, so a destination that may move no scroller takes none.
+      const navigationStep = travel && scroll;
+      // The return place, read before any reader is asked (the header).
+      const departure = navigationStep && history ? prepareNavigationStep() : null;
+      const standing = primaryNow();
+      const selected = standing?.owner.isConnected ? standing : null;
+      const thread = threadNamed(id, readAtom(threadStateAtom));
+      const primary = selected && thread ? { selected, thread } : null;
+      if (selected && !primary) return null;
+      // The reader the page's drawing records (the header): a route to the page alone
+      // that the page draws asks for the page's drawing, as one to a card does, so a
+      // window narrowing past cards gives the thread to the primary as Leaf's placement.
+      const pageReader: ThreadReader = page ? "card" : reader;
+      // A seat a widget draws the thread in holds it as long as the widget draws it, and
+      // has no close of its own, so the opening ends once the route has moved the thread
+      // there (`release`): a seat that later stops drawing it, once the user has moved on,
+      // gives it to no other view (the header).
+      const seatTakes = Effect.sync(() => {
+        if (thread && drawnNow()?.at === "seat") release(thread.key);
+      });
+      // Whether the thread is on a part its widget hasn't drawn, or has drawn where the
+      // page doesn't show it, as in a file the user closed or a line a diff's search
+      // hides, so travel has the widget show the part (`onPage`, `inPrimary`).
+      const partUndrawn = () => {
+        const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
+        const placement = opening.placedAt(readAtom, id);
+        return Boolean(
+          placement &&
+          (anchor?.datum || anchor?.part) &&
+          (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
         );
       };
-      const request = { ...opening.addressedPart(thread, id, part), signal };
-      const arriving = restrictUserIntent(intent, mayPresent);
-      // A route superseded before it reaches the primary records and asks nothing.
-      if (signal.aborted || !(focus === false ? intent.available() : intent()))
-        return Promise.resolve(null);
-      record(id, reader);
-      const result = selected.open(thread.key, request);
-      // A route that travels brings the passage into view after the reader's view
-      // (below); the widget starts drawing its part in the gesture's own task, as on
-      // the page (`onPage`), so a search that hid it gives way to this gesture rather
-      // than to a wait after it. A thread Leaf placed in the primary goes back to the
-      // page once the page draws it (`drawnAtom`), so its part is drawn only after the
-      // user lands in the reader's view, which hands that return the reply they are
-      // writing.
-      if (navigationStep && !drawnNow()?.placed && partUndrawn())
-        void revealThread(id, intent);
-      const ready =
-        result && typeof result === "object" && "then" in result ? result : null;
-      return taken(ready);
-      // The reader takes the thread: its layout, then its drawing of it.
-      async function taken(ready: PromiseLike<void> | null) {
-        if (ready) await whileCurrent(ready);
-        if (!mayPresent()) return null;
-        const destination = selected.reader.destination(thread, request);
-        if (destination === null) return null;
-        if (
-          !(destination instanceof Element) ||
-          !destination.isConnected ||
-          !renderedUnder(destination, selected.owner) ||
-          !selected.reader.ownsDestination(destination)
-        )
-          throw new TypeError(
-            "A Thread destination must be a retained part of its registered presentation",
-          );
-        if (focus === false) {
-          await whileCurrent(reveal(destination, intent).ready);
-          return mayPresent() ? destination : null;
-        }
-        // The user lands in the reader's view at once. The page then brings the
-        // thread's passage into view, as travel to its card does (features/anchor-travel.js,
-        // `scrollToThread`): after a route that travels, wherever the passage is, the
-        // widget holding it drawing it; after one that doesn't, as a press on the
-        // passage, only where the page draws it, so a passage the view opened over comes
-        // clear of it. Focus stays in the view (the header). The route's departure is
-        // planned on the view, a Back step where the user lands in a thread they weren't
-        // in (records/history.js, `prepareNavigationStep`), and planned again by where the
-        // passage's landing puts the passage. It commits once the last landing is
-        // reached, so a thread with no passage on the page, one about the whole page or
-        // one whose passage a revision removed, is a step as well.
-        departure?.plan(destination);
-        const reached = await whileCurrent(
-          arrive(
-            () => {
-              const current = selected.reader.destination(thread, request);
-              return (
-                current && {
-                  where: current,
-                  focus: current,
-                  scroll: navigationStep ? [{ at: current, block: "nearest" }] : [],
-                }
+      // The registered primary reader, which the opening now puts the thread in: the
+      // route records it, so the primary draws it, and lands the user there. The open
+      // ends once the route ends, as a newer navigation interrupting it does, or once
+      // the reader gives up its place, which ends the route's waits on it too.
+      const inPrimary = ({ selected, thread }: NonNullable<typeof primary>) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const signal = AbortSignal.any([
+              yield* Effect.abortSignal,
+              selected.released,
+            ]);
+            const whileAttached = <T>(work: PromiseLike<T>) =>
+              Effect.raceFirst(
+                waiting(work),
+                waiting(aborted(selected.released)).pipe(Effect.as(undefined)),
               );
-            },
-            { intent: arriving },
-          ),
+            // The reading still puts the thread in this primary: one it moved to the page
+            // while the primary opened it lands no one here (`carry`).
+            const mayPresent = () => {
+              const now = drawnNow();
+              return (
+                !selected.released.aborted &&
+                primaryNow() === selected &&
+                selected.owner.isConnected &&
+                now?.key === thread.key &&
+                now.at === "primary" &&
+                (focus === false ? intent.available() : intent())
+              );
+            };
+            const request = { ...opening.addressedPart(thread, id, part), signal };
+            const arriving = restrictUserIntent(intent, mayPresent);
+            // A route superseded before it reaches the primary records and asks nothing.
+            if (
+              selected.released.aborted ||
+              !(focus === false ? intent.available() : intent())
+            )
+              return null;
+            record(id, reader);
+            const result = selected.open(thread.key, request);
+            // A route that travels brings the passage into view after the reader's view
+            // (below); the widget starts drawing its part in the gesture's own task, as on
+            // the page (`onPage`), so a search that hid it gives way to this gesture rather
+            // than to a wait after it. A thread Leaf placed in the primary goes back to the
+            // page once the page draws it (`drawnAtom`), so its part is drawn only after the
+            // user lands in the reader's view, which hands that return the reply they are
+            // writing.
+            if (navigationStep && !drawnNow()?.placed && partUndrawn())
+              void revealThread(id, intent);
+            // The reader takes the thread: its layout, then its drawing of it.
+            if (result && typeof result === "object" && "then" in result)
+              yield* whileAttached(result);
+            if (!mayPresent()) return null;
+            const destination = selected.reader.destination(thread, request);
+            if (destination === null) return null;
+            if (
+              !(destination instanceof Element) ||
+              !destination.isConnected ||
+              !renderedUnder(destination, selected.owner) ||
+              !selected.reader.ownsDestination(destination)
+            )
+              throw new TypeError(
+                "A Thread destination must be a retained part of its registered presentation",
+              );
+            if (focus === false) {
+              yield* whileAttached(reveal(destination, intent).ready);
+              return mayPresent() ? destination : null;
+            }
+            // The user lands in the reader's view at once. The page then brings the
+            // thread's passage into view, as travel to its card does
+            // (features/anchor-travel.js, `scrollToThread`): after a route that travels,
+            // wherever the passage is, the widget holding it drawing it; after one that
+            // doesn't, as a press on the passage, only where the page draws it, so a
+            // passage the view opened over comes clear of it. Focus stays in the view (the
+            // header). The route's departure is planned on the view, a Back step where the
+            // user lands in a thread they weren't in (records/history.js,
+            // `prepareNavigationStep`), and planned again by where the passage's landing
+            // puts the passage. It commits once the last landing is reached, so a thread
+            // with no passage on the page, one about the whole page or one whose passage a
+            // revision removed, is a step as well.
+            departure?.plan(destination);
+            const reached = yield* whileAttached(
+              arrive(
+                () => {
+                  const current = selected.reader.destination(thread, request);
+                  return (
+                    current && {
+                      where: current,
+                      focus: current,
+                      scroll: navigationStep ? [{ at: current, block: "nearest" }] : [],
+                    }
+                  );
+                },
+                { intent: arriving },
+              ),
+            );
+            if (!reached) return null;
+            if (
+              thread.anchor &&
+              (navigationStep || (scroll && opening.placeDrawn(readAtom, thread.id)))
+            )
+              yield* whileAttached(
+                scrollToThread(thread.id, {
+                  part: null,
+                  focus: false,
+                  intent: arriving,
+                  departure,
+                  block: "nearest",
+                  drawn: !navigationStep,
+                }),
+              );
+            if (!mayPresent()) return null;
+            departure?.commit();
+            return selected.reader.destination(thread, request);
+          }),
         );
-        if (!reached) return null;
+      // The page's own drawings of the thread: its outlet or seat, a preview. Its
+      // arrival lands there, never on the primary's view (`threadFocusTarget`'s `page`).
+      const onPage = Effect.gen(function* () {
+        const preview = marginCardNow();
+        const mayPresent = () => (focus === false ? intent.available() : intent());
+        // A thread on a part its widget hasn't drawn, or has drawn where the page doesn't
+        // show it, as in a file the user closed, moves there or gains a seat beside it
+        // once the widget shows the part, so travel has the widget show it before
+        // choosing which of the page's drawings shows the thread
+        // (readings/anchor-resolution.js, `awaitsDrawing`).
         if (
-          thread.anchor &&
-          (navigationStep || (scroll && opening.placeDrawn(readAtom, thread.id)))
-        )
-          await whileCurrent(
-            scrollToThread(thread.id, {
-              part: null,
-              focus: false,
-              intent: arriving,
-              departure,
-              block: "nearest",
-              drawn: !navigationStep,
-            }),
-          );
-        if (!mayPresent()) return null;
-        departure?.commit();
-        return selected.reader.destination(thread, request);
-      }
-    }
-    // The page's own drawings of the thread: its outlet or seat, a preview. Its
-    // arrival lands there, never on the primary's view (`threadFocusTarget`'s `page`).
-    async function onPage() {
-      const preview = marginCardNow();
-      const mayPresent = () => (focus === false ? intent.available() : intent());
-      // A thread on a part its widget hasn't drawn, or has drawn where the page doesn't
-      // show it, as in a file the user closed, moves there or gains a seat beside it
-      // once the widget shows the part, so travel has the widget show it before choosing
-      // which of the page's drawings shows the thread (readings/anchor-resolution.js,
-      // `awaitsDrawing`).
-      if (navigationStep && partUndrawn() && !(await revealThread(id, intent)))
-        return null;
-      if (!mayPresent()) return null;
-      // A route to a message is an arrival at it, so a seat holding it back shows it,
-      // which it draws in the flush this starts.
-      if (part === "message") showHeld(id);
-      const openSurface = async () => {
-        // A passive continuation keeps the reader's chosen file, tab or disclosure.
-        // Its hidden outlet cannot be the route without revealing that subject again.
-        const surface = seated();
-        if (!scroll && (!surface || !presented(surface))) return DECLINED;
-        record(id, pageReader);
-        try {
-          return await inSeat(surface);
-        } finally {
-          seatTakes();
-        }
-      };
-      // The route into the seat, once the opening names it there.
-      const inSeat = async (surface: Element | null) => {
-        if (navigationStep) {
-          // Travel lands on the thread's place, so a disclosure holding the drawing
-          // closed there, as a seat's Resolved disclosure holds a resolved thread,
-          // opens first.
-          if (surface) await reveal(surface, intent).ready;
-          if (!mayPresent()) return null;
-          if (!(await scrollToThread(id, { part, focus, intent, departure })))
-            return null;
-        } else if (focus === false) {
-          if (scroll) await reveal(seated(), intent).ready;
-          if (!mayPresent()) return null;
-        } else if (
-          !(await arrive(
-            () => {
-              const current = seated();
-              return (
-                current && {
-                  where: current,
-                  focus: current,
-                  scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                }
-              );
-            },
-            { intent },
-          ))
+          navigationStep &&
+          partUndrawn() &&
+          !(yield* waiting(revealThread(id, intent)))
         )
           return null;
-        handOn();
-        return seated();
-      };
-      // A seat placement gives the thread draws it in a task after the reading that
-      // gives it, as after the send that started it (`seatDraws`). The route waits only
-      // then, so a route to a card opens it in the gesture's own task, as every route
-      // to a reader that can draw the thread at once does.
-      if (seatUndrawn(readAtom, thread?.id ?? id, "thread")) {
-        await seatDrawn(thread?.id ?? id, "thread");
         if (!mayPresent()) return null;
-      }
-      if (seated()) return openSurface();
-      // The card shows the thread the opening puts in it, which it records as it opens
-      // (`preview.open`).
-      // A card stands beside its passage while the passage is drawn
-      // (`commentAttachment`), and a card with nowhere to stand never places. A navigation step
-      // whose target sits in an inactive tab or closed disclosure reveals the passage
-      // before opening the card so placement runs once against the drawn target, after
-      // departure is planned. A thread opened where the user is reveals
-      // it here, opening the tab or disclosure that holds it, unless the caller keeps
-      // every scroller still, since a tab switch scrolls its strip. A passage that stays
-      // hidden leaves the thread to the primary reader.
-      if (
-        preview &&
-        navigationStep &&
-        opening.threadTarget(readAtom, id) &&
-        !opening.placeDrawn(readAtom, id)
-      ) {
-        let opened: ReturnType<MarginCard["open"]> = null;
-        const arrived = await scrollToThread(id, {
-          part,
-          focus,
-          intent,
-          departure,
-          open: () => {
-            opened = preview.open(id, { origin, card, reader: pageReader });
-            return opened;
+        // A route to a message is an arrival at it, so a seat holding it back shows it,
+        // which it draws in the flush this starts.
+        if (part === "message") showHeld(id);
+        // The route into the seat, once the opening names it there.
+        const inSeat = (surface: Element | null) =>
+          Effect.gen(function* () {
+            if (navigationStep) {
+              // Travel lands on the thread's place, so a disclosure holding the drawing
+              // closed there, as a seat's Resolved disclosure holds a resolved thread,
+              // opens first.
+              if (surface) yield* waiting(reveal(surface, intent).ready);
+              if (!mayPresent()) return null;
+              if (
+                !(yield* waiting(
+                  scrollToThread(id, { part, focus, intent, departure }),
+                ))
+              )
+                return null;
+            } else if (focus === false) {
+              if (scroll) yield* waiting(reveal(seated(), intent).ready);
+              if (!mayPresent()) return null;
+            } else if (
+              !(yield* waiting(
+                arrive(
+                  () => {
+                    const current = seated();
+                    return (
+                      current && {
+                        where: current,
+                        focus: current,
+                        scroll: scroll ? [{ at: current, block: "nearest" }] : [],
+                      }
+                    );
+                  },
+                  { intent },
+                ),
+              ))
+            )
+              return null;
+            handOn();
+            return seated();
+          });
+        const openSurface = Effect.suspend(
+          (): Route<Element | null | typeof DECLINED> => {
+            // A passive continuation keeps the reader's chosen file, tab or disclosure.
+            // Its hidden outlet cannot be the route without revealing that subject again.
+            const surface = seated();
+            if (!scroll && (!surface || !presented(surface)))
+              return Effect.succeed(DECLINED);
+            record(id, pageReader);
+            return inSeat(surface).pipe(Effect.ensuring(seatTakes));
           },
-        });
-        if (!opened) return mayPresent() ? DECLINED : null;
-        if (!arrived) return null;
-        handOn();
-        return opening.threadFocusTarget(id, { part, page: true });
-      }
-      const place =
-        preview && !navigationStep ? opening.threadTarget(readAtom, id) : null;
-      if (place && scroll && !opening.placeDrawn(readAtom, id)) {
-        await reveal(place, intent).ready;
-        if (!mayPresent()) return null;
-      }
-      const invocation: { opened: ReturnType<MarginCard["open"]> } = {
-        opened: null,
-      };
-      if (preview && (!place || opening.placeDrawn(readAtom, id)))
-        intent.handoff(() => {
-          invocation.opened = preview.open(id, { origin, card, reader: pageReader });
-        });
-      const opened = invocation.opened;
-      if (opened) {
-        if (navigationStep) {
-          if (
-            !(await scrollToThread(id, {
+        );
+        // A seat placement gives the thread draws it in a task after the reading that
+        // gives it, as after the send that started it (`seatDraws`). The route waits only
+        // then, so a route to a card opens it in the gesture's own task, as every route
+        // to a reader that can draw the thread at once does.
+        if (seatUndrawn(readAtom, thread?.id ?? id, "thread")) {
+          yield* seatDraws(thread?.id ?? id, "thread");
+          if (!mayPresent()) return null;
+        }
+        if (seated()) return yield* openSurface;
+        // The card shows the thread the opening puts in it, which it records as it opens
+        // (`preview.open`).
+        // A card stands beside its passage while the passage is drawn
+        // (`commentAttachment`), and a card with nowhere to stand never places. A
+        // navigation step whose target sits in an inactive tab or closed disclosure
+        // reveals the passage before opening the card so placement runs once against the
+        // drawn target, after departure is planned. A thread opened where the user is
+        // reveals it here, opening the tab or disclosure that holds it, unless the caller
+        // keeps every scroller still, since a tab switch scrolls its strip. A passage that
+        // stays hidden leaves the thread to the primary reader.
+        if (
+          preview &&
+          navigationStep &&
+          opening.threadTarget(readAtom, id) &&
+          !opening.placeDrawn(readAtom, id)
+        ) {
+          let opened: ReturnType<MarginCard["open"]> = null;
+          const arrived = yield* waiting(
+            scrollToThread(id, {
               part,
               focus,
-              presented: opened.presented,
               intent,
               departure,
-            }))
-          )
-            return null;
-        } else {
-          // The primary's view of the thread a route to the page alone moves stands
-          // until the user has left it (`handedOn`), so focus moves to the
-          // page's drawing before that view goes, and the panel keeps the thread where
-          // the card cannot place.
-          if (!(await opened.presented) || !mayPresent()) return null;
-          if (
-            focus !== false &&
-            !(await arrive(
-              () => {
-                const current = opening.threadFocusTarget(id, { part, page: true });
-                return (
-                  current && {
-                    where: current,
-                    focus: current,
-                    scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                  }
-                );
+              open: () => {
+                opened = preview.open(id, { origin, card, reader: pageReader });
+                return opened;
               },
-              { intent },
-            ))
-          )
-            return null;
-        }
-        handOn();
-        return opening.threadFocusTarget(id, { part, page: true });
-      }
-      return DECLINED;
-    }
-
-    if (reader === "primary") return primary ? inPrimary(primary) : null;
-    // The primary is asked first where it takes the thread by its own choice, or already
-    // draws it, as Resume writing or a walk to a question in it finds it (`record`). A
-    // route to the page alone or to a card skips it.
-    const now = drawnNow();
-    const first =
-      primary &&
-      !page &&
-      !card &&
-      (primaryTakes(readAtom, primary.thread.key) ||
-        (now?.key === primary.thread.key && now.at === "primary"))
-        ? await inPrimary(primary)
-        : DECLINED;
-    if (first !== DECLINED) return first;
-    const shown = await onPage();
-    // A route to the page alone (`reader: "page"`), as Show on page is, draws the
-    // thread on the page; once the user has landed there, the primary's view of it goes
-    // (`handOn`), handing on the reply being written there.
-    // Where the page shows the thread's place but draws no view of it, as a phone-width
-    // window does (margin-projection.js), a route that travels brings that
-    // place into view and lands on the margin control standing for the thread, whose
-    // focus traces the place (`refreshHighlight`) after a pointer's press as after a
-    // key's, and from which a tap or Enter opens the thread again; with no margin, on the
-    // place itself, its current target. The thread then closes, keeping a reply's words
-    // as a close does (`release`), so a window widening later opens no card for it.
-    // Bringing the place into view can draw a view of the thread there after all, as a
-    // widget's seat does once the file holding its line loads, replacing the control
-    // that stood for it: the route lands in that seat, as on a wide window, at every
-    // width.
-    if (page) {
-      if (shown && shown !== DECLINED) return shown;
-      if (!shown || !navigationStep || !opening.placeDrawn(readAtom, id)) return null;
-      const control = focus ? (marginCardNow()?.control(id) ?? null) : null;
-      const arrived = await scrollToThread(id, {
-        part: null,
-        focus: focus && !control,
-        intent,
-        departure,
-      });
-      if (!arrived) return null;
-      if (focus && seated()) {
-        record(id, pageReader);
-        try {
-          const landed = await arrive(
-            () => {
-              const current = seated();
-              return (
-                current && {
-                  where: current,
-                  focus: current,
-                  scroll: [{ at: current, block: "nearest" }],
-                }
-              );
-            },
-            { intent },
+            }),
           );
-          if (!landed) return null;
+          if (!opened) return mayPresent() ? DECLINED : null;
+          if (!arrived) return null;
           handOn();
-          return seated();
-        } finally {
-          seatTakes();
+          return opening.threadFocusTarget(id, { part, page: true });
         }
-      }
-      if (!control) {
-        if (thread) release(thread.key);
-        return opening.threadTarget(readAtom, id);
-      }
-      intent.handoff(() => {
-        focusDestination(control, "move");
-        if (thread) release(thread.key);
+        const place =
+          preview && !navigationStep ? opening.threadTarget(readAtom, id) : null;
+        if (place && scroll && !opening.placeDrawn(readAtom, id)) {
+          yield* waiting(reveal(place, intent).ready);
+          if (!mayPresent()) return null;
+        }
+        const invocation: { opened: ReturnType<MarginCard["open"]> } = {
+          opened: null,
+        };
+        if (preview && (!place || opening.placeDrawn(readAtom, id)))
+          intent.handoff(() => {
+            invocation.opened = preview.open(id, { origin, card, reader: pageReader });
+          });
+        const opened = invocation.opened;
+        if (opened) {
+          if (navigationStep) {
+            if (
+              !(yield* waiting(
+                scrollToThread(id, {
+                  part,
+                  focus,
+                  presented: opened.presented,
+                  intent,
+                  departure,
+                }),
+              ))
+            )
+              return null;
+          } else {
+            // The primary's view of the thread a route to the page alone moves stands
+            // until the user has left it (`handedOn`), so focus moves to the
+            // page's drawing before that view goes, and the panel keeps the thread where
+            // the card cannot place.
+            if (!(yield* waiting(opened.presented)) || !mayPresent()) return null;
+            if (
+              focus !== false &&
+              !(yield* waiting(
+                arrive(
+                  () => {
+                    const current = opening.threadFocusTarget(id, { part, page: true });
+                    return (
+                      current && {
+                        where: current,
+                        focus: current,
+                        scroll: scroll ? [{ at: current, block: "nearest" }] : [],
+                      }
+                    );
+                  },
+                  { intent },
+                ),
+              ))
+            )
+              return null;
+          }
+          handOn();
+          return opening.threadFocusTarget(id, { part, page: true });
+        }
+        return DECLINED;
       });
-      return control;
-    }
-    if (shown !== DECLINED) return shown;
-    // Nothing on the page shows the thread, so the primary takes it as the last resort,
-    // which the opening records as Leaf's placement there (`drawnAtom`).
-    return primary ? inPrimary(primary) : null;
-  }
+
+      if (reader === "primary") return primary ? yield* inPrimary(primary) : null;
+      // The primary is asked first where it takes the thread by its own choice, or
+      // already draws it, as Resume writing or a walk to a question in it finds it
+      // (`record`). A route to the page alone or to a card skips it.
+      const now = drawnNow();
+      const first =
+        primary &&
+        !page &&
+        !card &&
+        (primaryTakes(readAtom, primary.thread.key) ||
+          (now?.key === primary.thread.key && now.at === "primary"))
+          ? yield* inPrimary(primary)
+          : DECLINED;
+      if (first !== DECLINED) return first;
+      const shown = yield* onPage;
+      // A route to the page alone (`reader: "page"`), as Show on page is, draws the
+      // thread on the page; once the user has landed there, the primary's view of it goes
+      // (`handOn`), handing on the reply being written there.
+      // Where the page shows the thread's place but draws no view of it, as a phone-width
+      // window does (margin-projection.js), a route that travels brings that
+      // place into view and lands on the margin control standing for the thread, whose
+      // focus traces the place (`refreshHighlight`) after a pointer's press as after a
+      // key's, and from which a tap or Enter opens the thread again; with no margin, on
+      // the place itself, its current target. The thread then closes, keeping a reply's
+      // words as a close does (`release`), so a window widening later opens no card for
+      // it. Bringing the place into view can draw a view of the thread there after all,
+      // as a widget's seat does once the file holding its line loads, replacing the
+      // control that stood for it: the route lands in that seat, as on a wide window, at
+      // every width.
+      if (page) {
+        if (shown && shown !== DECLINED) return shown;
+        if (!shown || !navigationStep || !opening.placeDrawn(readAtom, id)) return null;
+        const control = focus ? (marginCardNow()?.control(id) ?? null) : null;
+        const arrived = yield* waiting(
+          scrollToThread(id, {
+            part: null,
+            focus: focus && !control,
+            intent,
+            departure,
+          }),
+        );
+        if (!arrived) return null;
+        if (focus && seated()) {
+          record(id, pageReader);
+          return yield* Effect.gen(function* () {
+            const landed = yield* waiting(
+              arrive(
+                () => {
+                  const current = seated();
+                  return (
+                    current && {
+                      where: current,
+                      focus: current,
+                      scroll: [{ at: current, block: "nearest" }],
+                    }
+                  );
+                },
+                { intent },
+              ),
+            );
+            if (!landed) return null;
+            handOn();
+            return seated();
+          }).pipe(Effect.ensuring(seatTakes));
+        }
+        if (!control) {
+          if (thread) release(thread.key);
+          return opening.threadTarget(readAtom, id);
+        }
+        intent.handoff(() => {
+          focusDestination(control, "move");
+          if (thread) release(thread.key);
+        });
+        return control;
+      }
+      if (shown !== DECLINED) return shown;
+      // Nothing on the page shows the thread, so the primary takes it as the last resort,
+      // which the opening records as Leaf's placement there (`drawnAtom`).
+      return primary ? yield* inPrimary(primary) : null;
+    });
 
   // Where the user stands on a thread, or stood in a place a draw took away
   // (`holdCurrentLocation`): in its reply box, on Send among its controls, which names
@@ -648,10 +670,12 @@ export function createThreadRoutes(
       return { part: "thread", node, key: focusKey(node) };
     return replyIsEditing(readAtom, key) ? { part: "writing" } : null;
   };
-  // A passive move's route is no navigation: no newer one supersedes it, and the
-  // reading changing again, as its own record of the opening does, ends only the waits
-  // of the move that started it, not the route, which lands the user on its own intent.
-  const passive = new AbortController().signal;
+  // A passive move's route is no navigation: no newer one supersedes it. One that opens
+  // the thread records the opening, which changes the reading under the move that
+  // started it, so it runs on in travel's scope rather than the move's: the next reading
+  // ends only the move's waits, and the route lands the user on its own intent.
+  const outlive = <A>(work: Route<A>) =>
+    Effect.flatMap(Effect.forkIn(work, scope, { startImmediately: true }), Fiber.join);
   // A seat taking a thread draws it in a later task than the reading that gives it:
   // whether a seat takes the thread `id` and hasn't drawn it (`seatUndrawn`), and the
   // wait while that holds (`seatDraws`).
@@ -662,14 +686,6 @@ export function createThreadRoutes(
       Atom.toStream(Atom.make((get) => seatUndrawn(get, id, part))),
       (undrawn) => Effect.succeed(undrawn),
     );
-  // The same wait, for a route, which runs it in the routes' layer once it stands
-  // (`waits`); before then no seat draws a thread.
-  let runWait:
-    | (<A>(wait: Effect.Effect<A, never, AtomRegistry.AtomRegistry>) => Promise<A>)
-    | null = null;
-  const seatDrawn = async (id: string, part: Standing["part"]) => {
-    await runWait?.(seatDraws(id, part));
-  };
   // Where in a drawing of the thread `landed` stands in a user who stood on a message
   // of it, or on a control inside one, goes back to: the same place, by the key history
   // names it by (records/carry.js).
@@ -747,21 +763,17 @@ export function createThreadRoutes(
                 (item) => item.key === on.key?.message,
               )?.id ?? null)
             : null;
+        // The primary already draws the thread, so its route records nothing and is the
+        // move's own: the next reading interrupts it, ending its open in the reader.
         if (on || from === "primary") {
-          const landed = yield* Effect.promise(() =>
-            route(
-              message ?? drawn.id,
-              {
-                part: message ? "message" : (on?.part ?? "thread"),
-                focus: on !== null,
-                travel: false,
-                scroll: false,
-                intent,
-                reader: "primary",
-              },
-              passive,
-            ),
-          );
+          const landed = yield* route(message ?? drawn.id, {
+            part: message ? "message" : (on?.part ?? "thread"),
+            focus: on !== null,
+            travel: false,
+            scroll: false,
+            intent,
+            reader: "primary",
+          });
           if (on) backInMessage(on, landed, intent);
         }
         return;
@@ -800,12 +812,13 @@ export function createThreadRoutes(
   const goOn = (thread: ThreadRecord, on: UserOn, seated: boolean): Work =>
     Effect.gen(function* () {
       if (on.part === "writing") {
-        yield* Effect.promise(() =>
-          route(
-            thread.id,
-            { part: "reply", focus: false, travel: false, scroll: false },
-            passive,
-          ),
+        yield* outlive(
+          route(thread.id, {
+            part: "reply",
+            focus: false,
+            travel: false,
+            scroll: false,
+          }),
         );
         return;
       }
@@ -817,16 +830,20 @@ export function createThreadRoutes(
         yield* seatDraws(thread.id, on.part);
         yield* landIn(thread.id, on, true, intent);
       } else if (on.part === "reply")
-        yield* Effect.promise(() => goOnReplying(thread.id, intent, on.control));
+        yield* outlive(goOnReplying(thread.id, intent, on.control));
       else {
-        const landed = yield* Effect.promise(() => {
-          opening.placeFirst(thread.id);
-          return route(
-            thread.id,
-            { part: "thread", reader: "page", travel: false, scroll: false, intent },
-            passive,
-          );
-        });
+        const landed = yield* outlive(
+          Effect.suspend(() => {
+            opening.placeFirst(thread.id);
+            return route(thread.id, {
+              part: "thread",
+              reader: "page",
+              travel: false,
+              scroll: false,
+              intent,
+            });
+          }),
+        );
         backInMessage(on, landed, intent);
       }
     });
@@ -838,36 +855,33 @@ export function createThreadRoutes(
   // a reply still being edited in it, which the reply reopens: carrying the caret would
   // otherwise open a card that resolution closed again, over a box the user never began
   // in.
-  async function goOnReplying(
+  const goOnReplying = (
     id: string,
     retained: UserIntent,
     control: ReturnType<typeof replyControlDestination>,
-  ) {
-    const intent = restrictUserIntent(retained, () => {
-      const thread = threadNamed(id, readAtom(threadStateAtom));
-      return Boolean(
-        thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
-      );
-    });
-    if (!intent()) return null;
-    opening.placeFirst(id);
-    const shown = await route(
-      id,
-      {
+  ) =>
+    Effect.gen(function* () {
+      const intent = restrictUserIntent(retained, () => {
+        const thread = threadNamed(id, readAtom(threadStateAtom));
+        return Boolean(
+          thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
+        );
+      });
+      if (!intent()) return null;
+      opening.placeFirst(id);
+      const shown = yield* route(id, {
         part: "reply",
         intent,
         travel: false,
         reader: opening.standingReader(id),
-      },
-      passive,
-    );
-    const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
-    if (!thread || focused(readAtom) !== shown || !intent()) return null;
-    const at = control ? control(thread) : threadPart(thread, "reply");
-    if (!at) return null;
-    if (at !== focused(readAtom)) intent.handoff(() => focusDestination(at, "move"));
-    return focused(readAtom) === at && intent() ? at : null;
-  }
+      });
+      const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
+      if (!thread || focused(readAtom) !== shown || !intent()) return null;
+      const at = control ? control(thread) : threadPart(thread, "reply");
+      if (!at) return null;
+      if (at !== focused(readAtom)) intent.handoff(() => focusDestination(at, "move"));
+      return focused(readAtom) === at && intent() ? at : null;
+    });
   // Of the threads whose seats changed, the one the user stood on goes on first; a reply written elsewhere goes on only where no such user
   // does, and needs nothing where a seat takes its thread, which draws its box.
   // A seat holds a thread by its key, which the log's answer to a thread the user
@@ -944,78 +958,68 @@ export function createThreadRoutes(
       },
     );
   };
-  // The passive moves, for as long as the document's root stands: each change of the
-  // opening's reading starts the work it asks for, and every change of the opening ends
-  // work still waiting on its view, as does the user going on with another thread.
-  const passiveMoves = Layer.effectDiscard(
-    Atom.toStream(openingMoves).pipe(
-      Stream.zipWithPrevious,
-      Stream.map(workFor),
-      Stream.filter((work) => work !== null),
-      Stream.switchMap((work) =>
-        Stream.fromEffect(
-          work.pipe(
-            Effect.catchCause((cause) =>
-              Effect.sync(() => {
-                if (!Cause.hasInterruptsOnly(cause))
-                  getService(ServerClient).reportPageError(
-                    Cause.squash(cause),
-                    "Carrying a thread failed",
-                  );
-              }),
-            ),
-          ),
+  // The passive moves, for as long as travel stands: each change of the opening's
+  // reading starts the work it asks for, and every change of the opening ends work
+  // still waiting on its view, as does the user going on with another thread.
+  const passiveMoves = Atom.toStream(openingMoves).pipe(
+    Stream.zipWithPrevious,
+    Stream.map(workFor),
+    Stream.filter((work) => work !== null),
+    Stream.switchMap((work) =>
+      Stream.fromEffect(
+        work.pipe(
+          Effect.ignoreCause({ log: "Unhandled", message: "Carrying a thread failed" }),
         ),
       ),
-      Stream.runDrain,
-      Effect.forkScoped({ startImmediately: true }),
     ),
-  ).pipe(
-    // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js,
-    // `seatLayer`): a seat that lets go of a thread the user writes in takes their box in
-    // the draw that moved it, and they go on in the card or the panel in that task, so
-    // no task finds them on the page with their words off the screen.
-    Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
+    Stream.runDrain,
+    Effect.forkScoped({ startImmediately: true }),
   );
 
   // Show in message and Undo put the user on the element itself, without a Back
   // step. Open the owning message without focusing it, then let arrival reveal
   // the element in that drawing. A page element already in sight after reveal,
   // as on the deck card Undo brought back, stays where it stands.
-  async function showElement(
+  function showElement(
     { id, message }: { id: string; message?: string },
     retained: UserIntent,
   ) {
-    const navigation = navigate(retained, message ? threadId(message) : null);
-    const { intent } = navigation;
-    const scope = message
-      ? await openIn(navigation, message, {
-          part: "message",
-          focus: false,
-          travel: false,
-        }).finally(navigation.end)
-      : document;
-    if (!scope) return false;
-    return arrive(
-      () => {
-        const where = elementById(id, scope);
-        return where?.isConnected
-          ? {
-              where,
-              focus: where,
-              scroll: message
-                ? [{ at: where, block: "nearest" }]
-                : [
-                    {
-                      at: where,
-                      block: "start",
-                      when: () => !alreadyShown(where, { block: "start" }),
-                    },
-                  ],
-            }
-          : null;
-      },
-      { intent },
+    const { intent, run } = navigate(retained, message ? threadId(message) : null);
+    return run(
+      Effect.gen(function* () {
+        const within = message
+          ? yield* openIn(intent, message, {
+              part: "message",
+              focus: false,
+              travel: false,
+            })
+          : document;
+        if (!within) return false;
+        return yield* waiting(
+          arrive(
+            () => {
+              const where = elementById(id, within);
+              return where?.isConnected
+                ? {
+                    where,
+                    focus: where,
+                    scroll: message
+                      ? [{ at: where, block: "nearest" }]
+                      : [
+                          {
+                            at: where,
+                            block: "start",
+                            when: () => !alreadyShown(where, { block: "start" }),
+                          },
+                        ],
+                  }
+                : null;
+            },
+            { intent },
+          ),
+        );
+      }),
+      false,
     );
   }
 
@@ -1139,37 +1143,21 @@ export function createThreadRoutes(
     void openPageThread(thread.id, { part, intent, reader: "page" });
   }
 
-  // What runs a route's wait for a seat (`seatDrawn`), on the sync Scheduler as the
-  // passive moves do, for as long as the document's root stands.
-  const waits = Layer.effectDiscard(
-    Effect.gen(function* () {
-      runWait = yield* FiberSet.makeRuntimePromise<AtomRegistry.AtomRegistry>();
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          runWait = null;
-        }),
-      );
-    }),
-  ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
-
   return {
     openPageThread,
     showElement,
     moveThread,
-    // The passive moves, a route's waits and Go-to's way back to the last thread, for
-    // as long as the document's root stands.
-    layer: Layer.mergeAll(
-      passiveMoves,
-      waits,
-      Layer.effectDiscard(registered(declareReturnKeys)),
-      // Resume writing and a draft's return reach a thread's drafts through its routes
-      // (records/draft-editors.js).
-      Layer.effectDiscard(
-        Effect.all([
-          registered(() => registerDraftHost(replyContext(""), threadDraftHost)),
-          registered(() => registerDraftHost(rewriteContext(""), threadDraftHost)),
-        ]),
-      ),
+    // The passive moves and Go-to's way back to the last thread, for as long as travel
+    // stands; and Resume writing's and a draft return's way to a thread's drafts through
+    // its routes (records/draft-editors.js).
+    lifetime: Effect.all(
+      [
+        passiveMoves,
+        registered(declareReturnKeys),
+        registered(() => registerDraftHost(replyContext(""), threadDraftHost)),
+        registered(() => registerDraftHost(rewriteContext(""), threadDraftHost)),
+      ],
+      { discard: true },
     ),
   };
 }

@@ -304,6 +304,56 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     expect(panel_field(page)).not_to_have_attribute("placeholder", LOADING)
 
 
+# Each value the recorded option's pick shows, in order, from the document's start.
+RECORDED_PICK_STATES = """
+  window.__lfPickStates = [];
+  new MutationObserver(() => {
+    const shown = document.querySelector('#recorded-b .lf-pick')?.getAttribute('aria-checked');
+    const states = window.__lfPickStates;
+    if (shown != null && states.at(-1) !== shown) states.push(shown);
+  }).observe(document, {subtree: true, childList: true, attributes: true});
+"""
+
+
+def test_a_widget_first_draws_the_answer_its_page_already_holds(browser, serve):
+    """A page whose first state answer is in hand before a widget's module arrives draws
+    the user's recorded answer in the widget's first draw, rather than the author's
+    starting state and then the user's. Holding the module until the page has applied
+    the answer puts the answer first."""
+    url = serve(
+        leaf_page(
+            "Recorded",
+            '<lf-group id="recorded-question" label="Which colour?">'
+            "<h2>Which colour?</h2>"
+            '<lf-options id="recorded"><lf-option id="recorded-a">Red</lf-option>'
+            '<lf-option id="recorded-b">Blue</lf-option></lf-options></lf-group>',
+        )
+    )
+    append_command(
+        serve.page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "recorded",
+            "verb": "choose",
+            "detail": {"value": ["recorded-b"]},
+            "answered": True,
+        },
+    )
+    page = browser.new_page()
+    page.add_init_script(RECORDED_PICK_STATES)
+    with hold_routes(page, "**/widgets/lf-options.js") as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the widget's module")
+        page.wait_for_function("() => document.body.hasAttribute('data-lf-reading')")
+    wait_until_ready(page)
+    expect(page.locator("#recorded-b .lf-pick")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    assert page.evaluate("() => window.__lfPickStates") == ["true"]
+
+
 def test_on_me_claims_nothing_before_the_first_replay(browser, serve):
     """Chrome may not publish stale questions before the log has answered.
 

@@ -76,6 +76,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from leaf.base.findings import Finding, note
+from leaf.base.leases import end_if_terminated
 from leaf.base.page_memory import memo
 from leaf.source.page_inputs import outside_inputs, page_input, page_roots
 
@@ -152,6 +153,7 @@ def wait(marks: Iterable[tuple[FileChanges, int]], timeout: float | None) -> boo
     from, has heard a change since or was closed, or may have changed unheard
     (`_unheard`), waiting up to `timeout` for one. They share their process's
     observer, so one wait covers them all."""
+    end_if_terminated()
     marks = list(marks)
     native = marks[0][0].native
     look = _unheard(marks) and (timeout is None or timeout > REFUSED_LOOK_S)

@@ -31,7 +31,6 @@ from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import session_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.leases import (
-    end_if_terminated,
     release_lease,
     take_wait_lease,
     waiter_lease_path,
@@ -313,9 +312,6 @@ class Watch:
             if self.reading() != before:
                 return True
             remaining = deadline - time.monotonic()
-            # A stop whose raise a finalizer discarded ends the watch here, since
-            # nothing would interrupt the wait (`release_on_termination`).
-            end_if_terminated()
             if remaining <= 0 or not self.changes.wait(generation, remaining):
                 return False
             # Native APIs may coalesce diagnostics with their parent directory,
@@ -611,11 +607,14 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         cannot prove that a later one will run, so it never delegates its input
         to the next hook. The native between-turn watch owns hook wakes, and a
         wait it has superseded prints nothing, since that watch carries the input.
-        The delivery carries what the wait noted before it (`with_held`).
+        The delivery carries what the wait noted before it (`with_held`). Where no hook
+        records the turn that the wait's end opens, the wait records the wake.
         """
         if not watch.holds():
             return False
         write_json_line(with_held(delivery_record(reading, harness)))
+        if harness and harness.hooks_silent():
+            note_woken(harness.session)
         return True
 
     opened = False
@@ -732,9 +731,10 @@ class WatchGate:
         )
 
 
-# How often a watch wakes the session for input that never enters its conversation. Each
-# wake opens a turn, which the user pays for. After the last, the input waits for the
-# next prompt or for newer input.
+# How often the session is woken for input that never enters its conversation before a
+# watch stops, the page server's nudges included (`wake.wake_page`). Each wake opens a
+# turn, which the user pays for. After the last, the input waits for the next prompt or
+# for newer input.
 MAX_INPUT_WAKES = 2
 
 

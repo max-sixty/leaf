@@ -219,9 +219,11 @@ A nudge is a message to a session that nothing is watching (`agents/wake.py`). L
 sends one only once something saw the session's turn end, since a turn it merely stopped
 believing in may be in the middle of a long step. It sends one when input arrives that
 nothing else will carry, when an interrupt, which runs no hook, leaves input behind, or,
-on a harness with no watch, when a turn ends with something still owed. It sends at most
-one for each ending of a turn, across all the session's pages. A nudge that fails after
-it was sent is retried with a growing delay and then given up.
+on a harness with no watch, when a turn ends with something still owed. It sends one
+for each ending of a turn, across all the session's pages. A wake that opened no turn of
+Leaf's, as where its hooks fail, isn't used up: once the harness says the session has
+gone idle again, input that has had no wake of its own may wake it, on any of its pages.
+A nudge that fails after it was sent is retried with a growing delay and then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
 out. It also needs one where the user interrupted the turn in which the session claimed

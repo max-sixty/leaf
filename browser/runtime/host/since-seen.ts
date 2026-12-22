@@ -121,7 +121,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }: SinceSeenOptions) =>
       // in flight.
       const arrival = createStateAtom(0, { registry });
       const runTell = yield* FiberHandle.makeRuntime<
-        AtomRegistry.AtomRegistry,
+        AtomRegistry.AtomRegistry | ServerClient,
         never,
         void
       >().pipe(Effect.map(unhandledRunner));

@@ -121,7 +121,11 @@ import {
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { pageFetch } from "../transport/http.js";
-import { ServerClient, type CompletedState } from "../transport/server-client.js";
+import {
+  ServerClient,
+  type CompletedState,
+  type ServerClientService,
+} from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -407,80 +411,88 @@ export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
 });
 // The comparison being loaded, from its fetches to its marks: a reading of the base the
 // user asked for (`selectedBaseAtom`) and of the page as the root has drawn it
-// (`pageSourceDrawn`), observed for the document's life. A press that names a base, or a
-// revision the root draws, reads it again, and the read before it is interrupted, which
-// aborts its fetches and lets go of its rendering hold. A comparison standing keeps its
-// marks until the new reading replaces them (`compare`). A load that fails ends the
-// comparison, so no later revision reads it again. It is an effect atom rather than an
-// `Atom.fn`, since an `Atom.fn` runs again only when written, never when an atom it reads
-// through `get` changes, so a revision could not read it again.
-const comparisonLoad = Atom.make((get) => {
-  const base = get(selectedBaseAtom);
-  if (!base) return Effect.void;
-  const drawn = get(pageSourceDrawn.atom);
-  const failed = (report?: () => void) =>
-    Effect.sync(() => {
-      compare(OFF);
-      report?.();
-    });
-  return Effect.scoped(
-    Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => holdRendering()),
-        (hold, exit) =>
-          Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-      );
-      const loaded = yield* loadBase(base, authoredDocumentEffect);
-      const diff = diffWith(
-        loaded.doc,
-        loaded.baseAuthored,
-        loaded.baseDocument,
-        drawn,
-      );
-      // The card the user had open stays open on the same change as now read.
-      const current = comparisonState.peek();
-      const key =
-        current.phase === "showing" && current.opened && changeKey(current.opened);
-      compare({
-        phase: "showing",
-        base,
-        changes: diff.changes,
-        opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
-        reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
-      });
-      return diff.changes.length;
-    }),
-  ).pipe(
-    Effect.tap((n) =>
+// (`pageSourceDrawn`), mounted for as long as `Versions` stands, with the services its
+// Layer acquired. A press that names a base, or a revision the root draws, reads it
+// again, and the read before it is interrupted, which aborts its fetches and lets go of
+// its rendering hold. A comparison standing keeps its marks until the new reading
+// replaces them (`compare`). A load that fails ends the comparison, so no later revision
+// reads it again. It is an effect atom rather than an `Atom.fn`, since an `Atom.fn` runs
+// again only when written, never when an atom it reads through `get` changes, so a
+// revision could not read it again.
+const comparisonLoad = ({
+  notifications,
+  errors,
+  serverClient,
+}: {
+  notifications: Context.Service.Shape<typeof Notifications>;
+  errors: Context.Service.Shape<typeof Errors>;
+  serverClient: ServerClientService;
+}) =>
+  Atom.make((get) => {
+    const base = get(selectedBaseAtom);
+    if (!base) return Effect.void;
+    const drawn = get(pageSourceDrawn.atom);
+    const failed = (report?: () => void) =>
       Effect.sync(() => {
-        // A notice about the comparison, which the page field's standing words say as it
-        // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
-        // they don't, as on the folded Leaf icon, and while this comparison stands.
-        getService(Notifications).notice(
-          n
-            ? `${counted(n, "change")} since ${base.name}`
-            : `No changes since ${base.name}`,
-          { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+        compare(OFF);
+        report?.();
+      });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* Effect.acquireRelease(
+          Effect.sync(() => holdRendering()),
+          (hold, exit) =>
+            Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
         );
+        const loaded = yield* loadBase(base, authoredDocumentEffect);
+        const diff = diffWith(
+          loaded.doc,
+          loaded.baseAuthored,
+          loaded.baseDocument,
+          drawn,
+        );
+        // The card the user had open stays open on the same change as now read.
+        const current = comparisonState.peek();
+        const key =
+          current.phase === "showing" && current.opened && changeKey(current.opened);
+        compare({
+          phase: "showing",
+          base,
+          changes: diff.changes,
+          opened: diff.changes.find((change) => changeKey(change) === key) ?? null,
+          reading: { marked: diff.marked, paired: diff.paired, words: diff.words },
+        });
+        return diff.changes.length;
       }),
-    ),
-    Effect.asVoid,
-    Effect.catch(() =>
-      failed(() => getService(Errors).raiseError(`${base.name} not loaded`)),
-    ),
-    // The atom runs its effect without the document's Layer, so the report brings it,
-    // and with it the logger that tells the agent (base/effect-runtime.js). The report
-    // comes first, since ending the comparison reads this atom again, which interrupts
-    // this effect.
-    Effect.tapDefect((defect) =>
-      Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
-        Effect.provide(documentRuntime.layer),
-        Effect.andThen(failed()),
+    ).pipe(
+      Effect.provideService(ServerClient, serverClient),
+      Effect.tap((n) =>
+        Effect.sync(() => {
+          // A notice about the comparison, which the page field's standing words say as it
+          // starts ("5 changes since v2", panel/field.ts, `standing`), so it shows where
+          // they don't, as on the folded Leaf icon, and while this comparison stands.
+          notifications.notice(
+            n
+              ? `${counted(n, "change")} since ${base.name}`
+              : `No changes since ${base.name}`,
+            { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
+          );
+        }),
       ),
-    ),
-  );
-});
-documentRuntime.registry.mount(comparisonLoad);
+      Effect.asVoid,
+      Effect.catch(() => failed(() => errors.raiseError(`${base.name} not loaded`))),
+      // The atom runs its effect without the document's Layer, so the report brings it,
+      // and with it the logger that tells the agent (base/effect-runtime.js). The report
+      // comes first, since ending the comparison reads this atom again, which interrupts
+      // this effect.
+      Effect.tapDefect((defect) =>
+        Effect.logError("Version comparison failed", Cause.die(defect)).pipe(
+          Effect.provide(documentRuntime.layer),
+          Effect.andThen(failed()),
+        ),
+      ),
+    );
+  });
 
 // The live elements this revision's source drew (`drawnFrom`), a message's on one of
 // Leaf's surfaces among them.
@@ -786,7 +798,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;
-        const continuity = createVersionContinuity({ host, serverClient, edited });
+        const continuity = createVersionContinuity({
+          host,
+          serverClient,
+          edited,
+          signal: yield* Effect.abortSignal,
+        });
+        yield* Atom.mount(
+          comparisonLoad({ notifications, errors: yield* Errors, serverClient }),
+        );
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
         // whose `<html>` holds that revision's attributes too (`source`), the head's

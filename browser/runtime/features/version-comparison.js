@@ -69,7 +69,6 @@ import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { widgetMetaAtom } from "../state/widget-output.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
 
 
 
@@ -214,7 +213,7 @@ export class VersionLoadError extends Schema.TaggedError
 function baseReading(
   baseRevision        ,
   throughSeq        ,
-)                                                                     {
+)                                                                                   {
   const failed = (cause          ) =>
     new VersionLoadError({
       message: `revision r${baseRevision} not projected`,
@@ -230,7 +229,7 @@ function baseReading(
       catch: failed,
     });
     // The reading is another revision's, so only its server is held to this document's.
-    if (!getService(ServerClient).admitReading(res))
+    if (!(yield* ServerClient).admitReading(res))
       return yield* new LayerRefused({ message: "Leaf changed while comparing" });
     if (!res.ok) return yield* failed();
     return yield* Effect.tryPromise({

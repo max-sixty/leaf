@@ -295,8 +295,10 @@ let pageRegionId: string | null = null;
 // That focus belongs to the same press while it is down (dom/press.js, `pressing`);
 // pointerdown has already named its place.
 const readingInputReaders: Set<(node: Node) => void> = new Set();
-export const onReadingInput = (read: (node: Node) => void) =>
+export const onReadingInput = (read: (node: Node) => void) => {
   readingInputReaders.add(read);
+  return () => readingInputReaders.delete(read);
+};
 const readingInput = (node: Node) => {
   for (const read of readingInputReaders) read(node);
 };

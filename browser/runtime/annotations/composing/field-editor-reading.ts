@@ -8,22 +8,16 @@
  * live preview and the editing commands share this reading through CodeMirror's
  * `reading` StateField and `message` Facet.
  */
+import { ChangeSet, Facet, StateField } from "/vendor/codemirror.esm.js";
 import {
   LEAF,
   markdownWords,
   placedMarkdownTokens,
   isBlockPlacement,
 } from "../../lib/markdown.js";
-import type {
-  ChangeSet,
-  EditorState,
-  Line,
-  Text,
-  Transaction,
-} from "@codemirror/state";
+import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";
 import type { BlockPlacement, PlacedToken } from "../../lib/markdown.js";
-import type * as CodeMirror from "/vendor/codemirror.esm.js";
 
 export type StateTarget = { state: EditorState; dispatch: (tr: Transaction) => void };
 export type PlacedTokens = ReturnType<typeof placedMarkdownTokens>;
@@ -262,30 +256,6 @@ export function eachLine(
   }
 }
 
-// The one edit that turns `was` into `put`, starting at `at` in the document: the run
-// between their longest common prefix and the longest common suffix that doesn't
-// overlap it.
-export function differing(
-  was: string,
-  put: string,
-  at: number = 0,
-): { from: number; to: number; insert: string } {
-  const most = Math.min(was.length, put.length);
-  let head = 0;
-  while (head < most && was[head] === put[head]) head++;
-  let tail = 0;
-  while (
-    tail < most - head &&
-    was[was.length - 1 - tail] === put[put.length - 1 - tail]
-  )
-    tail++;
-  return {
-    from: at + head,
-    to: at + was.length - tail,
-    insert: put.slice(head, put.length - tail),
-  };
-}
-
 // Whether a line, by its number, is blank where it stands: it holds nothing but spaces,
 // tabs and the `>` of the quotes around it, no block opens on it, and no paragraph,
 // heading, table or code block covers it. So a blank line inside code is not blank, nor
@@ -456,387 +426,362 @@ function codeLine(
   };
 }
 
-/** CodeMirror state for the draft's Markdown reading, line/block queries, and the
- * `keeps`/`escapedWhere` edit-preservation check. */
-export function createFieldReading({
-  Facet,
-  StateField,
-  ChangeSet: CmChangeSet,
-}: typeof CodeMirror) {
-  // Whether the field's words read as a message (`field.message()`), or as the Markdown
-  // file a field editing a body in place shows (text-field.js, `file`).
-  const message = Facet.define({ combine: (values) => values.every(Boolean) });
-  // The words as the renderer that will draw them reads them (`read`), in the field's
-  // reading. Taken again when the words change. The preview, Shift+Enter and the joints
-  // read it from the state, where CodeMirror takes a replacement across a line break.
-  const readField = (state: EditorState) => ({
-    placed: read(state, state.facet(message)),
-  });
-  const reading = StateField.define({
-    create: readField,
-    update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
-  });
+// Whether the field's words read as a message (`field.message()`), or as the Markdown
+// file a field editing a body in place shows (text-field.js, `file`).
+export const message = Facet.define({ combine: (values) => values.every(Boolean) });
+// The words as the renderer that will draw them reads them (`read`), in the field's
+// reading. Taken again when the words change. The preview, Shift+Enter and the joints
+// read it from the state, where CodeMirror takes a replacement across a line break.
+const readField = (state: EditorState) => ({
+  placed: read(state, state.facet(message)),
+});
+export const reading = StateField.define({
+  create: readField,
+  update: (value, tr) => (tr.docChanged ? readField(tr.state) : value),
+});
 
-  // Whether a paragraph shows the spaces its source holds, those starting a line
-  // included: a message's own paragraphs do (rendered.css, `.lf-msg-text > p`), and one in
-  // a list item or a quote, or in a file, doesn't.
-  const showsSpaces = (state: EditorState, { type, level }: Token) =>
-    state.facet(message) && type === "paragraph_open" && level === 0;
+// Whether a paragraph shows the spaces its source holds, those starting a line
+// included: a message's own paragraphs do (rendered.css, `.lf-msg-text > p`), and one in
+// a list item or a quote, or in a file, doesn't.
+export const showsSpaces = (state: EditorState, { type, level }: Token) =>
+  state.facet(message) && type === "paragraph_open" && level === 0;
 
-  // What a line holds as the field draws it: the quotes and list items holding it and
-  // where their markers end, the leaf block it stands in and whether that block starts
-  // on it, the innermost marker opening a block that starts on it, and where its shown
-  // words start and end. A line holding only its block's marks, as a fence's does, is
-  // marks, and a line in a container holding nothing past its markers is bare.
-  function lineParts(state: EditorState, line: Line) {
-    const { placed } = state.field(reading);
-    const containers = placed
-      .filter(container)
-      .filter(holding(state.doc, placed, line));
-    const block = placed.find(
-      (c) => LEAF.test(c.token.type) && c.from <= line.from && line.from < c.to,
-    );
-    const markers = opened(line, containers);
-    const code =
-      block && isCode(block.token) ? codeLine(state, block, line, containers) : null;
-    const startsHere = (c: Placement) =>
-      state.doc.lineAt(c.from).number === line.number;
-    const first = Boolean(block && (code ? code.first : startsHere(block)));
-    let own = null as [number, number] | null;
-    const consider = (range: [number, number] | undefined) => {
-      if (range && (!own || range[0] > own[0])) own = range;
-    };
-    const innermost = containers.at(-1);
-    for (const c of containers)
-      if (
-        startsHere(c) ||
-        (block &&
-          startsHere(block) &&
-          c === innermost &&
-          isBlockPlacement(c, "blockquote_open"))
-      )
-        consider(markerOn(c, line));
-    // A heading's `#` opens its line. A setext heading's underline is a line of marks,
-    // the marker that opens the heading though it stands below its words.
-    const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
-    const marked = heading?.markers.find(([a]) => a >= line.from && a <= line.to);
-    if (marked && first) consider(marked);
-    let words = Math.max(markers, own?.[1] ?? line.from);
-    if (!block || !showsSpaces(state, block.token))
-      words += indentation(state.sliceDoc(words, line.to));
-    if (heading && first && !marked) consider(heading.markers[0]);
-    // A task's box opens the words of the item it starts.
-    const box = placed.find(
-      ({ token, from, to }) =>
-        token.type === "html_inline" && from === words && to <= line.to,
-    );
-    if (box && containers.some((c) => item(c) && startsHere(c))) {
-      consider([box.from, box.to]);
-      words = box.to + indentation(state.sliceDoc(box.to, line.to));
-    }
-    if (code) {
-      words = code.words;
-      if (first && block?.token.type === "code_block") {
-        const prefix = carriedLine(containers).slice(1);
-        const codeStart = line.text.startsWith(prefix)
-          ? Math.max(markers, line.from + prefix.length)
-          : markers;
-        if (codeStart < words) consider([codeStart, words]);
-      }
-    }
-    // A hard break's backslash and a heading's closing marks end the line's words.
-    let end = line.to;
-    if (!code) {
-      for (const { token, from } of placed)
-        if (token.type === "hardbreak" && from >= words && from <= line.to)
-          end = Math.min(end, from);
-      const close = first ? heading?.markers[1] : null;
-      if (close && close[0] < close[1] && close[0] >= words)
-        end = Math.min(end, close[0]);
-      end = Math.max(words, end - trailingIndentation(state.sliceDoc(words, end)));
-    }
-    return {
-      line,
-      containers,
-      markers,
-      block,
-      first,
-      own,
-      words,
-      end,
-      code,
-      // A line holding only its block's marks: a fence's, a rule's, a setext underline.
-      marks: Boolean(
-        block &&
-        ((isCode(block.token) && !code) ||
-          block.token.type === "hr" ||
-          (marked && !first)),
-      ),
-      bare: containers.length > 0 && !state.sliceDoc(markers, line.to).trim(),
-    };
-  }
-
-  // The hard break ending the line above `line`, from its backslash, or the spaces
-  // that make one, into `line`. In a file reading, an empty mid-document line below a
-  // line ending in two spaces also counts as a pending hard break when putting a word
-  // on `line` parses those spaces as a hard break ending that paragraph. Rejects a line
-  // whose word would merge into the block below or crowd a non-sibling block below, so
-  // authored trailing spaces above a blank gap stay parted.
-  function hardBreakBefore(state: EditorState, line: Line) {
-    const active = state
-      .field(reading)
-      .placed.find(
-        ({ token, from, to }) =>
-          token.type === "hardbreak" && from < line.from && to >= line.from,
-      );
+// What a line holds as the field draws it: the quotes and list items holding it and
+// where their markers end, the leaf block it stands in and whether that block starts
+// on it, the innermost marker opening a block that starts on it, and where its shown
+// words start and end. A line holding only its block's marks, as a fence's does, is
+// marks, and a line in a container holding nothing past its markers is bare.
+export function lineParts(state: EditorState, line: Line) {
+  const { placed } = state.field(reading);
+  const containers = placed.filter(container).filter(holding(state.doc, placed, line));
+  const block = placed.find(
+    (c) => LEAF.test(c.token.type) && c.from <= line.from && line.from < c.to,
+  );
+  const markers = opened(line, containers);
+  const code =
+    block && isCode(block.token) ? codeLine(state, block, line, containers) : null;
+  const startsHere = (c: Placement) => state.doc.lineAt(c.from).number === line.number;
+  const first = Boolean(block && (code ? code.first : startsHere(block)));
+  let own = null as [number, number] | null;
+  const consider = (range: [number, number] | undefined) => {
+    if (range && (!own || range[0] > own[0])) own = range;
+  };
+  const innermost = containers.at(-1);
+  for (const c of containers)
     if (
-      active ||
-      state.facet(message) ||
-      line.number <= 1 ||
-      line.number >= state.doc.lines ||
-      !/^[ \t>]*$/.test(line.text) ||
-      !state.doc.line(line.number - 1).text.endsWith("  ")
+      startsHere(c) ||
+      (block &&
+        startsHere(block) &&
+        c === innermost &&
+        isBlockPlacement(c, "blockquote_open"))
     )
-      return active;
-    const probed = placedMarkdownTokens(
-      `${state.doc.sliceString(0, line.to)}x${state.doc.sliceString(line.to)}`,
-      false,
-    );
-    const found = probed.find(
-      ({ token, from, to }) =>
-        token.type === "hardbreak" && from < line.from && to >= line.from,
-    );
-    if (!found) return undefined;
-    const para = probed.find(
-      ({ token, from, to }) =>
-        token.type === "paragraph_open" && from <= found.from && to > line.to,
-    );
-    if (!para || para.to > line.to + 2) return undefined;
-    const next = state.doc.line(line.number + 1);
-    if (
-      touchesAbove(probed, next.from + 1, next.to + 1) &&
-      !probed.some(
-        ({ token, from, to }) =>
-          LIST.test(token.type) && from <= found.from && to > next.from + 1,
-      )
-    )
-      return undefined;
-    return found;
+      consider(markerOn(c, line));
+  // A heading's `#` opens its line. A setext heading's underline is a line of marks,
+  // the marker that opens the heading though it stands below its words.
+  const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
+  const marked = heading?.markers.find(([a]) => a >= line.from && a <= line.to);
+  if (marked && first) consider(marked);
+  let words = Math.max(markers, own?.[1] ?? line.from);
+  if (!block || !showsSpaces(state, block.token))
+    words += indentation(state.sliceDoc(words, line.to));
+  if (heading && first && !marked) consider(heading.markers[0]);
+  // A task's box opens the words of the item it starts.
+  const box = placed.find(
+    ({ token, from, to }) =>
+      token.type === "html_inline" && from === words && to <= line.to,
+  );
+  if (box && containers.some((c) => item(c) && startsHere(c))) {
+    consider([box.from, box.to]);
+    words = box.to + indentation(state.sliceDoc(box.to, line.to));
   }
-
-  // The code block, fenced or indented, that the line holding `at` stands in, as the
-  // preview reads the draft, and which of its fence's lines that line is, or null where
-  // no code holds it.
-  function codeAt(state: EditorState, at: number) {
-    const { placed } = state.field(reading);
-    const line = state.doc.lineAt(at);
-    const holds = holding(state.doc, placed, line);
-    const fence = placed.find((c) => isCode(c.token) && holds(c));
-    if (!fence) return null;
-    const markers = fence.markers ?? [];
-    const [opening, closing] = markers.map(([a]) => a >= line.from && a <= line.to);
-    const containers = placed.filter(container).filter(holds);
-    return {
-      line,
-      fence,
-      opening,
-      closing,
-      // No marks close it, and this line is the last it holds.
-      open: markers.length < 2 && line.to + 1 >= fence.to,
-      begin: carriedLine(containers),
-      // The words on a line up to `to`, past its containers' markers.
-      words: (l: Line, to: number = l.to) =>
-        state.sliceDoc(opened(l, containers), to).trim(),
-    };
-  }
-
-  // The lines next to `line`, upward or downward, past those the field shows blank: the
-  // first that holds anything, null at the draft's end, and how many blank lines stand
-  // between.
-  function nextHolding(state: EditorState, line: Line, forward: boolean) {
-    const blank = blankLines(state.doc, state.field(reading).placed);
-    const step = forward ? 1 : -1;
-    let n = line.number + step;
-    while (n >= 1 && n <= state.doc.lines && blank(n)) n += step;
-    const held = n >= 1 && n <= state.doc.lines ? state.doc.line(n) : null;
-    return { held, between: Math.abs(n - line.number) - 1 };
-  }
-
-  // Whether the draft `changes` leave reads as before, apart from what the edit means to
-  // change: the check every edit a key makes at the edge of a line's shown words passes
-  // (`deleteAtEdge`, `escapedWhere`). A key proposes its candidate edits in order, and
-  // the first that passes is made.
-  // - The blocks beside the lines the changes touch read as they did: each block ending
-  //   above the first of them, a list, quote or item as much as a paragraph, keeps its
-  //   kind, depth and lines, and each ending below the last still ends there, of the
-  //   same kind and depth. A block newly ending above or starting below them is allowed
-  //   when it is what is left of a block that started above or ended below those lines,
-  //   as when unwrapping an item or quote paragraph ends or splits its enclosing container
-  //   or Delete joins a paragraph's first line to a heading above.
-  // - The draft shows no character it didn't, except those the user put, `typed`, and
-  //   those they spell, as `©` for `&copy;`.
-  // - It shows each character it showed, except those the changes take from the source
-  //   and don't put back, and except those typing hides, as a `)` typed after
-  //   `[link](url` makes a link of them.
-  // So an edit never turns markup into words, as a hard break left at a paragraph's end
-  // shows as `\`, never takes a word, and never changes a block beyond the lines it
-  // edits, as words that a paragraph above would take in, a `---` that the words above
-  // would make a heading's underline, or two lists that a line between them kept apart.
-  // A block's end past the draft's, where it takes in the word a bare last line is read
-  // as holding (`read`), counts as the draft's end. Characters are counted, not matched
-  // to their places in the source, so an edit that hides one `#` and shows another
-  // passes, as Backspace at `# ▏# T` does.
-  function keeps(state: EditorState, changes: ChangeSet, typed: string = "") {
-    const doc = changes.apply(state.doc);
-    const source = doc.toString();
-    const inMessage = state.facet(message);
-    let [startA, endA, startB, endB] = [Infinity, -1, Infinity, -1];
-    let [taken, put] = ["", ""];
-    changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
-      [startA, endA] = [Math.min(startA, fromA), Math.max(endA, toA)];
-      [startB, endB] = [Math.min(startB, fromB), Math.max(endB, toB)];
-      taken += state.sliceDoc(fromA, toA);
-      put += inserted.toString();
-    });
-    if (endA < 0) return true;
-    // Each block beside the lines from `from` to `to`, as its kind, depth and end, and
-    // its start where it starts outside them: those ending above, those starting below,
-    // and those starting above or ending below while reaching into the edited lines.
-    const beside = (
-      placed: Placement[],
-      text: Text,
-      from: number,
-      to: number,
-      place: (at: number) => number,
-    ) => {
-      const [first, last] = [text.lineAt(from).from, text.lineAt(to).to];
-      const blank = blankLines(text, placed);
-      const above: string[] = [];
-      const starts: string[] = [];
-      const below: string[] = [];
-      const ends: string[] = [];
-      for (const { token, from: a, to } of placed) {
-        if (!(LEAF.test(token.type) || CONTAINER.test(token.type)) || a >= text.length)
-          continue;
-        // A list or quote ends at its last line that holds anything, though the parser
-        // gives it the blank lines after (including blank lines inside outer quotes).
-        let b = Math.min(to, text.length);
-        while (b > a + 1 && blank(text.lineAt(b - 1).number))
-          b = text.lineAt(b - 1).from;
-        const kind = `${token.type} ${token.level} ${place(b)}`;
-        if (b <= first) above.push(`${kind} ${a}`);
-        else if (b > last + 1 && a > last) below.push(`${kind} ${place(a)}`);
-        else {
-          if (a < first) starts.push(`${token.type} ${token.level} ${a}`);
-          if (b > last + 1) ends.push(kind);
-        }
-      }
-      return { above, starts, below, ends };
-    };
-    const was = beside(state.field(reading).placed, state.doc, startA, endA, (at) =>
-      at > endA ? changes.mapPos(at) : at,
-    );
-    const is = beside(readSource(source, inMessage), doc, startB, endB, (at) => at);
-    const take = (list: string[], entry: string) => {
-      const at = list.indexOf(entry);
-      return at >= 0 && list.splice(at, 1).length > 0;
-    };
-    // A block ending above that didn't before is what is left of one that started there,
-    // as when removing an item or quote marker ends or splits its enclosing container.
-    for (const entry of is.above) {
-      const [type, level, , start] = entry.split(" ");
-      if (!take(was.above, entry) && !take(was.starts, `${type} ${level} ${start}`))
-        return false;
+  if (code) {
+    words = code.words;
+    if (first && block?.token.type === "code_block") {
+      const prefix = carriedLine(containers).slice(1);
+      const codeStart = line.text.startsWith(prefix)
+        ? Math.max(markers, line.from + prefix.length)
+        : markers;
+      if (codeStart < words) consider([codeStart, words]);
     }
-    // A block starting below that didn't is what is left of one that ended there.
-    for (const entry of is.below)
-      if (
-        !take(was.below, entry) &&
-        !take(was.ends, entry.slice(0, entry.lastIndexOf(" ")))
-      )
-        return false;
-    // Joining a plain paragraph back into a list item above can reunite that list with
-    // a matching list immediately below (`was.below`), keeping every item below intact.
-    const takeBelow = (kind: string) => {
-      const at = was.below.findIndex((e) => e.slice(0, e.lastIndexOf(" ")) === kind);
-      return at >= 0 && was.below.splice(at, 1).length > 0;
-    };
-    for (const entry of is.ends)
-      if (
-        !take(was.ends, entry) &&
-        !(LIST.test(entry.split(" ")[0] ?? "") && takeBelow(entry))
-      )
-        return false;
-    if (was.above.length || was.below.length || was.ends.length) return false;
-    const before = shownCharacters(state.doc.toString(), inMessage);
-    const after = shownCharacters(source, inMessage);
-    // The characters of source text and those it shows, as `©` for `&copy;`.
-    const spelled = (text: string) => {
-      const counts = counted(text);
-      for (const [ch, n] of counted(markdownWords(text, inMessage)))
-        counts.set(ch, Math.max(n, counts.get(ch) ?? 0));
-      return counts;
-    };
-    const own = spelled(typed);
-    // The word a bare last line is read as holding (`read`) can hide words the draft
-    // itself shows, as a message's fence shows its one word as code until code follows
-    // it, so a character counts as gained only where the draft as written didn't show it.
-    let written: Map<string, number> | undefined;
-    for (const [ch, n] of after) {
-      if (n - (before.get(ch) ?? 0) <= (own.get(ch) ?? 0)) continue;
-      written ??= counted(markdownWords(state.doc.toString(), inMessage));
-      if (n - (written.get(ch) ?? 0) > (own.get(ch) ?? 0)) return false;
-    }
-    if (typed) return true;
-    const gone = spelled(taken);
-    const added = counted(put);
-    for (const [ch, n] of before)
-      if (
-        n - (after.get(ch) ?? 0) >
-        Math.max(0, (gone.get(ch) ?? 0) - (added.get(ch) ?? 0))
-      )
-        return false;
-    return true;
   }
-
-  // `changes`, or the same with a backslash before the first mark of the words that
-  // start at `start` in the changed draft, whichever the draft reads as before under
-  // (`keeps`, with `typed`) and `means` holds of, read whole, with where the backslash
-  // goes in the changed draft; null where neither is. The backslash goes before the
-  // mark of the block the words would open, as the `.` of `1.` or the `|` of a table's
-  // row.
-  function escapedWhere(
-    state: EditorState,
-    changes: ChangeSet,
-    start: number,
-    typed: string = "",
-    means: (placed: Placement[], changes: ChangeSet) => boolean = () => true,
-  ): { changes: ChangeSet; escape: number | null } | null {
-    const holds = (c: ChangeSet) =>
-      means(readSource(c.apply(state.doc).toString(), state.facet(message)), c) &&
-      keeps(state, c, typed);
-    if (holds(changes)) return { changes, escape: null };
-    const doc = changes.apply(state.doc);
-    const mark = firstMark(doc.sliceString(start, doc.lineAt(start).to));
-    if (mark === null) return null;
-    const escaped = changes.compose(
-      CmChangeSet.of({ from: start + mark, insert: "\\" }, changes.newLength),
-    );
-    return holds(escaped) ? { changes: escaped, escape: start + mark } : null;
+  // A hard break's backslash and a heading's closing marks end the line's words.
+  let end = line.to;
+  if (!code) {
+    for (const { token, from } of placed)
+      if (token.type === "hardbreak" && from >= words && from <= line.to)
+        end = Math.min(end, from);
+    const close = first ? heading?.markers[1] : null;
+    if (close && close[0] < close[1] && close[0] >= words)
+      end = Math.min(end, close[0]);
+    end = Math.max(words, end - trailingIndentation(state.sliceDoc(words, end)));
   }
-
   return {
-    message,
-    reading,
-    showsSpaces,
-    lineParts,
-    hardBreakBefore,
-    codeAt,
-    nextHolding,
-    keeps,
-    escapedWhere,
+    line,
+    containers,
+    markers,
+    block,
+    first,
+    own,
+    words,
+    end,
+    code,
+    // A line holding only its block's marks: a fence's, a rule's, a setext underline.
+    marks: Boolean(
+      block &&
+      ((isCode(block.token) && !code) ||
+        block.token.type === "hr" ||
+        (marked && !first)),
+    ),
+    bare: containers.length > 0 && !state.sliceDoc(markers, line.to).trim(),
   };
 }
 
-export type FieldReading = ReturnType<typeof createFieldReading>;
-export type LineParts = ReturnType<FieldReading["lineParts"]>;
+// The hard break ending the line above `line`, from its backslash, or the spaces
+// that make one, into `line`. In a file reading, an empty mid-document line below a
+// line ending in two spaces also counts as a pending hard break when putting a word
+// on `line` parses those spaces as a hard break ending that paragraph. Rejects a line
+// whose word would merge into the block below or crowd a non-sibling block below, so
+// authored trailing spaces above a blank gap stay parted.
+export function hardBreakBefore(state: EditorState, line: Line) {
+  const active = state
+    .field(reading)
+    .placed.find(
+      ({ token, from, to }) =>
+        token.type === "hardbreak" && from < line.from && to >= line.from,
+    );
+  if (
+    active ||
+    state.facet(message) ||
+    line.number <= 1 ||
+    line.number >= state.doc.lines ||
+    !/^[ \t>]*$/.test(line.text) ||
+    !state.doc.line(line.number - 1).text.endsWith("  ")
+  )
+    return active;
+  const probed = placedMarkdownTokens(
+    `${state.doc.sliceString(0, line.to)}x${state.doc.sliceString(line.to)}`,
+    false,
+  );
+  const found = probed.find(
+    ({ token, from, to }) =>
+      token.type === "hardbreak" && from < line.from && to >= line.from,
+  );
+  if (!found) return undefined;
+  const para = probed.find(
+    ({ token, from, to }) =>
+      token.type === "paragraph_open" && from <= found.from && to > line.to,
+  );
+  if (!para || para.to > line.to + 2) return undefined;
+  const next = state.doc.line(line.number + 1);
+  if (
+    touchesAbove(probed, next.from + 1, next.to + 1) &&
+    !probed.some(
+      ({ token, from, to }) =>
+        LIST.test(token.type) && from <= found.from && to > next.from + 1,
+    )
+  )
+    return undefined;
+  return found;
+}
+
+// The code block, fenced or indented, that the line holding `at` stands in, as the
+// preview reads the draft, and which of its fence's lines that line is, or null where
+// no code holds it.
+export function codeAt(state: EditorState, at: number) {
+  const { placed } = state.field(reading);
+  const line = state.doc.lineAt(at);
+  const holds = holding(state.doc, placed, line);
+  const fence = placed.find((c) => isCode(c.token) && holds(c));
+  if (!fence) return null;
+  const markers = fence.markers ?? [];
+  const [opening, closing] = markers.map(([a]) => a >= line.from && a <= line.to);
+  const containers = placed.filter(container).filter(holds);
+  return {
+    line,
+    fence,
+    opening,
+    closing,
+    // No marks close it, and this line is the last it holds.
+    open: markers.length < 2 && line.to + 1 >= fence.to,
+    begin: carriedLine(containers),
+    // The words on a line up to `to`, past its containers' markers.
+    words: (l: Line, to: number = l.to) =>
+      state.sliceDoc(opened(l, containers), to).trim(),
+  };
+}
+
+// The lines next to `line`, upward or downward, past those the field shows blank: the
+// first that holds anything, null at the draft's end, and how many blank lines stand
+// between.
+export function nextHolding(state: EditorState, line: Line, forward: boolean) {
+  const blank = blankLines(state.doc, state.field(reading).placed);
+  const step = forward ? 1 : -1;
+  let n = line.number + step;
+  while (n >= 1 && n <= state.doc.lines && blank(n)) n += step;
+  const held = n >= 1 && n <= state.doc.lines ? state.doc.line(n) : null;
+  return { held, between: Math.abs(n - line.number) - 1 };
+}
+
+// Whether the draft `changes` leave reads as before, apart from what the edit means to
+// change: the check every edit a key makes at the edge of a line's shown words passes
+// (`deleteAtEdge`, `escapedWhere`). A key proposes its candidate edits in order, and
+// the first that passes is made.
+// - The blocks beside the lines the changes touch read as they did: each block ending
+//   above the first of them, a list, quote or item as much as a paragraph, keeps its
+//   kind, depth and lines, and each ending below the last still ends there, of the
+//   same kind and depth. A block newly ending above or starting below them is allowed
+//   when it is what is left of a block that started above or ended below those lines,
+//   as when unwrapping an item or quote paragraph ends or splits its enclosing container
+//   or Delete joins a paragraph's first line to a heading above.
+// - The draft shows no character it didn't, except those the user put, `typed`, and
+//   those they spell, as `©` for `&copy;`.
+// - It shows each character it showed, except those the changes take from the source
+//   and don't put back, and except those typing hides, as a `)` typed after
+//   `[link](url` makes a link of them.
+// So an edit never turns markup into words, as a hard break left at a paragraph's end
+// shows as `\`, never takes a word, and never changes a block beyond the lines it
+// edits, as words that a paragraph above would take in, a `---` that the words above
+// would make a heading's underline, or two lists that a line between them kept apart.
+// A block's end past the draft's, where it takes in the word a bare last line is read
+// as holding (`read`), counts as the draft's end. Characters are counted, not matched
+// to their places in the source, so an edit that hides one `#` and shows another
+// passes, as Backspace at `# ▏# T` does.
+export function keeps(state: EditorState, changes: ChangeSet, typed: string = "") {
+  const doc = changes.apply(state.doc);
+  const source = doc.toString();
+  const inMessage = state.facet(message);
+  let [startA, endA, startB, endB] = [Infinity, -1, Infinity, -1];
+  let [taken, put] = ["", ""];
+  changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+    [startA, endA] = [Math.min(startA, fromA), Math.max(endA, toA)];
+    [startB, endB] = [Math.min(startB, fromB), Math.max(endB, toB)];
+    taken += state.sliceDoc(fromA, toA);
+    put += inserted.toString();
+  });
+  if (endA < 0) return true;
+  // Each block beside the lines from `from` to `to`, as its kind, depth and end, and
+  // its start where it starts outside them: those ending above, those starting below,
+  // and those starting above or ending below while reaching into the edited lines.
+  const beside = (
+    placed: Placement[],
+    text: Text,
+    from: number,
+    to: number,
+    place: (at: number) => number,
+  ) => {
+    const [first, last] = [text.lineAt(from).from, text.lineAt(to).to];
+    const blank = blankLines(text, placed);
+    const above: string[] = [];
+    const starts: string[] = [];
+    const below: string[] = [];
+    const ends: string[] = [];
+    for (const { token, from: a, to } of placed) {
+      if (!(LEAF.test(token.type) || CONTAINER.test(token.type)) || a >= text.length)
+        continue;
+      // A list or quote ends at its last line that holds anything, though the parser
+      // gives it the blank lines after (including blank lines inside outer quotes).
+      let b = Math.min(to, text.length);
+      while (b > a + 1 && blank(text.lineAt(b - 1).number)) b = text.lineAt(b - 1).from;
+      const kind = `${token.type} ${token.level} ${place(b)}`;
+      if (b <= first) above.push(`${kind} ${a}`);
+      else if (b > last + 1 && a > last) below.push(`${kind} ${place(a)}`);
+      else {
+        if (a < first) starts.push(`${token.type} ${token.level} ${a}`);
+        if (b > last + 1) ends.push(kind);
+      }
+    }
+    return { above, starts, below, ends };
+  };
+  const was = beside(state.field(reading).placed, state.doc, startA, endA, (at) =>
+    at > endA ? changes.mapPos(at) : at,
+  );
+  const is = beside(readSource(source, inMessage), doc, startB, endB, (at) => at);
+  const take = (list: string[], entry: string) => {
+    const at = list.indexOf(entry);
+    return at >= 0 && list.splice(at, 1).length > 0;
+  };
+  // A block ending above that didn't before is what is left of one that started there,
+  // as when removing an item or quote marker ends or splits its enclosing container.
+  for (const entry of is.above) {
+    const [type, level, , start] = entry.split(" ");
+    if (!take(was.above, entry) && !take(was.starts, `${type} ${level} ${start}`))
+      return false;
+  }
+  // A block starting below that didn't is what is left of one that ended there.
+  for (const entry of is.below)
+    if (
+      !take(was.below, entry) &&
+      !take(was.ends, entry.slice(0, entry.lastIndexOf(" ")))
+    )
+      return false;
+  // Joining a plain paragraph back into a list item above can reunite that list with
+  // a matching list immediately below (`was.below`), keeping every item below intact.
+  const takeBelow = (kind: string) => {
+    const at = was.below.findIndex((e) => e.slice(0, e.lastIndexOf(" ")) === kind);
+    return at >= 0 && was.below.splice(at, 1).length > 0;
+  };
+  for (const entry of is.ends)
+    if (
+      !take(was.ends, entry) &&
+      !(LIST.test(entry.split(" ")[0] ?? "") && takeBelow(entry))
+    )
+      return false;
+  if (was.above.length || was.below.length || was.ends.length) return false;
+  const before = shownCharacters(state.doc.toString(), inMessage);
+  const after = shownCharacters(source, inMessage);
+  // The characters of source text and those it shows, as `©` for `&copy;`.
+  const spelled = (text: string) => {
+    const counts = counted(text);
+    for (const [ch, n] of counted(markdownWords(text, inMessage)))
+      counts.set(ch, Math.max(n, counts.get(ch) ?? 0));
+    return counts;
+  };
+  const own = spelled(typed);
+  // The word a bare last line is read as holding (`read`) can hide words the draft
+  // itself shows, as a message's fence shows its one word as code until code follows
+  // it, so a character counts as gained only where the draft as written didn't show it.
+  let written: Map<string, number> | undefined;
+  for (const [ch, n] of after) {
+    if (n - (before.get(ch) ?? 0) <= (own.get(ch) ?? 0)) continue;
+    written ??= counted(markdownWords(state.doc.toString(), inMessage));
+    if (n - (written.get(ch) ?? 0) > (own.get(ch) ?? 0)) return false;
+  }
+  if (typed) return true;
+  const gone = spelled(taken);
+  const added = counted(put);
+  for (const [ch, n] of before)
+    if (
+      n - (after.get(ch) ?? 0) >
+      Math.max(0, (gone.get(ch) ?? 0) - (added.get(ch) ?? 0))
+    )
+      return false;
+  return true;
+}
+
+// `changes`, or the same with a backslash before the first mark of the words that
+// start at `start` in the changed draft, whichever the draft reads as before under
+// (`keeps`, with `typed`) and `means` holds of, read whole, with where the backslash
+// goes in the changed draft; null where neither is. The backslash goes before the
+// mark of the block the words would open, as the `.` of `1.` or the `|` of a table's
+// row.
+export function escapedWhere(
+  state: EditorState,
+  changes: ChangeSet,
+  start: number,
+  typed: string = "",
+  means: (placed: Placement[], changes: ChangeSet) => boolean = () => true,
+): { changes: ChangeSet; escape: number | null } | null {
+  const holds = (c: ChangeSet) =>
+    means(readSource(c.apply(state.doc).toString(), state.facet(message)), c) &&
+    keeps(state, c, typed);
+  if (holds(changes)) return { changes, escape: null };
+  const doc = changes.apply(state.doc);
+  const mark = firstMark(doc.sliceString(start, doc.lineAt(start).to));
+  if (mark === null) return null;
+  const escaped = changes.compose(
+    ChangeSet.of({ from: start + mark, insert: "\\" }, changes.newLength),
+  );
+  return holds(escaped) ? { changes: escaped, escape: start + mark } : null;
+}
+
+export type LineParts = ReturnType<typeof lineParts>;

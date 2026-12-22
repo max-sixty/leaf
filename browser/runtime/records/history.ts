@@ -605,10 +605,6 @@ function passageReading([head, ...rest]: readonly Segment[]) {
 const placesPage = (page: ReadingPlace) =>
   Boolean(page.start) || hasLandmark(page) || rawOffsetFits(page, pageScroller);
 
-// Whether this document is writing an entry itself. The Navigation API fires `navigate`
-// synchronously inside `pushState` and `replaceState`, and those events look like a
-// press on a link to the fragment the page already shows: both are a same-document
-// `replace` or `push` with no hash change. Only the writer can tell them apart.
 let writing = false;
 function write(
   method: "pushState" | "replaceState",
@@ -1137,7 +1133,7 @@ export function mountHistory({
     }
     // A followed link again to the fragment already shown is a `replace` with no hash
     // change, and still a navigation step: its target may have been shut since.
-    if (writing || event.formData || !url.hash) return;
+    if (event.formData || !(hashChange || event.sourceElement)) return;
     const handler = followFragment(url);
     if (!handler) return;
     event.intercept({

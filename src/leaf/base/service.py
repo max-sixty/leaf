@@ -73,6 +73,8 @@ def publish_claim(page_dir: Path, claim: dict) -> dict[Path, bytes]:
     with flocked(claims_lock()):
         locator.parent.mkdir(parents=True, exist_ok=True)
         previous = CLAIM.read(path)
+        if previous is not None and previous["id"] == claim["id"]:
+            claim = {**claim, "ts": previous["ts"]}
         # The locator names the same payload across every acquisition and wake.
         # A symlink appears whole, even before its target exists.
         if not locator.is_symlink():

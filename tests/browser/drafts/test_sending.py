@@ -25,7 +25,6 @@ from render_cases_navigation import (
 )
 from render_harness import (
     EXAMPLE_PACKAGES,
-    FAKE_RECOGNITION,
     LONG_PAGE,
     consume_browser_errors,
     draft_control,
@@ -1477,34 +1476,6 @@ def test_a_comment_logged_under_an_empty_box_on_its_passage_leaves_the_box(
     box = page.locator(".lf-anchored-comment-box-draft leaf-text")
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", "Next")
-
-
-def test_a_reply_logged_as_the_next_is_dictated_leaves_the_microphone_on(
-    held_events, serve
-):
-    """A dictation begun in the box a reply emptied writes the next reply, so logging
-    the first doesn't stop it. It is still the user's writing there, so a press away
-    does."""
-    browser, held = held_events
-    url = serve(LONG_PAGE)
-    root = panel_comment(serve.page_dir, "Which job comes first?")
-    page = open_page(browser, url, init_script=FAKE_RECOGNITION)
-    open_panel_thread(page, root)
-    reply = page.locator(PANEL_REPLY)
-    write(reply, "The first reply.")
-    page.locator(FIELD_SEND).click()
-    holding(page, held, 1, "the first reply")
-    reply.click()
-    page.locator(".lf-fp-field .lf-compose-dictate").click()
-    page.wait_for_function("() => window.lfRecognizers.length === 1")
-
-    held.pop(0).continue_()
-    page.unroute("**/api/event")
-    round_trip(page)
-    aborted = "() => window.lfRecognizers[0].aborted"
-    assert page.evaluate(aborted) is False
-    page.locator("#p3").click()
-    assert page.evaluate(aborted) is True
 
 
 def test_taking_back_a_message_puts_its_words_back_in_its_box(browser, serve):

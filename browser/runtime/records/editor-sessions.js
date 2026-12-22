@@ -36,8 +36,8 @@
    press away from the box ends it, and stops its dictation, except a press within the
    thread whose reply it is, as on the thread's controls and messages, and a drag into or
    out of the box; the draft it writes settling ends it, as a send's acceptance does,
-   though not the send itself, which a refusal may still give back, nor where a dictation
-   has begun the next message since; and its owner ends it, as Resolve does (`end`). Thread
+   though not the send itself, which a refusal may still give back; and its owner ends
+   it, as Resolve does (`end`). Thread
    presentation reads engagement (`engagedAtom`, records/thread/replies.js,
    `replyIsEditing`). */
 import {
@@ -410,12 +410,10 @@ export class EditorSessions extends Context.Service
                 // Settled, not sent: a send masks the words and leaves them the
                 // draft's, since a refusal gives them back.
                 return registry.subscribe(draftAtom(key), (reading) => {
-                  if (reading !== null || draftHasContent(key)) return;
-                  // A dictation that has heard nothing holds none of the settled words: it
-                  // began in the box a send emptied, for the next message.
-                  if (phase(session) !== "idle" && !session.dictation.words) return;
-                  end(key);
-                  cancelDictation(session);
+                  if (reading === null && !draftHasContent(key)) {
+                    end(key);
+                    cancelDictation(session);
+                  }
                 });
               }),
               (stop) =>

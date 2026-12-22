@@ -102,7 +102,6 @@ def test_the_panel_s_rest_carries_between_pages_in_another_site_s_frame(browser,
             if browser.browser_type.name == "firefox":
                 # Firefox logs each cookie it refuses, here the store's unmarked test.
                 consume_browser_errors(page, "Cookie “lf-cookie-kept-")
-            page.close()
 
 
 def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):

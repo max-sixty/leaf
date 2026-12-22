@@ -120,7 +120,9 @@ def action_answers(
     so this reads the word and decides nothing again. A revision that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier revision that arrives after it. The user's
-    next action on the widget says otherwise.
+    next action on the widget says otherwise. An undo's word is worked out from the state
+    it brings back, which may answer the question as it stood before that revision, so
+    one taking back the only action made since leaves the question open.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view
@@ -129,8 +131,9 @@ def action_answers(
     with no word is unanswered, whatever its markup holds."""
     widget_of: dict[str, str] = {}
     said: dict[str, bool] = {}
-    # Element → the newest revision that restated it or an element inside it.
-    floors: dict[str, int] = {}
+    # Element → the newest revision that restated it or an element inside it, and the
+    # actions on it made on that revision or later that no undo has taken back.
+    asked_again: dict[str, tuple[int, set[str]]] = {}
     for event in events:
         kind = event["kind"]
         if (kind == "action" or "restated" in event) and revision is not None:
@@ -141,18 +144,21 @@ def action_answers(
             if event["id"] not in projection.classified:
                 continue
             widget = widget_of[event["id"]] = event["widget"]
+            floor, since = asked_again.get(widget, (0, set()))
+            if current := floor <= event["revision"]:
+                since.add(event["id"])
             if "answered" in event and event["id"] in projection.in_force:
-                said[widget] = event["answered"] and (
-                    floors.get(widget, 0) <= event["revision"]
-                )
+                said[widget] = event["answered"] and current
         elif kind == "undo" and (widget := widget_of.get(event["undoes"])):
+            _, since = asked_again.get(widget, (0, set()))
             if "answered" in event:
-                said[widget] = event["answered"]
+                said[widget] = event["answered"] and since != {event["undoes"]}
+            since.discard(event["undoes"])
         elif "restated" in event:
             for identity in event["restated"]:
                 for element in within.get(identity, (identity,)):
                     said[element] = False
-                    floors[element] = max(floors.get(element, 0), event["revision"])
+                    asked_again[element] = (event["revision"], set())
     return said
 
 

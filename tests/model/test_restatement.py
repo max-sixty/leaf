@@ -256,3 +256,34 @@ def test_a_pick_from_a_tab_on_the_older_version_asks_again():
     )
     assert standing(state, CHOOSE) == ["a"]
     assert asks(state)
+
+
+def test_undoing_the_only_pick_since_a_question_was_asked_again_leaves_it_asked():
+    """The user picked a, a version rewrote b, and the user picked b on it. Undoing that
+    pick brings a back, whose word was worked out on the question the version rewrote,
+    so the question asks again. With a pick of c between them, undoing b brings back an
+    answer to the question as it is now asked. The view of the version before reads
+    neither the rewrite nor what followed it."""
+    documents = {1: group(), 2: group(restated=("b",))}
+    asked_again = [picked("a", answered=True), rewrote("b")]
+    pick_b = {**picked("b", answered=True), "revision": 2}
+    pick_c = {**picked("c", answered=True), "revision": 2}
+
+    events = [*asked_again, pick_b, {"kind": "undo", "undoes": "e3", "answered": True}]
+    only = model.reading(documents, events)
+    assert standing(only, CHOOSE) == ["a"]
+    assert asks(only)
+    before = model.reading(documents, events, view_revision=1)
+    assert standing_model.answered(question(before, 1))
+
+    one_of_two = model.reading(
+        documents,
+        [
+            *asked_again,
+            pick_c,
+            pick_b,
+            {"kind": "undo", "undoes": "e4", "answered": True},
+        ],
+    )
+    assert standing(one_of_two, CHOOSE) == ["c"]
+    assert standing_model.answered(question(one_of_two))

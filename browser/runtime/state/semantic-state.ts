@@ -5,8 +5,8 @@
 
    Each owner a publication leaves behind holds its region of the presentation from the
    publication's step until it has drawn what it now reads, as a seat does
-   (host/widget-seat.js, `makeSeatLayer`) and a package's reader (threads.js,
-   `PrimaryReader`). */
+   (host/widget-seat.js, `makeSeatLayer`) and a package's reader until its view has
+   laid out the threads it tells it of (threads.js, `PrimaryReader`). */
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";

@@ -255,7 +255,10 @@ sheet.replaceSync(`
     block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
     overflow-x: clip; text-overflow: ellipsis; }
-  :host(:not(:state(placeholder-shown))) .lf-field-placeholder { visibility: hidden; }
+  :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
+  .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
+    > .lf-field-placeholder { visibility: hidden; }
+  .lf-field-rest::placeholder { color: transparent; }
   /* The box's own controls at the placeholder's start or end take the pointer where they
      read, so while one stands the placeholder stands over the empty line; the rest of it
      passes the pointer on to the line beneath, as any placeholder does. A box offers one

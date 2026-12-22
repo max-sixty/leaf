@@ -1899,6 +1899,42 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     ] == ["opening"]
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_replaced_primary_reader_hands_on_the_thread_the_user_left_open(
+    engine, request, serve
+):
+    """The reader a revision draws in another's place shows the open thread though the
+    user stands outside it, and their focus stays where it was."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            package_workspace(
+                serve, before_reader='<button id="outside">Outside</button>'
+            )
+        ),
+    )
+    page.get_by_role("button", name="Keep it concise.", exact=True).click()
+    expect(
+        page.locator('#workspace .lf-page-thread[data-lf-thread="opening"]')
+    ).to_be_visible()
+    outside = page.locator("#outside")
+    outside.click()
+    stamp_page(
+        serve.page_dir,
+        (serve.page_dir / "index.html")
+        .read_text()
+        .replace('id="workspace"', 'id="replacement"'),
+        "Replace the reader's owner",
+    )
+    told(page)
+    wait_for_revision(page, 2)
+    replacement = page.locator("#replacement")
+    expect(
+        replacement.locator('.lf-page-thread[data-lf-thread="opening"]')
+    ).to_be_visible()
+    expect(outside).to_be_focused()
+
+
 def test_a_package_readers_part_keeps_its_node_through_admission(browser, serve):
     """A message part a package's reader draws for a turn on its way keeps its node once
     the log admits the turn."""

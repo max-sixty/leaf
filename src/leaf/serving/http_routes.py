@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from starlette.requests import Request
 from starlette.responses import Response
 
 from leaf.base.files import (
@@ -74,7 +73,6 @@ class EventServer(Protocol):
 class RouteEndpoint(Protocol):
     """The per-request endpoint surface page routes read, update, and answer through."""
 
-    request: Request
     server: EventServer
     path: str
     query: dict[str, list[str]]
@@ -133,7 +131,7 @@ class PostRoute:
 
     handler: Callable[..., Response]
     gates: tuple[Callable[[RouteEndpoint], Response | None], ...] = ()
-    decode: Callable[[bytes | None], tuple[Any, str | None]] = parse_posted_json
+    decode: Callable[[bytes | None, str], tuple[Any, str | None]] = parse_posted_json
     events: bool = False
 
     def answer(self, endpoint: RouteEndpoint, arguments: dict[str, str]) -> Response:
@@ -452,13 +450,6 @@ def body_gate(endpoint: RouteEndpoint) -> Response | None:
     return None
 
 
-def same_origin_gate(endpoint: RouteEndpoint) -> Response | None:
-    expected_origin = f"{endpoint.request.url.scheme}://{endpoint.request.url.netloc}"
-    if endpoint.headers.get("Origin") != expected_origin:
-        return endpoint.refuse("This request requires this page's origin.", 403)
-    return None
-
-
 def _live_page_gate(label: str) -> Callable[[RouteEndpoint], Response | None]:
     def gate(endpoint: RouteEndpoint) -> Response | None:
         if endpoint.parent is not None or not endpoint.source.writable:
@@ -616,7 +607,7 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 # Every POST a page answers, by path pattern. A route lists its gates in the
 # order they refuse; its body is already read when the first one runs. File
 # writes are mechanical editing, outside event admission and layer vocabulary,
-# so only the mutable, same-origin page writes them. Bound files stand outside
+# so only the mutable page writes them. Bound files stand outside
 # revisions (`page-storage.md`, `files.json`), so a tab yet to take in the
 # newest revision saves as any other does, and the file revision a save names
 # refuses a stale one. A sample allocates an
@@ -625,12 +616,12 @@ def accept_event_route(endpoint: RouteEndpoint) -> Response:
 POST_ROUTES: Mapping[str, PostRoute] = {
     r"/api/connections/(?P<name>[^/]+)": PostRoute(
         fetch_connection,
-        (connection_gate, same_origin_gate, body_gate),
+        (connection_gate, body_gate),
     ),
-    "/api/llm": PostRoute(generate_llm, (llm_gate, same_origin_gate, body_gate)),
+    "/api/llm": PostRoute(generate_llm, (llm_gate, body_gate)),
     r"/api/files/(?P<name>[^/]+)": PostRoute(
         save_file_route,
-        (writable_gate, same_origin_gate, body_gate),
+        (writable_gate, body_gate),
     ),
     "/api/reader": PostRoute(observe_reader_route, (body_gate,)),
     "/api/draft": PostRoute(write_draft_route, (writable_gate, body_gate)),

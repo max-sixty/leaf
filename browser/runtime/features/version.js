@@ -73,6 +73,7 @@ import { typing } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -784,7 +785,8 @@ export class Versions extends Context.Service                           ()(
         const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
-        const continuity = createVersionContinuity({ host, serverClient });
+        const { edited } = yield* UserInputs;
+        const continuity = createVersionContinuity({ host, serverClient, edited });
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
         // whose `<html>` holds that revision's attributes too (`source`), the head's

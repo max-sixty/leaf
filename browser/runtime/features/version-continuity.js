@@ -39,7 +39,6 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
-import { UserInputs } from "../dom/user-inputs.js";
 import {
   afterSettling,
   observePreparations,
@@ -132,7 +131,6 @@ import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
 
 
-import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
@@ -149,7 +147,10 @@ import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 export function createVersionContinuity({
   host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
   serverClient,
+  edited,
 }
+
+
 
 
  ) {
@@ -1102,7 +1103,6 @@ export function createVersionContinuity({
         "id" in record ? elementById(record.id, pageDocument()) : null,
       ]),
     );
-    const { edited } = getService(UserInputs);
     const unchanged = (records                                       ) =>
       records.filter(
         (record) =>

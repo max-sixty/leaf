@@ -39,7 +39,6 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
-import { UserInputs } from "../dom/user-inputs.js";
 import {
   afterSettling,
   observePreparations,
@@ -132,7 +131,6 @@ import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
 import type { ServerClientService } from "../transport/server-client.js";
 import type { RevisionHostService } from "./version.js";
-import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
@@ -149,9 +147,12 @@ type Controls = readonly (CarryRecord | TypedWords)[];
 export function createVersionContinuity({
   host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
   serverClient,
+  edited,
 }: {
   host: RevisionHostService;
   serverClient: ServerClientService;
+  /** Whether the user has changed a control (dom/user-inputs.js, `UserInputs`). */
+  edited: (node: Element) => boolean;
 }) {
   // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
   const savedViews = stateOf(tabValue("lf-view"));
@@ -1102,7 +1103,6 @@ export function createVersionContinuity({
         "id" in record ? elementById(record.id, pageDocument()) : null,
       ]),
     );
-    const { edited } = getService(UserInputs);
     const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
       records.filter(
         (record) =>

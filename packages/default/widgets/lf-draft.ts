@@ -329,7 +329,7 @@ const drawBody = (h: Html.H<DraftMsg>, saved: string, id: string) =>
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
 // - Saved words that change under the open editor, as in a new version of the page, are
-//   taken in where the user hasn't changed them (`mergeSaved`), and where they have, once
+//   taken in but for sentences the user has changed too (`mergeSaved`), and there once
 //   they undo that. An unsent edit opened again, after a reload or a discard taken back,
 //   merges from the words saved then, since the draft store doesn't keep its start.
 // - Closing the editor snapshots `editor.held` into Mount-local `history`; reopening on

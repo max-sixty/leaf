@@ -105,16 +105,20 @@ test("another writer's edits land beside the words the user changed and never on
     joined(without, was.replace("a board", "a new board")),
     was.replace("a board", "a new board"),
   );
+  assert.equal(
+    joined(was.replace("up.", "up by ten."), was.replace("prices go up", "rent stays")),
+    was.replace("prices go up", "rent stays"),
+  );
   assert.equal(joined(`${was} Bye.`, `${was} Jo`), `${was} Jo Bye.`);
   assert.equal(joined(without, without), without);
   assert.equal(joined(`${was} Bye.`, `${was} Bye. Jo`), `${was} Bye. Jo`);
-  const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(" ");
-  const ends = long.replace("word1 ", "").replace("word1490 ", "");
+  const long = Array.from({ length: 1500 }, (_, i) => `Word${i}.`).join(" ");
+  const ends = long.replace("Word1. ", "").replace("Word1490. ", "");
   assert.equal(
     withEdits(
-      long.replace("word700", "mine"),
-      mergeEdits(long, ends, long.replace("word700", "mine")).edits,
+      long.replace("Word700", "mine"),
+      mergeEdits(long, ends, long.replace("Word700", "mine")).edits,
     ),
-    ends.replace("word700", "mine"),
+    ends.replace("Word700", "mine"),
   );
 });

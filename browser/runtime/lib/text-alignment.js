@@ -199,17 +199,24 @@ export const withEdits = (text        , edits                     ) =>
   );
 
 /** Merges into `own`, which began as `was`, what turned `was` into `now`: the `edits` to
- *  make, each at its place in `own`, and `was` with them made. An edit that reaches words
- *  `own` changed too, or adds words `own` added there, is left out of both, so merging
- *  again from the returned `was` makes it once `own` no longer changes those words. */
+ *  make, each at its place in `own`, and `was` with them made. An edit in a sentence `own`
+ *  changed too, since words mixed from two rewrites of one sentence say what neither
+ *  writer meant, or one adding words `own` added there, is left out of both. So merging
+ *  again from the returned `was` makes it once `own` no longer changes that sentence. */
 export function mergeEdits(was        , now        , own        ) {
   const mine = textEdits(was, own);
+  const sentences = [...sentenceUnits.segment(was)].map(({ index, segment }) => ({
+    from: index,
+    to: index + segment.length,
+  }));
+  const changed = sentences.filter(({ from, to }) =>
+    mine.some((edit) => edit.from < to && from < edit.to),
+  );
   const taken = textEdits(was, now).filter(
     ({ from, to, insert }) =>
+      !changed.some((sentence) => sentence.from < to && from < sentence.to) &&
       !mine.some(
-        (edit) =>
-          (edit.from < to && from < edit.to) ||
-          (edit.from <= from && to <= edit.to && edit.insert.includes(insert)),
+        (edit) => edit.from <= from && to <= edit.to && edit.insert.includes(insert),
       ),
   );
   const edits = taken.map(({ from, to, insert })           => {

@@ -202,6 +202,18 @@ function probe(attributes            , value        ) {
   return copy;
 }
 
+// What to write in place of an authored value a field can't hold: its options, or the
+// number its min, max and step turn that one into. A slider given words takes its middle
+// value, which says nothing of them, so only a number is answered with one.
+function holdsInstead({ options, input }       , value      ) {
+  if (options.length) return `; it holds ${options.join(", ")}`;
+  if (!input || typeof value !== "number" || !Number.isFinite(value)) return "";
+  const held = number(probe(input, String(value)));
+  return held === null || held === value
+    ? ""
+    : `; its min, max and step make that ${held}`;
+}
+
 const selection = (
   options                     ,
   picked                                        ,
@@ -551,7 +563,7 @@ function parseFormFromSource(props       )             {
             const value = parseSetting(target, raw);
             if (!holds(target, value))
               throw new Error(
-                `preset ${label} sets ${name} to ${raw}, which it can't hold`,
+                `preset ${label} sets ${name} to ${raw}, which it can't hold${holdsInstead(target, value)}`,
               );
             return [name, value];
           }

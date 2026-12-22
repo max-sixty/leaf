@@ -239,6 +239,9 @@ it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 
+The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
+is, something to look at, and how to install it. Leaving a fact out of them needs no
+reason, and one that some readers will look for goes in the other site pages.
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
 `notes/` holds research the work draws on and plans for designs under way. Work being
 built on a branch keeps its contract in its own code rather than in a note, and a

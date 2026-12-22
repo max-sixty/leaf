@@ -569,11 +569,11 @@ late changes nothing, and the container works from the store the object answers 
 The Durable Object serves each saved response with the headers Python gave it,
 so the browser caches it as it would the live answer, and Back restores a page the
 visitor has acted on from the back/forward cache, as it does a locally served page
-([browser support](../browser/browser-support.md), "Page cache"). File modification
-dates survive restore, including the publication date of an unstamped revision. A deploy keeps every session's records until the page
-protocol or the store's format moves (`worker/src/storage.ts`), and so does
-container replacement. `docs/website.html`, **Private sessions**, owns the
-storage and identity contract.
+(`CACHE_CONTROL` in `src/leaf/serving/http_security.py`). File modification dates
+survive restore, including the publication date of an unstamped revision. A deploy keeps
+every session's records until the page protocol or the store's format moves
+(`worker/src/storage.ts`), and so does container replacement. `docs/website.html`,
+**Private sessions**, owns the storage and identity contract.
 
 The server publishes each page one publication at a time (`Publications`), so the store
 holds at most one staged successor per page. Preparation stores its descriptor
@@ -606,8 +606,8 @@ container. A change of model changes the handler's `HOSTED_MODEL` with the serve
 a Codex release that sends one of the fields the handler refuses fails the deploy's
 agent journey.
 
-One Cloudflare rate limiter, `SOURCE_AGENT_RATE_LIMITER`, allows twenty per minute in
-each Cloudflare location, counted separately for each key: task starts per source
-address, prewarms per source address, and model calls per container. An over-limit
-start gets the `rate_limited` failure answer and an over-limit model call a `429`, and neither
+Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
+allows twenty task starts and twenty prewarms a minute per source address, and
+`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
+the `rate_limited` failure answer and an over-limit model call a `429`, and neither
 reaches OpenAI. There is no site-wide quota.

@@ -1326,7 +1326,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(name, browser, se
     example = RING_EXAMPLE_FILES[name]
     # Serving the path lays in the example's shipped log and message widgets.
     # The chrome's page also carries a passage's thread, which the Page Map lists.
-    anchored = [("triage-lede", "Migration 0041")] if name == RING_CHROME else ()
+    anchored = [("triage-lede", "The next migration")] if name == RING_CHROME else ()
     url = serve(example, comments=2, anchored=anchored)
     if name == RING_CHROME:
         match = re.search(r"/v(\d+)\.html", url)

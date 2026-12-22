@@ -300,7 +300,7 @@
     --lf-radio-group: 1;
     display: inline-flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: stretch;
     gap: 0;
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -312,7 +312,7 @@
     fieldset:has(> label > input[type="radio"]) {
       display: inline-flex;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: stretch;
       gap: 0;
       min-inline-size: 0;
       max-inline-size: 100%;

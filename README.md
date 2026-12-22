@@ -33,98 +33,65 @@ demo agent revises your own copy in about half a minute. The
   </tr>
 </table>
 
-- **What you do on a page goes to the agent session you already have open.** Comment on
-  a sentence or a line of a diff, pick an option, move a card or rewrite a draft. A busy
-  agent gets it between steps, and an idle one wakes. You copy nothing back, and each
-  comment shows when the agent has it.
-- **The agent revises the page while you read it.** Your choices, open threads,
-  half-typed words and reading position stay as they were.
-- **A page is any HTML the agent can write.** Leaf adds widgets such as option cards,
-  charts, diffs, diagrams and sliders, and the agent can write new ones with no build
-  step.
-- **Leaf runs on your machine, alongside your agent.** When you quit the agent, its
-  pages' links stop loading. The pages stay on disk with your comments and choices, for a
-  later session to reopen.
-- **A page has one user**, so comments and choices carry no names. To send a page to
-  someone else, ask the agent to export it as one HTML file.
+- **What you do on a page goes to the agent session you have open.** Comment on a
+  sentence, pick an option or rewrite a draft, and the agent acts on it.
+- **The agent revises the page while you read it**, and keeps your place, your choices
+  and your half-typed words.
+- **A page is any HTML the agent can write**, with widgets for options, charts, diffs and
+  diagrams.
+- **It runs on your machine.** When you quit the agent, a page's link stops loading, and
+  the page stays on disk.
 
 ## Install
 
-Leaf runs on macOS and Linux. WSL 2 is untested, and native Windows can't run it. Pages
-open in Chrome or Edge 132 or later, Safari 26.2 or later, and a current Firefox. Leaf
-needs [uv](https://docs.astral.sh/uv/getting-started/installation/):
-
-```
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-Claude Code 2.1.287 or later:
+Leaf needs macOS or Linux, rather than native Windows, and
+[uv](https://docs.astral.sh/uv/getting-started/installation/). In Claude Code 2.1.287 or
+later:
 
 ```
 /plugin install leaf --marketplace max-sixty/leaf
 ```
 
-Codex:
+<details>
+<summary>Codex</summary>
 
 ```
 codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf
 ```
 
-The next time Codex starts, it asks you to review Leaf's hooks. Choose “Trust all and
-continue”: the hooks hand your comments to the agent while it works, and Codex doesn't
-run them until you do.
+When Codex next starts, choose “Trust all and continue”. Until you do, it doesn't pass
+your comments to the agent.
 
-Antigravity (Desktop App and `agy` CLI):
+</details>
+
+<details>
+<summary>Antigravity (Desktop App and <code>agy</code>)</summary>
 
 ```
 agy plugin install https://github.com/max-sixty/leaf
 ```
 
-Pi (experimental trial):
+</details>
+
+<details>
+<summary>Pi (experimental trial)</summary>
 
 ```
 pi install git:github.com/max-sixty/leaf
 ```
 
+</details>
+
 Then ask: “Use Leaf to write up the options for this change.”
-
-## What Leaf runs, reads and sends
-
-- **Runs**: hooks in every session, at each prompt and between the agent's steps. Like
-  any plugin's hooks, they have your account's permissions and run outside the agent's
-  sandbox. Each open page has a small web server on your computer, and Codex also keeps a
-  Leaf process running. Every page's link carries the same key, so a link to one page
-  opens them all.
-- **Reads**: its own pages, and the agent's session files, for example to tell whether a
-  comment has reached the agent.
-- **Stores**: your pages, in `~/.local/state/leaf`, or in `$XDG_STATE_HOME/leaf` if you
-  set that. A page's folder holds what you send on it and your unsent drafts. For
-  debugging Leaf, it also records which kinds of control you use and when, and leaves out
-  what you type, paste or select. Each time Leaf starts serving a page, it deletes such
-  records older than 14 days. To keep all of them, with everything you type except
-  passwords, put `full_trace = true` in `~/.config/leaf/config.toml`.
-- **Sends**: the plugin sends nothing to Leaf's author, and has no account or telemetry.
-  Your agent's model provider sees pages and comments, and dictation uses your browser's
-  speech service, which in Chrome is Google's.
-- **Costs**: Leaf is free, and adds about 110 tokens to a session without a page. Pages
-  use your agent's plan, and so do
-  [the model calls](https://leaf.page/how-it-works/#harness-forks) that Leaf and a page's
-  widgets make.
-- **Updates**: an install is the `main` branch as it stood that day, with no numbered
-  releases yet. In Claude Code, `claude plugin update leaf@leaf` fetches the newest, and an
-  open session picks it up after `/reload-plugins`. After each update, Codex asks you to
-  trust Leaf's hooks again.
-- **Removing it**: run `/plugin uninstall leaf@leaf` in Claude Code, `codex plugin remove
-  leaf@leaf`, `agy plugin uninstall leaf` or `pi remove git:github.com/max-sixty/leaf`.
-  Then delete the folder that holds your pages.
 
 ## Documentation
 
 - [Using a page](https://leaf.page/using/): comments, threads, what needs you, and
   keyboard shortcuts.
 - [How it works](https://leaf.page/how-it-works/): the exchange between agent and page,
-  and [what each harness supports](https://leaf.page/how-it-works/#harnesses).
+  [what Leaf runs, stores and sends](https://leaf.page/how-it-works/#machine), and
+  [what each harness supports](https://leaf.page/how-it-works/#harnesses).
 - [Extending](https://leaf.page/extending/): themes, packages and widgets of your own.
 - [Principles](skills/leaf/SOUL.md) and the [skill](skills/leaf/SKILL.md) the agent
   follows.

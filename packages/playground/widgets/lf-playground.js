@@ -1272,24 +1272,30 @@ const hearing = (
     },
     { signal },
   );
-  // The second press of a double click or tap on the button lands on what took its place,
-  // and WebKit counts the taps apart.
-  let pressedAt = -Infinity;
-  window.addEventListener(
-    "click",
-    (event) => {
-      const { target, timeStamp, detail } = event;
-      // A key's press has no click count.
-      if (!detail || !(target instanceof Element) || !ours(event)) return;
-      if (target.closest(`[${STANDING}]`)) pressedAt = timeStamp;
-      else if (
-        target.closest(`[${PLACED}] button`) &&
-        timeStamp - pressedAt < DOUBLE_MS
-      )
-        event.stopPropagation();
-    },
-    { capture: true, signal },
-  );
+  // The second press of a double click or tap lands on what took the place of the thing
+  // pressed, Undo for the button or the button for Undo, and WebKit counts the taps apart.
+  // Two presses of a key are the same, where focus follows.
+  let last = { at: -Infinity, sends: false, keyed: false };
+  for (const type of ["mousedown", "click"])
+    window.addEventListener(
+      type,
+      (event) => {
+        const { target, timeStamp } = event;
+        if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
+        const sends = !!target.closest(`[${STANDING}]`);
+        if (!ours(event) || !(sends || target.closest(`[${PLACED}] button`))) return;
+        const keyed = !event.detail;
+        if (
+          sends !== last.sends &&
+          keyed === last.keyed &&
+          timeStamp - last.at < DOUBLE_MS
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        } else if (type === "click") last = { at: timeStamp, sends, keyed };
+      },
+      { capture: true, signal },
+    );
   host.addEventListener(
     "submit",
     (event) => {
@@ -1553,14 +1559,15 @@ const showing = (host             , args          , changes                     
         const placed = !!note?.hasAttribute(PLACED);
         sender = submitsOf(host).find((each) => each.getAttribute(STANDING)) ?? sender;
         const on = document.activeElement;
-        if (placed && note && on === sender) focusDestination(note, "return");
-        else if (wasPlaced && !placed && sender && on === note)
+        const rest = note?.querySelector             (".lf-playground-rest");
+        if (placed && rest && on === sender) focusDestination(rest, "return");
+        else if (wasPlaced && !placed && sender && on?.matches(".lf-playground-rest"))
           focusDestination(sender, "return");
         wasPlaced = placed;
       };
       const follow = (now                , cause        ) => {
         if (cause !== "drop") at = now;
-        else if (sender && at?.matches(".lf-playground-note, .lf-playground-undo"))
+        else if (sender && at?.matches(".lf-playground-rest, .lf-playground-undo"))
           focusDestination(sender, "return");
       };
       // What the page shows of the words and the buttons, read again as either changes.
@@ -2090,6 +2097,24 @@ export const Playground = Html.component({
     // that the page's own `:first-child` would count.
     const boxed = laidOut && forms.finish?.tag === "footer";
     const placed = chosen && !!standing?.button && !answer;
+    // What takes the button's focus as it takes its place: in the row, Undo's own box, since
+    // the words stand on the line under it.
+    const rest = {
+      class: placed ? "lf-playground-rest" : "",
+      attrs: placed
+        ? { tabindex: "-1", role: "group", "aria-label": `✓ Sent to ${agent}` }
+        : {},
+    };
+    const undo =
+      undoable &&
+      actionPress(
+        h,
+        "inline",
+        "lf-playground-undo",
+        undefined,
+        { key: "undo" },
+        (press) => press.on("click", Message.PressedUndo()).children("Undo"),
+      );
     const line =
       interactive && first && (note || boxed)
         ? h.span
@@ -2105,23 +2130,16 @@ export const Playground = Html.component({
                       ? "refused"
                       : "",
               [PLACED]: placed ? "" : undefined,
-              tabindex: placed ? "-1" : undefined,
             })
             .children(
               h.span
-                .class("lf-chrome")
+                .class(["lf-chrome", !boxed && rest.class].filter(Boolean).join(" "))
+                .attrs(boxed ? {} : rest.attrs)
                 .children(
                   h.span.children(note ?? stands),
-                  undoable &&
-                    actionPress(
-                      h,
-                      "inline",
-                      "lf-playground-undo",
-                      undefined,
-                      { key: "undo" },
-                      (press) =>
-                        press.on("click", Message.PressedUndo()).children("Undo"),
-                    ),
+                  boxed && placed
+                    ? h.span.class(rest.class).attrs(rest.attrs).children(undo)
+                    : undo,
                 ),
             )
         : null;

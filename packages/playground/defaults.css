@@ -481,18 +481,19 @@ lf-playground[controls] {
       &[data-lf-playground-note="said"] > .lf-chrome {
         visibility: var(--lf-playground-row-shows, hidden);
       }
-      & .lf-playground-undo {
+      & .lf-playground-rest {
+        display: flex;
+        align-items: center;
         position: absolute;
         position-anchor: --lf-playground-sent;
         position-visibility: always;
         inset: anchor(top) auto auto anchor(left);
         block-size: anchor-size(height);
         visibility: visible;
-
-        &::after {
-          inset: 0;
-          inline-size: auto;
-        }
+      }
+      & .lf-playground-undo::after {
+        inset: 0;
+        inline-size: auto;
       }
     }
   }

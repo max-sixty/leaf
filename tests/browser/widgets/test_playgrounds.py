@@ -2752,7 +2752,7 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
         page.keyboard.press("Enter")
         page.keyboard.press("Enter")
     stands_in()
-    expect(note).to_be_focused()
+    expect(note.locator(".lf-playground-rest")).to_be_focused()
     page.keyboard.press("Tab")
     expect(back).to_be_focused()
     page.reload()
@@ -2784,6 +2784,66 @@ def test_the_note_stands_in_for_the_button_while_the_form_is_sent(
         page.keyboard.press("Enter")
     expect(save).to_be_focused()
     expect(back).to_have_count(0)
+
+
+def test_a_send_in_a_workspace_hands_its_focus_to_undos_place(browser, serve):
+    """The words stand over the sentence there, so the focus stands on what took the
+    button's place, on screen, where a key that does nothing keeps it and Tab goes on to
+    Undo."""
+    page = open_page(browser, serve(named_source("shadow-scale")))
+    resized(page, 1280, 720)
+    page.get_by_role("button", name="Deep").click()
+    page.get_by_role("button", name="Save scale").focus()
+    with sending(page, "the scale"):
+        page.keyboard.press("Enter")
+    rest = page.locator(".lf-playground-rest")
+    expect(rest).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Space")
+    expect(rest).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Undo", exact=True)).to_be_focused()
+
+
+@pytest.mark.parametrize("keyed", [False, True])
+def test_two_presses_on_undo_only_take_the_answer_back(browser, serve, keyed):
+    """The button comes back under the second, by pointer or by key, and doesn't send
+    again. A double click on the button leaves the focus off Undo."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Record",
+                """<h1>Record</h1><lf-playground id="record" label="Record it?"><form>
+<label>Why <input name="why" value="Rain"></label><button id="send">Record my choice</button>
+</form></lf-playground>""",
+            )
+        ),
+    )
+    send, back = page.locator("#send"), page.locator(".lf-playground-undo")
+    # Undo by the other route than the send, whose own second press Undo ignores.
+    with sending(page, "the choice"):
+        if keyed:
+            send.dblclick(position={"x": 100, "y": 10})
+        else:
+            send.press("Enter")
+    round_trip(page)
+    expect(back).not_to_be_focused()
+    with sending(page, "the undo"):
+        if keyed:
+            back.focus()
+            page.keyboard.press("Enter")
+            page.keyboard.press("Enter")
+        else:
+            back.dblclick()
+    round_trip(page)
+    expect(send).to_be_visible()
+    said = [
+        event.get("verb", event["kind"])
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] in ("action", "undo")
+    ]
+    assert said == ["choose", "undo"]
 
 
 def test_a_second_press_at_once_leaves_the_answer_sent(browser, serve):

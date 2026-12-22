@@ -210,6 +210,44 @@ def test_a_revision_keeps_what_a_script_changed_on_the_roots(browser, serve):
     assert page.evaluate(ROOTS) == [again, again]
 
 
+def test_a_section_an_author_names_keeps_what_the_page_s_script_drew(browser, serve):
+    """A page's script holds the elements it found as it started. An author who names a
+    section, and adds one above it, in a later save leaves those elements in place, so
+    the script's sums still stand and still answer the user."""
+    script = """<script>
+      const hours = document.getElementById("hours");
+      const total = document.getElementById("total");
+      const draw = () => {
+        total.textContent = "$" + hours.value / 2;
+      };
+      hours.addEventListener("input", draw);
+      draw();
+    </script>"""
+
+    def revision(opening, words):
+        doc = leaf_page(
+            "Cost",
+            f"""<h1 id="title">Cost</h1>{opening}<h2>{words}</h2>
+              <label>Hours <input id="hours" type="number" value="420"></label>
+              <output id="total"></output></section>""",
+        )
+        assert doc.count("</body>") == 1
+        return doc.replace("</body>", f"{script}</body>")
+
+    page = open_page(browser, live_url(serve(revision("<section>", "Work it out"))))
+    expect(page.locator("#total")).to_have_text("$210")
+    (serve.page_dir / "index.html").write_text(
+        revision(
+            '<section id="short"><p>Go.</p></section><section id="sums">', "The sums"
+        )
+    )
+    told(page)
+    expect(page.locator("#sums h2")).to_have_text("The sums")
+    expect(page.locator("#total")).to_have_text("$210")
+    page.locator("#hours").fill("500")
+    expect(page.locator("#total")).to_have_text("$250")
+
+
 def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     browser, serve
 ):

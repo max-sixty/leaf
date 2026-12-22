@@ -212,7 +212,8 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        assert render_check_model.render_revision(browser, at).failures == []
+        reading = render_check_model.render_revision(browser.unwatched, at)
+    assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
@@ -1225,7 +1226,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 
     expect(lines).to_have_count(3)
     expect(widget.locator(".lf-call-summary")).to_have_text(
-        "1 changed root · 1 added · 0 removed · 2 items"
+        "1 call tree · 1 added · 0 removed · 2 items"
     )
     # The counts are this widget's account of the tree, not words the page holds:
     # data-lf-gen is what keeps them out of the version diff, which parses the base.

@@ -119,6 +119,7 @@ import {
   langForPath,
   onCurrentLocation,
   retainUserIntent,
+  scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
@@ -1479,6 +1480,9 @@ function coordinateExpansions(
 // entry with it.
 const derivations = new WeakMap                                                   ();
 
+const foldedFiles = (shown        , total        ) =>
+  shown === total ? "all files" : "the files shown";
+
 function derive(props           , model           )          {
   const last = derivations.get(model);
   if (last?.props === props) return last.derived;
@@ -1949,9 +1953,21 @@ const runsPast = (part         ) => {
 };
 const PARTS = ".lf-diff-dir, .lf-diff-base";
 
-// What the files' box hears for as long as it stands: find-in-page reveals and lazy
-// path tooltips. What a datum is called and what stands for one not drawn are the
-// module's (`datumLabel`, `standIn`).
+// Scrolls the file a press on its row is about to close to where the row is pinned, so
+// the row stays there. Leaf's `holdPlace` can't: it measures before the closing fold
+// (disclosure.css) shrinks, and lands a stand-in at the reading line.
+const meetRow = (event       ) => {
+  const row = event.target instanceof Element && event.target.closest(".lf-diff-head");
+  const fold = row && row.parentElement;
+  if (!fold) return;
+  const start = fold.getBoundingClientRect().top + fold.clientTop;
+  const past = row.getBoundingClientRect().top - start;
+  if (past > 0) scrollerFor(fold).scrollBy({ top: -past, behavior: "instant" });
+};
+
+// What the files' box hears for as long as it stands: find-in-page reveals, presses on a
+// file's row and lazy path tooltips. What a datum is called and what stands for one not
+// drawn are the module's (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
 // file, which drops them to the page's body: Effect UI keeps only the nodes it still
@@ -1994,6 +2010,7 @@ const Connect = Mount.makeStream(
           );
         };
         body.addEventListener("beforematch", matched);
+        body.addEventListener("click", meetRow);
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
@@ -2032,6 +2049,7 @@ const Connect = Mount.makeStream(
           Effect.sync(() => {
             stopStanding();
             body.removeEventListener("beforematch", matched);
+            body.removeEventListener("click", meetRow);
             body.removeEventListener("pointerenter", entered, true);
           }),
         );
@@ -2701,7 +2719,7 @@ function tools(h   , derived         , query        , review            ) {
           h,
           "symbol",
           "lf-diff-fold-all",
-          `${expand ? "Expand" : "Collapse"} all files`,
+          `${expand ? "Expand" : "Collapse"} ${foldedFiles(shown, total)}`,
           { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
           (press) =>
             press
@@ -3459,7 +3477,11 @@ export const Diff = Html.component({
       const next = $.evolve({
         folds,
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
-      }).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }));
+      }).run(
+        Announce.make({
+          words: `${open ? "Expanded" : "Collapsed"} ${foldedFiles(derived.shown.length, derived.entries.length)}`,
+        }),
+      );
       const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
       return write ? next.run(write) : next;
     },

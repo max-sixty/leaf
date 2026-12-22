@@ -132,7 +132,7 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     over the opening message those words would repeat, read Untitled."""
     url = serve(PANEL_PAGE)
     opening = "Is the workshop room accessible?"
-    pending = "Generating thread name…"
+    pending = "Naming thread…"
     root = panel_comment(serve.page_dir, opening, {"element": "h-how"})
     page = open_page(browser, url)
     marker = page.locator('[data-lf-margin-for="h-how"] .lf-margin-marker')

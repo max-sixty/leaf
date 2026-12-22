@@ -14,25 +14,32 @@ A revision captures the page's content, its own declarations and modules, and th
 selection. So an approved revision keeps what the user wrote and decided, and its look
 comes from the Leaf serving it and may change with that Leaf.
 
-`page init` writes the selection. A new one must compose before anything is written, so
-a refused change, like one that changes nothing, leaves the page and its server as they
-were. A change that goes through restarts the server. The page's own declarations don't
-stop it: if they or the source fail the checks under the new layer, the command says so,
-and the page makes no new revision until they pass. Running `page init` again keeps the
-selection unless `--package` or `--no-packages` replaces it. What the user decided and
-the agent reported never blocks a change. Each records the operation it was admitted
-under (`events.md`, "Admission", `meaning.state`), so one the new layer still accepts
-goes on applying, and any other stays in the log and sets nothing.
+`page init` writes the selection. A new one must be one Leaf can compose, which is
+settled before anything is written, so a refused change, like one that changes nothing,
+leaves the page and its server as they were. A change that goes through restarts the
+server. The page's own declarations don't stop it: if they or the source fail the checks
+under the new layer, the command says so, and the page makes no new revision until they
+pass. Running `page init` again keeps the selection unless `--package` or
+`--no-packages` replaces it. What the user decided and the agent reported never blocks a
+change. Each records the operation it was admitted under (`events.md`, "Admission",
+`meaning.state`), so one the new layer still accepts goes on applying, and any other
+stays in the log and sets nothing.
 
 To read a page's documents, state or instructions, Leaf takes the merged vocabulary
 without validating it. It validates the vocabulary, parses the layer's stylesheets and
 checks what its modules import only where it uses the whole layer: to serve, check,
 export or inspect the page, or to capture a revision that names one of the layer's
-files. A page that selects only packages Leaf ships skips the check of the modules,
-which Leaf's own suite makes. So where a package breaks after `page init`, `page check`
-and `server start` refuse the page and name the repair, and hooks and read-only commands
-go on working. A package that is gone, or whose registry can no longer be read or merged,
-stops those too.
+files. Leaf's own suite checks the packages Leaf ships, so no page command reads what
+their modules import, and `page init` on a selection of those alone reads only their
+vocabulary. So where a package breaks after `page init`, `page check` and `server start`
+refuse the page and name the repair, and hooks and read-only commands go on working
+where nothing they read is broken.
+
+Where a package is gone, or its registry no longer merges or fails what reads it,
+read-only commands stop too. Hooks skip that page and go on with the session's others,
+and the prompt hook tells the agent what broke and how to repair it
+(`transaction.reading_page`). The page's log keeps the user's input, and the first hook
+after the repair hands it over.
 
 ## Page protocol
 
@@ -134,11 +141,13 @@ The runtime has an identity of its own, which covers what a Leaf ships that runs
 open page, bundled packages included (`runtime_selection.py`). The server names it with
 each document and each answer about the page (`Leaf-Runtime`), except on leaf.page,
 where the site's release does that job (`Leaf-Release`). A tab opened before a restart
-under another Leaf rejects the new server's responses and reloads, rather than read a
-newer server's state with older code. A page that failed to start can't do that, so
-`runtime/bootstrap.js` asks the server once a second and reloads the page when the
-server, its layer or the site's release is a new one. If something the page needs didn't
-load, it also reloads once from the same server.
+under another Leaf rejects the new server's state and reloads, rather than read a newer
+server's state with older code. The new server still admits the tab's events,
+unless it composes another layer, whose vocabulary they don't speak, so the reload
+first waits for each to be answered, and for the user to stop typing. A page that
+failed to start can't do that, so `runtime/bootstrap.js` asks the server once a second
+and reloads the page when the server, its layer or the site's release is a new one. If
+something the page needs didn't load, it also reloads once from the same server.
 
 ## Composition stamps
 

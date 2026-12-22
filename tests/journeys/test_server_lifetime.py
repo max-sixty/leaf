@@ -298,6 +298,7 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
             "widget": "d1",
             "verb": "decide",
             "detail": {"decision": "approved"},
+            "facts": {"says": {}, "names": {}, "sent": True},
             "meaning": {
                 "scope": "page",
                 "unit": "d1",

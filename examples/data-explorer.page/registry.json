@@ -1,0 +1,51 @@
+{
+  "lf-planet-explorer": {
+    "description": "Every planet of a `planet-catalogue` source, narrowed by filters that count what each would leave: ranges picked on their histograms, the star's color, how the planet was found and its name. A comment on a row names the planet as its `datum`. One on the planets showing names them by the filters that leave them, such as `size=0.8..1.25&star=red,orange&found=2020..` (a range's open end is left empty), or `all`; `page/planets.js` defines the fields and reads a spelling (`parse`, `read`). A link to `#<id>:<datum>` brings back those filters or that row. What the element holds is the frame that stands while the explorer loads.",
+    "attributes": {
+      "properties": {
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "source"]
+    },
+    "content": "markup",
+    "inputs": {
+      "catalogue": {
+        "contract": "planet-catalogue",
+        "source": "source",
+        "property": "catalogue"
+      }
+    },
+    "example": "<lf-planet-explorer id=\"planets\" source=\"planets\"></lf-planet-explorer>"
+  },
+  "$data": {
+    "contracts": {
+      "planet-catalogue": {
+        "description": "The confirmed planets around other stars whose size, sunlight, distance, orbit and star are all known, nearest first, as `read` from the Encyclopaedia of exoplanetary systems on that day; `known` counts every confirmed planet it held. Each planet is its name; its size in Earth radii; 1 where that size is estimated from its mass, else 0; the sunlight it gets against Earth's; its distance in light-years; its orbit in days; the year it was found; its star's color (0 red, 1 orange, 2 yellow, 3 white, 4 blue); and how it was found (0 it dimmed its star, 1 it tugged its star, 2 timing, 3 a photograph, 4 another way).",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "read": {
+              "type": "string",
+              "format": "date"
+            },
+            "known": {
+              "type": "integer"
+            },
+            "planets": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 9,
+                "maxItems": 9
+              }
+            }
+          },
+          "required": ["read", "known", "planets"],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

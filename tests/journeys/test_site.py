@@ -484,15 +484,15 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     # A captured page widget's import of a public runtime module is bound to the
     # page's release address, as every module it loads from the layer is.
-    film_root = assets / "examples" / "wt-merge"
-    film = manifest["pages"]["/examples/wt-merge"]
-    film_revision = active_revision_directory(site / "examples" / "wt-merge")
-    film_widget = (
-        film_root / film_revision / "page" / "widgets" / "lf-merge-steps.js"
+    explorer_root = assets / "examples" / "data-explorer"
+    explorer = manifest["pages"]["/examples/data-explorer"]
+    explorer_revision = active_revision_directory(site / "examples" / "data-explorer")
+    explorer_widget = (
+        explorer_root / explorer_revision / "page" / "widgets" / "lf-planet-explorer.js"
     ).read_text()
     assert (
-        f'from "{film["assets"]}/{film_revision}/runtime/effect-widget.js"'
-        in film_widget
+        f'from "{explorer["assets"]}/{explorer_revision}/runtime/effect-widget.js"'
+        in explorer_widget
     )
 
     # Public paths remain page-scoped, but repeated immutable payload bytes occupy one
@@ -771,9 +771,10 @@ def test_published_examples_run_their_page_script_and_page_widget(
 
     _, url = served_example("data-explorer")
     page = open_page(browser, url)
-    expect(page.locator(".query-row")).to_have_count(2)
-    page.get_by_role("button", name="Add filter").click()
-    expect(page.locator(".query-row")).to_have_count(3)
+    showing = page.locator("#planets .count strong")
+    expect(showing).to_have_text("5,840")
+    page.locator("#explorer-lede").get_by_role("link", name="Twelve").click()
+    expect(showing).to_have_text("12")
 
 
 def test_published_typed_media_loads_from_its_page(served_example, browser):

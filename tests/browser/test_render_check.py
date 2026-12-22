@@ -4094,8 +4094,8 @@ def test_misplaced_boxes_checks_page_overflow_but_not_an_authored_scroller(
 
 def test_declared_space_names_containing_holders_as_advice(browser, serve):
     """An authored or declared breakout names the containers withholding its tracks.
-    Shared flows, already allocated room, ordinary tables and workspace cells keep
-    their intended containment without a warning."""
+    Shared flows, already allocated room, ordinary tables, code listings and workspace
+    cells keep their intended containment without a warning."""
     source = leaf_page(
         "Contained exhibits",
         """<div class="layout-column">
@@ -4110,6 +4110,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
 +new
 </pre></lf-diff>
             <table id="ordinary-table"><tr><td>Ordinary evidence</td></tr></table>
+            <lf-code id="listing"><pre>return "cedar"</pre></lf-code>
           </div>
           <aside id="framed" class="lf-callout">
             <table id="framed-table" data-width="wide"><tr><td>Framed evidence.</td></tr></table>

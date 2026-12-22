@@ -37,7 +37,9 @@
    - Its words stand in a `<time>`, which its tooltip stands by. The tooltip draws in the
      age's own shadow root, whose boxes the page's sheet dresses by part, and the aim is
      heard on the element itself, which a pointer rests on and Go-to lands on.
-   - It stays inline, and never breaks across two lines. A zero-width no-break
+   - It stays inline, and never breaks across two lines. The kernel's rule on its host
+     keeps its words together (`lf-age` in styles/components/surfaces.css), since its own
+     tree holds no sheet, for the reason given there. A zero-width no-break
      space (U+FEFF) leads the words, in the same text: Firefox selects nothing on a
      double-click of the first word of a shadow tree that stands flush against its
      host's start, and a comment made from that has no passage. A span round the
@@ -80,5 +82,5 @@ const Age = Html.component({
 export const AgeElement = BrowserHost.defineElement("lf-age", Age, {
   props: { datetime: null },
   attributes: { datetime: Schema.String },
-  shadow: { styles: [":host { white-space: nowrap; }"] },
+  shadow: true,
 });

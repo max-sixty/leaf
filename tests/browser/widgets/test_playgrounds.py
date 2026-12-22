@@ -797,20 +797,16 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
     unsent = []
     for ask in DINNER_ASKS:
         fields = page.locator(f"#{ask}-ask input")
-        submit = page.locator(f"#{ask}-ask .lf-playground-submit")
         words = f"Curry for {ask}"
         for field in fields.all():
             field.fill(words)
         if ask in ("sent", "edited", "withdrawn", "restated-sent"):
             with sending(page, "the choice"):
-                submit.click()
+                page.locator(f"#{ask}-ask .lf-playground-submit").click()
         if ask == "edited":
             words = "Pasta instead"
             for field in fields.all():
                 field.fill(words)
-        if ask == "withdrawn":
-            with sending(page, "the withdrawal"):
-                submit.click()
         if ask not in ("sent", "restated-sent"):
             unsent += [f"{ask} by id: {words}", f"{ask} by name: {words}"]
     page.get_by_role("heading", name="Dinners").click()
@@ -827,6 +823,8 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         wait_until_ready(page)
         assert values() == typed
         expect(box).to_have_js_property("value", "")
+    with sending(page, "the withdrawal"):
+        page.locator("#withdrawn-ask .lf-playground-submit").click()
     if arrives == "while away":
         page.goto("about:blank")
         stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")

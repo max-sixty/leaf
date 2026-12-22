@@ -281,6 +281,20 @@ def test_a_url_a_browser_loads_is_re_addressed_however_the_sheet_spells_it(sheet
     assert "/v1/a.png" in rewritten
 
 
+@pytest.mark.parametrize(
+    "sheet",
+    [
+        "@supports (background: url(x.png)) { main { color: red } }",
+        "@layer foo(x) { main { mask: url(x.png); color: red } }",
+    ],
+)
+def test_a_sheet_the_capture_accepts_is_delivered_without_an_unavailable_url(sheet):
+    """An unavailable URL in no declaration, and a layer whose name a browser ignores,
+    leave the sheet deliverable."""
+    assert css_dependencies(sheet, "sheet.css") == ("x.png",)
+    assert "color: red" in rewrite_css(read_css(sheet), lambda url: None)
+
+
 def test_an_unavailable_url_drops_its_declaration_beside_one_the_browser_drops():
     """A sheet the capture accepts may hold a declaration the browser ignores; omitting
     an unavailable URL beside it keeps the rest of the rule instead of failing."""

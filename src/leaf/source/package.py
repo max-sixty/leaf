@@ -89,9 +89,9 @@ class Package:
         """`sheet`'s `CssReading.marked`. `importers` is the chain of sheets importing it."""
         opened = (*importers, path)
         source = self.root / path
-        reading, rules = package_css(self.text(path))
-        if errors := reading.errors(str(source)):
-            raise Refused(str(errors[0]))
+        errors, rules = package_css(self.text(path))
+        if errors:
+            raise Refused(str(errors[0].but(values={"sheet": str(source)})))
         parts = []
         for part in rules:
             if isinstance(part, str):
@@ -242,10 +242,12 @@ def _imports(css: bytes, path: str, root: Path) -> list[str]:
     if b"@import" not in css.lower():
         return []
     found = []
-    for rule in package_css(css.decode(errors="replace"))[1]:
+    _, rules = package_css(css.decode(errors="replace"))
+    for rule in rules:
+        if isinstance(rule, str):
+            continue
         with suppress(Refused):
-            if not isinstance(rule, str):
-                found.append(_beside(path, _import(rule, root / path)[0], root))
+            found.append(_beside(path, _import(rule, root / path)[0], root))
     return found
 
 

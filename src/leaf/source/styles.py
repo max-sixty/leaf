@@ -5,8 +5,9 @@ author wrote it, whichever address delivers it, and `package_css` for one of a
 package's. The reading holds what the sheet loads (`css_dependencies`), what no address
 can deliver in it, what a browser drops from it, and where its URLs stand
 (`CssReading.marked`), so capture, layer composition, delivery and export
-(`rewrite_css`) take it rather than parse the text again. Only a check that walks a
-sheet's rules parses it for itself (`css_stylesheet`).
+(`rewrite_css`) take it rather than parse the text again. Three sheets are parsed more
+than once: one that a check walks the rules of (`css_stylesheet`), one with a syntax
+error to place, and a package's chrome.css, which `layer.chrome_restyle` rewrites.
 
 Each stylesheet is parsed on its own, matching browser EOF recovery. Composition
 serializes that reading before adding wrappers, so a missing delimiter cannot put
@@ -15,7 +16,7 @@ the wrapper or a later sheet inside this sheet's last block, string or comment.
 
 import re
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -254,8 +255,9 @@ class CssReading:
     """What one parse of a stylesheet says, for every address that delivers it.
 
     `text` is the sheet, and `marked` its serialization with a `_MARK` on either side of
-    each URL it loads, which concatenates and nests as the text does. `references` holds
-    each of those URLs as `_css_references` finds it.
+    each URL it loads, which concatenates and nests as the text does. The rest is empty
+    in a sheet Leaf composed (`composed_css`), whose parts were checked as each was read.
+    `references` holds each URL as `_css_references` finds it.
     `invalid` holds each syntax error and `refused` each reference that no address can
     deliver. `advice` holds what delivery carries as written but a browser drops: a url()
     of two values, and, unless the sheet is `invalid` and its later rules misread, each
@@ -301,28 +303,38 @@ def _read_css(source: str, declarations: bool) -> CssReading:
     import tinycss2
 
     nodes = _parse_css(source, declarations)
-    reading = _reading(nodes, source, declarations)
-    if not declarations and (reading.invalid or reading.advice):
+    references, refused, invalid, advice = _mark_urls(nodes, declarations)
+    if not declarations and (invalid or advice):
         # The parser places an unfinished rule at its last token, so a comment after it
         # would move the line a finding names.
-        plain = _reading(tinycss2.parse_stylesheet(source, skip_comments=True), source)
-        reading = replace(reading, invalid=plain.invalid, advice=plain.advice)
-    if reading.invalid or reading.refused or not reading.references:
-        return reading
-    return replace(reading, marked=tinycss2.serialize(nodes))
+        plain = tinycss2.parse_stylesheet(source, skip_comments=True)
+        *_, invalid, advice = _mark_urls(plain)
+    return CssReading(
+        text=source,
+        marked=tinycss2.serialize(nodes)
+        if references and not (invalid or refused)
+        else source.replace(_MARK, "\ufffd"),
+        declarations=declarations,
+        references=references,
+        refused=refused,
+        invalid=invalid,
+        advice=advice,
+        resets=() if invalid or declarations else tuple(_resets(nodes)),
+    )
 
 
 @lru_cache(maxsize=512)
-def package_css(source: str) -> tuple[CssReading, tuple]:
-    """Read a package's sheet, whose comments no page receives, with its `@import` rules
-    interleaved with the `marked` text between them."""
+def package_css(source: str) -> tuple[tuple[Finding, ...], tuple]:
+    """A package's sheet, whose comments no page receives: every syntax error in it, as
+    `CssReading.errors` gives them, and its `@import` rules interleaved with the text
+    between them, marked as `CssReading.marked` is."""
     import tinycss2
 
     nodes = tinycss2.parse_stylesheet(source, skip_comments=True)
-    reading = _reading(nodes, source)
-    if reading.invalid:
-        return reading, tuple(filter(is_import, nodes))
-    return reading, tuple(
+    _, _, invalid, advice = _mark_urls(nodes)
+    if invalid:
+        return invalid, tuple(filter(is_import, nodes))
+    return advice, tuple(
         node if is_import(node) else tinycss2.serialize([node]) for node in nodes
     )
 
@@ -331,31 +343,30 @@ def is_import(node) -> bool:
     return node.type == "at-rule" and node.lower_at_keyword == "import"
 
 
-def _reading(nodes, source: str, declarations: bool = False) -> CssReading:
-    """Read a sheet's parsed nodes, which are this reading's own: each URL they load is
-    marked in place, so where there is one they serialize as `CssReading.marked`."""
+def _mark_urls(nodes, declarations: bool = False) -> tuple:
+    """Mark each URL that a sheet's parsed nodes load, in place, so that they serialize
+    as `CssReading.marked`. Returns its `references`, `refused`, `invalid` and
+    `advice`."""
     found: list[Finding] = []
     errors: list = []
-    references = tuple(_css_references(nodes, found, errors))
+    tokens = list(_css_references(nodes, found, errors))
+    for token in tokens:
+        token.representation = f"{_MARK}{token.representation}{_MARK}"
     invalid = {
         (node.source_line, node.source_column, node.message): _placed(
             "css-syntax", node, message=node.message
         )
         for node in errors
     }
+    advice = [finding for finding in found if not finding.refuses]
     # What a style attribute's list of declarations drops is an error in it.
-    rules = [] if errors or declarations else nodes
-    for token in references:
-        token.representation = f"{_MARK}{token.representation}{_MARK}"
-    return CssReading(
-        source,
-        source.replace(_MARK, "\ufffd"),
-        declarations,
-        tuple(token.value for token in references),
-        tuple(invalid.values()),
+    if not (errors or declarations):
+        advice += _dropped(nodes)
+    return (
+        tuple(token.value for token in tokens),
         tuple(finding for finding in found if finding.refuses),
-        (*(finding for finding in found if not finding.refuses), *_dropped(rules)),
-        tuple(_resets(rules)),
+        tuple(invalid.values()),
+        tuple(advice),
     )
 
 
@@ -496,11 +507,8 @@ def _resets(nodes, layers: tuple[str, ...] = ()) -> Iterator[tuple[int, tuple]]:
 
 def _outer_layer(prelude) -> str:
     """The first part of the name a `@layer` block gives, or nothing where it gives none."""
-    parts = [
-        token.lower_value if token.type == "ident" else token.value
-        for token in _css_meaningful(prelude)
-    ]
-    return "".join(parts).split(".", 1)[0]
+    first = next(iter(_css_meaningful(prelude)), None)
+    return first.lower_value if first is not None and first.type == "ident" else ""
 
 
 def unlayered_resets(

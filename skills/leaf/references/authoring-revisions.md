@@ -4,7 +4,7 @@
 
 The HTML is what you wrote. `leaf page state <page>` lists, by widget, each user action
 still in force, and where the two differ the page shows the user's action. Read it before
-you change a widget the user has acted in:
+you change a widget the user has acted in. It also says:
 
 - `source.live` is false where `index.html` differs from the live revision, and
   `source.error` says why. Reconcile the two by id and content before editing. Where the
@@ -46,7 +46,7 @@ the registry's `$restated`.
 
 ## Make changes easy to find
 
-Mark each significant addition since the user last looked, such as a `.lf-tag` reading
+Mark each large addition since the user last looked, such as a `.lf-tag` reading
 "new" beside a new section's heading, and remove the marks in the next revision.
 
 ## Keep the current page current
@@ -56,8 +56,7 @@ goal: the page is the one you would write now for a reader arriving now. It keep
 only what that reader needs for the current work, however true the rest remains, and
 shows each result on something that still exists. The rest goes, such as a concluded
 run, a superseded section or material about something since removed, or is collapsed
-where the current work still rests on it. Restructuring the page is an ordinary
-revision. Threads and user state follow ids,
+where the current work still rests on it. Threads and user state follow ids,
 so a passage you keep keeps its id wherever it moves, and moving it needs neither a
 suggestion nor `restated`.
 
@@ -67,26 +66,22 @@ anchors", says where the thread goes and how to move it onto the passage's repla
 A work list shows unfinished items. When an item of a plan, backlog or list of
 problems is done, cut it down to its outcome and move it to the finished work,
 collapsed after the open work, such as a `<details>` at the bottom or a separate tab.
-On a long-running page such as an ongoing queue or dashboard, drop older finished
-items from `index.html` once the reader no longer needs them rather than letting
-retired widgets accumulate there; the event log and earlier revisions preserve their
-history, and a summary count on the live page is enough.
+On a long-running page, drop older finished items from `index.html` once the reader no
+longer needs them, leaving a count. The log and earlier revisions keep their history.
 A widget that tracks completion itself, such as a board or task list, keeps its
 members. Keep deferred work in the list with enough context to resume it.
 
-A summary you keep on the page, such as its lede or a tab's summary, says in a
-sentence or two where the work stands now, and leaves each detail to the part of the
-page that shows it. Each time the work moves on, rewrite it from the current state
-rather than adding the news to it.
+A summary you keep on the page says in a sentence or two where the work stands now, and
+leaves each detail to the part of the page that shows it. Each time the work moves on,
+rewrite it from the current state rather than adding the news to it.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.
 Anything the choice sets in motion that hasn't happened yet reads as decided, not
 under way. Keep the result and its evidence in the current reading flow while the reader
 still needs them, and retire the superseded interaction as finished work. Pose anything
-still worth asking as a new decision with new ids. Use `$restated` to ask about the
-decision again.
+still worth asking as a new decision with new ids.
 Keep a section open while the user is still commenting there.
 
 When a revision completes what an open thread discusses, reply there with the result and
-where the page shows it, so the thread doesn't look unanswered.
+where the page shows it.

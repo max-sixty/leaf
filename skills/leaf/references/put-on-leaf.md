@@ -77,6 +77,3 @@ Sending, Undo and coming back after a reload are Leaf's own, and need no trying.
 still be wrong is your `draw`. To see it, open `index.html` from disk with your browser
 script, set `data-lf-playground-chosen` on the element to what a press would send, and take
 it off again. Don't press anything on the served page, where Leaf records it as the user's.
-
-End your turn with the page's URL and anything you need from the user. Their input wakes
-you.

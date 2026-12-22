@@ -121,7 +121,7 @@ def moved_threads(
     thread's place. A reply that has since placed the thread itself, resolving it,
     or taking back the reaction that opened it leaves the move out. `page check` asks for the moves at the active revision,
     and the first reply on a revision (`thread.revision_advice`) for those since
-    the agent's last reply."""
+    the agent's last reply or finished task."""
     pending = {finding.values["thread"]: finding for finding in checked.advice}
     names = thread_names(events)
     placed = {}

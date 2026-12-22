@@ -430,6 +430,18 @@
   );
   const nativeTransition = (record) =>
     record.attributeName === "open" && dialogTransitions.has(record.target);
+  // Resetting a form also resets each `<output>` in it, and Firefox and WebKit write its
+  // words again where they already are its default.
+  const resetting = new Set();
+  const { listen, later } = window.lfWatchPlatform;
+  listen(window, "reset", ({ target }) => {
+    resetting.add(target);
+    later(() => resetting.delete(target));
+  });
+  const nativeReset = ({ target }) => {
+    const element = target instanceof Element ? target : target.parentElement;
+    return resetting.has(element?.closest("output")?.form);
+  };
   const nativeFocusGuard = ({ record, through }) =>
     record.attributeName === "inert" &&
     record.oldValue === null &&
@@ -478,6 +490,7 @@
         valueOf(record) === record.oldValue &&
         !reflected(record) &&
         !nativeTransition(record) &&
+        !nativeReset(record) &&
         !(through.length && putBack(write))
       )
         report(record.attributeName ?? "text", record.target);
@@ -519,7 +532,8 @@
     if (children.size) {
       const readings = batchReadings(records);
       for (const [target, changed] of children)
-        if (restored(target, changed, readings)) report("children", target);
+        if (restored(target, changed, readings) && !nativeReset({ target }))
+          report("children", target);
     }
     judge();
   };

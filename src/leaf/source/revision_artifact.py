@@ -96,7 +96,7 @@ from leaf.source.structure import (
     script_kind,
     splice,
 )
-from leaf.source.styles import css_dependencies, css_drops
+from leaf.source.styles import CssReading, css_dependencies, css_drops, read_css
 
 # The page's own declarations, which a revision captures beside its modules; the
 # layer they compose over is the reading Leaf's.
@@ -165,6 +165,8 @@ class Resource:
 
     content: bytes | Path
     mime: str
+    # The reading of a stylesheet Leaf composed, whose text `content` is.
+    composed: CssReading | None = None
 
     @property
     def data(self) -> bytes:
@@ -173,6 +175,11 @@ class Resource:
             if isinstance(self.content, bytes)
             else self.content.read_bytes()
         )
+
+    @property
+    def css(self) -> CssReading:
+        """The reading of a stylesheet, which delivery and export re-address."""
+        return self.composed or read_css(self.data.decode("utf-8"))
 
     @property
     def size(self) -> int:

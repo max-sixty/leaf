@@ -3,9 +3,10 @@
 Leaf runs in current Chrome, Edge, Firefox and Safari, on phones as well as computers.
 Chrome and Edge need version 132, Firefox 147, and Safari 26 (iOS 26). An older browser
 shows the page to read, under a notice naming these versions, and takes no comments or
-answers. The first section lists the differences someone reading a page may notice. The rest is for whoever changes Leaf: each gap that Leaf
-works around or accepts, and how to tell when a browser has closed it. The file covers
-the gaps found so far, so a feature that isn't here may still differ.
+answers. The first section lists the differences someone reading a page may notice. The
+rest is for whoever changes Leaf: each gap that Leaf works around or accepts, and how to
+tell when a browser has closed it. The file covers the gaps found so far, so a feature
+that isn't here may still differ.
 
 ## Differences you may notice
 
@@ -491,12 +492,10 @@ version worth supporting, take the `?.` off both names.
 `test_a_browser_with_no_navigation_api_answers_comments_and_hears_back` removes the two
 features.
 
-The viewport's
-`interactive-widget=resizes-content`, which keeps the floating panel and an open comment
-box above the on-screen keyboard, arrives in [Safari
+The viewport's `interactive-widget=resizes-content`, which keeps the floating panel and
+an open comment box above the on-screen keyboard, arrives in [Safari
 27.3](https://webkit.org/blog/18661/webkit-features-for-safari-27-3/) (December 14,
-2026). Playwright's Linux
-WebKit logs the unread viewport key as a console error, which
+2026). Playwright's Linux WebKit logs the unread viewport key as a console error, which
 `src/leaf/pages/render_check/scheme.py` drops until Playwright bundles 27.3.
 
 Recheck on iOS 27.3 by opening `examples/catch-up.html`, sending an image from the

@@ -1157,7 +1157,7 @@ function draw(h             , model       , props       ) {
             .class("lf-file-editor-name")
             .pipe(asReadingRegion({ name: "" }))
             .attr("data-lf-said", "")
-            .children(name),
+            .children(name.split("/").flatMap((part, at) => (at ? ["/", h.wbr, part] : part))),
           h.span
             .attrs(offerAttributes("span", "lf-file-editor-status"))
             .attr("title", failure?.message)

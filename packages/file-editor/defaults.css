@@ -66,8 +66,9 @@ lf-file-editor {
   :scope .lf-file-editor-name {
     flex: 1;
     min-width: 0;
-    overflow: auto;
-    white-space: nowrap;
+    max-block-size: 3lh;
+    overflow: hidden auto;
+    overflow-wrap: anywhere;
     font: var(--lf-font-title);
   }
   :scope .lf-file-editor-status {

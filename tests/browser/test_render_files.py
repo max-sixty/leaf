@@ -1020,10 +1020,38 @@ def test_file_editor_adopted_text_starts_undo_history_and_save_retries(
         page.keyboard.press("ControlOrMeta+s")
 
 
+def test_a_file_s_folders_leave_its_own_name_in_view_on_a_phone(
+    browser, serve, tmp_path
+):
+    """Files in one folder are told apart by the open file's name, read whole."""
+    files = {
+        "values": tmp_path / "deploy/receipts-worker/values-production.yaml",
+        "runbook": tmp_path / "docs/runbook.md",
+    }
+    url = serve(
+        leaf_page(
+            "Deploy files",
+            '<lf-file-editor id="config" source="values runbook"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    for binding, file in files.items():
+        file.parent.mkdir(parents=True)
+        file.write_text("replicas: 3\n")
+        bind_file(serve.page_dir, binding, file)
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, live_url(url), context=context)
+    name = page.locator(".lf-file-editor-name")
+    expect(name).to_have_text("deploy/receipts-worker/values-production.yaml")
+    assert name.evaluate(
+        "el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]"
+    ) == [0, 0]
+
+
 def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_path):
-    """The full filename scrolls within its line, leaving the editor its room, and the
-    rows a long line wraps onto hang past its indent, so none reads as a line of its
-    own."""
+    """A filename longer than three lines scrolls within them, leaving the editor its
+    room, and the rows a long line wraps onto hang past its indent, so none reads as a
+    line of its own."""
     file = tmp_path / ("research-notes-" * 16 + ".md")
     file.write_text(
         "Editable on a phone.\n    - "

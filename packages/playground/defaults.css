@@ -396,7 +396,8 @@ lf-playground[controls] {
     }
   }
   /* The buttons fill a line of their own, and keep to their words beside the sentence. */
-  :where(footer > button, .lf-playground-sends > button) {
+  :where(footer > button),
+  :where(.lf-playground-sends > button) {
     flex: 1 1 auto;
     min-inline-size: 0;
     white-space: normal;

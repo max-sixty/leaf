@@ -1598,8 +1598,8 @@ const drawWith = (
   own: ReadonlySet<SourceElement>,
   marks: ReadonlyMap<SourceNode, Record<string, string>>,
   draw: (node: SourceElement) => Drawn,
-  arrange: (nodes: readonly SourceNode[], drawn: Drawn[]) => Drawn[],
-): Drawn[] => {
+  arrange: (nodes: readonly SourceNode[], drawn: Drawn[]) => (Drawn | null)[],
+): (Drawn | null)[] => {
   const holds = (node: SourceNode): boolean =>
     typeof node !== "string" &&
     (own.has(node) || marks.has(node) || node.children.some(holds));
@@ -1977,7 +1977,10 @@ export const Playground = Html.component({
             )
         : null;
     // Leaf's layout keeps the buttons that send together, with their line after them.
-    const arrange = (nodes: readonly SourceNode[], drawn: Drawn[]): Drawn[] => {
+    const arrange = (
+      nodes: readonly SourceNode[],
+      drawn: Drawn[],
+    ): (Drawn | null)[] => {
       if (!interactive || !first) return drawn;
       const sending = (node: SourceNode | undefined) =>
         typeof node !== "string" && !!node && submits.includes(node);

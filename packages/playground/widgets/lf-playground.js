@@ -1598,8 +1598,8 @@ const drawWith = (
   own                            ,
   marks                                                 ,
   draw                                ,
-  arrange                                                           ,
-)          => {
+  arrange                                                                    ,
+)                   => {
   const holds = (node            )          =>
     typeof node !== "string" &&
     (own.has(node) || marks.has(node) || node.children.some(holds));
@@ -1977,7 +1977,10 @@ export const Playground = Html.component({
             )
         : null;
     // Leaf's layout keeps the buttons that send together, with their line after them.
-    const arrange = (nodes                       , drawn         )          => {
+    const arrange = (
+      nodes                       ,
+      drawn         ,
+    )                   => {
       if (!interactive || !first) return drawn;
       const sending = (node                        ) =>
         typeof node !== "string" && !!node && submits.includes(node);

@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>leaf · generative UI for agents</title>
+    <title>leaf · a living page between you and your agent</title>
     <meta
       name="description"
-      content="Generative UI for Claude Code, Codex, and Antigravity. Review plans, make decisions, and follow live work in a page your agent can revise."
+      content="Generative UI for Claude Code, Codex and Antigravity. Your agent gives every plan, review and design an interface of its own, for you to explore, question and decide on."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -36,8 +36,8 @@
         list-style: none;
         padding: 0;
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 20px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 28px 24px;
       }
       .home-examples li {
         margin: 0;
@@ -104,15 +104,14 @@
       <nav class="sitenav" aria-label="Site"></nav>
 
       <header class="hero" id="top">
-        <h1>Generative UI for Agents</h1>
+        <h1>A living page between you and your agent</h1>
         <p class="lf-lede" id="lede">
-          Get an interface shaped around what you’re trying to do. Mark up a plan, drill
-          into a dashboard, review sketches, anything from dozens of widgets, and
-          infinitely extensible—all running locally alongside your agent when you
-          install Leaf.
+          Your agent gives every plan, review and design an interface of its own.
+          Explore it, question any part, decide on the page, and watch the work change
+          in response.
         </p>
         <p class="hero-actions">
-          <a href="#install">Install Leaf</a>
+          <a href="#install">Install Leaf for Claude Code, Codex or Antigravity</a>
         </p>
       </header>
       <lf-toc id="home-contents"></lf-toc>
@@ -124,45 +123,65 @@
           <h2>Ask the agent to edit this page.</h2>
           <p id="try-intro">
             Select any sentence, describe the change you want, and send the comment. A
-            small demo agent will revise your private copy here.
+            small demo agent will revise your own copy here in about half a minute.
+          </p>
+          <p id="try-data">
+            leaf.page keeps your copy, tied to this browser by a cookie, and a log of
+            what you do here for up to seven days. The demo agent uses OpenAI’s models.
           </p>
         </div>
       </section>
 
       <section id="range">
-        <h2>Pages for real work.</h2>
+        <h2>Example pages</h2>
         <ul class="home-examples" id="example-pages">
-          <li id="example-review-a-plan">
-            <a href="/examples/review-a-plan/">
+          <li id="example-notification-playground">
+            <a href="/examples/notification-playground/">
               <img
-                alt="Sandbox implementation plan with nested steps and prior discussion."
+                alt="Two notification designs side by side, with sliders and presets that change both."
                 loading="lazy"
               />
-              <strong>Review a plan</strong>
+              <strong>Try out a design</strong>
               <span
-                >Inspect the planned changes, compare drafts, and settle the last
-                decision.</span
+                >Move the sliders on two notification designs, then send the agent your
+                settings.</span
               >
             </a>
           </li>
           <li id="example-live-progress">
             <a href="/examples/live-progress/">
               <img
-                alt="Release workspace with rollout state, checks, and supporting logs."
+                alt="A release paused at 25% of traffic, with its checks, steps and the decision to roll back or hold."
                 loading="lazy"
               />
               <strong>Follow a release</strong>
-              <span>Keep the current state beside the evidence and next action.</span>
+              <span
+                >See which checks pass while a rollout is paused at 25%, then roll back
+                or hold.</span
+              >
             </a>
           </li>
           <li id="example-pr-walkthrough">
             <a href="/examples/pr-walkthrough/">
               <img
-                alt="Code review with a file tree and commentable diff."
+                alt="A pull request with its findings above and the decision to approve it below."
                 loading="lazy"
               />
               <strong>Review code</strong>
-              <span>Move from the explanation into the exact change.</span>
+              <span
+                >Read the findings on a 46-file pull request, comment on its diff, and
+                approve it.</span
+              >
+            </a>
+          </li>
+          <li id="example-alert-review">
+            <a href="/examples/alert-review/">
+              <img
+                alt="A queue of alerts beside a chart of when one of them fired and three options for it."
+                loading="lazy"
+              />
+              <strong>Decide what to change</strong>
+              <span>See what each noisy alert caught, and pick a fix for it.</span>
             </a>
           </li>
         </ul>
@@ -173,8 +192,27 @@
         </p>
       </section>
 
+      <section id="loop">
+        <h2>Comments and choices</h2>
+        <p id="loop-session">
+          Each comment you send, option you pick or card you move goes to the session
+          that wrote the page. A busy agent gets it between steps, and an idle one
+          wakes. You copy nothing back to the terminal.
+        </p>
+        <p id="loop-after">
+          Pages stay on your machine with your comments and choices, for a later session
+          to open again.
+        </p>
+      </section>
+
       <section id="install">
         <h2>Bring Leaf to your agent.</h2>
+        <p id="requirements">
+          Leaf needs macOS or Linux, a
+          <a href="https://github.com/max-sixty/leaf#install">recent Claude Code</a> if
+          you use it, and
+          <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.
+        </p>
         <div class="harnesses">
           <div>
             <h3>Claude Code</h3>
@@ -197,18 +235,20 @@ codex plugin add leaf@leaf</code></pre>
           </div>
         </div>
         <p id="first-invocation">
-          The browser runtime is ready to use; neither Leaf nor custom packages need a
-          browser build or an npm command. Then ask your agent: “Use Leaf to write a
-          plan for these changes” or “Use Leaf to make a dashboard showing the release
-          steps.” See <a href="/how-it-works/#harnesses">harness support</a> for what
-          each harness provides.
+          Then ask your agent: “Use Leaf to write a plan for these changes” or “Use Leaf
+          to make a dashboard showing the release steps.” It replies with a link to open
+          in your browser, served from your own machine, and your comments go back to
+          the same session. See
+          <a href="/how-it-works/#harnesses"
+            >how Claude Code, Codex and Antigravity differ</a
+          >.
         </p>
       </section>
 
       <footer class="site-footer" id="colophon">
         <p id="links">
           <a href="/">Home</a> · <a href="/examples/">Examples</a> ·
-          <a href="/how-it-works/">How it works</a> ·
+          <a href="/using/">Using</a> · <a href="/how-it-works/">How it works</a> ·
           <a href="/extending/">Extending</a> ·
           <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
           <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>

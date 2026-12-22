@@ -59,7 +59,11 @@ def resolve_dir(dir_arg: str, *, renew: bool = True) -> Path:
         )
     if not initialized(page_dir):
         raise click.ClickException(
-            f"{page_dir} is not an initialized page; run `leaf page init` first"
+            f"{page_dir} is not an initialized page; `leaf page init` makes it one and"
+            " keeps its files"
+            if page_dir.is_dir()
+            else f"no page at {page_dir}; name the page's whole directory, which"
+            " `leaf page list` prints, or create one there with `leaf page init`"
         )
     acting_on(page_dir)
     if not renew:
@@ -205,7 +209,18 @@ class LeafGroup(click.Group):
     group_class = type
 
     def resolve_command(self, ctx, args):
-        name, command, remaining = super().resolve_command(ctx, args)
+        try:
+            name, command, remaining = super().resolve_command(ctx, args)
+        except click.NoSuchCommand as error:
+            # Most guesses are at a command that reads, such as `thread show`.
+            has = [n for n in self.list_commands(ctx) if not self.commands[n].hidden]
+            raise click.NoSuchCommand(
+                error.command_name,
+                f"{error.message} `leaf page state PAGE` reads a page's threads, tasks,"
+                " data and server, and `leaf page state PAGE MESSAGE` one thread;"
+                f" `{ctx.command_path}` has {', '.join(has)}.",
+                ctx=ctx,
+            ) from error
         # Click has resolved this path, including options before its subcommand.
         ctx.ensure_object(dict)["leaf_command"] = (
             f"{ctx.command_path} {name}".removeprefix(f"{ctx.find_root().info_name} ")
@@ -854,7 +869,8 @@ def export(
 
     The file is the page as it stands, drawn by the host's browser: its markup, each
     widget in its current state, and its images and fonts, with no script, so it reads
-    the same with scripts off. --runtime instead carries Leaf's runtime, which runs
+    the same with scripts off. It shows every tab and card, one after another, since
+    nothing in it could open another. --runtime instead carries Leaf's runtime, which runs
     against the captured state with no Leaf server or host behind it, so its reader
     can operate the widgets; it needs no browser, and makes the file megabytes larger.
     Either way it holds the page and the decisions recorded on its widgets, and
@@ -1798,10 +1814,13 @@ def thread_reply(
     options["choices_owed"] = True
     if message is not None:
         if done or no_reply:
-            flag = "--no-reply" if no_reply else "--done"
             raise click.UsageError(
-                f"use an answer reference with {flag}; "
-                f"use `leaf thread reply <answer.ref>`"
+                "--no-reply settles an update with no message; give the update's"
+                " `answer.ref` in place of PAGE MESSAGE"
+                if no_reply
+                else "leave out --done: a reply at PAGE MESSAGE answers no update, so it"
+                " has nothing to declare. To answer an update the thread still owes,"
+                " give its `answer.ref` in place of PAGE MESSAGE"
             )
         page_dir = resolve_dir(destination)
         return _with_drawn_visuals(

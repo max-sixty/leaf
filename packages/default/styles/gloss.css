@@ -9,7 +9,7 @@ lf-gloss {
   display: inline;
   position: relative;
   /* The phrase wears its mark's ring, inside its edge, as every mark on it stands
-     (base.css, "Where it stands"). */
+     (tokens.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {

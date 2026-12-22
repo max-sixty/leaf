@@ -861,10 +861,6 @@ def test_a_resolved_thread_can_be_reopened(browser, serve):
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "reopen"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#10435: the panel's thread restates its placeholder or Reopen keys while the thread resolves",
-)
 def test_a_reply_in_a_resolved_thread_reopens_it(browser, serve):
     """A resolved thread opened in the floating panel keeps its reply box, and the
     user's reply there reopens the thread, with no Reopen first."""

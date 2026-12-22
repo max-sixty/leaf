@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Shadow scale</title>
+    <title>Tune a card’s shadows</title>
     <meta
       name="description"
-      content="Tune the three elevation shadows of the DecisionCard on the real card, then save the scale."
+      content="Adjust the shadows on a real card with sliders, and the agent writes the CSS you end up with."
     />
     <style>
       #shadow-workspace {
@@ -421,12 +421,9 @@
   </head>
   <body>
     <main class="layout-workspace" id="shadow-workspace">
-      <header><h1>Shadow scale</h1></header>
-      <lf-group
-        id="shadow-ask"
-        label="How should the DecisionCard's three elevations cast their shadows?"
-      >
-        <h2>How should the DecisionCard's three elevations cast their shadows?</h2>
+      <header><h1>Card shadows</h1></header>
+      <lf-group id="shadow-ask" label="How strong should the card’s three shadows be?">
+        <h2>How strong should the card’s three shadows be?</h2>
         <lf-playground id="shadow-playground" data-width="available">
           <lf-shadow-workshop id="shadow-workshop"></lf-shadow-workshop>
           <lf-playground-output id="shadow-instruction">

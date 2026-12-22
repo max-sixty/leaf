@@ -427,7 +427,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
 
-    # And Space is the page's again.
+    # A second Escape leaves the user on the page, with nothing ringed.
     page.keyboard.press("Escape")
     assert page.evaluate(on_body)
     assert not page.evaluate(ringed)

@@ -353,7 +353,7 @@
   .lf-diff-line-comment::after {
     content: none;
   }
-  /* For the same reason its ring stands on its edge (base.css, "Where it stands"). */
+  /* For the same reason its ring stands on its edge (tokens.css, "Where it stands"). */
   .lf-diff-comment {
     --lf-ring-at: 0px;
   }

@@ -1576,7 +1576,8 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     nearest = distance.get_by_role(
         "option", name=re.compile(r"[1-9]\d* planets?$")
     ).first
-    left = re.search(r"(\d+) planets?$", nearest.get_attribute("aria-label"))[1]
+    label = nearest.get_attribute("aria-label") or ""
+    left = label.split(", ")[-1].split()[0]
     nearest.click()
     expect(showing).to_have_text(left)
     nearest.click()

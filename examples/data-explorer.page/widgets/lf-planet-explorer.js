@@ -484,13 +484,12 @@ function summary(h, { filters }, { shown, without }, planets, origin) {
                   h.button
                     .class("chip")
                     .attr("type", "button")
-                    .attr("aria-label", `Take off ${lower(filter)}, for ${more} more`)
-                    .attr("title", `Without it, ${more} more planets`)
+                    .attr("title", `Take it off, for ${more} more planets`)
                     .on("click", Msg.Changed({ filters: drop(filters, filter.key) }))
                     .children(
-                      h.span.children(filter.name),
+                      h.span.children(`${filter.name} `),
                       h.b.children(filter.value),
-                      h.span.children(`+${more}`),
+                      h.span.children(` +${more}`),
                       iconSvg(h, "cross", "chip-off"),
                     ),
                 );

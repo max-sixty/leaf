@@ -45,7 +45,7 @@
    take their columns from here, so a value stands under its place on the bars. */
 lf-planet-explorer {
   --plot: clamp(200px, 35dvh, 360px);
-  --summary: 52px;
+  --summary: 47px;
   display: grid;
   grid-template-columns:
     minmax(130px, 1.1fr) 146px repeat(5, minmax(92px, 1fr))
@@ -267,7 +267,9 @@ lf-planet-explorer .count strong {
 lf-planet-explorer .chips {
   display: flex;
   gap: 6px;
-  padding: 0;
+  /* Room for a chip's focus ring within the scroller. */
+  margin: -6px;
+  padding: 6px;
   overflow-x: auto;
   list-style: none;
   scrollbar-width: none;
@@ -336,7 +338,8 @@ lf-planet-explorer .filters {
   display: grid;
   grid-template-columns: subgrid;
   align-items: end;
-  padding-block: 2px 5px;
+  /* A sort name's focus ring stands clear of the row above. */
+  padding-block: 7px 5px;
   border-bottom: 1px solid var(--quiet);
   background: var(--lf-paper);
 }
@@ -386,7 +389,7 @@ lf-planet-explorer .value {
   align-items: center;
   gap: 7px;
   width: calc(100% + 10px);
-  min-height: 22px;
+  min-height: 24px;
   margin-inline: -5px;
   padding: 0 5px;
   border-radius: 5px;
@@ -407,7 +410,9 @@ lf-planet-explorer .value .bar {
 }
 lf-planet-explorer .value.none {
   color: var(--quiet);
-  opacity: 0.6;
+}
+lf-planet-explorer .value.none .dot {
+  opacity: 0.4;
 }
 lf-planet-explorer .value[aria-pressed="true"] {
   background: var(--on-wash);
@@ -419,7 +424,7 @@ lf-planet-explorer .bars {
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--bins), minmax(0, 1fr));
-  height: 75px;
+  height: 85px;
   border-bottom: 1px solid var(--quiet);
   cursor: crosshair;
   touch-action: pan-y;
@@ -492,6 +497,9 @@ lf-planet-explorer :is(.rows, .table) {
 lf-planet-explorer .rows > * {
   grid-column: 1 / -1;
 }
+lf-planet-explorer .table {
+  padding-top: 5px;
+}
 lf-planet-explorer .row {
   grid-column: 1 / -1;
   display: grid;
@@ -557,7 +565,9 @@ lf-planet-explorer .strip.end span {
   right: calc(100% * (1 - var(--at)) + 9px);
   left: auto;
 }
+/* A row reached by Tab stops below the filters that stick above it. */
 lf-planet-explorer .ask {
+  scroll-margin-top: calc(var(--summary) + 172px);
   display: grid;
   place-items: center;
   width: 30px;
@@ -717,6 +727,9 @@ lf-planet-explorer .change b {
   }
   lf-planet-explorer .row {
     height: 38px;
+  }
+  lf-planet-explorer .ask {
+    scroll-margin-top: calc(var(--summary) + 8px);
   }
   lf-planet-explorer .row.names {
     position: static;

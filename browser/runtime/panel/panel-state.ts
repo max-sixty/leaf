@@ -30,6 +30,7 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
+import { offersToFinger } from "../annotations/composing/page-selection.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -656,11 +657,13 @@ export const panelRow = (get: AtomRead = readAtom) => {
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const folded = get(restAtom) === "mark" && bare && !(anchored && inMode);
+  const offers = offersToFinger(get);
+  const folded =
+    get(restAtom) === "mark" && bare && !(anchored && inMode) && !offers;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
   const leafCloses = anchored
-    ? !folded && (Boolean(panelTop(get)) || bareAnchored || response)
+    ? !folded && (Boolean(panelTop(get)) || bareAnchored || response || offers)
     : onViewStands(get);
   return { anchored, response, canClose, folded, bareAnchored, leafCloses };
 };

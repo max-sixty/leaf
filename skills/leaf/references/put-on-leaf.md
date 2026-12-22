@@ -2,15 +2,19 @@
 
 The page keeps its layout, words, controls and script. Leaf already serves it, and the user
 may be reading it and commenting on any passage. What they press or type in it doesn't
-reach you yet, so change only what takes an answer from them. First copy `index.html` and
-`page/` to another directory, to compare with. Make the changes in one save, since each save
-redraws the page the user is reading.
+reach you yet, so change only what takes an answer from them. Each save redraws the page
+they are reading, so work on a copy, where your own presses aren't recorded as theirs:
+
+```bash
+leaf page init --package playground <copy> && cp -R <page>/page <page>/index.html <copy>
+leaf server start --lifetime persistent <copy>
+```
 
 ## Take each answer
 
 Find every place where the page takes something you need back: a pick, a form, a note, a
 quiz, settings to tune. Each is a plain `<form>` with a submit button, and gets one element
-round it, after `leaf page init --package playground <page>`:
+round it:
 
 ```html
 <lf-playground id="store-ask" label="Which retry store should we build?">
@@ -62,21 +66,17 @@ place of `hidden`, and show it when Leaf or the browser's search asks:
 document.addEventListener("beforematch", (event) => show(event.target.id));
 ```
 
-## Compare it with the copy
+## Compare the two, then move it over
 
-`leaf page check <page>` says what keeps the page from showing. Fix each `error`, and
-weigh each `advice`. Then picture the copy and the new page at the user's window size, from
-top to bottom. Nothing should have moved or gone.
-
-A press on the user's page is recorded as theirs, so try the answers on a page of your own:
+`leaf page check <copy>` says what keeps the page from showing. Fix each `error`, and weigh
+each `advice`. Then picture both pages at the user's window size, from top to bottom.
+Nothing should have moved or gone. On the copy, answer, reload and undo, and read the
+page's own record each time. `"$(leaf --root)/.venv/bin/python"` has Playwright, and a
+served page never reaches `networkidle`, so wait for an element.
 
 ```bash
-leaf page init --package playground <try> && cp -R <page>/index.html <page>/page <try>
-leaf server start --lifetime persistent <try>    # leaf server stop <try> when you're done
+leaf server stop <copy>
+leaf page init --package playground <page> && cp -R <copy>/page <copy>/index.html <page>
 ```
-
-Answer, reload and undo, and read the page's own record each time.
-`"$(leaf --root)/.venv/bin/python"` has Playwright, and a served page never reaches
-`networkidle`, so wait for an element.
 
 End your turn with the page's URL and what you need from the user. Their input wakes you.

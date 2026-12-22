@@ -451,10 +451,10 @@ packages/signoff/
           <section id="declaration">
             <h2>The declaration</h2>
             <p>
-              This is all of <code>registry.json</code> for <code>lf-verdict</code>,
-              which asks whether to ship a release. The declaration that
-              <code>package init</code> writes has no <code>awaits</code> or
-              <code>visual</code>.
+              This is the whole <code>registry.json</code> of another widget,
+              <code>lf-verdict</code>, which asks whether to ship a release. The starter
+              has no <code>visual</code>, and no <code>awaits</code>, so it records an
+              answer without asking for one.
             </p>
             <pre id="verdict-registry"><code class="language-json">{
   "lf-verdict": {
@@ -500,11 +500,11 @@ packages/signoff/
               </dd>
               <dt><code>awaits</code></dt>
               <dd>
-                Puts the question on the user’s On Me list until <code>decide</code> has
-                a value. The page’s author puts an <code>lf-group</code> around the widget, and its
+                Puts the question on the user’s On Me list until <code>decide</code> has a
+                value. Leave <code>awaits</code> out for a widget that records without
+                asking. The page’s author puts an <code>lf-group</code> around the widget, and its
                 heading is the question. A <code>label</code> on the group gives On Me
-                other words for it, which the page doesn’t show. Leave it
-                out for a widget that records without asking.
+                other words for it, which the page doesn’t show.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -663,9 +663,15 @@ packages/signoff/
               </tbody>
             </table>
             <p id="record-members">
+              The module reads what a verb recorded from <code>state</code>, as
+              <code>value</code>, or as <code>detail</code> for a verb with no
+              <code>record</code>.
+            </p>
+            <p id="record-elements">
               Elements inside a widget have a tag too. Declare it with
               <code>"owners": ["lf-list"]</code>, naming the widget’s tag, and no module.
-              The widget’s module gets the elements in <code>h.props.children</code>, each
+              <code>verbs</code> and <code>awaits</code> stay on the widget’s tag. The
+              widget’s module gets the elements in <code>h.props.children</code>, each
               with its <code>attrs</code>. The strings there are the author’s line breaks,
               which your code has to skip.
             </p>
@@ -683,23 +689,27 @@ packages/signoff/
             </p>
             <p id="record-empty">
               The first pick or move answers the question. Where picking or moving nothing
-              is a valid answer, draw a button that records it. A recorded list with no
-              ids in it answers only if the module says so:
+              is a valid answer, draw a button that records it. Leaf doesn’t count an
+              empty list as an answer unless the module does:
             </p>
             <pre
               id="record-answered"
             ><code class="language-js">export default defineWidget("lf-list", List, {
-  answered: (state) =&gt; Boolean(state.pick?.action), // "pick" is the verb
+  // "pick" is the verb. Its action is null until the user records one.
+  answered: (state) =&gt; Boolean(state.pick?.action),
 });</code></pre>
             <p id="record-done">
-              To wait until the user says they are done, record that with a verb of its
-              own and name it there instead, as <code>lf-options</code> does.
+              To wait until the user presses Done, declare a second verb for that press,
+              such as <code>"done": { "detail": {} }</code>, and test it in
+              <code>answered</code> instead. <code>awaits</code> still names the verb
+              that holds the answer.
             </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>restated</code> to the element it changed. Leaf declares <code>restated</code> for a widget that records a single
-              answer. Declare it yourself, as <code>{"type": "boolean"}</code>, for the elements inside, and
-              for a list the user puts in order.
+              adds the attribute <code>restated</code> to the element it changed. Leaf declares <code>restated</code> on the tag of a widget that records a
+              value or picks. Declare it yourself, as <code>{"type": "boolean"}</code>, on
+              the tag of the elements inside, and on the tag of a list the user puts in
+              order.
             </p>
           </section>
           <section id="theme">
@@ -766,7 +776,7 @@ h3 {
             ><code class="language-bash">$ leaf page check PAGE --render</code></pre>
             <p id="page-package-copy">
               <code>--render</code> also saves screenshots of the page on a desktop, in
-              light and dark, and on a phone. The page keeps a copy of a package
+              light and dark, and on a phone. To use the page, ask the agent to serve it. The page keeps a copy of a package
               selected by path. After changing the package, run the same
               <code>page init</code> command again, with its
               <code>--package</code> options, to update the copy.
@@ -787,9 +797,7 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
             <h3 id="layer">Several packages on one page</h3>
             <p>
               List them in order, the theme first. If two packages declare the same tag,
-              the page uses the later one, so give your tags distinctive names. Each of its stylesheets also comes after
-              the earlier package’s, as in <code>defaults.css</code> after
-              <code>defaults.css</code>. Where an installed package has the same name as one that Leaf ships, Leaf
+              the page uses the later one, so give your tags distinctive names. Where their rules tie, the later package’s rule wins too. Where an installed package has the same name as one that Leaf ships, Leaf
               uses the installed one.
             </p>
             <h3 id="sharing">Sharing</h3>
@@ -915,17 +923,17 @@ $ leaf page init --package reading --package signoff PAGE</code></pre>
             </p>
             <pre
               id="data-module"
-            ><code class="language-js">props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
+            ><code class="language-js">// widgetProps and InputReading are from "/runtime/effect-widget.js"
+props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
 
 // in view
 const read = h.props.value?.value; // null while there is no value
 const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="data-body">
               The <code>JSON.parse</code> is for an element with no <code>source</code>,
-              whose value the author writes in a <code>&lt;pre&gt;</code>. A tag takes a
-              <code>&lt;pre&gt;</code> where it declares
-              <code>"content": "data"</code> and its input’s property is
-              <code>value</code>, as here. The module gets the text as a string, which
+              whose value the author writes in a <code>&lt;pre&gt;</code>. For a tag to take
+              one, it declares <code>"content": "data"</code> and its input’s
+              <code>property</code> is <code>value</code>, as here. The module gets the text as a string, which
               Leaf neither parses nor checks against the contract.
             </p>
           </section>

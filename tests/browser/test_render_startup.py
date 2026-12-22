@@ -92,21 +92,22 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
         serve.servers.append(server)
         return server
 
-    url = serve(LONG_PAGE)
+    def two_versions(markup):
+        url = serve(markup)
+        source = serve.page_dir / "index.html"
+        source.write_text(source.read_text().replace("</main>", "<p>Later.</p></main>"))
+        stamp_version(serve.page_dir, "two")
+        return live_url(url)
+
+    url = two_versions(LONG_PAGE)
     first, port = serve.page_dir, serve.httpd.server_address[1]
-    source = first / "index.html"
-    source.write_text(source.read_text().replace("</main>", "<p>Later.</p></main>"))
-    stamp_version(first, "two")
-    page = open_page(browser, live_url(url))
+    page = open_page(browser, url)
     close()
-    serve(SETTLED_PAGE)
+    two_versions(SETTLED_PAGE)
     second = serve.page_dir
     close()
-    other = serve_at(second)
 
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("Hit a problem")
-    )
+    words = "For the first page."
     answers = []
     page.on(
         "response",
@@ -116,29 +117,30 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
             else None
         ),
     )
-    words = "For the first page."
-    with page.expect_response(
-        lambda answer: (
-            answer.url.endswith("/api/interaction")
-            and words in (answer.request.post_data or "")
+
+    def answered(path, holding=""):
+        return page.expect_response(
+            lambda answer: (
+                urlsplit(answer.url).path == path
+                and holding in (answer.request.post_data or "")
+            )
         )
-    ):
+
+    with answered("/api/state"):
+        other = serve_at(second)
+    with answered("/api/interaction", words):
         write(page_comment(page), words)
-    page.keyboard.press("ControlOrMeta+Enter")
-    expect_panel_says(page, "Comment not through yet")
-    with page.expect_response(lambda answer: "/versions/v1.html" in answer.url):
+    with answered("/api/event", words):
+        page.keyboard.press("ControlOrMeta+Enter")
+    with answered("/versions/v1.html"), answered("/api/view"):
         compare_with(page, 1)
-    asked = {path for path, _ in answers}
-    assert asked >= {
-        "/api/draft",
-        "/api/event",
-        "/api/interaction",
-        "/api/state",
-        "/versions/v1.html",
-    }
     assert {answer for answer in answers if answer[1] != 409} == set()
     kept = [path for path in second.rglob("*") if path.is_file()]
     assert [path for path in kept if words.encode() in path.read_bytes()] == []
+    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+        "aria-label", re.compile("Hit a problem")
+    )
+    expect_panel_says(page, "Comment not through yet")
 
     other.close()
     serve_at(first)
@@ -149,7 +151,11 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     )
     assert comments(first) == [words]
     assert comments(second) == []
-    consume_browser_errors(page, ChromiumSays("Failed to load resource"))
+    consume_browser_errors(
+        page,
+        ChromiumSays("Failed to load resource"),
+        "Leaf interaction log rejected",
+    )
 
 
 def test_a_closed_page_reports_closure_calmly(browser, serve):

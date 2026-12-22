@@ -115,12 +115,11 @@ browser APIs without turning their contents into source code or markup.
 ## Follow widget state
 
 When a page script derives markup from a widget's state, read the widget's documented
-reflected attributes rather than listening for `click` or `input`. That keeps the markup
-in sync across clicks, keyboard shortcuts, presets, Reset, Undo, reload, and other browser
-tabs. Reuse one `MutationObserver` and re-attach it inside an `lf-page-interface` listener
-alongside the initial draw so it survives in-place revisions without duplicating callbacks
-(register the listener before any top-level `await`, since Leaf fires `lf-page-interface`
-without waiting for top-level `await`):
+reflected attributes rather than listening for `click` or `input`, so the markup follows
+clicks, keyboard shortcuts, presets, Reset, Undo, reload, and other browser tabs. Watch them
+with one `MutationObserver`, started and drawn from an `lf-page-interface` listener, since a
+revision can draw the widget anew (observing the same element again adds no second
+callback). Register the listener before any top-level `await`, which Leaf doesn't wait for:
 
 ```html
 <p id="fired-count"></p>
@@ -129,27 +128,20 @@ without waiting for top-level `await`):
   const host = () => document.getElementById("alert-playground");
 
   function draw() {
-    const el = host();
-    const target = document.getElementById("fired-count");
-    if (!el || !target) return;
-    const count = FIRED[el.getAttribute("data-lf-playground-field-5xx-threshold")];
-    target.textContent = count === undefined ? "" : `Would have fired ${count} times`;
+    const threshold = host().getAttribute("data-lf-playground-field-5xx-threshold");
+    document.getElementById("fired-count").textContent =
+      `Would have fired ${FIRED[threshold]} times`;
   }
 
   const observer = new MutationObserver(draw);
   document.addEventListener("lf-page-interface", () => {
-    observer.disconnect();
-    const el = host();
-    if (!el) return;
-    observer.observe(el, { attributes: true });
+    observer.observe(host(), { attributes: true });
     draw();
   });
 </script>
 ```
 
-Pass `{ attributes: true }` (with `attributeFilter` when watching specific names) when the
-widget writes attributes onto its own host, as above. Pass
-`{ subtree: true, childList: true, attributeFilter }` when the reflected attribute sits on
-descendant elements that Leaf may add or update, such as `selected` on each `lf-option`
-inside an `lf-options` (keep the script's output element outside the observed subtree, or
-skip unchanged writes, so `childList` updates do not trigger a loop).
+Where the attribute sits on elements inside the widget, such as `selected` on each
+`lf-option`, observe the widget, or an element around several widgets, with
+`{ subtree: true, childList: true, attributeFilter: ["selected"] }`, and keep the script's
+output outside it, since `childList` also hears the script's own writes.

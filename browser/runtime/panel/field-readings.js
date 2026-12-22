@@ -67,7 +67,7 @@
  * Under a finger an open thread's field says at rest the words it says once tapped
  * (`turn`): Reply…, or Reply to reopen… on a resolved thread, as a card's reply box
  * does. The user chose this over a field that showed a finger only a rule above blank
- * space until tapped. They chose a notice's press, so a Resolve that moves the panel on
+ * space until tapped. The page's field says Comment on before selected words the same way. They chose a notice's press, so a Resolve that moves the panel on
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
  * Resolve. They chose Next On Me at rest, while `m` would take them anywhere, over
  * Comment and c, since from reading or backing out `m` is the press they most often make
@@ -198,14 +198,20 @@ export const FIELD_READINGS                          = Object.freeze([
   // chose that over a worded step standing in the marks' place, which took a mode's
   // steps away while it stood, accepting that a press on the field addresses selected
   // words whenever they stand. Its end says Comment… and c, as at rest, which the user
-  // chose over c alone after the quote. Under a draft the mode chip names them.
+  // chose over c alone after the quote. Where the page shows no keys, as to a finger,
+  // that end is blank, so the words say Comment themselves. Under a draft the mode chip
+  // names them.
   {
     says: "selection",
     field: "page",
     claims: (f) =>
       f.selected === null
         ? null
-        : leafSays([f.goTo, `“${f.selected}”`].filter(Boolean).join(" · ")),
+        : leafSays(
+            [f.goTo, f.keys ? `“${f.selected}”` : `Comment on “${f.selected}”`]
+              .filter(Boolean)
+              .join(" · "),
+          ),
     lead: "standing",
     end: "comment",
     offers: true,

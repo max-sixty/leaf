@@ -391,8 +391,9 @@ The landings, in order:
   `refreshHighlight` and its closure state, and the card's route resolver
   (`pending`), its ask slot (`asked`), its placement slot and stream (`stood`,
   `placements`) and `standsAt`. The Send growth keeps its
-  `SendFrame` route and frame reservation, since a step view transition snapshots the
-  box after Send has emptied its field; the maintainer has the options.
+  `SendFrame` route and frame reservation: the maintainer chose today's motion over a
+  view transition and over a card that opens out of the box, whose costs are in
+  `comment-placement.ts`.
 - **3d′. Margin layout** (`annotation-overlay/margin-layout.ts`,
   `margin-carriers.ts`). The packing algorithm stays; its state carried between passes,
   its row registry and its observers move into one owner scoped to the rail.

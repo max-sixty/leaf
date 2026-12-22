@@ -72,7 +72,8 @@ open tabs.
 
 After a page protocol change, Leaf upgrades the page for the holding session at its next
 turn or write command, keeping its log and source; a read-only command such as `leaf
-page state` doesn't. Leaf won't upgrade a page that another live session holds, that a
+page state` doesn't. A page whose log the new Leaf can't read has to be made again, and
+the refusal says how. Leaf won't upgrade a page that another live session holds, that a
 newer Leaf initialized, or whose session's hooks run an older Leaf, and prints the
 recovery command. Run `leaf page check` after an update (with `--render` for page
 widgets) to catch schema or API changes. `page init` also restarts a running server at

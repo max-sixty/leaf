@@ -65,8 +65,9 @@ outcome before choosing checks, since a check proves only what it observes: seei
 disclosure open doesn't show that the user can finish the task. Check:
 
 - **What the user receives.** Open the exact URL you will hand over in a fresh browser
-  context. A page's server keeps the runtime and layer it started with, unless it is a
-  `leaf-dev preview`, which follows edits. If the page needs setup that the user can't
+  context. A page's server keeps the runtime and layer it started with. A `leaf-dev
+  preview` follows edits to the page, its packages and the browser runtime, and needs a
+  restart after a Python or schema edit. If the page needs setup that the user can't
   repeat, put it in the fixture.
 - **Each route and state the change can reach**, such as a destination already open, an
   item under the pointer, an item targeted from the keyboard, a focus ring that layout

@@ -2085,15 +2085,16 @@ def ceiling(limit):
 
 
 def test_a_tap_that_shows_a_documents_toolbar_presses_none_of_its_marks(browser, serve):
-    """A tap on a text document shows its toolbar under the finger, so the tap's click can
-    land on a mark the press never touched; only a press that began on the toolbar
-    presses a mark."""
+    """A tap on a previewed document's source shows its toolbar under the finger, so the
+    tap's click can land on a mark the press never touched; only a press that began on
+    the toolbar presses a mark."""
     url = serve(
         leaf_page(
             "capture",
             """
 <h1 id="t">Capture</h1>
-<lf-text-document id="doc" label="capture.log"><pre>first line
+<lf-text-document id="doc" label="capture.md" preview="markdown"><pre>first line
+
 second line</pre></lf-text-document>
 """,
         ),
@@ -2106,7 +2107,9 @@ second line</pre></lf-text-document>
         )
     )
     page = open_page(browser, url, context=context)
+    page.locator("#doc").get_by_role("tab", name="Source").tap()
     toolbar = page.locator("#doc .lf-text-document-bar")
+    expect(toolbar).to_be_visible()
     expect(toolbar).to_have_css("opacity", "0")
     page.evaluate("navigator.clipboard.writeText('cleared')")
     copy = toolbar.get_by_role("button", name="Copy code")

@@ -1,6 +1,7 @@
 """Reader code views retain source evidence while changing line presentation."""
 
 import pytest
+from in_page import copy_outcomes
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -95,9 +96,9 @@ def test_tab_from_a_message_s_pressed_copy_goes_back_to_its_code(browser, serve)
 
 
 def test_a_finger_copies_a_listing_in_one_tap(webkit_browser, serve):
-    """A listing's Copy stands in view before any tap, clear of the listing's words, and
-    a tap on the end of its last line copies nothing."""
-    code = "x" * 200
+    """A listing's Copy stands in view before any tap, and only a tap on it copies: one on
+    the last line above it, or on the words after the listing, copies nothing."""
+    text = "x" * 200
     context = webkit_browser.new_context(
         viewport={"width": 390, "height": 844},
         has_touch=True,
@@ -108,28 +109,33 @@ def test_a_finger_copies_a_listing_in_one_tap(webkit_browser, serve):
         webkit_browser,
         serve(
             leaf_page(
-                "Listing",
-                f"""<h1 id="t">Listing</h1>
-<lf-code id="code"><pre>{code}</pre></lf-code>
-<p>After it.</p>""",
+                "Listings",
+                f"""<h1 id="t">Listings</h1>
+<lf-code id="code"><pre>{text}</pre></lf-code>
+<p id="after-code">{"After the code. " * 6}</p>
+<lf-text-document id="document" label="notes.txt"><pre>{text}</pre></lf-text-document>
+<p id="after-document">{"After the document. " * 6}</p>""",
             )
         ),
         context=context,
     )
-    bar = page.locator("#code .lf-code-bar")
-    copy = bar.get_by_role("button", name="Copy code")
-    expect(bar).to_have_css("opacity", "1")
-    line = page.locator("#code .lf-code-line").last.bounding_box()
-    mark = bar.bounding_box()
-    assert line["y"] + line["height"] <= mark["y"]
-    copies = page.evaluate_handle(
-        "() => { const heard = []; addEventListener('lf-copy', (e) => heard.push(e.detail.value), true); return heard; }"
-    )
-    page.touchscreen.tap(mark["x"] + mark["width"] / 2, line["y"] + line["height"] - 2)
-    rendered(page)
-    assert copies.json_value() == []
-    assert copied_text(copy, lambda: press_visible(page, copy, touch=True)) == code
-    assert copies.json_value() == [code]
+    for listing, line in (
+        ("code", ".lf-code-line"),
+        ("document", ".lf-text-document-run > *"),
+    ):
+        copy = page.locator(f"#{listing}").get_by_role("button", name="Copy code")
+        expect(copy.locator("xpath=..")).to_have_css("opacity", "1")
+        mark = copy.bounding_box()
+        last = page.locator(f"#{listing} {line}").last.bounding_box()
+        after = page.locator(f"#after-{listing}").bounding_box()
+        copy_outcomes.hear(copy)
+        for y in (last["y"] + last["height"] - 1, after["y"] + 1):
+            page.touchscreen.tap(mark["x"] + mark["width"] / 2, y)
+            rendered(page)
+        press_visible(page, copy, touch=True)
+        copy_outcomes.count.wait(page)
+        assert copy_outcomes.count(page) == 1
+        assert page.evaluate("navigator.clipboard.readText()") == text
 
 
 @pytest.mark.parametrize("surface", ["panel", "margin"])

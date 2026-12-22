@@ -234,9 +234,16 @@ def left_line(page: PageTransaction, left: Left) -> str:
 
 def input_line(page: PageTransaction, inputs: list[dict]) -> str:
     """What a wake says of new input, whose delivery the prompt hook of the turn it
-    opens carries: what the user said or chose in it (`delivery.quoted_input`)."""
+    opens carries: what the user said or chose in it (`delivery.quoted_input`). Where
+    no hook carries it (`Harness.input_reaches`), the command that does."""
+    harness = claim_harness(page.active_claim)
+    arrives = (
+        "which arrives with this message"
+        if harness is None or harness.input_reaches()
+        else f"which `leaf wait {page.page_dir}` hands you"
+    )
     quoted = quoted_input(page.page_dir, page.events, inputs)
-    return f"{page.page_dir} has new input, which arrives with this message. {quoted}".rstrip()
+    return f"{page.page_dir} has new input, {arrives}. {quoted}".rstrip()
 
 
 def _unwatched_input(page: PageTransaction) -> str:

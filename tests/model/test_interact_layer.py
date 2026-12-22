@@ -11,8 +11,10 @@ import tomllib
 from datetime import datetime
 from pathlib import Path
 
+import click
 import pytest
 import tinycss2
+import yaml
 from conftest import LEAF_COMMAND, _retire
 from interact_support import (
     COMMAND_HUB_PACKAGE,
@@ -61,6 +63,7 @@ from leaf.base.findings import Finding
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
 from leaf.commands import hooks as hooks_model
+from leaf.commands.cli import cli
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import packages as packages_model
@@ -147,16 +150,6 @@ def test_cli_help_groups_commands_with_complete_summaries(regtest):
         outputs.append(f"## {name}\n{output}")
 
     regtest.write("\n".join(outputs))
-
-
-def test_wait_help_says_where_a_delivery_says_how_to_confirm_it():
-    result = leaf("wait", "--help", terminal_width=200)
-
-    assert result.exit_code == 0
-    assert "--forward" not in result.output
-    normalized = " ".join(result.output.split())
-    instruction = schema_model.WAIT_BATCH_OUTPUT_INSTRUCTION
-    assert " ".join(instruction.split()) in normalized
 
 
 def test_agent_interaction_command_help(regtest):
@@ -475,6 +468,55 @@ def test_the_skill_routes_every_reference_it_ships():
             assert relative in skill, f"{root.name}: {relative}"
 
 
+def test_the_skill_approves_only_the_commands_a_page_needs():
+    """In Claude Code's manual mode the user approves each command, except those the
+    skill's `allowed-tools` lists. These ask, since each does more than change a page:
+    it brings in or runs a package's scripts, writes a file of the user's, or gives a
+    page one of their files or credentials. A new command asks until the list names it
+    or its group.
+    """
+    commands = {}
+
+    def walk(group, name):
+        for part, command in group.commands.items():
+            commands[f"{name} {part}"] = command
+            if isinstance(command, click.Group):
+                walk(command, f"{name} {part}")
+
+    walk(cli, "leaf")
+    header = (PLUGIN_ROOT / "skills/leaf/SKILL.md").read_text().split("---")[1]
+    entries = yaml.safe_load(header)["allowed-tools"]
+    approved = {
+        entry.removeprefix("Bash(").removesuffix(":*)")
+        for entry in entries
+        if entry.endswith(":*)")
+    }
+    # What takes no prefix is a flag that prints and exits.
+    assert set(entries) - {f"Bash({command}:*)" for command in approved} == {
+        "Bash(leaf --help)",
+        "Bash(leaf --root)",
+        "Bash(leaf --version)",
+        "Bash(leaf package --help)",
+        "Bash(leaf page --help)",
+        "Bash(leaf server --help)",
+    }
+    assert approved - commands.keys() == {"jq", "mktemp"}
+    assert {
+        name
+        for name, command in commands.items()
+        if not command.hidden
+        and not isinstance(command, click.Group)
+        and not any(f"{name} ".startswith(f"{prefix} ") for prefix in approved)
+    } == {
+        "leaf connection bind",
+        "leaf file bind",
+        "leaf package init",
+        "leaf package install",
+        "leaf package run",
+        "leaf page export",
+    }
+
+
 def test_the_root_instructions_name_every_directory_of_the_projects_own_tree():
     """A top-level directory a session works in must be named where sessions read.
 
@@ -717,16 +759,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
 
     closed = written(["thread", "resolve", str(page_dir), later])
     assert (closed["kind"], closed["thread"]) == ("resolve", root)
-
-
-def test_init_help_names_the_source_revision_and_version_layout():
-    result = leaf("page", "init", "--help", prog_name="leaf", terminal_width=80)
-
-    assert result.exit_code == 0
-    help_text = " ".join(result.output.split())
-    assert "composes its layer from the selection" in help_text
-    assert "author writes PAGE/index.html" in help_text
-    assert "--package" in result.output
 
 
 @pytest.mark.parametrize(

@@ -2265,6 +2265,46 @@ print("no notes")
     expect(page.locator("#freeze")).to_be_visible()
 
 
+def test_a_table_in_a_code_note_scrolls_inside_its_card(browser, serve):
+    """A note is no wider than its block, so on a phone a table in it keeps each cell's
+    words on one line and scrolls inside the note's card, rather than breaking them a
+    letter to a row or widening the block past its frame."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A table in a note",
+                '<h1>A table in a note</h1><lf-code id="code"><pre>'
+                "def settle(entry):\n    if entry.open:\n        return entry.balance"
+                '</pre><lf-note at="3">What it returned:<table id="table">'
+                "<tr><th>Before</th><th>After</th><th>Difference</th><th>Reference</th></tr>"
+                "<tr><td>1204</td><td>1320</td><td>116</td><td>invoice</td></tr>"
+                "</table></lf-note></lf-code>",
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    reading = page.evaluate(
+        """() => {
+          const spills = (box) => box.scrollWidth - box.clientWidth;
+          const rows = (cell) => {
+            const words = document.createRange();
+            words.selectNodeContents(cell);
+            return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+          };
+          const table = document.querySelector('#table');
+          return {
+            block: spills(document.querySelector('#code .lf-code-source')),
+            table: spills(table),
+            rows: [...table.querySelectorAll('th, td')].map(rows),
+          };
+        }"""
+    )
+    assert reading["block"] <= 1, reading
+    assert reading["table"] > 1, reading
+    assert set(reading["rows"]) == {1}, reading
+
+
 def test_plain_text_script_bodies_render_unescaped_across_widgets(browser, serve):
     """`<script type="text/plain">` lets `lf-code`, `lf-chart`, `lf-diagram`, `lf-draft`,
     `lf-text-document`, and `lf-diff` carry unescaped `-->`, `<`, `>`, and `&` with the

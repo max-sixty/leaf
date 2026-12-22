@@ -1,5 +1,6 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
-   user types (`dom/focus.js`, `typing`), and runs as they stop. */
+   user types (`dom/focus.js`, `typing`), says that it waits (`reloadOwedAtom`), and runs
+   as they stop or as they take it. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -44,7 +45,8 @@ provideDocumentLayer(document, coreServicesLayer);
 const { onCurrentLocation, typing } = await import("/runtime/dom/focus.js");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { ServerClient } = await import("/runtime/transport/server-client.js");
+const { ServerClient, reloadOwedAtom } =
+  await import("/runtime/transport/server-client.js");
 const serverClient = () => getService(ServerClient);
 serverClient().revealLayer();
 
@@ -131,8 +133,11 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
       headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
     });
     assert.equal(serverClient().deliveryReloading(), false);
+    assert.equal(documentRuntime.registry.get(reloadOwedAtom), false);
     assert.equal(serverClient().admitResponse(answer), false);
     assert.equal(serverClient().deliveryReloading(), true);
+    // The page says the reload waits, which the floating panel's field offers to take.
+    assert.equal(documentRuntime.registry.get(reloadOwedAtom), true);
 
     const callsBefore = fetchCalls;
     const posted = await serverClient().postEvent({
@@ -151,6 +156,7 @@ test("a release-change reload defers while focused, short-circuits postEvent, an
     button.focus();
     await within(reloaded.promise, "the reload");
     assert.equal(reload.mock.callCount(), 1);
+    assert.equal(documentRuntime.registry.get(reloadOwedAtom), false);
   } finally {
     button.blur();
     field.remove();

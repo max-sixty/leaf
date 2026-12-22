@@ -904,7 +904,7 @@ def expect_design_mode(page, on=True):
 def cursor_at(page, x, y):
     """The cursor the user sees at a point of the viewport: the computed cursor of the
     element a press there lands on, through every open shadow tree it crosses, since
-    the runtime paints a cursor on that element and no other (panel/page-geometry.js)."""
+    the runtime paints a cursor on that element and no other (annotations/page-geometry.js)."""
     return page.evaluate(
         """([x, y]) => {
           let at = document.elementFromPoint(x, y);
@@ -2264,9 +2264,8 @@ def latest_press(page):
 
 def open_latest(page):
     """Run what Open latest at the panel field's end runs, which moves no focus, for a
-    test whose caret stands in a box. There the press's keys type letters, so the end
-    shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
-    word it shows alone is the route that keeps the caret where it is."""
+    test that takes the latest whatever else the field's end offers (panel/field.ts,
+    `OPEN_LATEST`)."""
     version_picker.open_latest(page)
 
 

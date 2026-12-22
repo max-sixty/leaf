@@ -80,7 +80,7 @@
      (`aria-pressed="true"`), as a chosen answer is.
    - `response`: a choice of the comment box, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
-     (annotations/composing/anchored-comment-box.js, `responsePress`); a reaction among them is a toggle
+     (annotations/composing/box-view.js, `responsePress`); a reaction among them is a toggle
      (`aria-pressed`) and wears a reaction's states. The comment box's face while the
      box rests (`data-lf-rest` on its bar) wears the corner of the card it becomes.
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its

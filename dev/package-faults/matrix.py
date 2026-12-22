@@ -17,7 +17,7 @@ import uuid
 
 from lab import BASE, NOTE, TREE, leaf, package
 
-os.environ["CLAUDE_PID"] = str(os.getpid())
+os.environ["CLAUDE_PID"] = os.environ["LEAF_DELIVERS"] = str(os.getpid())
 
 from leaf.log.event_log import read_events
 from leaf.records import event_contracts

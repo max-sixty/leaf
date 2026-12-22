@@ -73,6 +73,7 @@ from leaf.base.service import (
 )
 from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import write_json_line
+from leaf.log.observation_log import expire_observations
 from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.serving.server_lifetime import (
     exit_serving,
@@ -669,7 +670,8 @@ def handoff_page(page_dir: Path) -> dict:
     stands (`on_user`, `on_agent`, `source_error`), with `user_instructions` first
     when `instructions` is set in `config.toml`.
 
-    Updates still owed an answer are noted with the command that answers each.
+    Updates still owed an answer are noted with the command that answers each, and so
+    is a session nothing hands its input (`Harness.hooks_silent`).
     Returns an empty dict when this Leaf cannot write the page (for example,
     when `page claim` takes an older-protocol page whose renewal failed so the
     caller can repair it with `page init`)."""
@@ -679,6 +681,8 @@ def handoff_page(page_dir: Path) -> dict:
     from leaf.serving.served_state.context import read_page
     from leaf.serving.served_state.page import read_served_page
 
+    if (harness := session_harness()) is not None and harness.hooks_silent():
+        note(Finding("hooks-silent", values={"page": str(page_dir)}))
     if write_refusal(page_dir) is not None:
         return {}
     instructions = user_instructions()
@@ -733,10 +737,19 @@ def _refuse_other_owned(
 
 
 def cmd_claim(page_dir: Path, *, alongside: bool = False) -> dict:
-    """Connect delivery before publishing ownership, without starting a server."""
+    """Connect delivery before publishing ownership, without starting a server.
+
+    Refuses a page a newer Leaf made, which this one, and so a session whose hooks
+    run it, can't read. An older page passes, since the claim's caller renews it."""
+    from leaf.records.event_contracts import write_refusal
+    from leaf.source.registry.storage import IncompatibleLayer
+
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session can claim a page")
+    refusal = write_refusal(page_dir)
+    if refusal is not None and refusal.code == "newer-layer":
+        raise IncompatibleLayer([refusal])
     if not alongside:
         _refuse_other_owned(page_dir, harness)
     claim_for_harness(page_dir, harness)
@@ -869,7 +882,8 @@ def cmd_serve(
     privately with its server incarnation and starts only after commitment,
     outside the page lock. The live lease names this exact HTTP incarnation;
     private preparation cannot advertise a retained service or page listing.
-    A revival takes no acquisition.
+    A revival takes no acquisition; every other serve that takes the page for
+    `harness` passes the claim its starter prepared (`prepared_claim`).
 
     A detached serve acts under the serving lock and delivery its starter holds
     (`_starting_server`). `server run`, with no `handshake`, is its own starter, and
@@ -884,11 +898,9 @@ def cmd_serve(
     httpd = None
     held = contextlib.ExitStack()
     try:
-        if acquire and not persistent and harness is not None:
-            prepared_claim = prepared_claim or prepare_claim(harness, page_dir)
-            if handshake is None:
-                held.enter_context(preparing_delivery(harness))
         if handshake is None:
+            if harness is not None and prepared_claim is not None:
+                held.enter_context(preparing_delivery(harness))
             held.enter_context(serving_locked(page_dir))
             existing = running_server(page_dir) if acquire else None
             if existing is not None and _reuse_differs(
@@ -914,12 +926,16 @@ def cmd_serve(
                 token = host_key()
                 endpoint = page_endpoint(page_dir, token)
                 lease = _take_server_lease(page_dir)
+                address = (access["bind"], access.get("port", 0))
                 try:
-                    httpd = LeafHTTPServer(
-                        (access["bind"], access.get("port", 0)), endpoint
-                    )
+                    httpd = LeafHTTPServer(address, endpoint)
                 except OSError as error:
-                    raise Refused(f"can't serve {page_dir}: {error}") from error
+                    raise Refused(
+                        f"can't serve {page_dir} at {page_origin(*address)}: {error}. "
+                        "`leaf server start` serves it elsewhere with `--port PORT`, or "
+                        "with `--host NAME` where this machine no longer has the "
+                        "address; the user then needs the URL it prints"
+                    ) from error
                 lease.write(httpd.server_id.encode())
                 lease.flush()
                 publisher = PageListingPublisher(page_dir, httpd.server_id)
@@ -989,6 +1005,7 @@ def cmd_serve(
         threading.Thread(target=HandoverPass(page_dir).run, daemon=True).start()
         threading.Thread(target=retire_gone_deliveries, daemon=True).start()
         threading.Thread(target=retire_dead_sessions, daemon=True).start()
+        threading.Thread(target=expire_observations, daemon=True).start()
         threading.Thread(
             target=stop_when_service_ends,
             args=(page_dir,),
@@ -1141,8 +1158,10 @@ def start_page(
     *,
     port: int | None = None,
     alongside: bool = False,
+    claim: dict | None,
 ) -> PageStart:
-    """`leaf server start`: take and serve the page with this Leaf, restarting
+    """`leaf server start`: take the page by the prepared `claim`, or for a persistent
+    server or no session take none, and serve it with this Leaf, restarting
     in place when another Leaf started the running server
     (`layer.other_serving_leaf`) or when `--host`, `--port`, or
     `--lifetime persistent` asks to change how it serves (`_reuse_differs`).
@@ -1156,12 +1175,10 @@ def start_page(
     server is ready. The recorded address and lifetime carry over unless the
     flags change them (`page_access`, `_service_record`)."""
     harness = session_harness()
-    claim = None
     delivery = contextlib.nullcontext()
-    if harness is not None and not persistent:
+    if harness is not None and claim is not None:
         if not alongside:
             _refuse_other_owned(page_dir, harness, offer_persistent=True)
-        claim = prepare_claim(harness, page_dir)
         delivery = preparing_delivery(harness)
     with delivery, serving_locked(page_dir):
         existing = running_server(page_dir)

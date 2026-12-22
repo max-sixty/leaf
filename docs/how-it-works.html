@@ -365,8 +365,8 @@
         <h3 id="here">Try it on this page</h3>
         <p id="here-how">
           This page is a Leaf page too. If you are reading it on leaf.page, comment on
-          any sentence, and a small hosted agent answers on your own copy. The Show
-          activity button lists what you and the agent have done.
+          any sentence, and a demo agent answers on <a href="/#try-data">your copy</a>.
+          The Show activity button lists what you and the agent have done.
         </p>
         <lf-activity id="here-activity"></lf-activity>
       </section>
@@ -455,13 +455,13 @@
             outlive the session.
           </li>
           <li id="machine-hooks">
-            <strong>Hooks</strong>, small commands your agent runs at each prompt, after
-            tool calls and as a turn ends. They hand over what you did on the page. Like
-            any plugin’s hooks, they have your account’s permissions and run outside the
-            agent’s sandbox. In a session with no page they exit at once. In Claude Code
-            they run from a module loaded into Claude Code itself. Codex also keeps one
-            Leaf process running for the whole session, which runs Leaf’s commands for
-            the agent.
+            <strong>Hooks</strong>, which your agent runs at each prompt, after tool
+            calls and as a turn ends. They hand over what you did on the page. Like any
+            plugin’s hooks, they have your account’s permissions and run outside the
+            agent’s sandbox. In a session with no page they hand over nothing. In Claude
+            Code, part of them is a module that stays loaded in Claude Code itself. In
+            Codex, one Leaf process runs for the whole session, page or not, to run
+            Leaf’s commands for the agent.
           </li>
           <li id="machine-reads">
             <strong>Your agent’s session files</strong>, which Leaf reads, for example
@@ -478,11 +478,13 @@
           </li>
           <li id="machine-trace">
             <strong>A diagnostic log in that folder</strong>,
-            <code>observations.jsonl</code>. It records how you used the page, including
-            the words you type and select there, except in password fields. Leaf doesn’t
-            send it anywhere or hand it to the agent, though the agent can read it like
-            any other file. There is no setting to turn it off, and you can delete the
-            file.
+            <code>observations.jsonl</code>. It records which kind of control you used
+            and when, but not the words you type, paste or select. Each time Leaf starts
+            serving any page, it deletes every page’s records older than 14 days. It
+            doesn’t send them anywhere or hand them to the agent, though the agent can
+            read them like any other file. Setting <code>full_trace = true</code> in
+            <code>~/.config/leaf/config.toml</code>
+            keeps the words too, except in password fields, and stops the deletion.
           </li>
         </ul>
         <p id="machine-network">
@@ -494,17 +496,21 @@
           is Google’s.
         </p>
         <p id="machine-update">
-          To update Leaf in Claude Code, run
-          <code>claude plugin update leaf@leaf</code>, then
-          <code>/reload-plugins</code> in an open session. After an update, Codex asks
-          you to trust Leaf’s hooks again.
+          Leaf stays at the version you installed until you update it. In Claude Code,
+          run <code>claude plugin update leaf@leaf</code>, then
+          <code>/reload-plugins</code> in an open session. In Codex, run
+          <code>git -C ~/.codex/leaf pull && codex plugin add leaf@leaf</code>, start
+          Codex again and choose “Trust all and continue”.
         </p>
         <p id="machine-removal">
-          To remove it, run <code>/plugin uninstall leaf@leaf</code> in Claude Code,
-          <code>codex plugin remove leaf@leaf</code>,
-          <code>agy plugin uninstall leaf</code> or
-          <code>pi remove git:github.com/max-sixty/leaf</code>. Your pages stay on disk
-          until you delete the folder that holds them.
+          To remove it, run <code>/plugin marketplace remove leaf</code> in Claude Code,
+          <code
+            >codex plugin remove leaf@leaf && codex plugin marketplace remove leaf && rm
+            -rf ~/.codex/leaf</code
+          >, <code>agy plugin uninstall leaf</code> or
+          <code>pi remove git:github.com/max-sixty/leaf</code>. Your pages and Leaf’s
+          other records stay in <code>~/.local/state/leaf</code>, or a project’s
+          <code>.leaf</code>, until you delete them.
         </p>
       </section>
 
@@ -515,8 +521,7 @@
             <strong>The link your agent gives you carries a key</strong>, and the server
             asks for it. One key covers every Leaf page on the machine, so anyone who
             has one link and can reach the machine can read all your pages and act on
-            them as you. To show somebody a page, send an exported file rather than a
-            link.
+            them as you.
           </li>
           <li id="access-network">
             <strong>By default a page is served at <code>127.0.0.1</code></strong
@@ -549,23 +554,25 @@
             asked, so tell it when you would rather have the answer in chat.
           </li>
           <li id="tokens-instructions">
-            <strong>Leaf’s instructions.</strong> A session without a page carries about
-            110 tokens of them. In a session that uses Leaf, the agent reads about 5,000
-            words before its first page, and opens more later when the work needs it. An
-            answer to a comment needs none of them.
+            <strong>Leaf’s instructions.</strong> A Claude Code session without a page
+            carries about 175 tokens of them. In a session that uses Leaf, the agent
+            reads about 5,000 words before its first page, and opens more later when the
+            work needs it. An answer to a comment needs none of them.
           </li>
           <li id="tokens-extra">
             <strong>Model calls Leaf makes itself</strong>, through your agent’s login.
             With every agent, one short call names each thread you start. In Claude Code
-            there are more, each of which sends the whole conversation to the model
-            again. One writes the line saying what the agent is doing, one summarizes a
-            long exchange, and one checks the page after each turn. Most of the
-            conversation is billed at the cached rate, so each call costs roughly what
-            one more step in the session does. The check also sends the page’s text at
-            the full rate, so it costs more on a long page. There is no setting to turn
-            them off. They stop when you ask the agent to close the page. Closing the
-            tab isn’t enough. A widget or script on a page can ask a model through the
-            same login too. The exact prompts are in
+            there are more. Three send the whole conversation to the model again: one
+            writes the line saying what the agent is doing, one summarizes a long
+            exchange, and one checks the page after each turn. Most of the conversation
+            is billed at the cached rate, so each costs roughly what one more step in
+            the session does. The check also sends the page’s text at the full rate. If
+            it finds a question missing from the page, a short call to Opus writes it.
+            If it finds a passage out of date, and the session is in auto or bypass
+            mode, a copy of the session with its tools may correct the page. There is no
+            setting to turn these calls off. They stop when you ask the agent to close
+            the page. Closing the tab isn’t enough. A widget or script on a page can ask
+            a model through the same login too. The exact prompts are in
             <a href="/internals/#forks">Leaf’s internals</a>.
           </li>
         </ul>
@@ -615,16 +622,18 @@
         </div>
         <p id="harness-sandbox">
           If your agent sandboxes commands, it asks your permission before running
-          Leaf’s commands outside the sandbox. Claude Code asks once a session.
-          Antigravity asks for every command. In Codex and Antigravity, one setting
-          approves <code>leaf</code> for good.
+          Leaf’s commands outside the sandbox. Claude Code asks once a session, and
+          Antigravity for every command.
           <a
             href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#sandboxes"
             >Sandbox settings</a
           >
-          lists the settings that stop it asking and what each one allows. In Claude
-          Code, Leaf’s skill also lets the agent run <code>leaf</code>,
-          <code>jq</code> and <code>mktemp</code> without a permission prompt.
+          gives each agent’s setting to stop it asking, and what that allows. Apart from
+          the sandbox, Leaf’s skill lets Claude Code run <code>jq</code>,
+          <code>mktemp</code> and most <code>leaf</code> commands without a permission
+          prompt until your next message. In its manual mode Claude Code still asks
+          before the agent installs a package or runs its scripts, exports a page to a
+          file, or lets a page edit one of your files or use one of your credentials.
         </p>
       </section>
 
@@ -649,8 +658,8 @@
             file leaves out the conversation and takes no comments.
           </li>
           <li id="limit-diffs">
-            A diff of HTML is harder to read than a diff of Markdown, and pages live
-            outside your repository unless you ask for them there.
+            A diff of HTML is harder to read than a diff of Markdown, and pages aren’t
+            committed to your repository unless you ask for that.
           </li>
           <li id="limit-growth">
             The event log and the revisions are never trimmed. A page used for a long
@@ -710,11 +719,6 @@
             <a href="/internals/">Leaf’s internals</a>: how each part works in full,
             from the event log, revisions and threads to the browser runtime, each
             agent’s integration and the prompts Leaf sends.
-          </li>
-          <li><a href="/#install">Install Leaf</a>: the command for each agent.</li>
-          <li><a href="/using/">Using a page</a>: the panel, threads and keys.</li>
-          <li>
-            <a href="/extending/">Extending</a>: themes, layouts and your own widgets.
           </li>
           <li>
             <a href="/data-structures/">Data structures</a>: every event and record,

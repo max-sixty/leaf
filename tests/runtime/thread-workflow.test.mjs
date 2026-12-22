@@ -184,14 +184,20 @@ test("a send that launches the agent says so until the server has it", () => {
 });
 
 // On an unheld local page, unpicked updates say the page has no agent instead of
-// promising pickup by one, and that they are saved once the log has them; updates
-// already taken in, started, or stalled by a prior turn keep their own words.
-test("an unpicked update on an unheld local page says the page has no agent", () => {
+// promising pickup by one, and that they are saved once the log has them. One the server
+// can't be reached to take says when it goes, held or not. Updates already taken in,
+// started, or stalled by a prior turn keep their own words.
+test("an unpicked update on an unheld local page says what it waits for", () => {
   const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
   assert.deepEqual(said({ ...local("pending:unheld"), unheld: true }), [
     "No agent",
     "leaf",
   ]);
+  for (const unheld of [true, false])
+    assert.deepEqual(said({ ...local("pending:unsent"), unheld, unsent: true }), [
+      "Sends when the page is back",
+      "leaf",
+    ]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
     "No agent; saved",
     "leaf",

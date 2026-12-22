@@ -1704,6 +1704,31 @@ def test_alt_takes_the_point_under_the_pointer_while_the_ring_is_on_another(
     )
 
 
+def test_a_comment_box_opening_on_a_point_shows_no_other_point_s_tooltip(
+    browser, serve
+):
+    """Escape from a comment on the chart puts the ring on its first point. Alt and a
+    click on the dot the pointer still rests on then open a comment box there, and the
+    ring's point says nothing as the box takes focus."""
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
+    expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
+    field = page.locator(".lf-response-control")
+    x, y = _shape_middle(page, "p-dots", 2)
+    page.mouse.move(x - 2, y - 2)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#p-dots .lf-chart-at")).to_be_visible()
+    page.keyboard.down("Alt")
+    page.mouse.click(x, y)
+    page.keyboard.up("Alt")
+    expect(field).to_be_focused()
+    waited_out(page)
+    assert said(page) is None
+
+
 def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     """Alt aims at a dot's point while the pointer stands on the dot, and at the whole
     chart once the pointer moves off it, though the dot's reading still stands there,

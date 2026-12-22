@@ -3529,6 +3529,13 @@ flowchart TD
                       reads <em>No agent</em>.
                     </td>
                   </tr>
+                  <tr id="stages-unsent">
+                    <th scope="row"><em>Sends when the page is back</em></th>
+                    <td>
+                      The tab can’t reach the page’s server. The tab keeps the update
+                      and sends it once the server answers.
+                    </td>
+                  </tr>
                   <tr id="stages-ended">
                     <th scope="row"><em>Stopped</em></th>
                     <td>
@@ -3727,10 +3734,12 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-offline">
-                    <th scope="row">Lost the connection — reconnecting</th>
+                    <th scope="row">Page offline — ask Claude for it</th>
                     <td>
-                      The tab can’t reach the page’s server. The tab keeps its changes
-                      and sends them once the server answers.
+                      The tab can’t reach the page’s server, because the session ended
+                      or the network dropped. The tab keeps its changes and sends them
+                      once the server answers. On leaf.page it reads
+                      <em>Lost the connection — reconnecting</em>.
                     </td>
                   </tr>
                 </tbody>

@@ -27,6 +27,7 @@ import { contents } from "../../lib/effect-helpers.js";
 import { randomId } from "../../base/ids.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
+import type { createThreadDestinations } from "./destination.js";
 import {
   selectionAtom,
   selectionCollapsed,
@@ -85,20 +86,30 @@ export const drawingScopes = (names: string, question: string | null) =>
 // Where the user stands with a thread drawn beside them
 // ---------------------------------------------------------------------------
 
-// The thread drawn with the place the user stands at, as the thread's destinations read
-// it (destination.ts, `threadHere`), and each drawing's element by its thread scope.
-let threadAtPlace: (get: AtomRead) => Element | null = () => null;
-const drawn = new WeakMap<Element, string>();
-/** Read the thread drawn with the user's place from `threadHere`. */
-export const standThreadsAt = (threadHere: (get: AtomRead) => Element | null) => {
-  threadAtPlace = threadHere;
+// Where the user is among the threads, as the thread's destinations read it
+// (destination.ts): the thread drawn with the place they stand at (`threadHere`), and the
+// thread there whether or not it is drawn (`threadAtCurrentLocation`), which the
+// application stands once it has made them; and each drawing's element by its thread
+// scope.
+type ThreadsHere = Pick<
+  ReturnType<typeof createThreadDestinations>,
+  "threadHere" | "threadAtCurrentLocation"
+>;
+let here: ThreadsHere = {
+  threadHere: () => null,
+  threadAtCurrentLocation: () => null,
 };
+export const standThreadsAt = (destinations: ThreadsHere) => {
+  here = destinations;
+};
+export const threadsHere = () => here;
+const drawn = new WeakMap<Element, string>();
 /** Say which drawing's thread scope `element` stands for, as it starts to. */
 export const nameDrawing = (element: Element, scope: string) =>
   void drawn.set(element, scope);
 
 const besideScope = Atom.make((get) => {
-  const at = threadAtPlace(get);
+  const at = here.threadHere(get);
   return at ? (drawn.get(at) ?? null) : null;
 });
 // Whether the user stands at the place the drawing a scope names is drawn with: one

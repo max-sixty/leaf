@@ -1,8 +1,8 @@
 /* Compiled from floating-response.ts by build/typescript.mjs; edit that file. */ /* Floating presentation of the comment box, for as long as the floating comment box stands.
 
-   Composition owns its durable target and native editor; the box the floating home draws
-   (annotations/composing/anchored-comment-box.js) makes one of these as it stands and lets it go
-   as it goes (`unmount`). This owner chooses its initial
+   Composition owns its durable target and native editor (annotations/composing/box.js),
+   which this reads; the box the floating home draws (annotations/composing/box-view.js)
+   makes one of these as it stands and lets it go as it goes (`letGo`). This owner chooses its initial
    side, measure and CSS attachment. Each scroll around its words solves the box again,
    as it does the card, so the room's edges can hold it in (`scroll-held-in`). Beside
    its words the answer writes nothing, and the browser carries the box by its anchor;
@@ -11,9 +11,7 @@
    (`nativeAttachment`); a scroll, a target resize, a change of the field's height, a
    viewport or pane resize, horizontal target motion and a declared layout change end
    that attachment, and the field widening with its words stays inside the room the
-   attachment gave it. Replacing its target or native seat retires it. The compact
-   response strip keeps ordinary collision placement, and a layout shift invalidates it
-   too. A seated editor carries its frame through attachment changes under the shared
+   attachment gave it. Replacing its target or native seat retires it. A seated editor carries its frame through attachment changes under the shared
    rule in comment-placement.js; its durable anchor and native editor stay intact.
 
    A detached draft stands beside the words the user selected while the browser Range
@@ -32,7 +30,7 @@
    whether the box stands inline (`data-lf-presentation`), so neither leaves a visibility
    behind for the other to undo.
 
-   The box at rest beside a target (`response.rests`; annotations/composing/surface.js, `letBoxRest`)
+   The box at rest beside a target (annotations/composing/comment-destination.js, `letBoxRest`)
    stands where its editor will and is carried as its editor is, so opening it moves
    nothing. It has no editor yet, so it has no height to fit and no motion to follow.
    It stands only in the room beside what it is about, the margin its rail stands in
@@ -93,8 +91,25 @@ import {
 
 
 
+import {
+  box as commentBox,
 
-import { boxWithheld } from "../../composing/anchored-comment-box.js";
+  boxWithheld,
+  placedBy,
+  restingOn,
+  seatNow,
+  stood,
+  waitForRoom,
+} from "../../composing/box.js";
+import {
+  boxStands,
+  letGoOfBox,
+  pointIn,
+  refreshBox,
+  resolveSubject,
+  subject,
+  targetAt,
+} from "../../composing/box-acts.js";
 
 
 
@@ -104,17 +119,15 @@ import { boxWithheld } from "../../composing/anchored-comment-box.js";
 
 
 
-export function createFloatingResponsePlacement({
-  element: boxElement,
-  response,
-  positioned,
-  dismiss,
-}
+// What the placement reads of the box: whether it stands open or rests, and whether it
+// floats, no outlet drawing it, on what it stands beside.
+const isOpen = () => commentBox.peek().on !== null;
+const rests = () => restingOn.peek() !== null;
+const floats = () => subject() !== null && seatNow() === null;
+const input = () => stood.peek()?.input ?? null;
 
-
-
-
- ) {
+/** Places the floating box `boxElement` beside its target for as long as it stands. */
+export function placeComment(boxElement             )               {
   // The side the box holds and its inline start, by the rule the thread card it becomes
   // stands by too (comment-placement.js).
   const boxPlacement = commentPlacement();
@@ -138,7 +151,7 @@ export function createFloatingResponsePlacement({
   // placement, so an `lf-before-edit` keystroke never runs `placeBox()` synchronously.
   // A solve that a later placement supersedes resolves with the later placement's
   // landing rather than `false`, which off-flow.js (`standing`) reads as the box closing.
-  function standing()                          {
+  function landing()                          {
     if (!boxPositionFrame) return placementLanding;
     frameLanding ??= Promise.withResolvers         ();
     return frameLanding.promise;
@@ -171,8 +184,8 @@ export function createFloatingResponsePlacement({
     surface: boxElement,
     bounds: () => commentBoundary({ context: boxContext }),
     dropped(box) {
-      if (!response.anchor || !response.floating) return;
-      if (box && response.open)
+      if (!floats()) return;
+      if (box && isOpen())
         boxPlacement.adopt({
           box,
           placement: { ...boxPlacement.capture(), moved: true },
@@ -183,7 +196,7 @@ export function createFloatingResponsePlacement({
   });
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
-  const boxField = () => response.composition()?.field ?? null;
+  const boxField = () => input()?.closest             (".lf-compose-field") ?? null;
   // The browser's selected Range is a mechanical place even when its durable quote
   // is ambiguous. Keep it for its anchor, only while its original endpoints survive,
   // across the box's tenures: the box coming back to that draft, as a refused send's
@@ -196,7 +209,7 @@ export function createFloatingResponsePlacement({
     null;
   // The box's frame as its rectangles read, shifted back by `lag`.
   const frameShifted = (lag                          )                   => {
-    if (!response.open || !response.floating) return null;
+    if (!isOpen() || !floats()) return null;
     const shown = (rect     ) =>
       new DOMRect(
         rect.left - lag.x,
@@ -232,12 +245,12 @@ export function createFloatingResponsePlacement({
       field,
       // How far the words stand above their end: where the user was reading them,
       // which the card Send opens keeps (margin-card.js, `showArrival`).
-      fromEnd: fromEnd(response.input()),
+      fromEnd: fromEnd(input()),
     };
   };
   // How far the words stand above their end in the field `input`.
-  const fromEnd = (input                    ) =>
-    input ? input.scrollHeight - input.clientHeight - input.scrollTop : 0;
+  const fromEnd = (field                    ) =>
+    field ? field.scrollHeight - field.clientHeight - field.scrollTop : 0;
   // Where the box paints, which a scroll in this task leaves its rectangles behind
   // (floating.js, `lag`). Send opens its card from this frame.
   const boxFrameAt = () => frameShifted(boxPosition.lag());
@@ -270,9 +283,9 @@ export function createFloatingResponsePlacement({
     boundary                                    ,
   ) {
     if (!placement.startsWith("top")) return () => "bottom";
-    const shelf = response
-      .composition()
-      ?.frame.querySelector(":scope > leaf-composition-field > .lf-compose-media");
+    const shelf = input()
+      ?.closest(".lf-compose-seat")
+      ?.querySelector(":scope > leaf-composition-field > .lf-compose-media");
     const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
     const frame = {
       height: boxElement.offsetHeight,
@@ -289,12 +302,11 @@ export function createFloatingResponsePlacement({
   }
   // The editing observer reports size and horizontal target movement: a target moved
   // without resizing must let the shared placement rule choose its side again, while
-  // one moved only vertically is carried by its anchor. A compact strip observes layout
-  // shifts as well. Explicit publication may
+  // one moved only vertically is carried by its anchor. Explicit publication may
   // replace a target or editor seat; composition stops this owner for that handoff.
   // Native-seat readiness belongs to composition; stopping this presenter retires
   // only its observers and geometry, never a handoff waiting for an inline seat.
-  function stopBoxPositioning({ reset = false } = {}) {
+  function restart() {
     carry.placed();
     nativeAttachment = false;
     placementLanding = null;
@@ -303,7 +315,6 @@ export function createFloatingResponsePlacement({
     boxPosition.stop();
     cancelRender(boxPositionFrame);
     boxPositionFrame = 0;
-    if (!reset) return;
     editingAttachment = null;
     boxContext = null;
     windowPosture = false;
@@ -315,12 +326,7 @@ export function createFloatingResponsePlacement({
   }
 
   function scheduleBoxPosition() {
-    if (
-      boxPositionFrame ||
-      !response.anchor ||
-      !response.floating ||
-      boxElement.hasAttribute("data-lf-carried")
-    )
+    if (boxPositionFrame || !floats() || boxElement.hasAttribute("data-lf-carried"))
       return;
     boxPositionFrame = nextRender(() => {
       boxPositionFrame = 0;
@@ -331,12 +337,9 @@ export function createFloatingResponsePlacement({
     });
   }
 
-  let observationModes
-
-
-           = null;
+  let observe                         = null;
   // Built outside `watchBoxPosition`, whose scope holds the target it watches: the
-  // modes outlive every watch, and a closure made there would keep its first target
+  // observer outlives every watch, and a closure made there would keep its first target
   // alive for the session, after a revision removed it.
   function editingObserver(autoUpdate                   )                  {
     return (reference, floating, update, options) => {
@@ -351,7 +354,7 @@ export function createFloatingResponsePlacement({
       });
       const sizes = sizeObserver((entries) => {
         if (
-          response.open &&
+          isOpen() &&
           boxElement.hasAttribute("data-lf-placement") &&
           entries.every(({ target }) => target === floating)
         ) {
@@ -401,25 +404,16 @@ export function createFloatingResponsePlacement({
      ,
   ) {
     const reference = {
-      contextElement: response.pointIn(target) ?? target,
+      contextElement: pointIn(target) ?? target,
       getBoundingClientRect: () => {
-        const box = anchorGeometry(response.anchor)?.box;
+        const box = anchorGeometry(subject())?.box;
         return box
           ? new DOMRect(box.left, box.top, box.width, box.height)
           : target.getBoundingClientRect();
       },
     };
-    observationModes ??= {
-      editing: editingObserver(autoUpdate),
-      compact: autoUpdate,
-    };
-    const observes = observationModes;
-    boxPosition.watch(
-      target,
-      reference,
-      response.open || response.rests ? observes.editing : observes.compact,
-      getOverflowAncestors,
-    );
+    observe ??= editingObserver(autoUpdate);
+    boxPosition.watch(target, reference, observe, getOverflowAncestors);
   }
   // A retained native Range and a resolved passage are two routes to geometry. Only
   // the former is allowed to outlive a selection's focus handoff, not its endpoints
@@ -456,23 +450,17 @@ export function createFloatingResponsePlacement({
       }
       // Entering the compact field deliberately collapses the browser selection after
       // its durable passage has been captured. Resolve that passage again so layout can
-      // keep the field beside it; an ordinary selection collapse still returns null and
-      // lets updateBox dismiss the response surface.
-      // The reactions palette temporarily owns focus and may itself be re-seated during
-      // a responsive layout change. The open anchored comment box is the durable proof that this
-      // captured passage still belongs to the response transaction; native selection is
-      // no longer available once the field took focus.
-      if (!response.open && !response.captured) return null;
+      // keep the field beside it.
       const retained = selectedRange(anchor);
       if (retained) return rangeGeometry(retained);
     }
-    const found = response.resolved;
+    const found = resolveSubject(anchor);
     if (!anchor || !found) return null;
     // A pointed row stands where the hand named it, in a quoted block as in an element;
     // a selection's words are a row of their own and name none.
     const element = targetElement(found);
     const place = targetPlace(found);
-    const point = response.pointIn(element ?? place);
+    const point = pointIn(element ?? place);
     const words = anchor.quote && !point ? passageGeometry(found) : null;
     if (words) return words;
     // The full authored box supplies the attachment even when an ancestor clips it.
@@ -494,27 +482,28 @@ export function createFloatingResponsePlacement({
   // short selection cannot lend the words around it to the response field. Keep the box
   // beside that whole place, or above/below it when the rail is too narrow.
   function placeBox({ reveal = false } = {}) {
-    if (!response.anchor) return false;
-    const geometry = anchorGeometry(response.anchor);
-    if (!geometry && !response.open) return false;
+    const anchor = subject();
+    if (!anchor) return false;
+    const geometry = anchorGeometry(anchor);
+    if (!geometry && !isOpen()) return false;
     // Placement needs the actual block holding the native selection, independently
     // of whether those words can be uniquely named by a durable anchor.
     const context = geometry?.contextNode;
     const owner =
-      response.target ??
+      targetAt(anchor) ??
       blockAt(context ?? null) ??
       (context instanceof Element ? context : context?.parentElement) ??
       null;
     let place = commentAttachment({
       target: owner,
-      point: response.pointIn(owner),
+      point: pointIn(owner),
       passage: geometry && {
         ...geometry,
-        whole: response.anchor.quote ? Boolean(passageBlock(response.resolved)) : false,
+        whole: anchor.quote ? Boolean(passageBlock(resolveSubject(anchor))) : false,
       },
     });
     if (place) windowPosture = false;
-    else if (response.open && (reveal || windowPosture)) {
+    else if (isOpen() && (reveal || windowPosture)) {
       windowPosture = true;
       place = commentAttachment({ target: null });
     } else {
@@ -527,8 +516,8 @@ export function createFloatingResponsePlacement({
       editingAttachment &&
       (editingAttachment.owner !== attachment.owner ||
         editingAttachment.passage !== attachment.passage);
-    const input = response.input();
-    if (response.open && changedAttachment && input && drawn(input)) {
+    const field = input();
+    if (isOpen() && changedAttachment && field && drawn(field)) {
       // Resolution may move from quoted words to their subject after saved state
       // arrives, including for a resumed draft with no retained native Range. Carry
       // the seated editor's frame through that handoff, before choosing its new seat.
@@ -540,7 +529,7 @@ export function createFloatingResponsePlacement({
         nativeAttachment = false;
       }
     }
-    if (response.open && nativeAttachment && geometry && !windowPosture) return true;
+    if (isOpen() && nativeAttachment && geometry && !windowPosture) return true;
     const boundary = commentBoundary({
       scroller: place.scroller,
       context: place.contextNode,
@@ -557,10 +546,7 @@ export function createFloatingResponsePlacement({
     // minimum, use the whole boundary and let shift overlap the target instead of
     // silently moving the draft.
     const setWidth = (available        , scale        ) => {
-      const room =
-        response.open || response.rests
-          ? Math.min(available, cardMeasure())
-          : available;
+      const room = Math.min(available, cardMeasure());
       boxElement.style.setProperty("--lf-float-w", roomPx(Math.max(0, room)));
       if (Math.ceil(boxElement.offsetWidth) > Math.ceil(room))
         boxElement.style.setProperty(
@@ -574,7 +560,7 @@ export function createFloatingResponsePlacement({
     // from the edge that holds it, then slides inside the window, over its passage if it
     // must, and once it fills the window scrolls its own words.
     const setHeight = (room                    , scale        ) => {
-      if (!response.open) return;
+      if (!isOpen()) return;
       boxElement.style.setProperty(
         "--lf-float-h",
         roomPx(Math.max(0, room.height / scale)),
@@ -593,7 +579,7 @@ export function createFloatingResponsePlacement({
       coarse: coarsePointer.matches,
     });
     if (
-      response.rests &&
+      rests() &&
       (!railStandsBeside(place.contextNode) ||
         seat.side !== "right" ||
         !place.clear ||
@@ -604,8 +590,7 @@ export function createFloatingResponsePlacement({
     }
 
     const epoch = boxPosition.begin();
-    const stillCurrent = () =>
-      boxPosition.current(epoch) && response.anchor && response.floating;
+    const stillCurrent = () => boxPosition.current(epoch) && floats();
     const pending                   = floatingUi()
       .then((ui) => {
         if (!stillCurrent()) return null;
@@ -629,7 +614,7 @@ export function createFloatingResponsePlacement({
             if (
               Math.ceil(frame.width) > Math.ceil(room.width) ||
               Math.ceil(frame.height) > Math.ceil(room.height) ||
-              (response.open && nativeRowEnd() > boxElement.clientHeight)
+              (isOpen() && nativeRowEnd() > boxElement.clientHeight)
             )
               withholdBox();
           },
@@ -644,9 +629,9 @@ export function createFloatingResponsePlacement({
       })
       .then((position) => {
         if (placementLanding === pending) placementLanding = null;
-        if (!position || !stillCurrent()) return standing() ?? false;
+        if (!position || !stillCurrent()) return landing() ?? false;
         boxPlacement.landed(position);
-        editingAttachment = response.open ? attachment : null;
+        editingAttachment = isOpen() ? attachment : null;
         // A scroll carries the box beside its words by CSS anchors, and its solve moves
         // it only where an edge takes it in or lets it go. A drag the grip carried ends
         // where the placement stands the box.
@@ -655,17 +640,17 @@ export function createFloatingResponsePlacement({
         boxPosition.stand(position);
         keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
         carry.placed();
-        nativeAttachment = response.open && boxPosition.follows();
-        positioned(true);
+        nativeAttachment = isOpen() && boxPosition.follows();
+        boxStands();
         // In view again, by whichever placement put it there; the user it held goes back
         // once the box is drawn again (`shown`).
-        boxWithheld.set(false);
+        waitForRoom(false);
         return true;
       })
       .catch((error) => {
         if (placementLanding === pending) placementLanding = null;
-        if (!stillCurrent()) return standing() ?? false;
-        dismiss();
+        if (!stillCurrent()) return landing() ?? false;
+        letGoOfBox();
         throw error;
       });
     placementLanding = pending;
@@ -684,77 +669,70 @@ export function createFloatingResponsePlacement({
     boxPosition.supersede();
     if (boxWithheld.peek()) return;
     boxWithheldFocus = holdFocus(boxElement);
-    boxWithheld.set(true);
+    waitForRoom(true);
   }
   const listening = new AbortController();
-  let undeclare                      = null;
-  function mount() {
-    // Widgets declare moves inside a stable outer box here. Scroll has its own
-    // mechanical owner and never emits this geometry-invalidating publication.
-    document.addEventListener(
-      LAYOUT,
-      (event) => {
-        const geometry = anchorGeometry(response.anchor);
-        const target = response.target ?? geometry?.contextNode;
-        if (!response.anchor || !under(target, event.target)) return;
-        nativeAttachment = false;
-        scheduleBoxPosition();
-      },
-      { signal: listening.signal },
-    );
-    // Floating, the box is carried away with its passage and comes back with it, by the
-    // passage's first line, which a block taller than the window would not bring back;
-    // inline, it is in flow and the browser's own reveals reach it.
-    undeclare = declareOffFlowSurface(boxElement, {
-      floats: () => Boolean(response.anchor && response.floating),
-      away: () => boxWithheld.peek(),
-      standing,
-      box: boxField,
-      bringBack: () => {
-        const found = response.resolved;
-        const anchor = response.anchor;
-        const target = response.target;
-        const point = response.pointIn(target);
-        if (point) return scrollToElement(point, "nearest");
-        if (anchor?.quote && targetRange(found))
-          return scrollToPassage(targetSegments(found));
-        const selected = anchor?.quote && selectedRange(anchor);
-        if (selected) return scrollToRange(selected);
-        if (target) scrollToElement(target, "nearest");
-      },
-    });
-  }
-  return {
-    stands: () => response.open || Boolean(anchorGeometry(response.anchor)),
-    place: placeBox,
-    stop: stopBoxPositioning,
-    frame: boxFrameAt,
-    withhold: withholdBox,
-    release: () => {
-      editingAttachment = null;
-      boxContext = null;
-      windowPosture = false;
-      boxWithheld.set(false);
-      boxWithheldFocus = null;
+  // Widgets declare moves inside a stable outer box here. Scroll has its own mechanical
+  // owner and never emits this geometry-invalidating publication.
+  document.addEventListener(
+    LAYOUT,
+    (event) => {
+      const anchor = subject();
+      const target = targetAt(anchor) ?? anchorGeometry(anchor)?.contextNode;
+      if (!anchor || !under(target, event.target)) return;
+      nativeAttachment = false;
+      scheduleBoxPosition();
     },
+    { signal: listening.signal },
+  );
+  // Floating, the box is carried away with its passage and comes back with it, by the
+  // passage's first line, which a block taller than the window would not bring back;
+  // inline, it is in flow and the browser's own reveals reach it.
+  const undeclare = declareOffFlowSurface(boxElement, {
+    floats,
+    away: () => boxWithheld.peek(),
+    standing: landing,
+    box: boxField,
+    bringBack: () => {
+      const anchor = subject();
+      const found = resolveSubject(anchor);
+      const target = targetAt(anchor);
+      const point = pointIn(target);
+      if (point) return scrollToElement(point, "nearest");
+      if (anchor?.quote && targetRange(found))
+        return scrollToPassage(targetSegments(found));
+      const selected = anchor?.quote && selectedRange(anchor);
+      if (selected) return scrollToRange(selected);
+      if (target) scrollToElement(target, "nearest");
+    },
+  });
+  const clear = () => {
+    restart();
+    waitForRoom(false);
+    boxWithheldFocus = null;
+  };
+  const made               = {
+    place: placeBox,
+    withhold: withholdBox,
+    restart,
+    clear,
+    frame: boxFrameAt,
     ready: () => boxElement.hasAttribute("data-lf-placement") && !boxWithheld.peek(),
-    // The box drawn in view again after it waited for room (anchored-comment-box.js,
-    // `FloatingPlace`): the user it held goes back where they were.
     shown: () => {
       const returning = boxWithheldFocus;
       boxWithheldFocus = null;
       returning?.();
     },
-    mount,
-    // The box goes, and everything that followed it with it.
-    unmount: () => {
-      stopBoxPositioning({ reset: true });
+    letGo: () => {
+      clear();
       carry.stop();
       listening.abort();
-      undeclare?.();
-      undeclare = null;
-      boxWithheldFocus = null;
-      boxWithheld.set(false);
+      undeclare();
+      gone();
     },
   };
+  const gone = placedBy(made);
+  // A box standing on a target places itself there.
+  refreshBox();
+  return made;
 }

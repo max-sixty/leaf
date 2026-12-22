@@ -11,7 +11,7 @@
  * special case for this directory. Boot's dynamic import (`browser/leaf.ts`), not the package, is what
  * keeps a page-owned presentation from loading it. */
 export { createMarginProjection } from "./margin-projection.js";
-export { createFloatingResponsePlacement } from "./composing/floating-response.js";
+export { placeComment } from "./composing/floating-response.js";
 export { syncMarginContentLayout } from "./margin-layout.js";
 export { floatingSelections } from "./floating.js";
 export { anchorBox } from "../../dom/css-anchors.js";

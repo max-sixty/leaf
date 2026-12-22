@@ -52,8 +52,7 @@ that module's header:
   (static export waits on `pending-task`; page scripts that write code call `dressCode`).
 - Keyboard `?` lists only commands that work where it opened; Leaf dialogs are native
   modals (`records/dialog-opening.ts`); one Mount per enrolled root hears page layers.
-- Each surface draws a fresh anchored comment box
-  (`annotations/composing/anchored-comment-box.ts`).
+- Each surface draws a fresh anchored comment box (`annotations/composing/box-view.ts`).
 - `leaf page check --render` checks once the tree draws with no busy widget and again
   one frame later.
 - Reloads keep exact place via `prepaint.ts` `lfCheckpoint`: typed words return into

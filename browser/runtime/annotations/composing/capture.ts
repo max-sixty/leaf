@@ -1,6 +1,6 @@
 /* Selection capture, snapping and the last passage the user selected.
  *
- * The response surface calls `remember` only at genuine selection gestures, refining
+ * The selection gesture (page-selection.js) calls `rememberPassage` only at genuine selection gestures, refining
  * a completed pointer selection after snapping. One semantic anchor and direction survive same-page revisions;
  * neither editor selections nor programmatic restoration choose that passage.
  * History separately keeps the selection on each entry the user leaves (records/history.js).
@@ -31,7 +31,8 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import type { UserIntent } from "../../dom/user-intent.js";
+import { PageNavigation } from "../../host/app-services.js";
+import type { Anchor } from "../../readings/anchor-resolution.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
@@ -67,72 +68,58 @@ export const selectsPageWords = (get: AtomRead) => {
   return pageSelection() !== null;
 };
 
-export function createPassageSelection({
-  restore,
-}: {
-  restore: (
-    anchor: NonNullable<ReturnType<typeof selectionAnchor>>,
-    options: { backward: boolean; intent: UserIntent },
-  ) => Promise<boolean>;
-}) {
-  // The passage last selected, which Restore selection's row reads through `get`, so it
-  // runs once a passage is remembered.
-  const previous = createStateAtom<{
-    anchor: NonNullable<ReturnType<typeof selectionAnchor>>;
-    backward: boolean;
-  } | null>(null);
-  async function restoreSelection() {
-    const saved = previous.peek();
-    if (!saved) return;
-    const intent = retainUserIntent();
-    const restored = await restore(saved.anchor, {
-      backward: saved.backward,
-      intent,
-    });
-    if (!restored && intent())
-      getService(Errors).raiseError(
-        "That selected passage is unavailable on this version",
-      );
-  }
-  // Restore selection's row, for as long as the document's root stands.
-  const layer = Layer.effectDiscard(
-    registered(() =>
-      declareKeys(
-        Atom.make((get): readonly KeyScope[] => [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "selection.restore",
-                title: "Restore selection",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "v" },
-                does: get(previous.atom) !== null ? "runs" : "unavailable",
-                touch: { words: "Restore selection", group: "navigate" },
-              },
-            ],
-          },
-        ]).pipe(Atom.withEquality(Equal.equals)),
-        (row, _scope, binding) => {
-          if (row.does !== "runs") return;
-          sayRan(row, binding);
-          void restoreSelection();
-        },
-      ),
-    ),
-  );
-  return {
-    layer,
-    remember(selection = pageSelection()) {
-      if (!anchoringIsReady() || !selection || takesLetters(focused(readAtom))) return;
-      const anchor = selectionAnchor(selection);
-      if (anchor?.quote)
-        previous.set({ anchor, backward: selectionBackward(selection) });
-    },
-  };
+// The passage last selected, which Restore selection's row reads through `get`, so it
+// runs once a passage is remembered.
+const previous = createStateAtom<{ anchor: Anchor; backward: boolean } | null>(null);
+/** Keeps the passage a genuine selection gesture leaves selected. */
+export const rememberPassage = (selection = pageSelection()) => {
+  if (!anchoringIsReady() || !selection || takesLetters(focused(readAtom))) return;
+  const anchor = selectionAnchor(selection);
+  if (anchor?.quote) previous.set({ anchor, backward: selectionBackward(selection) });
+};
+async function restoreSelection() {
+  const saved = previous.peek();
+  if (!saved) return;
+  const intent = retainUserIntent();
+  const { restoreSelection } = getService(PageNavigation);
+  const restored = await restoreSelection(saved.anchor, {
+    backward: saved.backward,
+    intent,
+  });
+  if (!restored && intent())
+    getService(Errors).raiseError(
+      "That selected passage is unavailable on this version",
+    );
 }
+/** Restore selection's row, for as long as the document's root stands. */
+export const restoreSelectionLayer = Layer.effectDiscard(
+  registered(() =>
+    declareKeys(
+      Atom.make((get): readonly KeyScope[] => [
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: [
+            {
+              command: "selection.restore",
+              title: "Restore selection",
+              keys: [],
+              through: { command: GO_TO_OPEN, binding: "v" },
+              does: get(previous.atom) !== null ? "runs" : "unavailable",
+              touch: { words: "Restore selection", group: "navigate" },
+            },
+          ],
+        },
+      ]).pipe(Atom.withEquality(Equal.equals)),
+      (row, _scope, binding) => {
+        if (row.does !== "runs") return;
+        sayRan(row, binding);
+        void restoreSelection();
+      },
+    ),
+  ),
+);
 // Where a selection ends, as against where it began: the near end is what `pageSelection`
 // asks about, and the far end is the one a drag can throw. The layer stands after and to
 // the right of the document, so a hand that overshoots it puts the browser's own extension
@@ -144,7 +131,7 @@ export function createPassageSelection({
 // and lands its far end past the page's last words by definition, so a rule over every
 // selection would refuse the one gesture that legitimately covers everything. Which
 // gesture made it is what tells the two apart, and only the pointer release knows
-// (annotations/composing/surface.js, where a drag that left the document is put back to what it had
+// (page-selection.js, where a drag that left the document is put back to what it had
 // inside it).
 export const leftThePage = (sel = getSelection()) =>
   drawn(sel) && !pageWords(sel.focusNode);

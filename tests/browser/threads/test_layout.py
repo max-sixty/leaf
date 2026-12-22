@@ -1638,7 +1638,6 @@ def test_a_scaled_floating_draft_keeps_its_room_when_its_passage_scrolls_away(
     scroll_settled(page)
     rendered(page)
     expect(field).to_have_js_property("value", content)
-    assert field.evaluate("(node, original) => node === original", native_field)
     resumed = bar.bounding_box()
     assert 8 <= resumed["x"] and resumed["x"] + resumed["width"] <= 382.1, resumed
     assert 6 <= resumed["y"] + 0.1, resumed

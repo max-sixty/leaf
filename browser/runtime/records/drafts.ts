@@ -882,7 +882,7 @@ export type AnchoredCommentBoxDraft = {
   touched: number;
 };
 
-// A passage comment's draft, as the anchored comment box (annotations/composing/selection.js)
+// A passage comment's draft, as the anchored comment box (annotations/composing/box-acts.js)
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, which
 // `createAnchoredCommentBox` explains, and `anchoredCommentBoxPayload` is the record kept beside the
 // words, touched now. DRAFT_FORMAT identifies the record's complete current shape, which

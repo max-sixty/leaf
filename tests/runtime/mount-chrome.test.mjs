@@ -61,17 +61,8 @@ const noPanel = FloatingPanel.toLayer(
 // A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
 // What the application supplies the chrome beyond the core services: the margin's
 // chrome, none here, as on a page that presents its own annotations
-// (annotations/margin-chrome.js), the floating panel, none here, and what the
-// reactions' and Capture area's Commands act through, which the document's root
-// provides (document-root.js, `mountDocument`); these roots use neither.
-const withChrome = (layer) =>
-  Layer.mergeAll(
-    layer,
-    noMarginChrome,
-    noPanel,
-    Layer.succeed(MarginReactionsHost, { putAway: () => {}, choices: () => [] }),
-    Layer.succeed(CapturePage, { targets: () => [], attach: () => {} }),
-  );
+// (annotations/margin-chrome.js), and the floating panel, none here.
+const withChrome = (layer) => Layer.mergeAll(layer, noMarginChrome, noPanel);
 
 const unframed = {
   authored: { lang: null, dir: null, title: "" },
@@ -80,8 +71,6 @@ const unframed = {
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
-import { MarginReactionsHost } from "/runtime/annotations/reactions.js";
-import { CapturePage } from "/runtime/annotations/composing/capture-area.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
   mountChrome,

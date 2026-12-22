@@ -3839,8 +3839,8 @@ def trace_controls(page: Page) -> None:
     page.wait_for_function(
         "() => !!document.querySelector('#release-trace .lf-trace-action')?.textContent"
     )
-    page.locator("#release-trace .lf-trace-controls").evaluate(
-        "controls => controls.scrollIntoView({block: 'start'})"
+    page.locator("#release-trace .lf-trace-bookmark-list").evaluate(
+        "moments => moments.scrollIntoView({block: 'start'})"
     )
 
 

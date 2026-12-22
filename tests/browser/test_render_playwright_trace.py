@@ -35,7 +35,8 @@ def trace_id(archive: str, kind: str, value: str) -> str:
 
 
 def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
-    """Saved moments follow the evidence; their number never consumes its viewport."""
+    """On a wide page saved moments follow the evidence; their number never consumes its
+    viewport."""
     source = ROOT / "examples/developer/playwright-trace-gallery.data.json"
     record = json.loads(source.read_text())["release-journey"]
     action = next(action for action in record["actions"] if "after" in action["phases"])
@@ -101,6 +102,91 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
     expect(user.locator("#before")).to_be_visible()
     rendered(user)
     assert geometry() == pytest.approx(before, abs=1)
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_trace_moments_change_the_picture_above_them_on_a_phone(engine, request, serve):
+    """A tap on a moment changes the picture over the list and moves nothing, however
+    many moments there are and however tall the recording is."""
+    source = ROOT / "examples/developer/playwright-trace-gallery.data.json"
+    record = json.loads(source.read_text())["release-journey"]
+    tall = json.loads(source.read_text())["release-journey"]
+    for image in tall["images"]:
+        image["width"], image["height"] = 390, 844
+    # A second page with no image, moment or call: everything the scope changes shrinks.
+    first = record["pages"][0]
+    record["pages"].append(
+        first | {"id": first["id"] + "-second", "pageId": "page@second"}
+    )
+    images = sorted(record["images"], key=lambda image: image["timestamp"])
+    moments = "".join(
+        f'<lf-trace-bookmark label="Result {index}" target="'
+        f"{trace_id(record['archive']['sha256'], 'image', image['id'])}"
+        '"></lf-trace-bookmark>'
+        for index, image in enumerate((images * 2)[:20])
+    )
+    url = serve(
+        leaf_page(
+            "Review recorded evidence",
+            "<h1>Compare the moments</h1>"
+            f'<lf-trace id="wide" source="wide">{moments}</lf-trace>'
+            f'<lf-trace id="tall" source="tall">{moments}</lf-trace>',
+        ),
+        packages=("playwright",),
+        media={
+            image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+            for image in record["images"]
+        },
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "wide", record)
+    page_data_model.cmd_data_set(serve.page_dir, "tall", tall)
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(context.browser, url, context=context)
+    for name in ("wide", "tall"):
+        widget = page.locator(f"#{name}")
+        picture = widget.locator(".lf-trace-picture")
+        listed = widget.locator(".lf-trace-bookmark-list")
+        rows = widget.locator(".lf-trace-bookmark")
+        widget.locator(".lf-trace-images").evaluate(
+            "node => node.scrollIntoView({block: 'start', behavior: 'instant'})"
+        )
+        rendered(page)
+        expect(widget.locator(".lf-trace-canvas")).to_be_in_viewport(ratio=0.99)
+        expect(listed).to_be_in_viewport(ratio=0.99)
+        canvas = widget.locator(".lf-trace-canvas").bounding_box()
+        assert picture.bounding_box()["height"] == pytest.approx(
+            canvas["height"], abs=3
+        )
+        place = [canvas, listed.bounding_box()]
+        shown = picture.get_attribute("data-lf-datum")
+        # The rows stand in time order, two to a capture, so every other one changes it.
+        for row in (2, 4, 0, 2):
+            box = rows.nth(row).bounding_box()
+            page.touchscreen.tap(
+                box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            )
+            expect(rows.nth(row)).to_have_attribute("aria-current", "true")
+            expect(picture).not_to_have_attribute("data-lf-datum", shown)
+            rendered(page)
+            shown = picture.get_attribute("data-lf-datum")
+            assert [
+                widget.locator(".lf-trace-canvas").bounding_box(),
+                listed.bounding_box(),
+            ] == place
+
+    chooser = page.locator("#wide").get_by_role("radiogroup", name="Recording scope")
+    chooser.evaluate("node => scrollBy(0, node.getBoundingClientRect().top - 400)")
+    rendered(page)
+    stands = chooser.bounding_box()
+    for name in ("Page 2", "All pages"):
+        option = chooser.get_by_role("radio", name=name, exact=True)
+        box = option.bounding_box()
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(option).to_have_attribute("aria-checked", "true")
+        rendered(page)
+        assert chooser.bounding_box() == pytest.approx(stands, abs=1)
 
 
 def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser, serve):

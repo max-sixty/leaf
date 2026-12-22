@@ -98,8 +98,16 @@ export function coveredWords({
       pairs.push(other.order < run.order ? [other, run] : [run, other]);
     open.push(run);
   }
-  /** @type {Set<Element>} */
-  const bars = new Set();
+  // The nearest sticky box with a solid ground that `el` stands in. A computed color with
+  // any transparency spells its alpha, as `rgba()` or after a slash.
+  /** @type {(el: Element) => Element | null} */
+  const barOf = memo((el) => {
+    const { position, backgroundColor } = getComputedStyle(el);
+    if (position === "sticky" && !/^rgba|\//.test(backgroundColor)) return el;
+    return el.parentElement && barOf(el.parentElement);
+  });
+  /** @param {Element} el @param {Element} other */
+  const barOver = (el, other) => barOf(el)?.contains(other) === false;
   // Each pair in the page's order, so a finding names first what the page says first.
   pairs.sort(([a, b], [c, d]) => a.order - c.order || b.order - d.order);
   for (const [a, b] of pairs) {
@@ -123,11 +131,7 @@ export function coveredWords({
     )
       continue;
     if (!overlaps(a.box, b.box)) continue;
-    const bar = barOver(a.el, b.el) ?? barOver(b.el, a.el);
-    if (bar) {
-      bars.add(bar);
-      continue;
-    }
+    if (barOver(a.el, b.el) || barOver(b.el, a.el)) continue;
     found.push({
       code: "covered-words",
       at: at(a.el),
@@ -139,24 +143,10 @@ export function coveredWords({
       covered: b.text,
     });
   }
-  for (const bar of bars) found.push(...barOverWords(bar, runs));
+  for (const bar of new Set(runs.map((run) => barOf(run.el))))
+    if (bar) found.push(...barOverWords(bar, runs));
   return unique(found);
 }
-
-// The sticky box with a solid ground that `el` stands in and `other` doesn't. A computed
-// color with any transparency spells its alpha, as `rgba()` or after a slash.
-/** @param {Element} el @param {Element} other */
-const barOver = (el, other) => {
-  for (
-    let box = /** @type {Element | null} */ (el);
-    box && !box.contains(other);
-    box = box.parentElement
-  ) {
-    const { position, backgroundColor } = getComputedStyle(box);
-    if (position === "sticky" && !/^rgba|\//.test(backgroundColor)) return box;
-  }
-  return null;
-};
 
 // What `bar` hides of the page's words, `runs`, where it hides more of the box they scroll
 // in than it leaves. Runs level with each other are one line.
@@ -173,6 +163,7 @@ function barOverWords(bar, runs) {
   const room = height - (under.bottom - under.top);
   if (room >= height / 2) return [];
   const hidden = runs.filter((run) => !bar.contains(run.el) && overlaps(run.box, box));
+  if (!hidden.length) return [];
   let lines = 0;
   let foot = -Infinity;
   for (const run of [...hidden].sort((a, b) => a.box.top - b.box.top)) {

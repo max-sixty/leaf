@@ -317,9 +317,13 @@ function pickerModel(inputs: PickerInputs) {
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
       // On the live page a newer revision stands behind it only while it waits for the
-      // user (features/version.js, `prepareActivation`), so the field says what is ready,
-      // in the token the picker names it by, and Open latest takes it.
-      ready: behind && LIVE_ROOT ? `${versionToken(active.version)} is ready` : null,
+      // user (features/version.js, `prepareActivation`), so the panel says what is ready,
+      // by its number where it has one, and Open latest takes it. A draft is a newer page
+      // here, since the user's own unsent words can stand beside it.
+      ready:
+        behind && LIVE_ROOT
+          ? `${active.version === null ? "A newer page" : versionToken(active.version)} is ready`
+          : null,
       news: sourceFailed || behind,
     }),
     rows:

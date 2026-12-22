@@ -408,7 +408,7 @@ def test_a_version_ready_while_the_user_writes_in_the_panel_waits_beside_its_ope
     source = serve.page_dir / "index.html"
     source.write_text(executable_revision(LIVE_V2, "two"))
     told(page)
-    expect(ready).to_contain_text("Draft is ready")
+    expect(ready).to_contain_text("A newer page is ready")
     line = ready.element_handle()
     source.write_text(executable_revision(LIVE_V3, "three"))
     told(page)

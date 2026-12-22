@@ -521,14 +521,20 @@ const readyLine = (h   , ready        ) =>
     .class("lf-fp-ready")
     .children(
       h.span.attr("data-lf-voice", "leaf").children(ready),
-      actionPress(h, "inline", "lf-compose-press", undefined, { key: "latest" }, (press) =>
-        press
-          .attr("data-lf-control", "")
-          .attr("tabindex", "-1")
-          .on("mousedown", () => undefined, keepsFocus)
-          .on("click", FloatingPanelMessage.PressedReady())
-          .onMount(StandsWhereTheUserIs({}))
-          .children(actionName("open-latest")),
+      actionPress(
+        h,
+        "inline",
+        "lf-compose-press",
+        undefined,
+        { key: "latest" },
+        (press) =>
+          press
+            .attr("data-lf-control", "")
+            .attr("tabindex", "-1")
+            .on("mousedown", () => undefined, keepsFocus)
+            .on("click", FloatingPanelMessage.PressedReady())
+            .onMount(StandsWhereTheUserIs({}))
+            .children(actionName("open-latest")),
       ),
     );
 // Enter on the thread lands the user in its reply as a card's does

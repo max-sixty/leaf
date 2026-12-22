@@ -24,6 +24,8 @@ from datetime import UTC, datetime
 from functools import cache, cached_property
 from pathlib import Path
 
+import tinycss2
+
 from leaf.base import state
 from leaf.base.files import file_stamp
 from leaf.base.locations import first_overlap, path_location, paths_same
@@ -313,8 +315,6 @@ def chrome_restyle(sheet: str, source: Path) -> str:
     beside the chrome's, reaching the page, and nested in a rule Chromium matches
     nothing in it.
     """
-    import tinycss2
-
     rules = css_stylesheet(sheet)
     if _holds_scope(rules):
         raise Refused(

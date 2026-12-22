@@ -617,9 +617,10 @@ def test_a_server_whose_install_is_deleted_goes_on_serving(
 ):
     """Claude Code deletes a copy of Leaf it has replaced, while a persistent page's
     server that copy started goes on running, and Codex, Pi and Antigravity put another
-    copy in its place. A page of Leaf's own packages that was open before still loads,
-    takes a comment, shows a save, and runs a sample, and the server reads nothing from
-    the path its copy and environment stood at, so it never runs two copies' code."""
+    copy in its place. A page of Leaf's own packages that nobody had opened before still
+    loads, takes a comment, shows a save, and runs a sample, and the server reads nothing
+    from the path its copy and environment stood at, so it never runs two copies'
+    code."""
     page_dir = initialized_page(
         tmp_path / "page",
         ("reading",),
@@ -670,8 +671,6 @@ sys.addaudithook(refuse)
     started = json.loads(process.stdout.readline())
     assert started["runtime"]["path"] == str(install.resolve())
     base, _, token = started["url"].partition("/?t=")
-    for path in ("/", "/api/state"):
-        assert fetch(f"{base}{path}", token=token)[0] == 200
     shutil.rmtree(install)
     deleted.touch()
 

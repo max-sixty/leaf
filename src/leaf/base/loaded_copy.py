@@ -12,23 +12,18 @@ from pathlib import Path
 import leaf
 from leaf.base.refusals import Refused
 
-# What `leaf`'s functions import as they run, beyond the standard library, which stands
-# outside the copy. Playwright is left out: only a command drives a browser.
-_IMPORTED_IN_FUNCTIONS = (
-    "jmespath",
-    "jsonschema",
+# What no module of `leaf` imports at its top, since a hook loads that module and every
+# hook would wait for it, and the backend AnyIO imports as a server answers its first
+# request. Playwright is left out: only a command drives a browser.
+_IMPORTED_AS_NEEDED = (
+    "anyio._backends._asyncio",
     "markdown_it",
     "mdit_py_plugins.tasklists",
     "psutil",
-    "pywhatwgurl",
-    "referencing.jsonschema",
     "regress",
-    "tinycss2",
     "tree_sitter",
     "tree_sitter_javascript",
     "uvicorn",
-    "watchdog.observers",
-    "websockets.sync.client",
 )
 
 
@@ -62,7 +57,7 @@ def load_copy() -> None:
     for module in pkgutil.walk_packages(leaf.__path__, "leaf."):
         if module.name != "leaf.__main__":
             importlib.import_module(module.name)
-    for name in _IMPORTED_IN_FUNCTIONS:
+    for name in _IMPORTED_AS_NEEDED:
         importlib.import_module(name)
     if _standing() != _AT_START:
         raise Refused("Leaf was updated as this process started")

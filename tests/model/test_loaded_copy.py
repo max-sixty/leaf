@@ -11,7 +11,7 @@ from leaf.base import loaded_copy as loaded_copy_model
 from leaf.base.refusals import Refused
 
 _LATE = """
-import ast, pathlib, sys
+import ast, importlib.util, pathlib, sys
 from leaf.base.loaded_copy import load_copy
 
 load_copy()
@@ -22,6 +22,9 @@ for path in pathlib.Path(sys.argv[1]).rglob("*.py"):
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             names = [node.module]
+            if hasattr(sys.modules.get(node.module), "__path__"):
+                named = [f"{node.module}.{alias.name}" for alias in node.names]
+                names += filter(importlib.util.find_spec, named)
         else:
             continue
         late.update(
@@ -46,7 +49,6 @@ def test_a_loaded_copy_leaves_no_module_to_import_later():
     assert set(late) <= {
         "watchdog.observers.fsevents",
         "watchdog.observers.inotify",
-        "watchdog.observers.polling",
     }
 
 

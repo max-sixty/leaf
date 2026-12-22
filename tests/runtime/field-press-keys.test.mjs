@@ -16,6 +16,7 @@ import { Notifications } from "/runtime/transport/notifications.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { restPanel } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { byUser } from "./user-event.mjs";
 
 applicationState.setPhase("ready");
 
@@ -99,9 +100,9 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
     );
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     document.body.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }),
+      byUser(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" })),
     );
-    document.body.dispatchEvent(new Event("wheel", { bubbles: true }));
+    document.body.dispatchEvent(byUser(new Event("wheel", { bubbles: true })));
     await Promise.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(builds, 1);

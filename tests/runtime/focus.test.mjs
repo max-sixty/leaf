@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { byUser } from "./user-event.mjs";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
@@ -62,7 +63,9 @@ function scene() {
 
 const key = (target, key = "a") =>
   target.dispatchEvent(
-    new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+    byUser(
+      new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+    ),
   );
 const pointer = (type, target, pointerType) =>
   target.dispatchEvent(
@@ -423,7 +426,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   const before = inputCount();
   try {
     assert.equal(wheels.length, 1);
-    window.dispatchEvent(new window.WheelEvent("wheel"));
+    window.dispatchEvent(byUser(new window.WheelEvent("wheel")));
     assert.equal(inputCount(), before + 1);
     const foreign = new Proxy(
       {},
@@ -439,7 +442,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
     const hasFocus = document.hasFocus;
     document.hasFocus = () => true;
     try {
-      window.dispatchEvent(new window.FocusEvent("blur"));
+      window.dispatchEvent(byUser(new window.FocusEvent("blur")));
     } finally {
       document.hasFocus = hasFocus;
     }
@@ -447,7 +450,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   } finally {
     stop();
   }
-  window.dispatchEvent(new window.WheelEvent("wheel"));
+  window.dispatchEvent(byUser(new window.WheelEvent("wheel")));
   assert.equal(inputCount(), before + 1, "a closed scope hears nothing");
   stopInputs = provideDocumentLayer(document, userInputsLayer);
 });
@@ -933,6 +936,21 @@ test("a layer hands the user back to where it opened from", async () => {
   assert.equal(focused(readAtom), first);
   await readersHeard();
   assert.deepEqual(heard, [[first, "return"]]);
+});
+
+test("a hand-back waiting a frame for its place yields to a key pressed meanwhile", async () => {
+  for (const pressed of [false, true]) {
+    const { box, first, other } = scene();
+    focusDestination(first, "move");
+    box.style.display = "none";
+    other.style.display = "none";
+    handBack(other);
+    if (pressed) key(document.body);
+    other.style.display = "";
+    await new Promise(requestAnimationFrame);
+    await settled();
+    assert.equal(document.activeElement, pressed ? document.body : other);
+  }
 });
 
 test("a change removing the node the user is on drops them, though no focusout fires", async () => {

@@ -13,8 +13,8 @@ name: ci
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
-# The daily schedule also runs the developer-tool tests in dev/tests, which no other
-# event runs.
+# The daily schedule also runs the developer-tool tests in dev/tests and a new user's
+# first run on a bare machine, which no other event runs.
 # Relevant pushes to main run the website gate in publish-site before deploy.
 on:
   push:
@@ -246,6 +246,13 @@ jobs:
       - name: 🧪 Node developer-tool tests
         if: ${{ !cancelled() }}
         run: pnpm run test:dev-node
+      # Every other job runs Leaf where setup has put uv, Python and a browser's
+      # libraries. This installs the commit in a container that has none of them
+      # (dev/leaf_dev/commands/journey/first_run.py).
+      - name: 🧪 A new user's first run on a bare machine
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: uv run leaf-dev journey first-run
 
   # The daily benchmark: `leaf-dev bench` on its generated pages, in the browser and
   # on the server, on a runner of its own so the suite's tests don't share its cores.

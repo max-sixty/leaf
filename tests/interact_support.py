@@ -960,17 +960,11 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 ROUTE_ANSWERS = {
     r"/api/events": ("EventsResponse",),
     r"/api/drafts": ("DraftsResponse",),
-    r"/api/draft": ("DraftWriteResponse", "Refusal", "LayerResponse"),
-    r"/api/event": ("EventResponse", "Refusal", "LayerResponse"),
-    r"/api/samples": ("SampleResponse", "Refusal", "LayerResponse"),
-    r"/api/media": ("MediaResponse", "Refusal", "LayerResponse"),
-    r"/api/files/[^/]+": (
-        "FileSnapshot",
-        "null",
-        "StaleFile",
-        "Refusal",
-        "LayerResponse",
-    ),
+    r"/api/draft": ("DraftWriteResponse", "Refusal"),
+    r"/api/event": ("EventResponse", "Refusal"),
+    r"/api/samples": ("SampleResponse", "Refusal"),
+    r"/api/media": ("MediaResponse", "Refusal"),
+    r"/api/files/[^/]+": ("FileSnapshot", "null", "StaleFile", "Refusal"),
 }
 
 

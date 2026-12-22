@@ -107,7 +107,7 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
+import { carriedKey, fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
 
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
@@ -1157,11 +1157,11 @@ export function createVersionContinuity({
       if (!owesWords && !owesValues) departing = (held) => held;
     };
     departing = (held) => {
-      const ids = new Set(
-        held.flatMap((record) => ("words" in record ? [] : [record.id])),
+      const carried = new Set(
+        held.flatMap((record) => ("words" in record ? [] : [carriedKey(record)])),
       );
       const owed = unchanged(initialCarry ?? []).filter((record) =>
-        "words" in record ? owesWords : owesValues && !ids.has(record.id),
+        "words" in record ? owesWords : owesValues && !carried.has(carriedKey(record)),
       );
       return [...held, ...owed];
     };

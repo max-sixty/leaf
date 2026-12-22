@@ -13,8 +13,9 @@ calls is defined, and a script that waits for `DOMContentLoaded` or `load` check
 Content- and style-only revisions update the open page in place. A JavaScript or registry
 change reloads it, which clears script variables but keeps reading position, drafts, focus,
 and the state of each `<details>` and form control, hidden inputs included, that keeps its
-`id` in your markup. That state is back before your script runs, so keep what the reader
-sets in those elements and draw from them.
+`id` in your markup, or, for a form control, its `name` within the nearest element with an
+`id`. That state is back before your script runs, so keep what the reader sets in those
+elements and draw from them.
 
 - **Custom elements.** `customElements.define` with a hyphenated tag that doesn't start with
   `lf-` keeps a part's code together, and Leaf leaves what is inside it alone. When it draws

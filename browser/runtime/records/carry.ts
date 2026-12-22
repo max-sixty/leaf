@@ -9,8 +9,9 @@
  * wrapper establishes a different scope, never skipped. A control in the shadow root
  * its widget draws into has the widget as its owner (`partOwner`), as one in the
  * widget's own tree does. Only focus and caret cross: their widget owns their values
- * and drawing. A form field with neither goes by its `name` there, where it is the only
- * one (`partOf`). Other unnamed elements and changed tags carry nothing.
+ * and drawing. A form field with neither goes by its `name` there, a tick by its value
+ * too, where it is the only one (`partOf`), and its state crosses as one with an id's does.
+ * Other unnamed elements and changed tags carry nothing.
  *
  * The words in each editor the user wrote in, a field that takes typing or a box the
  * page made editable (dom/focus-targets.js, `typesText`), cross a reload beside its
@@ -102,24 +103,28 @@ import type { Caret } from "../base/held-place.js";
 const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 
 const FIELD = "input, select, textarea";
-// The key that names a control inside its owner.
-const partOf = (node: Element): string | null => {
+// The key a control goes by inside its owner: its widget's, or a field's `name`, with the
+// value of a tick, whose group shares the name.
+const partKey = (node: Element): string | null => {
   const part = node.getAttribute("data-lf-carry");
   if (part !== null && !(node.id && node.matches(FIELD))) return part;
   const name = !node.id && node.matches(FIELD) ? node.getAttribute("name") : null;
-  const owner = name ? partOwner(node) : null;
-  return owner && partsIn(owner, name!).length === 1 ? name : null;
+  return name && holdsTick(node) ? `${name}=${node.value}` : name || null;
 };
-const partsIn = (owner: Element, part: string) => {
-  const key = CSS.escape(part);
-  return [owner, owner.shadowRoot]
+// That key, where it names one control: a widget sees to its own.
+const partOf = (node: Element): string | null => {
+  const part = partKey(node);
+  if (part === null || part === node.getAttribute("data-lf-carry")) return part;
+  const owner = partOwner(node);
+  return owner && partsIn(owner, part).length === 1 ? part : null;
+};
+const partsIn = (owner: Element, part: string) =>
+  [owner, owner.shadowRoot]
     .flatMap((tree) => [
-      ...(tree?.querySelectorAll(
-        `[data-lf-carry="${key}"], :is(${FIELD})[name="${key}"]:not([id])`,
-      ) ?? []),
+      ...(tree?.querySelectorAll(`[data-lf-carry], :is(${FIELD})[name]:not([id])`) ??
+        []),
     ])
-    .filter((node) => partOwner(node) === owner);
-};
+    .filter((node) => partKey(node) === part && partOwner(node) === owner);
 
 // What the user changed in this document, and the fields that have held a password.
 const userInputs = () => getService(UserInputs);
@@ -377,6 +382,8 @@ export type CarryRecord = {
   focus?: boolean;
   part?: string;
   partName?: string;
+  /** The field in the element whose state this is, by its key there (`partOf`). */
+  field?: { part: string; partName: string };
   scrollTop?: number;
   scrollLeft?: number;
   caret?: Caret;
@@ -413,8 +420,27 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
     records.push(record);
     held.set(record.id, node);
   }
+  for (const node of root.querySelectorAll(`:is(${FIELD})[name]:not([id])`)) {
+    // Words typed cross apart (`captureTyped`), and a widget keeps the fields it holds.
+    if (!inPage(node) || typesText(node) || node.hasAttribute("data-lf-carry")) continue;
+    const part = partOf(node);
+    if (part === null) continue;
+    const owner = partOwner(node)!;
+    const from = authored.querySelector(`#${CSS.escape(owner.id)}`);
+    const [wrote, another] = from ? partsIn(from, part) : [];
+    if (!wrote || another || wrote.localName !== node.localName) continue;
+    const state = controlState(node);
+    if (!state || JSON.stringify(state) === JSON.stringify(controlState(wrote))) continue;
+    const field = { part, partName: node.localName };
+    const record: CarryRecord = { id: owner.id, name: owner.localName, state, field };
+    records.push(record);
+    held.set(carriedKey(record), node);
+  }
   return { records, held };
 }
+/** What a record is of: the element, or the field in it. */
+export const carriedKey = ({ id, field }: CarryRecord) =>
+  field ? `${id} ${field.part}` : id;
 
 // Whether an editor takes the user's words: one that takes typing and has never held a
 // password.
@@ -443,7 +469,11 @@ export const captureTyped = (): [Element, TypedWords][] =>
 
 /** The element that goes now by the identity `record` was captured with. */
 export const fieldFor = (record: CarryRecord | TypedWords): Element | null => {
-  if (record.id !== undefined) return elementById(record.id, pageDocument());
+  if (record.id !== undefined) {
+    const named = elementById(record.id, pageDocument());
+    const field = "field" in record ? record.field : undefined;
+    return named && field ? keyedFocus(named, field) : named;
+  }
   const owner =
     "owner" in record && record.owner
       ? elementById(record.owner, pageDocument())
@@ -458,8 +488,8 @@ export const pageState = (
   root: Element,
   authored: ParentNode,
 ): (CarryRecord | TypedWords)[] => [
-  ...captureCarry(root, authored).records.flatMap(({ id, name, state }) =>
-    state ? [{ id, name, state }] : [],
+  ...captureCarry(root, authored).records.flatMap(({ id, name, state, field }) =>
+    state ? [{ id, name, state, ...(field && { field }) }] : [],
   ),
   ...captureTyped().map(([, words]) => words),
 ];
@@ -500,9 +530,10 @@ export function restoreCarry(
       if (field) putControlState(field, { value: record.words });
       continue;
     }
-    const arrived = standing(record);
+    const owner = standing(record);
+    const arrived = owner && record.field ? keyedFocus(owner, record.field) : owner;
     if (!arrived) continue;
-    const kept = arrived === held.get(record.id);
+    const kept = arrived === held.get(carriedKey(record));
     if (record.state && (!kept || arrived instanceof HTMLSelectElement))
       putControlState(arrived, record.state);
     // A dialog drawn open from markup stands open but not modal, so it closes first.
@@ -511,7 +542,7 @@ export function restoreCarry(
       closeNativeLayer(layer);
       showNativeLayer(layer, { modal: record.layer === "modal" });
     }
-    if (!kept) positions.push(record);
+    if (!kept && !record.field) positions.push(record);
   }
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same

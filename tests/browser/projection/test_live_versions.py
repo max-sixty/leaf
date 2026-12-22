@@ -308,6 +308,41 @@ document.querySelector('#counter').append(document.createElement('page-counter')
     assert "_leaf-revision" not in page.url
 
 
+def test_a_reload_keeps_what_a_form_set_in_fields_with_names_and_no_ids(browser, serve):
+    """A field goes by its name within the nearest element with an id, a tick by its value
+    too, so two sections can ask the same thing and each keeps its own answer."""
+    ask = """<section id="{day}"><form>
+<label><input type="radio" name="eats" value="four" checked> Four</label>
+<label><input type="radio" name="eats" value="five"> Five</label>
+<label>Budget <input type="range" name="budget" max="100" value="70"></label>
+<label>Shop <select name="shop"><option>Market</option><option>Aldi</option></select></label>
+</form></section>"""
+    first = leaf_page(
+        "Week",
+        ask.format(day="mon")
+        + ask.format(day="fri")
+        + "<script>window.ran = 1;</script>",
+    )
+    page = open_page(browser, live_url(serve(first)))
+    monday, friday = page.locator("#mon"), page.locator("#fri")
+    friday.get_by_label("Five").check()
+    friday.get_by_label("Budget").fill("40")
+    monday.get_by_label("Shop").select_option("Aldi")
+    monday.get_by_label("Shop").blur()
+
+    with page.expect_navigation():
+        (serve.page_dir / "index.html").write_text(first.replace("ran = 1", "ran = 2"))
+        told(page)
+    wait_until_ready(page)
+    assert page.evaluate("window.ran") == 2
+    expect(friday.get_by_label("Five")).to_be_checked()
+    expect(friday.get_by_label("Budget")).to_have_value("40")
+    expect(friday.get_by_label("Shop")).to_have_value("Market")
+    expect(monday.get_by_label("Four")).to_be_checked()
+    expect(monday.get_by_label("Budget")).to_have_value("70")
+    expect(monday.get_by_label("Shop")).to_have_value("Aldi")
+
+
 def test_an_executable_revision_reload_defers_while_typing_and_reloads_on_blur(
     browser, serve
 ):

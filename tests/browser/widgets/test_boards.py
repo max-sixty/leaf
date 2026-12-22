@@ -1107,15 +1107,17 @@ def test_dragging_a_card_from_far_down_a_board_holds_the_page_still(
         assert page.evaluate("scrollY") == before, i
 
 
-# Frames wait in `heldFrames` from here on, as behind a long task.
+# Frames wait in `held` from here on, as behind a long task.
 HOLD_FRAMES = """() => {
-  window.heldFrames = [];
-  window.realFrame = window.requestAnimationFrame;
-  window.requestAnimationFrame = (run) => heldFrames.push(run);
-}"""
-LET_FRAMES_GO = """() => {
-  window.requestAnimationFrame = realFrame;
-  for (const run of heldFrames) realFrame(run);
+  const { requestAnimationFrame, cancelAnimationFrame } = window;
+  const held = new Map();
+  let last = 0;
+  window.requestAnimationFrame = (run) => (held.set(--last, run), last);
+  window.cancelAnimationFrame = (id) => held.delete(id) || cancelAnimationFrame(id);
+  window.letFramesGo = () => {
+    Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
+    held.forEach((run) => requestAnimationFrame(run));
+  };
 }"""
 
 
@@ -1134,10 +1136,31 @@ def test_a_text_box_clicked_straight_after_a_drop_keeps_the_keys(browser, serve)
         page.mouse.up()
         page.locator("#note").click()
         page.keyboard.type("bring ")
-        page.evaluate(LET_FRAMES_GO)
+        page.evaluate("letFramesGo()")
     rendered(page)
     page.keyboard.type("wellies")
     assert page.locator("#note").input_value() == "bring wellies"
+
+
+def test_a_drag_straight_after_a_drop_leaves_the_user_on_its_own_card(browser, serve):
+    page = open_page(browser, serve(BOARD_PAGE))
+    done = centre(page.locator("#col-done"))
+    page.mouse.move(*centre(page.locator("#card-heater .lf-grip")))
+    page.mouse.down()
+    page.mouse.move(*done, steps=4)
+    expect(page.locator("#col-done.lf-lands-in")).to_have_count(1)
+    page.evaluate(HOLD_FRAMES)
+    with sending(page, "the first drop"):
+        page.mouse.up()
+        page.mouse.move(*centre(page.locator("#card-baffle .lf-grip")))
+        page.mouse.down()
+        page.mouse.move(*done, steps=4)
+        expect(page.locator("#card-baffle.lf-inhand")).to_have_count(1)
+        page.evaluate("letFramesGo()")
+    rendered(page)
+    with sending(page, "the second drop"):
+        page.mouse.up()
+    expect(page.locator("#col-done > #card-baffle .lf-grip")).to_be_focused()
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])

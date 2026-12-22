@@ -85,7 +85,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { nextFrame } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import { Choice } from "./choice-schema.js";
@@ -882,6 +882,7 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
       let rested = 0;
       let moved = 0;
       let dragging = false;
+      let returning                    ;
       const heard = listenEvents       ((_send, signal) => {
         host.addEventListener(
           "pointerdown",
@@ -920,11 +921,12 @@ const TrackCards = Mount.makeStream("BoardTrackCards", {}, (host             ) =
             );
             if (!grip) return;
             if (event._tag === "Started") {
+              cancelRender(returning);
               focusDestination(grip, "press");
               grip.blur();
             }
             if (event._tag === "Dropped" || event._tag === "Cancelled")
-              nextFrame(() => {
+              returning = nextFrame(() => {
                 if (document.activeElement === document.body)
                   focusDestination(grip, "return");
               });

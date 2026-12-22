@@ -591,8 +591,11 @@ function createServerClient({
     init: RequestInit,
     read: (response: Response) => Promise<T>,
   ): Effect.Effect<T, unknown> =>
-    executeHttp(url, { ...init, headers: documentHeadersFn(init.headers) }, (response) =>
-      Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
+    executeHttp(
+      url,
+      { ...init, headers: documentHeadersFn(init.headers) },
+      (response) =>
+        Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
     ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
 
   const requestJsonEffectFn = <T>(

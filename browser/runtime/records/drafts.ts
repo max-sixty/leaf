@@ -594,7 +594,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           config.pageUrl("api/draft"),
           {
             method: "POST",
-            headers: serverClient.documentHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.documentHeaders({
+              "Content-Type": "application/json",
+            }),
             body: JSON.stringify({
               context,
               expect: expect.filter((attempt) => attempt !== null),

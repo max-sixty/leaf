@@ -37,7 +37,9 @@ export const readerLayer = Layer.effectDiscard(
           config.pageUrl("api/reader"),
           {
             method: "POST",
-            headers: serverClient.documentHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.documentHeaders({
+              "Content-Type": "application/json",
+            }),
             body: JSON.stringify({
               viewport: { width, height },
               color_scheme: shownScheme(),

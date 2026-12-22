@@ -25,6 +25,7 @@ from render_harness import (
     consume_browser_errors,
     expect_panel_offers,
     expect_questions_answered,
+    hide_and_show,
     hold_routes,
     holding,
     is_problem,
@@ -82,12 +83,13 @@ VISUAL_ACTION_TIMING = """
 
 
 def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
-    """Acquiring web storage can itself throw before any method is called.
+    """Acquiring web storage can itself throw before any method is called, and a
+    browser that refuses cookies drops each write silently.
 
     Each store keeps in memory at that outer browser boundary too, so a locked-down page
     loses only remembering view state and drafts past the page's life, not the page, and
     what the tab keeps and the chrome the user arranges hold for the page's life: the
-    panel folds to the Leaf icon.
+    panel folds to the Leaf icon and stays folded as the reader comes back to the tab.
     """
     page = open_page(
         browser,
@@ -98,6 +100,11 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
               configurable: true,
               get() { throw new DOMException('blocked', 'SecurityError'); },
             });
+          Object.defineProperty(Document.prototype, 'cookie', {
+            configurable: true,
+            get() { return ''; },
+            set() {},
+          });
         """,
     )
     expect(page.locator("main")).to_be_visible()
@@ -113,6 +120,8 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     page.locator("body").focus()
     page.keyboard.press(".")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    hide_and_show(page)
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
 
 

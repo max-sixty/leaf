@@ -1290,25 +1290,51 @@ def refuse(route):
     route.abort("aborted")
 
 
-# The page going hidden or shown, as when the user switches tabs; a hidden tab the
-# browser discards goes with no `pagehide`, so what the tab holds then is what its next
-# load finds.
+# The page going hidden or shown, as when the user switches tabs, which no page of a
+# headless browser does, since each counts as shown; a hidden tab the browser discards
+# goes with no `pagehide`, so what the tab holds then is what its next load finds. The
+# event bubbles to the window, as the browser's does.
 SHOW_AS = """(state) => {
   Object.defineProperty(document, "visibilityState", {value: state, configurable: true});
-  document.dispatchEvent(new Event("visibilitychange"));
+  document.dispatchEvent(new Event("visibilitychange", {bubbles: true}));
 }"""
 
 
-def reopen_news(page):
-    """Hide the page and show it again. A hidden page ends its news stream and a shown
-    one asks for another, so routes the test set after the page opened its stream
-    reach the page's news from now on; a route can't end a stream already open. Both
-    changes happen in one task, so nothing else runs while the page is hidden."""
+def hide_and_show(page):
+    """Hide the page and show it again, as a reader does who goes to another tab and
+    comes back, in one task, so nothing else runs while the page is hidden. A hidden
+    page ends its news stream and a shown one asks for another, so routes the test set
+    after the page opened its stream reach the page's news from now on, where a route
+    can't end a stream already open. A shown page reads the reader's preferences again."""
     page.evaluate(f"""() => {{
       const showAs = {SHOW_AS};
       showAs("hidden");
       showAs("visible");
     }}""")
+
+
+def prefer_rest(page, rest):
+    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
+    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
+    again."""
+    page.evaluate(
+        "(rest) => { document.cookie = "
+        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
+        rest,
+    )
+    page.reload()
+
+
+def preferred_rest(page):
+    """The reader's choice of where the panel rests, from the host's cookie, or None
+    where the reader has made none."""
+    return page.evaluate(
+        """() => {
+          const kept = document.cookie.split("; ")
+            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
+          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
+        }"""
+    )
 
 
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it

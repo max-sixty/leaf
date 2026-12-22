@@ -29,25 +29,18 @@ export type PresentationSpec = {
   reveal: OpenPrimary;
   takes?: (get: AtomRead, key: string) => boolean;
 };
-/** The floating panel's presentation (`PresentationSpec`), and, asked as a package's
- *  reader takes its place, how to hand that reader the conversation it shows
- *  (`yielded`). */
-type ChromePresentationSpec = PresentationSpec & {
-  yielded: () => (() => void) | null;
-};
-
 /** The floating panel's registration: whether its reader is the page's primary, and
  *  its end. */
 type ChromePresentationHandle = Readonly<{ primary: boolean; unregister: () => void }>;
 export type RegisterChromeThreadPresentation = (
   owner: Element,
-  spec: ChromePresentationSpec,
+  spec: PresentationSpec,
 ) => ChromePresentationHandle;
 
 // A registration, by its view's owner, with how it gives the place up while it holds it.
-type Entry<Spec> = {
+type Entry = {
   owner: Element;
-  spec: Spec;
+  spec: PresentationSpec;
   detach: (() => void) | null;
 };
 
@@ -69,16 +62,15 @@ export function createThreadPresentation({
   // runtime alone is handed): a reader the page's package registers takes the place
   // while it stands, since the author's presentation outranks Leaf's defaults, and the
   // chrome's returns when it leaves, as when the package's widget fails and its failure
-  // view takes its place. `primary` says which holds it. The chrome's `yielded`, asked
-  // before its reader goes, returns how to hand the reader taking its place the
-  // conversation it shows, which runs once the package holds its registration, as that
-  // reader may ask it to open a thread.
+  // view takes its place. `primary` says which holds it. The thread the chrome's showed
+  // goes to the reader taking its place as the opening's passive moves carry it
+  // (features/thread-routes.js, `carry`).
   // The view under `owner` becomes the primary, opening threads as `spec` says, until
   // what this returns gives the place up.
   const attach = (owner: Element, { reveal, takes }: PresentationSpec) =>
     attachPrimary({ owner, open: reveal, reader: readerAt(owner), takes });
-  let chrome: Entry<ChromePresentationSpec> | null = null;
-  let authored: Entry<PresentationSpec> | null = null;
+  let chrome: Entry | null = null;
+  let authored: Entry | null = null;
   const restoreChrome = () => {
     if (chrome && !chrome.detach) chrome.detach = attach(chrome.owner, chrome.spec);
   };
@@ -88,12 +80,11 @@ export function createThreadPresentation({
      *  place from the chrome's, until the returned end. */
     registerThreadPresentation: (owner: Element, spec: PresentationSpec) => {
       const displaced = chrome?.detach ? chrome : null;
-      const handOff = displaced ? displaced.spec.yielded() : null;
       if (displaced) {
         displaced.detach?.();
         displaced.detach = null;
       }
-      const entry: Entry<PresentationSpec> = { owner, spec, detach: null };
+      const entry: Entry = { owner, spec, detach: null };
       try {
         entry.detach = attach(owner, spec);
       } catch (error) {
@@ -101,10 +92,6 @@ export function createThreadPresentation({
         throw error;
       }
       authored = entry;
-      if (handOff)
-        queueMicrotask(() => {
-          if (authored === entry) handOff();
-        });
       return () => {
         if (!entry.detach) return;
         entry.detach();
@@ -122,11 +109,11 @@ export function createThreadPresentation({
     },
     registerChromeThreadPresentation: (
       owner: Element,
-      spec: ChromePresentationSpec,
+      spec: PresentationSpec,
     ): ChromePresentationHandle => {
       if (chrome)
         throw new Error("The page already has a yielding Thread presentation");
-      const entry: Entry<ChromePresentationSpec> = { owner, spec, detach: null };
+      const entry: Entry = { owner, spec, detach: null };
       chrome = entry;
       if (!authored) restoreChrome();
       return Object.freeze({

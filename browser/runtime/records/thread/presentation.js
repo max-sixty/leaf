@@ -29,13 +29,6 @@ import { declareOutletSide } from "./surfaces.js";
 
 
 
-/** The floating panel's presentation (`PresentationSpec`), and, asked as a package's
- *  reader takes its place, how to hand that reader the conversation it shows
- *  (`yielded`). */
-
-
-
-
 /** The floating panel's registration: whether its reader is the page's primary, and
  *  its end. */
 
@@ -69,16 +62,15 @@ export function createThreadPresentation({
   // runtime alone is handed): a reader the page's package registers takes the place
   // while it stands, since the author's presentation outranks Leaf's defaults, and the
   // chrome's returns when it leaves, as when the package's widget fails and its failure
-  // view takes its place. `primary` says which holds it. The chrome's `yielded`, asked
-  // before its reader goes, returns how to hand the reader taking its place the
-  // conversation it shows, which runs once the package holds its registration, as that
-  // reader may ask it to open a thread.
+  // view takes its place. `primary` says which holds it. The thread the chrome's showed
+  // goes to the reader taking its place as the opening's passive moves carry it
+  // (features/thread-routes.js, `carry`).
   // The view under `owner` becomes the primary, opening threads as `spec` says, until
   // what this returns gives the place up.
   const attach = (owner         , { reveal, takes }                  ) =>
     attachPrimary({ owner, open: reveal, reader: readerAt(owner), takes });
-  let chrome                                       = null;
-  let authored                                 = null;
+  let chrome               = null;
+  let authored               = null;
   const restoreChrome = () => {
     if (chrome && !chrome.detach) chrome.detach = attach(chrome.owner, chrome.spec);
   };
@@ -88,12 +80,11 @@ export function createThreadPresentation({
      *  place from the chrome's, until the returned end. */
     registerThreadPresentation: (owner         , spec                  ) => {
       const displaced = chrome?.detach ? chrome : null;
-      const handOff = displaced ? displaced.spec.yielded() : null;
       if (displaced) {
         displaced.detach?.();
         displaced.detach = null;
       }
-      const entry                          = { owner, spec, detach: null };
+      const entry        = { owner, spec, detach: null };
       try {
         entry.detach = attach(owner, spec);
       } catch (error) {
@@ -101,10 +92,6 @@ export function createThreadPresentation({
         throw error;
       }
       authored = entry;
-      if (handOff)
-        queueMicrotask(() => {
-          if (authored === entry) handOff();
-        });
       return () => {
         if (!entry.detach) return;
         entry.detach();
@@ -122,11 +109,11 @@ export function createThreadPresentation({
     },
     registerChromeThreadPresentation: (
       owner         ,
-      spec                        ,
+      spec                  ,
     )                           => {
       if (chrome)
         throw new Error("The page already has a yielding Thread presentation");
-      const entry                                = { owner, spec, detach: null };
+      const entry        = { owner, spec, detach: null };
       chrome = entry;
       if (!authored) restoreChrome();
       return Object.freeze({

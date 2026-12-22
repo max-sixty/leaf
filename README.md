@@ -41,8 +41,8 @@ demo agent revises your own copy in about half a minute. The
   and your half-typed words.
 - **A page is any HTML the agent can write**, with widgets for options, charts, diffs and
   diagrams.
-- **It runs on your machine.** When the agent's session ends, a page's link stops loading,
-  and the page stays on disk.
+- **It runs on your machine.** When you quit the agent, a page's link stops loading, and
+  the page stays on disk.
 
 ## Install
 
@@ -58,12 +58,13 @@ later:
 <summary>Codex</summary>
 
 ```
-codex plugin marketplace add max-sixty/leaf
+git clone --depth 1 https://github.com/max-sixty/leaf ~/.codex/leaf
+codex plugin marketplace add ~/.codex/leaf
 codex plugin add leaf@leaf
 ```
 
-When Codex next starts, choose “Trust all and continue”. Until you do, it doesn't pass
-your comments to the agent.
+When Codex next starts, choose “Trust all and continue”, so that Leaf can pass on your
+comments while the agent works.
 
 </details>
 

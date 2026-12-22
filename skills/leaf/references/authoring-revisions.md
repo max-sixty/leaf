@@ -100,7 +100,8 @@ Keep a section open while the user is still commenting there.
 The user reads threads to find out how their input was addressed. When a revision
 resolves the question or completes the work discussed in an open thread, reply there
 with the result and where the page shows it, so the thread is not left looking
-unanswered.
+unanswered. An edit you make right after the answer that promised it needs no second reply:
+end the answer's task.
 
 Before handing the page back, check that its status, open tasks and outstanding work
 agree with what you tell the user.

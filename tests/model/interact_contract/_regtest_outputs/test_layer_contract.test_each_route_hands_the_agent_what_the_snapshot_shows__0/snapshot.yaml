@@ -159,12 +159,12 @@ leaf wait:
               kind: thread
               id: 1946b466
             threads: [1946b466]
-            handling: [h1, h2]
             answer:
               kind: reply
               parent: 1946b466
               responds: 1946b466
               ref: 11111111:0:1946b466
+            handling: [h1, h2]
 
 Claude Code hook:
   watch notification: /path/to/page has new input, which arrives with this message.
@@ -251,12 +251,12 @@ Claude Code hook:
                 kind: thread
                 id: 1946b466
               threads: [1946b466]
-              handling: [h1, h2]
               answer:
                 kind: reply
                 parent: 1946b466
                 responds: 1946b466
                 ref: 44444444:0:1946b466
+              handling: [h1, h2]
     attention: ""
 
 Codex queue:
@@ -342,12 +342,12 @@ Codex queue:
               kind: thread
               id: 1946b466
             threads: [1946b466]
-            handling: [h1, h2]
             answer:
               kind: reply
               parent: 1946b466
               responds: 1946b466
               ref: 22222222:0:1946b466
+            handling: [h1, h2]
 
 Codex App Server:
   turn/start:
@@ -440,10 +440,10 @@ Codex App Server:
                     kind: thread
                     id: 1946b466
                   threads: [1946b466]
-                  handling: [h1, h2]
                   answer:
                     kind: reply
                     parent: 1946b466
                     responds: 1946b466
                     ref: 33333333:0:1946b466
+                  handling: [h1, h2]
     turnTrigger: leaf

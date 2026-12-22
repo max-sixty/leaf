@@ -165,7 +165,7 @@
 # 4. The wait prints the delivery as JSON. The delivery's event is the log line
 #    from step 2 less `attempt`, the browser's retry key, and `element`, what the
 #    section the anchor names is, which reaches the agent only as a whole-section
-#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `handling` and `answer`.
+#    thread's `about`. These fields are added: `seq`, `subject`, `threads`, `answer` and `handling`.
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to acknowledge it before work;
@@ -227,16 +227,16 @@
 #                "threads": [
 #                  "1946b466"
 #                ],
-#                "handling": [
-#                  "h1",
-#                  "h2"
-#                ],
 #                "answer": {
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
 #                  "ref": "e8417b8a:0:1946b466"
-#                }
+#                },
+#                "handling": [
+#                  "h1",
+#                  "h2"
+#                ]
 #              }
 #            ]
 #          }

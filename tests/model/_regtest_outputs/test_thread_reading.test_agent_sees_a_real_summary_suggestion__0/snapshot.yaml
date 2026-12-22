@@ -118,9 +118,9 @@ delivery:
             kind: thread
             id: event-2
           threads: [event-2]
-          handling: [h1, h2, h3, h4]
           answer:
             kind: reply
             parent: event-9
             responds: event-9
             ref: <delivery>:0:event-9
+          handling: [h1, h2, h3, h4]

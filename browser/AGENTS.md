@@ -124,8 +124,8 @@ page and never in a tooltip alone.
   or sample, where it can't read as part of what is shown.
 - A mark's colour says whose it is, the same on every surface: green is the user's, and
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
-  stands for several things and one of them waits on the user (On Me), the mark shows
-  that rather than news in other threads.
+  stands for several things and one of them waits on the user (On Me), such as a
+  question to answer, the mark shows that rather than unread replies.
 
 ### Motion is brief and keeps the user oriented
 

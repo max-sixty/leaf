@@ -460,13 +460,12 @@ def test_versions_opens_beside_the_version_the_page_shows(browser, serve, route)
 def test_an_older_version_says_so_in_the_row_and_one_press_opens_the_latest(
     browser, serve
 ):
-    """While the page shows a version older than the latest, its end offers Open latest
-    in Comment's place, so nothing in the row moves and the Leaf icon keeps its place,
-    and the press opens the latest, the words and the press going with it. On a tab the
-    agent has since revised, the field says which version is ready, and the status waits
-    until the user has taken it; from a version the user travelled back to, the field
-    says which version it shows before the status, and the press wears its keys,
-    Versions' `g V` and then its `l`, which make it too, leaving Versions."""
+    """While the page shows a version older than the latest, the field's words say which
+    before the status, and its end offers Open latest in Comment's place, so nothing in
+    the row moves and the Leaf icon keeps its place; the press opens the latest, and the
+    words and the press go with it: in place on a tab the agent has since revised, and
+    from a version the user travelled back to, where the press wears its keys, Versions'
+    `g V` and then its `l`, which make it too, leaving Versions."""
     url = serve(LONG_PAGE)
     page = floating(browser, url)
     latest = latest_press(page)
@@ -480,14 +479,14 @@ def test_an_older_version_says_so_in_the_row_and_one_press_opens_the_latest(
         serve.page_dir, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), "two"
     )
     told(page)
-    expect(field(page)).to_have_attribute("placeholder", "v2 is ready")
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^v1 of 2 · "))
     expect(latest).to_be_visible()
     settled(page)
     assert marks.bounding_box() == seats
     latest.click()
     expect(page.locator("main")).to_contain_text("Paragraph zero.")
     expect(latest).to_have_count(0)
-    expect(field(page)).not_to_have_attribute("placeholder", re.compile(r"is ready"))
+    expect(field(page)).not_to_have_attribute("placeholder", re.compile(r"of 2"))
 
     panel_menu(page, "versions").locator(
         ".lf-fp-version:not([data-lf-current]) .lf-fp-label"

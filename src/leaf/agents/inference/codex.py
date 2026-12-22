@@ -141,12 +141,7 @@ def _ask(socket, thread_id: str, request: str, schema: dict, deadline: float) ->
         on_notification=hear,
     )
     if turn["status"] != "completed" or answer is None:
-        # Each variant of a failure's `codexErrorInfo` that has an HTTP status
-        # carries it as `httpStatusCode`.
-        info = (turn.get("error") or {}).get("codexErrorInfo")
-        limited = isinstance(info, dict) and any(
-            variant.get("httpStatusCode") == 429 for variant in info.values()
-        )
+        limited = rate_limited(turn.get("error") or {})
         raise (base.RateLimited if limited else RuntimeError)(
             f"the inference turn ended {turn['status']}: {turn.get('error')}"
         )
@@ -157,6 +152,15 @@ def _ask(socket, thread_id: str, request: str, schema: dict, deadline: float) ->
             "outputTokens": usage and usage["outputTokens"],
         },
     }
+
+
+def rate_limited(error: dict) -> bool:
+    """Whether Codex's `error` says the model refused a request for its rate limit. Each
+    variant of `codexErrorInfo` that has an HTTP status carries it as `httpStatusCode`."""
+    info = error.get("codexErrorInfo")
+    return isinstance(info, dict) and any(
+        variant.get("httpStatusCode") == 429 for variant in info.values()
+    )
 
 
 def app_server_generate(endpoint: str) -> Callable[..., dict]:

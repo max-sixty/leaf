@@ -224,8 +224,7 @@ export {
   watchReadingContinuity,
 } from "./base/reading-continuity.js";
 
-export { servedElements } from "./features/version.js";
-export { versionPicker } from "./features/version-picker.js";
+export { servedElements, showLatest } from "./features/version.js";
 
 export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render

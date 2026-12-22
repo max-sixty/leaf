@@ -343,7 +343,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
 def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
     """A full trace records typing in a password field, and none of what was typed,
     though a show-password toggle made it a text field before the user first pressed in
-    it."""
+    it, and the user tabs back into it, which selects what it holds."""
     url = serve(
         leaf_page(
             "Password trace",
@@ -373,6 +373,12 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
     page.locator("#trace-secret").press_sequentially("x")
     # Once it is a text field, Chromium fires selectionchange at the field itself.
     page.locator("#trace-secret").select_text()
+    # A script selects in it while the user is elsewhere, and tabbing back selects too,
+    # which Firefox says at the document.
+    page.locator("#trace-entry").focus()
+    page.evaluate("document.querySelector('#trace-secret').setSelectionRange(0, 7)")
+    rendered(page)
+    page.keyboard.press("Shift+Tab")
     with page.expect_response(holds_entry):
         page.locator("#trace-entry").press_sequentially("visible")
 
@@ -400,6 +406,7 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
     }
     for row in typed:
         assert not {"key", "code", "data", "value", "selection"} & row.keys(), row
+    assert [row for row in rows if "hunter" in json.dumps(row)] == []
 
 
 @pytest.mark.usefixtures("full_trace")
@@ -1897,6 +1904,41 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "reply" and event.get("text") == words
     ] == ["opening"]
+
+
+def test_a_replaced_primary_reader_hands_on_the_thread_the_user_left_open(
+    browser, serve
+):
+    """The reader a revision draws in another's place shows the open thread though the
+    user stands outside it, and their focus stays where it was."""
+    page = open_page(
+        browser,
+        live_url(
+            package_workspace(
+                serve, before_reader='<button id="outside">Outside</button>'
+            )
+        ),
+    )
+    page.get_by_role("button", name="Keep it concise.", exact=True).click()
+    expect(
+        page.locator('#workspace .lf-page-thread[data-lf-thread="opening"]')
+    ).to_be_visible()
+    outside = page.locator("#outside")
+    outside.click()
+    stamp_page(
+        serve.page_dir,
+        (serve.page_dir / "index.html")
+        .read_text()
+        .replace('id="workspace"', 'id="replacement"'),
+        "Replace the reader's owner",
+    )
+    told(page)
+    wait_for_revision(page, 2)
+    replacement = page.locator("#replacement")
+    expect(
+        replacement.locator('.lf-page-thread[data-lf-thread="opening"]')
+    ).to_be_visible()
+    expect(outside).to_be_focused()
 
 
 def test_a_package_readers_part_keeps_its_node_through_admission(browser, serve):

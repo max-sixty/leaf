@@ -82,7 +82,7 @@ export const RESOLVED = leafSays("Resolved");
 // while the server can't be reached.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Sends when the page reconnects");
+  if (workflow.unsent) return leafSays("Sends when the page is back");
   const { state, reason } = workflow;
   if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")

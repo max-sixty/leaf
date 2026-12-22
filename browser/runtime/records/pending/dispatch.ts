@@ -109,7 +109,7 @@ export function createCommandDispatch() {
     afterEnqueue(entry);
     const root = readApplication();
     if (root.reach.reach === "unreachable" && !drawsReceipt(root, entry.event.attempt))
-      getService(Notifications).notice("Kept in this tab until the page reconnects");
+      getService(Notifications).notice("Kept in this tab until the page is back");
     return entry;
   };
   const post = (event: PendingCommand) =>

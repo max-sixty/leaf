@@ -19,6 +19,7 @@ from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     WIDGET_FIXTURES,
     add_test_widget,
+    checked_package,
     wait_for,
 )
 from model_folds import leaf_page
@@ -37,7 +38,7 @@ def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
     """Each bundled package's worked examples pass `package check --render` with no
     findings. `heldScrollers` writes a temporary block to test overflow, so it reads
     the pages unwatched."""
-    findings = widget_findings(browser.unwatched, package)
+    findings = widget_findings(browser.unwatched, *checked_package(package))
     assert findings == [], "\n".join(str(finding) for finding in findings)
 
 
@@ -217,7 +218,7 @@ def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
         ["package", "init", str(package), "--widget", "lf-one", "--widget", "lf-two"],
     )
     assert made.exit_code == 0, made.output
-    assert widget_findings(browser.unwatched, package) == []
+    assert widget_findings(browser.unwatched, *checked_package(package)) == []
 
 
 def test_package_render_check_fails_a_control_that_throws_when_pressed(
@@ -245,7 +246,7 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     )
     (package / "widgets/lf-deletion.js").write_text(DELETION)
     (package / "widgets/lf-leaving.js").write_text(LEAVING)
-    findings = widget_findings(browser.unwatched, package)
+    findings = widget_findings(browser.unwatched, *checked_package(package))
     assert {(f.code, f.at, f.values["control"]) for f in findings} == {
         ("press-threw", "<lf-verdict id=verdict>", "Yes"),
         ("press-threw", "<lf-deletion id=deletion>", "Reason"),

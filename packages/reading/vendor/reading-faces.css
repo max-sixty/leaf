@@ -790,6 +790,11 @@ summary {
   font-weight: 600;
   font-size: var(--lf-t-5);
 }
+@media screen and (pointer: coarse) {
+  summary {
+    min-block-size: var(--lf-aim-floor);
+  }
+}
 
 dl {
   margin: 10px 0;

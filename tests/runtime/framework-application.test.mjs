@@ -833,10 +833,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
     ],
   );
   // Every field the server sends, and what only the tab knows: that the send is its
-  // own, whether it had to launch the agent, and whether no session holds the page.
+  // own, whether it had to launch the agent, whether no session holds the page, and
+  // whether it waits for a server the tab can't reach.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld"].sort(),
+    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "unsent"].sort(),
   );
   assert.equal(send.unheld, true);
   // Claiming the page (or serving a hosted publication) clears `unheld` on served and
@@ -881,6 +882,11 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ["pending:send", false],
     ],
   );
+  // A send is unsent once the server stops answering, though the user made it before.
+  app.adopt(state(5));
+  assert.equal(app.peek().effective.workflows[0].unsent, false);
+  app.setReach({ reach: "unreachable" });
+  assert.equal(app.peek().effective.workflows[0].unsent, true);
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");

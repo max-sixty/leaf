@@ -38,12 +38,13 @@ from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import serving_locked
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.sessions import session_record, start_session_turn
 from leaf.records.transaction import (
     ClaimTransition,
     PageTransaction,
     held_pages,
+    reading_page,
     requires_agent_attention,
     restore_page_claim,
 )
@@ -138,13 +139,13 @@ def waiting_delivery(session_id: str) -> dict | None:
     wakes = False
     for page_dir in held_pages(session_id):
         try:
-            with reading_page(), PageTransaction(page_dir) as page:
+            with reading_page(page_dir), PageTransaction(page_dir) as page:
                 if page.active_claim is None or page.active_claim["id"] != session_id:
                     continue
                 work = read_work(page_dir, page.events)
                 if batch := deliverable(page, work):
-                    wakes = wakes or needs_turn(page, batch, work, session_id)
                     batches.append(batch_data(page_dir, page, batch, work=work))
+                    wakes = wakes or needs_turn(page, batch, work, session_id)
         except (FileNotFoundError, PageUnreadable):
             # A page this Leaf can't read is the hooks' to name (`hook_transport`).
             continue

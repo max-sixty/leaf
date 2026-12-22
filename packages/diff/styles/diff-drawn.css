@@ -39,12 +39,12 @@
     border-radius: 0;
     padding: 10px 12px;
   }
-  /* The file's row pins over the rows it names (below), so it is one line of a stated
-     height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
-     to `--lf-top` and to the room a landing leaves above them. A path too long for the
-     line gives way from its folders first, which end in an ellipsis, and the file's own
-     name is cut only where it alone is too long; the path's title then holds it whole
-     for a pointer, and the row itself for the keyboard (below).
+  /* An open file's row pins over the rows it names (below), so it is one line of a
+     stated height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it
+     add to `--lf-top` and to the room a landing leaves above them. A path too long for
+     the line gives way from its folders first, which end in an ellipsis, and the file's
+     own name is cut only where it alone is too long; the path's title then holds it whole
+     for a pointer, and the row itself for the keyboard and once closed (below).
      Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
      and conversation labels have different type sizes. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary,
@@ -72,10 +72,17 @@
     flex: none;
     font: var(--lf-font-ui);
   }
-  /* The file's head is a flex row whose gap parts the arrow from the path. */
+  /* The file's head is a flex row whose gap parts the arrow from the path. The arrow and
+     the counts stand on the bar of presses' line, however many lines the path takes. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary::before {
-    align-self: center;
-    margin: 0;
+    margin-inline-end: 0;
+  }
+  @media screen {
+    :scope > .lf-diff-body :where(.lf-diff-file) > details > summary::before,
+    .lf-diff-head > .lf-diff-stat {
+      align-self: flex-start;
+      line-height: calc(var(--lf-diff-head-h) - 14px);
+    }
   }
   /* Source paths may change with new evidence; their region gives way while the
      statistics and adjacent actions keep their trailing columns. */
@@ -130,19 +137,22 @@
   .lf-diff-head > .lf-diff-stat {
     flex: none;
   }
-  /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
-     where a resting pointer reads it in the row's title (lf-diff.js, `Connect`). The
-     row stands taller only while it holds the keyboard. */
+  /* Closed, or reached by the keyboard, the row holds its whole path as it does on paper
+     (below), where a resting pointer reads an open row's in its title (lf-diff.js,
+     `Connect`). An open row stands taller only while it holds the keyboard. */
+  :scope > .lf-diff-body :where(.lf-diff-file) > details:not([open]) > summary,
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary:focus-visible {
     block-size: auto;
     min-block-size: var(--lf-diff-head-h);
     white-space: normal;
   }
+  .lf-diff-fold:not([open]) > .lf-diff-head > .lf-diff-path,
   .lf-diff-head:focus-visible > .lf-diff-path {
     display: block;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .lf-diff-fold:not([open]) > .lf-diff-head .lf-diff-break,
   .lf-diff-head:focus-visible .lf-diff-break {
     display: inline;
   }
@@ -649,8 +659,8 @@
     .lf-diff-file .lf-diff-metadata::before {
       display: none;
     }
-    /* A file's row cuts its path to one line only because the screen can give the whole
-       path back (the row's `title`, or the row itself while it holds the keyboard) and
+    /* An open file's row cuts its path to one line only because the screen can give the
+       whole path back (the row's `title`, or the row itself while it holds the keyboard) and
        pins that line at a stated height. Paper does neither, so the row grows to hold the whole
        path, breaking after its slashes, and inside a name only where one name alone
        outruns the line. */

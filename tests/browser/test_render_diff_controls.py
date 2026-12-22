@@ -608,6 +608,41 @@ PATH_PARTS = """head => {
 }"""
 
 
+def test_a_phone_tells_closed_files_apart_by_their_whole_paths(browser, serve):
+    """Files whose long names differ only at the end are told apart in the list, since a
+    closed file's row wraps to hold its whole path. Opened, the row pins over its lines
+    and is one line again."""
+    folder = "src/commands/picker/snapshots"
+    paths = [
+        f"{folder}/wt__commands__picker__items__tests__{case}.snap"
+        for case in ("branch_diff", "unified_diff")
+    ]
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+        for path in paths
+    )
+    url = serve(
+        leaf_page(
+            "Closed files",
+            f'<lf-diff id="patch" collapsed><pre>{escape(patch)}</pre></lf-diff>',
+        )
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    page.evaluate("document.fonts.ready")
+    heads = page.locator("#patch .lf-diff-head")
+    expect(heads).to_have_count(len(paths))
+    for head, path in zip(heads.all(), paths, strict=True):
+        parts = head.evaluate(PATH_PARTS)
+        assert "".join(part["text"] for part in parts) == path
+        assert all(part["shown"] and part["whole"] for part in parts), parts
+    closed = heads.first.bounding_box()["height"]
+    heads.first.click()
+    expect(page.locator("#patch details").first).to_have_attribute("open", "")
+    assert heads.first.bounding_box()["height"] < closed
+
+
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):
     """Paper gives no title, focus or press back to a cut path, so a printed file row
     wraps to show every folder and the whole name; the screen row still cuts them."""

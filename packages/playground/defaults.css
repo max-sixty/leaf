@@ -108,7 +108,7 @@ lf-playground[controls] {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--lf-sp-3) 14px;
+    gap: var(--lf-sp-4) 14px;
     margin: 0;
     padding: var(--lf-sp-3);
     border-block-end: 1px solid var(--lf-border);

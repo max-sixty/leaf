@@ -364,7 +364,7 @@ export function createField({
   // (panel-view.ts, `readyLine`): the user's caret or words are in the field, or a
   // thread's reply, a search or the seated comment box stands in its place. Rejected:
   // Open latest beside Send in the field's corner, which had to rewrap or cover the words
-  // being written as it came, and left a phone's field half its width.
+  // being written as it came, and left them a third less width on a phone.
   function covered(get          ) {
     const taken =
       panelTop(get)?.thread ||

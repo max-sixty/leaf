@@ -426,6 +426,40 @@ def test_a_version_ready_while_the_user_writes_in_the_panel_waits_beside_its_ope
     expect(box).to_have_js_property("selectionStart", 22)
 
 
+def test_open_latest_takes_the_reload_a_new_leaf_owes_while_the_user_writes(
+    browser, serve
+):
+    """The server restarts under another Leaf while the user writes in the panel's box. The
+    panel says Leaf updated over their words, and a press on Open latest there reloads the
+    page with the words in the box and the caret after them."""
+    page = open_page(browser, live_url(serve(LIVE_V1)))
+    box = page_comment(page)
+    page.keyboard.type("For the lesson I also want")
+    first_document = page.evaluate("performance.timeOrigin")
+
+    def another_leaf(route):
+        response = route.fetch()
+        route.fulfill(
+            response=response,
+            headers={**response.headers, "Leaf-Runtime": "0123456789abcdef"},
+        )
+
+    # The page asks its source, the registry, whether Leaf has moved before it reloads.
+    served = ("**/api/**", "**/registry.json")
+    for path in served:
+        page.route(path, another_leaf)
+    panel_comment(serve.page_dir, "Wake.")
+    expect(page.locator(".lf-fp-ready")).to_contain_text("Leaf updated")
+    for path in served:
+        page.unroute(path)
+    with page.expect_event("load"):
+        latest_press(page).click()
+    wait_until_ready(page)
+    assert page.evaluate("performance.timeOrigin") != first_document
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "For the lesson I also want")
+
+
 def test_a_stamped_url_stays_pinned_while_the_live_root_follows_a_draft(browser, serve):
     version_url = serve(LIVE_V1)
     pinned = open_page(browser, version_url)

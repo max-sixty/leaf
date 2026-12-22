@@ -93,7 +93,6 @@ const browserGlobals = Object.fromEntries(
     "Element",
     "ErrorEvent",
     "Event",
-    "EventSource",
     "File",
     "FileReader",
     "FocusEvent",

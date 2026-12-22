@@ -580,11 +580,11 @@ test("a value the user goes back to after sending another is theirs, though the 
       set(["title", "Field note"]);
       const back = () => assert.deepEqual(pause(), { title: "Field note" });
       if (first === "the record") back();
-      author("Ridge note", "quiet");
-      assert.equal(s.model.values.title, "Field note", first);
+      author("Ridge note", "bold");
+      assert.deepEqual(s.model.values, { title: "Field note", tone: "bold" }, first);
       if (first === "the author") back();
-      author("Scree note", "quiet");
-      assert.equal(s.model.values.title, "Field note", first);
+      author("Scree note", "calm");
+      assert.deepEqual(s.model.values, { title: "Field note", tone: "calm" }, first);
     });
 });
 

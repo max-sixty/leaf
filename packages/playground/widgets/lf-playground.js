@@ -33,8 +33,8 @@
  *   Leaf sets a control itself (a preset, a reload, Undo, another tab), it sends the
  *   control's `input` and `change`, so a page script listening to its form follows.
  * - What a person set or typed is theirs, and an author's value fills only a control they
- *   never touched. A control put back to the author's value counts as untouched, unless
- *   the user had sent another.
+ *   never touched. A control put back to the author's value counts as untouched,
+ *   unless they last sent another value for it.
  * - What the log doesn't hold lives in `Kept` (`kept: ["unsent"]`), shared across mounted
  *   copies and surviving a reload: edits until the log's `tune` holds them, and the
  *   settings of a form that isn't sent. */
@@ -685,11 +685,15 @@ function recordedChoice(state                         ) {
   };
 }
 
-/** Whether the user, who set a field to `value`, sent something else for it: they have
- *  gone back on that, so the value is theirs though the page may hold it too. */
-function wentBack({ state }       , name        , value                  ) {
-  const sent = recordedChoice(state)?.values ?? {};
-  return Object.hasOwn(sent, name) && !same(sent[name], value);
+/** Whether a value set for a field differs from the one last sent for it, so that the user
+ *  has gone back on what they sent, and it is theirs though the page may hold it too. */
+function changedSinceSent(
+  state                         ,
+  name        ,
+  value                  ,
+) {
+  const sent = recordedChoice(state)?.values;
+  return sent !== undefined && Object.hasOwn(sent, name) && !same(sent[name], value);
 }
 
 function tuneValues(state                         ) {
@@ -911,12 +915,12 @@ function restore(model       , props       ) {
       !(sent.includes(name) && needsSend(name) && same(recorded[name], value)),
   );
   // One put back to the page's value follows the author, even while the log still holds
-  // what the user had set, unless they had sent it.
+  // what the user had set, unless they last sent another.
   const follows = ([name, value]                ) =>
     needsSend(name) &&
     same(value, model.defaults[name]) &&
     Object.hasOwn(defaults, name) &&
-    !wentBack(props, name, value);
+    !changedSinceSent(props.state, name, value);
   const candidate = {
     ...recorded,
     ...Object.fromEntries(
@@ -937,8 +941,8 @@ function commit(props       , model       ) {
   const names = sentNames(props, model);
   const held = picked(model.values, names);
   const recorded = tuneValues(props.state) ?? {};
-  // What the user set: a value the page hasn't, one this gesture goes back to from what
-  // they sent, or one the log holds that it leaves alone. The rest follow the page's next
+  // What the user set: a value the page hasn't, one they changed after sending another, or
+  // one the log holds that this gesture leaves alone. The rest follow the page's next
   // version.
   const values = picked(
     held,
@@ -946,7 +950,7 @@ function commit(props       , model       ) {
       (name) =>
         !same(held[name], model.defaults[name]) ||
         (Object.hasOwn(model.retained, name)
-          ? wentBack(props, name, held[name])
+          ? changedSinceSent(props.state, name, held[name])
           : Object.hasOwn(recorded, name)),
     ),
   );

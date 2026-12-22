@@ -130,8 +130,8 @@ thread/start:
       comment starts a new turn in the same session when the agent is idle, and reaches a
       busy one when its current command finishes. For anything more, link
       [How it works](/how-it-works/) and don't explain it yourself.
-    - Write the page for its own readers: nothing on it about this comment, this session,
-      your limits or the demo.
+    - Write the page for its own readers. Apart from the paragraph above about a saved
+      choice, put nothing on it about this comment, this session, your limits or the demo.
 
     This page is the scope of your work. Saving valid index.html publishes its revision.
     Leave status to the harness: it keeps the session waiting after each response. Treat the

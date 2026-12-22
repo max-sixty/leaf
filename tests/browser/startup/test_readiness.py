@@ -3,6 +3,7 @@ wait for it, and the readable page a startup fault leaves."""
 
 import itertools
 import re
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
@@ -41,6 +42,7 @@ from render_harness import (
     panel_view,
     refuse,
     reported_browser_errors,
+    restarting,
     said,
     selection_field,
     sending,
@@ -54,6 +56,7 @@ from render_harness import (
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check.page_code import run_page_code
+from leaf.serving import http_assets, http_security
 from leaf.source.render_probes import asked_again, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_on_me
 from leaf_dev.example_data import named_source
@@ -2319,7 +2322,7 @@ def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve
 
 
 def test_a_tab_reloads_into_a_page_made_again_in_its_place(
-    browser, serve, initialized_page
+    browser, serve, initialized_page, monkeypatch
 ):
     """A page this Leaf can't read is made again at its own address, from its first
     revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
@@ -2333,18 +2336,24 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed
 
-    serve.servers.pop().close()
-    page_dir.rename(page_dir.with_name("aside"))
-    initialized_page(page_dir, ())
-    (page_dir / "index.html").write_text(
-        LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
-    )
-    answer_as_another_runtime(page)
-    serve.servers.append(
-        hosting_model.TemporaryPageServer(page_dir, token=TOKEN, port=port).start()
-    )
-    page.evaluate("document.activeElement.blur()")
-    expect(page.get_by_text("Made again.")).to_be_attached()
+    with restarting(page):
+        serve.servers.pop().close()
+        page_dir.rename(page_dir.with_name("aside"))
+        initialized_page(page_dir, ())
+        (page_dir / "index.html").write_text(
+            LONG_PAGE.replace("</main>", "<p>Made again.</p></main>")
+        )
+        for module in (http_assets, http_security):
+            monkeypatch.setattr(
+                module,
+                "serving_runtime",
+                lambda: SimpleNamespace(identity="0123456789abcdef"),
+            )
+        serve.servers.append(
+            hosting_model.TemporaryPageServer(page_dir, token=TOKEN, port=port).start()
+        )
+        page.evaluate("document.activeElement.blur()")
+        expect(page.get_by_text("Made again.")).to_be_attached()
     expect(page_comment(page)).to_have_js_property("value", typed)
 
 

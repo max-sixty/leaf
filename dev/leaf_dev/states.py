@@ -569,8 +569,8 @@ def panel_unreachable(page: Page) -> None:
     page.reload()
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "Lost the connection"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("Lost the connection")
     )
 
 
@@ -579,7 +579,7 @@ def panel_closed(page: Page) -> None:
     session held it, which leaves the comment waiting in this tab."""
     page.route("**/api/**", lambda route: route.abort())
     field = page.locator(".lf-fp-field leaf-text")
-    expect(field).to_contain_text("Page closed")
+    expect(field).to_have_attribute("placeholder", re.compile("Page closed"))
     field.click()
     page.keyboard.insert_text("Could the second phase start in March?")
     page.keyboard.press("ControlOrMeta+Enter")
@@ -594,8 +594,8 @@ def panel_refused(page: Page) -> None:
         "**/api/**",
         lambda route: route.fulfill(status=401, json={"error": "Key refused"}),
     )
-    expect(page.locator(".lf-fp-field leaf-text")).to_contain_text(
-        "This tab lost access"
+    expect(page.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile("This tab lost access")
     )
 
 

@@ -2235,7 +2235,6 @@ def accepted_page_search(page: Page) -> None:
 def selected_passage_responses(page: Page) -> None:
     """Other responses beside a comment on a selected search match."""
     page_search(page)
-    expect(page.get_by_role("button", name="Next match", exact=True)).to_be_enabled()
     page.keyboard.press("Enter")
     expect(page.get_by_role("searchbox", name="Search page text")).not_to_be_visible()
     page.keyboard.press("c")

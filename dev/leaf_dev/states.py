@@ -892,9 +892,9 @@ def timeline_steps(page: Page) -> None:
 
 
 def timeline_step_list(page: Page) -> None:
-    """The step list under a timeline that compares two runs, one step past the
-    first, so it shows the current row between a past one and the steps ahead."""
-    page.locator("#race").get_by_role("button", name="Next").click()
+    """The step list under a timeline that compares two runs, at its second step, so
+    it shows the current row between two others."""
+    page.locator("#race").get_by_role("button", name="Next").click(click_count=2)
     page.mouse.move(0, 0)
     page.locator("#race .lf-timeline-steps").scroll_into_view_if_needed()
 
@@ -2380,8 +2380,10 @@ def screenshot_view_hover(page: Page) -> None:
 
 
 def dial_press(page: Page) -> None:
-    """An unchosen depth held down under the pointer, before it is chosen."""
+    """An unchosen depth held down under the pointer, before it is chosen, with the
+    depths' pages hanging."""
     dial_depth(page, "Skim").hover()
+    page.locator(".lf-dial-hang-panel[data-lf-open]").wait_for(state="attached")
     page.mouse.down()
 
 

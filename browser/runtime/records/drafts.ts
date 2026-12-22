@@ -571,7 +571,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                   response.json(),
                 )) as DraftsReading;
               }),
-          );
+          ).pipe(serverClient.whileAnswering);
           yield* Effect.sync(() => hearReading(payload, flushWaiting));
         }).pipe(
           Effect.repeat({
@@ -618,7 +618,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 response.json(),
               )) as DraftWriteResponse;
             }),
-        );
+        ).pipe(serverClient.whileAnswering);
 
       // The writes of each draft go to the server one at a time: words typed while one is
       // out wait behind it, the latest in place of any that waited before them, so a
@@ -886,7 +886,7 @@ export type AnchoredCommentBoxDraft = {
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
 // now. DRAFT_FORMAT identifies the record's complete current shape, which
-// `anchoredCommentBoxRecord` checks before restoring its box.
+// `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));
 export const anchoredCommentBoxPayload = (

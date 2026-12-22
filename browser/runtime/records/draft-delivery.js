@@ -173,10 +173,6 @@ export async function sendDraft   (
 )                    {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (getService(ServerClient).deliveryReloading()) {
-    getService(ServerClient).flushDeliveryReload();
-    return null;
-  }
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current, apart);
   const sent = await flight;
@@ -218,10 +214,6 @@ export function sendMessage(
 ) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
-  if (getService(ServerClient).deliveryReloading()) {
-    getService(ServerClient).flushDeliveryReload();
-    return null;
-  }
   const untouched = retainUserIntent({ source: document.documentElement });
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current, true);
@@ -262,7 +254,8 @@ export function sendMessage(
       keepWritingPlace(previousPlace);
     // Words a refusal moved to another draft, as a reply held under its refused
     // comment (`keepRefusedWords`), are no longer this box's, so nothing calls the user
-    // back to it.
+    // back to it. Nor does anything while a reload onto an updated Leaf is owed, which
+    // the user back in a box would hold up (transport/server-client.js).
     if (!sent && !getService(ServerClient).deliveryReloading())
       onceUnmasked(current.attempt, () => {
         if (activeDraftRecord(ctx)?.attempt === current.attempt)

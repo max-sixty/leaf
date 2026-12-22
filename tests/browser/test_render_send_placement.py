@@ -648,6 +648,51 @@ def test_a_box_and_its_card_stay_slim_until_a_message_stands_taller_than_wide(
     ), (wide, reopened)
 
 
+@pytest.mark.parametrize("draft", ["", "And the image too"], ids=["empty", "typed"])
+def test_a_shorter_progress_step_moves_nothing_in_the_card(browser, serve, draft):
+    """An agent's progress steps arrive one at a time, each taking the last one's place
+    above the reply box. A step shorter than the one before leaves the messages and the
+    reply box where they stand, with words in the box or none, and a longer one still
+    grows the card."""
+    context = browser.new_context(
+        viewport={"width": 1200, "height": 900}, reduced_motion="reduce"
+    )
+    page = open_page(browser, serve(PAGE), context=context)
+    FIRST_LINE.open(page, False)
+    page.keyboard.insert_text("Keep the runner fixed.")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    card = page.locator(".lf-margin-preview")
+    root = next(
+        event
+        for event in reversed(event_log.read_events(serve.page_dir))
+        if event["kind"] == "comment"
+    )["id"]
+
+    def standing(step):
+        """Where the card's message and reply box stand once it shows `step`."""
+        thread_model.post_reply(
+            serve.page_dir, {"parent": root, "responds": root}, step, ephemeral=True
+        )
+        told(page)
+        expect(card.locator(".lf-thread-working-words")).to_have_text(step.rstrip("."))
+        rendered(page)
+        return [
+            card.locator(part).bounding_box()
+            for part in (".lf-msg-text", ".lf-thread-reply")
+        ]
+
+    standing("Reading the workflows.")
+    if draft:
+        card.locator(".lf-thread-reply leaf-text").click()
+        page.keyboard.type(draft)
+    grown = standing(
+        "Reading the workflow templates to see which jobs check out the runner, and "
+        "what the plan changes about each one."
+    )
+    assert standing("Checking how the plan pins the runner image.") == grown
+
+
 def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser, serve):
     """Over its words a card holds its foot, so news shows at once while the user
     writes a reply (`endNewsMoves`). A long answer arriving then leaves the card at its
@@ -713,11 +758,11 @@ def test_a_long_answer_waits_to_widen_a_card_while_its_reply_is_written(browser,
 
 
 def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
-    """By its text the comment box is as wide as its words' longest line, from the
-    card's least width to the measure: a first line widens it away from its start,
-    words past the measure wrap there, and taking them out narrows it again. Send opens
-    the card at the box's width, so the comment keeps the lines the box broke it
-    into."""
+    """By its text the comment box is as wide as its words' longest line and Send's
+    room, from the card's least width to the measure: a first line widens it away from
+    its start with Send in view beside it, words past the measure wrap there, and taking
+    them out narrows it again. Send opens the card at the box's width, so the comment
+    keeps the lines the box broke it into."""
     # Too narrow for the box's least width beside the column, so it opens under or over
     # its words, with room to widen to the measure.
     context = browser.new_context(
@@ -753,6 +798,9 @@ def test_a_box_widens_with_its_words_and_send_keeps_their_lines(browser, serve):
     wider = page.evaluate(RECT, ".lf-anchored-comment-box")
     assert wider["left"] == pytest.approx(empty["left"], abs=0.5), (empty, wider)
     assert minimum + 1 < width(wider) < measure - 1, wider
+    send = page.locator(".lf-anchored-comment-box .lf-compose-submit")
+    expect(send).to_have_css("opacity", "1")
+    send.click(trial=True)
     page.keyboard.insert_text(" Then a failed run leaves nothing behind for the next.")
     assert len(typed()) > 1
     full = page.evaluate(RECT, ".lf-anchored-comment-box")

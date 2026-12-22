@@ -44,6 +44,7 @@ where a package answers with the browser's own call instead.
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
+| Whether a person has the page on screen, and whether they are reading it                              | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
 | Whether a visible `<lf-leaf-icon>` seats the floating panel                                           | `panel/leaf-icon.js` `PanelSeat`, `panelAnchoredAtom`, `drawnPanelLeaf`                |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
@@ -150,6 +151,7 @@ where a package answers with the browser's own call instead.
 | Write a DOM value only when it changed; a style property needs no guard (`lib/keeps.js` header)       | `lib/keeps.js` `keeps`                                                                 |
 | A number that names an object in a key built of strings, the same at every ask                        | `base/ids.js` `objectIds`                                                              |
 | Threads, workflow, leading record, questions, tasks, and whether they are answered                    | the server's state, with this tab's gestures' word, under "One writer for each fact"   |
+| Which of this tab's gestures still wait for their POST's answer                                       | `state/semantic-state.js` `sendingAtom`                                                |
 | What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `readField`                                                  |
 | Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                    | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |

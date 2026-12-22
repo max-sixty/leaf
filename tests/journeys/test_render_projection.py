@@ -78,7 +78,7 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.readings import DevtoolsIssues, undeclared_attributes
+from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
@@ -212,7 +212,8 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        assert render_check_model.render_revision(browser, at).failures == []
+        reading = render_check_model.render_revision(browser.unwatched, at)
+    assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
@@ -1220,7 +1221,6 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         },
     )
     page = open_page(browser, url)
-    assert not DevtoolsIssues(page).findings()
     widget = page.locator("#request-calls")
     lines = widget.locator(".lf-call-line")
 

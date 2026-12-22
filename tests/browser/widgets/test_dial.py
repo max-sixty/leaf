@@ -338,9 +338,9 @@ def centre_x(locator):
 
 def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, browser):
     """Each depth says under its word how long it takes to read. Pointing at one hangs
-    each depth's page under its own button, Skim's shortest and Everything's longest, and
-    fades on the page what Skim would fold. A
-    press on another depth keeps them up the whole time it is held and as it is let go,
+    each depth's page under its own button, all one width, Skim's shortest and
+    Everything's longest, and fades on the page what Skim would fold. A press on another
+    depth keeps them up the whole time it is held and as it is let go,
     however long it was held, and moves the frame to it; Escape puts them away and
     leaves focus on the depth."""
     page = open_page(clocked(browser), serve(DIAL_PAGE))
@@ -356,8 +356,10 @@ def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, bro
     page.wait_for_function("() => document.getAnimations().length === 0")
     for i in range(3):
         assert centre_x(sheets.nth(i)) == pytest.approx(centre_x(buttons.nth(i)), abs=1)
-    heights = [sheets.nth(i).bounding_box()["height"] for i in range(3)]
+    boxes = [sheets.nth(i).bounding_box() for i in range(3)]
+    heights = [box["height"] for box in boxes]
     assert heights[0] < heights[1] <= heights[2]
+    assert [box["width"] for box in boxes] == pytest.approx([boxes[0]["width"]] * 3)
     assert centre_x(frame) == pytest.approx(centre_x(read), abs=1)
     buttons.filter(has_text="Skim").hover()
     expect(page.locator('[data-lf-dial-ghost="goes"]').first).to_be_attached()

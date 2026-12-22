@@ -101,21 +101,34 @@ def task_error(event: dict, readings) -> Finding | None:
         return _gates_error(event.get("gates"), work)
 
     target = event["state"]
-    page_batches = page_action_batches(
-        work, done_item=identity if target == "done" else None
-    )
-    if (settle_id := page_batches.get(identity)) is not None:
+    if (settle_id := page_action_batches(work).get(identity)) is not None:
         if target == "done" and settle_id == identity:
             return None
         return Finding("update-status", values={"item": identity, "settle": settle_id})
     if identity in agent_inputs(work):
         return Finding("update-status", values={"item": identity})
-    if any(
-        logged["id"] == identity
-        and logged["kind"] == "action"
-        and logged.get("author") == "user"
-        for logged in work.events
-    ):
+    press = next(
+        (
+            logged
+            for logged in work.events
+            if logged["id"] == identity
+            and logged["kind"] == "action"
+            and logged.get("author") == "user"
+        ),
+        None,
+    )
+    if press is not None:
+        # An agent that applies the user's answer by folding its widget into prose has
+        # settled the press by the revision (`workflows`), and then says where the
+        # result is, as after any press.
+        if (
+            target == "done"
+            and "answer" in press["meaning"]
+            and press["meaning"]["scope"] == "page"
+            and work.page is not None
+            and press["widget"] not in work.page.document.by_id
+        ):
+            return None
         return Finding("unowed-update", values={"item": identity})
     item = next(
         (item for item in work.questions["all"] if identity == item["id"]), None

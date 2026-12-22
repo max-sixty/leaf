@@ -94,8 +94,8 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 ## Delivery
 
 `src/leaf/agents/delivery.py` owns deliveries, pickups and acks,
-`src/leaf/records/workflows.py` receipts, `src/leaf/session-lifetime.md` wakes and
-nudges, and `src/leaf/agent-context.md` every path into an agent's context.
+`src/leaf/records/workflows.py` receipts, and `src/leaf/session-lifetime.md` wakes and
+nudges.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -113,7 +113,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 ## Sessions and turns
 
 `src/leaf/session-lifetime.md` owns claims, holds, presence and turns, and
-`src/leaf/agent-context.md`, "Background forks", owns forks.
+`src/leaf/agents/forks.py` forks.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|

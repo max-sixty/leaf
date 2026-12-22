@@ -121,7 +121,8 @@ Access rests on the key in a cookie (`serving/http_security.py`):
   cookie.
 
 Every response carries `X-Content-Type-Options: nosniff`, and the data and media routes
-serve only JSON and known image types, so neither can become a script module.
+serve only JSON and known image, video and audio types, so neither can become a script
+module.
 
 ## Passages
 
@@ -139,12 +140,13 @@ is only evidence, since it can differ from what a widget draws. It is used to:
   they hold it several times or not at all, the agent gets a note
   (`anchor_capture.capture_anchor`);
 - move a thread as a revision activates. An open thread goes to its element when the
-  files held its quote before and no longer do (`source_history.revision_reanchors`);
+  files held its quote before and no longer do, and is detached when the element has
+  gone too (`source_history.revision_reanchors`);
 - tell the agent about a selection in data. A change to data makes no revision and moves
   no thread. An anchor with an `identity` follows its subject from one value to the next
   ([events.md, "Anchors"](events.md#anchors)). When the new value no longer holds the
-  words an open thread quotes, `page check` and each reply command list that thread
-  (`source.dropped_quotes`).
+  words an open thread quotes, `page check` and each of the agent's answers list that
+  thread (`source.dropped_quotes`).
 
 The registry says which of a widget's words count as the page's. `verbatim` marks an
 element that keeps the words its author wrote, and `retired-when` names the outcome that

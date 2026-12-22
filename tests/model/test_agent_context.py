@@ -10,11 +10,9 @@ background fork prompts.
 """
 
 import json
-import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import click
 from interact_support import (
     Json,
     Prose,
@@ -39,7 +37,6 @@ from leaf.base import state as state_model
 from leaf.base.harness import hook_harness
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.sessions import STATUS_RENEWAL
-from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -360,135 +357,6 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
         "resolve_only": resolve_budget,
         "action_page_question": action_budget,
     }
-
-
-_CATALOGUE_SECTIONS = (
-    "budget_summary",
-    "delivery_clauses_index",
-    "delivery_framing",
-    "lifecycle_notices",
-    "remedies",
-    "wakes",
-    "fork_prompts",
-)
-# Hook events registered in harness configs / Pi extension that manage turn or
-# session lifetime without injecting agent-facing context.
-_NON_CONTEXT_HOOK_EVENTS = frozenset({"PreToolUse", "SessionEnd", "Interrupt"})
-_NON_CONTEXT_PI_EVENTS = frozenset(
-    {"session_start", "session_shutdown", "tool_result", "agent_start", "agent_settled"}
-)
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_AGENT_CONTEXT_MAP = _REPO_ROOT / "src" / "leaf" / "agent-context.md"
-
-
-def _section_text(markdown: str, heading: str) -> str:
-    """Return the body of `## <heading>` up to the next `## ` heading."""
-    match = re.search(
-        rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)",
-        markdown,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    assert match is not None, f"missing section ## {heading} in {_AGENT_CONTEXT_MAP}"
-    return match.group(1)
-
-
-def _resolve_cli_command(invocation: str) -> None:
-    """Verify that a backticked `leaf <group> <subcommand> ...` string names an
-    actual Click command path under `cli_model.cli`."""
-    tokens = [
-        token
-        for token in invocation.split()[1:]
-        if not token.startswith("<") and not token.startswith("-")
-    ]
-    assert tokens, f"empty leaf CLI invocation: {invocation!r}"
-    ctx = click.Context(cli_model.cli)
-    cmd: click.Command | None = cli_model.cli
-    for token in tokens:
-        assert isinstance(cmd, click.Group), (
-            f"{invocation!r}: {token!r} follows non-group command"
-        )
-        cmd = cmd.get_command(ctx, token)
-        assert cmd is not None, f"{invocation!r}: unknown subcommand {token!r}"
-
-
-def test_agent_context_map_matches_code():
-    """`src/leaf/agent-context.md` names every registered hook that carries context
-    (Pi's included) and every catalogue section, and each path, constant and `leaf`
-    command it cites exists."""
-    text = _AGENT_CONTEXT_MAP.read_text(encoding="utf-8")
-
-    # 1. `Hook events` lines in Delivery paths match every context-carrying hook
-    #    event registered across JSON hook configs, Claude Code's module and
-    #    `hooks/pi.ts` (two-way).
-    delivery_paths = _section_text(text, "Delivery paths")
-    registered_events: set[str] = set()
-    for rel_path, key in (
-        ("hooks/hooks.json", "hooks"),
-        ("hooks/codex.json", "hooks"),
-        ("hooks.json", "leaf"),
-    ):
-        payload = json.loads((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
-        registered_events.update(payload[key].keys())
-    module_text = (_REPO_ROOT / "hooks" / "claude-code.ts").read_text(encoding="utf-8")
-    registered_events.update(re.findall(r'on\("classic\.([^"]+)"', module_text))
-    pi_text = (_REPO_ROOT / "hooks" / "pi.ts").read_text(encoding="utf-8")
-    pi_events = set(re.findall(r'pi\.on\("([^"]+)"', pi_text))
-    assert pi_events, "expected pi.on(...) registrations in hooks/pi.ts"
-    expected_hook_events = (registered_events - _NON_CONTEXT_HOOK_EVENTS) | (
-        pi_events - _NON_CONTEXT_PI_EVENTS
-    )
-    hook_event_blocks = re.findall(
-        r"^- \*\*Hook events\*\*:\s*(.*?)(?=^- \*\*|\Z)",
-        delivery_paths,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    documented_hook_events = {
-        token
-        for block in hook_event_blocks
-        for token in re.findall(r"`([^`]+)`", block)
-    }
-    assert documented_hook_events == expected_hook_events, (
-        f"documented hook events {sorted(documented_hook_events)} != "
-        f"registered context hooks {sorted(expected_hook_events)}"
-    )
-
-    # 2. Budget and wording review bullets match `_CATALOGUE_SECTIONS` (two-way).
-    review_section = _section_text(text, "Budget and wording review")
-    documented_sections = re.findall(
-        r"^- `([^`]+)`:", review_section, flags=re.MULTILINE
-    )
-    assert documented_sections == list(_CATALOGUE_SECTIONS)
-
-    # 3. Every backticked repository path and named constant exists, and every
-    #    `leaf <cmd>` resolves.
-    path_prefixes = ("src/", "browser/", "hooks/", "skills/", "tests/", "worker/")
-    cited_code = re.findall(r"`([^`]+)`", text)
-    repo_paths = {
-        item
-        for item in cited_code
-        if " " not in item and (item == "hooks.json" or item.startswith(path_prefixes))
-    }
-    assert repo_paths, "expected cited repo paths in agent-context.md"
-    for rel_path in sorted(repo_paths):
-        assert (_REPO_ROOT / rel_path).exists(), (
-            f"cited path {rel_path!r} in {_AGENT_CONTEXT_MAP} does not exist"
-        )
-    modules = {path.stem: path for path in (_REPO_ROOT / "src/leaf").rglob("*.py")}
-    constants = {
-        item for item in cited_code if re.fullmatch(r"[a-z_]+\.[A-Z][A-Z_]+", item)
-    }
-    assert constants, "expected cited constants in agent-context.md"
-    for constant in sorted(constants):
-        module, name = constant.split(".")
-        assert re.search(
-            rf"^{name}\b.* = ",
-            modules[module].read_text(encoding="utf-8"),
-            re.MULTILINE,
-        ), f"{constant} is not defined in {modules.get(module)}"
-    cli_invocations = {item for item in cited_code if item.startswith("leaf ")}
-    assert cli_invocations, "expected cited `leaf ...` CLI commands in agent-context.md"
-    for invocation in sorted(cli_invocations):
-        _resolve_cli_command(invocation)
 
 
 def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
@@ -876,7 +744,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             ),
         },
     }
-    assert tuple(catalogue) == _CATALOGUE_SECTIONS
 
     snapshot.check(
         yaml_document(

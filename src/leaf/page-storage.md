@@ -31,9 +31,9 @@ In the page directory:
 
 - `events.jsonl` — the append-only log (`events.md`). An event's seq is its line number
   from 1. A stored line also holds `context`, the harness's own details of the session
-  that wrote it, which `event_log.py` takes off before any other code reads the event.
-  The agent's acknowledgements are events in the log too, so the record of how far it
-  has read lasts exactly as long as the log does.
+  that wrote it, which `event_log.py` takes off for every reader but the page's
+  diagnostics. The agent's acknowledgements are events in the log too, so the record of
+  how far it has read lasts exactly as long as the log does.
 
 - `media/` — media shared by all revisions, each named by its content
   (`media.media_name`). `page check` and the message commands refuse any other name.
@@ -90,10 +90,10 @@ In the page directory:
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.
 
-- `preview.json` — marks a developer preview (`service.is_preview`). No session has to
-  watch a preview, hooks neither serve it again nor renew it to a newer page protocol,
-  and it is left out of the band above Claude Code's prompt and of the counts other
-  pages show.
+- `preview.json` — marks a developer preview (`service.is_preview`). Stop doesn't keep a
+  turn going because nothing watches a preview, unless input waits there. Hooks neither
+  serve it again nor renew it to a newer page protocol, and it is left out of the band
+  above Claude Code's prompt and of the counts other pages show.
 
 The page lock writes nothing: it is a lock on the directory itself
 (`leases.page_locked`).
@@ -118,7 +118,8 @@ In the state home:
   and `leaf page list` about itself (`page_listing_publisher.py`).
 
 - `<state-home>/render-readings/<page-key>.json` — the latest render check's reading
-  (`render_reading.py`), which `handover_pass.py` compares the next one with.
+  (`render_reading.py`). `handover_pass.py` compares the next one with it, and
+  `leaf page state` and `--part` take from it the parts that each visual drew.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts a chart or diagram drew
   when `leaf page state <page> <id>` or `--part` asked. It is kept apart from the
@@ -140,9 +141,10 @@ by the next Leaf of its shape that lists it (`state.retire_if_gone`).
 
 Each JSON record is a `state.Record` declared in the module that owns it, and only that
 module's functions write it. The names above leave out the number of the record's shape.
-Every such record but `layer.json` has it before the suffix, as in
-`drafts@<since>.json`, so two versions of Leaf with different shapes never read or
-overwrite each other's files ([layer-registry.md](layer-registry.md), "Page protocol").
+Every such record but `layer.json` has it before the suffix, as in `drafts@<since>.json`
+or `data/<source>@<since>.json`, so two versions of Leaf with different shapes never
+read or overwrite each other's files ([layer-registry.md](layer-registry.md), "Page
+protocol").
 
 ## Revision delivery
 

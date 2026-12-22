@@ -14,21 +14,23 @@ A revision captures the page's content, its own declarations and modules, and th
 selection. So an approved revision keeps what the user wrote and decided, and its look
 comes from the Leaf serving it and may change with that Leaf.
 
-`page init` writes the selection. A new one must compose, and the page's own
-declarations must validate against it, before anything is written, so a refused change,
-like one that changes nothing, leaves the page and its server as they were. A change
-that goes through restarts the server. Running `page init` again keeps the selection
-unless `--package` or `--no-packages` replaces it. What the user decided and the agent
-reported never blocks a change. Each records the operation it was admitted under
-(`events.md`, "Admission", `meaning.state`), so one the new layer still accepts goes on
-applying, and any other stays in the log and sets nothing.
+`page init` writes the selection. A new one must compose before anything is written, so
+a refused change, like one that changes nothing, leaves the page and its server as they
+were. A change that goes through restarts the server. The page's own declarations don't
+stop it: if they or the source fail the checks under the new layer, the command says so,
+and the page makes no new revision until they pass. Running `page init` again keeps the
+selection unless `--package` or `--no-packages` replaces it. What the user decided and
+the agent reported never blocks a change. Each records the operation it was admitted
+under (`events.md`, "Admission", `meaning.state`), so one the new layer still accepts
+goes on applying, and any other stays in the log and sets nothing.
 
 To read a page's documents, state or instructions, Leaf takes the merged vocabulary
 without validating it. It validates the vocabulary, and parses the layer's stylesheets
 and modules, only where it uses the whole layer: to serve, check, export or inspect the
-page, or to capture a revision that names one of the layer's files. So a package that
-breaks after `page init` is refused by `page check` and `server start`, which name the
-repair, and hooks and read-only commands go on working.
+page, or to capture a revision that names one of the layer's files. So where a package
+breaks after `page init`, `page check` and `server start` refuse the page and name the
+repair, and hooks and read-only commands go on working. Only a registry that can no
+longer be read or merged stops those too.
 
 ## Page protocol
 
@@ -65,10 +67,12 @@ checks it before reading anything else in the record (`registry.storage.layer_re
 
 - **Higher than this Leaf's**: servers, admission and every command that reads the layer
   refuse the page and say to upgrade Leaf. No Leaf takes a page to a lower number.
-- **Lower**: the session holding the page renews it, at its first command that writes to
-  the page or its first hook that reads the session's pages (`vendoring.renew_layer`). A
-  read-only command neither renews the page nor touches its server, and if it needs the
-  layer it refuses the page and names `page init` as the repair.
+- **Lower**: the session holding the page renews it, or whichever acts first where no
+  live session holds it, at the first command that writes to the page, the first hook
+  that reads the session's pages, or a restart of the page's server under the session's
+  new copy of Leaf (`vendoring.renew_layer`). A read-only command neither renews the
+  page nor touches its server, and if it needs the layer it refuses the page and names
+  `page init` as the repair.
 
 Renewal keeps the log and the selection. It refuses a log with a line it can't read or
 an event kind it doesn't know (`refusals.PageUnreadable`), since every reading would
@@ -89,16 +93,17 @@ So two versions of Leaf can run side by side. What a file of another shape means
 on the record:
 
 - **Records that arbitrate between Leaves**: a page's claim and its session's lifecycle,
-  a page's service, and a grant of authenticated reads (`http_connections.py`). A file
-  of another shape counts as a record in force, whatever it says, so a Leaf refuses to
-  act against it and names the repair. What ends the record ends it at every shape: the
-  session's end, `server stop`, withdrawing the grant, or taking over the page.
+  and a page's service. A file of another shape counts as a record in force, whatever it
+  says, so a Leaf refuses to act against it and names the repair. What ends the record
+  ends it at every shape: the session's end, `server stop`, or taking over the page.
+- **Grants** of local files and authenticated reads (`file_bindings.py`,
+  `http_connections.py`). Withdrawing one removes the page's grants of that kind at
+  every other shape, since this Leaf can't read which of them hold it.
 - **Drafts** hold words the user hasn't sent, so `page check` tells the agent about a
   drafts file of another shape.
 - **`layer.json`** is a single file, with no `@<since>` in its name. Its `since` is the
   page protocol.
-- **Every other record** of another shape is ignored, as if there were none, and may be
-  deleted.
+- **Every other record** of another shape is ignored, as if there were none.
 
 ## Layer identity
 
@@ -123,13 +128,15 @@ a new revision, which open tabs load as a fresh document rather than a patch. An
 version of Leaf makes no new revision, even where it composes the same selection
 differently.
 
-The runtime has an identity of its own, which covers everything a Leaf ships and which
-every response names (`Leaf-Runtime`, `runtime_selection.py`). A tab opened before a
-restart under another Leaf rejects the new server's responses and reloads, rather than
-read a newer server's state with older code. `runtime/bootstrap.js` also reloads a tab
-when its server or its layer has changed, and on leaf.page when the site has a new
-release. A page that never finished starting is reloaded once, when it reaches its
-server.
+The runtime has an identity of its own, which covers what a Leaf ships that runs in an
+open page, bundled packages included (`runtime_selection.py`). The server names it with
+each document and each answer about the page (`Leaf-Runtime`), except on leaf.page,
+where the site's release does that job (`Leaf-Release`). A tab opened before a restart
+under another Leaf rejects the new server's responses and reloads, rather than read a
+newer server's state with older code. A page that failed to start can't do that, so
+`runtime/bootstrap.js` asks the server once a second and reloads the page when the
+server, its layer or the site's release is a new one. If something the page needs didn't
+load, it also reloads once from the same server.
 
 ## Composition stamps
 
@@ -141,7 +148,7 @@ anything a package declared under those names:
   widget that its module draws, rather than one drawn by CSS alone. A page's own
   `page/widgets/<tag>.js` comes before a package's.
 - `$decisions`: for each widget that asks for a decision, the verb that records it, and
-  which of the widget's child elements each outcome takes off the page.
+  the tags inside the widget that each outcome takes off the page.
 - `$states`: for each verb, whether the user or the agent writes it, and the operation
   that an admitted event records in `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the

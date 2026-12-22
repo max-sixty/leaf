@@ -718,8 +718,11 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
     written = editor.locator(".cm-line.lf-written")
     expect(written).to_have_text(["  minReplicas: 4"])
     # A later write with nothing unsaved moves the mark to the line it changed, and
-    # the reader's edit there takes it off.
-    file.write_text("replicas: 4\n\nautoscaling:\n  minReplicas: 2\n")
+    # the reader's edit there takes it off. It lands whole, since a page that read the
+    # file emptied for rewriting would then take every line as written elsewhere.
+    later = tmp_path / "later.yaml"
+    later.write_text("replicas: 4\n\nautoscaling:\n  minReplicas: 2\n")
+    later.replace(file)
     expect(written).to_have_text(["  minReplicas: 2"])
     written.click()
     page.keyboard.press("End")

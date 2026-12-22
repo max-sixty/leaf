@@ -29,7 +29,8 @@ follower interrupts the provider turn, since nothing else is reading it. Every e
 closes the Leaf turn and gives each update the turn read or started with, and still
 owed an answer, the `turn_failed` failure answer. The ending then starts the page's next
 update owed an answer (`_continue_page`), because no other code looks for it. That can be
-one a hook handed the ended turn and its model never read.
+one a hook handed the ended turn and its model never read. The same scan runs as a
+container first opens a page it restored, for what the container before it left.
 
 `write_failure_answer` writes every failure answer, whichever boundary gave up: the
 Worker posts `rate_limited` or `startup_failed` to `/_leaf/agent/fail`, and the
@@ -73,7 +74,12 @@ from leaf.agents.codex import (
     record_taken,
     start_app_server_delivery,
 )
-from leaf.agents.delivery import confirm_entered, deliverable, read_delivery
+from leaf.agents.delivery import (
+    confirm_entered,
+    deliverable,
+    read_delivery,
+    record_pickup,
+)
 from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
@@ -496,10 +502,24 @@ def next_unaccepted_agent_event(
         )
 
 
+def mark_retry(page_dir: Path, move: str) -> None:
+    """Queue `move`, which a lost container left, for the turn this container is about
+    to start on it. Nothing else on this site writes a `queued` pickup, so a move that
+    has one was queued by an earlier container and lost with it too, and is refused."""
+    with PageTransaction(page_dir) as page:
+        named = [event for event in page.events if event["id"] == move]
+        if not record_pickup(
+            page, named, phase="queued", session=WEBSITE_AGENT_SESSION
+        ):
+            raise RuntimeError("an earlier container already tried this update again")
+
+
 class AgentHarness(Protocol):
     """The hosted-agent operations a website request can invoke."""
 
     def attach(self, page_dir: Path, event_id: str) -> str | None: ...
+
+    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None: ...
 
     def failure_answer(
         self, page_dir: Path, event_id: str, failure: str
@@ -948,12 +968,36 @@ class WebsiteCodexHarness:
             with self.lock:
                 self.followers.discard(threading.current_thread())
 
-    def _continue_page(self, page_dir: Path, excluding: tuple[str, ...]) -> None:
+    def take_up(self, page_dir: Path, publish: Callable[[], None]) -> None:
+        """Continue a page this container restored, as it first opens it, from what the
+        container before it left unanswered. A page that owes nothing starts no scan,
+        which could take a comment sent meanwhile before the Worker counts its start."""
+        with PageTransaction(page_dir) as page:
+            restored = frozenset(
+                move
+                for move, holder in input_holders(page_dir, page).items()
+                if holder is None
+            )
+        if restored:
+            threading.Thread(
+                target=self._continue_page,
+                args=(page_dir, (), restored, publish),
+                daemon=True,
+            ).start()
+
+    def _continue_page(
+        self,
+        page_dir: Path,
+        excluding: tuple[str, ...],
+        restored: frozenset[str] = frozenset(),
+        publish: Callable[[], None] = lambda: None,
+    ) -> None:
         """Start the page's next unanswered move, failing each start that cannot.
 
-        This is `next_unaccepted_agent_event`'s only caller and it runs once per turn
-        ending, so a move still outstanding when it returns has no delivery holding
-        it, no dispatch behind it and no later scan coming: the page reads
+        It runs once per turn ending, and once as a container first opens a page it
+        restored that owes an answer (`take_up`), so a move still outstanding when it
+        returns has no delivery holding it, no dispatch behind it and no later scan
+        coming until another container restores the page: the page reads
         `ready` against that move until its user sends another one. A start
         that throws therefore cannot be the end of the chain. Its move gets the
         `startup_failed` failure answer — nobody else can write one, because the user's
@@ -965,6 +1009,11 @@ class WebsiteCodexHarness:
         An accepted delivery or live follower is the handoff that ends this loop:
         that owner will continue the page when its turn ends. Merely naming a
         candidate or finding an old page claim hands nothing on.
+
+        A move the page owed as it was `restored` starts only once `publish` has stored
+        its mark (`mark_retry`), and one already marked fails, so a move that ends each
+        container it reaches starts one more and no others. A move sent since is no
+        container's loss yet, and starts unmarked.
         """
         while not self.stop_event.is_set():
             with self.lock:
@@ -974,10 +1023,13 @@ class WebsiteCodexHarness:
             if continuation is None:
                 return
             try:
+                if continuation in restored:
+                    mark_retry(page_dir, continuation)
+                    publish()
                 if self.attach(page_dir, continuation) is not None:
                     return
             except Exception:
-                # `attach` has already recorded the fault; what this adds is which of
+                # `attach` has already recorded its fault; what this adds is which of
                 # the two owners answered for it. Every class, because what the user
                 # is owed does not depend on which one: this is the top of a daemon
                 # thread, and anything not caught here is a traceback on stdout and a
@@ -1466,7 +1518,11 @@ class WebsitePageEndpoint(PageEndpoint):
         else:
 
             def published() -> Response:
-                publications.open(self.page_dir)
+                if publications.open(self.page_dir):
+                    assert self.agent_harness is not None
+                    self.agent_harness.take_up(
+                        self.page_dir, partial(publications.settle, self.page_dir)
+                    )
                 answer = route()
                 publications.settle(
                     self.page_dir, wait=self.method not in {"GET", "HEAD"}

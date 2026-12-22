@@ -199,12 +199,12 @@ export function unmarkableElements() {
   return found;
 }
 
-// Each label of the page's that names a field by an id no field has. The label reads as
-// right, and nothing else says that pressing it, or hearing the field, does nothing.
+// Each label of the page's that reaches no field, by its `for` or by holding one. It
+// looks right, and nothing else says that pressing it does nothing.
 export const deadLabels = () =>
   [...document.querySelectorAll("label")].flatMap((label) =>
-    label.htmlFor && !label.control && inPage(label)
-      ? [{ code: "dead-label", at: at(label), for: label.htmlFor }]
+    !label.control && inPage(label)
+      ? [{ code: "dead-label", at: at(label), words: label.textContent?.trim() }]
       : [],
   );
 

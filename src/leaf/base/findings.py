@@ -829,9 +829,9 @@ _TEXT = {
         ),
     ),
     "dead-label": lambda at, v: (
-        f"{at} labels {v['for']!r}, which is no form field's id, so pressing it does"
-        " nothing and a screen reader says no name for the field; give `for` the"
-        " field's id, or put the field inside the label"
+        f"{at} says {json_value(v['words'])} but labels no form field, so pressing it"
+        " does nothing and a screen reader can't name the field by it; give it a `for`"
+        " holding the field's id, or no `for` and the field inside it"
     ),
     "undeclared-attr": lambda at, v: (
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"

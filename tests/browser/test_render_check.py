@@ -1248,22 +1248,25 @@ SAMPLE_FAULT = (
 
 
 def test_a_label_that_names_no_field_is_reported(browser, serve):
-    """A label whose `for` names no field focuses nothing when it is pressed and gives
-    the field no name, and looks right on the page. A label that reaches its field either
+    """A label whose `for` names no field, or that has no `for` and holds none, focuses
+    nothing when it is pressed and gives the field no name, and looks right on the page.
+    A label that reaches its field either
     way is left alone, and so is a field with neither an id nor a name, which a reader
     never notices."""
     source = leaf_page(
         "Labels",
         """<h1>Labels</h1>
 <label id="astray" for="email-field">Email</label><input id="email">
+<label id="beside">Fax</label><input id="fax">
 <label id="by-name" for="phone">Phone</label><input id="phone-field" name="phone">
 <label for="city">City</label><input id="city">
 <label>Country <input></label>""",
     )
     page = open_page(browser, serve(source))
     assert render_probes_model.evaluate_probe(page, "deadLabels") == [
-        {"code": "dead-label", "at": "<label id=astray>", "for": "email-field"},
-        {"code": "dead-label", "at": "<label id=by-name>", "for": "phone"},
+        {"code": "dead-label", "at": "<label id=astray>", "words": "Email"},
+        {"code": "dead-label", "at": "<label id=beside>", "words": "Fax"},
+        {"code": "dead-label", "at": "<label id=by-name>", "words": "Phone"},
     ]
     page.locator("#astray").click()
     expect(page.locator("#email")).not_to_be_focused()
@@ -4484,9 +4487,10 @@ def test_an_item_its_content_holds_past_the_column_is_told_to_drop_its_minimum(
 def test_page_scrolls_names_deepest_unclipped_overflowing_elements(
     browser, serve, subtests
 ):
-    """When the root scrollport overflows sideways, `geometryReading` names up to three of
-    the deepest unclipped page elements that no misplaced box accounts for reaching past its scrollable edge (crossing open
-    shadow roots and reading overflowing direct text), ignoring children clipped inside
+    """When the root scrollport overflows sideways, `geometryReading` names up to three
+    deepest unclipped page elements reaching past its scrollable edge (crossing open
+    shadow roots and reading overflowing direct text), leaving out those inside a
+    misplaced box that reaches as far, and ignoring children clipped inside
     a scroller, viewport-fixed elements, SVG/foreignObject ink overflow, and
     leading-edge overhang. Clean widths omit `widest`, and `rootOverflow` stays a plain
     integer."""
@@ -4664,6 +4668,14 @@ def test_a_sticky_bar_that_hides_more_than_it_leaves_is_one_finding(browser, ser
     ]
     for ground in ("transparent", "rgb(255 255 255 / 80%)"):
         assert [f["code"] for f in covered(60, ground)] == ["covered-words"], ground
+    # Words that spill out of a bar print through the page's.
+    page.evaluate("document.getElementById('head').style.height = '4px'")
+    assert [f["code"] for f in covered(60, "white")] == ["covered-words"]
+    page.evaluate("document.getElementById('head').style.height = ''")
+    # A box further down the page than the window reads the same.
+    page.evaluate("document.getElementById('port').style.marginTop = '2000px'")
+    assert [f["code"] for f in covered(170, "white")] == ["bar-over-words"]
+    page.evaluate("document.getElementById('port').style.marginTop = ''")
 
     covered(120, "white")
     page.evaluate("document.getElementById('bar').classList.add('taller')")
@@ -5165,8 +5177,8 @@ def test_a_page_wider_than_the_window_scrolls_sideways_to_its_far_side(browser, 
     phone's window its last column stands past the right edge. The page scrolls sideways
     to it, as on the open web: a wheel over the table brings that column into view. Were
     the live root to clip sideways overflow, the wheel would move the page nowhere and
-    the column could not be reached. `page check --render` still refuses such a page
-    (`page-scrolls`)."""
+    the column could not be reached. `page check --render` still tells
+    the author (`page-scrolls`)."""
     page = open_page(
         browser,
         serve(

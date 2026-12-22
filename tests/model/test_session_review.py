@@ -21,26 +21,11 @@ from leaf.base.state import state_home
 from leaf.commands.cli import cli
 from leaf.commands.session_review import review_sessions
 from leaf.log.event_log import jsonl_line
-from leaf.log.observation_log import client_records
 
 
 def _write_jsonl(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-
-
-def _browser_row(tab: str, sequence: int, ts: str, type: str, **fields) -> dict:
-    """One browser observation as the page server stores it."""
-    entry = {
-        "observed_at": "2026-12-01T10:00:00.000Z",
-        "monotonic_ms": sequence,
-        "sequence": sequence,
-        "visibility": "visible",
-        "type": type,
-        **fields,
-    }
-    [row] = client_records(tab, "/", [entry])
-    return {**row, "ts": ts}
 
 
 def _touch_page(page_dir: Path, events: list[dict], obs: list[dict]) -> None:
@@ -187,13 +172,15 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "route": "inline",
                 "contextBytes": 500,
             },
-            _browser_row(
-                "tab-human",
-                1,
-                "2026-12-01T10:00:00+00:00",
-                "tab_start",
-                userAgent="Mozilla/5.0 Chrome/130",
-            ),
+            {
+                "source": "client",
+                "tab": "tab-human",
+                "page": "/",
+                "sequence": 1,
+                "ts": "2026-12-01T10:00:00+00:00",
+                "type": "tab_start",
+                "userAgent": "Mozilla/5.0 Chrome/130",
+            },
             refused_command,
             {
                 "source": "cli",
@@ -241,14 +228,23 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         pages_dir / "read-only-page",
         events=[],
         obs=[
-            _browser_row(
-                "tab-read",
-                1,
-                "2026-12-01T11:00:00+00:00",
-                "tab_start",
-                userAgent="Mozilla/5.0 Safari/605",
-            ),
-            _browser_row("tab-read", 2, "2026-12-01T11:00:05+00:00", "wheel"),
+            {
+                "source": "client",
+                "tab": "tab-read",
+                "page": "/",
+                "sequence": 1,
+                "ts": "2026-12-01T11:00:00+00:00",
+                "type": "tab_start",
+                "userAgent": "Mozilla/5.0 Safari/605",
+            },
+            {
+                "source": "client",
+                "tab": "tab-read",
+                "page": "/",
+                "sequence": 2,
+                "ts": "2026-12-01T11:00:05+00:00",
+                "type": "wheel",
+            },
         ],
     )
 
@@ -258,13 +254,15 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         obs=[
             offer,
             refused_command,
-            _browser_row(
-                "tab-bot",
-                1,
-                "2026-12-01T12:00:00+00:00",
-                "tab_start",
-                userAgent="HeadlessChrome/130",
-            ),
+            {
+                "source": "client",
+                "tab": "tab-bot",
+                "page": "/",
+                "sequence": 1,
+                "ts": "2026-12-01T12:00:00+00:00",
+                "type": "tab_start",
+                "userAgent": "HeadlessChrome/130",
+            },
             {
                 "source": "cli",
                 "ts": "2026-12-01T12:00:01+00:00",

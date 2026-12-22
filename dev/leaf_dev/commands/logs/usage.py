@@ -30,9 +30,7 @@ feature costs beside it.
 
 `--since` bounds the observations and `leaf` commands by host time; widgets and
 packages describe each page as it stands. Each table of runs names the first it counts,
-since a page's trace may go back further than the rows this Leaf reads
-(`leaf.log.observation_log`), and a command nobody ran since then may have been run
-before.
+since the two began on different days and a command may have run before either.
 """
 
 import json
@@ -139,7 +137,10 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             for package in packages:
                 selected[Path(package).name] += 1
         rows = read_observations(
-            page, since=since, types=("tab_start", "command", "leaf_command")
+            page,
+            since=since,
+            types=("tab_start", "command", "leaf_command"),
+            gaps=False,
         )
         headless = {
             row["tab"]
@@ -263,4 +264,8 @@ def usage(since: str | None, as_json: bool) -> None:
             (row["runs"], row["pages"], row["command"])
             for row in sorted(result["leaf_commands"], key=lambda row: -row["runs"])
         ]
+    )
+    click.echo(
+        "The `package` commands, `page init` and `page list` never record a run, so"
+        " their 0 says nothing."
     )

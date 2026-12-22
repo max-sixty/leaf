@@ -36,11 +36,6 @@ leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed 
 deduplicates retries and reports sequence gaps before selection. Stored ts belongs
 to the host clock; observed_at and monotonic_ms belong to one browser tab.
 
-A trace outlives the Leaf that wrote it and numbers no shape, and a page renewed from
-one Leaf to the next holds rows of both, so each browser row answers for itself: one
-without a field this Leaf gives every browser row (`CLIENT_FIELDS`) is another Leaf's,
-which the reader skips as it does a malformed line.
-
 A page's trace keeps entered values, draft text and selections for debugging;
 only a password field's characters stay out, also after a show-password toggle,
 except in a closed shadow root (`transport/interaction-log.js`). The user chose
@@ -76,13 +71,6 @@ MAX_OBSERVATIONS_BYTES = 20 * 1024 * 1024
 BATCH_SCHEMA = json.loads(
     Path(__file__).with_name("interaction-batch.schema.json").read_text()
 )
-# What every browser row holds: each entry field the batch requires, and the identity
-# `client_records` adds.
-CLIENT_FIELDS = {
-    *BATCH_SCHEMA["properties"]["entries"]["items"]["required"],
-    "tab",
-    "page",
-}
 
 
 def _compress_archive(archive_dir: Path, pending: Path, token: str) -> None:
@@ -410,8 +398,6 @@ def read_observations(
         if until is not None and stamp >= until:
             continue
         if row["source"] == "client":
-            if not CLIENT_FIELDS <= row.keys():
-                continue
             key = (row["tab"], row["sequence"])
             if key in seen:
                 continue

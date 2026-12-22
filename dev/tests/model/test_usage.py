@@ -1,5 +1,5 @@
 """`leaf-dev logs usage` counts what people and agents ran on every page this machine
-kept, whichever Leaf wrote each page's trace."""
+kept."""
 
 import json
 
@@ -35,13 +35,9 @@ def test_usage_counts_people_s_and_agents_commands_across_pages():
     append_observations(
         kept, [{**row, "ts": "2026-12-20T10:00:00Z"} for row in person + probe]
     )
-    # A page an older Leaf kept, whose browser rows name their tab another way.
-    [row] = person
-    del row["tab"]
     append_observations(
         other,
         [
-            {**row, "ts": "2026-10-20T10:00:00Z", "session": "person"},
             {
                 "ts": "2026-10-20T11:00:00Z",
                 "source": "cli",

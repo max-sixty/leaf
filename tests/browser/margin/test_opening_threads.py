@@ -399,6 +399,11 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
         page.keyboard.type("On the hour")
         press("Escape", "t")
 
+    def step_back():
+        press("t")
+        expect(winter).to_be_visible()
+        page.go_back()
+
     # Each way there, where it lands, and the threads `Shift+t` walks back over.
     ways = {
         "t": (lambda: press("t"), winter, [summer]),
@@ -418,6 +423,7 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             [winter, summer],
         ),
         "a row of Threads": (pick_from_threads, winter, [summer]),
+        "Back from there": (step_back, summer, []),
         "t, with a reply typed": (type_a_reply, winter, [summer]),
     }
     press("t")

@@ -433,6 +433,7 @@ export const navigations = Effect.gen(function* () {
   const handle = yield* FiberHandle.make();
   const fork = yield* FiberHandle.runtime(handle)                           ();
   let latest               = null;
+  let returning                    = null;
   const navigate = (retained            , thread               )             => {
     const intent = restrictUserIntent(retained, () => latest === own);
     const own        = { thread, intent };
@@ -447,13 +448,23 @@ export const navigations = Effect.gen(function* () {
           : new Promise((resolve, reject) => {
               reportTravel(intent);
               fork(route).addObserver((exit) => {
-                if (latest === own) reportTravel(null);
+                if (latest === own) reportTravel(returning);
                 if (Exit.isSuccess(exit)) resolve(exit.value);
                 else if (Cause.hasInterruptsOnly(exit.cause)) resolve(superseded);
                 else reject(Cause.squash(exit.cause));
               });
             }),
     };
+  };
+  // A step Back or Forward (records/history.js, `beginRestoration`), whose own routes are
+  // navigations within it.
+  const returnUnder = async (intent            , work                     ) => {
+    reportTravel((returning = intent));
+    try {
+      await work();
+    } finally {
+      if (returning === intent) reportTravel((returning = null));
+    }
   };
   // Whether a navigation to the thread `id` names may still land the user there itself.
   const travellingTo = (id        ) =>
@@ -462,12 +473,13 @@ export const navigations = Effect.gen(function* () {
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );
-  return { navigate, travellingTo };
+  return { navigate, returnUnder, travellingTo };
 });
 
 function createAnchorTravel({
   opening,
   navigate,
+  returnUnder,
   travellingTo,
   notifications,
   scope,
@@ -916,6 +928,7 @@ function createAnchorTravel({
     restoreSelection,
     followFragment,
     returnToFragment,
+    returnUnder,
     navigateToDatum,
     openPageThread: threads.openPageThread,
     showElement: threads.showElement,

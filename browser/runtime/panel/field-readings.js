@@ -281,9 +281,9 @@ export function readField(f            ) {
     const said = reading.claims(f);
     if (said === null) continue;
     const leads = typeof reading.lead === "function" ? reading.lead(f) : reading.lead;
-    const lead = leads === "standing" ? f.standing() : [];
     const after = [said].flat();
-    const words = after.length ? [...lead, ...after] : endingHere(lead);
+    const lead = leads === "standing" ? separated(f.standing(), after.length > 0) : [];
+    const words = [...lead, ...after];
     const end = endOf(reading, f, words);
     return {
       says: reading.says,
@@ -298,15 +298,17 @@ export function readField(f            ) {
   throw new Error("No reading claimed the field");
 }
 
-// Where nothing follows the words that lead a reading, as while a newer version waits
-// and the status with it (panel/field.ts, `pageWaits`), the last of them ends there,
-// without the separator it carries for what follows.
-const endingHere = (lead                     )                      => {
-  const last = lead.at(-1);
-  return last !== undefined && typeof last === "object" && "voice" in last
-    ? [...lead.slice(0, -1), saidBy(last.voice, last.text.replace(/ · $/, ""))]
-    : lead;
-};
+// The standing words with a separator after each that something follows, in its own
+// speaker's face; the last ends bare where nothing follows, as while a newer version
+// waits and the status with it (panel/field.ts, `pageWaits`).
+const separated = (parts                            , more         ) =>
+  parts.map((part, at) =>
+    at === parts.length - 1 && !more
+      ? part
+      : typeof part === "string"
+        ? `${part} · `
+        : saidBy(part.voice, `${part.text} · `),
+  );
 
 /** What the field's end offers, by the header's order (`end`). */
 function endOf(

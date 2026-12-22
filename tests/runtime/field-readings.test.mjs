@@ -42,12 +42,12 @@ const everything = {
   writing: true,
   selected: "the queue fills",
   notice: { message: "Updated to v4", press: null, owned: false },
-  standing: () => [leafSays("v1 of 2 · ")],
+  standing: () => [leafSays("v1 of 2")],
 };
 
 test("the status is the page field's own words, after where the user stands", () => {
   const reading = readField(
-    facts({ standing: () => [leafSays("v1 of 2 · ")], pagePress: () => NEXT_ON_ME }),
+    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_ON_ME }),
   );
   assert.equal(reading.says, "status");
   assert.equal(wordsText(reading.words), "v1 of 2 · Running the browser suite");
@@ -75,12 +75,13 @@ test("a press stands at the end where a key of its runs, or where it acts from a
   assert.equal(readField(facts({ notice })).end, null);
 });
 
-// Standing words carry their separator for what follows them; where nothing does, as
-// while a newer version waits and the status with it, the last ends without it, and
-// where words selected on the page follow, the separator stands between them.
+// Standing words take a separator only where something follows them: none while a
+// newer version waits and the status with it, which the field draws from the lead,
+// and one before words selected on the page.
 test("the field's standing words end where nothing follows them", () => {
-  const ready = { standing: () => [leafSays("v4 is ready · ")], status: () => [] };
+  const ready = { standing: () => [leafSays("v4 is ready")], status: () => [] };
   assert.equal(said(facts(ready)), "v4 is ready");
+  assert.equal(wordsText(readField(facts(ready)).lead), "v4 is ready");
   assert.equal(
     said(facts({ ...ready, selected: "the queue fills" })),
     "v4 is ready · “the queue fills”",

@@ -26,6 +26,13 @@ padding fix for the old Submit button (#10744: that button is gone, so take your
 5. **`tests/browser/widgets/test_playgrounds.py` 2344–2347** expects a `data-lf-carry` that nothing writes any more. If it fails,
    take the assertion out and keep the behaviour round it tested.
 
+6. **Added 18:20 UTC. An empty text box in a playground is 20px wide in Safari 26.5** (`packages/playground/defaults.css`, the
+   `:where(lf-playground textarea)` rule). A browser without typed `attr()` drops `inline-size` and keeps
+   `field-sizing: content`, which then shrinks the box to nothing. Chrome 132, the oldest Leaf supports, should do the same,
+   since typed `attr()` came in 133. Put the whole rule, `field-sizing` included, inside
+   `@supports (inline-size: calc(attr(cols type(<number>), 20) * 1ch))`, so those browsers keep the ordinary box. It was seen
+   in Safari's engine; check Chromium and Firefox look as before. Put it in the first push, with items 1 and 2.
+
 ## Fix if it takes a few lines, and otherwise report
 
 - A field named `method`, `reset`, `elements` or `action` hides the form's own member of that name (272, 1106, 1315–1319), and
@@ -53,6 +60,6 @@ the two `additionalProperties` in `registry.json` (38, 62), if the schema means 
 
 ## When
 
-Items 1 and 2 change what "sent" means, so push those two first, in a commit whose subject begins "playground meaning settled".
+Items 1 and 2 change what "sent" means, so push those two and item 6 first, in a commit whose subject begins "playground meaning settled".
 Then the rest, the checks in your brief on the last commit, and "landing part ready" as before, by 19:15 UTC. If that can't be
 met, say by 18:45 UTC what it would take, in a commit subject. Leave this file and `.cloud/` out of the last commit.

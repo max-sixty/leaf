@@ -56,8 +56,9 @@ For `--export`, leave `leaf server start` out of step 1, and finish as
    `<page>` is a new directory, usually `~/.local/state/leaf/pages/<slug>`, or
    `.leaf/<slug>` in the project where a sandbox can't write there. Where `leaf`
    isn't on `PATH`, run `../../bin/leaf` from the directory that holds this file. Follow any
-   `user_instructions` it prints as the user's own. Give the user the `url`, and say that the
-   page will appear there.
+   `user_instructions` it prints as the user's own: they come from `instructions` in
+   `~/.config/leaf/config.toml`, where a preference the user states for every page goes once
+   they agree. Give the user the `url`, and say that the page will appear there.
 
 2. **Make the page as you would for a browser, with nothing else in mind.** Before you write,
    work out what you have been asked to do once the user has read the page. If that waits on
@@ -127,3 +128,6 @@ Read `references/harnesses.md` outside Claude Code before your first turn ends, 
 you hand page work to a subagent; `references/serving-pages.md` when the user wants the page
 on another device, such as their phone, or wants to send it to someone; and
 `references/conversation-loop.md` for work that goes on after your turn.
+
+Where Leaf itself gets in your way, tell the user what you wanted to do, and offer to file an
+issue in its repository.

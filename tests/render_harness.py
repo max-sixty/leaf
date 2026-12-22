@@ -904,7 +904,7 @@ def expect_design_mode(page, on=True):
 def cursor_at(page, x, y):
     """The cursor the user sees at a point of the viewport: the computed cursor of the
     element a press there lands on, through every open shadow tree it crosses, since
-    the runtime paints a cursor on that element and no other (panel/page-geometry.js)."""
+    the runtime paints a cursor on that element and no other (annotations/page-geometry.js)."""
     return page.evaluate(
         """([x, y]) => {
           let at = document.elementFromPoint(x, y);
@@ -2264,9 +2264,8 @@ def latest_press(page):
 
 def open_latest(page):
     """Run what Open latest at the panel field's end runs, which moves no focus, for a
-    test whose caret stands in a box. There the press's keys type letters, so the end
-    shows a keyboard nothing (panel/field-readings.js, `end`), and a finger's press on the
-    word it shows alone is the route that keeps the caret where it is."""
+    test that takes the latest whatever else the field's end offers (panel/field.ts,
+    `OPEN_LATEST`)."""
     version_picker.open_latest(page)
 
 
@@ -3245,7 +3244,8 @@ def caret_truthful_probe(page, draft):
 
     Returns a diagnostic for a discrepancy, otherwise None. Only compare a collapsed
     caret on a line whose visible syntax and inline widgets stay the same, allowing
-    downstream decorations to shift by the inserted length.
+    downstream decorations to shift by the inserted length. At a wrap, where one offset
+    ends a row and starts the next, the letter may land at either.
     """
     before = draft_drawing.caret_probe(draft, {"phase": "before"})
     if not before or "skipped" in before:
@@ -3266,12 +3266,23 @@ def caret_truthful_probe(page, draft):
         )
     if after["decos"] != before["decos"] or not after["rect"]:
         return None
+
     # A glyph's box stands inside its caret's line-height span (vertical offset can be
     # ~2–3px in Firefox where line-height exceeds the glyph's ascent/descent box).
-    in_caret_band = (
-        after["rect"]["top"] >= before["top"] - 2.0
-        and after["rect"]["bottom"] <= before["bottom"] + 2.0
-    )
+    def in_band(caret):
+        return (
+            after["rect"]["top"] >= caret["top"] - 2.0
+            and after["rect"]["bottom"] <= caret["bottom"] + 2.0
+        )
+
+    in_caret_band = in_band(before)
+    next_row = before["nextRow"]
+    if (
+        next_row
+        and in_band(next_row)
+        and abs(after["rect"]["left"] - next_row["left"]) <= 1.5
+    ):
+        return None
     plain_insert = (
         after["value"]
         == before["value"][: before["head"]] + "Z" + before["value"][before["head"] :]

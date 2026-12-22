@@ -77,10 +77,8 @@ import {
   ThreadOutlets,
 } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
-import {
-  AnchoredCommentBox,
-  CommentSeat,
-} from "./annotations/composing/anchored-comment-box.js";
+import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
+import { CommentSeat } from "./annotations/composing/box.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
 import {
   awaitingUser,
@@ -179,7 +177,7 @@ const ThreadCardsNoDeps = Html.component({
           editing: seat?.editing ?? NO_THREADS,
         },
         // The comment box being written on the outlet's target stands in its row
-        // (annotations/composing/anchored-comment-box.js).
+        // (annotations/composing/box-view.js).
         slots: {
           anchoredCommentBox:
             h.reads.comment === id

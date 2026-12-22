@@ -28,6 +28,9 @@ export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
 
 
+/** A state atom as its readers have it: the module that makes it keeps `set`, and changes
+ *  it through operations of its own. */
+
 
 
 

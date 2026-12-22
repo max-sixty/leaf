@@ -21,7 +21,10 @@ can make a relationship apparent that would take paragraphs to explain. A few
 well-chosen words can make a drawing unnecessary.
 
 Arrange the page around the comparisons people make. What should they see
-together? What should hold still as they change one thing? Let them see the
+together? What should hold still as they change one thing? Put what they
+compare side by side in a container with the class `lf-compare` (its entry in
+the page reference says how), which keeps matching parts, such as captions and
+pictures, level when one side’s text wraps to more lines. Let them see the
 effect where they act, and make it clear which action sends you an answer.
 For a decision you need to receive, see `authoring-on-me.md`.
 A control for exploring the page can stay local.
@@ -98,9 +101,11 @@ only the changed file.
 
 A theme gives ordinary HTML a coordinated look that page styles can override. Without
 one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
-either way. Scope page CSS rules to your own classes or widget ids (`#triage button`).
-Leaf’s panel and thread cards resist selectors up to one class (`button`, `.card`),
-while heavier selectors (`button:hover`, `!important`) reach them unless scoped. Set
+either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
+those Leaf draws, in a widget as in its panel and thread cards, and one for `svg` at
+Leaf’s icons. A heavier selector (`button:hover`, `.card button`) or an `!important`
+reaches them, so give your own controls a class and name it (`.card .action`), or name a
+widget’s id to restyle that widget (`#triage button`). Set
 `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
 through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
 single-scheme palette so controls, status text and syntax colours match. The font tokens

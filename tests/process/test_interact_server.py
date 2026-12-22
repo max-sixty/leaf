@@ -251,6 +251,27 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert fetch(f"{server}/observations.jsonl")[0] == 404
 
 
+def test_the_full_trace_setting_applies_from_a_running_servers_next_batch(
+    server, page_dir
+):
+    """Settings that can't be read keep no more of a batch than unset ones."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True)
+    trace = page_dir / observation_model.OBSERVATIONS_FILE
+    held = []
+    for sequence, stated in enumerate(
+        ("", "full_trace = true", "full_trace = [", 'full_trace = "yes"'), 1
+    ):
+        config.write_text(stated)
+        entry = browser_observation("input", sequence, value="draft", checked=True)
+        batch = json.dumps({"tab": "1" * 32, "entries": [entry]}).encode()
+        assert fetch(f"{server}/api/interaction", data=batch) == (204, b"")
+        row = json.loads(trace.read_text().splitlines()[-1])
+        assert (row["sequence"], row["checked"]) == (sequence, True)
+        held.append(row.get("value"))
+    assert held == [None, "draft", None, None]
+
+
 def test_a_tab_following_the_other_pages_hears_the_next_listing(page_dir, monkeypatch):
     """A stream following the other pages says the next list once another page's
     listing is written, and ends once the server begins to stop, so a tab holding it
@@ -833,6 +854,34 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     assert status == 200, body
     assert json.loads(body) == {"layer": current}
     assert event_model.read_events(page_dir) == before
+
+
+def test_a_tab_of_another_page_reads_and_writes_nothing(server, page_dir):
+    """A page's document names it, and the tab's requests bring the name back, so a
+    server whose port another page's server held before refuses that page's open tabs:
+    neither a comment nor a draft typed there lands on this page."""
+    stamp_version(page_dir)
+    before = event_model.read_events(page_dir)
+    comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
+    for path, posted in (
+        ("/api/event", comment),
+        ("/api/draft", b"{}"),
+        ("/api/state", None),
+        ("/api/news", None),
+    ):
+        status, body = fetch(
+            f"{server}{path}", data=posted, headers={"Leaf-Page": "another-page"}
+        )
+        assert status == 409, (path, body)
+        assert json.loads(body) == {"error": schema_model.ANOTHER_PAGE}
+    assert event_model.read_events(page_dir) == before
+
+    _, document = fetch(f"{server}/")
+    (named,) = re.findall(rb'data-lf-page-scope="([^"]+)"', document)
+    own = {"Leaf-Page": named.decode()}
+    assert fetch(f"{server}/api/state", headers=own)[0] == 200
+    assert fetch(f"{server}/api/event", data=comment, headers=own)[0] == 200
+    assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 
 def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
@@ -3235,7 +3284,7 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
     """
     now = datetime.now().astimezone().replace(microsecond=0)
     stamp = (now - activity_model.WORKING_GRACE + timedelta(seconds=1)).isoformat()
-    record_claim(page_dir, turn_opened=stamp)
+    record_claim(page_dir, ts=stamp, turn_opened=stamp)
     declare(page_dir, ts=stamp)
     declare_work(page_dir, "measuring", ts=stamp)
     lease_path = leases_model.waiter_lease_path(page_dir, "s1")
@@ -3274,7 +3323,7 @@ def test_a_page_listing_ages_at_the_canonical_deadline_and_recovers_after_cache_
             aged["activity"]["presence"],
             aged["activity"]["state"],
             aged["activity"]["reason"],
-        ) == ("here", "stalled", "quiet")
+        ) == ("here", "waiting", None)
         assert aged["activity"]["next_transition_at"] is None
         row.unlink()
         publisher.refresh()

@@ -84,7 +84,7 @@ the On lists. `src/leaf/records/plans.py` owns the plan.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; On *agent*'s “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting in the terminal”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
+| **Intervention** | What the page asks the user to do for the agent's session: answer its terminal, have it read what Leaf can't bring it, nudge it or reclaim the page | `activity.intervention`; “Not answering — nudge the terminal” | |
 | **Start** | The agent's word that it has an item in hand, standing until it says otherwise | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |
@@ -128,8 +128,8 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 ## Threads
 
-`src/leaf/events.md` owns threads, anchors and messages, and
-`skills/leaf/references/threads.md` says what each thread command does for the user.
+`src/leaf/events.md` owns threads, anchors and messages, and `leaf thread --help`
+documents each thread command.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
@@ -160,6 +160,7 @@ own context.
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
 | **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, “Draft is ready” | *new version available*, *update available* |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
 
 ## Versions and identities
@@ -240,7 +241,7 @@ page's own boxes.
 | **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` | |
 | **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` | *content frame* |
 | **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width and trims their outer margins | `--lf-block-frame` | |
-| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `wide`, `available` | *surface* |
+| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` | *surface* |
 | **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` | |
 | **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` | |
 | **Workspace** | A page on `main.layout-workspace`, which keeps task regions together | | |

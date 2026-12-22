@@ -112,6 +112,7 @@ GLOBAL_ATTRIBUTES = "|".join(
 # anchors". Widgets aren't listed because the registry's schemas already demand ids
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
+HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}
 # Where an aim that found no tighter id has escaped to: naming one of these is
 # naming most of the page.
@@ -302,6 +303,22 @@ def _local_resource(value: str) -> tuple[str, str] | None:
         return None
 
 
+# Each attribute by which HTML or SVG opens a document at a URL: a link, a form, or a
+# page set inside this one.
+_OPENS = frozenset(
+    {
+        ("a", "href"),
+        ("a", "xlink:href"),
+        ("area", "href"),
+        ("button", "formaction"),
+        ("form", "action"),
+        ("iframe", "src"),
+        ("input", "formaction"),
+        ("object", "data"),
+    }
+)
+
+
 def attribute_references(tag: str, name: str, value: str):
     """Yield the `(start, end)` span of each URL one attribute value carries.
 
@@ -309,10 +326,13 @@ def attribute_references(tag: str, name: str, value: str):
     `src` or `srcset`, a poster, an SVG image, filter image, or use `href`, and a
     `<link>`'s `href` whatever relation it declares, such as a stylesheet, an icon, a
     preload or a prefetch.
+    An attribute that opens a document (`_OPENS`) carries a reference where it names a
+    file of the page's, under `/page/` or `/media/`. It may as well name another site,
+    an email address or a place in this page, so any other value stands as written.
     Any other attribute whose whole value is a page media path names that media — a
-    link to a screenshot, a widget's before and after shot. Capture keeps what these
-    name and delivery re-addresses exactly these, so a revision's record and its
-    delivered document agree about which references it has.
+    widget's before and after shot. Capture keeps what these name and delivery
+    re-addresses exactly these, so a revision's record and its delivered document agree
+    about which references it has.
     """
     normalized_tag = tag.lower()
     if name == "srcset":
@@ -327,11 +347,17 @@ def attribute_references(tag: str, name: str, value: str):
             and normalized_tag in {"feimage", "image", "use"}
         )
         or (
-            # A path under `/media/` takes a separator, written or escaped, that an
-            # id or a word lacks, so only a value holding one is parsed as a URL.
+            # A path under either directory takes a separator, written or escaped,
+            # that an id or a word lacks, so only a value holding one is parsed as a URL.
             any(separator in value for separator in "/\\%")
             and (reference := _local_resource(value)) is not None
-            and reference[0].startswith(f"/{MEDIA_DIR}/")
+            and (
+                reference[0].startswith(f"/{MEDIA_DIR}/")
+                or (
+                    (normalized_tag, name) in _OPENS
+                    and reference[0].startswith("/page/")
+                )
+            )
         )
     ):
         yield 0, len(value)
@@ -677,6 +703,23 @@ def quoted_in(rec: dict, registry: dict) -> bool:
     )
 
 
+NAMING_TAGS = HEADINGS | {"hgroup", "figcaption"}
+UNDRAWN_TAGS = {"script", "source", "style", "template"}
+
+
+def _holds_only(parent, child) -> bool:
+    return all(
+        node is child
+        or (
+            node.tag in NAMING_TAGS | UNDRAWN_TAGS
+            or (node.tag == "header" and _holds_only(node, None))
+            if isinstance(node, turbohtml.Element)
+            else not (isinstance(node, turbohtml.Text) and node.data.strip())
+        )
+        for node in parent.children
+    )
+
+
 class Authoring:
     """A `SourceDocument`'s indexes beyond its element index, read in one walk of
     its tree (`SourceDocument.authoring`): its assets, metadata, styles, references,
@@ -924,7 +967,9 @@ class Authoring:
         to the id its aim lands on, each whole block around it learns that it holds
         another, as it does from an element inside it that has an id. A whole block
         whose own attributes mark it as decoration, `aria-hidden` as an icon carries
-        or an image's empty `alt`, is nothing a reader points at."""
+        or an image's empty `alt`, is nothing a reader points at. A block alone with its
+        heading or caption in the element with that id (`_holds_only`) needs none of its
+        own, except a section that opens with a heading, whose link then needs one."""
         whole = element.tag in WHOLE_BLOCK_TAGS
         named = bool(attrs.get("id"))
         if not (named or whole or element.tag in SECTION_TAGS):
@@ -932,10 +977,21 @@ class Authoring:
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
             return
-        under = None
+        opens = next(
+            (node for node in element.children if isinstance(node, turbohtml.Element)),
+            None,
+        )
+        unlinked = (
+            element.tag in SECTION_TAGS
+            and opens is not None
+            and opens.tag in HEADINGS | {"hgroup"}
+            and not element_attrs(opens).get("id")
+        )
+        under, lone, inside = None, not unlinked, element
         for ancestor in element.ancestors:
             if not isinstance(ancestor, turbohtml.Element):
                 continue
+            lone, inside = lone and _holds_only(ancestor, inside), ancestor
             ancestor_id = element_attrs(ancestor).get("id")
             if ancestor_id:
                 under = (ancestor.tag, ancestor_id)
@@ -944,7 +1000,7 @@ class Authoring:
                 holder = self._bare_wholes.get(_start(ancestor))
                 if holder:
                     holder["holds"] = True
-        if named:
+        if named or (under and lone):
             return
         block = {"tag": element.tag, "line": line, "under": under, "holds": False}
         self.bare_blocks.append(block)

@@ -542,6 +542,18 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     return foreign
 
 
+def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
+    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
+    the page protocol before this one's, or this one's own where not `older`."""
+    registry = root / cleanup_model.KERNEL_REGISTRY.relative_to(
+        cleanup_model.PLUGIN_ROOT
+    )
+    registry.parent.mkdir(parents=True)
+    protocol = cleanup_model.kernel_protocol() - older
+    cleanup_model.write_json(registry, {"$events": {"protocol": protocol}})
+    sessions_model.record_hook_seen(session, root)
+
+
 def declare_on_page(page_dir: Path, mutate) -> None:
     """Apply `mutate` to the page's vocabulary as the page's own declarations.
 
@@ -2232,39 +2244,41 @@ def context_record(monkeypatch):
 
 
 @pytest.fixture
-def claimed(page_dir, monkeypatch, context_record):
+def claimed(request, page_dir, monkeypatch, context_record):
     """A page claimed by session s1, the way Claude Code's environment claims one:
-    it puts the session id and its pid into every Bash tool call."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
-    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    it puts the session id and its pid into every Bash tool call. Under `held_by_pi`,
+    the way Pi's does."""
+    if getattr(request, "param", "claude-code") == "pi":
+        for name in harness_model.IDENTITY_VARIABLES:
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv("LEAF_PI_WATCH", raising=False)
+        monkeypatch.setenv("PI_SESSION_ID", "s1")
+        monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
+    else:
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+        monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     claim_page(page_dir)
     return page_dir
 
 
-def _launched_as(monkeypatch, argv: list[str]) -> None:
-    """Read this process, the CLAUDE_PID `claimed` names, as a Claude Code launched
-    with `argv`, which is what says whether a watch follows its turns
-    (`ClaudeCodeHarness.watches_between_turns`). Other processes read as they run."""
-    launched = claude_code_model.process_argv
-    monkeypatch.setattr(
-        claude_code_model,
-        "process_argv",
-        lambda pid: argv if pid == os.getpid() else launched(pid),
-    )
+# Has `claimed` be a page a `pi --print` session holds. No watch follows its turns and
+# its Stop hook goes on with the turn, so a Stop holds the turn over what the agent owes
+# and hands over the input pending as it ends. Claude Code's Stop only closes the turn.
+held_by_pi = pytest.mark.parametrize("claimed", ["pi"], indirect=True)
 
 
 @pytest.fixture
 def interactive(monkeypatch):
     """Claude Code at its terminal, where a watch follows each turn and gives input
-    that arrives as the turn ends a turn of its own."""
-    _launched_as(monkeypatch, ["claude"])
-
-
-@pytest.fixture
-def printing(monkeypatch):
-    """Claude Code under plain `--print`, where no watch follows the run, so its Stop
-    hook hands over the input pending as the turn ends."""
-    _launched_as(monkeypatch, ["claude", "-p", "review the page"])
+    that arrives as the turn ends a turn of its own. This process, the CLAUDE_PID
+    `claimed` names, reads as launched that way, which is what says so
+    (`ClaudeCodeHarness.watches_between_turns`); other processes read as they run."""
+    launched = claude_code_model.process_argv
+    monkeypatch.setattr(
+        claude_code_model,
+        "process_argv",
+        lambda pid: ["claude"] if pid == os.getpid() else launched(pid),
+    )
 
 
 @pytest.fixture(scope="session")
@@ -2946,11 +2960,8 @@ def woken(output: str, session: str | None = None) -> tuple[dict, dict, list[dic
 
 
 def continued(output: str | dict) -> str:
-    """What a Claude Code session's Stop hook continues the turn with. It speaks
-    through the harness's non-error channel, so the user reads "Stop hook additional
-    context" rather than "Stop hook error"."""
+    """What a Pi session's Stop hook continues the turn with."""
     answer = json.loads(output) if isinstance(output, str) else output
-    assert "decision" not in answer, answer
     assert answer["hookSpecificOutput"]["hookEventName"] == "Stop"
     return answer["hookSpecificOutput"]["additionalContext"]
 

@@ -322,20 +322,24 @@
           max-inline-size: none;
           --lf-breakout: 1;
         }
-        /* A code block that states no width is as wide as its longest line, and a table
-         * that states no width or `wide` is as wide as its columns need, each up to the
-         * wide room, so a line wraps and a table scrolls only past that room. A code
-         * block is never narrower than the prose's measure. Their flow reaches round
-         * them as round a wide block (`declared-marks.ts`), so a comment's card beside
-         * the flow stands clear of the block. A table that states no width sizes so
-         * only in a flow that shares the column's measure (`--lf-prose-measure`), where
-         * the flow face keeps it at least the column wide (prose-face.css); in a
-         * flow a wrapper holds, it keeps its block's width. */
+        /* A code block that states no width, or a widget whose `space` is `content`, is
+         * as wide as its longest line, and a table that states no width or `wide` is as
+         * wide as its columns need, each up to the wide room, so a line wraps and a
+         * table scrolls only past that room. A block sized so is never narrower than the
+         * prose's measure. Their flow reaches round them as round a wide block
+         * (`declared-marks.ts`), so a comment's card beside the flow stands clear of the
+         * block. A table that states no width sizes so only in a flow that shares the
+         * column's measure (`--lf-prose-measure`), where the flow face keeps it at least
+         * the column wide (prose-face.css); in a flow a wrapper holds, it keeps its
+         * block's width. */
         > pre:not([data-lf-space]),
+        > [data-lf-space="content"],
         > table:not([data-lf-space="available"]) {
           max-inline-size: min(var(--lf-wide), 100% + var(--lf-breakout-end));
         }
-        > pre:not([data-lf-space]) {
+        > pre:not([data-lf-space]),
+        > [data-lf-space="content"] {
+          contain: none;
           box-sizing: border-box;
           inline-size: max-content;
           min-inline-size: 100%;

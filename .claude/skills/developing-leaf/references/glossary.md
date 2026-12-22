@@ -37,7 +37,8 @@ only the size, so the face tells the user who is speaking (`base/voice.ts`):
   don't use the first person. Don't narrate what the user saw, decided or is doing.
   Instructions to the agent, and the website's prose to visitors, say *you*.
 - **Visible copy speaks of the user, the agent and the page** (“Moved to Done”). Name the
-  machinery, such as sending, storing or retrying, only where the user must act on it.
+  machinery, such as sending, storing or retrying, only where the user must act on it or
+  could think that what they wrote was lost (“No agent; answers saved”).
 - **Name an update by its kind where the kind is known**: a comment, reply, choice or
   reaction. For several of mixed kinds say *updates*. *Input* is a mass noun. What the
   agent owes on input whose kind isn't known is a *response*.
@@ -99,7 +100,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No session holding page”, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
+| **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent” while it is sent and “No agent; saved” after, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
 | **Delivery** | The envelope that hands an agent its pages' new updates, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up; “Delivered” doesn't mean that work has begun | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
@@ -121,7 +122,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” | *user session*, *browser session*, *view session*, *session* |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` | *connect* |
 | **Hold** | A session holds a page while its live claim names the page | `page list` | *own* |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “Not on this page right now”, and “Page closed — the agent left” once the server is gone too | |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent; answers saved”, and “Page closed — the agent left” once the server is gone too | |
 | **Harness turn** | One turn of a session's harness, from its prompt to its end | `turn`, `live_turn` | |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` | *background agent*, *delegate* |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | | |

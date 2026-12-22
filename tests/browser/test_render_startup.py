@@ -167,7 +167,7 @@ def test_a_closed_page_reports_closure_calmly(browser, serve):
     lost connection."""
     page = open_page(browser, serve(LONG_PAGE))
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+        "placeholder", re.compile(r"^No agent; answers saved\b")
     )
     next(server for server in serve.servers if server.httpd is serve.httpd).close()
     expect(panel_field(page)).to_have_attribute(

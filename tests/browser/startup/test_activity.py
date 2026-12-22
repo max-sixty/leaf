@@ -190,7 +190,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
 
 def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, serve):
     """An unheld local page starts calm, then raises the Leaf icon to amber with `asks`
-    and labels unpicked updates `No session holding page` once the user sends an update.
+    and labels unpicked updates `No agent; saved` once the user sends an update.
     Claiming the page switches the receipt to `Queued for Claude` and clears the unheld
     request."""
     page = open_page(browser, serve(LONG_PAGE))
@@ -200,7 +200,7 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
     composer = panel_field(page)
 
     expect(composer).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+        "placeholder", re.compile(r"^No agent; answers saved\b")
     )
     expect(panel).not_to_have_attribute("data-lf-asks", "")
     expect(leaf).not_to_have_attribute("data-lf-tone", re.compile(r".+"))
@@ -213,11 +213,11 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
     expect(panel).to_have_attribute("data-lf-tone", "away")
     expect(leaf).to_have_attribute("data-lf-tone", "away")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "No session holding page"
+        "No agent; saved"
     )
     open_threads(page)
     expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text(
-        "No session holding page"
+        "No agent; saved"
     )
 
     # Claiming the page transitions both the panel status and the receipt in place. The

@@ -70,7 +70,8 @@ const REASON_WORDS: Record<NonNullable<Workflow["reason"]>, string> = Object.fre
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
-const UNHELD_RECEIPT = leafSays("No session holding page");
+const unheldWord = (sending: boolean) =>
+  leafSays(sending ? "No agent" : "No agent; saved");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
@@ -78,15 +79,20 @@ export const RESOLVED = leafSays("Resolved");
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says no session holds the page.
-export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
+// page says the page has no agent, and that the update is saved unless something of it
+// is still `sending`.
+export const workflowWord = (
+  workflow: Workflow | null | undefined,
+  agent: string,
+  sending = Boolean(workflow?.local),
+) => {
   if (!workflow) return null;
   const { state, reason } = workflow;
   if (reason === "terminal") return leafSays(REASON_WORDS.terminal);
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
-        ? UNHELD_RECEIPT
+        ? unheldWord(sending)
         : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
       : leafSays(REASON_WORDS[reason ?? "quiet"]);
   if (state === "running") return agentSays("On it");
@@ -96,7 +102,7 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
     : workflow.launching
       ? leafSays("Starting the agent")
       : workflow.unheld
-        ? UNHELD_RECEIPT
+        ? unheldWord(sending)
         : leafSays(`Queued for ${agent}`);
 };
 
@@ -128,8 +134,14 @@ export const ownTaskSince = (task: {
 export const datedWords = (word: Said, since: string | null): Words =>
   since ? [word, ageSince(since)] : word;
 
-export const workflowTitle = (workflow: Workflow | null | undefined, agent: string) =>
-  [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");
+export const workflowTitle = (
+  workflow: Workflow | null | undefined,
+  agent: string,
+  sending?: boolean,
+) =>
+  [workflowWord(workflow, agent, sending)?.text, workflow?.detail]
+    .filter(Boolean)
+    .join(" · ");
 
 // Whether the agent has a record or a workflow in hand: at work on it (including while
 // held by a dialog in its own window, which the user's answer there frees).

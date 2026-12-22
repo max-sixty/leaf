@@ -264,13 +264,16 @@ test("a page nobody holds says so without the agent", () => {
   assert.deepEqual(
     [idle.summary, idle.explanation, idle.adds],
     [
-      "Not on this page right now",
-      "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
-      "Updates are saved. Ask an agent session to claim this page.",
+      "No agent; answers saved",
+      "No agent is on this page. Updates are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
+      "Go back to the agent's session, or start a new one, and ask it to take over this page.",
     ],
   );
   assert.equal(idle.tone, "");
   assert.equal(idle.asks, false);
+  const sending = pageStatus(readAtom, state(GONE), {}, true);
+  assert.equal(sending.summary, "No agent");
+  assert.doesNotMatch(sending.explanation, /saved/);
 
   // Unanswered updates on an unheld local page raise the Leaf icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
@@ -280,7 +283,7 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(waiting.asks, true);
   assert.equal(
     waiting.explanation,
-    "Not on this page right now. Updates are saved. Ask an agent session to claim this page.",
+    "No agent is on this page. Updates are saved. Go back to the agent's session, or start a new one, and ask it to take over this page.",
   );
   const hosted = pageStatus(readAtom, {
     ...state(RECLAIM),

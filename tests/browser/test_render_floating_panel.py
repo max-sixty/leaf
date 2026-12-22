@@ -3484,7 +3484,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
     expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^Not on this page right now\b")
+        "placeholder", re.compile(r"^No agent; answers saved\b")
     )
     assert seat.get_attribute("title") is None
     leaf.hover()
@@ -3496,7 +3496,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     expect(peek).to_be_hidden()
 
     leaf.click()
-    expect(page.locator(panel_view("menu"))).to_contain_text("Updates are saved.")
+    expect(page.locator(panel_view("menu"))).to_contain_text("take over this page")
     expect(peek).to_be_hidden()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -3517,7 +3517,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("Not on this page right now.")
+    expect(peek).to_contain_text("No agent is on this page.")
     leaf.click()
     expect(peek).to_be_hidden()
     panel_settled(page, open=False)

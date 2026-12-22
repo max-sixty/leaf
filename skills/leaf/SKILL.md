@@ -109,19 +109,17 @@ Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git dele
 hidden files without a warning when it removes a worktree or runs `clean -x`, so first
 export or copy anything that must outlive the page's directory.
 
-Packages add themes and widgets. `leaf package list` prints each one this machine can
+Packages add widgets and themes. `leaf package list` prints each one this machine can
 select, bundled or installed by the user, with what it adds. Select the ones that serve
-the page, its theme first, as in
-`leaf page init --package ui --package diagram <page>`. Select `ui` for operational pages
-(dashboards, queues, tools) and technical reviews led by benchmarks, comparisons, or
-diagrams; select `reading` for prose-led narratives, essays, and editorial reports; or
-omit a theme when the page carries its own design (`references/page-authoring.md`, "Style
-the page"). Running `page init` again with `--package` replaces the page's packages, so
-name every one it keeps. When the user sets `instructions` in Leaf's config,
-`leaf page init`, `leaf page claim`, and `leaf server start` return it as
-`user_instructions`. Follow it as the user's own instructions under [SOUL.md](SOUL.md),
-load any skill it names before continuing (tell the user if that skill is not installed
-here), and re-run `page init` if it changes the packages you picked.
+the page, as in `leaf page init --package diagram <page>`. Give the page its own type,
+colours and spacing (`references/page-authoring.md`, "Style the page"), and select a
+theme only where the user installed one or asks for it. Running `page init` again with
+`--package` replaces the page's packages, so name every one it keeps. When the user sets
+`instructions` in Leaf's config, `leaf page init`, `leaf page claim`, and
+`leaf server start` return it as `user_instructions`. Follow it as the user's own
+instructions under [SOUL.md](SOUL.md), load any skill it names before continuing (tell
+the user if that skill is not installed here), and re-run `page init` if it changes the
+packages you picked.
 
 Read the applicable references under **Author a revision** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,

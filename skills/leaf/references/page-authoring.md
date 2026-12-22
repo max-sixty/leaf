@@ -99,17 +99,17 @@ open pages in place without reloading. Past a short single-file draft, keep CSS 
 scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits touch
 only the changed file.
 
-A theme gives ordinary HTML a coordinated look that page styles can override. Without
-one, start from browser defaults. Leaf’s widgets, classes and panel keep their styling
-either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
-those Leaf draws, in a widget as in its panel and thread cards, and one for `svg` at
-Leaf’s icons. A heavier selector (`button:hover`, `.card button`) or an `!important`
-reaches them, so give your own controls a class and name it (`.card .action`), or name a
-widget’s id to restyle that widget (`#triage button`). Set
-`--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette
-through to Leaf’s controls. Set `color-scheme` to `light` or `dark` for a
-single-scheme palette so controls, status text and syntax colours match. The font tokens
-are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
+Choose the type, colours and spacing that suit this subject, in the page's own CSS. A
+theme, where the page has one, gives ordinary HTML a look that page styles override.
+Leaf’s widgets, classes and panel keep their styling either way: an unlayered page rule
+for a bare control (`button`, `a`, `summary`) stops at those Leaf draws, in a widget as
+in its panel and thread cards, and one for `svg` at Leaf’s icons. A heavier selector
+(`button:hover`, `.card button`) or an `!important` reaches them, so give your own
+controls a class and name it (`.card .action`), or name a widget’s id to restyle that
+widget (`#triage button`). Set `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to
+carry your palette through to Leaf’s controls. Set `color-scheme` to `light` or `dark`
+for a single-scheme palette so controls, status text and syntax colours match. The font
+tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`. The page reference lists the
 available tokens under `$public-styling`.
 
 For a Leaf Layout or page-level tabs, put `<main>` directly inside `<body>`.

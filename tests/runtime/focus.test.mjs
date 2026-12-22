@@ -455,6 +455,20 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   stopInputs = provideDocumentLayer(document, userInputsLayer);
 });
 
+test("an edit Leaf's own box reports is the user's, and a page script's input isn't", () => {
+  const input = () => new window.Event("input", { bubbles: true, composed: true });
+  const before = inputCount();
+  for (const [tag, counted] of [
+    ["textarea", 0],
+    ["leaf-text", 1],
+  ]) {
+    const box = document.body.appendChild(document.createElement(tag));
+    box.dispatchEvent(input());
+    box.remove();
+    assert.equal(inputCount() - before, counted, tag);
+  }
+});
+
 test("a press on a label keeps the user on the control they stood on until it lands", async () => {
   const { box, first } = scene();
   const label = document.createElement("label");

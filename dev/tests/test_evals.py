@@ -24,7 +24,13 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import child_home, private_program, sandboxed_browser, scratch
+from leaf_dev.sandbox import (
+    child_home,
+    linux_sandbox,
+    private_program,
+    sandboxed_browser,
+    scratch,
+)
 from leaf_dev.sessions import LiveSession
 
 
@@ -207,6 +213,38 @@ print("isolated")
         assert shot.is_file() and shot.stat().st_size > 0
         assert stale.read_text() == "unrelated sample"
         assert host_skill.read_text() == "other installed instructions"
+
+
+@pytest.mark.skipif(not shutil.which("bwrap"), reason="Linux's sandbox")
+def test_linux_sandbox_keeps_samples_and_host_plugins_apart(tmp_path, monkeypatch):
+    skill = tmp_path / "plugins/SKILL.md"
+    skill.parent.mkdir()
+    skill.write_text("other installed instructions")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    with tempfile.TemporaryDirectory(prefix="leaf-isolation-", dir="/tmp") as directory:
+        work, other = Path(directory, "work"), Path(directory, "other.txt")
+        work.mkdir()
+        other.write_text("unrelated sample")
+        script = (
+            f"test ! -e {other} && test ! -e {skill} && "
+            f"echo mine > {other} && echo kept > {work}/own"
+        )
+        subprocess.run([*linux_sandbox(work), "sh", "-c", script], check=True)
+        assert (work / "own").read_text() == "kept\n"
+        assert other.read_text() == "unrelated sample"
+        # Killing the prefix, as a turn's timeout does, ends the child it runs.
+        turn = subprocess.Popen(
+            [*linux_sandbox(work), "sh", "-c", "echo ready; exec sleep 60"],
+            stdout=subprocess.PIPE,
+        )
+        assert turn.stdout is not None
+        turn.stdout.readline()
+        (child,) = psutil.Process(turn.pid).children()
+        turn.kill()
+        turn.wait()
+        psutil.wait_procs([child], timeout=30)
+        assert not child.is_running() or child.status() == psutil.STATUS_ZOMBIE
+    assert skill.read_text() == "other installed instructions"
 
 
 def test_scratch_stops_detached_writers_before_removing_workspace():

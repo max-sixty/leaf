@@ -36,10 +36,9 @@
    holds the user's place around each of its own Effect UI flushes from a reading's
    adoption until the frame pass's `nextRender` callback closes the window
    (`ReadingPlace`): the flush reads the place before it writes and keeps it once it
-   has committed. A callback registered after that one in the same frame pass draws
-   outside the hold, and a renderer of its own takes the hold around its own drawing,
-   as a package's reader does around its paint of a reading from outside the tab, whose
-   parts draw in roots of their own (threads.js, `PrimaryReader`). The frame ends the reading's drawing, since everything a change causes draws before it (root
+   has committed, a package's reader's parts among what it draws (threads.js,
+   `ThreadPart`). A callback registered after that one in the same frame pass draws
+   outside the hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
    arriving, takes no hold, and nor does a revision's. A scroll or focus that a
    change chooses inside the window stands, as a card landing the user on a message
@@ -355,10 +354,8 @@ export function holdPlace(
 }
 
 // The user's place across a change that arrives from outside the tab, a reading the
-// server took with the agent's news in it, taken once as that reading changes what a
-// renderer outside the document's root draws, and kept once that renderer has drawn it,
-// as a package's reader does (threads.js, `PrimaryReader`; the root itself keeps it with
-// `ReadingPlace`), or across a change a surface makes with no reading behind it,
+// server took with the agent's news in it, which the document's root keeps around its
+// flushes (`ReadingPlace`), or across a change a surface makes with no reading behind it,
 // as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
 // entry a widget's own work added, around that draw (panel/page-map-dialog.js,
 // `HoldPlace`). The place is what the
@@ -404,11 +401,6 @@ export function holdPlace(
 // place can't take all of a move, as on a page shorter than its window, it moves by the
 // rest.
 //
-// A limit: a package reader's keep waits for its whole paint, the widgets of the
-// messages it drew included, so a widget whose drawing resolves frames after the
-// reading arrived lets the frames between show the move before the keep puts it back,
-// and a scroll the user's own act chooses in them, as typing keeps its caret in view,
-// ends the keep.
 // The box a named control stands for, where it names a place: shown, riding in a
 // scroller and not stuck there. Null where it names none.
 const placeOf = (node                            )                 => {

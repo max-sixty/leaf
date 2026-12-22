@@ -79,11 +79,11 @@ across options rather than recording a choice.
 
 Name submitted fields with lowercase letters, digits and hyphens,
 starting with a letter or digit. Range and number inputs send numbers,
-checkboxes send booleans, multiple selects send arrays, and other fields
-send strings. A radio group with no selection and an empty number box send
-`null`, and a number box can send a number outside its `min` and `max`. Place
-`<output for="NAME">` beside the label. For a working CSS preview see
-the `lf-playground` example in `leaf page reference <page>`.
+checkboxes send booleans, multiple selects send arrays, password and file
+inputs send nothing, and other fields send strings. A radio group with no
+selection and an empty number box send `null`, and a number box can send a
+number outside its `min` and `max`. Place `<output for="NAME">` beside the
+label. For a working CSS preview see the `lf-playground` example in `leaf page reference <page>`.
 
 A submission also lists in `changed` the fields and slices whose value differs from the
 authored default. The others stand as the page set them: the reader may have agreed with

@@ -2,7 +2,7 @@
 
    A module builds the chrome it injects with the library's control constructors
    (lib/controls.js), which write the marks read here, and marks words it writes apart
-   from the author's with `data-lf-gen` (the runtime's own with `generatedElement`). A
+   from the author's with `data-lf-gen`, as the runtime's own views do. A
    behavior module reads a box from inside `measure` (lib/shown-box.js). A label whose
    words change holds one room for all of them with `data-lf-room`, which the theme
    sizes without script and which cuts words past it (controls.css). A module that

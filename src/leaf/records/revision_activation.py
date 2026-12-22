@@ -97,12 +97,7 @@ def _records(
             *follow,
         ],
     )
-    moved = revision_moves(
-        [*log, first, *rest],
-        checked.reading,
-        checked.revision,
-        candidate_revision=revision,
-    )
+    moved = revision_moves([*log, first, *rest], checked.reading, checked.revision)
     return [{**first, "moved": moved} if moved else first, *rest]
 
 

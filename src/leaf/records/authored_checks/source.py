@@ -309,15 +309,12 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     errors = [error for error in errors if error.refuses]
     if errors:
         artifact = None
-    revision = predecessor_reading(page_dir, data, events, artifact)
-    moves = revision_moves(
-        events, reading, revision, candidate_revision=revision.candidate
-    )
+    revision = predecessor_reading(page_dir, artifact)
     return SourceCheck(
         reading,
         registry,
         errors,
-        moves,
+        revision_moves(events, reading, revision),
         artifact,
         revision,
         notes,

@@ -142,14 +142,15 @@ Widget actions and resolutions can be undone; sent words stay in the log.
 
 ## Check and review
 
-The user is waiting for the page, so once `index.html` first says what it has to say, serve
-it and give them the URL in a line: `leaf server start` checks the saved source and prints
-an error in it as `source_error`. Then, while they read, run `leaf page check <page>`, fix
-every failure, and open the picture it saves (`browser.screens`): the page as it opens in
-the user's window. Fix what they would notice there, such as an empty chart or a decision
-pushed out of view; each save reaches their open tab. A fix to wording or spacing needs no
-second check. Neither does a revision answering a user's message: go straight to the reply,
-which checks the saved source and refuses errors.
+The user is waiting for the page, so once `index.html` first says what it has to say, with
+only results you have seen, serve it and give them the URL in a line that says you're still
+checking it: `leaf server start` checks the saved source and prints an error in it as
+`source_error`. Then, while they read, run `leaf page check <page>`, fix every failure, and
+open the picture it saves (`browser.screens`): the page as it opens in the user's window.
+Fix what they would notice there, such as an empty chart or a decision pushed out of view;
+each save reaches their open tab. A fix to wording or spacing needs no second check. Neither
+does a revision answering a user's message: go straight to the reply, which checks the saved
+source and refuses errors.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone

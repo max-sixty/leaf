@@ -2293,6 +2293,51 @@ def test_saved_words_survive_a_later_revision_that_still_marks_the_draft(
     expect(shown).to_have_text("Rent stays as it is.")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(engine, request, serve):
+    def source(words):
+        return leaf_page(
+            "Email", f'<h1>Email</h1><lf-draft id="email"><pre>{words}</pre></lf-draft>'
+        )
+
+    def saves():
+        return [
+            event["detail"]["value"]
+            for event in events_model.read_events(serve.page_dir)
+            if event["kind"] == "action"
+        ]
+
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source("Open Monday.")))
+    )
+    editor = page.locator("#email leaf-text")
+    shown = page.locator("#email .lf-draft-body")
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_be_focused()
+    stamp_page(serve.page_dir, source("Open Tuesday."), "Tuesday")
+    wait_for_revision(page, 2)
+    page.locator("h1").click()
+    expect(editor).to_have_count(0)
+    expect(shown).to_have_text("Open Tuesday.")
+    round_trip(page)
+    assert saves() == []
+
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_be_focused()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Bring a coat.")
+    round_trip(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
+    stamp_page(serve.page_dir, source("Open Wednesday."), "Wednesday")
+    wait_for_revision(page, 3)
+    page.locator("h1").click()
+    expect(shown).to_have_text("Open Tuesday. Bring a coat.")
+    round_trip(page)
+    assert saves() == ["Open Tuesday. Bring a coat."]
+
+
 def test_a_save_the_agents_rewrite_overtakes_keeps_the_users_words(browser, serve):
     """The user saves a draft as a rewrite of it, marked `restated`, goes live: their
     words come back in the open editor, and Retry saves them over the rewrite."""

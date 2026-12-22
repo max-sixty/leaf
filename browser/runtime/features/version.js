@@ -671,17 +671,6 @@ export const endComparison = ({ spoken = true }                       = {}) => {
     });
 };
 
-// A press names one listed revision, so pressing the current one again is the way off
-// it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
-// opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-const pressComparison = (revision        ) => {
-  const entry = listed(revision);
-  if (!entry) return;
-  return readAtom(selectedBaseAtom)?.revision === entry.revision
-    ? endComparison()
-    : showComparison(revisionBase(entry));
-};
-
 bindComparisonSelection(comparisonSelectionAtom);
 
 const underSource = (
@@ -1058,7 +1047,16 @@ export function createVersionController({
             if (entry.active) goActive();
             else goVersion(entry.revision);
           },
-          compare: pressComparison,
+          // A press names one listed revision, so pressing the current one again is the
+          // way off it: Compare is a toggle where it is lit and a switch of base where it
+          // isn't. Versions opens on its version, so `g V v` is the keyboard's way off,
+          // from whichever base.
+          compare: (revision) => {
+            const entry = listed(revision);
+            if (!entry) return;
+            if (readAtom(selectedBaseAtom)?.revision === revision) endComparison();
+            else showComparison(revisionBase(entry));
+          },
           latest: goActive,
         }),
       ),

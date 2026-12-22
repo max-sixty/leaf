@@ -821,6 +821,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const continuity = createVersionContinuity({
+          serverClient,
           openThread,
           captureQuestionCurrentLocation,
           restoreQuestionCurrentLocation,

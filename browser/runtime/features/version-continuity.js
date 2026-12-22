@@ -131,7 +131,7 @@ import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
-import { ServerClient } from "../transport/server-client.js";
+
 import { EditorSessions } from "../records/editor-sessions.js";
 import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
@@ -148,10 +148,12 @@ import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 
 export function createVersionContinuity({
+  serverClient,
   openThread,
   captureQuestionCurrentLocation,
   restoreQuestionCurrentLocation,
 }
+
 
 
 
@@ -187,7 +189,7 @@ export function createVersionContinuity({
     try {
       await land();
     } catch (error) {
-      getService(ServerClient).reportPageError(error, `Revision continuity failed`);
+      serverClient.reportPageError(error, `Revision continuity failed`);
     }
   }
 

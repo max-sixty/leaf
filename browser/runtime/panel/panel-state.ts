@@ -30,7 +30,10 @@ import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
-import { offersToFinger } from "../annotations/composing/page-selection.js";
+import {
+  offersToFinger,
+  selectedBox,
+} from "../annotations/composing/page-selection.js";
 import { pageSearchOpen } from "../annotations/composing/select-mode.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -42,7 +45,7 @@ import type {
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
-import { hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
+import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
   ON_VIEW,
   panelRouteKey,
@@ -651,13 +654,29 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
       : get(panelAtom).searching && panelShows("threads", get)
         ? "threads"
         : "";
+// Room under or over the words for the handles a finger drags, and with it the row and
+// its gap where it opens above or below a seated Leaf icon rather than on the icon's line.
+const HANDLE_REACH = 32;
+const SEATED_REACH = HANDLE_REACH + 62;
+// Whether a folded panel unfolds to offer a finger the words it selects: not where the row
+// would cover them, nor with a draft in the field, however tall. A press on the Leaf icon
+// unfolds it for those. Read as words are offered rather than as they scroll, so the row
+// doesn't come and go under a scroll.
+const unfoldsToOffer = Atom.make((get) => {
+  if (!offersToFinger(get) || hasFieldDraft(get)) return false;
+  const leaf = drawnPanelLeaf()?.getBoundingClientRect();
+  const words = selectedBox();
+  if (!leaf || !words) return true;
+  const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
+  return words.bottom <= leaf.top - reach || words.top >= leaf.bottom + reach;
+});
 export const panelRow = (get: AtomRead = readAtom) => {
   const anchored = get(panelAnchoredAtom);
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
   const canClose = !panelSearch(get) && !inMode && !response;
-  const offers = offersToFinger(get);
+  const offers = get(unfoldsToOffer);
   const folded = get(restAtom) === "mark" && bare && !(anchored && inMode) && !offers;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
@@ -665,7 +684,7 @@ export const panelRow = (get: AtomRead = readAtom) => {
     ? !folded &&
       (Boolean(panelTop(get)) || bareAnchored || response || (offers && canClose))
     : onViewStands(get);
-  return { anchored, response, canClose, folded, bareAnchored, leafCloses };
+  return { anchored, response, canClose, folded, offers, bareAnchored, leafCloses };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none
 // where its thread is gone.

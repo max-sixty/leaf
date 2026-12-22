@@ -23,8 +23,11 @@
  * - Exposes `{ values, instruction, chosen, choosable }` to descendant widgets through
  *   `PlaygroundShare` (`shares` with `receives: ["SetValues", "SetInstruction", "Choose",
  *   "Reset"]` and `collects` for slice and custom-action registration).
- * - Unsent field and slice edits live in `Kept` (`kept: ["unsent"]`), shared across
- *   mounted copies, surviving remounts, and pruned once the log's `tune` holds them.
+ * - What a person set or typed is theirs, and an author's value fills only a control they
+ *   never touched. So field and slice edits live in `Kept` (`kept: ["unsent"]`), shared
+ *   across mounted copies and surviving remounts and reloads, until the log's `tune`
+ *   holds them, or for good under `explore`, which records nothing. A control put back to
+ *   the author's value counts as untouched.
  * - Writes each submitted and dialog field on `<lf-playground>` (`data-lf-playground-field-*`
  *   and `--lf-playground-field-*`) and forwards both through `SampleHostShare`. */
 import {
@@ -843,21 +846,18 @@ const hasUnsent = (model                         ) =>
   Object.values(model.retained).some(Boolean);
 
 const retainedForTarget = (
-  props       ,
   model       ,
   target               ,
 )                          =>
-  isExplore(props)
-    ? {}
-    : Object.fromEntries(
-        Object.keys({ ...model.retained, ...model.values, ...model.pending, ...target })
-          .filter(
-            (name) =>
-              Object.hasOwn(model.retained, name) ||
-              !same(retainedValue(model, name), target[name]),
-          )
-          .map((name) => [name, true]         ),
-      );
+  Object.fromEntries(
+    Object.keys({ ...model.retained, ...model.values, ...model.pending, ...target })
+      .filter(
+        (name) =>
+          Object.hasOwn(model.retained, name) ||
+          !same(retainedValue(model, name), target[name]),
+      )
+      .map((name) => [name, true]         ),
+  );
 
 const keptMap = (
   model                                                ,
@@ -872,15 +872,17 @@ const keptMap = (
 const isExplore = (props       ) => Object.hasOwn(props.attrs ?? {}, "explore");
 
 const keepUnsent = (props       , model       ) => {
-  if (props.exhibit || isExplore(props) || !props.id) return [];
+  if (props.exhibit || !props.id) return [];
   const entries = keptMap(model);
   if (same(entries, keptUnsent(props.kept))) return [];
   const next = Object.keys(entries).length ? entries : undefined;
   return [Kept.set({ id: props.id, name: "unsent", scope: props.scope }, next)];
 };
 
-const scheduleTune = (props       , model       ) =>
-  isExplore(props) ? [] : [Pause.make(), ...keepUnsent(props, model)];
+const scheduleTune = (props       , model       ) => [
+  Pause.make(),
+  ...keepUnsent(props, model),
+];
 
 function sanitizeValues(
   defaults               ,
@@ -950,20 +952,22 @@ function restore(model       , fields                  , props       ) {
 }
 
 function commit(props       , model       ) {
-  if (isExplore(props)) return { retained: {}, commands: [] };
   const stop = Command.interrupt(Pause);
-  if (!props.state?.tune?.available)
+  const explore = isExplore(props);
+  if (!explore && !props.state?.tune?.available)
     return {
       retained: model.retained,
       commands: [stop, ...keepUnsent(props, model)],
     };
   const values = { ...model.pending, ...model.values };
   const recorded = tuneValues(props.state) ?? model.defaults;
-  if (same(values, recorded)) {
+  if (explore || same(values, recorded)) {
     // Drop only unsent entries that now match recorded state; keep any already-sent
     // (`false`) entries until server admission confirms them.
     const retained = Object.fromEntries(
-      Object.entries(model.retained).filter(([, needsSend]) => !needsSend),
+      Object.entries(model.retained).filter(
+        ([name, needsSend]) => !needsSend || !same(values[name], recorded[name]),
+      ),
     );
     return {
       retained,
@@ -1799,14 +1803,14 @@ export const Playground = Html.component({
       aimed: null,
       tip: null,
     };
-    return parsed.explore ? initial : restore(initial, parsed.fields, props).next;
+    return restore(initial, parsed.fields, props).next;
   },
   update: {
     Edited: ($, { name, value }) => {
       const next = {
         ...$.model,
         values: { ...$.model.values, [name]: value },
-        retained: isExplore($.props) ? {} : { ...$.model.retained, [name]: true },
+        retained: { ...$.model.retained, [name]: true },
       };
       return $.set(next).run(...scheduleTune($.props, next));
     },
@@ -1819,18 +1823,6 @@ export const Playground = Html.component({
     },
     ReadTune: ($) => {
       const parsed = parseFormFromSource($.props);
-      if (isExplore($.props)) {
-        const defaults = withFieldDefaults($.model, parsed.fields);
-        const candidate = Object.fromEntries(
-          Object.entries($.model.values).filter(
-            ([name, value]) => !same(value, $.model.defaults[name]),
-          ),
-        );
-        return $.evolve({
-          defaults,
-          values: sanitizeValues(defaults, parsed.fields, candidate).values,
-        });
-      }
       const { next, adopted } = restore($.model, parsed.fields, $.props);
       const commands = [
         ...(!adopted && hasUnsent(next) && $.props.state?.tune?.available
@@ -1872,12 +1864,10 @@ export const Playground = Html.component({
       const next = {
         ...$.model,
         values: { ...$.model.values, ...preset.settings },
-        retained: isExplore($.props)
-          ? {}
-          : {
-              ...$.model.retained,
-              ...Object.fromEntries(names.map((name) => [name, true]         )),
-            },
+        retained: {
+          ...$.model.retained,
+          ...Object.fromEntries(names.map((name) => [name, true]         )),
+        },
       };
       return $.set(next).run(...keepUnsent($.props, next));
     },
@@ -1887,7 +1877,7 @@ export const Playground = Html.component({
         ...$.model,
         values: $.model.defaults,
         pending: {},
-        retained: retainedForTarget($.props, $.model, $.model.defaults),
+        retained: retainedForTarget($.model, $.model.defaults),
       };
       const { retained, commands } = commit($.props, next);
       return $.set({ ...next, retained }).run(...commands);
@@ -1914,7 +1904,7 @@ export const Playground = Html.component({
         ...$.model,
         values,
         pending,
-        retained: retainedForTarget($.props, $.model, { ...pending, ...values }),
+        retained: retainedForTarget($.model, { ...pending, ...values }),
         ...(restoredInstruction === null
           ? {}
           : $.model.instruction === null
@@ -1983,7 +1973,7 @@ export const Playground = Html.component({
           refused.push(String(error instanceof Error ? error.message : error));
           continue;
         }
-        if (!isExplore($.props)) retained[name] = true;
+        retained[name] = true;
         changed = true;
       }
       const refusals = refused.map((words) => Refuse.make({ words }));
@@ -2029,7 +2019,7 @@ export const Playground = Html.component({
       ],
       () => Stream.make(Message.ReadTune()),
     ),
-    !props.exhibit && !isExplore(props) && hasUnsent(model) && leaving,
+    !props.exhibit && hasUnsent(model) && leaving,
   ],
   view: (h, model) => {
     const { props } = h;

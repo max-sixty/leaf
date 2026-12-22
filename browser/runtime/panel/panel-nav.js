@@ -297,7 +297,8 @@ export function setPanelRest(rest            ) {
   // keeps them on the Leaf icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
-    if (rest === "mark") letGoOfOffer();
+    // Words that would unfold the panel again go with the fold.
+    if (rest === "mark" && panelRow().offers) letGoOfOffer();
     restPanel(rest);
     restRoutes(rest);
   });

@@ -1728,11 +1728,9 @@ def test_a_desktop_start_the_transcript_never_shows_fails_once_the_chat_is_idle(
     assert not adapter.run()
     assert pickups(page_dir) == []
 
-    began = time.monotonic()
+    past = time.monotonic() + codex_adapter_model.SETTLE_WINDOW + 1
     monkeypatch.setattr(
-        codex_adapter_model.time,
-        "monotonic",
-        lambda: began + codex_adapter_model.SETTLE_WINDOW + 1,
+        codex_adapter_model, "time", SimpleNamespace(monotonic=lambda: past)
     )
     if last_turn is not None:
         started = datetime.now().astimezone() - timedelta(seconds=last_turn)

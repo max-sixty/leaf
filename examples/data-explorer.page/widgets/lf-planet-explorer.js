@@ -834,12 +834,13 @@ const dots = (planets) =>
 const NAMED = 40;
 const LINE = 14;
 // Where a name may stand from its dot, nearest first.
-const PLACES = Array.from({ length: 19 }, (_, line) => (line - 9) * LINE)
+const PLACES = Array.from({ length: 11 }, (_, line) => (line - 5) * LINE)
   .flatMap((down) => [-48, -24, -8, 8, 24, 48].map((across) => [across, down]))
   .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 
 // The first `NAMED` planets, each with the nearest place where its name covers no other,
-// no named dot and none of our own planets. One with no such place is left out.
+// no named dot, none of our own planets and neither scale. One with no such place is left
+// out.
 function placed(planets, { width, height }) {
   const box = (x, y, wide) => [x, y - LINE / 2, x + wide, y + LINE / 2];
   const named = planets.slice(0, NAMED).map((planet) => ({
@@ -856,9 +857,9 @@ function placed(planets, { width, height }) {
   ];
   const free = ([l, t, r, b]) =>
     l > 0 &&
-    t > 0 &&
+    t > 20 &&
     r < width &&
-    b < height &&
+    b < height - 18 &&
     !taken.some((on) => l < on[2] && on[0] < r && t < on[3] && on[1] < b);
   return named.flatMap(({ name, x, y }) => {
     const wide = name.length * 7;

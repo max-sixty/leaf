@@ -261,6 +261,8 @@ function landTab(tab: HTMLElement, within: Element | null) {
   scrollIntoView(tab, { including, block: "nearest", within });
 }
 
+const flashes = new WeakMap<Element, Animation>();
+
 /** Shows the panel `id`, by how it opened: the set's arrival, a press, a step by key or
  *  a reveal, which Leaf's store has already shown. */
 export const OpenPanel = Command.make(
@@ -294,12 +296,12 @@ export const OpenPanel = Command.make(
         host.getBoundingClientRect().top < header.getBoundingClientRect().top - 1;
       if (switched && how !== "reveal") yield* views.show(panel, left);
       const tab = yield* drawn(TabRef.at(id));
-      const leaving = switched && (yield* drawn(TabRef.at(from)));
-      if (leaving) for (const flash of leaving.getAnimations()) flash.cancel();
+      if (switched) flashes.get(host)?.cancel();
       if (tab) {
         if (how === "step") focusDestination(tab, "move");
         landTab(tab, how === "step" ? null : strip);
-        if (how === "reveal" && switched && left) backgroundFlash(tab);
+        const flash = how === "reveal" && switched && left && backgroundFlash(tab);
+        if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
       if (pinned) scrollIntoView(host, { block: "start" });

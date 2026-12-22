@@ -15,7 +15,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
 import { versionPicker } from "/runtime/features/version-picker.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome } from "./chrome-root.mjs";
 import { viewStanding } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveLeaf,

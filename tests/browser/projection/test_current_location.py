@@ -585,9 +585,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     group holding two questions (`records/work/place.js`), hands the focus ring to
     the row as a group's question does. If the choice kept its ring, a Tab in would
     draw the choice's ring on its frame and the row's just inside it, two rings
-    for one fact. The options are bare labels, the form that joins its rows in one
-    frame for the ring to stand on; titled cards draw no group frame, so the ring
-    stands outside them."""
+    for one fact."""
     page = open_page(
         browser,
         serve(
@@ -614,8 +612,6 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     expect(choice).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#release")).not_to_have_attribute("data-lf-question", "1")
     assert choice.evaluate(RING)[0] == "solid"
-    # An arrival rings the choice on its frame.
-    assert choice.evaluate("el => getComputedStyle(el).outlineOffset") == "0px"
 
     page.keyboard.press("Tab")
     expect(page.locator("#ship-monday .lf-pick")).to_be_focused()
@@ -703,9 +699,8 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     there, in the browser's blue, would stand a few inches from a decision ringed in the
     page's accent, with nothing saying the two rectangles meant one thing.
 
-    Inside a joined options control the band moves to the row: the control is already
-    a framed box, so a ring around the decision *and* one inside it would read as a
-    second border that comes and goes, and while the user is in the control the exact
+    Inside an options control the band moves to the option: a ring around the decision
+    *and* one inside it would read as a second border that comes and goes, and while the user is in the control the exact
     row the keyboard is on carries the band alone. Which row, in the same band — one ring
     still meaning one thing. An arrival is the other side of that: it places the user on
     the decision rather than in the control, so there the decision's own ring is the one."""

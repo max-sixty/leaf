@@ -406,7 +406,7 @@ RING_CASES = (
         (),
         {
             "current-proposed-comparison": (
-                ("#comparison-policy lf-option .lf-pick", FLOOR_RING),
+                ("#comparison-policy lf-option .lf-pick", FACE_RING),
             )
         },
     ),

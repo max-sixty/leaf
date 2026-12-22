@@ -323,10 +323,6 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs {
   border: 0;
   border-radius: 0;
 }
-/* The strip meets the caption inside the frame. */
-lf-text-document[preview] .lf-text-document-view > lf-tabs > .lf-tabstrip {
-  border-radius: 0;
-}
 lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab {
   margin: 0;
   padding: 0;

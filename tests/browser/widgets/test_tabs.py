@@ -1863,6 +1863,8 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
     # Overview part has 3 matches (active), Details part has 1 (match); names stay clean.
     expect(parts_tabs.nth(0)).to_have_accessible_name("Overview")
     expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_be_visible()
+    # Text in the count would change the words the search is reading.
+    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_text("")
     expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
         "data-lf-tab-matches", "3"
     )

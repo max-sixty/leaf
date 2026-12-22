@@ -33,23 +33,26 @@ const panel = (id, more = {}) => ({
   ...more,
 });
 
+/** @param {string | null} activeView */
+const setOf = (activeView, ids = ["one", "two", "three"]) => ({
+  facts: {
+    panels: ids.map((id) => panel(id)),
+    root: false,
+    flow: false,
+    label: "Views",
+    agent: "Claude",
+  },
+  side: true,
+  activeView,
+  search: EMPTY_SEARCH_COUNTS,
+  children: [],
+});
+
 /** Tell a story from the set's arrival. @param {(s: any) => void} story
  * @param {string | null} [activeView] */
 const tell = (story, activeView = null) =>
   Effect.gen(function* () {
-    const s = yield* Story.make(TabViews, {
-      facts: {
-        panels: ["one", "two", "three"].map((id) => panel(id)),
-        root: false,
-        flow: false,
-        label: "Views",
-        agent: "Claude",
-      },
-      side: true,
-      activeView,
-      search: EMPTY_SEARCH_COUNTS,
-      children: [],
-    });
+    const s = yield* Story.make(TabViews, setOf(activeView));
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -75,6 +78,22 @@ test("a press, a step and a reveal each open their panel from the one that was o
     opens(s, "one", "three", "reveal");
     s.send(TabsMessage.Opened({ id: "gone", how: "press" })).expectNone();
   }));
+
+test("a press leaves the panel shown, where a revision took the one that was open", () =>
+  tell((s) => {
+    opens(s, "three", "", "arrival");
+    s.props(setOf(null, ["one", "two"]));
+    s.send(TabsMessage.Opened({ id: "two", how: "press" }));
+    opens(s, "two", "one", "press");
+  }, "three"));
+
+test("a reveal, which Leaf's store has made already, still leaves the panel before it", () =>
+  tell((s) => {
+    opens(s, "one", "", "arrival");
+    s.props(setOf("two"));
+    s.send(TabsMessage.Opened({ id: "two", how: "reveal" }));
+    opens(s, "two", "one", "reveal");
+  }, "one"));
 
 test("the drawer puts the user on the open tab, and closes as they leave or it widens", () =>
   tell((s) => {

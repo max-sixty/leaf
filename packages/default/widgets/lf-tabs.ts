@@ -3,8 +3,9 @@
  * folds into a drawer under a bar (`tabs.css`).
  *
  * `Tabs` draws an authored `<lf-tabs>`, and `inlineTabs` a set another widget draws,
- * both through `TabViews`. Leaf's view store names the open panel (`activeView`); the
- * Model's `open` answers only for an inline set, which Leaf passes no `activeView`.
+ * both through `TabViews`. Leaf's view store names the open panel (`activeView`). The
+ * Model's `open` answers where it names none, as for an inline set, and says which panel
+ * a reveal left.
  * Without this module the panels stack as labelled sections. */
 import {
   Atom,
@@ -293,6 +294,8 @@ export const OpenPanel = Command.make(
         host.getBoundingClientRect().top < header.getBoundingClientRect().top - 1;
       if (switched && how !== "reveal") yield* views.show(panel, left);
       const tab = yield* drawn(TabRef.at(id));
+      const leaving = switched && (yield* drawn(TabRef.at(from)));
+      if (leaving) for (const flash of leaving.getAnimations()) flash.cancel();
       if (tab) {
         if (how === "step") focusDestination(tab, "move");
         landTab(tab, how === "step" ? null : strip);
@@ -600,7 +603,9 @@ export const TabViews = Html.component({
       const { panels, flow } = $.props.facts;
       if (!panels.some((panel) => panel.id === id)) return $.model;
       const step = ($.model.walked?.step ?? 0) + 1;
-      const from = how === "arrival" ? "" : $.model.open;
+      // A reveal has already moved Leaf's store to `id`.
+      const before = how === "reveal" ? { ...$.props, activeView: null } : $.props;
+      const from = how === "arrival" ? "" : openIn(before, $.model.open);
       return $.evolve({ open: id, walked: how === "step" ? { id, step } : null }).run(
         OpenPanel.make({ id, from, how, flow }),
       );
@@ -732,7 +737,8 @@ export const TabViews = Html.component({
   },
 });
 
-/** The attributes of a panel drawn for `inlineTabs`. */
+/** The attributes every panel wears, which a widget drawing its own for `inlineTabs`
+ *  puts on them. */
 export const tabPanelAttrs = (id: string, label: string) => ({
   id,
   label,

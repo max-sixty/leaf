@@ -46,6 +46,34 @@ variants:
       purpose: Hand off and answer successive user rounds.
       conditions:
         - leaf
+  render-after-handover:
+    metadata:
+      executor: leaf_dev.usability_eval
+      scenario: render-after-handover
+      purpose: Act on render findings delivered after a quick handover.
+      conditions:
+        - leaf
+  render-after-handover-quick:
+    metadata:
+      executor: leaf_dev.usability_eval
+      scenario: render-after-handover-quick
+      purpose: Act on render findings delivered after a quick handover, unprompted to inspect.
+      conditions:
+        - leaf
+  render-hidden-failure:
+    metadata:
+      executor: leaf_dev.usability_eval
+      scenario: render-hidden-failure
+      purpose: Fix a render failure the source doesn't show, delivered after a handover the user is waiting on.
+      conditions:
+        - leaf
+  render-advice-with-comment:
+    metadata:
+      executor: leaf_dev.usability_eval
+      scenario: render-advice-with-comment
+      purpose: Weigh render advice that arrives with the user's next message.
+      conditions:
+        - leaf
   elided:
     metadata:
       executor: leaf_dev.usability_eval

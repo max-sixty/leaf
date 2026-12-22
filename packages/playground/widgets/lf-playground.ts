@@ -1629,11 +1629,10 @@ export const Playground = Html.component({
         .ref(PlaygroundRoot)
         .attrs({
           ...attributes,
-          "data-lf-playground-chosen": chosen ? "" : undefined,
-          "data-lf-playground-edited": standing && !chosen ? "" : undefined,
-          "data-lf-playground-sent": standing
+          "data-lf-playground-chosen": standing
             ? configurationJSON(standing.values)
             : undefined,
+          "data-lf-playground-edited": standing && !chosen ? "" : undefined,
         })
         .style({
           ...properties,
@@ -1673,13 +1672,20 @@ export const Playground = Html.component({
                         h,
                         node,
                         {
+                          "aria-pressed": node.attrs.name
+                            ? said === null
+                              ? "false"
+                              : "true"
+                            : undefined,
                           [STANDING]: said === null ? "" : chosen ? "chosen" : "edited",
                           "data-lf-playground-default": node === first ? "" : undefined,
                           "aria-disabled": ready(said) ? undefined : "true",
                           title: refused,
                           ...face(node, "commit"),
                         },
-                        said,
+                        // A button with a name is an answer, and its words are what was
+                        // chosen, so it keeps them.
+                        node.attrs.name ? null : said,
                       );
                     },
                   ),

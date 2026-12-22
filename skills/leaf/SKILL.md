@@ -28,8 +28,9 @@ $ARGUMENTS
    that is when the user starts reading.
 3. **Look at it** at the user's window size, and fix what you see. Each save shows in the
    user's open tab.
-4. **Once it is finished**, and no sooner, read `references/put-on-leaf.md`. It takes the
-   user's answers through Leaf and leaves the design alone.
+4. **Put it on Leaf once it is finished**, as `references/put-on-leaf.md` says: it takes the
+   user's answers through Leaf and leaves the design alone. Open that file only then, since
+   an author who has read it designs for Leaf, and the user gets a worse page.
 
 For input from a page that is already on Leaf, read `references/conversation-loop.md` and
 `references/harnesses.md` before your first answer, and `references/threads.md` for a

@@ -73,7 +73,12 @@ import {
 } from "../readings/anchor-resolution.js";
 import type { Shown } from "../readings/widget-reveals.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
-import { focusInPage, inPage, pageDocument } from "../readings/passages.js";
+import {
+  elementById,
+  focusInPage,
+  inPage,
+  pageDocument,
+} from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
   blocksOnScreen,
@@ -1132,13 +1137,19 @@ export function createVersionContinuity({
     // control it names, or into the one that stood for it then, as before a page's own
     // script drew the control anew, so it goes back into neither.
     const first = new Map(
-      (initialCarry ?? []).map((record) => [record, fieldFor(record)]),
+      (initialCarry ?? []).map((record) => [
+        record,
+        "id" in record ? elementById(record.id, pageDocument()) : null,
+      ]),
     );
     const { edited } = getService(UserInputs);
     const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
       records.filter(
         (record) =>
-          ![first.get(record), fieldFor(record)].some((node) => node && edited(node)),
+          !("id" in record) ||
+          ![first.get(record), elementById(record.id, pageDocument())].some(
+            (node) => node && edited(node),
+          ),
       );
     const restoreArrived = () => {
       if (initialCarry)
@@ -1186,7 +1197,11 @@ export function createVersionContinuity({
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
-          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
+          arrival.restoresSavedView(
+            Boolean(aimedAt),
+            runtime.currentRevision,
+            wasDraftOpened?.(),
+          )
         ) {
           restoreView(savedView, currentIntent);
         } else landDefaultFocus();

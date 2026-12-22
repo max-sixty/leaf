@@ -755,73 +755,98 @@ def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     assert "a quiet tone" in choice["instruction"]
 
 
+DINNER_ASKS = (
+    "sent",
+    "edited",
+    "withdrawn",
+    "unsent",
+    "renamed",
+    "restated",
+    "restated-sent",
+)
+
+
 def _dinner_asks(turn):
-    """Four questions, each with a field an id names and one only its name does, or for
-    no `turn` the page that follows them."""
-    asks = "".join(
-        f"""<lf-group id="{ask}-group" label="The {ask} ask"><h2>The {ask} ask</h2>
-<lf-playground id="{ask}-{turn}"><aside>
-  <label>{ask} by id <input id="{ask}-id" name="{ask}-id"></label>
-  <label>{ask} by name <input name="{ask}-name"></label>
+    """A page with a question for each of `DINNER_ASKS`, each with a field an id names
+    and one only its name does. On its second turn most stand in other playgrounds;
+    `renamed` keeps its playground and ids under new names, and the `restated` two keep
+    all of them and ask again. With no turn, the page that follows them."""
+
+    def ask(name):
+        kept = name.startswith(("renamed", "restated"))
+        field = f"{name}-{turn}" if name == "renamed" else name
+        again = "restated" if turn == "second" and name.startswith("restated") else ""
+        return f"""<lf-group id="{name}-ask" label="The {name} ask"><h2>The {name} ask</h2>
+<lf-playground id="{name if kept else f"{name}-{turn}"}" {again}><aside>
+  <label>{name} by id <input id="{name}-field" name="{field}-id"></label>
+  <label>{name} by name <input name="{field}-name"></label>
 </aside><lf-playground-output>Cook these.</lf-playground-output></lf-playground>
 </lf-group>"""
-        for ask in ("sent", "edited", "withdrawn", "unsent")
-    )
-    return leaf_page("Dinners", f"<h1>Dinners</h1>{asks if turn else ''}")
+
+    asks = "".join(map(ask, DINNER_ASKS)) if turn else ""
+    return leaf_page("Dinners", f"<h1>Dinners</h1>{asks}")
 
 
 @pytest.mark.parametrize("arrives", ["live", "live after a reload", "while away"])
 def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
-    """Words the agent has go with their form. Words the user edited since sending, took
-    back, or never sent move to Leaf's own box, each once, and the next form's fields of
-    the same ids and names start empty. A reload keeps every word in its field alone."""
+    """Words the agent has go with their question. Words the user edited since sending,
+    took back or never sent move to Leaf's own box, each once, and no field that asks
+    something else takes them: one of another playground, or of another name, or of a
+    question asked again. A reload keeps every word in its field alone."""
     page = open_page(browser, live_url(serve(_dinner_asks("first"))))
-    typed = {}
-    for ask in ("sent", "edited", "withdrawn", "unsent"):
-        names = [f"{ask}-id", f"{ask}-name"]
-        submit = page.locator(f"#{ask}-first .lf-playground-submit")
-        for name in names:
-            typed[name] = f"Curry for {name}"
-            page.locator(f"[name={name}]").fill(typed[name])
-        if ask != "unsent":
+    unsent = []
+    for ask in DINNER_ASKS:
+        fields = page.locator(f"#{ask}-ask input")
+        submit = page.locator(f"#{ask}-ask .lf-playground-submit")
+        words = f"Curry for {ask}"
+        for field in fields.all():
+            field.fill(words)
+        if ask in ("sent", "edited", "withdrawn", "restated-sent"):
             with sending(page, "the choice"):
                 submit.click()
         if ask == "edited":
-            for name in names:
-                typed[name] += " instead"
-                page.locator(f"[name={name}]").fill(typed[name])
+            words = "Pasta instead"
+            for field in fields.all():
+                field.fill(words)
         if ask == "withdrawn":
             with sending(page, "the withdrawal"):
                 submit.click()
+        if not ask.endswith("sent") or ask == "unsent":
+            unsent += [f"{ask} by id: {words}", f"{ask} by name: {words}"]
     page.get_by_role("heading", name="Dinners").click()
     round_trip(page)
+    fields = page.locator("lf-playground input")
+    box = panel_field(page)
+
+    def values():
+        return fields.evaluate_all("all => all.map((field) => field.value)")
+
+    typed = values()
     if arrives == "live after a reload":
         page.reload()
         wait_until_ready(page)
-        assert _field_values(page.locator("main")) == typed
-        expect(panel_field(page)).to_have_js_property("value", "")
+        assert values() == typed
+        expect(box).to_have_js_property("value", "")
     if arrives == "while away":
         page.goto("about:blank")
-        stamp_page(serve.page_dir, _dinner_asks("next"), "the next questions")
+        stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
         page.go_back()
         wait_until_ready(page)
     else:
-        stamp_page(serve.page_dir, _dinner_asks("next"), "the next questions")
+        stamp_page(serve.page_dir, _dinner_asks("second"), "the next questions")
         wait_for_revision(page, 2)
     round_trip(page)
-    # The next form shows what its question holds, and sends nothing the user can't see.
-    assert _field_values(page.locator("main")) == dict.fromkeys(typed, "")
-    kept = {name: words for name, words in typed.items() if not name.startswith("sent")}
-    lines = [f"{name.replace('-', ' by ')}: {words}" for name, words in kept.items()]
-    box = panel_field(page)
-    assert sorted(box.evaluate("box => box.value").split("\n\n")) == sorted(lines)
+    assert values() == [""] * len(typed)
+    kept = box.evaluate("box => box.value")
+    assert sorted(kept.split("\n\n")) == sorted(unsent)
 
-    stamp_page(serve.page_dir, _dinner_asks(""), "no questions")
+    stamp_page(serve.page_dir, _dinner_asks(None), "no questions")
     wait_for_revision(page, 3)
     round_trip(page)
-    assert sorted(box.evaluate("box => box.value").split("\n\n")) == sorted(lines)
-    # The words watch reports each field that left with its form, words sent or not.
-    if arrives != "while away":
+    expect(box).to_have_js_property("value", kept)
+    # The words watch reports each field that left with words in it, sent or not, that
+    # it saw typed.
+    if arrives == "live":
         consume_browser_errors(page, {"code": "words-left-screen"})
 
 

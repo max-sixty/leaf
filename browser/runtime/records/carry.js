@@ -346,11 +346,12 @@ function keyedFocus(
   );
 }
 
-// What says which field a control is (`fieldFor`): its id or else its `name`, and the
-// widget over it that records what the user does.
+// What says which field a control is (`fieldFor`): its id, or in a widget that records
+// what the user does, the `name` the widget records it under, as `field`.
 
 // The words in an editor the user wrote in, after its label, and whether the agent has
 // them (`captureTyped`).
+
 
 
 
@@ -377,9 +378,13 @@ const widgetsOver = (node         ) => {
     if (at.id && declarationFor(at)?.verbs) over.push(at);
   return over;
 };
-const inWidget = (node         ) => {
+const identity = (node         )                => {
   const [widget] = widgetsOver(node);
-  return widget && { widget: widget.id };
+  const field = node.getAttribute("name");
+  return {
+    ...(node.id && { id: node.id }),
+    ...(widget && { widget: widget.id, ...(field && { field }) }),
+  };
 };
 // Whether `detail` holds one of `values` under `name`, at any depth.
 const holds = (detail         , name        , values                    )          =>
@@ -428,7 +433,7 @@ export function captureCarry(root            , authored            ) {
       Object.assign(record, focus, { focus: true });
     const state = controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      Object.assign(record, { state, ...inWidget(node) });
+      Object.assign(record, { state, ...identity(node) });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -459,41 +464,38 @@ export const captureTyped = ()                          =>
     if (!takesWords(node) || !inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
     if (!words.trim()) return [];
-    const field = node.getAttribute("name");
-    const label = accessibleName(node) || field;
+    const label = accessibleName(node) || node.getAttribute("name");
     const record             = {
       words,
       ...(label && { label }),
-      ...(node.id ? { id: node.id } : field && { field }),
-      ...inWidget(node),
+      ...identity(node),
       ...(sender(node) && { sent: true }),
     };
     return [[node, record]];
   });
 
-/** The control that is the field `identity` names now: in its widget, the one of its id,
- *  or of its name where only one has it. The same id in another widget is another field,
- *  whose value that widget holds. */
+/** The control that is the field `identity` names now, or null. In a widget that is the
+ *  one of its name, where several share it the one of its id too: the same id under
+ *  another name, or in another widget, is a field that asks something else. */
 export const fieldFor = ({ id, field, widget }               )                 => {
   const page = pageDocument();
   const within = widget === undefined ? page : elementById(widget, page);
-  if (!within) return null;
-  if (id !== undefined) return elementById(id, within);
-  if (within === page || field === undefined) return null;
-  const [named, other] = [
-    ...within.querySelectorAll(`[name="${CSS.escape(field)}"]`),
-  ].filter(typesText);
-  return named && !other ? named : null;
+  if (field === undefined) return id === undefined ? null : elementById(id, within);
+  const named = within?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ?? [];
+  return named.length === 1
+    ? named[0]
+    : ([...named].find((each) => each.id === id) ?? null);
 };
 
-/** Lets go of each field whose words a widget sent that a revision doesn't keep, before
- *  the page adopts the revision's state, which no longer says what that widget sent. */
-export const letGoSent = (keeps                            ) => {
+/** Lets go, once a revision's state is adopted, of the fields whose words the agent has
+ *  and that state no longer says so of: those of a widget the revision takes out, or asks
+ *  again (`restated`). Asked before it is adopted. */
+export const releaseSentAcross = () => {
   const { changed } = userInputs();
-  for (const node of changed) {
-    const widget = sender(node);
-    if (widget && !keeps(widget)) changed.delete(node);
-  }
+  const had = [...changed].filter(sender);
+  return () => {
+    for (const node of had) if (!sender(node)) changed.delete(node);
+  };
 };
 
 // What a reload carries of the page (records/history.js): its controls' states and the
@@ -503,8 +505,9 @@ export const pageState = (
   root         ,
   authored            ,
 )                               => [
-  ...captureCarry(root, authored).records.flatMap(({ id, name, state, widget }) =>
-    state ? [{ id, name, state, ...(widget !== undefined && { widget }) }] : [],
+  ...captureCarry(root, authored).records.flatMap(
+    ({ id, name, state, widget, field }) =>
+      state ? [{ id, name, state, ...(widget && { widget, ...(field && { field }) }) }] : [],
   ),
   ...captureTyped().map(([, words]) => words),
 ];
@@ -539,12 +542,7 @@ export function restoreCarry(
   };
   const positions                = [];
   for (const record of records ?? []) {
-    if ("words" in record) {
-      // A field with an id takes its words with its state, below.
-      const field = record.id === undefined ? fieldFor(record) : null;
-      if (field) putControlState(field, { value: record.words });
-      continue;
-    }
+    if ("words" in record) continue;
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);

@@ -1331,7 +1331,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
         navigation_key_scopes.give_repeated_control(button, label)
     repeated["First"].focus()
     page.keyboard.press("?")
-    expect(page.get_by_role("dialog", name="Command reference")).to_be_visible()
+    expect(page.get_by_role("dialog", name="Keyboard shortcuts")).to_be_visible()
     search = page.get_by_role("combobox", name="Search commands")
     search.fill("work only the second")
     expect(page.locator(".lf-command-reference .lf-rows-empty")).to_be_visible()
@@ -1544,11 +1544,9 @@ def test_an_offline_walk_says_its_list_cannot_be_had(browser, serve):
     page.goto(url, wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     page.keyboard.press("t")
-    expect_panel_says(
-        page, "Current threads are unavailable while the server is offline"
-    )
+    expect_panel_says(page, "Threads couldn't be loaded")
     page.keyboard.press("m")
-    expect_panel_says(page, "On Me is unavailable while the server is offline")
+    expect_panel_says(page, "On Me couldn't be loaded")
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

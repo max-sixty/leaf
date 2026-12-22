@@ -423,9 +423,7 @@ def test_an_on_list_the_page_cannot_read_counts_nothing(browser, serve):
     page.goto(serve_questions(serve), wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     on_me = open_on_me(page)
-    expect(on_me.locator(".lf-rows-empty")).to_have_text(
-        "On Me is unavailable while the server is offline."
-    )
+    expect(on_me.locator(".lf-rows-empty")).to_have_text("On Me couldn't be loaded.")
     for tab in ("On Me", "On the agent", "Threads"):
         expect(panel_tab(page, tab)).to_be_visible()
         expect(panel_tab(page, tab).locator(".lf-fp-count")).to_have_count(0)
@@ -479,7 +477,7 @@ WALKED_PAGE = leaf_page(
             "on-list",
             "Shift+m",
             "refused",
-            "while the server is offline",
+            "couldn't be loaded",
             ".lf-fp-on-item",
         ),
         ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),

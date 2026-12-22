@@ -36,10 +36,12 @@ from render_harness import (
     panel_settled,
     panel_view,
     primed,
+    refuse,
     resized,
     round_trip,
     scroll_settled,
     sending,
+    watched,
     write,
 )
 
@@ -2126,8 +2128,19 @@ def test_back_and_forward_show_the_thread_each_entry_names(request, serve, engin
 
 def test_unknown_thread_url_reports_the_missing_destination(browser, serve):
     page = open_page(browser, thread_url(thread_page(serve), "missing1"))
-    expect(page.locator(".lf-live")).to_contain_text("Thread missing1 is unavailable")
+    expect(page.locator(".lf-live")).to_contain_text("This page has no such thread")
     expect(page.locator(".lf-page-thread")).to_have_count(0)
+
+
+def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
+    """A link to a thread the page holds, opened while the server refuses the page's
+    reading, doesn't say the page has no such thread."""
+    page = browser.new_page()
+    watched(page)
+    page.route("**/api/state*", refuse)
+    page.goto(thread_url(thread_page(serve), "general1"), wait_until="load")
+    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
+    expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
 
 
 def test_thread_url_takes_priority_over_automatic_draft_recovery(browser, serve):

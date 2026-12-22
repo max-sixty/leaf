@@ -99,8 +99,11 @@ Then ask: “Use Leaf to write up the options for this change.”
 - **Reads**: its own pages, and the agent's session files, for example to tell whether a
   comment has reached the agent.
 - **Stores**: your pages, in `~/.local/state/leaf`, or in `$XDG_STATE_HOME/leaf` if you
-  set that. Each page's folder keeps a log of what you type, paste and click on it, except
-  in password fields.
+  set that. A page's folder holds what you send on it and your unsent drafts. For
+  debugging Leaf, it also records which kinds of control you use and when, and leaves out
+  what you type, paste or select. Each time Leaf starts serving a page, it deletes such
+  records older than 14 days. To keep all of them, with everything you type except
+  passwords, put `full_trace = true` in `~/.config/leaf/config.toml`.
 - **Sends**: the plugin sends nothing to Leaf's author, and has no account or telemetry.
   Your agent's model provider sees pages and comments, and dictation uses your browser's
   speech service, which in Chrome is Google's.

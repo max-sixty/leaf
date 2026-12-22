@@ -29,6 +29,9 @@ from render_harness import (
 from leaf.log import observation_log as observation_model
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS
 
+# The records name each sample by its template, which only a full trace keeps.
+pytestmark = pytest.mark.usefixtures("full_trace")
+
 
 @pytest.mark.parametrize("surface", ["panel", "page"])
 @pytest.mark.parametrize("newer_input", [False, True])

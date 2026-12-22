@@ -2412,7 +2412,15 @@ flowchart TD
                   </tr>
                   <tr id="data-row-observations">
                     <td><code>observations.jsonl</code></td>
-                    <td>A diagnostic trace of requests and browser interactions</td>
+                    <td>
+                      A diagnostic trace of requests and browser interactions, which says
+                      which kind of control was used and when, and leaves out what was
+                      typed, pasted or selected. Each time Leaf starts serving a page, it
+                      deletes traces older than 14 days. With
+                      <code>full_trace = true</code> in
+                      <code>~/.config/leaf/config.toml</code>, traces hold the text too,
+                      except in password fields, and Leaf deletes none
+                    </td>
                   </tr>
                   <tr id="data-row-machine">
                     <td>the machine's state home, outside any page</td>

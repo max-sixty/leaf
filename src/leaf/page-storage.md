@@ -61,10 +61,14 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 
 - `observations.jsonl` — the page's private, best-effort diagnostic trace
   ([Recording outcomes](#recording-outcomes)). It is never served and never enters
-  page state or acknowledgement.
+  page state or acknowledgement. A browser row says which kind of control was used and
+  when, and holds what the user typed, pasted or selected only where their settings set
+  `full_trace = true`.
 
-- `observations/` — gzipped archives of older diagnostic traces rotated out of
-  `observations.jsonl` (`observation_log.py`), read through `read_observations`.
+- `observations/` — gzipped archives of the trace's earlier days, rotated out of
+  `observations.jsonl` and read through `read_observations`. As any page's server
+  starts, Leaf deletes from every page the state home knows each trace file last
+  written over 14 days ago, unless the user set `full_trace` (`observation_log.py`).
 
 - `reader.json` — replaceable snapshot of the last human browser that opened, focused,
   resized, or changed the scheme of the page: that timestamp (`viewed`), its layout

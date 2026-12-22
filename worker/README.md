@@ -416,13 +416,14 @@ The Worker accepts `POST api/interaction` and logs each valid batch as one
 entries and 128 KiB of JSON, which leaves room for request metadata under Cloudflare's
 [256 KiB log
 limit](https://developers.cloudflare.com/workers/platform/limits/#log-size).
-`worker/src/interactions.ts` lists exactly which fields a record keeps.
+The `kept` list in `src/leaf/log/interaction-batch.schema.json` says exactly which
+fields a record keeps, here and in a page's trace on a user's machine.
 
 A record carries the session `reference`, page `route`, site `release`, the `tab` id,
 and the ordered interaction metadata: event type, browser `observed_at` and
-`monotonic_ms`, sequence, visibility, pointer coordinates, element tags and positions,
-per-tab node ids, command ids and bindings, and response kinds and statuses. The
-Cloudflare record supplies receipt time. Timing entries retain generated input/reply
+`monotonic_ms`, sequence, visibility, pointer coordinates, element tags, per-tab node
+ids, command ids and bindings, the browser's user agent as a tab starts, and response
+kinds and statuses. The Cloudflare record supplies receipt time. Timing entries retain generated input/reply
 identities, command attempts, presentation kind and surface without message text.
 Sample lifecycle entries keep their phase, host, allocation and
 revisions, elapsed time, admission status, reload flag, retirement reason, release
@@ -446,9 +447,8 @@ reference the same way.
 reference is: the Worker reads the 32-hex sample capability or private document UUID as
 a hexadecimal integer, takes it modulo 1,000,000,000,000, and pads it to 12 digits.
 Neither raw identity is logged, and no endpoint accepts a handle as a capability. The
-container also keeps each child's full interaction records in the parent page's
-directory, where each record's `page` is the child's full path relative to that
-directory.
+container also keeps each child's interaction records in the parent page's directory,
+where each record's `page` is the child's full path relative to that directory.
 
 ### Hosted turns
 

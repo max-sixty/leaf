@@ -567,6 +567,15 @@ def isolated_session(tmp_path_factory, monkeypatch):
     return cleanup_model.state_home()
 
 
+@pytest.fixture
+def full_trace():
+    """The user set `full_trace`, so a page's trace keeps browser rows whole
+    (`observation_log.kept`)."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("full_trace = true\n")
+
+
 @pytest.fixture(autouse=True)
 def commands_leave_the_workers_signals(monkeypatch):
     """A command a test runs in process through `CliRunner` is its process's entry

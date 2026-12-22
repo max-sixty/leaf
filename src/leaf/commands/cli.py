@@ -981,7 +981,9 @@ def observations(
     prints the log, without acknowledging user input.
 
     Retries are deduplicated and sequence gaps remain visible even with a type
-    filter. Stored timestamps use the host clock.
+    filter. Stored timestamps use the host clock. A browser record names the kind of
+    control and the command it ran, and holds typed, pasted or selected text only if
+    `full_trace = true` stood in ~/.config/leaf/config.toml as it was written.
     """
     from leaf.log.observation_log import observation_time, read_observations
 

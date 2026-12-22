@@ -247,6 +247,27 @@ def test_interaction_trace_records_browser_entries_and_every_request_outcome(
     assert fetch(f"{server}/observations.jsonl")[0] == 404
 
 
+def test_the_full_trace_setting_applies_from_a_running_servers_next_batch(
+    server, page_dir
+):
+    """Settings that can't be read keep no more of a batch than unset ones."""
+    config = machine_model.settings_path()
+    config.parent.mkdir(parents=True)
+    trace = page_dir / observation_model.OBSERVATIONS_FILE
+    held = []
+    for sequence, stated in enumerate(
+        ("", "full_trace = true", "full_trace = [", 'full_trace = "yes"'), 1
+    ):
+        config.write_text(stated)
+        entry = browser_observation("input", sequence, value="draft", checked=True)
+        batch = json.dumps({"tab": "1" * 32, "entries": [entry]}).encode()
+        assert fetch(f"{server}/api/interaction", data=batch) == (204, b"")
+        row = json.loads(trace.read_text().splitlines()[-1])
+        assert (row["sequence"], row["checked"]) == (sequence, True)
+        held.append(row.get("value"))
+    assert held == [None, "draft", None, None]
+
+
 def test_a_tab_following_the_other_pages_hears_the_next_listing(page_dir, monkeypatch):
     """A stream following the other pages says the next list once another page's
     listing is written, and ends once the server begins to stop, so a tab holding it

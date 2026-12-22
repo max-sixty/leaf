@@ -73,15 +73,16 @@ and adds nothing to the conversation.
 
 ## Size
 
-A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, or when its time
-is nearly out (`hook_transport.CONFIRM_WITHIN`). A thread in a delivery shows
-`thread_context.SHOWN` messages, and up to as many more that hold a widget. A delivery
-past `delivery.READ_BYTES` is read in parts. The turn-end check gets
+A hook sends a delivery as a pointer past `Harness.hook_context_bytes`, which Pi leaves
+unset, or, on every harness but Codex, when its time is nearly out
+(`hook_transport.CONFIRM_WITHIN`). A thread in a delivery shows `thread_context.SHOWN`
+messages, and up to as many more that hold a widget. A delivery past
+`delivery.READ_BYTES` is read in parts. The turn-end check gets
 `turn_end_check.PAGE_TEXT_CHARS` characters of each page.
 
-Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery,
-a delivery that starts a turn on Codex, a thread in a fork's prompt, the user's
-`instructions` or a whole page's state.
+Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
+or beside a pointer, a delivery that starts a turn on Codex, a thread in a fork's
+prompt, the user's `instructions` or a whole page's state.
 
 ## Budget and wording review
 

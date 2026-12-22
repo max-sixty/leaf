@@ -54,7 +54,7 @@ In the page directory:
 - `layer.json` — the packages the page selects, and the page protocol it was written at
   ([layer-registry.md](layer-registry.md)). The layer they make is stored nowhere.
 
-- `packages/<name>/` — the page's copy of each package it selects by path. Leaf copies
+- `package-copies/<name>/` — the page's copy of each package it selects by path. Leaf copies
   it because the path is relative to where `page init` ran, so no later reader could
   find the original. The next `page init --package` replaces the copy (`vendoring.py`).
 
@@ -95,8 +95,8 @@ In the page directory:
 
 - `preview.json` — marks a developer preview (`service.is_preview`). Stop doesn't keep a
   turn going because nothing watches a preview, unless input waits there. Hooks neither
-  serve it again nor renew it to a newer page protocol, and it is left out of the band
-  above Claude Code's prompt and of the counts other pages show.
+  serve it again nor renew it to a newer page protocol. What waits on the user there is
+  left out of the band above Claude Code's prompt and of the counts other pages show.
 
 The page lock writes nothing: it is a lock on the directory itself
 (`leases.page_locked`).

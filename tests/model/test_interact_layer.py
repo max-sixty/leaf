@@ -1083,9 +1083,9 @@ def test_the_selected_layer_holds_its_packages_but_not_the_runtime(page_dir):
         "events.jsonl",
         "index.html",
         "layer.json",
-        "packages",
+        "package-copies",
     ]
-    assert [path.name for path in (page_dir / "packages").iterdir()] == [
+    assert [path.name for path in (page_dir / "package-copies").iterdir()] == [
         COMMAND_HUB_PACKAGE.name
     ]
     files = layer_files(page_dir)
@@ -2780,7 +2780,7 @@ def test_a_copy_of_a_package_keeps_the_sheets_its_sheets_import(tmp_path, monkey
     page = tmp_path / "page"
     result = leaf("page", "init", "--package", "./split", page)
     assert result.exit_code == 0, result.output
-    for copy in (staged, page / "packages" / "split"):
+    for copy in (staged, page / "package-copies" / "split"):
         assert layer_model.composed_sheets([schema_model.ASSETS, copy]) == source
 
 
@@ -3204,6 +3204,30 @@ def test_init_advises_on_invalid_ids_in_a_registry_example(
     assert advice.values["finding"]["code"] == code
 
 
+def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
+    """A page's directory can be a project's own, which keeps packages under
+    `packages/`. A page selecting another package of one's name, and taking each later
+    edit of it, changes no file of the project's."""
+    monkeypatch.chdir(tmp_path)
+    own = {
+        "packages/notes/registry.json": "{}\n",
+        "packages/notes/README.md": "Two months of work.\n",
+        "packages/notes/src/index.ts": "export const mine = 1;\n",
+    }
+    for path, text in own.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    sheet = tmp_path / "shared" / "notes" / "theme.css"
+    sheet.parent.mkdir(parents=True)
+    for color in ("red", "blue"):
+        sheet.write_text(f"p {{ color: {color}; }}\n")
+        made = leaf("page", "init", "--package", "./shared/notes", tmp_path)
+        assert made.exit_code == 0, made.output
+        assert f"color: {color}" in layer_files(tmp_path)["/theme.css"].decode()
+
+    assert {path: (tmp_path / path).read_text() for path in own} == own
+
+
 def test_explicit_package_order_is_registry_file_and_theme_precedence(
     tmp_path, monkeypatch
 ):
@@ -3222,7 +3246,10 @@ def test_explicit_package_order_is_registry_file_and_theme_precedence(
 
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.load_registry(page)
-    assert registry["$layer"]["packages"] == ["./packages/first", "./packages/second"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/first",
+        "./package-copies/second",
+    ]
     assert registry["lf-shared"]["description"] == "second"
     assert layer_files(page)["/widgets/shared.js"] == b"// second\n"
     theme = layer_files(page)["/theme.css"].decode()
@@ -3255,10 +3282,10 @@ def test_a_page_wears_the_themes_it_lists_in_that_order(tmp_path, monkeypatch):
     selected, theme = worn("none")
     assert selected == [] and paper not in theme
     selected, theme = worn("built-on", "reading", "./dense")
-    assert selected == ["reading", "./packages/dense"]
+    assert selected == ["reading", "./package-copies/dense"]
     assert theme.index(paper) < theme.index(accent)
     selected, theme = worn("in-its-place", "./dense")
-    assert selected == ["./packages/dense"]
+    assert selected == ["./package-copies/dense"]
     assert accent in theme and paper not in theme
 
 
@@ -3983,7 +4010,10 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
 
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
-    assert registry["$layer"]["packages"] == ["./packages/solo", "./packages/night"]
+    assert registry["$layer"]["packages"] == [
+        "./package-copies/solo",
+        "./package-copies/night",
+    ]
     assert "lf-solo" in registry
     assert "/widgets/lf-solo.js" in layer_files(page)
     assert "/widgets/ready.js" in layer_files(page)
@@ -4016,8 +4046,8 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     revendored = leaf("page", "init", page)
     assert revendored.exit_code == 0, revendored.output
     assert vocabulary_model.load_registry(page)["$layer"]["packages"] == [
-        "./packages/solo",
-        "./packages/night",
+        "./package-copies/solo",
+        "./package-copies/night",
     ]
 
 
@@ -4034,7 +4064,7 @@ def test_page_owned_pr_brief_composes_its_data_contract(tmp_path, monkeypatch):
     assert initialized.exit_code == 0, initialized.output
     registry = vocabulary_model.load_registry(page)
     widget = registry["lf-pr-brief"]
-    assert registry["$layer"]["packages"] == ["./packages/pr-walkthrough.page"]
+    assert registry["$layer"]["packages"] == ["./package-copies/pr-walkthrough.page"]
     assert widget["inputs"] == {
         "request": {
             "contract": "pull-request",
@@ -4116,7 +4146,7 @@ def test_a_bundled_name_wins_over_a_same_named_project_path(tmp_path, monkeypatc
     assert bundled_registry["$layer"]["packages"] == ["diagram"]
     assert "lf-diagram" not in local_registry
     assert "lf-local" in local_registry
-    assert local_registry["$layer"]["packages"] == ["./packages/diagram"]
+    assert local_registry["$layer"]["packages"] == ["./package-copies/diagram"]
 
 
 def layer_files_of_revision(page: Path, revision: int) -> dict[str, bytes]:

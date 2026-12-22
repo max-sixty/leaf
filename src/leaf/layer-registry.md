@@ -31,7 +31,8 @@ export or inspect the page, or to capture a revision that names one of the layer
 files. A page that selects only packages Leaf ships skips the check of the modules,
 which Leaf's own suite makes. So where a package breaks after `page init`, `page check`
 and `server start` refuse the page and name the repair, and hooks and read-only commands
-go on working. Only a registry that can no longer be read or merged stops those too.
+go on working. A package that is gone, or whose registry can no longer be read or merged,
+stops those too.
 
 ## Page protocol
 
@@ -158,8 +159,9 @@ anything a package declared under those names:
   for the user's verbs, `overruled` for the agent's) with which a revision takes back an
   event that set the whole widget.
 
-`registry.layer.stamp_composition` and `registry.contract.complete_declarations` write
-them.
+`registry.layer.merged_registry` writes `$modules`, and `registry.page` adds the page's
+own. `registry.layer.stamp_composition` and `registry.contract.complete_declarations`
+write the rest.
 
 Python and the browser also read some facts straight from the serving Leaf's kernel
 registry: the ones listed in `registry.layer.KERNEL_FACTS`, and what `$events.kinds`

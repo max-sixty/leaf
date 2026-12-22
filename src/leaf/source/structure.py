@@ -684,7 +684,8 @@ def _holds_only(parent, child) -> bool:
     return all(
         node is child
         or (
-            node.tag in {*HEADINGS, "hgroup", "figcaption", "script", "style", "template"}
+            node.tag
+            in {*HEADINGS, "hgroup", "figcaption", "script", "style", "template"}
             if isinstance(node, turbohtml.Element)
             else not (isinstance(node, turbohtml.Text) and node.data.strip())
         )

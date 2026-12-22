@@ -123,7 +123,9 @@ function overflowCulprits(drawn, misplaced) {
   const named = misplaced.flatMap((found) => ("past" in found ? [found.el] : []));
   const unnamed = leaves.filter(
     ({ el, past }) =>
-      !named.some((box) => renderedUnder(el, box) && (reaches.get(box) ?? -Infinity) >= past - 1),
+      !named.some(
+        (box) => renderedUnder(el, box) && (reaches.get(box) ?? -Infinity) >= past - 1,
+      ),
   );
   if (leaves.length && !unnamed.length) return null;
   /** @type {{at: string, past: number}[]} */

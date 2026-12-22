@@ -936,7 +936,10 @@ function restore(model: Model, fields: readonly Field[], props: Props) {
     // Only TuneAdmitted clears sent edits, even when an optimistic tune matches them.
     const needsSend = adopted || model.retained[name] === true;
     if (needsSend && same(recorded[name], value)) continue;
-    candidate[name] = value;
+    // One put back to the author's value follows them, even while the log still holds
+    // what the person had set.
+    const follows = needsSend && same(value, model.defaults[name]);
+    candidate[name] = follows ? defaults[name] : value;
     retained[name] = needsSend;
   }
   const { values, pending } = sanitizeValues(defaults, fields, candidate);

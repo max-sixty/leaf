@@ -1784,10 +1784,17 @@ OVERLAID_KEYBOARD = """(() => {
 })()"""
 
 
-@pytest.mark.parametrize("top", [250, 285, 300, 420])
-@pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
+@pytest.mark.parametrize(
+    "keyboard, top, panned",
+    [
+        *(("shortens the window", top, 0) for top in (250, 285, 300, 420)),
+        *(("stands over the page", top, 0) for top in (250, 285, 300, 420)),
+        # Safari scrolls the page to the field as its keyboard opens.
+        ("stands over the page", 250, 300),
+    ],
+)
 def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
-    iphone, serve, keyboard, top
+    iphone, serve, keyboard, top, panned
 ):
     """Wherever a two-line selection stands as an on-screen keyboard opens, both lines end
     up in view above it, clear of the panel and of the comment box."""
@@ -1812,7 +1819,9 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     if keyboard == "shortens the window":
         page.set_viewport_size({"width": 402, "height": 367})
     else:
-        page.evaluate("window.__cover(347)")
+        page.evaluate(
+            "(panned) => { scrollBy(0, panned); window.__cover(347); }", panned
+        )
     # Each line's box, and whether a press at its middle reaches the words.
     lines = """() => {
       const range = document.createRange();

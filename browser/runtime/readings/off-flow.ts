@@ -87,8 +87,9 @@ function follow(
   const judge = () => {
     if (!floats()) return;
     const about = withSubject ? subject() : null;
+    // At the window's foot, where the box fits over the words in a phone on its side too.
     if (about && !alreadyShown(about))
-      landTarget(about, { block: "nearest", sideways: false });
+      landTarget(about, { block: "end", sideways: false });
     else if (unseen(node, surface)) bringBack();
   };
   const landing = floats() ? standing() : null;

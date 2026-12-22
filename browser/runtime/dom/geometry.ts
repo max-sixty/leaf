@@ -60,7 +60,7 @@ export type Holders = Record<keyof Box, Element | null>;
 // zoom and the on-screen keyboard. Refuse a missing capability at this boundary.
 const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
-const visualViewport = nativeViewport;
+export const visualViewport = nativeViewport;
 
 /* Shared readings of the boxes the page actually shows.
 

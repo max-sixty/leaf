@@ -797,7 +797,7 @@ export type Admission = () => Readonly<{
 export type VersionsService = Readonly<{
   /** The move a state asks of the live root, prepared ahead of the commit that makes it,
    *  or null where there is none to follow. */
-  prepareActivation: (state: CompletedState) => Promise<Admission | null>;
+  prepareActivation: (state: CompletedState) => Effect.Effect<Admission | null>;
   /** Each time the page should read its state again for a revision waiting to install:
    *  its hold has ended, or the user asked for the latest over it. */
   rereads: Stream.Stream<void>;
@@ -850,10 +850,9 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         let arriving: {
           revision: number;
           scope: Scope.Closeable;
-          source: Promise<RevisionSource>;
+          source: Fiber.Fiber<RevisionSource>;
         } | null = null;
         const serviceScope = yield* Effect.scope;
-        const runLoad = Effect.runPromiseWith(yield* Effect.context<never>());
         const loadSheet = Effect.fn(function* (link: HTMLLinkElement) {
           const sheet = yield* Effect.acquireRelease(
             Effect.sync(() => {
@@ -885,28 +884,22 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           );
           return { doc, nodes, sheets: new Map(sheets) };
         });
-        const revisionSource = (revision: ServedRevision) => {
+        const revisionSource = Effect.fn(function* (revision: ServedRevision) {
           if (arriving?.revision === revision.revision) return arriving.source;
           const older = arriving?.scope;
-          const scope = Scope.forkUnsafe(serviceScope);
-          const loading = {
-            revision: revision.revision,
-            scope,
-            source: runLoad(
-              (older ? Scope.close(older, Exit.interrupt()) : Effect.void).pipe(
-                Effect.andThen(loadRevision(revision.url)),
-                Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-                Scope.provide(scope),
-              ),
-              { onFiberStart: Fiber.runIn(scope) },
-            ),
-          };
-          arriving = loading;
-          loading.source.catch(() => {
-            if (arriving === loading) arriving = null;
-          });
-          return loading.source;
-        };
+          const scope = yield* Scope.fork(serviceScope);
+          const source = yield* loadRevision(revision.url).pipe(
+            Effect.onError((cause) => {
+              if (arriving?.scope === scope) arriving = null;
+              return Scope.close(scope, Exit.failCause(cause));
+            }),
+            Scope.provide(scope),
+            Effect.forkIn(scope),
+          );
+          arriving = { revision: revision.revision, scope, source };
+          if (older) yield* Scope.close(older, Exit.interrupt());
+          return source;
+        });
         // The hold the newest revision waits on, whose end `rereads` follows.
         const heldBy = Atom.make<Atom.Atom<boolean> | null>(null).pipe(Atom.keepAlive);
 
@@ -1083,7 +1076,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading
         // `heldBy` names.
-        async function prepareActivation(state: CompletedState) {
+        const prepareActivation = Effect.fn(function* (state: CompletedState) {
           const target = state.active;
           if (
             !LIVE_ROOT ||
@@ -1121,13 +1114,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;
           if (superseded()) return null;
-          let loaded: RevisionSource;
-          try {
-            loaded = await revisionSource(target);
-          } catch (error) {
+          const exit = yield* Fiber.await(yield* revisionSource(target));
+          if (Exit.isFailure(exit)) {
             if (superseded()) return null;
             serverClient.reportPageError(
-              error,
+              Cause.squash(exit.cause),
               `revision ${target.revision} failed to load`,
             );
             // An answer a newer one has overtaken says nothing of what the newest
@@ -1145,6 +1136,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             );
             return null;
           }
+          const loaded = exit.value;
           const { doc, nodes } = loaded;
           // Admission and install run in one serialized step (host/state-application.js,
           // `runSerialized`), so the plan made as admission is asked is the one the
@@ -1162,7 +1154,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               () => activateRevision(loaded, target, plan),
             )();
           };
-        }
+        });
 
         // A revision a hold keeps out installs as the hold ends: the page reads and
         // applies its state again, whose admission reads the candidate's hold afresh

@@ -93,7 +93,7 @@ function activityFacts(
     work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: counts.undelivered ? `Updates are queued for ${agent}` : "",
+    waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
   });
 }
 
@@ -349,7 +349,7 @@ export function pageStatus(
   const detail = onCall ? "" : activity.detail;
   // What the user's words do meanwhile. The log takes them with nobody on the other
   // end; the only thing attendance changes is when they are read.
-  const saved = sending ? "Updates are still being sent." : "Updates are saved.";
+  const saved = `Answers and comments are ${sending ? "still being sent" : "saved"}.`;
   const checkedIn = facts.silentSince
     ? `Last checked in ${facts.silentSince}`
     : "Haven't checked in yet";
@@ -418,7 +418,7 @@ const TO_ANSWER = Object.freeze(["to answer", "to answer"] as const);
 const TASK = Object.freeze(["task", "tasks"] as const);
 const ON_LIST_WORDS = Object.freeze({
   question: TO_ANSWER,
-  resend: ["update to send again", "updates to send again"],
+  resend: ["to send again", "to send again"],
   answer: ["answer", "answers"],
   reply: ["reply", "replies"],
   task: TASK,

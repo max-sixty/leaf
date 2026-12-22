@@ -40,8 +40,9 @@ only the size, so the face tells the user who is speaking (`base/voice.ts`):
   machinery, such as sending, storing or retrying, only where the user must act on it or
   could think that what they wrote was lost (“No agent; answers saved”).
 - **Name an update by its kind where the kind is known**: a comment, reply, choice or
-  reaction. For several of mixed kinds say *updates*. *Input* is a mass noun. What the
-  agent owes on input whose kind isn't known is a *response*.
+  reaction. For several of mixed kinds, text for a user says *answers and comments*, or
+  *answers* where room is short, while guidance and code say *updates*. *Input* is a
+  mass noun. What the agent owes on input whose kind isn't known is a *response*.
 - **A label for an On list is in title case** (“Next On Me”, “On Claude”), while a phrase
   about what waits on the user keeps *me* in lower case (“Nothing waiting on me”). A
   waiting status names what it waits on. Prose about no particular agent writes
@@ -191,7 +192,7 @@ protocol and each record's format.
 
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
-| **Update** | One input the user sends the agent, of any kind; the agent's and a worker's writes aren't updates | `comment`, `reply`, `edit`, `action`, `Workflow.input` | *move*, *feedback*, *gesture*, an *input* |
+| **Update** | One input the user sends the agent, of any kind; the agent's and a worker's writes aren't updates | `comment`, `reply`, `edit`, `action`, `Workflow.input`; several together are “answers and comments” or “answers” on the page | *move*, *feedback*, *gesture*, an *input* |
 | **Action** | A user's update through a widget | `action`, `verb` | *gesture* |
 | **Report** | Widget state the agent or a worker writes, provisional until a stamped version settles it | `report`, `page report`; “Agent's change” | |
 | **Gesture** | Pointer or key input, in the platform's sense | | |

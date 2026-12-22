@@ -253,9 +253,7 @@ export function keptQuotes() {
     /** The kept quotes a change can have moved, each to be asked again: it took the text
      *  `left` out of its place, and landed where `read` says, given how many letters to
      *  read on each side besides those it put in. It may name a quote whose place turns
-     *  out the same. A generated box whose first word comes, or last goes, becomes or
-     *  stops being a cell (passages.ts, `indexed`), and a quote across its far edge isn't
-     *  named. */
+     *  out the same. */
     moved(
       left                   ,
       read                                       ,

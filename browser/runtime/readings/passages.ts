@@ -125,6 +125,7 @@ import {
   closestAcross,
   composedParentNode,
   eachRenderedElement,
+  holdingElement,
   isElement,
   isHTML,
   isNode,
@@ -2328,9 +2329,33 @@ function wordsBeside(
   }
   return words;
 }
+// The generated boxes holding the author's words whose own words are all among `wrote`:
+// each may have become a passage cell, or stopped being one (`indexed`), and so changed
+// which quotes run across its edges.
+function* cellsChanged(regions: readonly Region[], wrote: ReadonlySet<Node>) {
+  const boxes = new Set(regions.map(({ parent }) => contextAt(holdingElement(parent), null).gen));
+  for (const box of boxes) {
+    if (!box?.querySelector(OWN)) continue;
+    let stands = false;
+    walk(
+      box,
+      (text, own) => {
+        if (own.gen === box && READINGS.says(own) && !wrote.has(text)) stands = true;
+      },
+      () => stands,
+      null,
+      null,
+      null,
+      contextAt(box, null),
+    );
+    if (!stands) yield regionOf(box);
+  }
+}
 // The words where each region stands, and `reach` letters that stood before the change on
 // each side of it.
-function landingsOf(regions: readonly Region[], reach: number): Landing[] {
+function landingsOf(changed: readonly Region[], reach: number): Landing[] {
+  const wrote = new Set<Node>(changed.flatMap(wordsIn));
+  const regions = [...changed, ...cellsChanged(changed, wrote)];
   const put = regions.map((region) => ({ region, within: wordsIn(region) }));
   const landed = new Set<Node>(put.flatMap(({ within }) => within));
   return put.map(({ region, within }) => ({

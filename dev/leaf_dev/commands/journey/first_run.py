@@ -4,7 +4,7 @@ from installing the plugin to a comment answered.
     uv run leaf-dev journey first-run
 
 The machine is a Debian 12 container with git, curl and an ordinary user. That user
-installs Claude Code and the plugin as `README.md` says to, with git reading
+installs Claude Code, then the plugin as `README.md` says to, with git reading
 `max-sixty/leaf` from this checkout's HEAD commit. They have no uv, so Leaf's first
 command refuses, and they get uv by running the command the refusal prints. The agent
 then starts a page and ends its turn, the user comments on the page, the comment wakes
@@ -16,7 +16,8 @@ that printed come before the error.
 Leaf and its installation are real. This module plays the rest: it runs the agent's
 commands, runs Leaf's hooks as Claude Code would, and is the user's browser over HTTP.
 So a pass doesn't show that Claude Code runs those hooks, that a model does what the
-delivery asks, or that a browser draws the page; `journey run claude-code` does.
+delivery asks, or that a browser draws the page; `journey run claude-code --browser`
+does.
 
 It needs Docker on Linux, since the container shares the host's network for the user
 to reach the loopback address Leaf serves on, and the internet, since everything a new

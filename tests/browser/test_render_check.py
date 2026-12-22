@@ -4612,6 +4612,58 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
 
 
+def test_a_sticky_bar_over_words_is_one_finding_saying_what_it_leaves(browser, serve):
+    """A sticky bar with a solid ground hides the lines beneath it until they scroll
+    out, so its author hears once how many and how much room is left to read in,
+    whatever that room is. With no solid ground both texts are drawn at once, and each
+    pair is named. A sticky header at rest over nothing is no finding. Across windows
+    the finding speaks for the one that leaves least, which needn't be the narrowest."""
+    lines = "".join(f"<p>Line {n} of the ticket.</p>" for n in range(1, 41))
+    source = leaf_page(
+        "Sticky bar",
+        f"""<div id="port"><div id="head">Ticket</div>{lines}
+<div id="bar"><p>Which answer?</p></div></div>""",
+        head="""<style>
+#port { height: 200px; overflow: auto; }
+#port p, #port div { margin: 0; padding: 0; font-size: 16px; line-height: 20px; }
+#head { position: sticky; inset-block-start: 0; height: 20px; background: white; }
+#bar { position: sticky; inset-block-end: 0; }
+@media (900px < width < 1100px) { #bar.taller { height: 170px !important; } }
+</style>""",
+    )
+    page = open_page(browser, serve(source))
+
+    def covered(height, ground):
+        page.evaluate(
+            """([height, ground]) => {
+              const bar = document.getElementById("bar");
+              bar.style.height = `${height}px`;
+              bar.style.background = ground;
+            }""",
+            [height, ground],
+        )
+        found = render_probes_model.evaluate_probe(page, "coveredWords")
+        return [{k: v for k, v in f.items() if k != "place"} for f in found]
+
+    bar = {"code": "bar-over-words", "at": "<div id=bar>", "height": 200}
+    assert covered(60, "white") == [
+        bar | {"lines": 3, "words": "Line 7 of the ticket.", "room": 140}
+    ]
+    assert covered(170, "white") == [
+        bar | {"lines": 9, "words": "Line 1 of the ticket.", "room": 30}
+    ]
+    for ground in ("transparent", "rgb(255 255 255 / 80%)"):
+        assert [f["code"] for f in covered(60, ground)] == ["covered-words"], ground
+
+    covered(60, "white")
+    page.evaluate("document.getElementById('bar').classList.add('taller')")
+    swept = render_check_readings.swept_faults(
+        render_check_readings.sweep(page, [1200, 1000, 800], [])
+    )
+    [found] = [f for f in swept if f.code == "bar-over-words"]
+    assert (found.widths, found.values["room"]) == ((800, 1200), 30), swept
+
+
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(
     browser, serve
 ):

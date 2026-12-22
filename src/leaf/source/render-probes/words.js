@@ -1,5 +1,6 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { clippingAxes } from "/runtime/lib/rect.js";
+import { clippingAxes, intersect } from "/runtime/lib/rect.js";
+import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
@@ -23,6 +24,11 @@ import { drawnPage, memo, openRoots } from "./open-roots.js";
 // same; covering a word there is the page's composition, not a fault. A control in the
 // flow covering a word is a fault this still reports. Leaf's margin rows stand in its
 // own layer over the page, which the chrome skip below takes whole.
+//
+// A sticky box with a solid ground hides the words it stands over rather than drawing on
+// them, and scrolling moves them out from under it. So its pairs are one finding of its
+// own, which says how much it hides and how much room it leaves (`bar-over-words`).
+// Whether that room is enough is the author's call.
 //
 // A pair where one element contains the other is skipped: a paragraph and the <em>
 // inside it are one run of words that the flow lays out together, and their boxes
@@ -91,6 +97,8 @@ export function coveredWords({
       pairs.push(other.order < run.order ? [other, run] : [run, other]);
     open.push(run);
   }
+  /** @type {Set<Element>} */
+  const bars = new Set();
   // Each pair in the page's order, so a finding names first what the page says first.
   pairs.sort(([a, b], [c, d]) => a.order - c.order || b.order - d.order);
   for (const [a, b] of pairs) {
@@ -114,6 +122,11 @@ export function coveredWords({
     )
       continue;
     if (!overlaps(a.box, b.box)) continue;
+    const bar = barOver(a.el, b.el) ?? barOver(b.el, a.el);
+    if (bar) {
+      bars.add(bar);
+      continue;
+    }
     found.push({
       code: "covered-words",
       at: at(a.el),
@@ -125,7 +138,54 @@ export function coveredWords({
       covered: b.text,
     });
   }
+  for (const bar of bars) found.push(barOverWords(bar, runs));
   return unique(found);
+}
+
+// The sticky box with a solid ground that `el` stands in and `other` doesn't. A computed
+// color with any transparency spells its alpha, as `rgba()` or after a slash.
+/** @param {Element} el @param {Element} other */
+const barOver = (el, other) => {
+  for (
+    let box = /** @type {Element | null} */ (el);
+    box && !box.contains(other);
+    box = box.parentElement
+  ) {
+    const { position, backgroundColor } = getComputedStyle(box);
+    if (position === "sticky" && !/^rgba|\//.test(backgroundColor)) return box;
+  }
+  return null;
+};
+
+// What `bar` hides of the page's words, `runs`, and what it leaves of the box they scroll
+// in. Runs level with each other are one line.
+/** @param {Element} bar @param {ReturnType<typeof paintedRuns>} runs */
+function barOverWords(bar, runs) {
+  const box = bar.getBoundingClientRect();
+  const hidden = runs.filter((run) => !bar.contains(run.el) && overlaps(run.box, box));
+  let lines = 0;
+  let foot = -Infinity;
+  for (const run of [...hidden].sort((a, b) => a.box.top - b.box.top)) {
+    if (run.box.top < foot - 2) continue;
+    lines += 1;
+    foot = run.box.bottom;
+  }
+  let port = bar.parentElement;
+  while (port && !userScrollport(getComputedStyle(port).overflowY))
+    port = port.parentElement;
+  const page = new DOMRect(0, 0, innerWidth, innerHeight);
+  const shown = port ? intersect(port.getBoundingClientRect(), page) : page;
+  const under = intersect(box, shown);
+  const height = shown.bottom - shown.top;
+  return {
+    code: "bar-over-words",
+    at: at(bar),
+    place: place(bar),
+    lines,
+    words: hidden[0].text,
+    room: Math.round(height - (under.bottom - under.top)),
+    height: Math.round(height),
+  };
 }
 
 // Two boxes share more than the two pixels a line's leading or a rounding can account

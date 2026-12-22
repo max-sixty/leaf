@@ -820,7 +820,7 @@ def other_serving_leaf(page_dir: Path) -> dict | None:
     A server keeps the runtime and layer it started with, so what this process checks
     may not be what the user's tab draws until the server restarts. Another Leaf is
     another install or checkout, this one at another commit (as after a commit or an
-    in-place git update under Codex, Pi, or Antigravity), or a non-git copy at
+    in-place update under Codex, Pi, or Antigravity), or a non-git copy at
     another install timestamp, until its server follows the update
     (`server_lifetime.stop_when_service_ends`, `reconnect.to_follow`). Uncommitted
     edits don't count, since the record can't say whether they changed after the

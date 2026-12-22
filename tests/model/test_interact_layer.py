@@ -2169,7 +2169,7 @@ def test_payload_provenance_belongs_to_the_plugin_repo_without_changing_git_stat
     tmp_path, monkeypatch
 ):
     """An enclosing repo is not the payload, and reading the payload leaves Git alone.
-    Codex's copy in its plugin cache is a clone, whose commit Git reads, since Codex
+    Codex's copy of a Git marketplace is a clone, whose commit Git reads, since Codex
     updates it in place under one name, and which reads clean whatever Codex strips
     from it or adds."""
 

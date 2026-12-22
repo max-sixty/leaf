@@ -201,3 +201,30 @@ export function activeCookie(secure: boolean, pageRoot: string, scope: string): 
   const security = secure ? "; Secure" : "";
   return `${name}=${scope}; Path=/${security}; HttpOnly; SameSite=Lax`;
 }
+
+// The body as text, or null once it passes maxBytes, whether the client declared that
+// length or streamed it without one. A request with no body reads as "".
+export async function readBoundedText(
+  request: Request | Response,
+  maxBytes: number,
+): Promise<string | null> {
+  if (Number(request.headers.get("Content-Length")) > maxBytes) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let raw = "";
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > maxBytes) {
+      // A cloned response shares its source: cancellation completes only when
+      // the caller consumes the other branch. Release this reader without waiting.
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+    raw += decoder.decode(value, { stream: true });
+  }
+  return raw + decoder.decode();
+}

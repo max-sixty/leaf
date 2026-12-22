@@ -35,16 +35,16 @@ Leaf is in alpha, and people outside this repository use it. They install a rele
 which the maintainer cuts from `main`, so what lands reaches them with the next one. Weigh
 what a change takes from one of them against what sparing them costs every later change:
 
-- **A page's log** holds what its user decided and wrote, and there is no other copy. The
-  serving Leaf supplies the rest of a page, its runtime, state and rendering, so most
-  changes cost its user nothing. A change to a logged event's schema, or to what a logged
-  value means, can leave every older page unreadable. So make one for something users
-  gain and never for a tidier name, and land those that are ready before the same
+- **A page's log** holds what its user decided and wrote, and there is no other copy.
+  The serving Leaf supplies the rest of a page, its runtime, state and rendering, so
+  most changes cost its user nothing. A change to a logged event's schema, or to what a
+  logged value means, can leave every older page unreadable. So make one for something
+  users gain and never for a tidier name, and land those that are ready before the same
   release, so that a user's pages break once (`src/leaf/layer-registry.md`, "Page
-  protocol", also numbers the records Leaf keeps beside a page). A release opens the pages the release before it wrote, or its
-  notes say which it can't open. A Leaf that can't read a log refuses it rather than
-  reading it wrong, leaves its files as they are, and the user's agent writes the page
-  anew from what the log says.
+  protocol", also numbers the records Leaf keeps beside a page). A release opens the
+  pages the release before it wrote, or its notes say which it can't open. A Leaf that
+  can't read a log refuses it rather than reading it wrong, leaves its files as they
+  are, and the user's agent writes the page anew from what the log says.
 - **Words a user typed and hasn't sent** still reach them after an update.
 - **A package someone wrote** may break while Leaf is in alpha, since its author's agent
   can repair it. Change the interface in one step, with an error from `package check`

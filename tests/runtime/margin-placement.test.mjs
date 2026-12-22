@@ -686,6 +686,31 @@ test("asideOf stays within the target span, while outsideLeft preserves a left g
   assert.deepEqual(seatOf(withGutter).get("card").rect, leftGutter);
 });
 
+test("a seat before its target stands clear of the bars' lane", () => {
+  // A 32px price, its pin 31px wide, with the lane 14px off its start edge.
+  const price = [box(340, 145, 372, 172)];
+  const home = box(338, 145, 369, 171);
+  const seats = (lane) =>
+    seatsBy(
+      price,
+      home,
+      false,
+      false,
+      { cover: [], beside: () => false },
+      { size: 31, gap: 5, inset: 0, bounds: box(4, 0, 800, 400), lane },
+    );
+  const left = seats({ left: 323, right: 326 });
+  assert.deepEqual(left.outsideLeft, box(287, 145, 318, 171));
+  assert.deepEqual(left.before, [box(377, 145, 408, 171)]);
+  // In right-to-left text the lane stands past the right edge.
+  const right = seats({ left: 386, right: 389 });
+  assert.deepEqual(right.outsideLeft, box(304, 145, 335, 171));
+  assert.deepEqual(right.before, [box(394, 145, 425, 171)]);
+  // A passage deep in its line stands far from its block's lane, so its seat keeps by it.
+  const far = seats({ left: 10, right: 13 });
+  assert.deepEqual(far.outsideLeft, box(304, 145, 335, 171));
+});
+
 test("a pin sliding left past a corner control vertically aligns with that control", () => {
   // A tall home at y=100..144 beside a 22px corner control at y=106..128: the slid pin
   // centers on the control's midline (y=117 => 95..139, clamped inside span.top=100).

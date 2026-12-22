@@ -1159,6 +1159,44 @@ def test_a_script_has_the_last_word_on_what_it_works_out(browser, serve):
     assert values == {**recorded, "total": "36"}
 
 
+@pytest.mark.parametrize("kind", ["classic", "module"])
+def test_a_script_that_fills_a_field_at_load_leaves_what_the_user_set(
+    browser, serve, kind
+):
+    """A page's script gives a field its first value each time the page loads. What the
+    user set there stands after a reload, the script works out the rest from it, and the
+    user's next edit records nothing of the script's over it."""
+    tag = '<script type="module">' if kind == "module" else "<script>"
+    source = leaf_page(
+        "Van",
+        f"""<h1>Van</h1><lf-playground id="van" label="Which van?"><form id="van-form">
+<label>Packers <input type="number" name="packers"></label>
+<label>Note <input name="note"></label><button>Book it</button></form>
+<p id="cost"></p></lf-playground>{tag}
+  const {{ packers }} = document.getElementById("van-form").elements;
+  const work = () => {{ cost.textContent = `£${{packers.value * 100}}`; }};
+  packers.addEventListener("input", work);
+  packers.value = 5;
+  work();
+</script>""",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    packers, note = page.get_by_label("Packers"), page.get_by_label("Note")
+    expect(packers).to_have_value("5")
+    packers.fill("9")
+    with sending(page, "nine packers"):
+        packers.press("Tab")
+    page.reload()
+    wait_until_ready(page)
+    expect(packers).to_have_value("9")
+    expect(page.locator("#cost")).to_have_text("£900")
+    note.fill("Side door")
+    with sending(page, "the note"):
+        note.press("Tab")
+    values = actions(serve.page_dir)[-1]["detail"]["values"]
+    assert values == {"packers": 9, "note": "Side door"}
+
+
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
     """A user changes one of three proposals, and the author then revises another. The
     form shows the revised proposal, a reload keeps both, putting the user's own back
@@ -2797,8 +2835,9 @@ SILENT_PAGE = leaf_page(
   function rows(...guests) {{
     document.getElementById("gone")?.remove();
     document.getElementById("rows").innerHTML = guests
-      .map((guest) => `<input name="guest" value="${{guest}}">`)
+      .map((guest) => `<input name="guest" title="${{guest}}">`)
       .join("");
+    form.elements.guest.forEach((field, at) => {{ field.value = guests[at]; }});
   }}
   document.addEventListener("input", () => on === "input" && set());
   form.addEventListener("submit", () => on === "submit" && set());

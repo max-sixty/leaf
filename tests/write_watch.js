@@ -296,6 +296,10 @@
     // technology hears a fresh arrival even when the words match the previous
     // announcement (runtime/transport/notifications.js, `LiveRegion`).
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),
+    // A page's script may work out a hidden field as the page loads. The playground then
+    // puts back what the log holds there and tells the script what the user set, whose
+    // answer, often the same words again, stands (lf-playground.js, `tellAgain`).
+    (what, node) => what === "value" && node.matches('lf-playground [type="hidden"]'),
     // A visual-action press is keyed by the target it stands for, so it keeps focus
     // while that target's label changes. A plan that swaps a target for another with
     // the same label, as a trace's playhead does on reaching another call of the same

@@ -1532,7 +1532,7 @@ const showing = (host             , args          , changes                     
           send(Message.ReadForm({ fields: changed ? fields : null, edits }));
       };
 
-      const syncDom = () => {
+      const syncDom = (adopt = true) => {
         const { fields, values, aimed, sent, settled, interactive } = latest;
         const controls = fieldControls(host);
         let news                                           = [];
@@ -1609,7 +1609,7 @@ const showing = (host             , args          , changes                     
           if (field.selectionStart !== from || field.selectionEnd !== to)
             field.setSelectionRange(from, to);
         }
-        look(heard);
+        look(heard && adopt);
         readPage();
         keepFocus();
       };
@@ -1670,7 +1670,7 @@ const showing = (host             , args          , changes                     
             startsEmpty:
               readForm(host, reported).every(
                 ({ field: { sent, initial } }) =>
-                  !sent || !words(initial === false ? null : initial),
+                  !sent || !words(initial === false ? null : initial).trim(),
               ) &&
               !(submits[0]?.form ? elementsIn(submits[0].form) : []).some((each) =>
                 each.matches(":required"),
@@ -1697,10 +1697,17 @@ const showing = (host             , args          , changes                     
             },
             { signal },
           );
-          // And once the page's own scripts have drawn their fields again.
+          // And once the page's own scripts have run, which may draw their fields again or
+          // fill one the user has set. They hear what the user set now they listen, and
+          // what they work out from it is recorded with the user's next edit.
+          const tellAgain = () => {
+            if (signal.aborted) return;
+            told.clear();
+            syncDom(false);
+          };
           document.addEventListener(
             "lf-page-interface"                                 ,
-            () => queueMicrotask(() => signal.aborted || syncDom()),
+            () => queueMicrotask(tellAgain),
             { signal },
           );
           const stopFollowing = onCurrentLocation(follow);

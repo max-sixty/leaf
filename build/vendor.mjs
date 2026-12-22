@@ -375,6 +375,21 @@ const bundles = {
   //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
   //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
   //   Removed by Effect's `settle` truncating `born` (not filed).
+  //
+  // Works around Effect: a dropped row lands away from its marked place.
+  //   `sortableDrag.js`: `Sortable` reads the slot under the pointer as the pointer moves
+  //   and again as it lets go, so a scroll, or content arriving above, leaves the marked
+  //   place behind and then drops the row at another. One seam reads the slot as anything
+  //   scrolls, and the other drops at the marked place unless the pointer itself moved.
+  //   Reading it every frame instead loses wheel ticks in WebKit. Removed by Effect doing
+  //   both (not filed).
+  //
+  // Works around Effect: a drag past a scroller's edge stops scrolling it.
+  //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside, so a
+  //   row held in the page's margin beside a board, or over the browser's own toolbar,
+  //   scrolls nothing. The seam reads a pointer past an edge as on it, and off every
+  //   list starts from the element that holds them. Removed by Effect doing so (not
+  //   filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -555,6 +570,39 @@ const bundles = {
               "Effect UI settle stack",
             ),
           ),
+      },
+      {
+        file: /effect\/dist\/ui\/kit\/internal\/sortableDrag\.js$/,
+        edit: (source) =>
+          [
+            [
+              'document.addEventListener("selectionchange", unselect, signal);',
+              'document.addEventListener("selectionchange", unselect, signal);\n' +
+                '      document.addEventListener("scroll", () => {\n' +
+                '        if (self.phase === "dragging") follow();\n' +
+                "      }, { ...signal, capture: true });",
+              "Effect UI drag under a still pointer",
+            ],
+            [
+              '      if (self.phase === "dragging") {\n        x = up.clientX;',
+              '      if (self.phase === "dragging" && (x !== up.clientX || y !== up.clientY)) {\n        x = up.clientX;',
+              "Effect UI drop at the marked place",
+            ],
+            [
+              "    if (!inside(rect, x, y)) continue;\n" +
+                "    const dx = toward(rect.left, rect.right, x);\n" +
+                "    const dy = toward(rect.top, rect.bottom, y);",
+              "    const within = (low, high, at) => Math.min(Math.max(at, low), high);\n" +
+                "    const dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
+                "    const dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
+              "Effect UI scroll past an edge",
+            ],
+            [
+              "scrollNear(under ?? row, x, y)",
+              "scrollNear(listAt(node, under) === undefined ? node : under, x, y)",
+              "Effect UI scroll from outside every list",
+            ],
+          ].reduce((text, args) => seam(text, ...args), source),
       },
       patches("effect-ui-atom-batch.patch"),
     ],

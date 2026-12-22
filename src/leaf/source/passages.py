@@ -204,6 +204,8 @@ def _blank_lines(state) -> None:
         drawn = max(drawn, end - underline)
         if token.type == "paragraph_open":
             paragraph_end = end
+            words = tokens[at + 1]
+            words.content = re.sub(r"\n[ \t]+", "\n", words.content)
     trail = len(lines) - drawn
     bare = not re.sub(r"^[\s>]*", "", lines[-1])
     if trail and bare and paragraph_end == len(lines) - 1:

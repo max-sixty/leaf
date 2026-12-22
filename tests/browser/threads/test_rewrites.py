@@ -716,7 +716,7 @@ def test_a_rewrite_keeps_the_message_as_it_stood(browser, serve, surface):
 LISTED = (
     "Ready?  Three checks before the bracket goes up:\n\n"
     "- the wall  takes a plug\n"
-    "- the level reads true\n"
+    "- the level `reads  0` true\n"
     "- both bolts are to hand\n\n"
     "Then fit   the north one first."
 )
@@ -730,8 +730,8 @@ def test_a_rewrite_keeps_its_words_where_a_scaled_screen_drew_them(
     screen of two device pixels to one, opening a rewrite moves none of its lines. It
     snaps a border to whole device pixels, so a field framed by one would move every
     line by the fraction, and a bullet that grew its item's line by a fraction would
-    move each item under it. Paragraphs keep the spaces between words, while
-    list items collapse them."""
+    move each item under it. Paragraphs and code spans keep the spaces between
+    words, while a list item's own words collapse them."""
     page, _, message = _rewrite_surface(
         scaled_firefox, serve, "panel", text=LISTED, init_script=MARGIN_EDITOR_ROOTS
     )

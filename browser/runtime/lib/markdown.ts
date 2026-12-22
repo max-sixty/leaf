@@ -1033,6 +1033,9 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
       if (indents && token.level === 0 && words)
         words.content =
           (/^[ \t]*/.exec(parserItem(lines, start))?.[0] ?? "") + words.content;
+      // CommonMark drops the spaces starting a paragraph's line, which markdown-it keeps
+      // in a code span that crosses onto it, where a draft would show them.
+      if (!message && words) words.content = words.content.replace(/\n[ \t]+/g, "\n");
     });
     let trail = lines.length - drawn;
     const bare = !parserItem(lines, lines.length - 1).replace(/^[\s>]*/, "");

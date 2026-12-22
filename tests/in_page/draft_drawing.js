@@ -122,6 +122,18 @@ export function caretProbe(
     // character, not past the caret, since the word the caret stands in grows with
     // the letter and wraps whole when it no longer fits.
     const rowEnd = view.coordsAtPos(view.moveToLineBoundary(sel, true).head, -1);
+    // Where a line wraps, one offset ends a row and starts the next. End leaves the
+    // caret at the row's end, as a textarea's does, and a letter typed there joins the
+    // word that starts the next row.
+    const next = view.coordsAtPos(sel.head, 1);
+    const nextRow =
+      next && next.top >= coords.bottom - 2
+        ? {
+            left: next.left - box.left,
+            top: next.top - box.top,
+            bottom: next.bottom - box.top,
+          }
+        : null;
     const prev = sel.head > line.from ? charRect(sel.head - 1) : null;
     // Keep the probe letter in its own Undo group so Undo never merges into the preceding edit.
     view.dispatch({ annotations: isolateHistory.of("full") });
@@ -133,6 +145,7 @@ export function caretProbe(
       left: coords.left - box.left,
       top: coords.top - box.top,
       bottom: coords.bottom - box.top,
+      nextRow,
       prevWidth: prev?.width ?? null,
       roomRight: content.right - Math.max(coords.left, rowEnd?.right ?? coords.left),
       blankLine: !line.text.trim(),

@@ -148,9 +148,13 @@ they would notice there, such as an empty chart or a decision pushed out of view
 save, and put a result on the page only once you have seen it. The user is waiting, so then
 serve the page and give them its URL before anything else you do to it: `leaf server start`
 checks the saved source and prints an error in it as `source_error`, and each later save
-reaches their open tab. A fix to wording or spacing needs no second check. Neither does a
-revision answering a user's message: go straight to the reply, which checks the saved source
-and refuses errors.
+reaches their open tab. A fix to wording or spacing needs no second check.
+
+A revision answering a user's message, on the page or in chat, changes what they asked for
+and gets one save. Then answer them: the save already shows in their tab, a reply refuses an
+error in it, and Leaf wakes you if something fails to draw. Look at the page first only
+where the change could break what they are looking at, such as a rebuilt chart or table, and
+only at their window's size.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone

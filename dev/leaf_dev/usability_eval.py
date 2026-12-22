@@ -336,7 +336,7 @@ def build_shared_source(run: Run, page: Path) -> None:
         "--package",
         "reading",
         "--package",
-        "./examples/command-hub.page",
+        "./tests/fixtures/pages/command-hub.page",
         str(page),
         check=True,
     )

@@ -36,7 +36,7 @@
       ],
       "status": [
         {
-          "text": "What they chose is in `detail`; an option's words are in `names`. Write what would come of it into the page, above the control, as your instructions say under “On leaf.page”."
+          "text": "What they chose is in `detail`; an option's words are in `names`. Before you end its task, write what would come of it into the page, above the control, as your instructions say under “On leaf.page”."
         },
         {
           "when": {

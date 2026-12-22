@@ -81,13 +81,14 @@ import {
   Cause,
   Effect,
   Equal,
+  FiberSet,
   Layer,
   Option,
   Scheduler,
   Stream,
 } from "/vendor/effect-ui.js";
 import { aborted } from "../base/abort.js";
-import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
+import { syncScheduler } from "../base/effect-runtime.js";
 import { getService } from "../base/document-context.js";
 import { readAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -641,6 +642,10 @@ export function createThreadRoutes(
       return { part: "thread", node };
     return replyIsEditing(readAtom, key) ? { part: "writing" } : null;
   };
+  // A passive move's route is no navigation: no newer one supersedes it, and the
+  // reading changing again, as its own record of the opening does, ends only the waits
+  // of the move that started it, not the route, which lands the user on its own intent.
+  const passive = new AbortController().signal;
   // A seat taking a thread draws it in a later task than the reading that gives it:
   // this waits while a seat takes the thread `id` and hasn't drawn it.
   const seatDraws = (id        , part                  ) =>
@@ -654,14 +659,14 @@ export function createThreadRoutes(
       ),
       (undrawn) => Effect.succeed(undrawn),
     );
-  // The same wait, for a route.
-  const seatDrawn = (id        , part                  ) =>
-    Effect.runPromise(
-      seatDraws(id, part).pipe(
-        Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
-        Effect.provideService(Scheduler.Scheduler, syncScheduler),
-      ),
-    );
+  // The same wait, for a route, which runs it in the routes' layer once it stands
+  // (`waits`); before then no seat draws a thread.
+  let runWait
+
+           = null;
+  const seatDrawn = async (id        , part                  ) => {
+    await runWait?.(seatDraws(id, part));
+  };
   // The user lands in the page's drawing of the thread on the part they stood on: on the
   // counterpart of the reply control (replies.js, `replyControlDestination`), else the
   // box or the thread, brought into view where `shows`.
@@ -711,7 +716,7 @@ export function createThreadRoutes(
       const intent = retainUserIntent();
       if (drawn.at === "primary") {
         if (on)
-          yield* Effect.promise((signal) =>
+          yield* Effect.promise(() =>
             route(
               drawn.id,
               {
@@ -721,7 +726,7 @@ export function createThreadRoutes(
                 intent,
                 reader: "primary",
               },
-              signal,
+              passive,
             ),
           );
         return;
@@ -760,11 +765,11 @@ export function createThreadRoutes(
   const goOn = (thread              , on        , seated         )       =>
     Effect.gen(function* () {
       if (on.part === "writing") {
-        yield* Effect.promise((signal) =>
+        yield* Effect.promise(() =>
           route(
             thread.id,
             { part: "reply", focus: false, travel: false, scroll: false },
-            signal,
+            passive,
           ),
         );
         return;
@@ -777,17 +782,18 @@ export function createThreadRoutes(
         yield* seatDraws(thread.id, on.part);
         yield* landIn(thread.id, on, true, intent);
       } else if (on.part === "reply")
-        yield* Effect.promise((signal) =>
-          goOnReplying(thread.id, intent, on.control, signal),
+        yield* Effect.promise(() =>
+          goOnReplying(thread.id, intent, on.control),
         );
       else
-        yield* Effect.promise((signal) =>
-          route(
+        yield* Effect.promise(() => {
+          opening.placeFirst(thread.id);
+          return route(
             thread.id,
             { part: "thread", reader: "page", travel: false, scroll: false, intent },
-            signal,
-          ),
-        );
+            passive,
+          );
+        });
     });
   // A user on a reply box, or its Send, whose thread a surface stopped drawing goes on
   // in that thread's reply box where it stands now, its margin card or the floating
@@ -801,7 +807,6 @@ export function createThreadRoutes(
     id        ,
     retained            ,
     control                                            ,
-    superseded             ,
   ) {
     const intent = restrictUserIntent(retained, () => {
       const thread = threadNamed(id, readAtom(threadStateAtom));
@@ -810,6 +815,7 @@ export function createThreadRoutes(
       );
     });
     if (!intent()) return null;
+    opening.placeFirst(id);
     const shown = await route(
       id,
       {
@@ -818,7 +824,7 @@ export function createThreadRoutes(
         travel: false,
         reader: opening.standingReader(id),
       },
-      superseded,
+      passive,
     );
     const thread = shown instanceof Element ? closestAcross(shown, THREAD) : null;
     if (!thread || focused(readAtom) !== shown || !intent()) return null;
@@ -1091,12 +1097,29 @@ export function createThreadRoutes(
     void openPageThread(thread.id, { part, intent, reader: "page" });
   }
 
+  // What runs a route's wait for a seat (`seatDrawn`), on the sync Scheduler as the
+  // passive moves do, for as long as the document's root stands.
+  const waits = Layer.effectDiscard(
+    Effect.gen(function* () {
+      runWait = yield* FiberSet.makeRuntimePromise                           ();
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          runWait = null;
+        }),
+      );
+    }),
+  ).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+
   return {
     openPageThread,
     showElement,
     moveThread,
-    // The passive moves and Go-to's way back to the last thread, for as long as the
-    // document's root stands.
-    layer: Layer.merge(passiveMoves, Layer.effectDiscard(registered(declareReturnKeys))),
+    // The passive moves, a route's waits and Go-to's way back to the last thread, for
+    // as long as the document's root stands.
+    layer: Layer.mergeAll(
+      passiveMoves,
+      waits,
+      Layer.effectDiscard(registered(declareReturnKeys)),
+    ),
   };
 }

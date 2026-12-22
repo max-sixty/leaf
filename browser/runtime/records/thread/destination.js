@@ -52,10 +52,10 @@
    One thread stands open at a time, since one opening names it: a card shows only the
    thread the reading puts in it, and the panel's view only the thread the reading puts
    in the primary, so a `t` walk doesn't leave the panel's thread open under a card. The
-   user chose this. The user's own navigation can hide the passage of the thread they
-   are leaving, as `t` to a thread in another tab does. Leaf places no thread in the
-   primary on the way: it stays where it was drawn until the navigation lands, or gives
-   up and leaves it the open thread (`travel`). The primary's view of a thread the reading moves to the page stands
+   user chose this. A navigation of the user's can hide the passage of the thread they
+   are leaving, as `t` to a thread in another tab does. Until it ends, Leaf places no
+   thread in the primary, and the one they are leaving stays where it was drawn
+   (`reportTravel`). The primary's view of a thread the reading moves to the page stands
    until the user has landed on the page's drawing of it (`handedOn`), so they
    are never left on nothing between the two, and the panel keeps the thread where the
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The

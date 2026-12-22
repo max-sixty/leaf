@@ -329,7 +329,7 @@ export const focusForNavigation: typeof focusDestination = (node, cause, options
 // closing a view the user stood in hands focus on, which the retained intent carries.
 // An empty scroll list preserves the reader's existing scroll, as a continuation
 // can request. Visibility conditions on a placement are read after cancellation.
-export async function arrive(
+async function arrive(
   resolve: () => Arrival | null | undefined,
   { intent, present = null, departure = null }: ArrivalOptions,
 ) {
@@ -420,14 +420,13 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
  *  primary reader's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
  *  a wait undoes no step already taken in the DOM, so only the latest navigation's
  *  intent may still commit a handover, focus or history step; it stands once the route
- *  has landed, for what the route hands on, until a newer navigation starts. The thread
- *  opening hears of each navigation while its route runs (`reportTravel`). Whether a
- *  navigation to a thread is still on its way
- *  there is whether its route still runs (`travellingTo`). A run starts its route at
- *  once, so a card a press opens draws in the press's own task (Effect 4.2.1,
- *  `FiberHandle.ts`, `run`: the fiber "runs synchronously until it suspends, yields, or
- *  completes", and replacing it "requests interruption of the previous fiber without
- *  waiting for its cleanup"). Rejected: one `mode: "switch"` Command, which starts the
+ *  has landed, for what the route hands on, until a newer navigation starts. While a
+ *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
+ *  (`reportTravel`), and a navigation to a thread is still on its way there
+ *  (`travellingTo`). A run starts its route at once, so a card a press opens draws in the
+ *  press's own task (Effect 4.2.1, `FiberHandle.ts`, `run`: the fiber "runs synchronously
+ *  until it suspends, yields, or completes", and replacing it "requests interruption of
+ *  the previous fiber without waiting for its cleanup"). Rejected: one `mode: "switch"` Command, which starts the
  *  new run only once the earlier runs' fibers "have exited, cleanup included"
  *  (`ui/Command.ts`, `Mode`), so the card would draw after the press's task. */
 export const navigations = Effect.gen(function* () {

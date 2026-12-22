@@ -20,6 +20,7 @@ from render_harness import (
     PANEL,
     comment_note,
     expect_design_mode,
+    field_press,
     leaf_page,
     margins_laid_out,
     open_page,
@@ -334,16 +335,12 @@ SEASONS_PAGE = leaf_page(
   </lf-tabs>""",
 )
 
-# The view drawing each thread in turn, as `card winter01`, or `none` between two.
-WATCH_THREAD_VIEWS = """() => {
-  const drawn = () => [...document.querySelectorAll(
-    '.lf-margin-preview .lf-page-thread, .lf-fp-view[data-lf-route="thread"]')]
-    .filter((view) => view.checkVisibility())
-    .map((view) => `${view.closest('.lf-margin-preview') ? 'card' : 'panel'} ${
-      view.dataset.lfThread}`).join(' + ') || 'none';
-  window.threadViews = [drawn()];
+# Each thread the floating panel's view draws, as it comes to draw it.
+WATCH_PANEL_THREADS = """() => {
+  window.panelThreads = [];
   new MutationObserver(() => {
-    if (drawn() !== threadViews.at(-1)) threadViews.push(drawn());
+    const drawn = document.querySelector('.lf-fp-view[data-lf-route="thread"]');
+    if (drawn) panelThreads.push(drawn.dataset.lfThread);
   }).observe(document, {subtree: true, childList: true, attributes: true});
 }"""
 
@@ -353,20 +350,17 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     request, serve, engine, subtests
 ):
     """Going from an open thread to a place in another tab hides the passage of the
-    thread the user leaves. Its card stands until the one they go to opens in its place,
-    or closes as they land where no thread is. The floating panel, which takes a thread
-    whose passage the page hides, never shows it on the way and never takes them back
-    to it."""
+    thread the user leaves, whose card stands until they land: on a thread, whose card
+    takes its place, or on a place with none. The floating panel, which takes a thread
+    whose passage the page hides, never draws it on the way, and the user lands where
+    they were going rather than back in the thread they left."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(
             SEASONS_PAGE,
             events=[
                 {
-                    **_comment_on(
-                        "summer-words",
-                        "See [winter](#thread=winter01), or [its times](#winter-head).",
-                    ),
+                    **_comment_on("summer-words", "Unlike [winter](#winter-head)."),
                     "id": "summer01",
                 },
                 {**_comment_on("winter-words"), "id": "winter01"},
@@ -377,54 +371,68 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
                     "parent": "winter01",
                     "revision": 1,
                     "text": "Which captain?",
+                    "question": True,
                 },
             ],
         ),
     )
+    page.evaluate(WATCH_PANEL_THREADS)
     card = page.locator(".lf-margin-preview")
-    thread = {
-        season: card.locator(f'.lf-page-thread[data-lf-thread="{season}01"]')
-        for season in ("summer", "winter")
+    summer, winter = (
+        card.locator(f'.lf-page-thread[data-lf-thread="{name}"]')
+        for name in ("summer01", "winter01")
+    )
+
+    def press(*keys):
+        for key in keys:
+            page.keyboard.press(key)
+
+    def press_next():
+        field_press(page).click()
+
+    def follow_the_heading():
+        summer.get_by_role("link", name="winter").focus()
+        press("Enter")
+
+    # Each way there, where it lands, and the threads `Shift+t` walks back over.
+    ways = {
+        "t": (lambda: press("t"), winter, [summer]),
+        "Shift+t": (lambda: press("Shift+t"), winter, [summer]),
+        "m": (lambda: press("m"), winter, [summer]),
+        "the Next press": (press_next, winter, [summer]),
+        "a link to the thread": (
+            lambda: page.evaluate("location.hash = '#thread=winter01'"),
+            winter,
+            [summer],
+        ),
+        "a link to a heading": (
+            follow_the_heading,
+            page.locator("#winter-head"),
+            [summer],
+        ),
+        "m to a question": (
+            lambda: press("Shift+m"),
+            page.locator("#boat"),
+            [winter, summer],
+        ),
+        "m to a question, from the page": (
+            lambda: press("g", "p", "Shift+m"),
+            page.locator("#boat"),
+            [winter, summer],
+        ),
     }
-
-    def follow(name):
-        link = thread["summer"].get_by_role("link", name=name)
-        link.focus()
-        link.press("Enter")
-
-    def views():
-        return page.evaluate("threadViews")
-
-    routes = {
-        "t": lambda: page.keyboard.press("t"),
-        "m": lambda: page.keyboard.press("m"),
-        "a thread link": lambda: follow("winter"),
-    }
-    page.keyboard.press("t")
-    for name, go in routes.items():
-        with subtests.test(route=name):
-            expect(thread["summer"]).to_be_focused()
-            page.evaluate(WATCH_THREAD_VIEWS)
+    press("t")
+    for way, (go, landing, back) in ways.items():
+        with subtests.test(way=way):
+            expect(summer).to_be_focused()
             go()
-            expect(thread["winter"]).to_be_focused()
-            expect(page.locator("#winter-words")).to_be_visible()
-            page.keyboard.press("Shift+t")
-            expect(thread["summer"]).to_be_focused()
-            assert views() == ["card summer01", "card winter01", "card summer01"]
-    for name, go, place in (
-        ("a link to a heading", lambda: follow("its times"), "#winter-head"),
-        ("m to a question", lambda: page.keyboard.press("Shift+m"), "#boat"),
-    ):
-        with subtests.test(route=name):
-            page.evaluate(WATCH_THREAD_VIEWS)
-            go()
-            expect(page.locator(place)).to_be_focused()
-            expect(card).to_be_hidden()
-            assert views() == ["card summer01", "none"]
-            page.keyboard.press("Shift+t")
-            if name == "m to a question":
-                continue
-            expect(thread["summer"]).to_be_focused()
+            expect(landing).to_be_focused()
+            expect(landing).to_be_in_viewport()
+            expect(summer).to_be_hidden()
+            assert page.evaluate("panelThreads") == []
+            for thread in back:
+                press("Shift+t")
+                expect(thread).to_be_focused()
 
 
 LONG_STRIP_PAGE = leaf_page(

@@ -2198,7 +2198,7 @@ function pathParts(h   , path        ) {
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
       : null,
     parent !== undefined ? slash() : null,
-    h.span.class("lf-diff-base").children(base),
+    h.span.class("lf-diff-base").children(h.bdi.attr("dir", "ltr").children(base)),
   ];
 }
 

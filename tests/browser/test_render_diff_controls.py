@@ -611,7 +611,7 @@ PATH_PARTS = """head => {
 def test_a_phone_tells_closed_files_apart_by_their_whole_paths(browser, serve):
     """Files whose long names differ only at the end are told apart in the list, since a
     closed file's row wraps to hold its whole path. Opened, the row pins over its lines
-    and is one line again."""
+    and is one line again, which keeps the name's end."""
     folder = "src/commands/picker/snapshots"
     paths = [
         f"{folder}/wt__commands__picker__items__tests__{case}.snap"
@@ -641,6 +641,15 @@ def test_a_phone_tells_closed_files_apart_by_their_whole_paths(browser, serve):
     heads.first.click()
     expect(page.locator("#patch details").first).to_have_attribute("open", "")
     assert heads.first.bounding_box()["height"] < closed
+    ends = heads.first.locator(".lf-diff-base").evaluate(
+        """base => {
+          const words = new Range();
+          words.selectNodeContents(base);
+          const [ink, box] = [words, base].map(at => at.getBoundingClientRect());
+          return {cut: ink.left < box.left - 1, end: ink.right <= box.right + 1};
+        }"""
+    )
+    assert ends == {"cut": True, "end": True}
 
 
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):

@@ -542,14 +542,10 @@ export function createMarginCard({
   const landing = createStateAtom<string | null>(null);
   // Whether a route's show is under way, which the margin's pass leaves alone.
   const preparing = createStateAtom(false);
-  // What the card's placement answers: a route opening a thread in it (`show`), the
-  // margin keeping its place on a row it drew anew (`setIntent`), the margin's layout
-  // moving its rows, the room the chrome leaves it changing, its reply changing, or
-  // the off-flow judge measuring it after it resized. The card places for one at once,
-  // in the next frame (`CardMount`), or by the next placement it begins anyway, as
-  // the draw that changes what it shows or the judge's own measure begins one. Each
-  // ask is a request of its own, though it asks for the thread the card already
-  // stands for.
+  // A request the card's placement answers (`ask`), each its own though it asks for
+  // the thread the card already stands for: placed at once, in the next frame
+  // (`CardMount`), or by the next placement the card begins anyway, as the draw that
+  // changes what it shows begins one.
   type PlaceRequest = { readonly when: "now" | "frame" | "next" };
   const requested = createStateAtom<PlaceRequest>({ when: "next" });
   const ask = (when: PlaceRequest["when"]) => {
@@ -1096,8 +1092,7 @@ export function createMarginCard({
                 const { entry } = shown;
                 const thread = shown.item.thread;
                 const run = driver.begin();
-                // The request this placement answers, the latest as it begins: a later
-                // one begins a placement of its own, unless it waits for a frame.
+                // The request this placement answers: the latest as it begins.
                 const request = requested.peek();
                 let reading: Reading | null = null;
                 const stillCurrent = () =>

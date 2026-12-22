@@ -152,8 +152,7 @@
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
    card here tells it it stands each time a placement lands (`FloatingThread`,
-   `placements`), and the card
-   asks this one, as it decides whether news waits, whether growth at the thread's end
+   `placement`), and the card asks this one, as it decides whether news waits, whether growth at the thread's end
    moves what the user is on (`FloatingThread`, `endNewsMoves`). Landing, Send and stepping may move the reading;
    keepThreadLanding retains their destination through fitting until a newer reading
    gesture or an answer ends that authority. Size is fitted before paint, so a sent reply
@@ -202,6 +201,7 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
+import { until } from "../../panel/panel-nodes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -256,7 +256,7 @@ import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
 import { MarginChrome } from "../margin-chrome.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 
 import {
   resolveCard,
@@ -509,7 +509,6 @@ export function createMarginCard({
   });
   const placedAtom = Atom.make((get) => placed(get));
   const placedNow = () => readAtom(placedAtom);
-  const placedKey = Atom.make((get) => get(placedAtom)?.threadKey ?? null);
   // Whether the card stands clear of the room it is placed in, as its placement last
   // found it (`CardMount`).
   const cardAway = createStateAtom(false);
@@ -541,49 +540,41 @@ export function createMarginCard({
 
            (null);
   const landing = createStateAtom               (null);
-  // Where the card's placement last stood it, for the thread it draws, and on which
-  // side, which its thread asks as it decides whether news at its end waits
-  // (`endNewsMoves`).
-  const standsAt = createStateAtom                                    (null, {
-    equals: sameFields,
-  });
-  // The route waiting for the card to stand for a thread (`landed`), told once it
-  // stands there or once the reading puts another thread or none in the card.
-  let pending                                                           = null;
-  const settle = (key               , stood         ) => {
-    if (!pending || (stood ? pending.key !== key : pending.key === key)) return;
-    pending.resolve(stood);
-    pending = null;
-  };
-  const landed = (key        ) => {
-    if (pending?.key === key) return pending.promise;
-    settle(key, false);
-    pending = { ...Promise.withResolvers         (), key };
-    return pending.promise;
-  };
   // Whether a route's show is under way, which the margin's pass leaves alone.
   const preparing = createStateAtom(false);
-  // The margin or the page asks the card to place again: now, as the margin's layout
-  // moved its rows or its pass kept the card's place on a row it drew anew, or in the
-  // next frame, as the room the chrome leaves it changed (`CardMount`).
-  let asked                                  = null;
-  const ask = (now         ) => asked?.(now);
-  // Tells the open card's thread that a placement of the card has landed (card.ts,
-  // `FloatingThread`, `placements`).
-  let stood                      = null;
-  const placements = Stream.callback      ((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const tell = () => Queue.offerUnsafe(queue, undefined);
-        stood = tell;
-        return tell;
-      }),
-      (tell) =>
-        Effect.sync(() => {
-          if (stood === tell) stood = null;
-        }),
-    ).pipe(Effect.asVoid),
-  );
+  // A request the card's placement answers (`ask`), each its own though it asks for
+  // the thread the card already stands for: placed at once, in the next frame
+  // (`CardMount`), or by the next placement the card begins anyway, as the draw that
+  // changes what it shows begins one.
+
+  const requested = createStateAtom              ({ when: "next" });
+  const ask = (when                      ) => {
+    const request               = { when };
+    requested.set(request);
+    return request;
+  };
+  // The card's placement as it last landed (`CardMount`): the request it answers, the
+  // latest as it began, the thread it stands for and on which side; none while the
+  // card stands for no thread. Each landing is a value of its own, which the card's
+  // thread takes as the card standing at its size (card.ts, `FloatingThread`) and asks
+  // as it decides whether news at its end waits (`endNewsMoves`).
+  const landed = createStateAtom
+
+
+
+           (null);
+  // Whether the card stands for `key` by a placement that answers `request` or the
+  // request that replaced it, as a route and the off-flow judge wait for: false once
+  // the reading puts another thread or none in the card.
+  const answered = (request              , key        ) =>
+    until((get) => {
+      if (get(placedAtom)?.threadKey !== key) return false;
+      const stood = get(landed.atom);
+      return stood?.key === key &&
+        (stood.request === request || stood.request === get(requested.atom))
+        ? true
+        : null;
+    });
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
@@ -660,7 +651,7 @@ export function createMarginCard({
   function endNewsMoves() {
     const card = cardElement();
     const shown = shownNow();
-    const standing = standsAt.peek();
+    const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
     const { line } = keptLine(card, standing.side);
     const focusedNode = focused(readAtom);
@@ -729,10 +720,11 @@ export function createMarginCard({
   // it across the threads it draws and stops once it has faded out (`fading`); a
   // thread of its own starts a session afresh (`PlacementSession`), and a row or an
   // opener of its own forgets the side it stood on. Size is fitted before paint, after
-  // the draw that changed what the card shows commits, as its args reach it. The
-  // margin's layout and the page's geometry ask it to place again (`asked`), and so
-  // do its face resizing, the user moving into or out of its reply and typing there,
-  // and its grip.
+  // the draw that changed what the card shows commits, as its args reach it. Routes,
+  // the margin's layout and the page's geometry ask it to place again (`requested`),
+  // and so do its face resizing, the user moving into or out of its reply and typing
+  // there, and its grip. Each landing reports the card's placement, with the request
+  // it answers (`landed`).
   const PlaceArgs = Schema.Struct({
     thread: Schema.NullOr(Schema.String),
     entry: Schema.NullOr(Schema.String),
@@ -967,7 +959,7 @@ export function createMarginCard({
                 carryPlaced?.();
                 const active = session;
                 session = null;
-                standsAt.set(null);
+                landed.set(null);
                 if (!active) return;
                 cancelRender(active.positionFrame);
                 driver.supersede();
@@ -1099,11 +1091,13 @@ export function createMarginCard({
                 active.opener = control;
                 const { entry } = shown;
                 const thread = shown.item.thread;
-                const placement = driver.begin();
+                const run = driver.begin();
+                // The request this placement answers: the latest as it begins.
+                const request = requested.peek();
                 let reading                 = null;
                 const stillCurrent = () =>
                   session === active &&
-                  driver.current(placement) &&
+                  driver.current(run) &&
                   Boolean(openerControl(readAtom));
                 const { element, place } = threadCardPlace(entry, thread, control);
                 const watch = (ui                                        ) =>
@@ -1289,10 +1283,6 @@ export function createMarginCard({
                     if (!position || !stillCurrent()) return;
                     active.arriving = false;
                     if (held.peek()?.key === active.threadKey) held.set(null);
-                    // The card's thread fits its answer to where it now stands, every
-                    // placement, since the card's content may have changed with the draw
-                    // before it.
-                    stood?.();
                     const { scale } = active.side.landed(position);
                     const anew = !active.followed;
                     if (anew) active.followed = true;
@@ -1321,8 +1311,10 @@ export function createMarginCard({
                     cardAway.set(
                       box.bottom <= boundary.top || box.top >= boundary.bottom,
                     );
-                    standsAt.set({ key: active.threadKey, side });
-                    settle(active.threadKey, true);
+                    // The card stands: its thread fits its answer to where it now stands,
+                    // every placement, in this task, since the card's content may have
+                    // changed with the draw before it (card.ts, `FloatingThread`).
+                    landed.set({ request, key: active.threadKey, side });
                   })
                   .catch((error) => {
                     if (stillCurrent()) close();
@@ -1346,10 +1338,7 @@ export function createMarginCard({
                 }
                 const intent = ownPlace();
                 if (!intent) return;
-                if (session?.threadKey !== thread) {
-                  settle(thread, false);
-                  start(thread, intent);
-                }
+                if (session?.threadKey !== thread) start(thread, intent);
                 const active = session ;
                 // A margin move that lands on the card puts the user on its thread once the
                 // card draws it (`setIntent`, `land`); one the card draws another thread
@@ -1422,8 +1411,12 @@ export function createMarginCard({
                     standing: () => {
                       const active = session;
                       if (!active || card.hasAttribute("data-lf-carried")) return null;
-                      if (driver.resized())
-                        return placeNow(active) ? landed(active.threadKey) : null;
+                      if (driver.resized()) {
+                        const request = ask("next");
+                        return placeNow(active)
+                          ? answered(request, active.threadKey)
+                          : null;
+                      }
                       // Tab can finish a walk and enter its card in one task.
                       // The CSS anchor follows the passage at the next layout.
                       return scrollDrawn()?.then(() => session === active) ?? null;
@@ -1443,7 +1436,6 @@ export function createMarginCard({
                     card.removeEventListener("input", typed);
                     faceSizes.disconnect();
                     carry.stop();
-                    settle(null, false);
                     retire();
                     clearMotion();
                     driver.stop();
@@ -1451,31 +1443,18 @@ export function createMarginCard({
                 }),
                 (stop) => Effect.sync(stop),
               );
-              yield* Effect.acquireRelease(
-                Effect.sync(() => {
-                  const ask = (now         ) => {
-                    if (!now) return schedule();
-                    if (session) placeNow(session);
-                  };
-                  asked = ask;
-                  return ask;
+              // Each request the card is asked, in the task it is asked in (`ask`).
+              yield* registered(() =>
+                registry.subscribe(requested.atom, ({ when }) => {
+                  if (when === "frame") schedule();
+                  else if (when === "now" && session) placeNow(session);
                 }),
-                (ask) =>
-                  Effect.sync(() => {
-                    if (asked === ask) asked = null;
-                  }),
               );
               yield* Stream.runForEach(changes, (args) =>
                 Effect.sync(() => {
                   fadeOut(args.fading);
                   follow(args);
                 }),
-              ).pipe(Effect.forkScoped);
-              // A route waiting for the card to stand for a thread the reading no longer puts
-              // in the card is told it never will (`landed`).
-              yield* Stream.runForEach(
-                AtomRegistry.toStream(registry, placedKey),
-                (key) => Effect.sync(() => settle(key, false)),
               ).pipe(Effect.forkScoped);
             }),
           ),
@@ -1511,7 +1490,7 @@ export function createMarginCard({
         return;
       // The card places again in the next frame (`CardMount`).
       case "reply":
-        ask(false);
+        ask("frame");
         return;
     }
   }
@@ -1704,7 +1683,7 @@ export function createMarginCard({
       Component.provide(
         MarginChromeView,
         Layer.merge(
-          Layer.succeed(FloatingThread, { endNewsMoves, placements }),
+          Layer.succeed(FloatingThread, { endNewsMoves, placement: landed.atom }),
           follows,
         ),
       ),
@@ -1760,6 +1739,11 @@ export function createMarginCard({
     };
     if (sameThread) holdReading(selectedKey);
     else held.set(null);
+    // The route's own request, asked before the draw that changes what the card shows,
+    // which places the card for it; a card staying at its row places at once, once the
+    // margin has readied its control (below).
+    const stays = sameThread && prevIntent?.entryKey === entry.key;
+    const request = stays ? null : ask("next");
     preparing.set(true);
     let preparedControl                ;
     try {
@@ -1781,13 +1765,11 @@ export function createMarginCard({
       liveControl.checkVisibility()
     )
       focusDestination(liveControl, "return");
-    // The card stands once its placement has stood it beside its row, which may be a
-    // row the margin has yet to draw (`CardMount`); a thread the reading doesn't put in
-    // the card never stands there.
+    // The card stands once a placement for the route's request has stood it beside its
+    // row, which may be a row the margin has yet to draw (`CardMount`); a thread the
+    // reading doesn't put in the card never stands there.
     if (placedNow()?.threadKey !== selectedKey) return Promise.resolve(false);
-    const stands = landed(selectedKey);
-    if (sameThread && prevIntent?.entryKey === entry.key) ask(true);
-    return stands;
+    return answered(request ?? ask("now"), selectedKey);
   }
 
   // The transcript's scroll as a route moves the card's place, which the next fit holds
@@ -1810,7 +1792,7 @@ export function createMarginCard({
     cardPlace.set({ place: next, leaving: null });
     // A thread or a row of its own places as its draw commits (`CardMount`).
     if (before?.threadKey === next.threadKey && before.entryKey === next.entryKey)
-      ask(true);
+      ask("now");
   }
 
   // The card closing lets the thread it shows go (records/thread/destination.js,
@@ -1881,8 +1863,8 @@ export function createMarginCard({
     setIntent,
     close,
     yieldPlace,
-    place: () => ask(true),
-    schedulePosition: () => ask(false),
+    place: () => ask("now"),
+    schedulePosition: () => ask("frame"),
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector             (".lf-page-thread") ?? null,

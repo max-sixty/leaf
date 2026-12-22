@@ -618,6 +618,21 @@
       [data-lf-reading-role="pane"]:not([data-lf-generated]) > :not(header, footer) {
         overscroll-behavior: contain;
       }
+      /* Panes a page stacks share the window's height, so one can be shorter than its
+       * footer. Its body then keeps one line in view, to read by scrolling, and the pane
+       * scrolls to the footer's end. An empty box in the body's cell holds the line: a
+       * least height on the body would stretch a small drawing, and one on the row would
+       * let a body whose page gives it a larger one run over the footer. One line,
+       * because CSS can't cap the height at what the body holds, and more would push the
+       * footer of a pane that just fits its one line out of view. */
+      [data-lf-reading-role="pane"]:not([data-lf-generated]):has(> footer) {
+        overflow: hidden auto;
+        &::before {
+          content: "";
+          grid-area: 2 / 1;
+          block-size: calc(1lh + 2 * var(--lf-pane-inset));
+        }
+      }
       /* A named group told it has a definite height, as a question that is the workspace's
        * body is, tells its children, and a child claims a share of what the others leave
        * by passing the height on to its own parts (`--lf-full-height: inherit`). Other

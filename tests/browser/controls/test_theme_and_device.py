@@ -1075,3 +1075,34 @@ RESET = (
     " button, input { background: transparent; border-radius: 0; font: inherit;"
     " color: inherit; } }"
 )
+
+
+def test_a_finger_opens_an_authored_disclosure_by_its_edge(webkit_browser, serve):
+    """A disclosure the page's author wrote takes a finger's press anywhere in a finger's
+    height, its words in the middle of it, and one below another takes its own."""
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Disclosures",
+                """<h1>Disclosures</h1>
+<details id="first"><summary>What the log says</summary><p>Nothing.</p></details>
+<details id="second"><summary>What the drawing says</summary><p>Little.</p></details>""",
+            )
+        ),
+        context=context,
+    )
+    for name, edge in (("second", 20), ("first", -20)):
+        words = page.locator(f"#{name} > summary").evaluate(
+            """summary => {
+              const range = document.createRange();
+              range.selectNodeContents(summary);
+              const {x, y, height} = range.getBoundingClientRect();
+              return {x, middle: y + height / 2};
+            }"""
+        )
+        page.touchscreen.tap(words["x"] + 20, words["middle"] + edge)
+        expect(page.locator(f"#{name}")).to_have_attribute("open", "")

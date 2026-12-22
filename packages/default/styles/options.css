@@ -120,6 +120,9 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
   & > lf-option:is([selected], :hover) {
     z-index: 1;
   }
+  & > :is(lf-option, [part~="another"]):focus-within {
+    z-index: 2;
+  }
 }
 
 /* The name, and the case under it. The title's own margin, and that of a paragraph
@@ -152,8 +155,7 @@ lf-option[label] {
  * they compare stands in one column. Tags opening a card laid `across`
  * still float, since a line above the name would set it lower than its neighbours'. */
 lf-option > .lf-tag {
-  margin-block: 0 2px;
-  margin-inline: 0 6px;
+  margin-inline-end: 6px;
 }
 lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   float: inline-end;

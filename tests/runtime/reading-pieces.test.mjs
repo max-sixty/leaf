@@ -871,6 +871,7 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
     "prose before",
   ];
   trackQuotes(quotes);
+  drainReading();
   for (const quote of quotes.slice(0, 40))
     assert.ok(findQuote(pageText(notes), quote, {}).length);
   findQuote(pageText(document.getElementById("m")), "Other notes", {});

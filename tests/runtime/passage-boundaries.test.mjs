@@ -26,7 +26,6 @@ import { registry } from "/runtime/state/registry.js";
 import {
   blockAt,
   elementReading,
-  findEach,
   findQuote,
   named,
   pageText,
@@ -916,80 +915,6 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
   assert.ok(answer("beta gamma") && answer("mu nu xi"));
   told.close();
   trackQuotes([]);
-});
-
-// The margin keys each passage by how many copies of its words stand before it, and finds
-// every copy of every passage's words in a block by one pass over it: overlapping copies
-// included, and strings that start alike for longer than their first hash told apart.
-test("one pass over a text finds every place each string starts", () => {
-  const long = "Row of the table that starts alike: ";
-  const text = `aaaa ab aab ${long}one; ${long}two; 😀a😀a`;
-  const found = findEach(text, [
-    "aa",
-    "ab",
-    `${long}two`,
-    `${long}one`,
-    "😀a",
-    "zz",
-    "",
-  ]);
-  const expected = (/** @type {string} */ string) => {
-    const places = [];
-    for (
-      let at = string ? text.indexOf(string) : -1;
-      at !== -1;
-      at = text.indexOf(string, at + 1)
-    )
-      places.push(at);
-    return places;
-  };
-  for (const [string, places] of found)
-    assert.deepEqual(places, expected(string), string);
-  assert.deepEqual(found.get("aa"), [0, 1, 2, 8]);
-});
-
-// Strings that share a long start, as quotes of a list's rows do, whether they share a
-// length or come in as many lengths as there are strings, are found by one pass over the
-// text whose work grows with the text and the strings' total length, not with how many
-// strings start alike: each step of the pass is a lookup or two of the automaton's
-// transitions, counted here.
-test("strings sharing a long start cost the text and their own length", () => {
-  const shared = "Row of a long list that every quote here starts with alike, ".repeat(
-    5,
-  );
-  const shapes = {
-    "one length": Array.from(
-      { length: 400 },
-      (_, n) => `${shared}${String(n).padStart(3, "0")}`,
-    ),
-    "a length each": Array.from(
-      { length: 400 },
-      (_, n) => `${"x".repeat(16 + n)}${String(n).padStart(4, "0")}!`,
-    ),
-  };
-  const get = Map.prototype.get;
-  for (const [shape, strings] of Object.entries(shapes)) {
-    const text = strings.join(" ");
-    let lookups = 0;
-    Map.prototype.get = function (key) {
-      lookups += 1;
-      return get.call(this, key);
-    };
-    /** @type {Map<string, number[]>} */
-    let found;
-    try {
-      found = findEach(text, strings);
-    } finally {
-      Map.prototype.get = get;
-    }
-    assert.deepEqual(
-      strings.map((string) => found.get(string)),
-      strings.map((string) => [text.indexOf(string)]),
-      shape,
-    );
-    const letters = strings.reduce((sum, string) => sum + string.length, 0);
-    assert.ok(lookups <= 4 * (text.length + letters), `${shape}: ${lookups} lookups`);
-  }
 });
 
 // A repeated quote's copies are told apart by the words beside them, so a change there is

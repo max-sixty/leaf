@@ -15,11 +15,12 @@ from interact_support import (
     COMPOSITE_TIMEOUT,
     EVERY_TURN_DEPENDENCIES,
     PLUGIN_ROOT,
-    READING_DEPENDENCIES,
     STATED_TIMEOUT,
+    activity_reading,
     append_carried_log_record,
     append_command,
     claim_page,
+    command_notes,
     fresh_imports,
     leaf_main,
     record_claim,
@@ -30,6 +31,7 @@ from interact_support import (
     wait_for,
 )
 
+from leaf.agents import wake as wake_model
 from leaf.base import harness as harness_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -206,8 +208,8 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
 
 
 def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
-    """Claude Code's background Stop registration runs the watch on a payload Leaf's
-    hooks module passed on, and its exit 2 with stderr is the whole wake. Driven the
+    """Claude Code's background Stop registration runs the watch while Leaf's hooks
+    module delivers, and its exit 2 with stderr is the whole wake. Driven the
     way Claude Code drives it, through a shell with the payload on stdin, because the
     wiring (the watch supervisor, uv, the exit status it passes through) is the
     subject."""
@@ -220,16 +222,10 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
 
-    def run(env, marked=True):
+    def run(env):
         return subprocess.run(
             ["sh", "-c", command],
-            input=json.dumps(
-                {
-                    "hook_event_name": "Stop",
-                    "session_id": "s1",
-                    **({"leaf_module": True} if marked else {}),
-                }
-            ),
+            input=json.dumps({"hook_event_name": "Stop", "session_id": "s1"}),
             env=env,
             capture_output=True,
             text=True,
@@ -242,9 +238,11 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert woke.stderr.startswith(f"{claimed} has new input")
 
     # Where Claude Code didn't load the module, or the module paused its launches,
-    # nothing marks the payload, and the watch stands down.
-    unmarked = run(env, marked=False)
-    assert (unmarked.returncode, unmarked.stdout, unmarked.stderr) == (0, "", "")
+    # nothing says that it delivers, and the watch stands down, as it does in a session
+    # started inside one whose module does.
+    for delivers in ("", "another process"):
+        down = run(env | {"LEAF_DELIVERS": delivers})
+        assert (down.returncode, down.stdout, down.stderr) == (0, "", "")
 
     # uv and Python spend exit 2 on startup failures too. Report the error as a
     # nonblocking failure, distinct from the successful delivery wake.
@@ -268,6 +266,63 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     # An install Claude Code deleted under a running session wakes nothing.
     gone = run(env | {"CLAUDE_PLUGIN_ROOT": str(tmp_path / "deleted")})
     assert (gone.returncode, gone.stdout, gone.stderr) == (0, "", "")
+
+
+def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
+    page_dir, monkeypatch
+):
+    """Where Leaf's hooks module isn't running in the session, only a `leaf wait` the
+    agent runs brings it a comment, so taking a page says so, and so does the message
+    that wakes it for one. The page tells the user that comments don't reach the agent,
+    until the agent waits for them. Where the module delivers, none of them does."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-silent")
+    monkeypatch.delenv("LEAF_DELIVERS")
+
+    def noted():
+        return [note.code for note in command_notes("page", "claim", str(page_dir))]
+
+    assert noted() == ["hooks-silent"]
+    monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
+    assert noted() == []
+    serving(page_dir, 1)
+    asked = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "hi"}
+    )
+
+    def woken_with() -> str:
+        with transaction_model.PageTransaction(page_dir) as page:
+            return wake_model.input_line(page, [asked])
+
+    assert activity_reading(page_dir)["intervention"] == "relay"
+    assert f"`leaf wait {page_dir}` hands you" in woken_with()
+    sessions_model.record_hook_seen("cc-silent")
+    assert activity_reading(page_dir)["intervention"] is None
+    assert "arrives with this message" in woken_with()
+
+
+def test_a_compaction_tells_the_agent_what_to_reread(claimed):
+    """Claude Code's guard keeps a compaction from a user's hooks module, so a command
+    hook tells the agent holding a page which of Leaf's instructions it lost."""
+    [registration] = _registrations("claude-code")["SessionStart"]
+    assert registration["matcher"] == "compact"
+    ran = subprocess.run(
+        ["sh", "-c", _registered_hook_command("claude-code", "SessionStart")],
+        input=json.dumps(
+            {
+                "hook_event_name": "SessionStart",
+                "source": "compact",
+                "session_id": "s1",
+            }
+        ),
+        env=os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)},
+        capture_output=True,
+        text=True,
+        timeout=COMPOSITE_TIMEOUT,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stderr
+    told = json.loads(ran.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert str(claimed) in told and "reread" in told
 
 
 def test_cancelling_the_background_registration_never_wakes_the_session(
@@ -296,12 +351,12 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     ready = tmp_path / "ready"
     watching = spawn(
         [sys.executable, str(supervisor), str(ready)],
+        env=os.environ | {"LEAF_DELIVERS": "1", "CLAUDE_PID": "1"},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
-    watching.stdin.write(json.dumps({"leaf_module": True}))
     watching.stdin.close()
     watching.stdin = None
     wait_for(ready.exists, bool, failure="the child watch never started")
@@ -725,7 +780,7 @@ UNASKED = ("leaf.pages.render_check.page_code", "leaf.agents.codex")
 @pytest.mark.parametrize(
     ("process", "listed"),
     [
-        pytest.param("Stop", READING_DEPENDENCIES, id="stop"),
+        pytest.param("Stop", EVERY_TURN_DEPENDENCIES, id="stop"),
         pytest.param("UserPromptSubmit", ADMITTING_DEPENDENCIES, id="prompt"),
         pytest.param("thread reply", ADMITTING_DEPENDENCIES, id="reply"),
     ],
@@ -734,9 +789,8 @@ def test_a_session_holding_a_page_loads_only_the_dependencies_each_step_uses(
     claimed, process, listed
 ):
     """A session holding a page starts Leaf at each step of every turn, and each
-    process pays at every start for what it imports. A Stop hook with nothing to hand
-    over reads the page in its layer's vocabulary, which is merged and stamped but
-    not validated (`layer-registry.md`), so it loads no schema validator. A prompt
+    process pays at every start for what it imports. A Stop hook only closes the turn,
+    so it folds no page and loads no schema validator. A prompt
     hook delivering the user's comment, and the agent's reply, load the validator to
     match handling clauses and to admit the event, and neither loads the page's
     source checks, the server or the file watcher. None of them asks Codex anything
@@ -748,11 +802,7 @@ def test_a_session_holding_a_page_loads_only_the_dependencies_each_step_uses(
     payload = {"hook_event_name": process, "session_id": "s1", "prompt_id": "p1"}
     if process == "Stop":
         _, imported = fresh_imports(leaf_main(*hook, stdin=json.dumps(payload)))
-        # The work fold loads inside `presence.read_work`, so only a read of the
-        # page's work imports it there.
-        assert imported.get("leaf.records.work_state", "").startswith(
-            "leaf/agents/presence.py:"
-        ), "the hook read no page"
+        assert "leaf.records.work_state" not in imported
     else:
         asked = append_command(
             claimed,

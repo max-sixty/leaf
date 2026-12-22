@@ -25,7 +25,9 @@
 // `leaf hook --fork` the module runs prints its payload as `{"report"}`, and each
 // `$.command.run` its input as `{"command": <input>}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
-// with the input it reached, and prints `{"event", "result"}` once they resolve. A
+// with the input it reached, and prints `{"event", "result"}` once they resolve. An
+// `e` that is a list runs the event for each side by side, as Claude Code runs the
+// calls of one response, and `result` lists theirs. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
 // it does without waiting on anything outside. A line `{"cancel": true}`, read even
 // while an event runs, cancels the events running, as Escape cancels a prompt's
@@ -161,6 +163,7 @@ const $ = {
   plugin: { name: "leaf", root: options.pluginRoot ?? ROOT },
   session: {
     id: async () => session,
+    cwd: async () => options.cwd ?? process.cwd(),
     info: async () => ({
       transcriptPath: "",
       ...(options.promptId === undefined ? {} : { promptId: options.promptId }),
@@ -422,7 +425,7 @@ for await (const line of lines) {
         }
       : async (input) => input,
   );
-  let result = chain(e);
+  let result = Array.isArray(e) ? Promise.all(e.map(chain)) : chain(e);
   if (streams) {
     let step;
     do step = await result.next();

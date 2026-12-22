@@ -41,12 +41,13 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 ### Stop hook
 
-- **Hook events**: `Stop`, `agent_before_settle` (Pi).
+- **Hook events**: `Stop` on Codex and Antigravity, `agent_before_settle` (Pi). Claude
+  Code's only closes the turn.
 - **Carries**: Continuation remedies for updates owed an answer, due own tasks,
   unready or unwritable page findings, or unwatched pages; pointer reminders for
   already-acknowledged updates still owed an answer; and inline or pointer delivery whenever
-  `Harness.watches_between_turns()` is false (including Codex even with an
-  active adapter, Antigravity, and `--print` sessions; see
+  `Harness.watches_between_turns()` is false (Codex even with an
+  active adapter, Antigravity, and Pi's `--print` sessions; see
   `src/leaf/session-lifetime.md`).
 - **Bounds and unbounded edges**: `Harness.hook_context_bytes` and
   `CONFIRM_WITHIN` apply when a delivery batch is offered (`src/leaf/session-lifetime.md`

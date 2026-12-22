@@ -10,9 +10,10 @@ calls in here for pages the session owns and for a prompt that could not serve o
 of its pages again (`reconnect`).
 
 Claude Code runs the prompt hook as every turn begins, including a turn opened by a
-background task's end, and adds its output to the turn's context; the Stop hook's
-output continues the turn (`Harness.hook_context`). Leaf's Pi extension
-(`hooks/pi.ts`) calls both hooks and commits their output to the session.
+background task's end, and adds its output to the turn's context
+(`Harness.hook_context`). Its Stop hook only closes the turn (`hooks.py`). Leaf's Pi
+extension (`hooks/pi.ts`) calls both hooks and commits their output to the session, and
+a Stop hook's output continues the turn there, as on Codex and Antigravity.
 
 The Stop hook continues the turn for a page with no running watcher that has
 input pending or isn't a developer preview, and, where no watch follows the turn
@@ -23,17 +24,17 @@ an item the agent marked running, it asks what carries the item past the turn, o
 settle it (`activity.marked_running`, `delivery.reminded`). A repeated Stop
 (`stop_hook_active`) continues only for a newly delivered update that owes an
 answer. Where a watch follows the turn, the turn ends on the answer it wrote rather
-than on one more message about the update it owes, which Claude Code's focus view
-would show in its place; the watch wakes a turn of its own for each, once since the
+than on one more message about the update it owes; the watch wakes a turn of its own
+for each, once since the
 item last moved (`wake.left_owed`). Each prompt lists the items the agent has
 marked running, with how long each has stood, which spends no check.
 
 Where a watch between turns (`Harness.watches_between_turns`) follows the session,
 Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
 prompt hook does. Continuing the turn for the input would have the agent write one
-more message, and a harness that shows each turn's final message alone, as Claude
-Code's focus view does, would show that reply in place of the answer the turn had
-written. Under plain `--print`, or a Codex task that waits with `leaf wait`, nothing
+more message, and a harness that shows each turn's final message alone would show that
+reply in place of the answer the turn had
+written. Under Pi's `--print`, or a Codex task that waits with `leaf wait`, nothing
 opens that turn, so Stop hands the input into the turn it continues. Codex's queue
 adapter would open one on a pointer Codex shows as the user's own message, which is
 noisier than the extra message, so Stop hands the input in there too.
@@ -66,10 +67,12 @@ hands nothing from that page until the pointer's input is confirmed; the page's 
 input follows at the boundary after confirmation. Stop and a prompt that opens the turn
 again hand unconfirmed input over again, as they do input Escape dropped.
 
-Claude Code waits for its tool-boundary hook before every model call, and nearly
+A harness waits for its tool-boundary hook before every model call, and nearly
 every boundary has nothing to carry. So a boundary first reads each page's log, and
 folds its pages only for input past a cursor (`new_input`), a status check coming
-due or a line Leaf queued for the agent (`agent_queue`). This module imports the page
+due or a line Leaf queued for the agent (`step_waits`). Under Claude Code the session's
+pages follower asks that as its pages change, and the module runs the hook only on a
+yes (`hooks.cmd_pages`). This module imports the page
 model only where a hook folds a page. An update the cursor has passed that its owner holds no usable
 reference for (`delivery.unreferenced`) reaches the turn only where a hook folds
 the pages:
@@ -77,7 +80,7 @@ the pages:
 - a boundary with new input or a queued line beside it;
 - a boundary whose status check is due, every `STATUS_RENEWAL` and at a session's
   first boundary;
-- Stop under plain `--print`, where no watch follows the turn;
+- a Stop no watch follows;
 - otherwise the prompt of the turn the watch wakes once this one ends.
 
 A page at an older page protocol offers no input (`delivery.deliverable`), so an
@@ -106,7 +109,7 @@ or a newer Leaf initialized it, offers no input (`delivery.deliverable`), so the
 names the refusal and records no pickup there.
 
 While the agent works, the page's status shows the line it last started. Each
-`STATUS_RENEWAL`, a tool boundary (Claude Code's `PostToolBatch` or Codex's
+`STATUS_RENEWAL`, a tool boundary (`PostToolBatch`, or Codex's
 `PostToolUse`) checks the session's pages and reminds the agent of any status
 line that has stood that long to restate it, in new words where its work has
 moved on (`status_reminders`). A restatement renews the line even where its
@@ -124,10 +127,6 @@ The prompt hook and a tool boundary also carry the lines Leaf queued for the age
 next step (`agent_queue.queued`), and take them off the queue once printed
 (`agent_queue.heard`). Stop carries none: the turn-end check forks only after the turn
 has ended.
-
-A subagent's tool boundary carries nothing: Claude Code names the subagent in its
-PostToolBatch's payload, which the hook skips (`hooks.worker_tool_batch`), so the
-session's input reaches only its main thread, which passes a subagent what it needs.
 
 A harness reads a hook's output only after the hook exits, and discards it if the
 hook times out. So the hook records its handover only before `CONFIRM_WITHIN`, well
@@ -169,6 +168,7 @@ from leaf.base.sessions import (
     pointed_pages,
     session_lock_path,
     session_record,
+    status_check_due,
     take_status_check,
 )
 from leaf.base.state import flocked
@@ -260,6 +260,16 @@ def new_input(session_id: str) -> bool:
         except (FileNotFoundError, PageUnreadable):
             continue
     return False
+
+
+def step_waits(session_id: str) -> bool:
+    """Whether a tool boundary of the session has anything to carry: a line Leaf queued
+    for the agent, a status check that has come due, or new input."""
+    return (
+        bool(queued(session_id))
+        or status_check_due(session_id)
+        or new_input(session_id)
+    )
 
 
 def read_plans(
@@ -708,12 +718,12 @@ def carry_turn(
             print(json.dumps(harness.hook_context(event, message)), flush=True)
             heard(sid, told)
         return False, expected
+    if event == "PostToolBatch" and not step_waits(sid):
+        return False, expected
     # What Leaf queued since the agent last heard (`agent_queue.queued`), which the next
     # prompt or tool boundary carries.
     told = queued(sid) if event in {"UserPromptSubmit", "PostToolBatch"} else []
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
-    if event == "PostToolBatch" and not told and not due and not new_input(sid):
-        return False, expected
     # A watch between turns wakes a fresh turn for pending input and reminders, the
     # running check among them, so Stop lets the turn end on its answer; every other
     # wake mode carries pending input into the continuing turn.

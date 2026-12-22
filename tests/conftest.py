@@ -555,6 +555,8 @@ def isolated_session(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "claude"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", f"pytest-{os.getpid()}")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    # As Leaf's hooks module says that it delivers here (`hooks/claude-code.ts`).
+    monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
     # A test's own browser reports its window to the pages it opens, so `page check
     # --render` reads the fixed window unless a test unsets this.
     monkeypatch.setenv(render_command_model.PIN_VARIABLE, "fixed")

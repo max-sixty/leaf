@@ -841,17 +841,16 @@ leaf task status ./review &lt;task-id&gt; done --text "The load check is recorde
                   <summary>Stop hook checks</summary>
                   <p id="turn-end-hook">
                     When the agent ends a turn, Leaf’s Stop hook checks its pages for
-                    unanswered updates and delivery between turns. Claude Code shows a
-                    reminder as context, not an error. A new update normally opens a
-                    turn of its own after this one ends, preserving this turn’s final
-                    message as its answer. Where nothing watches afterward, as with
-                    Claude Code’s plain
-                    <code>--print</code> or a Codex task waiting with
-                    <code>leaf wait</code>, or where the next turn would open on a
-                    message in the user’s name, as with Codex’s
-                    <code>codex queue</code>, an update needing an answer enters the
-                    current turn instead. An update needing no answer waits for the next
-                    turn.
+                    unanswered updates and delivery between turns. A new update normally
+                    opens a turn of its own after this one ends, preserving this turn’s
+                    final message as its answer. On Claude Code the turn always ends:
+                    the background watch opens the next one, and a plain
+                    <code>--print</code> run is over. Elsewhere, where nothing watches
+                    afterward, as with a Codex task waiting with <code>leaf wait</code>,
+                    or where the next turn would open on a message in the user’s name,
+                    as with Codex’s <code>codex queue</code>, an update needing an
+                    answer enters the current turn instead. An update needing no answer
+                    waits for the next turn.
                   </p>
                   <figure id="turn-end-check" class="diagram-figure">
                     <lf-diagram id="turn-end-decision">
@@ -1262,8 +1261,9 @@ flowchart TD
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
                 <p id="claude-hooks">
-                  Leaf's hooks module runs <code>leaf hook</code> at Claude Code's
-                  prompt, tool-batch and Stop hooks, and <code>leaf session-end</code>
+                  Leaf's hooks module runs <code>leaf hook</code> as a prompt is
+                  submitted, after a tool call when something waits for the agent, and
+                  as a turn ends, and <code>leaf session-end</code>
                   releases the session's pages. A background Stop hook runs
                   <code>leaf hook --watch</code> and wakes the session when an update
                   arrives. A failing launcher pauses the module's hooks until
@@ -5149,13 +5149,12 @@ flowchart TD
                   thread's next tool call. The main thread is in a turn of the user's,
                   running a 25 s shell command, so the message waits for that command's
                   end, and by then the line is in the thread. 25.0 s after the message,
-                  the PostToolBatch hook hands in the message's delivery, which carries
-                  the thread with the progress message among its messages and the
-                  message's
+                  the hooks module hands in the message's delivery, which carries the
+                  thread with the progress message among its messages and the message's
                   <code>answer.ref</code>:
                 </p>
                 <details id="anatomy-delivery-context" class="from from-leaf">
-                  <summary>The delivery in the PostToolBatch hook's context</summary>
+                  <summary>The delivery in the tool call's context</summary>
                   <p id="delivery-values">
                     Leaf fills in the delivery of the thread, with the handling clauses
                     Leaf's kernel registry gives this case.
@@ -5590,10 +5589,10 @@ sequenceDiagram
                     >: the turn a <code>leaf</code> command acts in, the session's
                     whoever ran it, a fork subagent included (<code>acting_turn</code>);
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-                      ><code>src/leaf/commands/hooks.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/hooks/claude-code.ts"
+                      ><code>hooks/claude-code.ts</code></a
                     >
-                    skips the subagent's tool boundary (<code>worker_tool_batch</code>).
+                    hands a subagent's calls nothing.
                   </li>
                   <li id="source-turn-end-check-module">
                     <a

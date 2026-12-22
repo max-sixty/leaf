@@ -119,26 +119,36 @@ def test_pages_follower_without_held_pages_does_not_open_a_watcher(
 
     monkeypatch.setattr(file_changes_model, "FileChanges", unexpected_watcher)
     hooks_model.cmd_pages({"session_id": "s1"})
-    assert json.loads(capsys.readouterr().out) == {"pages": [], "do": []}
+    nothing = {"pages": [], "do": [], "waiting": False}
+    assert json.loads(capsys.readouterr().out) == nothing
 
 
 def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsys):
     """The per-session page list follows claims on its timer: a page the session no
     longer holds leaves the list at the next presence read, which ends the follower
-    once the session holds none."""
+    once the session holds none. It lists too whether anything waits for the turn's
+    next step, such as a comment no hook has handed over."""
 
     serving(claimed, 1)
     publisher_model.PageListingPublisher(claimed, "fixture-server").refresh()
+    sessions_model.take_status_check("s1")
 
-    def release(_marks, _timeout):
+    def comment():
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": "hi"}
+        )
+
+    def release():
         sessions_model.end_session("s1")
 
-    monkeypatch.setattr(file_changes_model, "wait", release)
+    news = iter([comment])
+    monkeypatch.setattr(file_changes_model, "wait", lambda *_: next(news, release)())
     hooks_model.cmd_pages({"session_id": "s1"})
-    first, last = map(json.loads, capsys.readouterr().out.splitlines())
+    first, commented, *_, last = map(json.loads, capsys.readouterr().out.splitlines())
     assert len(first["pages"]) == 1
     assert first["pages"][0]["page_key"] == cleanup_model.page_key(claimed)
-    assert last == {"pages": [], "do": []}
+    assert (first["waiting"], commented["waiting"]) == (False, True)
+    assert last == {"pages": [], "do": [], "waiting": False}
 
 
 @pytest.mark.parametrize("preview", [False, True], ids=["page", "preview"])
@@ -244,7 +254,8 @@ def test_pages_follower_lists_the_name_that_shows_on_me(
         "preview": False,
     }
     assert listed["pages"] == ([] if restarting else [expected_leaf])
-    assert released == {"pages": [], "do": [], **({"title": last} if last else {})}
+    nothing = {"pages": [], "do": [], "waiting": False}
+    assert released == {**nothing, **({"title": last} if last else {})}
 
 
 def test_pages_follower_lists_completions_whatever_its_pages_show(
@@ -269,7 +280,7 @@ def test_pages_follower_lists_completions_whatever_its_pages_show(
 
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
-    [listed] = map(json.loads, capsys.readouterr().out.splitlines())
+    listed, *_released = map(json.loads, capsys.readouterr().out.splitlines())
     [instruction] = listed["do"]
     assert (listed["pages"], instruction["do"], instruction["request"]) == (
         [],
@@ -1200,6 +1211,57 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         {"hook_event_name": "PreToolUse", "session_id": "s1", "prompt_id": "p2"},
     )
     assert acknowledged_through(claimed) == resolve["seq"]
+
+
+def test_input_that_never_enters_the_conversation_wakes_the_session_twice(
+    claimed, interactive, context_record, monkeypatch
+):
+    """A wake opens a turn, which the user pays for, and that turn's prompt hook hands
+    over the comment it was for. Where the comment never enters the conversation, each
+    turn ends with it still waiting. So it opens two turns and then waits. Newer input
+    opens two of its own, and input that does enter counts against none that follows."""
+
+    class NothingToWakeFor(Exception):
+        """The watch read its page whole and went on to wait for news."""
+
+    def waits(*_args, **_kwargs):
+        raise NothingToWakeFor
+
+    monkeypatch.setattr(session_model.Watch, "await_news", waits)
+    serving(claimed, 1)
+    ran = []
+
+    def hook(event: str) -> None:
+        payload = {"hook_event_name": event, "session_id": "s1"}
+        hooks_model.cmd_hook("claude-code", {**payload, "prompt_id": f"p{len(ran)}"})
+
+    def comment_opens(text: str, *, enters: bool) -> int:
+        """How many turns a comment opens before the watch finds nothing to wake for."""
+        append_carried_log_record(
+            claimed, {"kind": "comment", "author": "user", "text": text}
+        )
+        opened = 0
+        stop = {"hook_event_name": "Stop", "session_id": "s1"}
+        try:
+            while woke := hooks_model.cmd_watch("claude-code", stop):
+                # A turn answers nothing, so Leaf also reminds it of what it was handed.
+                opened += "has new input" in woke
+                assert opened < 5, "the watch goes on waking the session"
+                ran.append(text)
+                if not enters:
+                    context_record.dropped.add(f"p{len(ran)}")
+                hook("UserPromptSubmit")
+                hook("Stop")
+        except NothingToWakeFor:
+            return opened
+        raise AssertionError("the watch ended without waking the session")
+
+    hook("UserPromptSubmit")
+    hook("Stop")
+    assert comment_opens("first", enters=False) == 2
+    assert comment_opens("second", enters=False) == 2
+    for text in ("third", "fourth", "fifth"):
+        assert comment_opens(text, enters=True) == 1
 
 
 def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
@@ -2656,6 +2718,8 @@ def test_newer_prompt_supersedes_hook_policy_before_effects(
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "For the new prompt"}
     )
+    # A harness whose Stop hook can go on with the turn.
+    monkeypatch.setattr(claude_code_model.ClaudeCodeHarness, "stop_continues", True)
     policy = hook_transport_model.stop_continues
     newer = []
 

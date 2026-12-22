@@ -2299,6 +2299,40 @@ def test_a_tables_rows_span_the_prose_and_its_outer_words_stand_in_alike(
         assert start == pytest.approx(end, abs=0.5), at
 
 
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_an_unbreakable_label_stays_in_its_metric_tile_or_facts(request, serve, engine):
+    url = "https://metrics.example.com/d/9f8b7c6d5e4a3b2c1d0e/payments-api_checkout_p95"
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "long labels",
+                '<h1>This week</h1><div class="cells">'
+                f'<dl id="long" class="lf-metric"><dt>{url}</dt><dd><strong>1</strong> '
+                f"<small>{url}</small></dd></dl>"
+                '<dl id="next" class="lf-metric"><dt>errors</dt><dd><strong>2</strong>'
+                "</dd></dl></div>"
+                f'<dl id="facts" class="lf-facts"><dt>{url}</dt><dd>Imani</dd></dl>',
+                head=CELLS,
+            )
+        ),
+    )
+    resized(page, 390, 844)
+    read = page.evaluate("""() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(document.getElementById("long"));
+      return {
+        wide: document.documentElement.scrollWidth,
+        spare: box("#next").left - words.getBoundingClientRect().right,
+        value: box("#facts dd").width / box("#facts").width,
+      };
+    }""")
+    assert read["wide"] == 390
+    assert read["spare"] >= 0
+    assert read["value"] > 0.5
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_row_of_metrics_sets_every_figure_on_one_line(request, serve, engine):
     """A row of metric tiles reads as figures compared across it, so each figure stands

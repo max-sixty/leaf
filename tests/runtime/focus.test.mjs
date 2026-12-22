@@ -63,20 +63,20 @@ function scene() {
 
 const key = (target, key = "a") =>
   target.dispatchEvent(
-    byUser(
-      new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
-    ),
+    byUser(new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true })),
   );
 const pointer = (type, target, pointerType) =>
   target.dispatchEvent(
-    new window.PointerEvent(type, {
-      bubbles: true,
-      composed: true,
-      isPrimary: true,
-      button: 0,
-      pointerId: 1,
-      pointerType,
-    }),
+    byUser(
+      new window.PointerEvent(type, {
+        bubbles: true,
+        composed: true,
+        isPrimary: true,
+        button: 0,
+        pointerId: 1,
+        pointerType,
+      }),
+    ),
   );
 // The label's click alone, without the platform's activation of its control, which
 // happy-dom would run: the tests focus the control themselves, or leave it unfocused.

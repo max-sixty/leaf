@@ -703,8 +703,10 @@ def test_a_reload_yields_to_the_user_s_input_and_not_to_a_page_script_s(
         "</body>",
         """<textarea id="box"></textarea>
 <script>
+window.sent = 0;
 (function send() {
   document.getElementById("box").dispatchEvent(new Event("input", { bubbles: true }));
+  window.sent++;
   if (!document.querySelector("[data-lf-presented]")) requestAnimationFrame(send);
 })();
 </script>
@@ -715,23 +717,31 @@ def test_a_reload_yields_to_the_user_s_input_and_not_to_a_page_script_s(
     scroll_settled(page)
     there = page.evaluate("scrollY")
     assert there > 0
-    reload(page)
-    scroll_settled(page)
-    assert abs(page.evaluate("scrollY") - there) <= 2
-
-    held = hold_the_next_documents_reading(page)
-    with page.expect_navigation(wait_until="commit"):
-        page.evaluate("setTimeout(() => location.reload())")
-    holding(page, held, 1, "the reloaded document's first reading")
-    # The panel mounts in the task that installs the arrival (leaf.js).
-    expect(page.locator(".lf-floating-panel")).to_have_count(1)
-    page.keyboard.press("End")
     at_end = "scrollY + innerHeight >= document.documentElement.scrollHeight - 4"
-    page.wait_for_function(at_end)
-    release(page, held)
-    wait_until_ready(page)
-    scroll_settled(page)
-    assert page.evaluate(at_end)
+    for pressed in (False, True):
+        held = hold_the_next_documents_reading(page)
+        try:
+            with page.expect_navigation(wait_until="commit"):
+                page.evaluate("setTimeout(() => location.reload())")
+            holding(page, held, 1, "the reloaded document's first reading")
+            # The panel mounts in the task that installs the arrival (leaf.js); wait for
+            # an input the script sends after it.
+            page.wait_for_function("""() => {
+              if (!document.querySelector('.lf-floating-panel')) return false;
+              window.sentBefore ??= window.sent;
+              return window.sent > window.sentBefore;
+            }""")
+            if pressed:
+                page.keyboard.press("End")
+                page.wait_for_function(at_end)
+        finally:
+            release(page, held)
+        wait_until_ready(page)
+        scroll_settled(page)
+        if pressed:
+            assert page.evaluate(at_end)
+        else:
+            assert abs(page.evaluate("scrollY") - there) <= 2
 
 
 def test_a_step_after_the_user_left_a_pending_return_keeps_their_newer_place(

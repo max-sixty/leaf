@@ -4,6 +4,7 @@ lines, landmarks, active regions, panes and bounded scrollports."""
 import hashlib
 import json
 import re
+import time
 
 import pytest
 from in_page import landing, projection_reading_position
@@ -20,8 +21,8 @@ from render_cases_interaction import (
 )
 from render_cases_layout import solid_png
 from render_harness import (
-    held_frames,
     EXAMPLE_PACKAGES,
+    held_frames,
     hold_routes,
     holding,
     leaf_page,
@@ -39,7 +40,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -868,7 +869,9 @@ def test_a_panes_scroll_behavior_change_keeps_the_reading_after_scrolling_past_f
         projection_reading_position.await_handover(page, "reading")
         with held_frames(page) as step:
             page.set_viewport_size({"width": 520, "height": 900})
+            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
             while not projection_reading_position.handed_over(page):
+                assert time.monotonic() < deadline, "the pane was never handed over"
                 step()
             page.mouse.move(260, 450)
             later = page.evaluate("scrollY") + 700

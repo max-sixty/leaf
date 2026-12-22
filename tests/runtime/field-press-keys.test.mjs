@@ -93,7 +93,7 @@ test("inputs with a resting pointer do not rebuild the page reading when its off
   try {
     assert.equal(builds, 1);
     document.body.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+      byUser(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true })),
     );
     document.body.dispatchEvent(
       new PointerEvent("pointerup", { bubbles: true, isPrimary: true }),

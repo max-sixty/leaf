@@ -388,8 +388,8 @@
         <p id="extending-scope">
           The first four tabs cover writing a package. The Pages and Layout tabs cover
           what one page can hold without a package.
-          <a href="/internals/#package-interface">Leaf’s internals</a> reads a whole
-          widget line by line.
+          <a href="/internals/#package-interface">Leaf’s internals</a> goes through a
+          whole widget line by line.
         </p>
       </header>
 
@@ -682,18 +682,17 @@ packages/signoff/
               >, which Leaf’s tests drag and move by keyboard.
             </p>
             <p id="record-empty">
-              An empty list or an order nobody has moved leaves the question open. For a
-              user who picks none, or agrees with the order as written, add a button that
-              records that, and for an empty list also tell Leaf that it is an answer
+              An empty list and an order nobody has moved both leave the question open.
+              Where either can be the answer, draw a button that records it. An empty list
+              also needs the module to say that it answers the question
               (<a href="#awaits"><code>awaits</code></a
               >).
             </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>restated</code> to the element it changed. Leaf
-              accepts it on a widget that keeps one answer. Declare it, as
-              <code>{"type": "boolean"}</code>, on the elements inside, and on a list the
-              user puts in order.
+              adds the attribute <code>restated</code> to the element it changed. Leaf supplies the attribute on a widget that keeps one answer. Declare it,
+              as <code>{"type": "boolean"}</code>, on the elements inside, and on a list
+              the user puts in order.
             </p>
           </section>
           <section id="theme">
@@ -716,9 +715,9 @@ h3 {
   font-family: var(--lf-sans);
 }</code></pre>
             <p id="theme-base">
-              On a page that selects <code>reading</code>, Leaf’s own theme, before
-              yours, yours needs only what it changes. Selected alone, it starts from the
-              browser’s defaults, so it also needs
+              Selected after <code>reading</code>, Leaf’s own theme, yours needs only what
+              it changes. Selected alone, it starts from the browser’s defaults, so it
+              also needs
               <code>color-scheme: light dark</code> and the <code>body</code>’s
               background, color and font.
               <code>theme.css</code> styles what the page’s author wrote. To change how
@@ -1987,9 +1986,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="region-in-view-order">
               An aside written before the body in the HTML stands on its left, and one
               written after it stands on its right; list the grid’s track widths in the
-              same order. In a window narrower than the sample’s 50rem, the grid keeps
-              one column: the regions stack in HTML order, and the aside scrolls with
-              the page.
+              same order. Below the sample’s 50rem, they stack in one column (<a
+                href="#narrow"
+                >Narrow windows</a
+              >).
             </p>
             <pre id="region-in-view-markup"><code>&lt;main&gt;
   &lt;header&gt;&lt;h1&gt;Release 4.2 rollout&lt;/h1&gt;&lt;/header&gt;
@@ -2313,14 +2313,14 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. Their tab strip stays at the window's top while the page
-              scrolls, and one tab's content is visible at a time. All tabs share the
-              page's width, Layout, threads, and version history.
+              scrolls, and one tab's content is visible at a time. All tabs share the page's Layout, threads, and version
+              history.
             </p>
             <p id="page-parts">
-              Tabs can also differ in Layout, such as a workspace in one and a
-              proposal read in a column in another. Leave <code>main</code> without a
-              Layout, put <code>lf-tabs</code> directly inside it, and give a child of
-              each <code>lf-tab</code> its Layout class. The
+              For tabs with a Layout each, such as a workspace in one and a proposal read
+              in a column in another, leave <code>main</code> without a Layout, put
+              <code>lf-tabs</code> directly inside it, and give a child of each
+              <code>lf-tab</code> its Layout class. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
                 >page-layout reference</a

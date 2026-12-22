@@ -163,6 +163,11 @@ test("A step paints what came before as done and leaves later events open", asyn
   const controls = drawing.controls;
   const row = drawing.rows[1];
   const mark = drawing.eventElement("s-work");
+  // It opens whole: every mark done, no playhead, and no step to go back to.
+  assert.deepEqual([...new Set(Object.values(states()))], ["past"]);
+  assert.equal(drawing.chart.querySelector(".lf-timeline-playhead"), null);
+  assert.equal(drawing.list.querySelector("[aria-current]"), null);
+  assert.match(drawing.controls.textContent, /4 steps/);
   assert.equal(drawing.previous.getAttribute("aria-disabled"), "true");
   row.focus();
   drawing.rows[2].click();
@@ -183,7 +188,6 @@ test("A step paints what came before as done and leaves later events open", asyn
   );
   assert.equal(work.style.getPropertyValue("--lf-timeline-done"), "0.5");
   assert.equal(drawing.rows[2].getAttribute("aria-current"), "step");
-  assert.equal(drawing.rows[3].dataset.lfAhead, "");
   assert.equal(drawing.previous.getAttribute("aria-disabled"), null);
   // A press on a mark goes to its event's step, and Next ends at the last.
   drawing.eventElement("s-write").click();
@@ -193,6 +197,68 @@ test("A step paints what came before as done and leaves later events open", asyn
   drawing.next.click();
   await drawn();
   assert.equal(drawing.rows[3].getAttribute("aria-current"), "step");
+  // Previous from the first step brings the whole picture back.
+  drawing.rows[0].click();
+  await drawn();
+  assert.equal(states()["s-work"], "future");
+  drawing.previous.click();
+  await drawn();
+  assert.deepEqual([...new Set(Object.values(states()))], ["past"]);
+  assert.equal(drawing.chart.querySelector(".lf-timeline-playhead"), null);
+  // A press on Next then starts at the first step.
+  drawing.next.click();
+  await drawn();
+  assert.equal(drawing.rows[0].getAttribute("aria-current"), "step");
+});
+
+test("A span's length stands after its label unless the label states it", () => {
+  const words = (label, end) =>
+    timeline(
+      `<lf-lane label="A"><lf-event id="long" label="${label}" at="0" end="${end}"></lf-event></lf-lane>`,
+    ).eventElement("long").textContent;
+  assert.equal(words("Down", 1_500_000), "Down · 25 min");
+  assert.equal(words("Writes", 1273), "Writes · 1.27 s");
+  assert.equal(words("Runs the 25 s command", 24_824), "Runs the 25 s command");
+  assert.equal(words("Down for 25 min", 1_500_000), "Down for 25 min");
+  assert.equal(words("Waits 1.3s", 1273), "Waits 1.3s");
+  // A longer number and a longer word that hold the length don't state it.
+  assert.equal(words("Waits out a 25 s limit", 5000), "Waits out a 25 s limit · 5 s");
+  assert.equal(words("Tries 113 s of it", 1273), "Tries 113 s of it · 1.27 s");
+  assert.equal(words("Takes 5 steps", 5000), "Takes 5 steps · 5 s");
+});
+
+test("Spans that overlap in a lane take a line each, and other events share one", () => {
+  const drawing = timeline(
+    lanes([
+      [
+        "Shards",
+        [
+          ["shard-1", 0, 4000],
+          ["shard-2", 0, 5000],
+          ["shard-3", 4000, 6000],
+          ["shard-done", 4500],
+        ],
+      ],
+      [
+        "Deploy",
+        [
+          ["deploy-build", 0, 1000],
+          ["deploy-ship", 1000, 2000],
+        ],
+      ],
+    ]),
+  );
+  assert.deepEqual(
+    [...drawing.chart.querySelectorAll(".lf-timeline-lane")].map((lane) =>
+      [...lane.children].map((line) =>
+        [...line.children].map((event) => event.dataset.lfEvent),
+      ),
+    ),
+    [
+      [["shard-1", "shard-3", "shard-done"], ["shard-2"]],
+      [["deploy-build", "deploy-ship"]],
+    ],
+  );
 });
 
 test("Previous and Next are buttons that wear their action's symbol and name", () => {
@@ -207,6 +273,10 @@ test("Previous and Next are buttons that wear their action's symbol and name", (
   }
   assert.equal(drawing.controls.getAttribute("role"), "group");
   assert.equal(drawing.controls.getAttribute("aria-label"), "Race");
+});
+
+test("Events that all stand at the start take an axis a minute long", () => {
+  assert.equal(timeline(lanes([["A", [["only", 0]]]])).reading.duration, 60_000);
 });
 
 test("A timeline takes no Tab stop of its own unless its author gives it one", () => {

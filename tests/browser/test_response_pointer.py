@@ -214,3 +214,26 @@ def test_a_tap_whose_release_comes_late_keeps_the_box_it_opened(iphone, serve):
     rendered(page)
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Which pier?")
+
+
+def test_a_press_let_go_off_the_field_leaves_no_words_for_a_later_click(browser, serve):
+    """A click no press began, as an assistive tool sends, comments on no words that an
+    unfinished press on the panel's field once quoted."""
+    page = open_page(
+        browser,
+        serve(
+            PANEL_PAGE.replace("<body>", '<body data-annotations="page">', 1),
+        ),
+    )
+    select_paragraph(page, "#how-cap")
+    expect(selection_field(page)).to_be_visible()
+    rendered(page)
+    selection_field(page).hover()
+    page.mouse.down()
+    page.locator("#how-cap").hover()
+    page.mouse.up()
+    page.evaluate("getSelection().removeAllRanges()")
+    expect(selection_field(page)).to_be_hidden()
+    panel_field(page).evaluate("(field) => field.click()")
+    rendered(page)
+    expect(page.locator(".lf-anchored-comment-box .lf-response-control")).to_be_hidden()

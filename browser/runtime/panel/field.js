@@ -25,6 +25,7 @@ import {
   readPageControls,
   registerPageControl,
 } from "../base/page-controls.js";
+import { pressIsKeyboardActivation } from "../base/pointer.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
@@ -737,8 +738,9 @@ export function createField({
   // ending every browser gives a press: Safari on iOS 27 can hold a finger's `pointerup`
   // back until the next finger lands, and then calls that one no primary pointer, so the
   // field asks neither. A Tab through the row, or the runtime putting the caret there,
-  // writes on the page. A press let go elsewhere or taken for a scroll has no click here,
-  // and the next one quotes afresh.
+  // writes on the page. A press let go elsewhere or taken for a scroll has no click here:
+  // the next one quotes afresh, and a click no press began, as an assistive tool sends,
+  // takes no words from it.
   let quoted                                       = null;
   const onPageField = (event       ) => {
     const input = fieldEditor(PAGE_BOX);
@@ -776,7 +778,8 @@ export function createField({
     const commentOnQuoted = (event            ) => {
       const words = quoted;
       quoted = null;
-      if (words && onPageField(event)) commentOnWords(words);
+      if (words && !pressIsKeyboardActivation(event) && onPageField(event))
+        commentOnWords(words);
     };
     // The user's first edit in the field passes every error it could say to the menu's
     // list, read before the edit changes what it could say. The user chose this. The

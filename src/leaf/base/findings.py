@@ -1614,8 +1614,12 @@ _TEXT = {
     "layer-unavailable": _refuses(
         _SELECTED,
         lambda at, v: (
-            f"this Leaf cannot compose the page's layer: {v['error']}; choose its"
-            " packages again with `leaf page init --package`"
+            f"this Leaf cannot compose the page's layer: {v['error']}; repair the"
+            " package at its source, then select the page's packages again with `leaf"
+            " page init --package`, or run `leaf package install` for one selected by"
+            " name. Where the source is gone, the page's versions so far still need a"
+            " package of that name: make a directory whose registry.json is `{}`, or"
+            " declares each element that page/registry.json names from the package"
         ),
     ),
     "no-layer": _refuses(
@@ -2458,6 +2462,11 @@ _TEXT = {
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
+    ),
+    # The same reading, where some of the delivery's pages refused it:
+    "delivery-partly-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged except on a page that refused it:"
+        f" {v['refusal']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:

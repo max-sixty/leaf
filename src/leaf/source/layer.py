@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, cached_property
@@ -68,23 +69,29 @@ def named_package(name: str) -> Path | None:
     """
     installed = package_store() / "names" / name
     if installed.is_symlink():
-        return installed.resolve(strict=True)
+        snapshot = installed.resolve()
+        if not snapshot.is_dir():
+            raise Refused(
+                f"installed package {name!r} has lost {snapshot}; install it again"
+            )
+        return snapshot
     return bundled_packages().get(name)
 
 
 def selectable_packages() -> dict[str, Path]:
     """Each package a bare name selects, in name order, resolved as
     `named_package` resolves it: an installed package in place of a bundled one of
-    its name."""
+    its name. One whose files are gone is left out, and selecting it says why."""
     names = set(bundled_packages())
     installed = package_store() / "names"
     if installed.is_dir():
         names |= {path.name for path in installed.iterdir()}
-    return {
-        name: root
-        for name in sorted(names)
-        if (root := named_package(name)) is not None
-    }
+    packages = {}
+    for name in sorted(names):
+        with suppress(Refused):
+            if (root := named_package(name)) is not None:
+                packages[name] = root
+    return packages
 
 
 def resolve_packages(selected: tuple[str, ...], base: Path) -> list[Path]:
@@ -541,8 +548,7 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
 
         def compose() -> LayerComposition:
             refuse_overlap(packages)
-            shipped = all(ships(package.root) for package in packages)
-            return _composition(packages, held, modules=not shipped)
+            return _composition(packages, held, shipped=False)
 
         return once(held, "layer", compose)
     except Refused as error:
@@ -859,25 +865,24 @@ def _vocabulary(packages: Sequence[Package], incoming: dict) -> LayerVocabulary:
     )
 
 
-def compose_layer(packages: Sequence[Package]) -> LayerComposition:
+def compose_layer(
+    packages: Sequence[Package], *, shipped: bool = True
+) -> LayerComposition:
     """Validate and compose the complete layer `packages` produce: its vocabulary
-    (`LayerVocabulary`) and every file it serves.
+    (`LayerVocabulary`) and every file it serves. `shipped` is `_check_modules`'s.
 
     The kernel's own runtime, `leaf.js` and its `runtime/` and `vendor/` files, is
     not part of it: the Leaf serving a page supplies that (`runtime_selection`), so
     the layer holds what packages add beside it, and the registry, theme and widgets
     every package contributes."""
-    return _composition(packages, {}, modules=True)
+    return _composition(packages, {}, shipped=shipped)
 
 
 def _composition(
-    packages: Sequence[Package], held: dict, *, modules: bool
+    packages: Sequence[Package], held: dict, *, shipped: bool
 ) -> LayerComposition:
     """Validate the registry even when a reader already holds the vocabulary.
-    Use the held vocabulary if any, otherwise build it from this registry.
-    `modules` says whether to hold the packages' modules to what they may import and to
-    being loaded. That reads every import in every package, and a page that selects
-    only packages Leaf ships skips it, since Leaf's own suite checks those."""
+    Use the held vocabulary if any, otherwise build it from this registry."""
     from leaf.source.registry.validation import incoming_registry
 
     incoming = incoming_registry(packages)
@@ -889,16 +894,19 @@ def _composition(
             files |= {
                 f"/{path}": each for path, each in package.under(directory).items()
             }
-    if modules:
-        _check_modules(packages, vocabulary)
+    _check_modules(packages, vocabulary, shipped)
     files |= {f"/{name}": data for name, data in composed_sheets(packages).items()}
     files["/icon.svg"] = packages[0].files["icon.svg"]
     return LayerComposition(vocabulary, files)
 
 
-def _check_modules(packages: Sequence[Package], vocabulary: LayerVocabulary) -> None:
+def _check_modules(
+    packages: Sequence[Package], vocabulary: LayerVocabulary, shipped: bool
+) -> None:
     """Refuse a package module that imports what no page would give it, and one named as
-    a widget's that nothing loads."""
+    a widget's that nothing loads, which reads every import in the package. `shipped`
+    says whether to read the packages Leaf ships too: a page skips those, since Leaf's
+    own suite checks them."""
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
         dependency_reference,
@@ -923,6 +931,10 @@ def _check_modules(packages: Sequence[Package], vocabulary: LayerVocabulary) -> 
         }
         # Each package may import from itself, earlier packages and the public kernel.
         available.update(own)
+        if ships(package.root) and not shipped:
+            # A page may replace a module that only Leaf's own package imports.
+            imported.update(own)
+            continue
         for path, data in own.items():
             if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
                 continue

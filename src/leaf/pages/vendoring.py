@@ -49,7 +49,7 @@ from leaf.base.locations import (
     paths_same,
 )
 from leaf.base.machine import user_instructions
-from leaf.base.refusals import PageUnreadable, Refused, reading_page
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import (
     HTML_NAME,
     PACKAGES_DIR,
@@ -73,9 +73,15 @@ from leaf.pages.hosting import (
     restarting_server,
     serving_incarnation,
 )
-from leaf.records.transaction import PageTransaction
+from leaf.records.transaction import PageTransaction, reading_page
 from leaf.serving.server_lifetime import follow_server
-from leaf.source.layer import compose_layer, layer_roots, read_layer, refuse_overlap
+from leaf.source.layer import (
+    compose_layer,
+    layer_roots,
+    read_layer,
+    refuse_overlap,
+    ships,
+)
 from leaf.source.package import Package, read_package
 from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
@@ -218,10 +224,10 @@ def renew_layer(
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
-    Leaf accepted may fail this one's checks. A log this Leaf can't read raises
-    `refusals.PageUnreadable` instead: the page is refused rather than the
-    renewal, so a command naming the page stops, and a reader of all the
-    session's pages skips it. None where the page needed no
+    Leaf accepted may fail this one's checks. A log this Leaf can't read, or an
+    earlier version whose package broke, raises `refusals.PageUnreadable` instead:
+    the page is refused rather than the renewal, so a command naming the page stops,
+    and a reader of all the session's pages skips it. None where the page needed no
     renewal or took one cleanly. Each of these readings is
     taken again under the page lock and transaction the renewal holds, since another
     Leaf, newer or older, may re-initialize the page or another session take it in
@@ -537,7 +543,7 @@ def _plan_page(
     *,
     fresh: bool,
 ) -> _PagePlan:
-    """Compose the selected layer, refusing a selection this Leaf cannot compose, and a
+    """Read the selected layer, refusing a selection this Leaf cannot compose, and a
     page that holds a link where Leaf would write (`refuse_stray_link`), before
     anything is written.
 
@@ -563,14 +569,21 @@ def _plan_page(
         selected = held
     roots = layer_roots(selected, Path.cwd() if named else page_dir)
     _refuse_package_target(page_dir, roots)
+    from leaf.records.authored_checks.declarations import layer_advice
+    from leaf.source.registry.validation import incoming_registry
+
     packages = read_layer(roots)
     refuse_overlap(packages)
     _refuse_input_destination_overlap(packages, page_dir.resolve())
-    composition = compose_layer(packages)
-    from leaf.records.authored_checks.declarations import layer_advice
-
+    # Leaf's own suite composes the packages it ships, so a selection of those alone
+    # needs only its vocabulary read.
+    registry = (
+        incoming_registry(packages)
+        if all(map(ships, roots))
+        else compose_layer(packages, shipped=False).vocabulary.registry
+    )
     # Named by the packages the selection names, before any copy into the page.
-    advice = tuple(layer_advice(packages, composition.vocabulary.registry))
+    advice = tuple(layer_advice(packages, registry))
     copies = _copies(selected, packages) if named else {}
     record = {
         "packages": [

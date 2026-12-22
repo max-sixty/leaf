@@ -254,8 +254,7 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     clauses of the answer it owes, each kept when its `when` schema matches.
 
     `entry` is the event record, plus the `answer` a delivery captured when the
-    event owes one, addressed for the route delivering it (`workflows` and
-    `delivery` own those derivations), the `thread` digest of the thread
+    event owes one (`workflows` derives it), the `thread` digest of the thread
     it belongs to (`thread_context` owns that one), and its batch's `on_hold` tasks
     (`delivery.batch_data`). `delivery.DELIVERY` declares
     the shape of each, as its batches carry them. A `when` can therefore read any
@@ -264,9 +263,9 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     thread's missing title. An event owing nothing is told nothing about
     answering: a pick before Done, or a message a newer one in its thread answers
     through. A project layer restates a kind's clauses merge-patch style, so the
-    event carries the rule of the layer the page selects. A missing or invalid
-    registry leaves the event unexplained; it never substitutes instructions from a
-    different layer. What each case of each kind receives from the shipped layer,
+    event carries the rule of the layer the page selects. A missing registry
+    leaves the event unexplained; it never substitutes instructions from a different
+    layer. What each case of each kind receives from the shipped layer,
     clause by clause, is snapshotted in
     `tests/model/interact_contract/_regtest_outputs/`, by
     `test_each_case_of_an_event_is_told_what_the_snapshot_shows`."""

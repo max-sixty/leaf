@@ -1240,8 +1240,9 @@ flowchart TD
                   turn, which the page shows as <em>Delivered</em>. An ack says that the
                   agent’s side has it; without one, Leaf delivers the update again after
                   the turn ends. In Pi and Antigravity the hook records both as it hands
-                  a delivery over inline. In Claude Code it records the pickup, and a
-                  later hook records the ack once the transcript shows the delivery.
+                  a delivery over inline. In Claude Code and Codex it records the
+                  pickup, and a later hook, or Codex’s adapter, records the ack once the
+                  transcript shows the delivery.
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
@@ -1295,14 +1296,8 @@ flowchart TD
                     <th scope="row">Codex</th>
                     <td>Hooks + adapter queue / desktop tool output</td>
                     <td>
-                      Queued or desktop turn begins
-                      <lf-gloss class="note-cue"
-                        >Mid-turn<span popover
-                          >Automatic on desktop tool output and on the final part of
-                          <code>leaf delivery read</code>; Codex inline hooks confirm
-                          with <code>leaf delivery ack</code>.</span
-                        ></lf-gloss
-                      >
+                      Hook injects inline and transcript shows it, or a queued or
+                      desktop turn reads it
                     </td>
                   </tr>
                   <tr>
@@ -1328,10 +1323,9 @@ flowchart TD
               <p id="route-instructions">
                 Reading a pointer’s last part with
                 <code>leaf delivery read</code> confirms the delivery.
-                <code>leaf wait</code> and Codex’s hook output put
-                <code>leaf delivery ack</code> in the <code>acknowledge</code> field
-                instead. On every route the agent answers a comment with
-                <code>leaf thread reply &lt;answer.ref&gt;</code>.
+                <code>leaf wait</code> puts <code>leaf delivery ack</code> in the
+                <code>acknowledge</code> field instead. On every route the agent answers
+                a comment with <code>leaf thread reply &lt;answer.ref&gt;</code>.
               </p>
               <details id="claude-integration">
                 <summary>Claude Code integration</summary>
@@ -1643,14 +1637,7 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
-                      <lf-gloss
-                        ><span class="m-partial">Desktop</span
-                        ><span popover
-                          >Automatic on desktop tool output and the final part of
-                          <code>leaf delivery read</code>; inline hooks use
-                          <code>leaf delivery ack</code>.</span
-                        ></lf-gloss
-                      >
+                      <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>

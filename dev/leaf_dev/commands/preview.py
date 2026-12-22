@@ -31,8 +31,8 @@ sources and regenerates their composition before refreshing its page.
 Changes to the watcher's Python, schemas or dependencies need an explicit restart;
 the current preview stays served until then.
 
-`--base` serves a base runtime's preview beside this working tree's: the merge base
-with `main`, or the commit it names. The head preview serves this working tree in
+`--base` serves a base runtime's preview beside this working tree's: the merge base,
+or the commit it names. The head preview serves this working tree in
 place, so it follows runtime edits as any preview does. Both read the head's authored
 source, following its edits, unless `--authored` has the base read its own copy
 (`leaf_dev.arms.arm_source`). Each invocation owns fresh preview slots, named after the

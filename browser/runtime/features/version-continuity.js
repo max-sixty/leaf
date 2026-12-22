@@ -132,6 +132,7 @@ import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
 import { tabValue } from "../state/storage.js";
 
+
 import { EditorSessions } from "../records/editor-sessions.js";
 import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
@@ -148,12 +149,10 @@ import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 
 export function createVersionContinuity({
+  host: { captureQuestionCurrentLocation, restoreQuestionCurrentLocation },
   serverClient,
   openThread,
-  captureQuestionCurrentLocation,
-  restoreQuestionCurrentLocation,
 }
-
 
 
 
@@ -670,7 +669,7 @@ export function createVersionContinuity({
   const SETTLING = 12;
   const SETTLING_MS = 1000;
   let closeWindow = () => {};
-  // Heard from the controller's start, since a preparation reports its end only to
+  // Heard from the service's start, since a preparation reports its end only to
   // those who heard it begin, and one a width change sets going can begin before the
   // shift that opens the window is announced.
   let preparation                                    = () => {};

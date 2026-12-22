@@ -309,50 +309,6 @@ function createApplication({
     return held.length === 1 ? questionScope(held[0]!.id) : null;
   });
 
-  // Where the user is in the chrome's thread views, a margin card and the panel's
-  // thread, which a live revision carries across a patch.
-  const keepLocation =
-    <T>(
-      capture: () => T | null,
-      restore: (snapshot: T, intent: UserIntent) => unknown,
-    ) =>
-    () => {
-      const snapshot = capture();
-      return snapshot !== null
-        ? (intent: UserIntent) => restore(snapshot, intent)
-        : null;
-    };
-
-  const versionsLayer = Versions.layer({
-    initialDocument,
-    openThread: (id, options) =>
-      openPageThread(id, {
-        reader: "standing",
-        ...options,
-        travel: false,
-      }),
-    patchLocations: [
-      keepLocation(
-        () => floatingPanel.captureCurrentLocation(),
-        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
-      ),
-      keepLocation(
-        () => overlay?.captureCurrentLocation() ?? null,
-        (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
-      ),
-    ],
-    captureQuestionCurrentLocation: () => items.captureCurrentLocation(),
-    restoreQuestionCurrentLocation: (currentLocation) =>
-      items.restoreCurrentLocation(currentLocation),
-  }).pipe(
-    Layer.provide(
-      Layer.succeed(RevisionHost, {
-        midComposition,
-        refreshLayout: pageGeometry.refreshLayout,
-      }),
-    ),
-  );
-
   function afterEnqueue(entry: DeliveryHandle) {
     // Enqueue has already published, and each owner that draws what it published reports
     // a failed draw of its own. The entry's answer describes the server's durable
@@ -818,6 +774,48 @@ function createApplication({
     threadActions,
     commands: inlineView,
   });
+  // Where the user is in the chrome's thread views, a margin card and the panel's
+  // thread, which a live revision carries across a patch.
+  const keepLocation =
+    <T>(
+      capture: () => T | null,
+      restore: (snapshot: T, intent: UserIntent) => unknown,
+    ) =>
+    () => {
+      const snapshot = capture();
+      return snapshot !== null
+        ? (intent: UserIntent) => restore(snapshot, intent)
+        : null;
+    };
+
+  const versionsLayer = Versions.layer({
+    initialDocument,
+    openThread: (id, options) =>
+      openPageThread(id, {
+        reader: "standing",
+        ...options,
+        travel: false,
+      }),
+    patchLocations: [
+      keepLocation(
+        () => floatingPanel.captureCurrentLocation(),
+        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
+      ),
+      keepLocation(
+        () => overlay?.captureCurrentLocation() ?? null,
+        (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
+      ),
+    ],
+  }).pipe(
+    Layer.provide(
+      Layer.succeed(RevisionHost, {
+        midComposition,
+        refreshLayout: pageGeometry.refreshLayout,
+        captureQuestionCurrentLocation: items.captureCurrentLocation,
+        restoreQuestionCurrentLocation: items.restoreCurrentLocation,
+      }),
+    ),
+  );
   // The chrome's controllers that the Layers below reach, each as the application made
   // it, and version travel, which state application, the state feed and the page's
   // startup reach.

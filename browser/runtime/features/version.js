@@ -742,9 +742,10 @@ export function showVersion(
 
 /** What a revision asks of the chrome above this module, which the root provides
  *  (application.js): whether the user is mid-gesture in what an install would replace
- *  (annotations/composing/engagement.js, `midComposition`), and laying the floating
- *  chrome out again once a revision has drawn (panel/page-geometry.js). */
-export class RevisionHost extends Context.Service
+ *  (annotations/composing/engagement.js, `midComposition`), laying the floating chrome
+ *  out again once a revision has drawn (panel/page-geometry.js), and the page question
+ *  the user works in, to return them to where a revision replaced the control they held
+ *  (records/questions/view.js). */
 
 
 
@@ -753,7 +754,10 @@ export class RevisionHost extends Context.Service
 
 
 
- ()("leaf/RevisionHost") {}
+
+export class RevisionHost extends Context.Service                                   ()(
+  "leaf/RevisionHost",
+) {}
 
 // The newest revision's document and its body as Source, loaded and walked once however
 // often its admission is asked, until it draws or fails to load.
@@ -804,11 +808,7 @@ export class Versions extends Context.Service                           ()(
     initialDocument,
     openThread,
     patchLocations,
-    captureQuestionCurrentLocation,
-    restoreQuestionCurrentLocation,
   }
-
-
 
 
 
@@ -820,12 +820,7 @@ export class Versions extends Context.Service                           ()(
         const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
-        const continuity = createVersionContinuity({
-          serverClient,
-          openThread,
-          captureQuestionCurrentLocation,
-          restoreQuestionCurrentLocation,
-        });
+        const continuity = createVersionContinuity({ host, serverClient, openThread });
 
         // The revision showing, as its author wrote it: `<body>` in a document of its own
         // whose `<html>` holds that revision's attributes too (`source`), the head's

@@ -3,8 +3,8 @@
 The research behind Leaf's forks of the user's Claude Code session: what Claude Code
 lets a hooks module fork, measured, and how the line fork does on real pages.
 `src/leaf/agents/forks.py` holds the line fork's rules, `src/leaf/agents/instructions.py`
-the forks' shared helpers, and How it works' Forks tab (`docs/how-it-works.html`)
-explains the design. The main thread is the session's own conversation, as against the
+the forks' shared helpers, and `docs/model-calls.html` draws when each fork runs and
+shows a recorded one. The main thread is the session's own conversation, as against the
 forks and subagents made from it.
 
 ## What a hooks module can fork

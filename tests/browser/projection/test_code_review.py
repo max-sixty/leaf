@@ -303,7 +303,7 @@ def test_native_call_diff_json_keeps_spaced_paths_and_exact_patch_destinations(
         leaf_page(
             "native CallDiff",
             '<h1 id="title">Calls</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
         ),
         packages=("diff",),
@@ -366,7 +366,7 @@ def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, to
         leaf_page(
             "source navigation",
             '<h1 id="title">Calls</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<div style="height: 1600px"></div>'
             '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
         ),
@@ -489,7 +489,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
         leaf_page(
             "source coordinates",
             '<h1 id="title">Call locations</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data"></lf-diff>',
         ),
         packages=("diff",),
@@ -690,7 +690,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         leaf_page(
             "renamed source paths",
             '<h1 id="title">Renamed calls</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
         ),
         packages=("diff",),
@@ -849,7 +849,7 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
         leaf_page(
             "call diff folds",
             '<h1 id="title">Request call change</h1>'
-            '<lf-call-diff id="kept-calls" source="kept-call-diff" diff="patch">'
+            '<lf-call-diff id="kept-calls" source="kept-call-diff" for="patch">'
             '</lf-call-diff><lf-diff id="patch" source="review-patch"></lf-diff>',
         ),
         packages=("diff",),
@@ -926,7 +926,7 @@ def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
             "call diff returns",
             '<h1 id="title">Request call change</h1>'
             '<lf-call-diff id="returning-calls" source="returning-call-diff" '
-            'diff="patch"></lf-call-diff><lf-diff id="patch" source="review-patch">'
+            'for="patch"></lf-call-diff><lf-diff id="patch" source="review-patch">'
             "</lf-diff>",
         ),
         packages=("diff",),
@@ -990,7 +990,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
         leaf_page(
             "call diff order",
             '<h1 id="title">Request call change</h1>'
-            '<lf-call-diff id="request-calls" source="request-call-diff" diff="patch">'
+            '<lf-call-diff id="request-calls" source="request-call-diff" for="patch">'
             '</lf-call-diff><lf-diff id="patch" source="review-patch"></lf-diff>',
         ),
         packages=("diff",),
@@ -1442,7 +1442,7 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
         leaf_page(
             "reveal replaces projection",
             '<h1 id="title">Call change</h1>'
-            '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
             '<div id="holder"><lf-diff id="patch" source="patch-data"></lf-diff></div>',
         ),
         packages=("diff",),

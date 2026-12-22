@@ -3,19 +3,19 @@
     "description": "An editor for the bound UTF-8 files on the machine serving the page, one open at a time, saving as the user types.",
     "attributes": {
       "properties": {
-        "binding": {
+        "source": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$"
         }
       },
-      "required": ["id", "binding"]
+      "required": ["id", "source"]
     },
     "content": "empty",
     "outputs": {
       "files": { "contract": "file-list" },
       "text": { "contract": "text-document" }
     },
-    "instructions": "Write the element empty, and bind each id in `binding` to a file with `leaf file bind PAGE BINDING PATH`. Name several ids to edit several files; a `lf-file-tree` whose `for` names this editor lists them and opens the one picked.",
-    "example": "<lf-file-editor id=\"notes-file\" binding=\"notes\"></lf-file-editor>"
+    "instructions": "Write the element empty, and bind each id in `source` to a file with `leaf file bind PAGE SOURCE PATH`. Name several ids to edit several files; a `lf-file-tree` whose `for` names this editor lists them and opens the one picked.",
+    "example": "<lf-file-editor id=\"notes-file\" source=\"notes\"></lf-file-editor>"
   }
 }

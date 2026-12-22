@@ -6,6 +6,10 @@ A test run on top of `ac97987682` passed everything a page does. It found two re
 - `tests/browser/widgets/test_playgrounds.py` dispatches `lf-page-interface` from a string it gives `page.evaluate`, and `tests/model/test_suite_source.py` refuses a runtime event's name there. Take the event out of the test's string if the test proves the same thing without it, for example by having the page's own script draw its rows. Otherwise put the script in an in-page module, as that check's message says.
 - In the playground's instructions in `packages/playground/registry.json`, cut "A field with no `name` isn't sent, and `leaf page check` lists it" to "A field with no `name` isn't sent." Authors run a command they see named, and here the run finds nothing.
 
+# Say when the code stops moving
+
+Another change is being built on top of yours. As soon as you expect no more edits to the playground's code, styles, registry entry or instructions, push a commit whose subject is "playground code settled" (empty if need be), even while tests or the review still run. Do the registry sentence above before it. If a test or the review then makes you change one of those files, push the fix and a new commit with the same subject.
+
 Run both model test files whole before you call the landing part ready.
 
 Delete this file in your last commit.

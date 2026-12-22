@@ -232,6 +232,7 @@ import {
 } from "../../dom/scrolling.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingGeometry, positioningScale } from "./floating.js";
@@ -252,6 +253,7 @@ import { floatingGeometry, positioningScale } from "./floating.js";
 
 // One fresh mechanical reading for the editor and the card it becomes. Resolving the
 // durable subject or passage remains with the caller; both surfaces read its boxes here.
+
 
 
 
@@ -399,8 +401,16 @@ export function commentAttachment({
       : "ltr";
   // An element, or a whole block's words, holds its surface from its top to its foot.
   const held = !first || passage?.whole;
+  // A window too narrow for cards has no margin and turns the box into no card there, so
+  // the box stands by the selected words themselves, over the rest of their paragraph,
+  // rather than past it over whatever comes next.
+  const beside =
+    first && passage?.box && !windowHoldsCard()
+      ? { clear: passage.box, extent: passage.box, room: NO_ROOM }
+      : null;
   return {
     ...near,
+    ...beside,
     contextNode: context,
     geometry: floatingGeometry([element, context]),
     row: (first ?? extent).top,

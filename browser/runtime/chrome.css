@@ -350,6 +350,13 @@ html[data-lf-draw-mode] {
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
   }
+  /* No card opens from the box here (`windowHoldsCard`), so its frame keeps no rows. */
+  @media (width <= 40rem) {
+    .lf-anchored-comment-box {
+      --lf-comment-frame-top: 0px;
+      --lf-comment-frame-bottom: 0px;
+    }
+  }
   /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js),
      anchored to it, so a stroke crosses content boundaries without becoming part of the
      document's scrollable overflow, scrolls with what it marks, and is cut where a pane

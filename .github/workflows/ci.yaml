@@ -136,9 +136,6 @@ jobs:
           timeout --verbose --signal=INT --kill-after=1m 5h bash -euo pipefail <<'SUITE' > >(tee .tmp/test-results/output.log) 2>&1
           trap '' INT
           export PYTHONUNBUFFERED=1
-          # The draft fuzzer replays one seed on a push, so a commit is held to the drafts
-          # the last one was. The daily run draws new ones.
-          ${{ github.event_name == 'push' && 'export LEAF_FUZZ_SEED=11' || '' }}
           # Each worker charges its tests' CPU to a cgroup of its own under this one
           # (`dev/leaf_dev/commands/suite/profile.py`). Owning it lets the workers make and join
           # theirs without root, and this shell joins it so pytest starts inside.

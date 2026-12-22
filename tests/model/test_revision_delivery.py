@@ -761,6 +761,26 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(reply["revision"]) == reply["seq"]
 
 
+def test_a_standing_copy_runs_nothing_and_takes_no_input():
+    """A host that shows the page before its runtime loads delivers the body a second
+    time, after the template: its scripts would run twice, and what a reader typed into
+    it would go with it."""
+    body = (
+        '<main id="m"><p>Hello</p><script>document.title = "x"</script>'
+        '<input id="town"><button type="submit">Go</button>'
+        '<p contenteditable="true">Notes</p></main>'
+    )
+    source = f"<!doctype html><html><head></head><body>{body}</body></html>"
+    served = wrap_source_template(SourceDocument(source), shows_source=True)
+    assert served == (
+        '<!doctype html><html><head></head><body><template id="lf-source">'
+        f"{body}</template>"
+        '<main id="m"><p>Hello</p><input inert id="town">'
+        '<button inert type="submit">Go</button>'
+        '<p inert contenteditable="true">Notes</p></main></body></html>'
+    )
+
+
 def test_source_template_wraps_body_and_moves_executable_head_scripts():
     """Runtime-backed delivery wraps authored body markup and executable head scripts in
     `<template id="lf-source">` so no page script runs before the body mounts; data

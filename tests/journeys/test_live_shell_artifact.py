@@ -9,11 +9,12 @@ import pytest
 from interact_support import WIDGET_FIXTURES
 from interact_support import append_carried_log_record as append_event
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page
+from render_harness import hold_routes, leaf_page, open_page
 
 from leaf.base.files import revision_path
 from leaf.pages.hosting import TemporaryPageServer
 from leaf.records.revisioning import activate_source
+from leaf.source.render_probes import wait_until_ready
 from leaf.source.revision_artifact import resource_type
 from leaf_website.live_shell import write_live_shell
 
@@ -135,3 +136,57 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
               (await import(rooted)) === (await import(root + rooted))""",
             [root, "/runtime/widget-api.js"],
         )
+
+
+def test_a_published_page_reads_before_its_runtime_loads(page_dir, tmp_path, browser):
+    """A visitor on a slow connection reads the page while the runtime is on its way,
+    and the runtime's own drawing then takes its place."""
+    (page_dir / "index.html").write_text(
+        leaf_page(
+            "Arriving",
+            '<h1>Arriving</h1><p>Words to read. <a href="#more">More</a></p>'
+            '<p><label>Town <input id="town"></label></p>'
+            '<h2 id="more">More</h2>'
+            "<script>window.ran = (window.ran ?? 0) + 1;</script>",
+        )
+    )
+    activation = activate_source(page_dir)
+    assert activation.error is None, activation.error
+    append_event(
+        page_dir,
+        {
+            "kind": "version",
+            "author": "agent",
+            "version": 1,
+            "revision": activation.revision,
+            "text": "Published",
+        },
+    )
+    destination = tmp_path / "public"
+    with TemporaryPageServer(page_dir) as server, browser.new_context() as context:
+        write_live_shell(page_dir, destination, server_id=server.httpd.server_id)
+        assert context.request.get(server.url).ok
+
+        def public_files(route):
+            path = urlsplit(route.request.url).path
+            if path.startswith("/api/"):
+                route.continue_()
+                return
+            route.fulfill(
+                body=(destination / path.lstrip("/")).read_bytes(),
+                content_type=resource_type(path),
+            )
+
+        context.route(server.origin + "/**", public_files)
+        page = context.new_page()
+        with hold_routes(page, "**/leaf.js"):
+            page.goto(server.origin + "/versions/v1.html", wait_until="commit")
+            expect(page.get_by_text("Words to read.")).to_be_visible()
+            page.get_by_role("link", name="More").click()
+            expect(page).to_have_url(server.origin + "/versions/v1.html#more")
+            expect(page.locator("#town")).to_have_js_property("inert", True)
+            assert page.evaluate("() => window.ran") is None
+        wait_until_ready(page)
+        expect(page.get_by_text("Words to read.")).to_have_count(1)
+        page.locator("#town").fill("Leeds")
+        assert page.evaluate("() => window.ran") == 1

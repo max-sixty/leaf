@@ -336,13 +336,45 @@ def rebase_document(
     return splice(source, edits)
 
 
-def wrap_source_template(doc: SourceDocument) -> str:
+# The elements that take typing or a press.
+_CONTROLS = frozenset({"button", "input", "select", "textarea"})
+
+
+def standing_copy(doc: SourceDocument, start: int, end: int) -> str:
+    """The body markup `doc` holds from `start` to `end`, to show until the runtime
+    draws the page.
+
+    A template shows nothing, so without this copy a reader sees an empty page until the
+    runtime has loaded and drawn. The runtime takes the copy away as it draws the page
+    (`browser/runtime/document-root.ts`, `mountDocument`), and a page that can't start
+    keeps it. It runs no script, since the runtime runs the page's own, and its controls
+    are inert, since nothing typed or pressed in it would reach the page that replaces
+    it."""
+    edits: list[tuple[int, int, str]] = []
+    for element in doc.tree.find_all(True):
+        location = element.source_location
+        if location is None:
+            continue
+        opens = doc.offsets(location.start_tag)[0]
+        if not start <= opens < end:
+            continue
+        if element.tag == "script":
+            closes = doc.offsets(location.end_tag or location.start_tag)[1]
+            edits.append((opens - start, closes - start, ""))
+        elif element.tag in _CONTROLS or "contenteditable" in element.attrs:
+            named = opens - start + len(f"<{element.tag}")
+            edits.append((named, named, " inert"))
+    return splice(doc.html[start:end], edits)
+
+
+def wrap_source_template(doc: SourceDocument, *, shows_source: bool = False) -> str:
     """Wrap authored body markup and executable head scripts inside `<template id="lf-source">`.
 
     The runtime mounts one Effect UI tree from `<template id="lf-source">.content` and
     then runs authored scripts into `<head>` in document order once the first draw commits.
     Data blocks (`application/json`, `importmap`, `speculationrules`), `nomodule` scripts,
-    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched.
+    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched. With
+    `shows_source`, the page's `standing_copy` follows the template.
     """
     source = doc.html
     tree = doc.tree
@@ -376,11 +408,14 @@ def wrap_source_template(doc: SourceDocument) -> str:
             close_at = doc.offsets(location.end_tag)[0]
             break
     opening = '<template id="lf-source">' + "".join(moved_scripts)
+    closing = "</template>"
+    if shows_source:
+        closing += standing_copy(doc, open_at, close_at)
     if open_at == close_at:
-        edits.append((open_at, open_at, opening + "</template>"))
+        edits.append((open_at, open_at, opening + closing))
     else:
         edits.append((open_at, open_at, opening))
-        edits.append((close_at, close_at, "</template>"))
+        edits.append((close_at, close_at, closing))
     return splice(source, edits)
 
 
@@ -627,6 +662,9 @@ class Delivery:
     runtime: str | None = None
     # The host's own head metadata, such as a published page's link card.
     head: str = ""
+    # Shows the page's words before its runtime has loaded (`standing_copy`), for a
+    # host whose readers load the runtime over a mobile network.
+    shows_source: bool = False
     # The page root the document names as canonical: the live root, each stamped
     # version, and each immutable revision all serve it, and the page root stands for
     # them. Relative to the delivery, which has no origin to know.
@@ -667,7 +705,7 @@ def compose_document(
     if "head" not in document.authoring.wrapper_tags:
         raise ValueError("document has no explicit <head>")
     if delivery.runtime is not None:
-        source = wrap_source_template(document)
+        source = wrap_source_template(document, shows_source=delivery.shows_source)
     theme_css = (
         delivery.inline_stylesheet("/theme.css") if delivery.inline_stylesheet else None
     )

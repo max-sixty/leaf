@@ -123,12 +123,13 @@
       box.setAttribute("contenteditable", "false");
   };
   // The first fault shows a copy of the page's source after the template that holds the
-  // source, where the root has yet to draw the page. The copy takes no typing either. A
+  // source, where the root has yet to draw the page and the host delivered no copy there
+  // (`standing_copy` in revision_delivery.py). The copy takes no typing either. A
   // page that starts after all draws from the template and then removes the copy, which
   // would take any words typed into it along (document-root.js, `mountDocument`).
   const revealSource = () => {
     const source = document.getElementById("lf-source");
-    if (!(source instanceof HTMLTemplateElement)) return;
+    if (!(source instanceof HTMLTemplateElement) || source.nextElementSibling) return;
     const fragment = source.content.cloneNode(true)                    ;
     for (const script of fragment.querySelectorAll("script")) script.remove();
     lock(fragment);

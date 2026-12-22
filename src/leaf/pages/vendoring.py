@@ -3,7 +3,7 @@
 A page records its selection (`registry.storage.LAYER`); every Leaf that reads it
 composes the layer itself (`layer.selected_layer`). A package selected by name is the
 reading Leaf's, bundled or installed on its machine. A package selected by path is
-copied into the page's `packages/` and recorded as that copy, since the path names a
+copied into the page's `package-copies/` and recorded as that copy, since the path names a
 directory relative to where `page init` ran, which no other reader can find: the
 Codex adapter, a server started elsewhere, or the website's container. Edits to it
 reach the page at the next `page init --package`. Changing the selection, or

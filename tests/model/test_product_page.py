@@ -94,14 +94,14 @@ def links(name: str) -> set[tuple[str, str]]:
 
 def test_extension_references_follow_the_concepts_they_explain():
     extending = {href for href, _ in links("extending")}
-    assert {"#keys", "/how-it-works/#event-log"} <= extending
+    assert {"#keys", "/internals/#event-log"} <= extending
     # The developer galleries are listed beside the bundled packages they show.
     assert {
         "/examples/feature-gallery/",
         "/examples/thread-panel-gallery/",
     } <= extending
     assert {("/extending/#keys", "registry"), ("#event-log", "event log")} <= links(
-        "how-it-works"
+        "internals"
     )
 
 
@@ -142,8 +142,8 @@ def test_package_tutorial_registry_entry_is_valid(page_dir):
     assert declaration_advice(entry, registry, "package tutorial") == []
 
 
-# The event log is How it works' "Event log" tab.
-EVENT_LOG = named_source("how-it-works")
+# The event log is the internals page's "Event log" tab.
+EVENT_LOG = named_source("internals")
 
 
 def code_block(page: SourceDocument, block_id: str) -> str:
@@ -155,11 +155,12 @@ def code_block(page: SourceDocument, block_id: str) -> str:
     return select_one_result_2.text.lstrip("\n")
 
 
-def test_how_it_works_shows_the_example_widget_as_the_page_runs_it():
-    """How it works' "Package interface" tab reads a whole widget line by line and runs
-    that widget beside the reading, from the package `docs/verdict`. Each file the tab
-    shows is the file that runs, so its notes, which name lines, describe that file."""
-    page = SourceDocument(named_source("how-it-works").read_text())
+def test_internals_shows_the_example_widget_as_the_page_runs_it():
+    """The internals page's "Package interface" tab reads a whole widget line by line
+    and runs that widget beside the reading, from the package `docs/verdict`. Each file
+    the tab shows is the file that runs, so its notes, which name lines, describe that
+    file."""
+    page = SourceDocument(named_source("internals").read_text())
     package = ROOT / "docs" / "verdict"
     for block_id, file in {
         "verdict-declaration": "registry.json",
@@ -406,7 +407,7 @@ def test_the_event_log_page_quotes_the_registry():
 def test_every_command_the_docs_show_is_one_leaf_has():
     """A shown command is a promise the user will type it.
 
-    The pages narrate the agent's half of the loop and `how-it-works.html` now shows
+    The pages narrate the agent's half of the loop and `internals.html` shows
     it, and a renamed subcommand is what quietly breaks that: the transcript is prose
     to every other gate here, so a stale command would go on being published
     indefinitely. The names are resolved against click's own tree rather than listed
@@ -480,13 +481,23 @@ def test_data_structures_page_lists_every_declared_schema():
     assert targets - entries <= {"events"}
 
 
-def test_how_it_works_harness_matrix_covers_every_environment_harness():
-    """How it works' Harnesses tab compares every registered environment harness."""
+def test_the_harness_matrix_covers_every_environment_harness():
+    """The internals page's Harnesses tab compares every registered environment
+    harness."""
     from leaf.base.harness import HOOK_HARNESSES
 
-    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    tree = SourceDocument(named_source("internals").read_text()).tree
     columns = {
         cell.attrs["data-harness"]
         for cell in tree.select("table#harness-support-table thead th[data-harness]")
     }
     assert columns == set(HOOK_HARNESSES)
+
+
+def test_how_it_works_names_every_supported_agent():
+    """Someone deciding whether to install Leaf finds the agent they use."""
+    from leaf.base.harness import HOOK_HARNESSES
+
+    tree = SourceDocument(named_source("how-it-works").read_text()).tree
+    rows = {row.attrs["data-harness"] for row in tree.select("tr[data-harness]")}
+    assert rows == set(HOOK_HARNESSES)

@@ -259,7 +259,7 @@ function showPaused() {
 }
 
 document.body.addEventListener("input", (e) => {
-  if (e.target.closest("#bench")) drawAnswer();
+  if (e.target.closest("#queue-bench")) drawAnswer();
 });
 document.body.addEventListener("click", (e) => {
   if (e.target.closest("#pause")) {

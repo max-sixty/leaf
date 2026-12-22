@@ -503,8 +503,9 @@ def next_unaccepted_agent_event(
 
 
 def mark_retry(page_dir: Path, move: str) -> None:
-    """Mark `move` in the page's log as tried again after a lost container, refusing one
-    already marked. Nothing else on this site writes a `queued` pickup."""
+    """Queue `move`, which a lost container left, for the turn this container is about
+    to start on it. Nothing else on this site writes a `queued` pickup, so a move that
+    has one was queued by an earlier container and lost with it too, and is refused."""
     with PageTransaction(page_dir) as page:
         named = [event for event in page.events if event["id"] == move]
         if not record_pickup(
@@ -971,16 +972,25 @@ class WebsiteCodexHarness:
         """Continue a page this container restored, as it first opens it, from what the
         container before it left unanswered. A page that owes nothing starts no scan,
         which could take a comment sent meanwhile before the Worker counts its start."""
-        if next_unaccepted_agent_event(page_dir) is not None:
+        with PageTransaction(page_dir) as page:
+            restored = frozenset(
+                move
+                for move, holder in input_holders(page_dir, page).items()
+                if holder is None
+            )
+        if restored:
             threading.Thread(
-                target=self._continue_page, args=(page_dir, (), publish), daemon=True
+                target=self._continue_page,
+                args=(page_dir, (), restored, publish),
+                daemon=True,
             ).start()
 
     def _continue_page(
         self,
         page_dir: Path,
         excluding: tuple[str, ...],
-        publish: Callable[[], None] | None = None,
+        restored: frozenset[str] = frozenset(),
+        publish: Callable[[], None] = lambda: None,
     ) -> None:
         """Start the page's next unanswered move, failing each start that cannot.
 
@@ -1000,9 +1010,10 @@ class WebsiteCodexHarness:
         that owner will continue the page when its turn ends. Merely naming a
         candidate or finding an old page claim hands nothing on.
 
-        On a restored page, a move is started only once `publish` has stored its mark
-        (`mark_retry`), and one already marked fails, so a move that ends each
-        container it reaches starts one more and no others.
+        A move the page owed as it was `restored` starts only once `publish` has stored
+        its mark (`mark_retry`), and one already marked fails, so a move that ends each
+        container it reaches starts one more and no others. A move sent since is no
+        container's loss yet, and starts unmarked.
         """
         while not self.stop_event.is_set():
             with self.lock:
@@ -1012,7 +1023,7 @@ class WebsiteCodexHarness:
             if continuation is None:
                 return
             try:
-                if publish is not None:
+                if continuation in restored:
                     mark_retry(page_dir, continuation)
                     publish()
                 if self.attach(page_dir, continuation) is not None:

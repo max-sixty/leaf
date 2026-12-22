@@ -4,11 +4,12 @@ start."""
 
 import json
 import os
+import threading
 from types import SimpleNamespace
 
 import pytest
+from interact_support import STATED_TIMEOUT, owed_answers
 from interact_support import append_carried_log_record as append_event
-from interact_support import owed_answers
 from websockets.exceptions import ConnectionClosedError
 
 from leaf.agents.thread import cmd_resolve
@@ -301,7 +302,7 @@ def test_a_restored_page_starts_an_update_once_and_fails_it_the_next_time(
             "attach",
             lambda _, move: steps.append(("started", move)) or "hosted-thread",
         )
-        harness._continue_page(page_dir, (), store)
+        harness._continue_page(page_dir, (), frozenset({comment["id"]}), store)
         return steps
 
     assert restored("second") == [
@@ -330,8 +331,54 @@ def test_a_restored_update_whose_mark_the_page_store_refuses_does_not_start(
     def refuse():
         raise OSError("page store unavailable")
 
-    harness._continue_page(page_dir, (), refuse)
+    harness._continue_page(page_dir, (), frozenset({comment["id"]}), refuse)
 
     assert started == []
     [answer] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
     assert (answer["responds"], answer["failure"]) == (comment["id"], "startup_failed")
+
+
+def test_a_comment_sent_to_the_container_after_a_loss_keeps_its_own_retry(
+    page_dir, monkeypatch
+):
+    """The second container can't start the comment it restored, and goes on to one sent
+    to it meanwhile, which no container has lost. So when that container goes too, the
+    third starts the later comment again."""
+    first = append_event(
+        page_dir, {"kind": "comment", "author": "user", "text": "edit the page"}
+    )
+    later = []
+    starts = []
+    reached = threading.Event()
+
+    def attach(_, move):
+        marked = [
+            each
+            for event in read_events(page_dir)
+            if event.get("phase") == "queued"
+            for each in event["events"]
+        ]
+        starts.append((move, marked))
+        if move == first["id"]:
+            comment = {"kind": "comment", "author": "user", "text": "and the title"}
+            later.append(append_event(page_dir, comment)["id"])
+            raise RuntimeError("Codex App Server did not start a turn: refused")
+        reached.set()
+        return "hosted-thread"
+
+    def next_container():
+        starts.clear()
+        reached.clear()
+        harness = website_server.WebsiteCodexHarness("codex")
+        monkeypatch.setattr(harness, "attach", attach)
+        harness.take_up(page_dir, lambda: None)
+        assert reached.wait(STATED_TIMEOUT)
+        return starts
+
+    assert next_container() == [(first["id"], [first["id"]]), (later[0], [first["id"]])]
+    assert next_container() == [(later[0], [first["id"], later[0]])]
+    assert [
+        (event["responds"], event["failure"])
+        for event in read_events(page_dir)
+        if event["kind"] == "reply"
+    ] == [(first["id"], "startup_failed")]

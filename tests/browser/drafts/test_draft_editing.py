@@ -2517,11 +2517,12 @@ def test_an_undone_edit_saved_again_keeps_what_a_version_added(browser, serve):
     assert saved_edits(serve.page_dir)[1:] == [f"{own} and Mel\n\nAsk us anything."]
 
 
-def test_undone_words_wait_for_resume_writing_in_a_new_tab(browser, serve, one_user):
-    """The user saves a draft twice, undoes both, closes the tab and opens the page
-    later. The draft stands closed on the words it had before either save, and a press on
-    the page saves nothing. Resume writing opens it on the words of both, and a save from
-    there holds both."""
+@pytest.mark.parametrize("typed", ["", " Bring a coat."], ids=["saved", "typed on"])
+def test_two_undone_saves_leave_the_newest_words_once(browser, serve, one_user, typed):
+    """The user saves a draft twice, and in one case types on without saving. They undo
+    both saves in another tab, close both and open the page later. The draft reads as it
+    did before either save. It stands closed after the saves alone, and open on words
+    typed since. It holds the newest words once, and a save from there sends those."""
     url = live_url(serve(email_page("Open Monday.")))
     page = open_page(browser, url, context=one_user)
     for words in ("Open Tuesday.", "Open Wednesday."):
@@ -2529,24 +2530,31 @@ def test_undone_words_wait_for_resume_writing_in_a_new_tab(browser, serve, one_u
         write(page.locator("#email leaf-text"), words)
         with sending(page, "the save"):
             page.locator("h1").click()
-    undo(page)
-    undo(page)
+    if typed:
+        draft_control(page, "edit", "email").click()
+        page.keyboard.type(typed)
+        round_trip(page)
+    other = open_page(browser, url, context=one_user)
+    undo(other)
+    undo(other)
     page.close()
+    other.close()
 
     page = open_page(browser, url, context=one_user)
     editor = page.locator("#email leaf-text")
     expect(page.locator("#email .lf-draft-body")).to_have_text("Open Monday.")
-    expect(editor).to_have_count(0)
-    page.locator("h1").click()
-    round_trip(page)
-    assert saved_edits(serve.page_dir) == ["Open Tuesday.", "Open Wednesday."]
-    page.keyboard.press("g")
-    page.keyboard.press("i")
-    both = "Open Tuesday.\n\nOpen Wednesday."
-    expect(editor).to_have_js_property("value", both)
+    expect(editor).to_have_count(1 if typed else 0)
+    if not typed:
+        page.locator("h1").click()
+        round_trip(page)
+        assert len(saved_edits(serve.page_dir)) == 2
+        page.keyboard.press("g")
+        page.keyboard.press("i")
+    newest = f"Open Wednesday.{typed}"
+    expect(editor).to_have_js_property("value", newest)
     with sending(page, "the save"):
         page.locator("h1").click()
-    assert saved_edits(serve.page_dir)[2:] == [both]
+    assert saved_edits(serve.page_dir)[2:] == [newest]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

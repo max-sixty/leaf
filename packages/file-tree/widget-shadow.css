@@ -27,8 +27,8 @@
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 /* The foot of a list that goes on below. */
-:host(.lf-file-tree-rows:not([data-lf-all-in-view]))
-  [data-file-tree-virtualized-scroll] {
+:host(.lf-file-tree-rows:not([data-lf-all-in-view])) {
+  box-sizing: border-box;
   border-block-end: 1px solid var(--lf-rule);
 }
 /* A name has the row's whole width over the two lines a row holds, and the file's counts

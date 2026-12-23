@@ -179,11 +179,10 @@ def names(event: dict) -> dict[str, str]:
 
 def own_words(event: dict) -> list[str]:
     """What the user answered with in their own words (`$verbs.words`) in an action, or
-    in the pick a Done confirms, or the paragraphs their edit changed. A verb with no
-    record may name a field of its own `words`."""
+    in the pick a Done confirms. A verb with no record may name a field of its own
+    `words`."""
     recorded = (event["meaning"].get("state") or {}).get("record")
-    logged = recorded and rewrite(event) is None
-    return event["detail" if logged else "facts"].get("words", [])
+    return event["detail" if recorded else "facts"].get("words", [])
 
 
 def action(event: dict) -> dict:

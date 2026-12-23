@@ -69,7 +69,7 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
                     else own_words(acted),
                 }
             elif acted is event:
-                facts["words"] = own_words(event)
+                facts["words"] = event["facts"].get("words")
         else:
             facts["names"] = event.get("facts", {}).get("names")
         # The agent answering a rewrite needs to see what it replaced, and whether

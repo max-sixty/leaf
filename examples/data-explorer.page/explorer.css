@@ -44,7 +44,7 @@
 /* The planet, its star, five ranges, how it was found, and Ask. The filters and the rows
    take their columns from here, so a value stands under its place on the bars. */
 lf-planet-explorer {
-  --plot: clamp(200px, 35dvh, 360px);
+  --plot: max(200px, 50dvh - 64px);
   --summary: 47px;
   display: grid;
   grid-template-columns:
@@ -279,15 +279,18 @@ lf-planet-explorer .summary {
   position: sticky;
   top: var(--lf-top, 0px);
   z-index: 4;
+  height: var(--summary);
+  background: var(--lf-paper);
+}
+lf-planet-explorer .showing {
   display: grid;
   grid-template-columns: auto minmax(0, max-content) auto 1fr;
   align-items: center;
   gap: 0 18px;
-  height: var(--summary);
-  background: var(--lf-paper);
+  height: 100%;
 }
 /* A link to a set of filters lands on its count, with the chart still in view above. */
-lf-planet-explorer .count span {
+lf-planet-explorer :is(.summary, .showing) {
   scroll-margin-top: calc(var(--plot) + 90px);
 }
 lf-planet-explorer .count {
@@ -715,12 +718,12 @@ lf-planet-explorer .change b {
     translate: calc(-100% * var(--x));
   }
   lf-planet-explorer .summary {
+    border-bottom: 1px solid var(--line);
+  }
+  lf-planet-explorer .showing {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 46px 34px;
     gap: 0 12px;
-    /* Room for a comment's marker between the chart's scale and the count. */
-    margin-top: 20px;
-    border-bottom: 1px solid var(--line);
   }
   lf-planet-explorer .chips {
     grid-area: 2 / 1;

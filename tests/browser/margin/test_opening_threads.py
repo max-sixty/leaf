@@ -18,6 +18,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
+    ROW_STANDS,
     comment_note,
     expect_design_mode,
     field_press,
@@ -373,6 +374,7 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
                 },
             ],
         ),
+        init_script=ROW_STANDS,
     )
     page.evaluate(WATCH_PANEL_THREADS)
     card = page.locator(".lf-margin-preview")

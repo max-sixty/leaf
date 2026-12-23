@@ -48,11 +48,13 @@ they are in and the secondary controls named below.
   goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from under a resting pointer, but the
   words being written and their Send may not (`runtime/records/thread/held-news.js`).
-- **What the reader reads stays put through re-renders and revisions.** The browser's
-  scroll anchoring keeps it, so a draw keeps the nodes it doesn't change. Where
-  anchoring can't keep the place, `runtime/readings/user-place.js` does, and no other
-  code scrolls to put the reader back, except to place a fold before it closes
-  (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
+- **What the reader reads stays put through re-renders and revisions.** A field they
+  type in or a control they are on stays put instead, and the words above it move. The
+  browser's scroll anchoring keeps the place through a re-render, so a draw keeps the
+  nodes it doesn't change. Where anchoring can't, `runtime/readings/user-place.js` does
+  through a re-render and `runtime/readings/reading-place.js` through a revision or a
+  change of layout. No other code scrolls to put the reader back, except to place a fold
+  before it closes (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
   floating panel may cover text, and the user folds it where it does.

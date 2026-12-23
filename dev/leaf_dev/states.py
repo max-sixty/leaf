@@ -2041,13 +2041,13 @@ def on_me_choice_answered(page: Page) -> None:
 
 
 def on_me_long_answer_held(page: Page) -> None:
-    """A card's answer too long for its line, held to one line beside its Undo."""
+    """A card's answer too long for a phone's line, held to one line beside its Undo."""
     on_me(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:release-query-playground"]'
+        '.lf-fp-on-item[data-lf-question-id="widget:cu-nextest-choice"]'
     )
     card.scroll_into_view_if_needed()
-    card.locator(".lf-fp-commit").click()
+    card.locator(".lf-fp-answer", has_text="Ask Tomasz").click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
 
@@ -3832,6 +3832,14 @@ def playground_instruction(page: Page) -> None:
     page.mouse.move(0, 0)
 
 
+def playground_sent(page: Page) -> None:
+    """A playground's form sent, its button and instruction in the look of a choice."""
+    page.get_by_role("button", name="Build query").click()
+    expect(page.locator("lf-playground")).to_have_attribute(
+        "data-lf-playground-chosen", re.compile(".")
+    )
+
+
 def playground_tall_stage(page: Page) -> None:
     """The last alert's last choice, pressed far down a stage taller than the window."""
     choice = page.locator("#alert-board label:has(> input[type=radio])").last
@@ -4785,6 +4793,7 @@ STATES = (
     State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
+    State("playground-sent", "release-query", playground_sent),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
         "playground-short-window", "release-query", page_end, window=Window((844, 390))
@@ -5345,7 +5354,12 @@ STATES = (
     State("hub-choice", "command-hub", on_me_choice),
     State("hub-choice-answered", "command-hub", on_me_choice_answered),
     State("hub-on-agent", "command-hub", on_agent),
-    State("explorer-answer-held", "release-query", on_me_long_answer_held),
+    State(
+        "on-me-answer-held",
+        "catch-up",
+        on_me_long_answer_held,
+        window=WINDOWS["phone"],
+    ),
     State("hub-workers", "command-hub", hub_workers),
     State("hub-draft-typing", "command-hub", draft_typing),
     State("sort-pane", "rust-sort", pane_focused),

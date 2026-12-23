@@ -13,3 +13,5 @@ This change is wanted on `main` tonight, as soon as it's right. So finish the re
 - Give up nothing the table already holds. If the two can't both be had, stop and write down which you'd keep and why.
 
 Send it back with `cloud done` as soon as these pass. Don't start anything else.
+
+**The probe that found it** is on this branch now: `tests/journeys/test_probe_frames.py` (each frame's reading before and after its paint, as card top, passage top, scrollTop, scrollHeight) and `test_probe_writes.py` (every scroll write with its stack, so it names who makes the second correction; it hasn't run yet and may need a fix). Run `LF_TREE=hold uv run pytest -q -n 3 --run-main tests/journeys/test_probe_frames.py tests/journeys/test_probe_writes.py`; the readings go to `/tmp/lf-frames-hold-*.txt` and `/tmp/lf-writes-hold-*.txt`. Delete both files before you hand back; the test you write takes their place.

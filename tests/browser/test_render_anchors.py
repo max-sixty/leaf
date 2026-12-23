@@ -7303,6 +7303,7 @@ def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
         for drag in (ends, ends[::-1]):
             page.evaluate("getSelection().removeAllRanges()")
             select(page, *drag)
+            rendered(page)
             assert anchors.selected_passage(page)["quote"] == f"{first} {last}"
     # Dragged back from inside a word, so that Leaf writes the ends itself, the selection
     # still grows from its start.
@@ -7311,6 +7312,7 @@ def test_chrome_before_137_quotes_selected_words(chromium_browser, serve):
     )
     page.evaluate("getSelection().removeAllRanges()")
     select(page, (end["right"] - 10, end["y"]), (start["x"] + 10, start["y"]))
+    rendered(page)
     assert anchors.selected_passage(page)["quote"] == "line stands"
     assert page.evaluate("getSelection().focusOffset < getSelection().anchorOffset")
 

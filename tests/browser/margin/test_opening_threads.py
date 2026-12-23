@@ -622,7 +622,9 @@ def test_a_card_open_across_a_revision_opens_where_its_passage_stands(
         expect(page.locator(".lf-margin-preview-close")).to_be_focused()
         expect(page.locator(PANEL_THREAD)).to_have_count(0)
     else:
-        expect(page.locator(PANEL_THREAD)).to_be_focused()
+        expect(
+            page.locator(PANEL).get_by_role("button", name="Close", exact=True)
+        ).to_be_focused()
         expect(page.locator("#view-closed")).to_be_hidden()
         expect(card).to_be_hidden()
 
@@ -727,7 +729,8 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
     """When a live edit to a bound Markdown document rewrites the quoted words a margin
     card stands on, Leaf hands the thread to the floating panel with focus and any reply
     in progress intact — including a reply whose thread was resolved first. Re-anchoring
-    an open thread onto the replacement words returns it to a card on Preview."""
+    an open thread onto the replacement words leaves the user writing in the panel, and
+    Show on page takes them to a card on Preview."""
     url = live_url(
         serve(
             leaf_page(
@@ -841,6 +844,10 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
     )
     assert moved.exit_code == 0, moved.output
     told(page)
+    show = page.locator(PANEL).get_by_role("button", name="Show on page", exact=True)
+    expect(show).to_be_visible()
+    expect(panel_reply).to_be_focused()
+    show.click()
     expect(preview_tab).to_have_attribute("aria-selected", "true")
     expect(card).to_be_visible()
     expect(card.locator("leaf-text")).to_be_focused()

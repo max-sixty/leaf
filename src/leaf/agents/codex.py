@@ -24,12 +24,10 @@ from leaf.agents.app_server import AppServerRequestRejected
 from leaf.agents.delivery import (
     DeliveryRefused,
     batch_data,
-    batch_refs,
-    confirmed_envelope,
     deliverable,
-    freeze_delivery,
     inline_context,
     receive_batch,
+    record_delivery,
     record_pickup,
     select_pickups,
     wake_inputs,
@@ -63,7 +61,7 @@ def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
         "input": [],
         "toolOutput": {
             "name": "leaf_delivery",
-            "output": inline_context(confirmed_envelope(payload)),
+            "output": inline_context(payload),
         },
         "turnTrigger": "leaf",
     }
@@ -107,7 +105,7 @@ def start_app_server_delivery(send, thread_id: str, payload: dict) -> dict:
 
 @dataclass(frozen=True)
 class PreparedDelivery:
-    """One immutable delivery and its claim transition for rollback."""
+    """One delivery and its claim transition for rollback."""
 
     payload: dict
     claim_transition: ClaimTransition | None = field(
@@ -133,8 +131,8 @@ def needs_turn(
 
 
 def waiting_delivery(session_id: str) -> dict | None:
-    """Freeze what waits on every page the session holds, or None where none of it
-    should start a turn (`needs_turn`)."""
+    """Record a delivery of what waits on every page the session holds, or None where
+    none of it should start a turn (`needs_turn`)."""
     batches = []
     wakes = False
     for page_dir in held_pages(session_id):
@@ -149,7 +147,7 @@ def waiting_delivery(session_id: str) -> dict | None:
         except (FileNotFoundError, PageUnreadable):
             # A page this Leaf can't read is the hooks' to name (`hook_transport`).
             continue
-    return freeze_delivery(batches) if wakes else None
+    return record_delivery(batches) if wakes else None
 
 
 def record_taken(payload: dict, session_id: str, turn: str | None) -> list[Path]:
@@ -174,7 +172,6 @@ def record_taken(payload: dict, session_id: str, turn: str | None) -> list[Path]
                     phase="opened" if turn else "queued",
                     session=session_id,
                     turn=turn,
-                    refs=batch_refs(batch),
                 )
         except (FileNotFoundError, Refused):
             continue
@@ -237,8 +234,8 @@ def fail_unconfirmed(payload: dict, session_id: str) -> None:
 
 
 def delivery_owed_updates(payload: dict) -> list[dict]:
-    """Every update in one delivery that was owed an answer when it was captured,
-    whatever answer it takes."""
+    """Every update in one delivery that owed an answer when it was made, whatever answer
+    it takes."""
     return [
         {"page": batch["page"], "responds": event["id"]}
         for batch in payload["batches"]
@@ -248,7 +245,7 @@ def delivery_owed_updates(payload: dict) -> list[dict]:
 
 
 def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery:
-    """Claim PAGE and freeze the input an embedded task's turn starts with, in log order,
+    """Claim PAGE and record the input an embedded task's turn starts with, in log order,
     under the page's serving lock, as every claim is
     (`PageTransaction.publishing_claim`). The host starts a turn only on a thread that
     runs none, so this includes what a hook handed an earlier turn that never read it.
@@ -260,7 +257,7 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
             batch = deliverable(page)
             if not batch:
                 raise RuntimeError("the page has no Leaf input to deliver")
-            payload = freeze_delivery([batch_data(page_dir, page, batch)])
+            payload = record_delivery([batch_data(page_dir, page, batch)])
             return PreparedDelivery(payload, transition)
     except BaseException:
         restore_page_claim(page_dir, transition)

@@ -18,15 +18,11 @@ delivered at prompt:
   instruction: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
   delivery:
-    format: leaf-delivery/83
     id: <delivery>
-    created_at: <time>
     ack: confirmed
     acknowledge: null
     batches:
       - page: <page>
-        claim: <claim-session>
-        through_seq: 2
         threads:
           - id: event-2
             title: null
@@ -101,14 +97,14 @@ delivered at prompt:
               kind: reply
               parent: event-2
               responds: event-2
-              ref: <delivery>:0:event-2
+              ref: <page>:event-2:e8bc163c
             handling: [h1, h2]
   attention: ''
 
 acknowledged at stop: null
 
 the watch wakes the session to remind it: >-
-  <page>: your turn left 1 user update with no answer (`leaf thread reply <delivery>:0:event-2`),
+  <page>: your turn left 1 user update with no answer (`leaf thread reply <page>:event-2:e8bc163c`),
   and Leaf sees no work of yours going on for it. The user wrote “Add the camera
   first.”
 
@@ -117,20 +113,15 @@ reminded at prompt:
     hookEventName: UserPromptSubmit
     additionalContext: |-
       Leaf needs attention:
-      - <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:event-2`).
+      - <page>: 1 acknowledged user update with no answer (`leaf thread reply <page>:event-2:e8bc163c`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates and their exact answer references (run `leaf delivery read <id>` for each and follow any `next` command):
-
-      ```xml
-      <leaf-delivery id="<delivery>" operation="delivery read" />
-      ```
 
 idle before answer:
   exit: 1
   stdout:
     error: >-
-      1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:event-2`);
+      1 acknowledged user update with no answer (`leaf thread reply <page>:event-2:e8bc163c`);
       answer before closing. `leaf page state <page>` lists what is owed, and `leaf
       page state <page> <message>` reads a thread's history.
     findings: []

@@ -212,6 +212,7 @@ def capture_page_snapshot(
     ).hexdigest()[:16]
     return PageSnapshot(
         context=PageRead(
+            page_dir=page_dir,
             active=snapshot_active,
             events=list(events),
             revisions=frozenset({*names, revision}),

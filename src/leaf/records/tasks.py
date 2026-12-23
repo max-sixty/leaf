@@ -81,12 +81,16 @@ Experimental: tasks and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from pathlib import Path
+from urllib.parse import quote
 
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, event_reference, is_open, on
+from leaf.base.state import session_key
 from leaf.log.thread_context import thread_names
 from leaf.source.passages import collapse
 
@@ -247,6 +251,16 @@ def answer_address(record: dict) -> dict:
         else record["thread"],
         "responds": source["id"],
     }
+
+
+# An `answer.ref`: a page directory, percent-encoded so that the ref is one shell word,
+# the id of an input there and the start of the owner's `session_key`.
+ANSWER_REF = re.compile(r"(.+):([^:]+):([0-9a-f]{8})")
+
+
+def answer_ref(page_dir: Path, input_id: str, owner: str | None) -> str:
+    """The reference at which the page's `owner`, a session or None, answers an input."""
+    return f"{quote(str(page_dir))}:{input_id}:{session_key(owner or '')[:8]}"
 
 
 def _end(event: dict, detail: str | None) -> dict:

@@ -1075,37 +1075,28 @@ def delivery() -> None:
     Acknowledging one marks its updates Delivered for the user."""
 
 
-@delivery.command(
-    "read", short_help="Print a delivery, acknowledging it with the last part."
-)
+@delivery.command("read", short_help="Print a delivery, acknowledging it.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
-@click.option(
-    "--part",
-    type=click.IntRange(min=1),
-    default=1,
-    help="the part to print, of a large delivery",
-)
 @click.option(
     "--no-ack",
     is_flag=True,
     help="leave the delivery unacknowledged",
 )
-def delivery_read(delivery_id: str, part: int, no_ack: bool) -> dict:
-    """Print DELIVERY_ID and, with its last part, acknowledge it.
-
-    A large delivery prints in parts: run each part's `next` command. Where `ack` is
-    still `required`, as for a delivery `leaf wait` printed, `acknowledge` says what to
-    run."""
+def delivery_read(delivery_id: str, no_ack: bool) -> dict:
+    """Print DELIVERY_ID as its page now stands, and acknowledge it: each update with
+    the `answer` it still owes, if any, and its thread. `replaced` lists the updates that
+    no longer stand, since the user or a revision changed them. If your harness cuts a
+    long one short, `leaf page state PAGE MESSAGE` prints one thread."""
     from leaf.commands.delivery_ack import cmd_delivery_read
 
-    return cmd_delivery_read(delivery_id, part=part, no_ack=no_ack)
+    return cmd_delivery_read(delivery_id, no_ack=no_ack)
 
 
 @delivery.command("ack", short_help="Acknowledge a delivery explicitly.")
 @click.argument("delivery_id", metavar="DELIVERY_ID")
 def delivery_ack(delivery_id: str) -> dict:
-    """Acknowledge DELIVERY_ID, once every part of it is in your context. Run it where a
-    delivery's `acknowledge` names it."""
+    """Acknowledge DELIVERY_ID, once it has reached you, even where your harness cut it
+    short. Run it where a delivery's `acknowledge` names it."""
     from leaf.commands.delivery_ack import cmd_delivery_ack
 
     return cmd_delivery_ack(delivery_id)
@@ -1816,9 +1807,9 @@ def thread_reply(
     resolved stays resolved unless the reply asks something or you run `leaf thread reopen`.
     Only the reply's own record is printed.
     """
-    from leaf.agents.delivery import ANSWER_REF
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
+    from leaf.records.tasks import ANSWER_REF
 
     text, body_file = options.pop("text"), options.pop("body_file")
     running = options.pop("running")

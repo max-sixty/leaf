@@ -137,7 +137,6 @@ the host's Claude Code login, or on the one `CLAUDE_CODE_OAUTH_TOKEN` holds.
 
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -152,9 +151,7 @@ import click
 import psutil
 
 from leaf.agents.delivery import (
-    DELIVERY,
-    DELIVERY_ID,
-    delivery_pointer_xml,
+    INLINE_OPENING,
     inline_delivery,
 )
 from leaf.base.event_reader import read_events
@@ -430,8 +427,8 @@ class ClaudeCode(Terminal):
     ) -> list[str]:
         """What holds between steps (`Terminal.between`), and on Claude Code besides:
         no Stop hook has continued a turn with input, which would have put the reply
-        to it in place of the turn's own answer; Claude Code printed no delivery,
-        whose envelope names its format; and Leaf put no empty wake or notice in the
+        to it in place of the turn's own answer; Claude Code printed no delivery;
+        and Leaf put no empty wake or notice in the
         conversation since the last step (`leaf_rows`), whose rows the step's line
         prints and its record keeps (`passed`). The step's screen joins the
         evidence."""
@@ -442,7 +439,7 @@ class ClaudeCode(Terminal):
             f"{name}: a Stop hook continued a turn with input",
         )
         require(
-            DELIVERY.format not in self.shown(),
+            INLINE_OPENING not in self.shown(),
             f"{name}: a delivery was printed in the terminal",
         )
         self.rows = leaf_rows(records[self.read :])
@@ -1169,14 +1166,8 @@ def deliveries(records: list[dict], update: str) -> list[int]:
 def hands_over(context: str) -> bool:
     """Whether a hook's `context` hands a delivery over, inline
     (`inline_delivery`) or by pointer (`pointer_context`), rather than reminding
-    the turn of input it already holds. A hand-over opens the context; a reminder
-    opens with `ATTENTION_OPENING` and may carry pointer blocks of owed
-    deliveries after it."""
-    if inline_delivery(context) is not None:
-        return True
-    opening, _, rest = context.partition("\n\n")
-    pointer = re.search(f"`leaf delivery read ({DELIVERY_ID.pattern})`", opening)
-    return pointer is not None and rest.startswith(delivery_pointer_xml(pointer[1]))
+    the turn of input it already holds."""
+    return inline_delivery(context) is not None or "<leaf-delivery " in context
 
 
 def stop_continued(records: list[dict]) -> bool:

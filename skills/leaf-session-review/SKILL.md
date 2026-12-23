@@ -30,20 +30,19 @@ leaf session-review --days 14
   one JSON summary: per-page engagement and event counts (`pages.list`), response
   timings (`timings`), command exit statuses, findings and measured stdout bytes (`cli.by_command`),
   background automation yield and token cost (`automation`), actual inline or pointer offers by harness
-  (`deliveries.hook_offers`), frozen envelopes and their thread elisions (`deliveries`), browser errors, and linked harness sessions with local
+  (`deliveries.hook_offers`), browser errors, and linked harness sessions with local
   `transcript_path` and `transcript_bytes`.
 - Use `stdout_bytes.observed` to see how many command runs supplied a byte count.
   A hook offer records what Leaf selected. Use the transcript to check what reached
-  the model. The frozen envelope's current-reader size estimates what a read would
-  cost with the Leaf running the survey.
-- Check `exclusions`: if `unreadable_pages` or `unreadable_deliveries` is non-zero (for
+  the model.
+- Check `exclusions`: if `unreadable_pages` is non-zero (for
   example because a sandbox blocked `~/.local/state/leaf`), report what could not be
   read rather than treating missing data as zero incidents.
 
 ## Step 2: Read primary transcripts and page logs
 
 Never propose changes from aggregate numbers alone. Open the linked transcripts and
-page files (`events.jsonl`, `observations.jsonl`, `index.html`, `deliveries/*.json`;
+page files (`events.jsonl`, `observations.jsonl`, `index.html`;
 use `leaf page observations` when `observations/` holds rotated archives) to
 see what was in context and how the user reacted. When the window holds many candidates,
 fan out transcript reading to parallel subagents with exact session and page paths.

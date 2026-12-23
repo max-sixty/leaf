@@ -1,19 +1,16 @@
 # The summary hint from real thread events and the delivery an explicit wait prints.
 
 delivery:
-  format: leaf-delivery/83
   id: <delivery>
-  created_at: <time>
   ack: required
   acknowledge: >-
-    If the output was cut off, reread it with `leaf delivery read <delivery>` and
-    follow any `next` commands. Then, before any other work, run `leaf delivery
-    ack <delivery>` to acknowledge it. Once the batch is handled, start `leaf wait`
-    as the next background task.
+    Before any other work, run `leaf delivery ack <delivery>` to acknowledge it.
+    Once the batch is handled, start `leaf wait` as the next background task.
+  cut_short: >-
+    If your harness cut this output short, `leaf page state <page>` lists the answers
+    you owe, and `leaf page state <page> <message>` prints one thread whole.
   batches:
     - page: <page>
-      claim: <claim-session>
-      through_seq: 9
       threads:
         - id: event-2
           title: null
@@ -128,5 +125,5 @@ delivery:
             kind: reply
             parent: event-9
             responds: event-9
-            ref: <delivery>:0:event-9
+            ref: <page>:event-9:<owner>
           handling: [h1, h2, h3, h4]

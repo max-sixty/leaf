@@ -1850,19 +1850,7 @@
             "session": { "type": ["string", "null"], "minLength": 1 },
             "turn": { "type": ["string", "null"], "minLength": 1 },
             "failure": { "type": "string", "minLength": 1 },
-            "refs": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "object",
-                "properties": {
-                  "ref": { "type": "string", "minLength": 1 },
-                  "claim": { "type": ["string", "null"], "minLength": 1 }
-                },
-                "required": ["ref", "claim"],
-                "additionalProperties": false
-              },
-              "minProperties": 1
-            }
+            "reminder": { "const": true }
           },
           "required": [
             "attention",

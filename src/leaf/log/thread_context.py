@@ -427,7 +427,7 @@ def batch_threads(
     Those ids are the session's own memory of the exchange, and a session that
     has compacted, or one picking the page up, no longer holds it — so the news
     arrives with nothing behind it and the reply goes out against half a
-    thread. The envelope carries the rest, once per thread however many of
+    thread. The digest carries the rest, once per thread however many of
     its events the batch holds, and leaves out the batch's own messages because
     they follow on the next lines.
 
@@ -479,7 +479,7 @@ def batch_threads(
     # message that sent it — page markup is a file read away, thread markup is
     # nowhere but the log. So the message declaring a widget any carried or
     # delivered action names is pinned past the bound; eliding it leaves an
-    # action naming ids nothing in the envelope spells out, which is the defect
+    # action naming ids nothing in the delivery spells out, which is the defect
     # this whole reading exists to fix, surviving in the long-thread case.
     summaries_for = active_summaries(events, threads)
     carried = []

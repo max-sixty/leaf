@@ -24,6 +24,7 @@ from interact_support import (
     _interaction_prompt_evidence,
     acknowledged_through,
     activity_reading,
+    answer_refs,
     append_carried_log_record,
     append_command,
     append_event,
@@ -773,7 +774,7 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
         )
         for page in (moved, claimed)
     }
-    freeze = hook_transport_model.freeze_delivery
+    freeze = hook_transport_model.record_delivery
 
     def freeze_then_transfer(batches, **kwargs):
         delivery = freeze(batches, **kwargs)
@@ -782,7 +783,7 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
         return delivery
 
-    monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze_then_transfer)
+    monkeypatch.setattr(hook_transport_model, "record_delivery", freeze_then_transfer)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     )
@@ -811,7 +812,7 @@ def test_a_page_that_changed_hands_before_its_ack_keeps_its_input(
     assert capsys.readouterr().out == ""
     assert acknowledged_through(claimed) >= comments[claimed]["seq"]
 
-    monkeypatch.setattr(hook_transport_model, "freeze_delivery", freeze)
+    monkeypatch.setattr(hook_transport_model, "record_delivery", freeze)
     claim_page(moved)
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
@@ -833,7 +834,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     """Claude Code replaces a hook context over its limit with a preview, so
     confirming it on handover would confirm what the model never read. Input that
     large goes as a pointer instead: the hook confirms nothing, and the reader
-    confirms after every part reaches its context."""
+    confirms it by reading it."""
     harness = claude_code_model.ClaudeCodeHarness
     assert harness.hook_context_bytes is not None
     comment = append_carried_log_record(
@@ -1451,7 +1452,10 @@ def test_claude_codes_transcript_says_which_handovers_reached_the_model(tmp_path
     joins the conversation (the shape below is 2.1.310's), and none for a prompt
     Escape dropped. A reminder, another hook's context, a record still being written
     and a missing transcript show nothing."""
-    delivery = {"batches": [{"events": [{"id": "e1"}, {"id": "e2"}]}]}
+    delivery = {
+        "id": "0" * 16,
+        "batches": [{"events": [{"id": "e1"}, {"id": "e2"}]}],
+    }
     inline = "\n".join([delivery_model.inline_context(delivery), "Leaf needs"])
     records = [
         {"type": "user", "promptId": "p1", "message": {"content": "hi"}},
@@ -2676,23 +2680,21 @@ def test_agent_sees_the_complete_interaction_recovery(claimed, capsys, snapshot)
 
 
 @held_by_pi
-def test_prompt_and_stop_reuse_the_original_unanswered_delivery(claimed, capsys):
-    """A reminder recovers immutable input without capturing it again."""
+def test_prompt_and_stop_name_what_answers_an_unanswered_update(claimed, capsys):
+    """A reminder names the command that answers an update, at the reference the agent
+    already holds, and the one that reads its thread, and hands over no delivery."""
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "why B?"}
     )
     receive_through(claimed, asked["seq"])
     ref = delivered_ref(claimed, asked["id"])
-    original = delivery_model.delivery_path(ref.partition(":")[0])
-    captured = delivery_model.DELIVERY.file(original).read_bytes()
-    deliveries = set(original.parent.glob("*.json"))
     for name in ("UserPromptSubmit", "UserPromptSubmit", "Stop"):
         hooks_model.cmd_hook("pi", {"hook_event_name": name, "session_id": "s1"})
         output = json.loads(capsys.readouterr().out)
         context = output["hookSpecificOutput"]["additionalContext"]
-        assert re.findall(r'<leaf-delivery id="(\w+)"', context) == [original.stem]
-        assert set(original.parent.glob("*.json")) == deliveries
-        assert delivery_model.DELIVERY.file(original).read_bytes() == captured
+        assert f"`leaf thread reply {ref}`" in context
+        assert "`leaf page state <page> <message>`" in context
+        assert "<leaf-delivery" not in context
         assert delivered_ref(claimed, asked["id"]) == ref
 
 
@@ -2731,16 +2733,16 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
     )
     output = json.loads(capsys.readouterr().out)
     context = output["hookSpecificOutput"]["additionalContext"]
-    assert re.findall(r'<leaf-delivery id="(\w+)"', context) == [captured["id"]]
+    for ref in answer_refs(captured):
+        assert f"`leaf thread reply {ref}`" in context
     handed = inlined(context)
-    assert handed["id"] != original.partition(":")[0]
     [batch] = delivery_model.read_delivery(handed["id"])["batches"]
     assert [event["id"] for event in batch["events"]] == [asked["id"]]
     ref = delivered_ref(claimed, asked["id"])
-    assert ref.startswith(f"{handed['id']}:")
-    assert all(
-        delivered_ref(claimed, event["id"]).startswith(f"{captured['id']}:")
-        for event in fresh
+    assert ref != original
+    assert [ref] == answer_refs(handed)
+    assert [delivered_ref(claimed, event["id"]) for event in fresh] == answer_refs(
+        captured
     )
     reply = CliRunner().invoke(
         cli_model.cli,
@@ -2765,7 +2767,7 @@ def test_hook_snapshot_serializes_ack_and_reply(claimed, monkeypatch):
     [batch] = [
         plan.batch for plan in hook_transport_model.read_plans("s1")[0] if plan.batch
     ]
-    [frozen] = delivery_model.freeze_delivery([batch])["batches"]
+    [frozen] = delivery_model.record_delivery([batch])["batches"]
     projected = presence_model.read_work
     lock_proved = threading.Event()
     errors = []
@@ -2788,7 +2790,8 @@ def test_hook_snapshot_serializes_ack_and_reply(claimed, monkeypatch):
                             "an ack could enter between hook log and cursor reads"
                         )
                         lock_proved.set()
-                delivery_model.receive_one(frozen, "s1")
+                with transaction_model.PageTransaction(page_dir) as page:
+                    delivery_model.receive_one(page, frozen, "s1")
                 thread_model.post_reply(
                     page_dir,
                     {"parent": asked["id"], "responds": asked["id"]},
@@ -2825,8 +2828,9 @@ def test_prompt_pickup_does_not_restamp_a_response_settled_after_planning(claime
     [batch] = [
         plan.batch for plan in hook_transport_model.read_plans("s1")[0] if plan.batch
     ]
-    [frozen] = delivery_model.freeze_delivery([batch])["batches"]
-    delivery_model.receive_one(frozen, "s1")
+    [frozen] = delivery_model.record_delivery([batch])["batches"]
+    with transaction_model.PageTransaction(claimed) as page:
+        delivery_model.receive_one(page, frozen, "s1")
     plans = hook_transport_model.read_plans("s1")[0]
     assert plans[0].owed
     thread_model.post_reply(
@@ -2982,9 +2986,8 @@ def test_a_prompt_reminds_of_debt_on_a_page_its_leaf_cannot_write(claimed, capsy
         "additionalContext"
     ]
     assert "page protocol" in context
-    [reminder] = re.findall(r'<leaf-delivery id="(\w+)"', context)
-    [batch] = delivery_model.read_delivery(reminder)["batches"]
-    assert [event["id"] for event in batch["events"]] == [asked["id"]]
+    assert f"`leaf thread reply {delivered_ref(claimed, asked['id'])}`" in context
+    assert "<leaf-delivery" not in context
     assert events_model.read_events(claimed) == logged
 
 
@@ -3586,46 +3589,6 @@ def test_a_developer_preview_moves_to_its_checkouts_protocol(claimed, tmp_path):
     claim_page(claimed)
 
 
-def test_a_prompt_captures_again_an_update_whose_delivery_an_older_leaf_wrote(
-    claimed, capsys
-):
-    """An update an older Leaf delivered and the turn has not answered owes its
-    answer through the reference that delivery printed, which this Leaf cannot
-    read once the page protocol moved. So the update has no usable reference, and
-    the prompt delivers it again rather than pointing the turn at a delivery it can
-    neither read nor reply through."""
-    asked = append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "still working?"}
-    )
-    receive_through(claimed, last_deliverable_seq(claimed))
-    old = delivered_ref(claimed, asked["id"]).partition(":")[0]
-    written = delivery_model.delivery_path(old)
-    envelope = json.loads(
-        delivery_model.DELIVERY.file(written).read_text(encoding="utf-8")
-    )
-    delivery_model.DELIVERY.remove(written)
-    cleanup_model.write_json(
-        written.with_name(f"{written.stem}@0{written.suffix}"),
-        {**envelope, "format": "leaf-delivery/0"},
-    )
-    sessions_model.close_session_turn("s1")
-
-    hooks_model.cmd_hook(
-        "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
-    )
-    context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
-    assert old not in context
-    handed = inlined(context)["id"]
-    [batch] = delivery_model.read_delivery(handed)["batches"]
-    assert [event["id"] for event in batch["events"]] == [asked["id"]]
-    # Its pickup records the new ref, so no later hook hands it over again.
-    assert delivered_ref(claimed, asked["id"]).startswith(f"{handed}:")
-    with transaction_model.PageTransaction(claimed) as page:
-        assert delivery_model.deliverable(page) == []
-
-
 def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     claimed, monkeypatch
 ):
@@ -3831,7 +3794,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "Please answer"}
         )
-    freeze = hook_transport_model.freeze_delivery
+    freeze = hook_transport_model.record_delivery
     held = transaction_model.PageTransaction(sibling)
 
     def freeze_then_lock_sibling(batches, **kwargs):
@@ -3840,7 +3803,7 @@ def test_a_hook_waits_on_no_ack_lock_past_its_deadline(
         return delivery
 
     monkeypatch.setattr(
-        hook_transport_model, "freeze_delivery", freeze_then_lock_sibling
+        hook_transport_model, "record_delivery", freeze_then_lock_sibling
     )
     try:
         hooks_model.cmd_hook(
@@ -3923,7 +3886,6 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(claimed, monkeypatch, c
     ]
     [delivery_id] = re.findall(r'<leaf-delivery id="(\w+)"', context)
     assert acknowledged_through(claimed) < event["seq"]
-    assert delivery_model.read_delivery(delivery_id)["acknowledge"] is None
     [offer] = read_observations(claimed, types=("hook_delivery",))
     assert (offer["delivery"], offer["route"], offer["reason"]) == (
         delivery_id,

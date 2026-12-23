@@ -2451,7 +2451,7 @@ _TEXT = {
         )
         + f" still on it; run `leaf page claim {v['page']}` to take it back"
     ),
-    # `delivery read` acknowledging a delivery's single or final part
+    # `delivery read` acknowledging the delivery it printed
     # (`delivery_ack.cmd_delivery_read`):
     "delivery-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
@@ -2460,6 +2460,10 @@ _TEXT = {
     "delivery-partly-acknowledged": lambda at, v: (
         f"delivery {v['delivery']} acknowledged except on a page that refused it:"
         f" {v['refusal']}"
+    ),
+    # `delivery read` leaving out a page (`delivery.read_delivery`):
+    "delivery-page-unread": lambda at, v: (
+        f"left out and not acknowledged, {v['page']}: {v['error']}"
     ),
     # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:

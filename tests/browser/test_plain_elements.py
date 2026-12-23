@@ -137,14 +137,15 @@ def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     assert ship.get_attribute("aria-pressed") == "true", "aiming at a choice decided it"
 
 
-def test_the_docs_example_records_a_standing_answer_once(browser, serve):
+def test_the_docs_example_records_an_answer_once(browser, serve):
     markup = (
         '<h1 id="title">Release 4.2</h1><lf-group id="release" label="Ship 4.2 today?">'
-        '<lf-verdict id="verdict"></lf-verdict></lf-group>'
+        '<lf-verdict id="verdict" verdict="ship"></lf-verdict></lf-group>'
     )
     url = live_url(serve(leaf_page("Release 4.2", markup), packages=(EXAMPLE_VERDICT,)))
     page = open_page(browser, url)
     ship, hold = choice(page, "verdict", "ship"), choice(page, "verdict", "hold")
+    expect(ship).to_have_attribute("aria-pressed", "true")
 
     with sending(page, "the first answer"):
         ship.click()

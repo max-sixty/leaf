@@ -12,17 +12,17 @@ exit: 1
 
 $ leaf thread reply /page user-1 --text Answer --done
 exit: 1
-{"error": "thread 'user-1' still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: `leaf thread reply /page:user-1:e8bc163c` (refused so that an answer settles only the input the agent was shown)", "findings": [{"code": "done-while-owed", "severity": "error", "values": {"thread": "user-1", "answer": "`leaf thread reply /page:user-1:e8bc163c`"}}]}
+{"error": "thread 'user-1' still owes the user an answer, which a reply at PAGE MESSAGE doesn't give; leave out --done and --no-reply to post beside it, or answer it with them: `leaf thread reply user-1:e8bc163c:/page` (refused so that an answer settles only the input the agent was shown)", "findings": [{"code": "done-while-owed", "severity": "error", "values": {"thread": "user-1", "answer": "`leaf thread reply user-1:e8bc163c:/page`"}}]}
 
 $ leaf thread reply /page user-1 --text Answer
 exit: 0
-{"kind": "reply", "parent": "user-1", "notes": ["Leaf's note on `leaf thread reply` (own-id): thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply /page:user-1:e8bc163c` answers it"]}
+{"kind": "reply", "parent": "user-1", "notes": ["Leaf's note on `leaf thread reply` (own-id): thread 'user-1' still owes the user an answer, which this message doesn't give; `leaf thread reply user-1:e8bc163c:/page` answers it"]}
 
-$ leaf thread reply /page:user-1:e8bc163c --text Answer --done
+$ leaf thread reply user-1:e8bc163c:/page --text Answer --done
 exit: 0
 {"kind": "reply", "parent": "user-1", "notes": []}
 
-$ leaf thread reply /page:user-1:e8bc163c --text Answer --done
+$ leaf thread reply user-1:e8bc163c:/page --text Answer --done
 exit: 0
 {"kind": "reply", "parent": "user-1", "notes": []}
 

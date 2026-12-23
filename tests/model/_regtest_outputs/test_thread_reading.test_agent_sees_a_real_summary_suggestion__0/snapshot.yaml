@@ -126,5 +126,5 @@ delivery:
             kind: reply
             parent: event-9
             responds: event-9
-            ref: <page>:event-9:<owner>
+            ref: event-9:<owner>:<page>
           handling: [h1, h2, h3, h4]

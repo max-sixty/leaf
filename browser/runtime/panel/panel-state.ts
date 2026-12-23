@@ -551,13 +551,19 @@ const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
 /** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest: ChromeRest) =>
   documentRuntime.registry.set(restAtom, rest);
+// A row the user chose needs no standing for now, which would outlast their folding it in
+// another tab.
+const forNowAtom: Atom.Writable<ChromeRest> = Atom.writable(
+  (get) => get(passingRest.atom),
+  (ctx, next) => {
+    const chosen = !hasAuthoredLeafIcon() && ctx.get(chromeRest) === "row";
+    passingRest.set(chosen ? "mark" : next);
+  },
+);
 /** Folds the row on this page or stands it for now, until Escape, a press on the page or a
- *  reload, leaving the user's choice for every page as it is. A row the user chose needs
- *  no standing for now, which would outlast their folding it in another tab. */
+ *  reload, leaving the user's choice for every page as it is. */
 export const restForNow = (rest: ChromeRest) =>
-  passingRest.set(
-    !hasAuthoredLeafIcon() && readAtom(chromeRest) === "row" ? "mark" : rest,
-  );
+  documentRuntime.registry.set(forNowAtom, rest);
 
 // The panel's view of a thread is the thread the reading of where the open thread is
 // drawn puts in the primary, while the panel is the primary, or one the reading has

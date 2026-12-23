@@ -387,8 +387,8 @@ The landings, in order:
   from the margin's chrome Layer (`margin-projection.ts`, `trace`). Each landing of the
   card's placement reports one fact (`margin-card.ts`, `landed`), naming the route the
   card's place stood for: its thread takes it in the task it lands in, and a route waits
-  for the landing that names its own. The other asks to place again go to the card's
-  Mount through a PubSub (`asks`). Gone: the opening's `advance`, `refreshHighlight` and
+  for the landing that names its own. Its row or its room moving is an
+  invalidation the card's Mount follows (`rowMoved`, `roomMoved`). Gone: the opening's `advance`, `refreshHighlight` and
   its closure state, and the card's route resolver (`pending`), its ask slot (`asked`)
   and its placement slot and stream (`stood`, `placements`). State nothing follows stays
   in its owner's closure: the card's `held`, `landing` and `preparing`, and the

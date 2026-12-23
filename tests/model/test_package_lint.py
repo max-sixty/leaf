@@ -475,7 +475,7 @@ def test_package_check_names_a_declaration_a_browser_drops(tmp_path: Path):
     """The widget it styles can stay hidden or unreadable with nothing else saying so,
     and the rest of the sheet still composes."""
     package = tmp_path / "kit"
-    cmd_package_init(package, ["lf-choice"])
+    cmd_package_init(package, ("lf-choice",))
     (package / "defaults.css").write_text("lf-choice { color red; margin: 0; }\n")
     checked = cmd_package_check(package, render=False)
     assert checked["status"] == 0

@@ -445,7 +445,7 @@ function createServerClient({
     owedReload.set("waiting");
     onceIdle(() => {
       owedReload.set(null);
-      notify("Leaf has been updated — reloading this page.");
+      notify("Leaf updated — reloading");
       reloadDocumentFn();
     });
   }

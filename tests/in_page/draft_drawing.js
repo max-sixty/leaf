@@ -226,7 +226,7 @@ export function drawnGlyphs(draft             ) {
     const words = body?.dataset.lfSourceWords;
     if (!body || words === undefined) throw new Error("the draft draws no saved words");
     root = body;
-    source = (node, at) => markdownSourceOffset(body, words, node, at, false);
+    source = (node, at) => markdownSourceOffset(body, words, node, at);
   }
   const glyphs                                                             = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

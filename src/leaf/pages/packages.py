@@ -521,7 +521,7 @@ def cmd_package_list() -> dict:
     for name, root in selectable_packages().items():
         author = root / INSTRUCTIONS_DIR / "author.md"
         text = author.read_text(encoding="utf-8") if author.is_file() else ""
-        tokens = markdown_dialect(message=False, html=True).parse(text)
+        tokens = markdown_dialect(file=True, html=True).parse(text)
         opening = next(
             (
                 tokens[index + 1].content

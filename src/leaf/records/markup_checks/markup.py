@@ -67,7 +67,7 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
                 token.type == "link_open"
                 and token.markup not in {"linkify", "autolink"}
             )
-            for token in markdown_dialect(True).parseInline(text)[0].children or ()
+            for token in markdown_dialect().parseInline(text)[0].children or ()
         )
 
     elements = []

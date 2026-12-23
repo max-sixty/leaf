@@ -238,7 +238,7 @@ const codemirrorAdaptations = (fullViewport = false) => [
       // across hidden Markdown syntax and entities (`[sparkjoy](…),`, `~~stray~~,`,
       // `y\,`, `&ldquo;A&rdquo;`), shifting words by 1–4 px on edit-mode entry and
       // introducing spurious line-break opportunities. Interactive/replaced widgets
-      // and unrevealed soft-break joints keep their buffers.
+      // keep their buffers.
       // CodeMirror 6.44.2.
       if (fullViewport)
         edited = seam(

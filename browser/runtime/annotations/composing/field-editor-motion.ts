@@ -3,7 +3,7 @@
  * leaving a trailing code block (`leaveCode`).
  */
 import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
-import { jointBefore, openingBefore } from "./field-editor-preview.js";
+import { openingBefore } from "./field-editor-preview.js";
 import { codeAt, lineParts, reading } from "./field-editor-reading.js";
 import type { SelectionRange } from "@codemirror/state";
 import type { BlockInfo, EditorView } from "@codemirror/view";
@@ -99,11 +99,10 @@ export const lineSteps = [
 // own bindings, after these, would go on to the ends of a wrapped line. On a line's
 // first row, a press toward the start stops at the first word the line shows, past
 // its markers and a heading's `#`, and the next press goes to the line's start, where
-// they show. A line a file's soft break joins to the one above (`joints`) shows no
-// markers to stop at, and its words may start mid-row. A press toward the end stops
-// before hidden syntax that opens the next row, such as a code span's backtick, so a
-// letter typed there joins the row's words rather than the code. In a table's row they
-// go to the first cell's words and the last's.
+// they show. A press toward the end stops before hidden syntax that opens the next
+// row, such as a code span's backtick, so a letter typed there joins the row's words
+// rather than the code. In a table's row they go to the first cell's words and the
+// last's.
 export const rowEdge =
   (
     edge: "start" | "end" | "left" | "right",
@@ -139,7 +138,7 @@ export const rowEdge =
           if (head < moved.head) moved = EditorSelection.cursor(head, -1);
         } else {
           const { words } = lineParts(state, line);
-          if (moved.head <= words && !jointBefore(state, line))
+          if (moved.head <= words)
             moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);
         }
         return extend ? headTo(range, moved) : moved;
@@ -151,11 +150,10 @@ export const rowEdge =
     return true;
   };
 
-// Down from the draft's last line begins a line below the code block that holds it, in
-// place of the blank lines ending its code: after the closing marks an open fence
-// lacks, or after a blank line that ends an indented block's code, whose indent the
-// preview hides and Return carries outside a quote or list item. Nothing else reaches
-// a line below code the draft ends with. Rich editors leave a code block the same way.
+// Down from the draft's last line begins a line below the fence that holds it, in
+// place of the blank lines ending its code, after the closing marks an open fence
+// lacks. Nothing else reaches a line below code the draft ends with. Rich editors leave
+// a code block the same way.
 export function leaveCode(view: EditorView) {
   const { state } = view;
   const { main } = state.selection;

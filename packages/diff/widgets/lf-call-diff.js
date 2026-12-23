@@ -122,7 +122,7 @@ function captureOf(document              , patch                   )          {
         place !== null
           ? {
               text: `${node.file}:${node.line}${node.endLine != null && node.endLine !== node.line ? `-${node.endLine}` : ""}`,
-              key: patch && patchHolds(patch, place) ? place : null,
+              key: patch?.value && !patchHolds(patch, place) ? null : place,
             }
           : null;
       // Occurrences distinguish repeated native keys without tying a row to its parent.

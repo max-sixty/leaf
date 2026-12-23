@@ -468,6 +468,35 @@ def test_only_a_call_location_the_patch_holds_is_a_link(browser, serve):
     expect(calls.get_by_role("link")).to_have_text(["app.py:1"])
 
 
+@pytest.mark.parametrize("patch", ["compared", "written"])
+def test_a_call_location_links_into_a_diff_with_no_patch_source(browser, serve, patch):
+    diff = {
+        "compared": '<lf-diff id="patch" before="old" after="new"></lf-diff>',
+        "written": '<lf-diff id="patch"><pre>\ndiff --git a/app.py b/app.py\n'
+        "--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-before()\n+after()\n</pre></lf-diff>",
+    }[patch]
+    url = serve(
+        leaf_page(
+            "source navigation",
+            '<h1 id="title">Calls</h1>'
+            '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>'
+            + diff,
+        ),
+        packages=("diff",),
+    )
+    if patch == "compared":
+        for source, text in (("old", "before()\n"), ("new", "after()\n")):
+            page_data_model.cmd_data_set(
+                serve.page_dir, source, {"text": text, "name": "app.py"}
+            )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "calls-data", call_diff(call_node("after()", "app.py", 1))
+    )
+    page = open_page(browser, url)
+    page.locator("#calls").get_by_role("link", name="app.py:1").click()
+    expect(page.locator(".lf-live")).to_have_text("Opened app.py:1 in the exact patch")
+
+
 def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
     browser, serve
 ):

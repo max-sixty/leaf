@@ -2495,8 +2495,9 @@ def test_a_tab_reloads_into_the_runtime_its_restarted_server_runs(browser, serve
     assert page.evaluate("() => window.lfSameDocument") is None
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_tab_reloads_into_a_page_made_again_in_its_place(
-    browser, serve, initialized_page, monkeypatch
+    request, serve, initialized_page, monkeypatch, engine
 ):
     """A page this Leaf can't read is made again at its own address, from its first
     revision (`refusals.PageUnreadable`). A tab left open on a later revision of the page
@@ -2506,7 +2507,7 @@ def test_a_tab_reloads_into_a_page_made_again_in_its_place(
     url = serve(LONG_PAGE)
     page_dir, port = serve.page_dir, serve.servers[-1].port
     _publish(page_dir, 2, LONG_PAGE, "second")
-    page = open_page(browser, live_url(url))
+    page = open_page(request.getfixturevalue(engine), live_url(url))
     typed = "Words not sent yet."
     write(page_comment(page), typed)
     assert stored_draft_text(page, "general") == typed

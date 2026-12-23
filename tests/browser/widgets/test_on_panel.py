@@ -1845,18 +1845,18 @@ def test_a_plan_row_reads_with_a_long_agent_name_on_a_phone(browser, serve):
     for record in (
         {
             "kind": "task",
-            "id": "replay",
-            "subject": {"kind": "element", "id": "words"},
-            "title": "Replay the orders",
+            "id": "orders",
+            "subject": {"kind": "page"},
+            "title": "Orders",
             "state": "later",
         },
         {
-            "kind": "plan",
-            "id": "steps",
-            "steps": [
-                {"depth": 0, "title": "Orders"},
-                {"depth": 1, "item": "replay"},
-            ],
+            "kind": "task",
+            "id": "replay",
+            "parent": "orders",
+            "subject": {"kind": "element", "id": "words"},
+            "title": "Replay the orders",
+            "state": "later",
         },
     ):
         append_carried_log_record(

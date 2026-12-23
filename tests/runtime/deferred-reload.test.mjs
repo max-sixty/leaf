@@ -1,10 +1,11 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
-   user types or presses (`dom/focus.js`, `typingOrPressing`) and while anything they did
+   user types or presses, or has only just stopped (`dom/focus.js`, `midUse`), and while anything they did
    is still being sent, says that it waits (`reloadOwedAtom`), and runs once neither
    holds. A user who takes it ends only the first wait. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { servedState } from "../served.mjs";
+import { byUser } from "./user-event.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -40,7 +41,8 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
-const { onCurrentLocation, typingOrPressing } = await import("/runtime/dom/focus.js");
+const { onCurrentLocation, midUse } = await import("/runtime/dom/focus.js");
+const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
@@ -76,7 +78,7 @@ test("typing follows the user into and out of text fields, from focus a field he
   const second = document.createElement("textarea");
   const button = document.createElement("button");
   document.body.append(first, second, button);
-  const typingNow = Atom.make(typingOrPressing);
+  const typingNow = Atom.make(midUse);
   const heard = [];
   const stop = documentRuntime.registry.subscribe(
     typingNow,
@@ -122,7 +124,7 @@ test("a press that takes the user out of a field counts as typing until its clic
   const field = document.createElement("textarea");
   const button = document.createElement("button");
   document.body.append(field, button);
-  const now = Atom.make(typingOrPressing);
+  const now = Atom.make(midUse);
   const stop = documentRuntime.registry.mount(now);
   const point = (type, pointerType) =>
     button.dispatchEvent(
@@ -160,6 +162,43 @@ test("a press that takes the user out of a field counts as typing until its clic
     button.blur();
     field.remove();
     button.remove();
+  }
+});
+
+test("a user between one press and the next is still in the middle of something", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const stopInputs = provideDocumentLayer(document, userInputsLayer);
+  const now = Atom.make(midUse);
+  const stop = documentRuntime.registry.mount(now);
+  const busy = () => documentRuntime.registry.get(now);
+  const move = (type) =>
+    document.body.dispatchEvent(
+      byUser(
+        new window.PointerEvent(type, {
+          bubbles: true,
+          composed: true,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: "mouse",
+        }),
+      ),
+    );
+
+  try {
+    assert.equal(busy(), false);
+    move("pointerdown");
+    move("pointerup");
+    t.mock.timers.tick(2000);
+    assert.equal(busy(), true);
+    // On the way to the next control.
+    move("pointermove");
+    t.mock.timers.tick(2000);
+    assert.equal(busy(), true);
+    t.mock.timers.tick(500);
+    assert.equal(busy(), false);
+  } finally {
+    stop();
+    stopInputs();
   }
 });
 

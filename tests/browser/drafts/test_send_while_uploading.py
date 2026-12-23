@@ -47,7 +47,8 @@ def panel_box(browser, serve):
 
 def page_box(browser, serve):
     page = open_page(browser, serve(LONG_PAGE))
-    panel_field(page).click()
+    page.keyboard.press("c")
+    expect(panel_field(page)).to_be_focused()
     return page, panel_field(page)
 
 
@@ -229,6 +230,10 @@ def test_a_reply_whose_thread_a_press_away_closes_is_not_sent(browser, serve, bo
     round_trip(page)
     assert messages(serve) == before
     assert_drafted(page)
+    if box == "panel":
+        # The panel folds before the reply box goes, which takes the press back, so the
+        # icon's peek draws the notice of the wait and clears it before any frame.
+        consume_browser_errors(page, {"code": "unchanged-write"})
 
 
 @pytest.mark.parametrize(
@@ -282,7 +287,9 @@ def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box,
     assert now[1] == now[2], now
     assert now[0] or (box, act) == ("comment", "scroll"), now
     expect(page.locator(".lf-fp-view")).to_have_count(views)
-    consume_browser_errors(page, result_of_the_send)
+    # The page's box folds with the panel, so nothing the user sees moves.
+    if not (box == "page" and act != "scroll"):
+        consume_browser_errors(page, result_of_the_send)
 
 
 def test_the_next_passage_sends_while_the_last_one_s_picture_uploads(browser, serve):

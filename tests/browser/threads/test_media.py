@@ -797,7 +797,10 @@ def test_a_tap_at_the_comment_field_s_edge_stays_the_field_s(
         passage.evaluate("p => { p.scrollIntoView({block: 'end'}); scrollBy(0, 80) }")
     passage.click(click_count=3)
     # Under a finger the panel's field offers the selected words, and a press there
-    # opens the comment box on them.
+    # opens the comment box on them. The folded panel doesn't unfold over the words it
+    # would cover, so there a press on the Leaf icon does.
+    if placement == "top":
+        page.locator(".lf-fp-leaf").tap()
     page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click()
     field = page.locator(".lf-response-control")
     field.click()

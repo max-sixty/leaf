@@ -1393,6 +1393,11 @@ def test_a_short_window_keeps_media_choices_and_send_around_the_scrolling_draft(
     page = open_page(browser, serve(source))
     width, height = (315, 450) if scaled else (390, 300)
     resized(page, width, height)
+    # High enough that its passage stays in the short window, since a box leaves the
+    # window with its passage.
+    page.locator("#p1").evaluate(
+        "p => scrollBy(0, p.getBoundingClientRect().top - 100)"
+    )
     page.locator("#p1").click(click_count=3)
     bar = page.locator(".lf-anchored-comment-box")
     field = bar.locator(".lf-response-control")

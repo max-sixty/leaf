@@ -12,6 +12,7 @@ from render_harness import (
     close_panel_menu,
     consume_browser_errors,
     holding,
+    http_error_console,
     latest_press,
     leaf_page,
     open_latest,
@@ -1054,7 +1055,7 @@ def test_words_saved_into_a_section_that_has_gone_stay_the_users(browser, serve)
     editor.press("ControlOrMeta+Enter")
     expect(page.locator("#crew-note")).to_contain_text("Not saved; edit kept")
     expect(editor).to_have_js_property("value", "Four on deck.")
-    consume_browser_errors(page, "400")
+    consume_browser_errors(page, http_error_console(400))
 
     latest_press(page).click()
     wait_for_revision(page, 2)

@@ -21,8 +21,8 @@ from render_harness import (
     compare_with,
     open_page,
     page_declarations,
-    round_trip,
     select,
+    sending,
     undo,
     write,
 )
@@ -215,65 +215,34 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     expect(page.locator("#opt-strict")).to_be_visible()
 
 
-def test_a_settled_question_reconciles_added_options_into_its_disclosure(
-    browser, serve
-):
-    """A replayed option stays inside the settled disclosure it belongs to.
-
-    The disclosure's controls describe the complete current option set,
-    including options reconstructed from their `add` in force, and follow the undo
-    that takes that `add` back.
-    """
+def test_a_settled_question_folds_an_answer_in_words_with_its_options(browser, serve):
+    """What the user answers in their own words in an opened settled question folds away
+    with its options, and the disclosure's line names it, on arrival too."""
     page = open_page(browser, serve(SETTLED_QUESTION_PAGE))
     group = page.locator("#jobs")
     row = group.locator(".lf-settled")
 
     row.click()
-    field = text_field(group, name="Another option", exact=True)
+    field = text_field(group, name="Something else", exact=True)
     write(field, "Insulate the camera battery")
-    group.get_by_role("button", name="Add and select option", exact=True).click()
-    round_trip(page)
-    added = group.locator("lf-option[data-lf-added]")
-    added_id = added.get_attribute("id")
-    expect(added).to_be_visible()
+    with sending(page, "the answer in words"):
+        page.keyboard.press("Enter")
+    own = group.locator("lf-option[data-lf-gen]")
+    expect(own).to_be_visible()
 
     row.click()
     page.reload(wait_until="load")
     page.wait_for_function(
         "() => document.body.getAttribute('data-lf-presented') === '1'"
     )
-    row = group.locator(".lf-settled")
     expect(row).to_have_attribute("aria-expanded", "false")
-    expect(group.locator("lf-option:visible")).to_have_count(0)
-    expect(group.locator("lf-option")).to_have_count(4)
-    assert row.evaluate(
-        "row => row.ariaControlsElements.map((option) => option.id)"
-    ) == [
-        "job-mounts",
-        "job-heater",
-        "job-camera",
-        added_id,
-    ]
-
     expect(row).to_have_text("Settled: Insulate the camera battery")
+    expect(group.locator("lf-option:visible")).to_have_count(0)
     row.click()
-    expect(added).to_be_visible()
+    expect(own).to_be_visible()
     row.click()
-
-    # The first undo takes back the pick; the option stays in the disclosure.
     undo(page)
-    expect(group.locator("lf-option[data-lf-added]")).to_have_count(1)
-    expect(group.locator("lf-option")).to_have_count(4)
-    undo(page)
-    expect(group.locator("lf-option[data-lf-added]")).to_have_count(0)
-    expect(group.locator("lf-option")).to_have_count(3)
-    assert row.evaluate(
-        "row => row.ariaControlsElements.map((option) => option.id)"
-    ) == [
-        "job-mounts",
-        "job-heater",
-        "job-camera",
-    ]
+    expect(own).to_have_count(0)
 
 
 def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):

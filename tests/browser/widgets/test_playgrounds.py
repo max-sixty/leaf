@@ -21,6 +21,7 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    margins_laid_out,
     open_page,
     panel_field,
     past_a_double_press,
@@ -42,6 +43,7 @@ from render_harness import (
     write,
 )
 
+from browser.margin import _comment_on
 from browser.threads import open_panel_thread
 from browser.widgets import (
     PLAYGROUND_PAGE,
@@ -2885,6 +2887,40 @@ again</button></footer></form><form><label>Theme <input name="theme"></label></f
         sends.first.dblclick()
     expect(sends.first).to_have_attribute("aria-pressed", "true")
     assert in_reach() == before
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize(("settings", "covered"), [(9, True), (1, False)])
+def test_a_phone_s_settings_cover_a_comment_s_mark_with_its_words(
+    request, serve, engine, settings, covered
+):
+    fields = "".join(
+        f'<label>Setting {n} <input type="range" name="s{n}"></label>'
+        for n in range(settings)
+    )
+    preview = "".join(f'<p id="p{n}">Paragraph {n}.</p>' for n in range(30))
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Phone",
+                f"""<h1>Phone</h1><lf-playground id="phone" label="What now?" controls="top">
+<form>{fields}<button>Use these</button></form><div>{preview}</div></lf-playground>""",
+            ),
+            events=[_comment_on("p12")],
+        ),
+    )
+    resized(page, 390, 844)
+    words = page.locator("#p12")
+    mark = page.locator(
+        '.lf-margin-cluster[data-lf-margin-for="p12"] .lf-margin-entry'
+    ).first
+    for y, shown in ((200, True), (560, not covered)):
+        words.evaluate("(p, y) => scrollBy(0, p.getBoundingClientRect().top - y)", y)
+        scroll_settled(page)
+        margins_laid_out(page)
+        assert words.evaluate(UNCOVERED) is shown
+        assert mark.evaluate(UNCOVERED) is shown
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])

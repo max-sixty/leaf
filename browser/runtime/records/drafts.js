@@ -10,8 +10,8 @@
    - each thread reply;
    - the anchored comment box, including its anchor, mode and drawing;
    - a thread's first message and replies;
-   - the words a widget's verb will record, such as an `lf-draft` edit or an option
-     written into `lf-options` (`widgetDraft`).
+   - the words a widget's verb will record, such as an `lf-draft` edit or an answer
+     typed under `lf-options` (`widgetDraft`).
 
    Companion single-owner modules:
 

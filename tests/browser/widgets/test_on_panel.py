@@ -151,8 +151,8 @@ def test_an_answered_questions_words_are_its_widgets_semantic_state(browser, ser
     """Each family names its answer from the state it was answered with.
 
     A draft says its current words, a playground the instruction it sent rather than
-    whatever its controls show now, and an option the user added is named by the
-    rendered words its `add` carried. A `multiple` group answered by Done with no pick
+    whatever its controls show now, and an answer in the user's own words reads as they
+    render. A `multiple` group answered by Done with no pick
     of the user's names its authored choice."""
     url = serve(
         leaf_page(
@@ -187,17 +187,11 @@ Adds --dry-run to every mutating command.
     )
     page = open_page(browser, url)
     door = url.rsplit("/versions/", 1)[0] + "/api/event"
-    # Each with the word its widget sends: an added option, like a tune, answers
-    # nothing until the pick or the choice that follows it.
+    # Each with the word its widget sends: a tune answers nothing until the choice that
+    # follows it.
     for widget, action, detail, answered in [
         ("note", "edit", {"value": "Adds --dry-run to every command."}, True),
-        (
-            "cache",
-            "add",
-            {"option": "cache-redis", "text": "**Redis** in front"},
-            False,
-        ),
-        ("cache", "choose", {"value": ["cache-redis"]}, True),
+        ("cache", "choose", {"value": [], "words": ["**Redis** in front"]}, True),
         ("tags", "answer", {}, True),
         # The controls draw the tune in force, which submitting records first.
         ("tone", "tune", {"values": {"format": "strip"}}, False),
@@ -1248,7 +1242,7 @@ def test_on_me_shows_the_explanation_after_a_choice_label(browser, serve):
     open_on_me(page)
     card = on_card(page, "widget:stick")
     choices = card.locator(".lf-fp-answer[aria-pressed]")
-    expect(choices).to_have_count(5)  # and Another option
+    expect(choices).to_have_count(5)  # and Something else
     box, aside, rule, none = (choices.nth(i) for i in range(4))
     expect(box.locator(".lf-fp-choice-name")).to_have_text("Wrap the blocks in one box")
     expect(box.locator(".lf-fp-choice-tag")).to_have_text("recommended")
@@ -1781,8 +1775,9 @@ def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
 
 
 def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, serve):
-    """Work can finish out of order. A dependency can cross goal boundaries, and what the
-    page asks, which stands under no goal, shows after them."""
+    """Work can finish out of order. A question on the page that names its goal stands
+    under it, after the tasks opened there, and one that names none shows after every
+    goal."""
     url = serve(named_source("work-review"))
     record_claim(serve.page_dir, agent="Codex")
     page = open_page(browser, url)
@@ -1790,7 +1785,7 @@ def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, 
     plan = page.locator("lf-work-plan")
     expect(plan.locator(".lf-plan-heading")).to_have_text(
         [
-            re.compile("^Check the new index.*1 of 3 done$"),
+            re.compile("^Launch the pilot.*1 of 6 done$"),
             re.compile("^Draft the release note.*0 of 1 done.*Later$"),
             "Outside the plan",
         ]
@@ -1801,9 +1796,14 @@ def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, 
             re.compile("^Replay last week"),
             re.compile("^Check access"),
             re.compile("^Test the rollback alert"),
+            "Who gets the new index first?",
+            "When should we roll back?",
+            "Start the pilot?",
         ]
     )
-    expect(outside.locator(".lf-plan-title")).to_have_count(4)
+    expect(outside.locator(".lf-plan-title")).to_have_text(
+        ["Which latency should trigger a rollback?"]
+    )
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
@@ -1822,7 +1822,7 @@ def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, 
         ],
     )
     assert completed.exit_code == 0, completed.output
-    expect(checks).to_contain_text("2 of 3 done")
+    expect(checks).to_contain_text("2 of 6 done")
     expect(plan).to_contain_text("Access revoked")
     expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")

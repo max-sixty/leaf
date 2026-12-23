@@ -37,7 +37,6 @@ from leaf.log.events import (
 from leaf.log.projection import (
     AuthoredOrders,
     container_owner,
-    generated_children,
     projected_action_holders,
     record_members,
     recorded_owner,
@@ -53,7 +52,6 @@ from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
-    created_child,
     detail_schema,
     event_spec,
     state_specs,
@@ -381,22 +379,6 @@ def action_contract_error(view, event: dict, readings: AdmissionReadings):
     if error := word_error(event, tag, registry):
         return error
     spec = registry[tag]["verbs"][event["verb"]]
-    # A created child is new: an id the markup already holds is an authored element,
-    # which a user's action can mark or move but never write into being.
-    created = created_child(event, spec)
-    if created:
-        authored = set(document.ids) | thread.structure.ids
-        occupied = {
-            child["id"]
-            for projection in (readings.page(revision).projection, thread.projection)
-            for children in generated_children(projection.desired, authored).values()
-            for child in children
-        }
-    if created and created[0] in authored | occupied:
-        return Finding(
-            "created-exists",
-            values={"tag": tag, "verb": event["verb"], "created": created[0]},
-        )
     return record_contract_error(view, event, spec, readings, page_rec is not None)
 
 

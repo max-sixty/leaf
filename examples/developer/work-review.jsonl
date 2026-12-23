@@ -1,6 +1,6 @@
 {"kind":"action","author":"user","revision":1,"widget":"wr-metric","verb":"choose","detail":{"value":["wr-p95"]},"answered":true,"id":"wr-chose-metric"}
 {"kind":"task_status","author":"agent","agent":"Codex","id":"wr-set-metric","item":"wr-chose-metric","state":"done","detail":"Set the pilot dashboard to the 95th percentile."}
-{"kind":"task","author":"agent","agent":"Codex","id":"wr-checks","subject":{"kind":"element","id":"wr-launch"},"title":"Check the new index"}
+{"kind":"task","author":"agent","agent":"Codex","id":"wr-checks","subject":{"kind":"element","id":"wr-launch"},"title":"Launch the pilot"}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-replay","subject":{"kind":"element","id":"wr-speed"},"title":"Replay last week’s searches","parent_task":"wr-checks"}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-access","subject":{"kind":"widget","id":"wr-release"},"title":"Check access after a member leaves","gates":["widget:wr-release"],"parent_task":"wr-checks"}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-monitor","subject":{"kind":"element","id":"wr-threshold"},"title":"Test the rollback alert","state":"on_hold","waiting_on":"a staging slot","parent_task":"wr-checks"}

@@ -1566,9 +1566,7 @@ def _answered_widgets(
     does to each widget in it the user has acted on. Their latest action stays
     recorded against the ids it rests on (`meaning.depends`: the widget, its unit
     and the options it chose), so it shows wherever the new markup keeps those ids,
-    and not once one is gone; a child the user created through the widget lives in
-    the log (`meaning.creates`), so no wording needs to hold it. Advice, since the
-    agent may mean either."""
+    and not once one is gone. Advice, since the agent may mean either."""
     drawn = thread_structure(events).fragments.get(message)
     if drawn is None:
         return []
@@ -1580,8 +1578,7 @@ def _answered_widgets(
         and event["id"] not in withdrawn
         and event["widget"] in drawn.by_id
     ]
-    created = {e["meaning"]["unit"] for e in acted if e["meaning"].get("creates")}
-    rests = {e["widget"]: set(e["meaning"]["depends"]) - created for e in acted}
+    rests = {e["widget"]: set(e["meaning"]["depends"]) for e in acted}
     kept = rewritten.ids if rewritten is not None else set()
     return [
         Finding(

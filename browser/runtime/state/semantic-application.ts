@@ -463,12 +463,10 @@ const shownView = (served: ServedView | undefined): PageView | null =>
 
 /** Attribute-set owners depend on the members their total render paints, as well
  * as on the selected ids. Capture supplies authored parentage; the complete
- * position fold supplies current parentage for declared descendants. Flat creates
- * supply additional members to their creator without becoming widget owners. */
+ * position fold supplies current parentage for declared descendants. */
 function currentWidgetRelations(
   descriptors: SemanticDocument["descriptors"],
   widgets: ReadonlyMap<string, FoldedWidget>,
-  desired: ReturnType<typeof foldProjection>["desired"],
 ) {
   const parents = new Map(
     [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
@@ -507,9 +505,6 @@ function currentWidgetRelations(
         break;
       }
     }
-    for (const { e, unit, spec } of desired.values())
-      if (spec.creates && named.has(e.widget) && !descriptors.has(unit))
-        members(e.widget, attr).push(unit);
     for (const owner of named) members(owner, attr).sort();
   }
   return { parents, memberships };
@@ -880,11 +875,7 @@ export function createSemanticApplication({
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
     const widgets = foldWidgetStates(document.authored, projection);
-    const { memberships } = currentWidgetRelations(
-      document.descriptors,
-      widgets,
-      projection.desired,
-    );
+    const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
       ? normalizedQuestions(
           view?.questions,

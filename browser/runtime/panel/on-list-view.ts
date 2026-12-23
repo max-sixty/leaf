@@ -43,6 +43,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { readAtom } from "../base/state-atom.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
 import type { createOnLists } from "./on-lists.js";
 import { PanelEvents } from "./panel-events.js";
 import {
@@ -380,7 +381,7 @@ export const HoldCardSeat = Mount.make(
 // reading keeps still (`holdUserPlace`).
 let walkedCard: Element | null = null;
 const hidesStop = (node: Element) =>
-  node === focused(readAtom) && !seenRect(node, new Map());
+  node === focused(readAtom) && !typesText(node) && !seenRect(node, new Map());
 standsAt("*", (node) => (walkedCard && hidesStop(node) ? walkedCard : null));
 export const WalkedCard = Mount.make(
   "FloatingPanel.walkedCard",

@@ -337,6 +337,8 @@ def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, se
     expect(other).to_be_visible()
     other.click()
     expect(multi.locator("#opts-4 .lf-options-write leaf-text")).to_be_focused()
+    # On Me closed over the field, which it would have covered.
+    panel_control(multi, "on-list").click()
     ten.click()
     expect(multi.locator("#m-10")).to_have_attribute("selected", "")
     round_trip(multi)

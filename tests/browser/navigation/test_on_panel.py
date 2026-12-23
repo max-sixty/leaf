@@ -36,6 +36,7 @@ from render_harness import (
 from browser.navigation import expect_walk_position, walk_position
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import open_on_me
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -591,6 +592,63 @@ def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     panel_settled(page, open=False)
     scroll_settled(page)
     assert navigation_on_panel.seen_share(page.locator("#tail")) > 0.99
+
+
+FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
+    "</main>",
+    '<lf-group id="mail-ask" label="Right words?"><h2 id="mail-ask-h">Right words?</h2>'
+    '<lf-draft id="mail" required><pre>The build is out.</pre></lf-draft></lf-group>'
+    "</main>",
+)
+NO_FOOT_PAGE = re.sub(
+    '<p id="tail">.*?</p>',
+    "<style>body, main { padding-bottom: 0; margin-bottom: 0 }</style>",
+    UNDER_PANEL_PAGE,
+)
+
+
+@pytest.mark.parametrize(
+    "engine, html, offer, field, walked",
+    [
+        ("browser", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", False),
+        ("iphone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", True),
+        ("browser", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", True),
+    ],
+    ids=["computer", "phone", "draft"],
+)
+def test_words_typed_from_on_me_are_never_under_its_list(
+    request, serve, engine, html, offer, field, walked
+):
+    """Something else and Edit, on a question's On Me card, put the caret in the
+    question's own field. At the page's foot On Me would cover that field, so it closes,
+    though it stays open over the question itself, where `m` takes the user. Where the
+    page ends at the field, the row would cover it too, so the panel folds."""
+    lent = request.getfixturevalue(engine)
+    phone = engine == "iphone"
+    page = open_page(
+        None if phone else lent, serve(html), context=lent if phone else None
+    )
+    if not phone:
+        resized(page, 1280, 900)
+    open_on_me(page)
+    panel_settled(page, view="on-list")
+    items = page.locator(".lf-fp-on-item")
+    if walked:
+        for at in range(items.count()):
+            page.keyboard.press("m")
+            expect_walk_position(page, f"{at + 1} of {items.count()} waiting on me")
+        scroll_settled(page)
+        panel_settled(page, view="on-list")
+    button = items.last.get_by_role("button", name=offer, exact=True)
+    button.tap() if phone else button.click()
+    expect(page.locator(field)).to_be_focused()
+    page.keyboard.type("Ask again")
+    panel_settled(page, open=False)
+    scroll_settled(page)
+    if html is NO_FOOT_PAGE:
+        expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    else:
+        assert navigation_on_panel.seen_share(page.locator(field)) > 0.99
 
 
 def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serve):

@@ -20,10 +20,10 @@
  * another than its document's (`transport/server-client.js`). A deploy carries the
  * release it replaces, and the edge answers a request that names a release it holds as
  * that release, so a tab still opening as a deploy lands isn't reloaded. A document
- * request names none, and gets the release the edge serves now (`answeringRelease`). A
- * visitor's own page moves to the deployed release as their container does
- * (`LeafSession`), and a saved response serves only the release whose container
- * captured it.
+ * request names none, and gets the release the edge serves now (`answeringRelease`), or
+ * the deployed one where that release lacks the page. A visitor's own page moves to the
+ * deployed release as their container does (`LeafSession`), and a saved response serves
+ * only the release whose container captured it.
  * Disposable sample URLs carry the opaque container object ID alongside their own
  * random capability, so an opaque-origin child uses native requests without a browser
  * session cookie. This routing reference selects a container only beneath that sample
@@ -913,6 +913,29 @@ async function releaseAsset(
   return answer;
 }
 
+/** The copy of a release's file that the build compressed as far as Brotli goes
+ * (`worker/bundle-runtime.mjs`, `compressStartup`), or null where it made none or the
+ * browser doesn't read Brotli. Cloudflare rewrites the request's own header, and says
+ * apart from it what the browser accepts. */
+async function compressedAsset(
+  request: Request,
+  env: Env,
+  manifest: HeldRelease,
+  pathname: string,
+): Promise<Response | null> {
+  const { clientAcceptEncoding } = (request.cf ?? {}) as IncomingRequestCfProperties;
+  if (!/\bbr\b/.test(clientAcceptEncoding ?? "")) return null;
+  const file = await releaseAsset(request, env, manifest, `/_leaf/br${pathname}`);
+  if (file.status === 404) return null;
+  file.headers.set("Content-Encoding", "br");
+  file.headers.set("Vary", "Accept-Encoding");
+  return new Response(file.body, {
+    status: file.status,
+    headers: file.headers,
+    encodeBody: "manual",
+  });
+}
+
 /** The file at a release's own address (`/_leaf-release/<release>/<page>/…`), or null
  * where this version doesn't hold that release. Once the version is open its headers name
  * its own release, so a tab that couldn't start on the one it replaces reloads onto it
@@ -923,7 +946,9 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   for (const manifest of replaced === null ? [own] : [own, replaced]) {
     const released = releaseAssetRoute(pathname, manifest);
     if (released === null) continue;
-    const response = await releaseAsset(request, env, manifest, released.pathname);
+    const response =
+      (await compressedAsset(request, env, manifest, released.pathname)) ??
+      (await releaseAsset(request, env, manifest, released.pathname));
     stampDelivery(response.headers, released.page, settling(env) ? manifest : own);
     response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
     response.headers.set("Access-Control-Allow-Origin", "*");
@@ -1011,17 +1036,24 @@ export default {
       const held = await releasedFile(request, env);
       if (held !== null) return held;
       // A session object moves to a new release before this edge does, and holds the
-      // files of the release whose document it gave the visitor.
+      // files of the release whose document it gave the visitor. Their cookie names that
+      // object, at a scope the upload may have moved.
+      const given = activeScope(cookie, secure, releasedRoot);
       if (
         (request.method === "GET" || request.method === "HEAD") &&
         existing !== null &&
-        activeScope(cookie, secure, releasedRoot) === scope
+        given !== null
       )
-        return askSession(env, containerId(existing, scope), request);
+        return askSession(env, containerId(existing, given), request);
       return new Response("not found", { status: 404 });
     }
     let manifest = answeringRelease(request, env, releases);
     let route = pageRoute(pathname, manifest);
+    // A page that this upload adds is its own release's from the start.
+    if (route === null) {
+      manifest = own;
+      route = pageRoute(pathname, manifest);
+    }
     const marked = route && activeScope(cookie, secure, route.root);
     // An upload that moves the record scope leaves a visitor's own page behind, so their
     // tab reloads onto the published one rather than reading a published state as its own.

@@ -36,7 +36,6 @@ from leaf.log.events import (
     withdrawn_ids,
 )
 from leaf.log.observation_log import acting_on
-from leaf.log.projection import page_reading
 from leaf.log.questions import questions_in_words
 from leaf.log.thread_context import active_threads, thread_message, thread_names
 from leaf.records.activity import answer_command
@@ -56,6 +55,7 @@ from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.tasks import ANSWER_REF, answer_ref, start_event, task_fields
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
+from leaf.records.work_reading import page_work
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
 from leaf.source.data import drawn_readings, read_data
 from leaf.source.passages import collapse, drawn_markup
@@ -175,7 +175,7 @@ def _capture_anchor(
     revision: int,
 ) -> tuple[dict, Finding | None]:
     """Capture a target against one exact document reading, with its note."""
-    page = page_reading(reading, events, revision)
+    page = page_work(events, reading, revision).page
 
     def drawn(elements: set[str]) -> dict:
         return drawn_readings(page_dir, page.document, page.registry, elements)

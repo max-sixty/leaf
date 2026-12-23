@@ -832,8 +832,8 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
         facts["names"] = element_names(reading, viewing)
     anchor = event.get("anchor") or {}
     if anchor.get("element") and "datum" not in anchor:
-        reading = readings.view.reading(event["revision"], readings.registry)
-        facts["element"] = described(reading, anchor["element"])
+        page = readings.page(event["revision"])
+        facts["element"] = described(page.reading, page.projection, anchor["element"])
     if event["author"] == "user" and kind in ("comment", "reply", "edit"):
         facts["unsent"] = unsent_work(event, readings)
     return {key: fact for key, fact in facts.items() if fact}

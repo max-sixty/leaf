@@ -1,4 +1,4 @@
-"""What an event's document said of the elements the event names, kept with the event.
+"""What the page said of the elements an event names, kept with the event.
 
 An event records ids, which are words only to whoever still holds its document: the
 revision it names, or the message holding the widget. Admission holds that document, so
@@ -18,7 +18,9 @@ report (`widget_facts`):
   whole with every row pressed in it, and a column with every card moved to it. A widget
   whose members an action picks has only a name too, whether or not it picks any, and so
   does one whose unsent work changes: the work is in the action's `detail`, and one drag
-  of a slider can record many changes.
+  of a slider can record many changes. So does one whose words the action sets
+  (`rewrite`): the new words are in its `detail`, and an agent takes the old ones beside
+  them for the ones to use.
 - Done names no option, so it says the ones its widget's `awaits.value` verb held as the
   user pressed it, in the words of the action that set them, or of Done's own document
   where the pick is authored, and what the user wrote beside them (`own_words`). An
@@ -32,8 +34,13 @@ its option's `value`, not the words the option shows.
 
 from collections.abc import Iterable
 
-from leaf.log.projection import StateProjection, attribute_marks, markup_value
-from leaf.source.passages import element_name, fitted
+from leaf.log.projection import (
+    StateProjection,
+    attribute_marks,
+    logged_words,
+    markup_value,
+)
+from leaf.source.passages import Passages, element_name, fitted
 from leaf.source.reading import SourceReading
 
 # Bound what an event says of a whole element it names or a thread stands on, so an agent
@@ -66,10 +73,19 @@ def element_names(reading: SourceReading, ids: Iterable[str]) -> dict[str, str]:
     }
 
 
-def described(reading: SourceReading, identity: str) -> dict | None:
-    """One element as a thread about it names it: `tag`, `name`, and `says` cut to what
-    a reader shows (`anchor_context`). None where the document holds no element under
-    the id."""
+def _in_force(reading: SourceReading, projection: StateProjection) -> Passages:
+    """The words of `reading`'s document as the user reads them, with each draft they
+    rewrote and suggestion they decided as it stands in `projection`. A move changes no
+    words, so a list still says the members its document puts in it."""
+    return reading.decided_passages(**logged_words(projection))
+
+
+def described(
+    reading: SourceReading, projection: StateProjection, identity: str
+) -> dict | None:
+    """One element as a thread about it names it: `tag`, `name`, and `says`, its words
+    in force (`_in_force`) cut to what a reader shows (`anchor_context`). None where
+    the document holds no element under the id."""
     node = _named_nodes(reading, [identity]).get(identity)
     if node is None or identity not in reading.spoken:
         return None
@@ -78,7 +94,8 @@ def described(reading: SourceReading, identity: str) -> dict | None:
         "tag": node["tag"],
         "name": name,
         "says": fitted(
-            reading.spoken[identity].words, len(name) + 1 + SECTION_EXCERPT_CHARS
+            _in_force(reading, projection).said(identity),
+            len(name) + 1 + SECTION_EXCERPT_CHARS,
         ),
     }
 
@@ -112,35 +129,40 @@ def widget_facts(
         else:
             marks = attribute_marks(by_id, reading.spoken, reading.registry)
             picked, words = markup_value(widget, spec, by_id, marks), []
-            said = _said(picked, reading, set())
+            said = _said(picked, reading, _in_force(reading, projection), set())
         facts = {**said, "picked": picked, **({"words": words} if words else {})}
+    elif rewrite(event) is not None:
+        facts = {"says": {}, "names": element_names(reading, [widget])}
     else:
+        passages = _in_force(reading, projection)
         depends, record = meaning["depends"], meaning["state"]["record"] or {}
         named_only = (
             {event["detail"]["value"]} if record.get("kind") == "position" else set()
         )
         if acted.get("unsent") or record.get("kind") == "attribute":
             named_only.add(widget)
-        facts = _said(depends, reading, named_only)
+        facts = _said(depends, reading, passages, named_only)
         # A list a move names and nothing titles goes by its words, cut to fit.
         for i in named_only - {widget, *facts["names"]}:
-            if words := reading.spoken[i].words:
+            if words := passages.said(i):
                 facts["names"][i] = fitted(words, SECTION_EXCERPT_CHARS)
     if acted.get("unsent"):
         facts["sent"] = False
     return facts
 
 
-def _said(ids: list[str], reading: SourceReading, named_only: set[str]) -> dict:
-    """What `ids`, elements an event names, say and are called. An element in
-    `named_only` or enclosing another of `ids` says nothing, and a long one, such as a
-    form, says an excerpt."""
-    spoken = reading.spoken
-    words = {
-        i: fitted(spoken[i].words, SECTION_EXCERPT_CHARS) for i in ids if i in spoken
+def _said(
+    ids: list[str], reading: SourceReading, passages: Passages, named_only: set[str]
+) -> dict:
+    """What `ids`, elements an event names, say in `passages` and are called. An
+    element in `named_only` or enclosing another of `ids` says nothing, and a long one,
+    such as a form, says an excerpt."""
+    named_only = named_only.union(*(passages.enclosing.get(i, ())[:-1] for i in ids))
+    says = {
+        i: fitted(words, SECTION_EXCERPT_CHARS)
+        for i in ids
+        if i not in named_only and (words := passages.said(i))
     }
-    named_only = named_only.union(*(spoken[i].within[:-1] for i in ids if i in spoken))
-    says = {i: said for i, said in words.items() if said and i not in named_only}
     return {
         "says": says,
         "names": {

@@ -959,6 +959,64 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     assert undone["names"] == {"flag-first": "Flag first"}
 
 
+def test_an_event_says_the_words_the_user_was_reading(page_dir):
+    """A comment on something the user changed, or a gesture on what holds it, reaches
+    the agent in the words standing on the page as they acted, not those the author
+    wrote, which an agent would otherwise revise. A comment made before the change
+    keeps the words it was made on."""
+    draft = '<lf-draft id="{}"><pre>Pay by 8 January.</pre></lf-draft>'
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            f'<div id="around">{draft.format("letter")}</div>'
+            '<div id="fix"><lf-suggestion id="sug"><lf-old>Old rate</lf-old>'
+            "<lf-new>New rate</lf-new></lf-suggestion></div>"
+            '<lf-board id="moves"><lf-column id="todo" label="To do">'
+            f'<lf-card id="card" label="Letter">{draft.format("inner")}</lf-card>'
+            '</lf-column><lf-column id="doing" label="Doing"></lf-column></lf-board>'
+            "</section>",
+        )
+    )
+    stamp_version(page_dir)
+    claim_page(page_dir)
+
+    def post(kind, **fields):
+        return append_command(
+            page_dir, {"kind": kind, "author": "user", "revision": 1, **fields}
+        )
+
+    def act(widget, verb, detail, **answered):
+        return post("action", widget=widget, verb=verb, detail=detail, **answered)
+
+    def comment(element):
+        return post("comment", anchor={"element": element}, text="Shorter, please.")
+
+    def excerpts(*comments):
+        [batch] = freeze_events(page_dir, comments)["batches"]
+        about = {thread["id"]: thread["about"] for thread in batch["threads"]}
+        return [about[made["id"]]["excerpt"] for made in comments]
+
+    before = [comment("letter"), comment("fix")]
+    for draft_id in ("letter", "inner"):
+        saved = {"value": "Pay by 15 January."}
+        act(draft_id, "edit", saved, answered=True)
+    act("sug", "decide", {"outcome": "accept"}, answered=True)
+
+    after = [comment(each) for each in ("letter", "around", "fix")]
+    assert excerpts(*after) == ["Pay by 15 January.", "Pay by 15 January.", "New rate"]
+    assert excerpts(*before) == ["Pay by 8 January.", "Old rate New rate"]
+    move = act("moves", "move", {"unit": "card", "value": "doing", "rank": "n"})
+    [batch] = freeze_events(page_dir, [move])["batches"]
+    assert batch["events"][0]["says"] == {"card": "Pay by 15 January."}
+    opened = leaf(
+        *("thread", "create", page_dir, "--element", "letter"),
+        *("--title", "Letter", "--text", "Is this date right?"),
+    )
+    assert opened.exit_code == 0, opened.output
+    asked = events_model.read_events(page_dir)[-1]
+    assert asked["facts"]["element"]["says"] == "Pay by 15 January."
+
+
 def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_page):
     """A form is named by its own words, which would bury what the user set in it: an
     agent that cut the state short once read the settings they sent and missed the one

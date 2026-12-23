@@ -6,7 +6,7 @@ This file holds the rules for `../leaf.js` and `browser/runtime/`.
 
 Each module owns one concern and states it in its header. Checks:
 `../../.config/dependency-cruiser.mjs` for the routes through the import graph, eslint
-for the import layers (`runtimeLayers` in `../../eslint.config.mjs`) and literal import
+for the import layers (`runtimeLayers` in `../../.config/eslint.config.mjs`) and literal import
 paths, and knip (`../../.config/knip.js`) for import cycles.
 
 The runtime runs only in a document Leaf composed, served or exported with the runtime,
@@ -47,7 +47,7 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
 - A library module imports only `/vendor/` bundles and the modules beside it; a
   stateless runtime helper it needs moves into the library. The runtime imports a
   library module by relative path and never re-exports one (lint,
-  `../../eslint.config.mjs`).
+  `../../.config/eslint.config.mjs`).
 - A prepared installation compiles the library into one chunk that every page's boot
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does

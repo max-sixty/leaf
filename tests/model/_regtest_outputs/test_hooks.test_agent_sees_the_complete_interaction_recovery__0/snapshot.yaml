@@ -43,10 +43,12 @@ delivered at prompt:
             If the event asks for work, first post one line in its thread before
             any other command, even a read: `leaf thread reply <answer.ref> --ephemeral
             --text "<what you will do>"`. First do any work outside the page, such
-            as code and its tests, and read the result. A change to a plan or a
-            proposal is the page's alone: say what you would try first rather than
-            building it, since the user reads it before anything is built. Read
-            every waiting event, then answer each in words as soon as you have settled
+            as code and its tests, and read the result. Until the user picks an
+            option or says to go ahead, what they say about a plan or a proposal
+            is the page's alone, even where they have asked for the result to be
+            built: keep its question open and say what you would try first rather
+            than building it, since they decide before anything is built. Read every
+            waiting event, then answer each in words as soon as you have settled
             it, with a command that only replies: the user sees nothing until the
             whole command is written. To a question, give the answer. To a change,
             say what will change, what you settled where they left it open, and

@@ -547,9 +547,6 @@ const groupKeys = (
               commits: true,
               chosen: isAnswered(state),
               title: "Done",
-              description: isAnswered(state)
-                ? "Undo Done and keep choosing"
-                : "Finish choosing options",
               when: doneAvailable(state),
               message: OptionsMessage.PressedDone(),
             },
@@ -816,12 +813,6 @@ export const Options = Html.component({
                         (press) =>
                           keys
                             .control(press, "option.done")
-                            .attr(
-                              "aria-label",
-                              answered
-                                ? "Undo Done: reopen these options"
-                                : "Done: these picks are complete",
-                            )
                             .attr("aria-pressed", answered ? "true" : "false")
                             .attr(
                               "aria-disabled",

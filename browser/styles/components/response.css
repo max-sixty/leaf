@@ -74,8 +74,7 @@ leaf-composition-field,
 }
 /* One line whatever its key badge's box: the badge paints into the field's padding, so
    the hint stands where the words will and sizes nothing. A narrow field shortens the
-   label and keeps the key, unless it also says the new-line key (below). It is
-   apparatus, so the field's selectable text stops at it. */
+   label and keeps the key. It is apparatus, so the field's selectable text stops at it. */
 .lf-compose-placeholder {
   display: flex;
   align-items: baseline;
@@ -90,14 +89,12 @@ leaf-composition-field,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lf-compose-placeholder > kbd {
-  flex: none;
-}
 /* A key badge stands centred on its line, its box overhanging the line by as much above
    as below, so in a field whose padding is the least that stands clear (`--lf-clear`)
    it stays clear of the field's foot as of its head. On the words' baseline its box
    hung down toward the foot. */
-:is(.lf-compose-placeholder, .lf-compose-placeholder-line) > kbd {
+.lf-compose-placeholder > kbd {
+  flex: none;
   align-self: center;
 }
 /* Words standing before the hint (records/comment-field.js, `hintLead`), inside the hint's
@@ -141,30 +138,6 @@ leaf-composition-field,
 }
 .lf-compose-placeholder-lead:empty {
   display: none;
-}
-/* The new-line key a focused box that holds lines says after its send key
-   (records/comment-field.js), in the label's face and size, quiet in the ink
-   every empty box's words wear (`--lf-quiet`). The user chose one size over this hint
-   a step smaller, which left the label as loud as it was.
-   Where room runs short the label stands
-   whole, and what follows it goes whole onto a line the placeholder doesn't show, this
-   hint first, then the send key; the label shortens only where it can't stand alone.
-   Keeping the hint and shortening the label instead cut the label of a box of
-   ordinary width to a few letters, which named nothing. The gap carries that line
-   clear of the badge's overhang. */
-.lf-compose-placeholder:has(> .lf-compose-placeholder-line) {
-  flex-wrap: wrap;
-  align-content: flex-start;
-  row-gap: 2lh;
-  overflow: clip;
-  overflow-clip-margin: 4px;
-}
-.lf-compose-placeholder > .lf-compose-placeholder-line {
-  flex: none;
-  display: flex;
-  align-items: baseline;
-  gap: 0.25em;
-  overflow: visible;
 }
 /* An error about the box stands over its words and its actions, in the danger's ink,
    until the user comes back to them (records/comment-field.js). It wraps within the box's

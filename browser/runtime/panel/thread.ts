@@ -70,11 +70,7 @@ import {
   type ThreadParts,
 } from "../records/thread/selectors.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import {
-  threadsInPanel,
-  BESIDE_PASSAGES,
-  wouldChoose,
-} from "../records/thread/threads-in-panel.js";
+import { threadsInPanel } from "../records/thread/threads-in-panel.js";
 import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
 import { nextOpenThread } from "./navigation.js";
@@ -489,7 +485,7 @@ export function createPanelThread({
 
   // What the view's head line says of the open thread (panel-view.js, `headView`): the
   // thread's controls as the view's card draws it, held news included (card.ts), and Show
-  // on page where the page draws it, with what the press changes besides where it shows.
+  // on page where the page draws it.
   function head(get: AtomRead) {
     const thread = panelThread(get);
     if (!thread) return null;
@@ -510,10 +506,6 @@ export function createPanelThread({
         thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.key))
           ? {
               inMessage,
-              says:
-                !inMessage && wouldChoose(false)
-                  ? `${BESIDE_PASSAGES} from now on`
-                  : null,
             }
           : null,
     };

@@ -172,12 +172,9 @@ def test_a_board_says_which_column_each_card_is_in(browser, serve):
     )
 
     # Grab the second card and push it into the next column, the keyboard's path. The
-    # grip's own Enter and Space grab it, which its tooltip names, and the grab tells a
+    # grip's own Enter and Space grab it, and the grab tells a
     # listener where the card starts and which keys act on it now.
     tab_onto(board.get_by_role("button", name="Move: Squirrel baffle — Todo"))
-    expect(page.locator(f"{PREVIEW} .lf-preview-detail")).to_have_text(
-        "Drag to move, or press Enter"
-    )
     page.keyboard.press("Enter")
     # Each move is a command of its own, said with its arrow.
     expect(page.locator(".lf-live")).to_have_text(

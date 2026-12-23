@@ -62,7 +62,7 @@ const designScopes = (on         )                      => {
       {
         command: "design.mode.enter",
         title: "design mode",
-        description: "Comment on how the page looks and works",
+        description: "Comment on how the page looks",
         keys: ["l"],
         touch: { words: "Design mode", group: "annotate" },
         does: on ? "unavailable" : "runs",
@@ -81,8 +81,6 @@ const designScopes = (on         )                      => {
         {
           command: "design.mode.comment",
           title: "Comment on appearance",
-          description:
-            "Click a widget, control or picture. Text still selects as usual",
           keys: [],
           label: "click",
           does: "browser",
@@ -113,8 +111,7 @@ export const designModeLayer = SetDesignMode.toLayer(
         setDesignMode(on);
         notifications.announce(
           on
-            ? (get) =>
-                `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys(get, [DESIGN_EXIT])}`
+            ? (get) => `Design mode. ${sayKeys(get, [DESIGN_EXIT])}`
             : "Design mode off",
         );
       });

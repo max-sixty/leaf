@@ -10,8 +10,8 @@
      view stops drawing it.
    - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
      relative age text, computed in the reading that draws it, which follows the clock.
-   - `BandedGroups`: draws a list's groups, each a sticky count band, or a foldable
-     disclosure heading (`.lf-fp-settled`), followed by its rows. */
+   - `BandedGroups`: draws a list's groups, each a sticky title band, or a foldable
+     disclosure heading (`.lf-fp-settled`) with its count, followed by its rows. */
 
 import { Effect, Html, Mount, Option, Renderer, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
@@ -199,8 +199,9 @@ export const PanelAge =      (
 
 
 
-/** Groups of rows, each opened by its sticky count band, with foldable groups wearing a
- *  `.lf-fp-settled` disclosure press, for a list that holds them as `.lf-rows-group`.
+/** Groups of rows, each opened by its sticky band, with foldable groups wearing a
+ *  `.lf-fp-settled` disclosure press that counts its rows, for a list that
+ *  holds them as `.lf-rows-group`.
  *  Every row stands beside the bands in that one list rather than inside a box of its
  *  group's, so a row keeps its node as the groups around it change, as when an item
  *  arriving above heads a group of its own or splits the one the row stood in, and the
@@ -218,7 +219,6 @@ export const BandedGroups =                    (
 ) => {
   const listbox = Boolean(options?.listbox);
   return groups.flatMap                      ((group) => {
-    const count = group.count ?? group.items.length;
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);
     const folded = folds && !isOpen;
@@ -237,12 +237,11 @@ export const BandedGroups =                    (
               .on("click", () => onToggle?.(group.key))
               .children(
                 h.span.class("lf-row-main").children(drawInline(h, group.title)),
-                h.span.class("lf-row-end").children(String(count)),
+                group.count === undefined
+                  ? null
+                  : h.span.class("lf-row-end").children(String(group.count)),
               )
-          : [
-              h.span.class("lf-row-main").children(drawInline(h, group.title)),
-              h.span.class("lf-row-end").children(String(count)),
-            ],
+          : h.span.class("lf-row-main").children(drawInline(h, group.title)),
       );
     const rows = folded ? [] : group.items.map((item) => renderRow(item, group));
     return listbox
